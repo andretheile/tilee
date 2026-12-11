@@ -138,8 +138,8 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
   return world;
 }
 
-/** What the runner reports with every agent: the levels of internet it gives (here all of them), and the way it runs it. */
-export const RUNS_WITH = { internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 };
+/** What the runner reports with every agent: the levels of internet it gives (here all of them), the way it runs it, and the models its CLI listed (none). */
+export const RUNS_WITH = { internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] as string[] };
 
 /** A runner's report with Claude Code signed in and Codex installed but not signed in. */
 export const REPORT = {

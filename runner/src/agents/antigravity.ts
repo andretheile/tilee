@@ -77,11 +77,28 @@
 //
 // - Model and thinking level: `--model` "Model for the current CLI session" and
 //   `--effort` "Reasoning effort for the current CLI session (low|medium|high|xhigh|max)" (`agy
-//   --help` of 1.5.17 in the board-workspace image); antigravity.google/docs/cli/headless:
-//   `--model` "Model slug for this run (refer to `agy models`)", headless mode "doesn't
-//   silently fall back when `--model` names an unknown model" but exits with an ERROR status;
-//   `--effort` "`low`, `medium`, `high`, `xhigh`, or `max` (depending on the model)". What it does
-//   with a level the model lacks is not documented; the runner retries once without it.
+//   --help` of 1.5.17 in the board-workspace image; the help says nothing about model names that end
+//   in a level); antigravity.google/docs/cli/headless: `--model` "Model slug for this run (refer to
+//   `agy models`)", headless mode "doesn't silently fall back when `--model` names an unknown model"
+//   but exits with an ERROR status; `--effort` "`low`, `medium`, `high`, `xhigh`, or `max`
+//   (depending on the model)". Seen with 1.5.17 against a stand-in model gateway
+//   (AGY_LLM_GATEWAY_*, no account): when the list of models has a family, names that end in a
+//   level (`gemini-4-neon-high`, `gemini-4-neon-low`), `--model gemini-4-neon-high --effort low` is
+//   refused at once ("invalid model selection (--model \"gemini-4-neon-high\" --effort \"low\"):
+//   --model gemini-4-neon-high conflicts with --effort=low"), the same level is taken, and the short
+//   name with any listed level is taken (`--model gemini-4-neon --effort low`); a level the family
+//   lacks is refused ("gemini-4-neon has no \"max\" effort (available: low, high)"). So when the
+//   setting's model ends in another level than the setting's level and this account's list has the
+//   family, the run gets the short name (runModel) and the chat says so; otherwise a refused level is
+//   retried once without it, as for every CLI.
+// - Models: `agy models` ("List available models", no flags of its own) prints one line per model
+//   on stdout, its name, a tab and its label (`gemini-4-neon-high\tGemini 4 Neon (High)`; a name
+//   the program does not know is its own label), "Fetching available models..." on stderr, and
+//   exits 0. Signed out it exits 1 at once without the network. Seen through the stand-in gateway
+//   only: the list for a signed-in Google account has not been seen. The runner asks it as agy,
+//   only while signed in, while the agent is neither paused nor out of time and no run of it is
+//   going, at most every 10 minutes per login (2 after a failure), for 10 seconds, and reports only
+//   the names that pass parseAgyModels and cleanModelList.
 // - The model that answered: `init.model` of the `init` event, which the docs say appears "only
 //   when set with `--model`".
 //
@@ -94,6 +111,7 @@
 import { detailOf, say, type RunnerCode } from '../said.ts';
 import path from 'node:path';
 import { IMAGE_AGY_HOME, IMAGE_AGY_LOGIN, IMAGE_AGY_REFUSE, IMAGE_AGY_SHARE } from '../exec.ts';
+import { cleanModelList, looksPrivate } from '../model-names.ts';
 import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeToolSaid } from './common.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
@@ -295,6 +313,50 @@ interface AntigravityOptions {
   home?: string;
   /** Tests on one machine: folders its file tools are denied besides the image's (the test's home, which is not under /home). */
   denied?: readonly string[];
+  /** Tests: the clock of the list of models. */
+  now?: () => number;
+}
+
+/** The thinking levels `agy --help` documents for `--effort`, and so the endings a family's model names have. */
+const AGY_LEVELS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** The longest line of `agy models` that is read. */
+const MODEL_LINE_MAX = 512;
+/** `agy models` is stopped after this long. */
+const MODELS_TIMEOUT_MS = 10_000;
+/** A list is asked for again after this long; after a failure, sooner. */
+const MODELS_KEEP_MS = 10 * 60_000;
+const MODELS_RETRY_MS = 2 * 60_000;
+
+/**
+ * The names in what `agy models` printed on stdout. Only lines of the form it prints for a model
+ * count: a name, one tab, a label of printable characters; a line that is anything else (a notice,
+ * an error, an empty line, one longer than MODEL_LINE_MAX) or that looks private is left out, and
+ * the names are cleaned as the agents report carries them.
+ */
+export function parseAgyModels(stdout: string): string[] {
+  const names: string[] = [];
+  for (const raw of stdout.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    if (line.length > MODEL_LINE_MAX) continue;
+    const match = /^([^\t]+)\t([^\t]+)$/.exec(line);
+    if (!match || match.slice(1).some((part) => /[\u0000-\u001f\u007f-\u009f]/.test(part) || looksPrivate(part))) continue;
+    names.push(match[1]!);
+  }
+  return cleanModelList('antigravity', names);
+}
+
+/**
+ * The name to run `model` with at thinking level `effort`, when the two contradict: `model` ends
+ * in another of agy's levels than `effort`, and `known` (this account's list) has the short name
+ * itself or names of it with two levels or more. Null when the name stays as it is.
+ */
+export function agyShortModel(model: string, effort: string, known: readonly string[]): string | null {
+  const dash = model.lastIndexOf('-');
+  const ending = dash > 0 ? model.slice(dash + 1) : '';
+  if (!AGY_LEVELS.includes(ending) || ending === effort) return null;
+  const short = model.slice(0, dash);
+  const levels = new Set(known.filter((name) => name.startsWith(`${short}-`) && AGY_LEVELS.includes(name.slice(short.length + 1))));
+  return known.includes(short) || levels.size >= 2 ? short : null;
 }
 
 /** The adapter; `antigravity` below is the runner's, with the image's program. */
@@ -304,6 +366,16 @@ export function antigravityAdapter(options: AntigravityOptions = {}): Adapter {
   const call = (what: 'status' | 'sign-out'): [string, string[]] => [program!, [...before, what, ...after]];
   /** The login a run refused, by its stamp, until it changes. */
   let refused: string | null = null;
+  const now = options.now ?? Date.now;
+  /** The stamp of the login the last status saw signed in; null otherwise. */
+  let login: string | null = null;
+  /** The last list of models, for the login of `stamp`, asked again after `until`. */
+  let models: { stamp: string; names: string[]; until: number } | null = null;
+  const forget = () => {
+    login = null;
+    models = null;
+  };
+  const known = (): readonly string[] => (login !== null && models?.stamp === login ? models.names : []);
 
   const look = async (run: RunCommand): Promise<LoginAnswer | null> => {
     const [command, args] = call('status');
@@ -364,19 +436,32 @@ export function antigravityAdapter(options: AntigravityOptions = {}): Adapter {
 
     async status(run): Promise<LoginState> {
       const answer = await look(run);
-      if (!answer) return { signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.unreadable', { agent: LABEL })) };
+      if (!answer) {
+        forget();
+        return { signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.unreadable', { agent: LABEL })) };
+      }
       if (answer.state === 'signed-out') {
         refused = null;
+        forget();
         return { signedIn: false, method: null, expiresAt: null, ...detailOf(say('agent.not_signed_in')) };
       }
-      if (answer.state === 'unknown') return { signedIn: null, method: null, expiresAt: null, ...detailOf(say(Object.hasOwn(UNKNOWN_DETAIL, answer.why) ? UNKNOWN_DETAIL[answer.why]! : UNKNOWN_DEFAULT)) };
-      if (refused !== null && refused === answer.stamp) return { signedIn: false, method: null, expiresAt: null, ...detailOf(say('agent.needs_sign_in')) };
+      if (answer.state === 'unknown') {
+        forget();
+        return { signedIn: null, method: null, expiresAt: null, ...detailOf(say(Object.hasOwn(UNKNOWN_DETAIL, answer.why) ? UNKNOWN_DETAIL[answer.why]! : UNKNOWN_DEFAULT)) };
+      }
+      if (refused !== null && refused === answer.stamp) {
+        forget();
+        return { signedIn: false, method: null, expiresAt: null, ...detailOf(say('agent.needs_sign_in')) };
+      }
       refused = null;
+      login = answer.stamp;
       return { signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
     },
 
     async confirmSignIn(run): Promise<boolean> {
       const result = await run('agy', ['models'], { timeoutMs: 30_000, env: AGY_ENV });
+      // Its list is this login's (the status before it saw the login), for the report that follows.
+      if (result.code === 0 && login !== null) models = { stamp: login, names: parseAgyModels(result.stdout), until: now() + MODELS_KEEP_MS };
       return result.code === 0;
     },
 
@@ -384,7 +469,26 @@ export function antigravityAdapter(options: AntigravityOptions = {}): Adapter {
       const answer = await look(run).catch(() => null);
       // Signed out already, or a form it does not know: the status says so by itself.
       refused = answer?.state === 'signed-in' ? answer.stamp : null;
+      forget();
     },
+
+    listModelsMs: MODELS_TIMEOUT_MS,
+
+    async listModels(run, ask): Promise<string[]> {
+      const stamp = login;
+      if (stamp === null) return [];
+      const kept = models?.stamp === stamp ? models : null;
+      if (kept && (!ask || now() < kept.until)) return kept.names;
+      if (!ask) return [];
+      const result = await run('agy', ['models'], { timeoutMs: MODELS_TIMEOUT_MS, env: AGY_ENV });
+      // The login changed meanwhile: this list is no one's.
+      if (login !== stamp) return [];
+      const names = result.code === 0 ? parseAgyModels(result.stdout) : (kept?.names ?? []);
+      models = { stamp, names, until: now() + (result.code === 0 ? MODELS_KEEP_MS : MODELS_RETRY_MS) };
+      return names;
+    },
+
+    runModel: (model, effort) => agyShortModel(model, effort, known()),
 
     invocation(prompt, sessionId, cwd, opts = {}) {
       // The runner's agent of the run's level (a builder run has `open`).

@@ -35,6 +35,7 @@ export const HUB_SAID = {
   'chat.effort_ignored.builder': '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the builder: change it in Settings, Models and internet, or with /effort.',
   'chat.effort_ignored.assistant': '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.',
   'chat.effort_ignored.routine': '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.',
+  'chat.model_short': '{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.',
   'chat.model_refused.builder': '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.',
   'chat.model_refused.assistant': '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.',
   'chat.model_refused.routine': '{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Models and internet.',

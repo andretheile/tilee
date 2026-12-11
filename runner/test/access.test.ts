@@ -428,6 +428,11 @@ describe('the record in ~/.board/agent-access.json', () => {
     h.access.connected();
     await until(() => h.log.has('access.fetched'), 5000, 'the answer');
     expect(h.access.refusal('claude')).toBeNull();
+    // The agents are checked again, now that their CLIs may be asked for their models.
+    expect(h.reports).toEqual(['access-known']);
+    h.access.connected();
+    await until(() => h.log.events.filter((e) => e.event === 'access.fetched').length === 2, 5000, 'the second answer');
+    expect(h.reports).toEqual(['access-known']); // known already: no further check
     h.clock.advance(DEFAULT_ACCESS_TIMINGS.unknownGraceMs * 10);
     await flush();
     expect(h.calls).toEqual([]);

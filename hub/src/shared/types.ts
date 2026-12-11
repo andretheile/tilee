@@ -2172,6 +2172,8 @@ export interface AgentState {
   internetLevels: InternetLevel[];
   /** The number of the way the runner runs this CLI, raised when that changes. A check's result counts for it. */
   separationRev: number;
+  /** The models the CLI listed for its signed-in account in the workspace; empty when none were read. */
+  models: string[];
 }
 
 /** A P-256 public key as a JWK, and nothing else. */

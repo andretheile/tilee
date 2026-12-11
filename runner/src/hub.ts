@@ -108,6 +108,11 @@ export type RunEvent =
        * once more without it (the CLI's own default); left out otherwise.
        */
       effortIgnored?: true;
+      /**
+       * The name the run was started with in place of the setting's model, whose name ended in
+       * another thinking level than the setting's (Adapter.runModel); left out otherwise.
+       */
+      modelAs?: string;
     };
 
 export type FetchLike = typeof fetch;

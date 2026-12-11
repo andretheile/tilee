@@ -353,6 +353,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // A routine runs only once allowed, so its level is what the user allowed.
     routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
     internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
+    listedModels: (user, agent) => parts.agents.agent(user, agent)?.models ?? [],
     // While a check of an agent is going, the user's runs wait, and while the
     // workspace gets ready to sleep or its stop is under way.
     held: (user) => parts.checks.going(user) !== null || parts.sleep.holds(user),

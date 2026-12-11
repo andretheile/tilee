@@ -19,7 +19,7 @@
 //     email address, also with HTML entities and the escapes of JSON and JavaScript resolved, without
 //     regard to case, and with the full-width @;
 //   - anything that looks like a key or a token: the hub's own patterns for what it keeps off a page
-//     (agents.ts, looksPrivate), with the well-known shapes of keys besides;
+//     (shared/model-names.ts, looksPrivate), with the well-known shapes of keys besides;
 //   - a widget.json the hub's own check refuses or warns about; queries and an embed; jobs, and a
 //     project, unless the caller vouches for the project (below); a title or a description with a
 //     control character or one that changes the direction of text; a script named by widget.json
@@ -675,7 +675,7 @@ function emailOffsets(text: string): number[] {
 
 /** Shapes of keys and tokens that are not ordinary code. */
 const KEY_SHAPES: readonly RegExp[] = [
-  // The hub's own (agents.ts, looksPrivate): a typical key prefix.
+  // The hub's own (shared/model-names.ts, looksPrivate): a typical key prefix.
   /\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/,
   /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/,

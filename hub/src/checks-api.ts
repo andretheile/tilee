@@ -19,7 +19,7 @@
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { looksPrivate } from './agents.ts';
+import { looksPrivate } from './shared/model-names.ts';
 import type { Env } from './auth.ts';
 import { REMOVED, REMOVED_TEXT, type CheckReport } from './checks.ts';
 import type { HubContext, ServerParts } from './context.ts';

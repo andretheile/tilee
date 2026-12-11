@@ -137,6 +137,40 @@ describe('model and thinking level', () => {
     expect(endOf(g, run)).toMatchObject({ ok: true, model: 'gemini-fake' });
   });
 
+  it("Antigravity: a model whose name ends in another thinking level runs by its short name where the account's list has it, and the chat says so", async () => {
+    const g = await setup('antigravity');
+    // The list of `agy models`, asked once the hub said the agent may run.
+    await g.hub.waitFor(() => (g.user.agents?.antigravity?.models.length ?? 0) > 0, 10_000, 'the list of models');
+    expect(g.user.agents!.antigravity!.models).toEqual(['gemini-fake-low', 'gemini-fake-medium', 'gemini-fake-high', 'gemini-solo']);
+    await setModels(g, { builder: { model: 'gemini-fake-high', effort: 'low' } });
+    const run = await send(g, 'Think lightly');
+    await ended(g, run);
+    expect(argvOf(g, run.id)).toHaveLength(1);
+    const a = argvOf(g, run.id)[0]!;
+    expect([after(a, '--model'), after(a, '--effort')]).toEqual(['gemini-fake', 'low']);
+    expect(endOf(g, run)).toMatchObject({ ok: true, model: 'gemini-fake', modelAs: 'gemini-fake' });
+    expect(endOf(g, run).effortIgnored).toBeUndefined();
+    expect(g.user.chat.messages.at(-1)).toMatchObject({ role: 'notice', text: 'antigravity does not take the thinking level "low" with the model "gemini-fake-high", so this run used "gemini-fake" at "low".' });
+    expect(g.log.events.find((e) => e.event === 'run.start' && e.fields.run === run.id)?.fields).toMatchObject({ model: 'gemini-fake-high', modelAs: 'gemini-fake', effort: 'low' });
+
+    // The same level: the name stays.
+    await setModels(g, { builder: { model: 'gemini-fake-low', effort: 'low' } });
+    const same = await send(g, 'Same');
+    await ended(g, same);
+    expect(after(argvOf(g, same.id)[0]!, '--model')).toBe('gemini-fake-low');
+    expect(endOf(g, same).modelAs).toBeUndefined();
+
+    // A short name the list does not have is never made up: agy refuses the pair, and the run goes on without the level.
+    setControl(g.ws.home, { models: ['other-high', 'other-low'] });
+    await setModels(g, { builder: { model: 'other-high', effort: 'low' } });
+    const unknown = await send(g, 'Unknown');
+    await ended(g, unknown);
+    const starts = argvOf(g, unknown.id);
+    expect(starts.map((argv) => [after(argv, '--model'), after(argv, '--effort')])).toEqual([['other-high', 'low'], ['other-high', undefined]]);
+    expect(endOf(g, unknown)).toMatchObject({ ok: true, effortIgnored: true });
+    expect(endOf(g, unknown).modelAs).toBeUndefined();
+  });
+
   // One test per CLI: each has a hub, a runner and two runs of its own, and its own time limit.
   for (const agent of ['claude', 'codex', 'antigravity'] as const) {
     it(`a thinking level the CLI rejects: once more without it, and the end event says so (${agent})`, async () => {
