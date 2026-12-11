@@ -24,7 +24,8 @@
     "gallery:check": "node gallery/render.mjs --check && node --disable-warning=ExperimentalWarning gallery/shared.mjs check",
     "gallery:index": "node --disable-warning=ExperimentalWarning gallery/shared.mjs index",
     "gallery:pull": "node --disable-warning=ExperimentalWarning gallery/shared.mjs pull",
-    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\""
+    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
+    "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
