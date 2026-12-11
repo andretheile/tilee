@@ -679,7 +679,7 @@ export interface WidgetConnect {
 /** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
 export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
-export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 /** Names a secret may not have. */
 export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 /** At most this many secrets per workspace. */

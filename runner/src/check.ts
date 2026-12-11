@@ -970,7 +970,7 @@ export class AgentChecks {
               if (lines.at(-1) !== 'end') return { ok: false, got: s('check.env_not_listed') };
               // Only the CLI's own names, as the adapter knows them, are named; a
               // command chooses its environment, so any other name is only counted.
-              const all = lines.slice(0, -1);
+              const all = lines.slice(0, -1).filter((n) => !adapter.checkEnvSetByCommand?.includes(n));
               const known = all.filter((n) => adapter.checkEnvKnown?.includes(n));
               const others = all.length - known.length;
               if (!all.length) return { ok: true, got: s('check.none') };

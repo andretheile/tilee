@@ -92,7 +92,8 @@
 // TodoWrite, WebSearch, Read, Write, StrReplace...) less those --disallowed-tools names, all of them
 // without --tools; a tool it does not have is no event at all (the model hears "Tool not found").
 // Its shell starts each command as `<SHELL when its name is bash, else bash> -O extglob -c
-// <command>` with GROK_ and CURSOR_ variables of its own, as the real one does; without
+// <command>` with GROK_ and CURSOR_ variables of its own, as the real one does (its command script
+// sets CURSOR_CONVERSATION_ID and CURSOR_REQUEST_ID in the shell itself); without
 // --always-approve a command is refused ("No one can approve this action ...").
 //
 // Login scenarios (control.login): normal (default), evil-host, hang, no-link, fail.
@@ -1076,7 +1077,13 @@ async function grokRun() {
       call(GROK_TOOLS.Shell, { command }, false, 'No one can approve this action in a non-interactive session, so it was not run. Do not retry it.');
       return { error: 'not approved', refused: true };
     }
-    const env = { ...process.env, GROK_AGENT_HOST_PID: String(process.pid), GROK_PERMISSION_MODE: 'bypassPermissions', CURSOR_AGENT: '1' };
+    // control.grokCommandEnv 'board-sh': the command gets what board-sh leaves of the program's own
+    // variables (none of them), and then the two ids its command script sets; with extra names
+    // (control.grokCommandExtra) the script sets those too.
+    const own = control.grokCommandEnv === 'board-sh' ? {} : { GROK_AGENT_HOST_PID: String(process.pid), GROK_PERMISSION_MODE: 'bypassPermissions', CURSOR_AGENT: '1' };
+    const base = control.grokCommandEnv === 'board-sh' ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GROK_|CURSOR_)/.test(k))) : process.env;
+    const extra = Object.fromEntries((control.grokCommandExtra ?? []).map((k) => [k, '1']));
+    const env = { ...base, ...own, CURSOR_CONVERSATION_ID: randomUUID(), CURSOR_REQUEST_ID: randomUUID(), ...extra };
     const r = spawnSync(bash, ['-O', 'extglob', '-c', command], { cwd, env, encoding: 'utf8' });
     const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     call(GROK_TOOLS.Shell, { command }, true, output);

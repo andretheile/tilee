@@ -288,9 +288,11 @@ export const grok: Adapter = {
   checkOnlyTools: GROK_ONLY_TOOLS,
   checkWeb: 'outside',
   refusedRepoFiles: GROK_REFUSED_REPO_FILES,
-  // Not CURSOR_: its command script itself sets CURSOR_CONVERSATION_ID and CURSOR_REQUEST_ID (the
-  // ids of the conversation and of the request, seen with 2.0.15), after board-sh, as work or quiet.
-  checkEnvPrefixes: ['GROK_', 'XAI_'],
+  // CURSOR_ too: the agent harness it is built on names its variables so. Its command script itself
+  // sets CURSOR_CONVERSATION_ID and CURSOR_REQUEST_ID (the ids of the conversation and of the
+  // request, seen with 2.0.15), after board-sh, as work or quiet; those two alone are left out.
+  checkEnvPrefixes: ['GROK_', 'XAI_', 'CURSOR_'],
+  checkEnvSetByCommand: ['CURSOR_CONVERSATION_ID', 'CURSOR_REQUEST_ID'],
   checkEnvKnown: Object.keys(GROK_ENV).filter((k) => k.startsWith('GROK_')),
   loginFile: '.grok/auth.json',
   passesManual: true,

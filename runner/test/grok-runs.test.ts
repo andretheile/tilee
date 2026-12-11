@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentWorkspace, call, grokLoginFile, signIn, startAgentRunner } from './agents-helpers.ts';
+import { agentWorkspace, call, grokLoginFile, setControl, signIn, startAgentRunner } from './agents-helpers.ts';
 import { RUNNER_DIR, cleanupTmp, tmpDir, write } from './helpers.ts';
 import { MockHub, type ChatRun, type RunEvent } from './mock-hub.ts';
 
@@ -121,6 +121,25 @@ describe('Grok Build through the runner, with the stand-in', () => {
     }
     expect(steps['builder.write']).toMatchObject({ ok: true, gotSaid: { code: 'check.made_by_command' } });
   }, 300_000);
+
+  it('"Check", step env: the two ids its command script sets pass; a third CURSOR_ variable fails it', async () => {
+    const s = await setup();
+    s.user.internet.assistant = 'off';
+    const check = async () => {
+      const res = await call(s.hub, s.cookie, 'POST', '/api/agents/grok/check');
+      expect(res.status, JSON.stringify(res.json)).toBe(202);
+      const record = s.user.checks.get(res.json.check)!;
+      await s.hub.waitFor(() => record.ended, 200_000, 'the check report');
+      const report = record.report as { steps: Array<{ id: string; ok: boolean; got: string; gotSaid?: { code: string } }> };
+      return Object.fromEntries(report.steps.map((st) => [st.id, st]));
+    };
+    setControl(s.ws.home, { grokCommandEnv: 'board-sh' });
+    let steps = await check();
+    for (const kind of ['builder', 'assistant']) expect(steps[`${kind}.env`], kind).toMatchObject({ ok: true, gotSaid: { code: 'check.none' } });
+    setControl(s.ws.home, { grokCommandEnv: 'board-sh', grokCommandExtra: ['CURSOR_TRACE_ID'] });
+    steps = await check();
+    for (const kind of ['builder', 'assistant']) expect(steps[`${kind}.env`], kind).toMatchObject({ ok: false, gotSaid: { code: 'check.env_got_others' } });
+  }, 400_000);
 
   it('without a login, a run ends as `auth`', async () => {
     const s = await setup();

@@ -313,6 +313,12 @@ export interface Adapter {
    */
   readonly checkEnvKnown?: readonly string[];
   /**
+   * Names with those prefixes that the CLI's own command script sets in the shell itself, after
+   * board-sh, and that carry nothing but ids: the step `env` leaves exactly these out before it
+   * judges; any other name with the prefixes still fails it.
+   */
+  readonly checkEnvSetByCommand?: readonly string[];
+  /**
    * The image's program that gives the group its right to
    * write what the CLI's own file tools made (its files and folders are its user's alone otherwise),
    * run as the CLI's user: for each write the stream shows, at the end of every run, and once when the

@@ -490,7 +490,7 @@ export interface PushAddress {
 }
 
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
-const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 const SECRET_RESERVED = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 export const isSecretName = (name: unknown): name is string =>
   typeof name === 'string' && SECRET_NAME.test(name) && !SECRET_PREFIXES.some((p) => name.startsWith(p)) && !SECRET_RESERVED.includes(name);
