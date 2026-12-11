@@ -71,9 +71,16 @@ type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Added to every start of Grok Build by the runner: its runs, its sign-in, its status. */
+/**
+ * Added to every start of Grok Build by the runner: its runs, its sign-in, its status. No update,
+ * no experiment and no campaign of the vendor's server (root's requirements file says the same), and
+ * its runtime from the image's folder that nobody can write (docker/workspace.Dockerfile).
+ */
 export const GROK_ENV: Readonly<Record<string, string>> = {
   GROK_DISABLE_AUTOUPDATER: '1',
+  GROK_DISABLE_EXPERIMENTS: '1',
+  GROK_CAMPAIGNS: '0',
+  GROK_AGENT_HOST_RUNTIME_DIR: '/opt/grok/runtime',
   NO_COLOR: '1',
 };
 

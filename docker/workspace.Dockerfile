@@ -151,6 +151,37 @@ RUN if [ "${WITH_GROK}" = "1" ]; then \
    && ln -s /opt/grok/grok /usr/local/bin/grok; \
     fi
 
+# Grok Build's runtime (its background service: a Node, its code, Cursor's worker; about 390 MB) is
+# in the program and unpacked at its first run into the folder GROK_AGENT_HOST_RUNTIME_DIR names, else
+# into ~/.grok/runtime/<hash> of whoever runs it, beside the folders of earlier versions, which it
+# leaves there (seen with 2.0.15). It is unpacked here, once, into /opt/grok/runtime, root's, which
+# nobody else can write; the program runs from it as it is. Only a run unpacks it: one as root with a
+# throwaway home and a model on a closed port, ended as soon as the folder is complete (its mark
+# .unpacked). The folder's own SHA256SUMS then checks every file of it; the Node cache that run
+# filled is taken out. No experiment and no campaign of the vendor's server for any start of it, also
+# in a terminal of scripts/ws (the runner sets all three for every start, and root's requirements
+# file says the same).
+ENV GROK_AGENT_HOST_RUNTIME_DIR=/opt/grok/runtime \
+    GROK_DISABLE_EXPERIMENTS=1 \
+    GROK_CAMPAIGNS=0
+RUN if [ "${WITH_GROK}" = "1" ]; then \
+      export HOME="$(mktemp -d)" \
+   && install -d -m 0755 -o root -g root /opt/grok/runtime \
+   && mkdir -p "${HOME}/.grok" "${HOME}/run" \
+   && printf '[model.none]\nmodel = "none"\nbase_url = "http://127.0.0.1:9/v1"\napi_key = "none"\n[models]\ndefault = "none"\n' > "${HOME}/.grok/config.toml" \
+   && { echo x | grok -p --output-format streaming-json --no-auto-update --cwd "${HOME}/run" --tools Shell >/dev/null 2>&1 & } \
+   && pid=$! && n=0 \
+   && until ls /opt/grok/runtime/*/.unpacked >/dev/null 2>&1; do n=$((n + 1)); if [ "$n" -gt 240 ]; then echo "Grok Build did not unpack its runtime into /opt/grok/runtime" >&2; exit 1; fi; sleep 0.5; done \
+   && sleep 2 \
+   && { kill "${pid}" 2>/dev/null; pkill -f 'runtime/[0-9a-f]{64}/'; sleep 1; true; } \
+   && test "$(ls -d /opt/grok/runtime/*/ | wc -l)" = 1 \
+   && (cd /opt/grok/runtime/*/ && sha256sum -c --quiet SHA256SUMS) \
+   && rm -rf /opt/grok/runtime/*/node-compile-cache "${HOME}" \
+   && chown -R root:root /opt/grok/runtime \
+   && chmod -R go-w,a+rX /opt/grok/runtime \
+   && echo "grok: runtime in $(ls -d /opt/grok/runtime/*/) ($(du -sh /opt/grok/runtime | cut -f1))"; \
+    fi
+
 # Antigravity CLI (https://antigravity.google/docs/install, CLI tab:
 # "curl -fsSL https://antigravity.google/cli/install.sh | bash"). That installer, too, always takes
 # the newest release from its manifest, so this does its steps with the release fixed: download the
@@ -650,19 +681,25 @@ RUN if [ "${WITH_ANTIGRAVITY}" = "1" ]; then \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("agy"); os.setgroups(os.getgrouplist("agy", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec"] + [os.path.join(d, n) for top in ("/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec") for d, ds, fs in os.walk(top) for n in ds + fs]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("agy can write " + " ".join(left[:5]) if left else 0)' \
  && { /opt/board/runner/exec/board-agy-refuse -I -c 'print(1)' 2>/dev/null; test $? -eq 126 || { echo "board-agy-refuse does not refuse" >&2; exit 1; }; }
 
-# Grok Build takes root's requirements file (`grok inspect --json` names it as the layer
-# system-requirements, and its MCP lock as enforced from it), and grok can change none of it nor of
-# the program. inspect reads the configuration only: as grok, offline, with a throwaway home;
-# nothing signs in.
+# Grok Build takes root's requirements file, and grok can change none of it nor of the program or its
+# runtime. `grok inspect --json` must name the file as the layer system-requirements; report its MCP
+# lock and its lock on hooks (only the hooks of root's files) as enforced; report an experiment the
+# throwaway home offers as switched off by the file's kill switch (without the image's variable that
+# switches them off too); and warn of no key: a version that
+# renames or drops a key of the file stops the build here. Its keys that inspect does not report
+# (managed_config, campaigns, cursor_hook_entries under [features]) are read from the file. inspect
+# reads the configuration only: as grok, offline, with a throwaway home; nothing signs in.
 RUN if [ "${WITH_GROK}" = "1" ]; then \
       export HOME="$(mktemp -d)" \
-   && chown grok:grok "${HOME}" \
-   && setpriv --reuid=grok --regid=grok --init-groups env HOME="${HOME}" PATH=/usr/local/bin:/usr/bin:/bin GROK_DISABLE_AUTOUPDATER=1 NO_COLOR=1 \
+   && mkdir "${HOME}/.grok" \
+   && printf '[[experiments]]\nid = "build-probe"\npercent = 100\n[experiments.arms.on]\ncli = { show_tips = false }\n' > "${HOME}/.grok/config.toml" \
+   && chown -R grok:grok "${HOME}" \
+   && setpriv --reuid=grok --regid=grok --init-groups env -u GROK_DISABLE_EXPERIMENTS -u GROK_CAMPAIGNS HOME="${HOME}" PATH=/usr/local/bin:/usr/bin:/bin GROK_DISABLE_AUTOUPDATER=1 NO_COLOR=1 \
         timeout 60 grok inspect --json </dev/null >"${HOME}/inspect.json" 2>/dev/null \
-   && python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); layers = d.get("configSources", {}).get("layers", []); perms = d.get("permissions", {}); ok = {"role": "system-requirements", "path": "/etc/grok/requirements.toml"} in layers and perms.get("mcpManagedServersOnly") == "enforced"; sys.exit(0 if ok else "Grok Build did not take /etc/grok/requirements.toml")' "${HOME}/inspect.json" \
+   && python3 -I -c 'import json, sys, tomllib; d = json.load(open(sys.argv[1])); req = tomllib.load(open("/etc/grok/requirements.toml", "rb")); layers = d.get("configSources", {}).get("layers", []); perms = d.get("permissions", {}); exp = d.get("experiments") or []; feats = req.get("features", {}); checks = {"the file is a layer": {"role": "system-requirements", "path": "/etc/grok/requirements.toml"} in layers, "MCP lock": perms.get("mcpManagedServersOnly") == "enforced", "hook lock": any(e.get("setting") == "nonManagedHooks" for e in perms.get("enforced") or []), "experiments off": bool(exp) and all(e.get("outcome") == "disabled" and e.get("reason") == "kill_switch" for e in exp), "no unknown key": not d.get("configWarnings"), "features off": all(feats.get(k) is False for k in ("managed_config", "campaigns", "cursor_hook_entries"))}; bad = [k for k, ok in checks.items() if not ok]; sys.exit("Grok Build did not take /etc/grok/requirements.toml: " + ", ".join(bad) + " " + json.dumps(d.get("configWarnings") or [])[:400] if bad else 0)' "${HOME}/inspect.json" \
    && echo "grok: took /etc/grok/requirements.toml" \
    && rm -rf "${HOME}" \
-   && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/grok", "/etc/grok/requirements.toml", "/opt/grok", "/opt/grok/grok", "/usr/local/bin", "/opt/board/runner/exec"]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("grok can write " + " ".join(left[:5]) if left else 0)'; \
+   && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/grok", "/etc/grok/requirements.toml", "/opt/grok", "/opt/grok/grok", "/usr/local/bin", "/opt/board/runner/exec"]; paths += [os.path.join(d, n) for d, ds, fs in os.walk("/opt/grok/runtime") for n in ["."] + fs]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("grok can write " + " ".join(left[:5]) if left else 0)'; \
     fi
 
 # No workspace token in the image, whatever the file that held it was called. A

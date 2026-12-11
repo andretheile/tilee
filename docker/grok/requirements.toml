@@ -10,7 +10,15 @@
 #   agents, MCP servers, hooks, conversations);
 # - no updates (the image is the update channel), no telemetry, no memory across conversations, no
 #   helpers (subagents), no workflows (Execute: code that would run as grok), no .envrc;
-# - conversations stay in the workspace (no sync of a session to the vendor).
+# - conversations stay in the workspace (no sync of a session to the vendor);
+# - nothing the vendor's server or an organisation sends down changes a setting: no managed
+#   configuration or requirements fetched from the deployment, no campaigns, no experiments (their
+#   kill switch, `[experiments] enabled = false`);
+# - only the hooks of root's files run (there are none), so none of its home, of a repository, of a
+#   plugin or of Cursor's hook files; Cursor's own hook entries are off as well.
+#
+# The build asks `grok inspect --json` for each of these that it reports and fails on a key it does
+# not know (docker/workspace.Dockerfile).
 #
 # Its tools are not here: the runner gives each run its list of tools (runner/src/agents/grok.ts).
 # A deny rule here for its file tools would make a run without a person refuse every command it
@@ -20,6 +28,7 @@ allow_managed_mcp_servers_only = true
 enable_all_project_mcp_servers = false
 allowed_mcp_servers = []
 strict_known_marketplaces = []
+allow_managed_hooks_only = true
 
 [cli]
 auto_update = false
@@ -28,6 +37,12 @@ auto_update = false
 telemetry = "off"
 remote_fetch = false
 writeback = false
+managed_config = false
+campaigns = false
+cursor_hook_entries = false
+
+[experiments]
+enabled = false
 
 [managed_mcps]
 enabled = false

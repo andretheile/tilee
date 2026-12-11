@@ -254,9 +254,14 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     expect(as('grok', ['grok', '--version'], { env: GROK_ENV as Record<string, string> }).stdout).toContain('2.0.15');
     const inspect = as('grok', ['grok', 'inspect', '--json'], { env: GROK_ENV as Record<string, string> });
     expect(inspect.code, inspect.stderr).toBe(0);
-    const seen = JSON.parse(inspect.stdout) as { configSources?: { layers?: unknown[] }; permissions?: Record<string, unknown> };
+    const seen = JSON.parse(inspect.stdout) as { configSources?: { layers?: unknown[] }; permissions?: { mcpManagedServersOnly?: string; enforced?: Array<{ setting?: string }> }; configWarnings?: unknown[] };
     expect(seen.configSources?.layers).toContainEqual({ role: 'system-requirements', path: '/etc/grok/requirements.toml' });
     expect(seen.permissions?.mcpManagedServersOnly).toBe('enforced');
+    // Only the hooks of root's files (there are none); every key of the file is one it knows.
+    expect(seen.permissions?.enforced?.map((e) => e.setting)).toContain('nonManagedHooks');
+    expect(seen.configWarnings ?? []).toEqual([]);
+    // Its runtime is the image's, root's, which grok cannot write.
+    expect(must(['exec', C, 'sh', '-c', 'stat -c "%U %a" /opt/grok/runtime /opt/grok/runtime/*/node/bin/node']).trim().split('\n')).toEqual(['root 755', 'root 755']);
     // The check of what is there sees into the repo and a home, so that "is not there" below means it.
     expect(exists('/workspace/notes.txt')).toBe(true);
     putAs('grok', `${HOME}/.seen`, 'x');
@@ -299,6 +304,8 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     const sent = JSON.stringify(modelLog().slice(from).map((l) => l.body ?? null));
     expect(sent).toContain('The manual the runner gives: answer plainly.');
     expect(sent).not.toContain(MANUAL_MARK);
+    // It ran from the image's runtime: nothing of it was unpacked into its home.
+    expect(exists(`${HOME}/.grok/runtime`)).toBe(false);
     // Continued: the second run takes the first's session.
     const again = await runGrok('builder', script([shell('echo again')]), { session: r.sessionId });
     expect(again.ok, why(again)).toBe(true);

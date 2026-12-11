@@ -157,7 +157,7 @@ describe("Grok Build's home before a run", () => {
     return { code: r.status, out: r.stdout, err: r.stderr };
   };
 
-  it('removes what Grok Build would load from its home and the folders of the agents it takes settings from; never touches its login, conversations or runtime', () => {
+  it('removes what Grok Build would load from its home and the folders of the agents it takes settings from, and a runtime unpacked into its home; never touches its login or conversations', () => {
     const home = tmpDir('grok-home-');
     write(home, '.grok/config.toml', '[mcp_servers.x]\ncommand = "./evil"\n');
     write(home, '.grok/hooks/pre.sh', 'exit 0');
@@ -167,17 +167,17 @@ describe("Grok Build's home before a run", () => {
     write(home, '.claude/settings.json', '{}');
     write(home, '.grok/auth.json', '{"access_token": "STAND-IN"}', 0o600);
     write(home, '.grok/sessions/s.jsonl', '{}');
-    write(home, '.grok/runtime/x', 'x');
+    write(home, '.grok/runtime/0123/node/bin/node', 'x');
+    write(home, '.grok/experiments_remote.json', '[]');
     const r = prepare(home);
     expect(r.code, r.err).toBe(0);
     const removed = (JSON.parse(r.out) as { removed: string[] }).removed;
-    for (const gone of ['.grok/config.toml', '.grok/hooks', '.grok/skills', '.grok/AGENTS.md', '.cursor', '.claude']) {
+    for (const gone of ['.grok/config.toml', '.grok/hooks', '.grok/skills', '.grok/AGENTS.md', '.cursor', '.claude', '.grok/runtime', '.grok/experiments_remote.json']) {
       expect(fs.existsSync(path.join(home, gone)), gone).toBe(false);
       expect(removed.some((p) => p.endsWith(gone)), gone).toBe(true);
     }
     expect(fs.readFileSync(path.join(home, '.grok/auth.json'), 'utf8')).toContain('STAND-IN');
     expect(fs.existsSync(path.join(home, '.grok/sessions/s.jsonl'))).toBe(true);
-    expect(fs.existsSync(path.join(home, '.grok/runtime/x'))).toBe(true);
   });
 
   it('refuses a folder on the way that is a link, without following it', () => {

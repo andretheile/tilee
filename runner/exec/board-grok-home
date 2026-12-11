@@ -9,12 +9,15 @@
 #     requirements.toml, sandbox.toml, trusted_folders.toml, lsp.json, statusline.sh), its rules and
 #     instructions (AGENTS.md, rules), its extensions (hooks and the files that switch them,
 #     skills, plugins and their data, agents, personas, workflows, commands), its memory, the logins
-#     of MCP servers (mcp_credentials.json), and its worktrees;
+#     of MCP servers (mcp_credentials.json), its worktrees, the list of experiments a settings fetch
+#     of the vendor's server recorded (experiments_remote.json), and a runtime unpacked into the
+#     home (runtime: its runs take the image's, /opt/grok/runtime, and it would leave an earlier
+#     version's beside a later one);
 #   - the folders of other agents it takes settings from (~/.cursor, ~/.claude, ~/.codex, ~/.agents),
 #     which its fixed configuration turns off as well;
 #
 # and never opens its login (~/.grok/auth.json and the files beside it), its conversations
-# (~/.grok/sessions) or its runtime (~/.grok/runtime, ~/.grok/bundled). How it follows no link:
+# (~/.grok/sessions) or the files it bundles (~/.grok/bundled). How it follows no link:
 # board_home.py. A folder on the way that is not a real folder is refused, and the run with it.
 #
 #   board-grok-home [--home <folder>] [--source <folder>]
@@ -39,7 +42,7 @@ PLAN = (
             'config.toml', 'settings.json', 'managed_config.toml', 'requirements.toml', 'sandbox.toml', 'trusted_folders.toml',
             'lsp.json', 'statusline.sh', 'AGENTS.md', 'rules', 'hooks', 'hooks-paths', 'disabled-hooks', 'skills', 'plugins',
             'plugin-data', 'agents', 'personas', 'workflows', 'commands', 'memory', 'memory-v2', 'mcp_credentials.json',
-            'worktrees', 'worktree_pool',
+            'worktrees', 'worktree_pool', 'experiments_remote.json', 'runtime',
         ),
         False,
     ),
