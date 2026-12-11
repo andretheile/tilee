@@ -867,6 +867,8 @@ scripts/update-workspaces                                         # every worksp
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
 ```
 
+To have the hub's health address name the commit it runs (`/api/health` answers `{"ok":true,"revision":"<commit>"}`), build it with the commit as a build argument and start it without building: `docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub:latest .`, then `scripts/up --no-build`. A deployer on the server can do all of this by itself for each new commit of a branch, once the repository's workflow passed: [`docs/deployments.md`](../docs/deployments.md).
+
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 
 `scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits, allowance and runtime its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.

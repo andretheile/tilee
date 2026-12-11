@@ -2,6 +2,7 @@
 # its data in the volume at /data. Build from the repository root:
 #
 #   docker build -f docker/hub.Dockerfile -t board-hub .
+#   docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub .
 #
 # It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in
 # it is BuildKit's alone, which runner/test/dockerfiles.test.ts checks.
@@ -54,11 +55,15 @@ RUN pnpm install --frozen-lockfile --prod --filter @tilee/hub
 
 # ---------------------------------------------------------------- the hub
 FROM ${NODE_IMAGE}
+# The commit the image is built from, which /api/health names: --build-arg REVISION=$(git rev-parse
+# HEAD). Left out, the hub names none.
+ARG REVISION=
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4400 \
     WIDGET_PORT=4401 \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    REVISION=${REVISION}
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/hub/node_modules hub/node_modules
