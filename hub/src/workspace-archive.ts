@@ -44,6 +44,7 @@ import {
   AGENT_NAMES,
   CHANNEL_NAMES,
   GIVEN_FILE_ID_PATTERN,
+  GONE_AGENT_LABELS,
   CONVERSATIONS,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
@@ -184,8 +185,8 @@ const listSchema = z.strictObject({
 const tokenOrNone = z.string().regex(PUBLIC_TOKEN_PATTERN, 'not a token').nullable();
 const accessLevel = z.enum(['view', 'edit']);
 
-/** Agent ids an older archive may name that this hub does not have: Cursor's, taken out by schema step 49. */
-const RETIRED_AGENTS: readonly string[] = ['cursor'];
+/** Agent ids an older archive may name that this hub does not have: those of the agents that left. */
+const RETIRED_AGENTS: readonly string[] = Object.keys(GONE_AGENT_LABELS);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**

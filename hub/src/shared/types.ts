@@ -2155,6 +2155,24 @@ export const AGENT_LABELS: Record<AgentName, string> = {
   opencode: 'OpenCode',
 };
 
+/**
+ * Agents that left, with their product names: a run one of them did stays named for it (in the
+ * API, the page and every text that names a run's agent), and nothing offers one for choosing.
+ */
+export const GONE_AGENT_LABELS = { cursor: 'Cursor' } as const satisfies Record<string, string>;
+export type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
+/** The agent a run was done by: one of the agents, or one that left. */
+export type RunAgentName = AgentName | GoneAgentName;
+
+export function isGoneAgentName(value: unknown): value is GoneAgentName {
+  return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
+}
+
+/** The product name of the agent a run was done by. */
+export function runAgentLabel(agent: RunAgentName): string {
+  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_LABELS[agent];
+}
+
 /** What the runner found about one agent CLI. Never an account name, an email or a token. */
 export interface AgentState {
   installed: boolean;
@@ -2759,7 +2777,7 @@ export interface ChatRun {
   conversation: Conversation;
   origin: RunOrigin;
   status: RunStatus;
-  agent: AgentName;
+  agent: RunAgentName;
   startedAt: string | null;
   endedAt: string | null;
   error: { kind: RunErrorKind; message: string; messageSaid?: Said } | null;

@@ -29,8 +29,10 @@ import {
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
+  GONE_AGENT_LABELS,
   isAgentName,
   isChannelName,
+  isGoneAgentName,
   isConversation,
   isInternetLevel,
   isLibraryId,
@@ -58,8 +60,10 @@ import {
   type RoutineRef,
   type RunErrorKind,
   type RunKind,
+  type RunAgentName,
   type RunOrigin,
   type RunStatus,
+  runAgentLabel,
 } from './shared/types.ts';
 import type { TriggerHub, TriggerRecord } from './triggers.ts';
 
@@ -347,13 +351,18 @@ export function suggestionOf(raw: string | null): { request: string } | undefine
   }
 }
 
+/** The agent a run row names: one of the agents or one that left (the hub writes no other id). */
+function runAgent(value: string): RunAgentName {
+  return isAgentName(value) || isGoneAgentName(value) ? value : 'claude';
+}
+
 function toRun(row: RunRow): ChatRun {
   const run: ChatRun = {
     id: row.id,
     conversation: conversationOf(row.conversation),
     origin: row.origin === 'routine' ? 'routine' : 'chat',
     status: row.status,
-    agent: (isAgentName(row.agent) ? row.agent : 'claude') as AgentName,
+    agent: runAgent(row.agent),
     startedAt: row.started_at,
     endedAt: row.ended_at,
     error: row.error_kind ? { kind: row.error_kind as RunErrorKind, message: row.error_message ?? '' } : null,
@@ -1043,7 +1052,7 @@ export class ChatHub {
     // starts while its agent is paused or its time is up, also a run that waited in the queue.
     // A run of an agent this hub does not offer ends; it never goes to another agent.
     if (!isAgentName(next.agent)) {
-      this.#end(user, next.id, 'failed', runError('unavailable', say('chat.agent_not_offered', { agent: next.agent })));
+      this.#end(user, next.id, 'failed', runError('unavailable', say('chat.agent_not_offered', { agent: isGoneAgentName(next.agent) ? GONE_AGENT_LABELS[next.agent] : next.agent })));
       return this.#dispatch(user, mode);
     }
     const agentName: AgentName = next.agent;
@@ -1374,7 +1383,7 @@ export class ChatHub {
       // A run that left no answer still leaves the place where the chat asks about its routines.
       this.#say(user, { ...about, role: 'notice', notice: 'routine' }, say('chat.routine_proposed'));
     }
-    const label = AGENT_LABELS[(isAgentName(row.agent) ? row.agent : 'claude') as AgentName];
+    const label = runAgentLabel(runAgent(row.agent));
     const kind: RunKind = row.origin === 'routine' ? 'routine' : conversationMode(conversation);
     // The run had another level of internet than the one it was started with:
     // said once, with the runner's reason. Less than asked is said calmly, for a routine only when

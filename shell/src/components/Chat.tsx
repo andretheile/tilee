@@ -21,6 +21,7 @@ import {
   conversationMode,
   hasPinnedWidget,
   parseWidgetRef,
+  runAgentLabel,
   TILE_CHATS_MAX,
   type AgentName,
   type BoardResponse,
@@ -973,7 +974,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                       ? t('Stopping…')
                       : run.routine
                         ? t('The routine “{title}” is starting…', { title: run.routine.title })
-                        : t('{agent} is starting…', { agent: AGENT_LABELS[run.agent] })}
+                        : t('{agent} is starting…', { agent: runAgentLabel(run.agent) })}
                   </span>
                 </li>
               )}
