@@ -2635,7 +2635,6 @@ export interface TileChat {
   title: string;
   /** A link that opens its topic in the person's Telegram chat; null without one. */
   telegramLink: string | null;
-  createdAt: string;
 }
 
 /** `GET /api/chat/tiles` */
@@ -2796,6 +2795,11 @@ export interface ChatResponse {
   run: CurrentRun | null;
   /** Runs waiting for their turn in this conversation. */
   queued: number;
+  /**
+   * Runs waiting in the queue of its mode, of all its conversations: for the assistant's, the board's
+   * assistant and every tile chat together. The limit of 5 is on this.
+   */
+  queuedInMode: number;
 }
 
 /** `POST /api/chat/messages` (202): the message and the run it starts. */
@@ -2828,11 +2832,12 @@ export type RunProgress = { type: 'text'; text: string } | { type: 'activity'; l
  * The `chat` event: `{ message }` when a
  * message was added, `{ run }` when a run changed status, `{ run: "<id>", event }` for a `text` or
  * `activity` event. A status change also carries `queued`, the number of runs waiting in that
- * conversation. Every shape carries `conversation`.
+ * conversation, and `queuedInMode`, the number waiting in its mode's one queue. Every shape carries
+ * `conversation`.
  */
 export type ChatEvent =
   | { conversation: Conversation; message: ChatMessage }
-  | { conversation: Conversation; run: ChatRun; queued: number }
+  | { conversation: Conversation; run: ChatRun; queued: number; queuedInMode: number }
   | { conversation: Conversation; run: string; event: RunProgress };
 
 // --- routines (server mode) -------------------------------------------------------------------

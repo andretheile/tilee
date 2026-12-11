@@ -7,6 +7,7 @@
 
 import {
   CONVERSATIONS,
+  conversationMode,
   DEFAULT_CONVERSATION,
   parseWidgetRef,
   widgetRef,
@@ -289,6 +290,8 @@ export interface ClientState {
   chatUnseen: PerConversation<boolean>;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
   tileChats: TileChat[] | null;
+  /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
+  chatQueued: Record<ChatMode, number>;
   /** Server mode: loaded when the routines panel is first opened, then kept current. */
   routines: RoutinesResponse | null;
   routinesError: string | null;
@@ -972,6 +975,7 @@ export class BoardClient implements DataSource {
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
     tileChats: null,
+    chatQueued: { assistant: 0, builder: 0 },
     routines: null,
     routinesError: null,
     timezone: null,
@@ -1340,6 +1344,7 @@ export class BoardClient implements DataSource {
       chatTab: DEFAULT_CONVERSATION,
       chatUnseen: NOTHING_UNSEEN,
       tileChats: null,
+      chatQueued: { assistant: 0, builder: 0 },
       routines: null,
       routinesError: null,
       timezone: null,
@@ -2592,7 +2597,7 @@ export class BoardClient implements DataSource {
         queued: chat.queued,
         stopping: stopping && chat.run?.id === stopping ? stopping : null,
       };
-      this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatError: null });
+      this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: chat.queuedInMode }, chatError: null });
     } catch (error) {
       // A tile chat removed meanwhile (in another tab, say) is no error here: the list says it went.
       if (error instanceof HubError && error.code === 'unknown_tile_chat') return;
@@ -2709,6 +2714,7 @@ export class BoardClient implements DataSource {
     }
     const { run } = event;
     const queued = typeof event.queued === 'number' ? event.queued : chat.queued;
+    if (typeof event.queuedInMode === 'number') this.#set({ chatQueued: { ...this.#state.chatQueued, [conversationMode(conversation)]: event.queuedInMode } });
     if (run.status === 'running') {
       const current = chat.run?.id === run.id ? chat.run : { ...run, text: '', activity: [], activitySaid: [] };
       // A routine that starts by itself is news in a conversation the user is not looking at.

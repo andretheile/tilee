@@ -1221,6 +1221,7 @@ CREATE TABLE telegram_topic_ends (
     user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     chat_id   TEXT NOT NULL,
     thread_id INTEGER NOT NULL,
+    name      TEXT,
     queued_at INTEGER NOT NULL,
     due_at    INTEGER NOT NULL
   ) STRICT;
@@ -1234,6 +1235,7 @@ CREATE TABLE tile_chats (
     created_at         TEXT NOT NULL,
     telegram_thread_id INTEGER,
     topic_after        INTEGER NOT NULL DEFAULT 0,
+    introduced_session TEXT,
     PRIMARY KEY (user_id, widget)
   ) STRICT;
 

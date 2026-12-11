@@ -279,11 +279,6 @@ export function isTopicGone(error: unknown): boolean {
   return error instanceof TelegramError && error.kind === 'refused' && error.status === 400 && /message thread not found|thread not found|topic_deleted|topic not found/i.test(error.detail);
 }
 
-/** Telegram's refusal of a message to a topic that is closed: it is there, and stays the tile chat's. */
-export function isTopicClosed(error: unknown): boolean {
-  return error instanceof TelegramError && error.kind === 'refused' && error.status === 400 && /topic_closed|topic is closed/i.test(error.detail);
-}
-
 /** The times of the loop (tests shorten them). */
 export interface TelegramTimes {
   /** getUpdates' long poll, in seconds. */

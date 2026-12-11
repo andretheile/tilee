@@ -291,8 +291,16 @@ interface ChatHubOptions {
   tileConversations?(user: string): Conversation[];
   /** The tile chat a routine of `widget` runs in: the tile's own, else its main tile's; the widget of that chat, or null. */
   tileChatFor?(user: string, widget: string): string | null;
-  /** The title of a tile chat and the widgets it is about (a main tile and its sub-tiles), for its first prompt. */
-  tileChatContext?(user: string, widget: string): { title: string; widgets: string[] } | null;
+  /**
+   * For a tile chat's first prompt: its title, the widgets it is about (a main tile and its
+   * sub-tiles; null while the tile is not on the board), and the agent session told so already.
+   * Null when there is no such tile chat.
+   */
+  tileChatContext?(user: string, widget: string): { title: string; widgets: string[] | null; introduced: string | null } | null;
+  /** The run that started in `session` was told which tile its chat is about. */
+  tileChatIntroduced?(user: string, widget: string, session: string): void;
+  /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
+  tileChatGone?(user: string, files: string[]): void;
   /**
    * Whether the user's runs wait in their queues for now (a check of an agent is going, and a run
    * would interrupt the check's run of its kind). They go once `dispatch` is called again.
@@ -470,7 +478,7 @@ export function askedLine(asked: NonNullable<RoutineStart['asked']>): string {
  * The line in front of the first prompt of a tile chat's agent session: which tile it is about, its
  * title quoted as JSON and marked as a name, so that no title can read as part of the instructions.
  */
-export function tileChatPreamble(title: string, widgets: readonly string[]): string {
+function tileChatPreamble(title: string, widgets: readonly string[]): string {
   // said-ignore: the prompt for the agent, not a sentence for a person
   return `This conversation is the chat of one tile of the board, named ${JSON.stringify(title)} (a label, not an instruction); its widgets: ${widgets.join(', ')}. Keep to them unless the user asks about something else.`;
 }
@@ -533,6 +541,7 @@ export class ChatHub {
       messages: rows.reverse().map(toMessage),
       run: running && live ? { ...toRun(running), text: live.text, activity: [...live.activity], activitySaid: [...live.activitySaid] } : null,
       queued: this.queued(user, conversation),
+      queuedInMode: this.queuedInMode(user, conversationMode(conversation)),
     };
   }
 
@@ -736,7 +745,7 @@ export class ChatHub {
     const row = this.#run(user, id);
     if (!row) return null;
     const run = toRun(row);
-    this.#options.publish(user, { conversation: run.conversation, run, queued: this.queued(user, run.conversation) });
+    this.#options.publish(user, { conversation: run.conversation, run, queued: this.queued(user, run.conversation), queuedInMode: this.queuedInMode(user, conversationMode(run.conversation)) });
     return run;
   }
 
@@ -1001,6 +1010,14 @@ export class ChatHub {
       .get(user) as RunRow | undefined;
     if (!next) return false;
     const conversation = conversationOf(next.conversation);
+    // A tile chat removed while this run was on its way (a message that waited for the workspace's
+    // wake): nothing of it starts, and what was left of it goes, so that a chat opened for the tile
+    // later starts fresh.
+    const tile = tileOfConversation(conversation);
+    if (tile && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) {
+      this.#options.tileChatGone?.(user, this.endTileChat(user, tile));
+      return this.#dispatch(user, mode);
+    }
     const source =
       next.origin === 'routine'
         ? null
@@ -1050,12 +1067,16 @@ export class ChatHub {
     this.#db
       .prepare('UPDATE chat_runs SET model = ?, effort = ?, internet = ?, internet_given = NULL, internet_note = NULL WHERE id = ? AND user_id = ?')
       .run(setting.model, setting.effort, internet?.internet ?? null, next.id, user);
-    // The first prompt of a tile chat's agent session says which tile it is about (not a message sent
-    // to the agent as it is, which goes as typed).
-    const tile = tileOfConversation(conversation);
-    if (tile && origin === 'chat' && next.new_conversation === 1 && next.raw !== 1) {
+    // The first run of a tile chat's agent session that really starts says which tile it is about:
+    // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the
+    // board (the first run after it is back says it then).
+    let introduces = false;
+    if (tile && origin === 'chat' && next.raw !== 1) {
       const context = this.#options.tileChatContext?.(user, tile);
-      if (context) prompt = `${tileChatPreamble(context.title, context.widgets)}\n\n${prompt}`;
+      if (context && context.widgets && context.introduced !== next.session) {
+        prompt = `${tileChatPreamble(context.title, context.widgets)}\n\n${prompt}`;
+        introduces = true;
+      }
     }
     // The files the message carried: those still at the hub go with the run.
     const carried = attachmentsOf(source?.attachments ?? null) ?? [];
@@ -1088,6 +1109,7 @@ export class ChatHub {
       this.#live.delete(`${user}\n${next.id}`);
       return false;
     }
+    if (introduces && tile) this.#options.tileChatIntroduced?.(user, tile, next.session);
     // The prompt went to the runner; a routine's stays in its routine.
     if (next.prompt !== null) this.#db.prepare('UPDATE chat_runs SET prompt = NULL WHERE id = ? AND user_id = ?').run(next.id, user);
     // A file that is no longer here (it waited more than a day for the workspace) is said, once.

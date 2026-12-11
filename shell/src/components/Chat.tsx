@@ -19,6 +19,7 @@ import {
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
+  hasPinnedWidget,
   parseWidgetRef,
   TILE_CHATS_MAX,
   type AgentName,
@@ -434,7 +435,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
       .catch((failure: unknown) => setError(errorSentence(failure)))
       .finally(() => setBusy(false));
   };
-  const chip = (conversation: Conversation, label: string) => {
+  const chip = (conversation: Conversation, label: string, offBoard = false) => {
     const selected = tab === conversation;
     return (
       <button
@@ -443,9 +444,12 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
         className="chat-tile-chip"
         aria-pressed={selected}
         data-conversation={conversation}
+        data-off-board={offBoard ? '' : undefined}
+        title={offBoard ? t('This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.') : undefined}
         onClick={() => client.setChatTab(conversation)}
       >
         <span className="chat-tile-chip-label">{label}</span>
+        {offBoard && <span className="chat-tile-chip-gone">{t('not on the board')}</span>}
         {state.chats[conversation]?.run && (
           <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
             <SpinnerIcon size={10} />
@@ -459,7 +463,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
     <div className="chat-tiles">
       <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
         {chip('assistant', t('Board'))}
-        {tileChats.map((c) => chip(c.conversation, c.title))}
+        {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget)))}
         {addable.length > 0 && tileChats.length < TILE_CHATS_MAX && (
           <select
             className="chat-tile-add"
@@ -485,7 +489,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
             <p>
               {tileChat.telegramLink
-                ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end, and its Telegram topic is closed.', { title: tileChat.title })
+                ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
                 : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
             </p>
             <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
@@ -1245,7 +1249,9 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
         )}
         <p className="chat-hint">
           {text.length > TEXT_MAX - 1000 ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)} · ` : ''}
-          {chat && chat.queued > 0 ? `${t('{n} waiting|{n} waiting', { n: chat.queued })} · ` : ''}
+          {chat && state.chatQueued[mode] > 0
+            ? `${mode === 'assistant' ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: state.chatQueued[mode] }) : t('{n} waiting|{n} waiting', { n: state.chatQueued[mode] })} · `
+            : ''}
           {tileTitle !== null ? TILE_TAB.hint : TABS[mode].hint}
         </p>
       </footer>

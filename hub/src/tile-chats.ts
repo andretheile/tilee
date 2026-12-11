@@ -4,10 +4,15 @@
 // account's assistant runs. This file keeps the rows of table tile_chats: the title, an id that is
 // new for every opening (so that work begun for one opening is never taken for the next), and the
 // topic it has in the paired Telegram chat when the server's bot has topics on (channels.ts makes
-// and closes the topics). At most TILE_CHATS_MAX per account.
+// the topics, and marks one as removed when its tile chat is), and the agent session that was told
+// which tile it is about. At most TILE_CHATS_MAX per account.
+//
+// A tile chat stays when its tile leaves the board (the tile may come back from the history); a tile
+// of the same name that comes back continues it.
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { notSuspended } from './accounts.ts';
 import { TILE_CHAT_TITLE_MAX, TILE_CHATS_MAX, WIDGET_NAME_PATTERN } from './shared/types.ts';
 
 /** A row of tile_chats. */
@@ -21,6 +26,8 @@ export interface TileChatRow {
   threadId: number | null;
   /** No new try to make its topic before this time (ms). */
   topicAfter: number;
+  /** The agent session whose first run that started was told which tile it is about. */
+  introducedSession: string | null;
 }
 
 interface StoredRow {
@@ -30,12 +37,13 @@ interface StoredRow {
   created_at: string;
   telegram_thread_id: number | null;
   topic_after: number;
+  introduced_session: string | null;
 }
 
-const COLUMNS = 'widget, id, title, created_at, telegram_thread_id, topic_after';
+const COLUMNS = 'widget, id, title, created_at, telegram_thread_id, topic_after, introduced_session';
 
 function rowOf(r: StoredRow): TileChatRow {
-  return { widget: r.widget, id: r.id, title: r.title, createdAt: r.created_at, threadId: r.telegram_thread_id, topicAfter: r.topic_after };
+  return { widget: r.widget, id: r.id, title: r.title, createdAt: r.created_at, threadId: r.telegram_thread_id, topicAfter: r.topic_after, introducedSession: r.introduced_session };
 }
 
 /** A tile chat's title: one line without control characters, at most TILE_CHAT_TITLE_MAX characters; `fallback` when nothing is left. */
@@ -46,6 +54,11 @@ export function cleanTileChatTitle(raw: string, fallback: string): string {
     .trim();
   const text = [...cleaned].slice(0, TILE_CHAT_TITLE_MAX).join('').trim();
   return text || fallback;
+}
+
+/** The name a removed tile chat's Telegram topic gets: its title and a word that says it was removed, in the person's language. */
+export function removedTopicName(title: string, language: string | null): string {
+  return [...(language === 'de' ? `${title} (entfernt)` : `${title} (removed)`)].slice(0, 128).join('');
 }
 
 const isThread = (value: number | null): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -96,6 +109,7 @@ export class TileChatStore {
       createdAt: new Date(this.#now()).toISOString(),
       threadId: null,
       topicAfter: 0,
+      introducedSession: null,
     };
     const added = this.#db
       .prepare('INSERT OR IGNORE INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)')
@@ -131,6 +145,11 @@ export class TileChatStore {
     if (changed > 0) this.#changed(user);
   }
 
+  /** The run that started in `session` was told which tile the chat is about. */
+  introduced(user: string, widget: string, session: string): void {
+    this.#db.prepare('UPDATE tile_chats SET introduced_session = ? WHERE user_id = ? AND widget = ?').run(session, user, widget);
+  }
+
   /** A failed try to make its topic: none again before `after`. */
   waitForTopic(user: string, id: string, after: number): void {
     this.#db.prepare('UPDATE tile_chats SET topic_after = ? WHERE user_id = ? AND id = ?').run(after, user, id);
@@ -142,13 +161,17 @@ export class TileChatStore {
     if (changed > 0) this.#changed(user);
   }
 
-  /** Tile chats of paired accounts that have no topic and may try for one now. */
+  /**
+   * Tile chats of paired accounts that have no topic and may try for one now. A suspended account's
+   * are left out here, so that they never stand in the way of the others'.
+   */
   waitingForTopics(now: number, limit: number): (TileChatRow & { user: string; chatId: string })[] {
     const rows = this.#db
       .prepare(
-        `SELECT t.user_id, l.chat_id, t.widget, t.id, t.title, t.created_at, t.telegram_thread_id, t.topic_after
+        `SELECT t.user_id, l.chat_id, t.widget, t.id, t.title, t.created_at, t.telegram_thread_id, t.topic_after, t.introduced_session
            FROM tile_chats t JOIN channel_links l ON l.user_id = t.user_id AND l.channel = 'telegram' AND l.chat_id IS NOT NULL
-          WHERE t.telegram_thread_id IS NULL AND t.topic_after <= ?
+           JOIN users u ON u.id = t.user_id
+          WHERE t.telegram_thread_id IS NULL AND t.topic_after <= ? AND ${notSuspended('u')}
           ORDER BY t.created_at LIMIT ?`,
       )
       .all(now, limit) as unknown as (StoredRow & { user_id: string; chat_id: string })[];

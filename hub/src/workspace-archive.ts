@@ -31,7 +31,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
 import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, offersOf, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
-import { cleanTileChatTitle } from './tile-chats.ts';
+import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
@@ -955,6 +955,18 @@ export function importAccountArchive(
       for (const table of ['workspace_projects', 'project_requests']) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(account);
     }
     db.prepare('UPDATE users SET timezone = ?, language = ? WHERE id = ?').run(a.account.timezone, a.account.language, account);
+    // The tile chats it replaces: what waits to go out for them goes, and their Telegram topics are
+    // marked as removed, as when a tile chat is removed (the hub that sends does it); the imported
+    // ones get topics of their own.
+    const link = db.prepare("SELECT chat_id FROM channel_links WHERE user_id = ? AND channel = 'telegram' AND chat_id IS NOT NULL").get(account) as { chat_id: string } | undefined;
+    if (link) {
+      const markRemoved = db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, ?, ?, ?)');
+      const now = Date.now();
+      for (const t of db.prepare('SELECT title, telegram_thread_id FROM tile_chats WHERE user_id = ? AND telegram_thread_id IS NOT NULL').all(account) as { title: string; telegram_thread_id: number }[]) {
+        markRemoved.run(account, link.chat_id, t.telegram_thread_id, removedTopicName(t.title, a.account.language), now, now);
+      }
+    }
+    db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND (tile IS NOT NULL OR follows IN (SELECT id FROM telegram_outbox WHERE user_id = ? AND tile IS NOT NULL))').run(account, account);
     for (const [table, column] of [
       ['routine_events', 'user_id'],
       ['routines', 'user_id'],

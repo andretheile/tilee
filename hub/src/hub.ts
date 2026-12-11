@@ -73,7 +73,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -378,9 +378,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     tileChatContext: (user, widget) => {
       const row = tileChats.get(user, widget);
       if (!row) return null;
-      const entry = pinnedOf(user).find((e) => e.widget === widget);
+      const pinned = pinnedOf(user);
+      // A tile no longer on the board is not named to the agent.
+      if (!hasPinnedWidget(pinned, widget)) return { title: row.title, widgets: null, introduced: row.introducedSession };
+      const entry = pinned.find((e) => e.widget === widget);
       const subs = (entry?.subTiles ?? []).map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
-      return { title: row.title, widgets: [widget, ...subs] };
+      return { title: row.title, widgets: [widget, ...subs], introduced: row.introducedSession };
+    },
+    tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
+    tileChatGone: (user, files) => {
+      for (const id of files) parts.uploads.delete(user, id);
     },
     staleMs: options.runStaleMs,
     sweepMs: options.runSweepMs,

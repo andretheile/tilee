@@ -4041,8 +4041,11 @@ export const de = {
   'Open a chat for one tile': 'Einen Chat für eine Kachel öffnen',
   '+ Tile chat…': '+ Kachel-Chat …',
   'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
-  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end, and its Telegram topic is closed.':
-    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden, und sein Thema in Telegram wird geschlossen.',
+  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.':
+    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden; sein Thema in Telegram bleibt, als entfernt gekennzeichnet, und du kannst es dort löschen, wenn du möchtest.',
+  'This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.':
+    'Diese Kachel ist nicht mehr auf deinem Board. Ihr Chat bleibt; kommt die Kachel zurück, geht er hier weiter.',
+  'not on the board': 'nicht auf dem Board',
   'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.':
     'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden.',
   Keep: 'Behalten',
@@ -4055,4 +4058,6 @@ export const de = {
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',
   'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
     'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
+  '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
+    '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
 } as const satisfies Record<string, string>;

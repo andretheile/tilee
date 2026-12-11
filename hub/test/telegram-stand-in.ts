@@ -2,7 +2,8 @@
 // (a long poll that holds until an update comes or its timeout ends), sendMessage, getFile and the
 // file download, and sendPhoto and sendDocument as multipart uploads (what a request of that form
 // carries is kept, the file's bytes too); topics of a private chat when the bot has them on
-// (createForumTopic, closeForumTopic, a message into a topic, one the person deleted or closed), with the
+// (createForumTopic, editForumTopic and deleteForumTopic; closeForumTopic refused, as Telegram offers it
+// for forum groups only; a message into a topic, one the person deleted), with the
 // token in the path as Telegram has it. No test ever reaches Telegram. It can be made hostile: slow, a huge answer, garbage, the same updates again
 // whatever the offset, 429 with retry_after, any other refusal, a description that carries the URL
 // with the token, and a file larger than it declares.
@@ -37,7 +38,6 @@ export interface SentFile {
 export interface Topic {
   chat_id: string;
   name: string;
-  closed: boolean;
   deleted: boolean;
 }
 
@@ -137,7 +137,6 @@ export class TelegramStandIn {
     if (thread === undefined) return null;
     const topic = this.topics.get(Number(thread));
     if (!this.topicsOn || !topic || topic.deleted || topic.chat_id !== String(chatId)) return 'Bad Request: message thread not found';
-    if (topic.closed) return 'Bad Request: TOPIC_CLOSED';
     return null;
   }
 
@@ -296,14 +295,25 @@ export class TelegramStandIn {
         const name = String(body.name ?? '');
         if (name.length < 1 || name.length > 128) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NAME_INVALID' });
         const id = this.#nextThread++;
-        this.topics.set(id, { chat_id: String(body.chat_id), name, closed: false, deleted: false });
+        this.topics.set(id, { chat_id: String(body.chat_id), name, deleted: false });
         return json(200, { ok: true, result: { message_thread_id: id, name, icon_color: 7322096 } });
       }
-      case 'closeForumTopic': {
+      case 'closeForumTopic':
+        // Every chat here is a private one, and Telegram closes topics of forum groups only.
+        return json(400, { ok: false, error_code: 400, description: 'Bad Request: the chat is not a forum' });
+      case 'editForumTopic': {
         const topic = this.topics.get(Number(body.message_thread_id));
         if (!topic || topic.deleted || topic.chat_id !== String(body.chat_id)) return json(400, { ok: false, error_code: 400, description: 'Bad Request: message thread not found' });
-        if (topic.closed) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NOT_MODIFIED' });
-        topic.closed = true;
+        const name = String(body.name ?? '');
+        if (name.length < 1 || name.length > 128) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NAME_INVALID' });
+        if (name === topic.name) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NOT_MODIFIED' });
+        topic.name = name;
+        return json(200, { ok: true, result: true });
+      }
+      case 'deleteForumTopic': {
+        const topic = this.topics.get(Number(body.message_thread_id));
+        if (!topic || topic.deleted || topic.chat_id !== String(body.chat_id)) return json(400, { ok: false, error_code: 400, description: 'Bad Request: message thread not found' });
+        topic.deleted = true;
         return json(200, { ok: true, result: true });
       }
       case 'getFile': {

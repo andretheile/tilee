@@ -1295,9 +1295,11 @@ const INVITATION_ID_PATTERN = /^iv_[A-Za-z0-9_-]{12}$/;
 export const MIGRATIONS: readonly string[] = [
   // 48: tile chats. A tile chat is a conversation of the assistant's mode for one tile (or a main
   // tile and its topic), `assistant:<widget>` in chat_messages, chat_runs and chat_sessions; its row
-  // here holds its title, a fresh id per opening, and, when the server's bot has topics on, the
-  // topic of the paired Telegram chat it has (topic_after: no try to make one before then).
-  // telegram_topic_ends: topics of removed tile chats that wait to be closed. telegram_outbox: the
+  // here holds its title, a fresh id per opening, the agent session that was told which tile it is
+  // about (introduced_session), and, when the server's bot has topics on, the topic of the paired
+  // Telegram chat it has (topic_after: no try to make one before then). telegram_topic_ends: topics
+  // that wait to be marked as removed (renamed to `name`), or, without a name, deleted because they
+  // were made for a tile chat that was gone by then and hold nothing. telegram_outbox: the
   // tile chat a row belongs to (its topic is looked up when it is sent) or the topic a reply goes
   // to. telegram_offset.topics: whether the bot said it has topics on, the last time it was asked.
   `
@@ -1309,6 +1311,7 @@ export const MIGRATIONS: readonly string[] = [
     created_at         TEXT NOT NULL,
     telegram_thread_id INTEGER,
     topic_after        INTEGER NOT NULL DEFAULT 0,
+    introduced_session TEXT,
     PRIMARY KEY (user_id, widget)
   ) STRICT;
   CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
@@ -1317,6 +1320,7 @@ export const MIGRATIONS: readonly string[] = [
     user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     chat_id   TEXT NOT NULL,
     thread_id INTEGER NOT NULL,
+    name      TEXT,
     queued_at INTEGER NOT NULL,
     due_at    INTEGER NOT NULL
   ) STRICT;

@@ -1,10 +1,12 @@
 // Tile chats: a chat with the assistant for one tile (or a main tile and its topic), opened and
 // removed on the board. Its own messages and agent session, a first prompt that names the tile, the
 // one queue of the account's assistant runs, a tile's routines in its chat, a removal that leaves
-// nothing behind (its runs cancelled or stopped), `bin/board suggest` from it, and a run token
-// whose stored conversation is not known never has the builder's rights.
+// nothing behind (its runs cancelled or stopped, its files deleted, also when it comes while a message
+// waits for the workspace's wake), `bin/board suggest` from it, and a run token whose stored
+// conversation is not known never has the builder's rights. The first prompt goes with the first run
+// that really starts, and never names a tile that is not on the board.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QUEUE_MAX } from '../src/chat.ts';
 import type { ChatResponse, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -44,6 +46,10 @@ const nextRun = async (count: number) => {
   return runTriggers()[count - 1]!;
 };
 const db = () => server().db;
+const left = (table: string, conversation = 'assistant:todo') =>
+  (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice' AND conversation = ?`).get(conversation) as { n: number }).n;
+const PREAMBLE = 'This conversation is the chat of one tile of the board';
+const ATTACHED = (id: string) => JSON.stringify([{ id, name: 'list.csv', size: 3, type: 'text/csv' }]);
 
 describe('opening a tile chat', () => {
   it('is for a widget of the person’s own board, once per tile however often it is asked, with the title of its topic or the tile, and only with a session', async () => {
@@ -96,6 +102,28 @@ describe('a tile chat', () => {
     expect((await chat('assistant:todo')).body.messages.map((m) => m.text)).toEqual(['what is due?', 'three things', 'and tomorrow?', 'one thing']);
   });
 
+  it('the first prompt goes with the first run that really starts: not with a message sent to the agent as it is, and not while the tile is off the board', async () => {
+    await open('todo', 'Daily things');
+    const raw = (await send('/context', 'assistant:todo')).body.run;
+    expect((await nextRun(1)).prompt).toBe('/context');
+    await end(raw.id, 'context');
+    // The tile leaves the board: its chat stays, and its prompt names no tile.
+    const without = JSON.stringify({ version: 1, title: 'Snapshot board', pinned: [] });
+    expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1235', files: boardFiles({ 'board.json': without }) } })).status).toBe(200);
+    const off = (await send('still there?', 'assistant:todo')).body.run;
+    expect((await nextRun(2)).prompt).toBe('still there?');
+    await end(off.id, 'yes');
+    // Back on the board: the next run says which tile it is, once.
+    const back = JSON.stringify({ version: 1, title: 'Snapshot board', pinned: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }] });
+    expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1236', files: boardFiles({ 'board.json': back }) } })).status).toBe(200);
+    const on = (await send('what is due?', 'assistant:todo')).body.run;
+    const third = await nextRun(3);
+    expect(third.prompt).toMatch(new RegExp(`^${PREAMBLE}.*its widgets: todo\\..*\n\nwhat is due\\?$`, 's'));
+    await end(on.id, 'three things');
+    await send('and then?', 'assistant:todo');
+    expect((await nextRun(4)).prompt).toBe('and then?');
+  });
+
   it('shares the one queue of the account’s assistant runs: one runs at a time, at most 5 wait across all its chats, the builder beside them', async () => {
     await open('todo');
     await open('notes');
@@ -113,6 +141,18 @@ describe('a tile chat', () => {
     await end(going.id, 'done');
     await waitFor(() => (runTriggers().length >= 3 ? true : undefined));
     expect(runTriggers()[2]).toMatchObject({ mode: 'assistant', prompt: expect.stringContaining('waiting 0') });
+  });
+
+  it('the page reads the count of the whole queue of its mode, in each chat and in each run’s event', async () => {
+    await open('todo');
+    const page = await world.shell('alice');
+    await send('one', 'assistant');
+    await send('two', 'assistant:todo');
+    await send('three', 'assistant');
+    expect((await chat('assistant:todo')).body).toMatchObject({ queued: 1, queuedInMode: 2 });
+    expect((await chat('assistant')).body).toMatchObject({ queued: 1, queuedInMode: 2 });
+    expect((await chat('builder')).body).toMatchObject({ queued: 0, queuedInMode: 0 });
+    await waitFor(() => (page.events.some((e) => e.event === 'chat' && (e.data as { queuedInMode?: number }).queuedInMode === 2) ? true : undefined));
   });
 
   it('runs the routines of its tile, and of the sub-tiles of its main tile; others run in the board’s', async () => {
@@ -176,6 +216,54 @@ describe('removing a tile chat', () => {
     expect(trigger).toMatchObject({ run: fresh.id, newConversation: true });
     expect(trigger.conversation).not.toBe(firstRun.conversation);
     expect(trigger.prompt).toContain('again');
+  });
+
+  it('deletes the files its messages carried', async () => {
+    await open('todo');
+    const id = `up_${'a'.repeat(32)}`;
+    db().prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, attachments) VALUES ('m_tile', 'alice', 'user', 'see the file', '2026-12-01T10:00:00Z', 'assistant:todo', ?)").run(ATTACHED(id));
+    const deleted = vi.spyOn(server().uploads, 'delete');
+    expect((await remove('todo')).status).toBe(200);
+    expect(deleted).toHaveBeenCalledWith('alice', id);
+  });
+
+  it('while a message to it waits for the workspace’s wake: the message is refused after the wait, and nothing of it is stored', async () => {
+    await open('todo');
+    const sleep = server().sleep;
+    const awake = sleep.awake.bind(sleep);
+    sleep.awake = async (user: string, why: Parameters<typeof sleep.awake>[1]) => {
+      // Removed in another tab meanwhile.
+      expect((await remove('todo')).status).toBe(200);
+      return awake(user, why);
+    };
+    try {
+      expect((await send('are you there?', 'assistant:todo')).body).toMatchObject({ error: { code: 'unknown_tile_chat' } });
+    } finally {
+      sleep.awake = awake;
+    }
+    expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
+    expect(runTriggers()).toEqual([]);
+    await open('todo');
+    await send('fresh?', 'assistant:todo');
+    expect(await nextRun(1)).toMatchObject({ newConversation: true, prompt: expect.stringContaining(PREAMBLE) });
+  });
+
+  it('a run of it found waiting after it was gone never starts: it ends, and its messages, session and files go', async () => {
+    await open('todo');
+    const board = (await send('board one', 'assistant')).body.run;
+    await nextRun(1);
+    const waiting = (await send('tile one', 'assistant:todo')).body.run;
+    expect(waiting.status).toBe('queued');
+    const id = `up_${'b'.repeat(32)}`;
+    db().prepare("UPDATE chat_messages SET attachments = ? WHERE user_id = 'alice' AND conversation = 'assistant:todo'").run(ATTACHED(id));
+    // Its row went while its run was on its way into the queue.
+    db().prepare("DELETE FROM tile_chats WHERE user_id = 'alice' AND widget = 'todo'").run();
+    const deleted = vi.spyOn(server().uploads, 'delete');
+    await end(board.id, 'board answer');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(runTriggers()).toHaveLength(1);
+    expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
+    expect(deleted).toHaveBeenCalledWith('alice', id);
   });
 
   it('another person cannot remove one', async () => {

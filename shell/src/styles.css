@@ -4186,6 +4186,12 @@ button.share-badge[data-public]:hover {
   white-space: nowrap;
 }
 
+.chat-tile-chip-gone {
+  font-weight: 400;
+  font-style: italic;
+  white-space: nowrap;
+}
+
 .chat-tile-chip:hover {
   color: var(--board-fg);
 }

@@ -351,7 +351,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     }
   });
 
-  it('a tile chat travels with its messages and session; its Telegram topic stays behind; a removed one leaves nothing in the archive', async () => {
+  it('a tile chat travels with its messages and session; its Telegram topic stays behind, marked as removed; a removed one leaves nothing in the archive', async () => {
     const { dir } = await aliceOnA();
     let db = openHubDb(dir);
     try {
@@ -369,11 +369,22 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(a.chat.tileChats).toEqual([{ widget: 'tasks', title: 'My tasks', createdAt: '2026-12-01T12:00:00.000Z' }]);
     expect(json).not.toContain('Of a chat removed');
     expect(json).not.toContain('sess-gone');
+    // Paired meanwhile: a text waits to go out for the tile chat, another for the chat itself.
+    db = openHubDb(dir);
+    try {
+      db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('alice', 'telegram', '70001', 0, '2026-12-01T12:00:00.000Z')").run();
+      db.prepare("INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, tile) VALUES ('alice', '70001', 'for the tile', 0, 0, 1, 'tasks'), ('alice', '70001', 'for the chat', 0, 0, 1, NULL)").run();
+    } finally {
+      db.close();
+    }
     const done = admin(dir, ['import-account', 'alice', '--replace', '--framed', '--opened-encrypted'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
     db = openHubDb(dir);
     try {
       expect(db.prepare("SELECT widget, title, telegram_thread_id FROM tile_chats WHERE user_id = 'alice'").all()).toEqual([{ widget: 'tasks', title: 'My tasks', telegram_thread_id: null }]);
+      // The topic of the replaced tile chat is marked as removed (alice reads German), and nothing goes into the imported one that was meant for the old.
+      expect(db.prepare("SELECT chat_id, thread_id, name FROM telegram_topic_ends WHERE user_id = 'alice'").all()).toEqual([{ chat_id: '70001', thread_id: 77, name: 'My tasks (entfernt)' }]);
+      expect(db.prepare("SELECT body FROM telegram_outbox WHERE user_id = 'alice'").all()).toEqual([{ body: 'for the chat' }]);
       expect(db.prepare("SELECT text FROM chat_messages WHERE user_id = 'alice' AND conversation = 'assistant:tasks' ORDER BY seq").all()).toEqual([{ text: 'What is due?' }, { text: 'Ship archive' }]);
       expect(db.prepare("SELECT session FROM chat_sessions WHERE user_id = 'alice' AND conversation = 'assistant:tasks'").get()).toEqual({ session: 'sess-tile' });
     } finally {

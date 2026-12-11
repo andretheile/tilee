@@ -126,6 +126,8 @@ export async function submitMessage(
   // the copy that went first; this one gets its answer, as after a restart.
   const taken = key ? server.chat.byKey(user, key) : null;
   if (taken) return { ok: true, status: taken.run === null ? 200 : 202, body: taken };
+  // A tile chat removed while the message waited (in another tab, say) takes nothing more.
+  if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   if (!server.triggers.isOnline(user)) {
     return { ok: false, status: 409, code: 'workspace_offline', message: 'the workspace is not connected; start it and try again' };
   }
@@ -155,16 +157,15 @@ function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
     widget: row.widget,
     title: row.title,
     telegramLink: server.channels.topicLink(row.threadId),
-    createdAt: row.createdAt,
   };
 }
 
 /**
  * Removes a tile chat and everything of it: the row, its runs (the waiting ones cancelled, the running
  * one stopped), its messages and the files they carried, its agent session, what waits to go out for
- * it to a channel; its Telegram topic is closed, never deleted. False when there was none.
+ * it to a channel; its Telegram topic is marked as removed, never closed or deleted. False when there was none.
  */
-export function removeTileChat(server: ServerParts, user: string, widget: string): boolean {
+function removeTileChat(server: ServerParts, user: string, widget: string): boolean {
   const removed = server.tileChats.remove(user, widget);
   if (!removed) return false;
   for (const id of server.chat.endTileChat(user, widget)) server.uploads.delete(user, id);
