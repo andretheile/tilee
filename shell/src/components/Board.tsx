@@ -161,11 +161,17 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       navigate(settingsPath(entry), { state: { [PUSHED]: true }, scroll: false });
     }
   }, []);
+  // The browser goes back a moment after it is asked to. A second close before that (one Escape can
+  // bring the window's cancel and its close) must not go back again, out of the board.
+  const closingSettings = useRef(false);
   const closeSettings = useCallback(() => {
-    if (settingsOfPath(window.location.pathname) === null) return;
+    if (closingSettings.current || settingsOfPath(window.location.pathname) === null) return;
     setSettingsFocus(null);
-    if (pushedHere()) window.history.back();
-    else navigate('/', { replace: true, scroll: false });
+    if (pushedHere()) {
+      closingSettings.current = true;
+      window.addEventListener('popstate', () => (closingSettings.current = false), { once: true });
+      window.history.back();
+    } else navigate('/', { replace: true, scroll: false });
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
   // The hint to add an e-mail address, the person's, whose handle the session signed in with.

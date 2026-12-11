@@ -413,3 +413,17 @@ test('the agents panel with points not built yet, and one\'s own page that is of
     }
   }
 });
+
+test('Escape pressed twice in a row in the settings closes them and leaves the board where it is', async ({ world }) => {
+  const { page } = await phone(world);
+  await openSetting(page, 'Look');
+  // From the entry back to the list.
+  await page.keyboard.press('Escape');
+  await expect(settingsList(page)).toBeVisible();
+  // Two presses before the browser has gone back: the second must not go back again, out of the board.
+  await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Escape')]);
+  await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator(pinned('echo'))).toBeVisible();
+});
