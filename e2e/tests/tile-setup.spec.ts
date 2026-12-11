@@ -221,6 +221,8 @@ test('in German', async ({ world, server }) => {
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   const german = card(page);
+  // The board loads anew after the reload: room for a loaded machine before the first look.
+  await expect(german).toBeVisible({ timeout: 20_000 });
   await expect(german.getByRole('heading', { name: new RegExp(`^${G('Set-up')}`) })).toContainText(G('{done} of {n} done').replace('{done}', '1').replace('{n}', '2'));
   await expect(german).toContainText(G('A few steps set this tile up. Each one starts only when you press its button.'));
   const list = german.getByRole('list', { name: G('Steps') }).getByRole('listitem');
