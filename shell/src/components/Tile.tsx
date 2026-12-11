@@ -378,6 +378,8 @@ function OwnTile({
               people={info.people !== undefined}
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
+              // On a touch screen it rests until tapped, on the board; opened, it is active from the start.
+              restsOnTouch={zone !== 'full'}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);

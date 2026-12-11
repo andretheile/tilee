@@ -11741,6 +11741,36 @@ summary.code-file-name {
   inset: 0;
 }
 
+/*
+ * One's own tile on a touch screen (WidgetFrame's restsOnTouch): at rest a clear layer over its frame
+ * takes the touches, so a swipe or a pinch that starts on it moves the board; a tap makes it the
+ * active one, marked by a quiet ring in the board's accent, and its frame takes touches until a press
+ * elsewhere. (The layer goes rather than the frame's pointer-events changing: a frame let in that way
+ * took the touches without scrolling.)
+ */
+.frame-rest {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .frame-rest {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+  }
+
+  .frame-box[data-touch-rest][data-active]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--board-accent) 70%, transparent);
+    pointer-events: none;
+  }
+}
+
 .frame-cover {
   position: absolute;
   inset: 0;
