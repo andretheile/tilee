@@ -679,7 +679,7 @@ export interface WidgetConnect {
 /** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
 export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
-export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 /** Names a secret may not have. */
 export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 /** At most this many secrets per workspace. */
@@ -1183,7 +1183,7 @@ export interface OnboardingResponse {
  * The agents /welcome offers: those with a guided sign-in, in the page's
  * order. hub/test/onboarding.test.ts checks them against the vendors' sign-in hosts (logins.ts).
  */
-export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity'];
+export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
 /**
  * Who makes each agent and the subscription it needs, for the choice on /welcome. These words are to
@@ -1194,7 +1194,7 @@ export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; pla
   codex: { vendor: 'OpenAI', needs: 'included in paid ChatGPT plans', plan: 'a paid ChatGPT plan' },
   copilot: { vendor: 'GitHub', needs: 'included in GitHub Copilot plans', plan: 'GitHub Copilot' },
   antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Antigravity with your Google account' },
-  cursor: { vendor: 'Cursor', needs: 'a Cursor subscription', plan: 'Cursor' },
+  grok: { vendor: 'SpaceXSI', needs: 'included in SuperGrok and X Premium Plus', plan: 'SuperGrok or X Premium Plus' },
   opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
 };
 
@@ -2133,7 +2133,7 @@ export interface PublicResponse {
  * (runner/src/agents/), which hub/test/checks.test.ts and security.test.ts compare with the hub's
  * copies. GitHub Copilot CLI is the fifth.
  */
-export const AGENT_NAMES = ['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const;
+export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 
 export function isAgentName(value: unknown): value is AgentName {
@@ -2149,7 +2149,7 @@ export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  cursor: 'Cursor',
+  grok: 'Grok Build',
   antigravity: 'Antigravity',
   copilot: 'GitHub Copilot CLI',
   opencode: 'OpenCode',
@@ -2283,7 +2283,9 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
   claude: { 1: [] },
   // Codex's file tools work in its environment, as a command user, since separationRev 2.
   codex: { 1: [], 2: [] },
-  cursor: { 1: [] },
+  // Nothing it cannot do at all: its commands are handed to work or quiet, it has no file tools in
+  // the runner's runs, and its web search only where the run may search.
+  grok: { 1: [] },
   // Its web search has no switch at 1; from 2 it can run without web tools; from 3 its check names
   // a stand-in for the login and asks again for what is open.
   antigravity: { 1: ['network'], 2: [], 3: [] },
@@ -2304,7 +2306,7 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
 export const SEPARATION_NOT_BUILT: SeparationList = {
   claude: { 1: [] },
   codex: { 1: [], 2: [] },
-  cursor: { 1: ['commands', 'tools', 'network'] },
+  grok: { 1: [] },
   // Its commands are handed over and its tools kept from its login since separationRev 2.
   antigravity: { 1: ['commands', 'tools'], 2: [], 3: [] },
   copilot: { 1: [] },
@@ -2527,7 +2529,7 @@ const quoteList = (levels: readonly InternetLevel[]) =>
 
 /**
  * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
- * sites; it will have no web tools." or "Cursor cannot be kept to searching, so its runs will not
+ * sites; it will have no web tools." or "OpenCode cannot be kept to searching, so its runs will not
  * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
  * not say which it can give.
  */

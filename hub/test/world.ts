@@ -146,6 +146,6 @@ export const REPORT = {
   agents: {
     claude: { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '', ...RUNS_WITH },
     codex: { installed: true, version: '0.172.0', signedIn: false, method: null, expiresAt: null, detail: '', ...RUNS_WITH },
-    cursor: { installed: false, version: null, signedIn: null, method: null, expiresAt: null, detail: '', ...RUNS_WITH },
+    grok: { installed: false, version: null, signedIn: null, method: null, expiresAt: null, detail: '', ...RUNS_WITH },
   },
 };

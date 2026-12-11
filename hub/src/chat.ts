@@ -1041,7 +1041,12 @@ export class ChatHub {
     }
     // The hub's own check before it starts a run: nothing that needs the model
     // starts while its agent is paused or its time is up, also a run that waited in the queue.
-    const agentName = (isAgentName(next.agent) ? next.agent : 'claude') as AgentName;
+    // A run of an agent this hub does not offer ends; it never goes to another agent.
+    if (!isAgentName(next.agent)) {
+      this.#end(user, next.id, 'failed', runError('unavailable', say('chat.agent_not_offered', { agent: next.agent })));
+      return this.#dispatch(user, mode);
+    }
+    const agentName: AgentName = next.agent;
     const unavailable = this.#options.unavailable?.(user, agentName) ?? null;
     if (unavailable) {
       this.#end(user, next.id, 'failed', runError('unavailable', say('chat.not_started', { reason: unavailable })));

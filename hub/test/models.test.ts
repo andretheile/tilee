@@ -50,14 +50,15 @@ describe('settings and defaults', () => {
     const { status, body } = await world.api<ModelsResponse>('GET', '/api/agents/models', { as: 'alice' });
     expect(status).toBe(200);
     expect(body.defaults.claude).toEqual({ builder: { model: 'opus', effort: null }, assistant: { model: 'opus', effort: null }, routine: { model: 'haiku', effort: null } });
-    for (const agent of ['codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const) {
+    for (const agent of ['codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const) {
       expect(body.defaults[agent]).toEqual({ builder: { model: null, effort: null }, assistant: { model: null, effort: null }, routine: { model: null, effort: null } });
     }
     expect(body.settings.claude.builder).toEqual({ model: null, effort: null });
     expect(body.choices).toEqual({
       claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
       codex: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
-      cursor: { models: [], efforts: [] },
+      // Grok Build: the levels its configuration reference names, no suggested models.
+      grok: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
       antigravity: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
       // Copilot: `auto` and the catalog of 1.0.116; its seven thinking levels.
       copilot: { models: expect.arrayContaining(['auto', 'claude-sonnet-5.5', 'gpt-6.2-sol', 'gemini-4-neon']), efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
@@ -100,7 +101,9 @@ describe('settings and defaults', () => {
     expect((await put({ agent: 'claude', builder: { model: '-opus', effort: null } })).status).toBe(400);
     expect((await put({ agent: 'claude', builder: { model: 'opus', effort: 'ultra' } })).body.error).toMatchObject({ code: 'invalid_effort', message: expect.stringContaining('low, medium, high, xhigh, max') });
     expect((await put({ agent: 'codex', builder: { model: null, effort: 'ultra' } })).status).toBe(200);
-    expect((await put({ agent: 'cursor', assistant: { model: 'auto', effort: 'high' } })).body.error.message).toMatch(/no thinking level/);
+    expect((await put({ agent: 'grok', assistant: { model: 'grok-4.6', effort: 'none' } })).status).toBe(200);
+    expect((await put({ agent: 'grok', assistant: { model: null, effort: 'ultra' } })).body.error).toMatchObject({ code: 'invalid_effort', message: expect.stringContaining('none, minimal, low, medium, high, xhigh, max') });
+    expect((await put({ agent: 'cursor', builder: null })).body.error.code).toBe('invalid_agent');
     expect((await put({ agent: 'gemini', builder: null })).body.error.code).toBe('invalid_agent');
     expect((await put({ agent: 'claude', planner: null })).status).toBe(400);
     expect((await world.api('PUT', '/api/agents/models', { token: 'alice', body: { agent: 'claude', builder: null } })).status).toBe(403);

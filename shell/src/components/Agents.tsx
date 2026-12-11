@@ -37,7 +37,7 @@ import { saidText, toldText } from '../i18n/said.ts';
 export const VENDORS: Record<AgentName, string> = {
   claude: 'Anthropic',
   codex: 'OpenAI',
-  cursor: 'Cursor',
+  grok: 'SpaceXSI',
   antigravity: 'Google',
   copilot: 'GitHub',
   opencode: 'OpenCode',

@@ -101,8 +101,8 @@ describe('more than one signed in', () => {
     await report({ claude: agent(true), codex: agent(false) });
     expect(await active()).toBe('claude');
     // Three signed in, the chosen one signs out: two remain, the user chooses.
-    await report({ claude: agent(true), codex: agent(true), cursor: agent(true) });
-    await report({ claude: agent(false), codex: agent(true), cursor: agent(true) });
+    await report({ claude: agent(true), codex: agent(true), grok: agent(true) });
+    await report({ claude: agent(false), codex: agent(true), grok: agent(true) });
     expect(await active()).toBe('claude');
     expect(await notices()).toEqual([]);
   });
@@ -123,6 +123,24 @@ describe('more than one signed in', () => {
     const res = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Still there?', conversation: 'assistant' } });
     expect(res.status, res.text).toBe(202);
     expect(res.body.run.agent).toBe('codex');
+  });
+
+  it('a waiting run of an agent this hub does not offer ends with a sentence, and never goes to another agent', async () => {
+    await report({ claude: agent(true) });
+    const db = world.hub.context.server!.db;
+    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_fromBefore', 'alice', 'queued', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    const res = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Hello', conversation: 'assistant' } });
+    expect(res.status, res.text).toBe(202);
+    const started = await waitFor(() => triggers('agent-run')[0]);
+    expect(started).toMatchObject({ run: res.body.run.id, agent: 'claude' });
+    expect(triggers('agent-run')).toHaveLength(1);
+    expect(db.prepare("SELECT status, error_kind, error_message, error_said FROM chat_runs WHERE id = 'run_fromBefore'").get()).toEqual({
+      status: 'failed',
+      error_kind: 'unavailable',
+      error_message: 'cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
+      error_said: JSON.stringify({ code: 'chat.agent_not_offered', values: { agent: 'cursor' } }),
+    });
   });
 
   it('the chosen agent\'s time is up and exactly one other is signed in: the same takeover', async () => {
@@ -309,7 +327,7 @@ describe('the hub restarting', () => {
     const cookie = `board_session=${accounts.createSession('carol')}`;
     const token = accounts.createWorkspaceToken('carol');
     await call(hub, 'PUT', '/api/workspace/agents', { token, body: REPORT });
-    // REPORT: Claude Code signed in, Codex not, Cursor not installed.
+    // REPORT: Claude Code signed in, Codex not, Grok Build not installed.
     expect((await call(hub, 'GET', '/api/agents', { cookie })).body.active).toBe('claude');
     await hub.close();
     hubs.length = 0;

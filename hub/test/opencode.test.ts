@@ -48,7 +48,7 @@ describe('OpenCode hub registration and model IDs', () => {
   it('registers opencode as the sixth agent with no OAuth sign-in hosts and full separation support', async () => {
     expect(AGENT_NAMES.at(-1)).toBe('opencode');
     expect(AGENT_LABELS.opencode).toBe('OpenCode');
-    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "cursor", "antigravity", "copilot" and "opencode"');
+    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "grok", "antigravity", "copilot" and "opencode"');
     expect(SIGN_IN_HOSTS.opencode).toEqual([]);
     // Its first way of separation (1) is not built; the second (2), an allow list of tools per kind of run, is.
     expect(SEPARATION_NOT_POSSIBLE.opencode).toEqual({ 1: [], 2: [] });

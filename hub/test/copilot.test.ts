@@ -34,13 +34,13 @@ describe('one of the agents everywhere', () => {
   it('in the list, with its label, last; in the report, the access and "Check"; any other name is still refused', async () => {
     expect(AGENT_NAMES).toContain('copilot');
     expect(AGENT_LABELS.copilot).toBe('GitHub Copilot CLI');
-    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "cursor", "antigravity", "copilot" and "opencode"');
+    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "grok", "antigravity", "copilot" and "opencode"');
     // Nothing it cannot do at all: its commands, tools and network are each kept, which a check confirms.
     expect(SEPARATION_NOT_POSSIBLE.copilot).toEqual({ 1: [] });
     expect(SEPARATION_NOT_BUILT.copilot).toEqual({ 1: [] });
     expect((await report({ ...REPORT.agents, copilot: { ...copilot(false), internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] } })).status).toBe(200);
     const listed = await agents();
-    expect(Object.keys(listed.agents)).toEqual(['claude', 'codex', 'copilot', 'cursor']);
+    expect(Object.keys(listed.agents)).toEqual(['claude', 'codex', 'copilot', 'grok']);
     expect(listed.agents.copilot).toMatchObject({
       installed: true,
       version: '1.0.116',

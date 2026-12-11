@@ -90,13 +90,13 @@ describe('who may change it (refusals first)', () => {
 describe('stay signed in', () => {
   it('is "always" by default, and GET /api/agents carries the access of each agent', async () => {
     const body = await agents();
-    for (const name of ['claude', 'codex', 'cursor'] as const) {
+    for (const name of ['claude', 'codex', 'grok'] as const) {
       expect(body.agents[name]?.access).toEqual({ staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null });
     }
     // The runner reads every agent, also those it did not report.
     const forRunner = (await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body;
     expect(forRunner).toEqual({
-      agents: Object.fromEntries(['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])),
+      agents: Object.fromEntries(['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])),
     });
   });
 

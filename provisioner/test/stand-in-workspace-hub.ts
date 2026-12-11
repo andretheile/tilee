@@ -26,7 +26,7 @@ const busy = new Map<string, string[]>();
 /** The state of each workspace that sleeps or slept, and the wakes asked for. */
 const sleeping = new Map<string, string>();
 const wakes: string[] = [];
-const AGENTS = ['claude', 'codex', 'cursor', 'antigravity', 'copilot'];
+const AGENTS = ['claude', 'codex', 'grok', 'antigravity', 'copilot'];
 
 const reply = (res: http.ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json' });

@@ -338,7 +338,8 @@ describe('what the workspace can give (refusals first)', () => {
     expect(internetCannotText('Antigravity', 'off', ['search', 'open'])).toBe(
       'Antigravity cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
     );
-    expect(internetCannotText('Cursor', 'search', ['open'])).toBe('Cursor cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
+    // An agent whose web tools have no switch at all.
+    expect(internetCannotText('Example CLI', 'search', ['open'])).toBe('Example CLI cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
     expect(internetCannotText('Claude Code', 'search', ALL_LEVELS as never)).toBeNull();
   });
 

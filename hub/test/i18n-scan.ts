@@ -28,7 +28,7 @@ const MACHINE_ATTRIBUTES = new Set([
 ]);
 
 /** Names of agents and products: the same in every language. */
-export const NAMES = new Set(['Claude Code', 'Codex', 'Gemini CLI', 'Cursor CLI', 'GitHub Copilot CLI', 'Copilot CLI', 'Antigravity', 'Claude', 'Gemini', 'Cursor', 'GitHub', 'Google', 'Garmin', 'OpenAI', 'Anthropic', 'English', 'Deutsch']);
+export const NAMES = new Set(['Claude Code', 'Codex', 'Gemini CLI', 'Grok Build', 'SpaceXSI', 'SuperGrok', 'X Premium Plus', 'GitHub Copilot CLI', 'Copilot CLI', 'Antigravity', 'Claude', 'Gemini', 'Cursor', 'GitHub', 'Google', 'Garmin', 'OpenAI', 'Anthropic', 'English', 'Deutsch']);
 
 const CONTEXT = /#[a-z][a-z -]*$/;
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;

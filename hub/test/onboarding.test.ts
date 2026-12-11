@@ -97,13 +97,14 @@ describe('PUT /api/onboarding', () => {
     const chosen = await call<{ onboarding: OnboardingResponse }>(pia, 'PUT', '/api/onboarding', { agent: 'codex' });
     expect(chosen.status).toBe(200);
     expect(chosen.body.onboarding).toMatchObject({ state: 'agent', agent: 'codex', skipped: false, first: true });
+    expect((await call(pia, 'PUT', '/api/onboarding', { agent: 'grok' })).body.onboarding.agent).toBe('grok');
     expect((await call(pia, 'PUT', '/api/onboarding', { agent: 'claude' })).body.onboarding.agent).toBe('claude');
     expect((await call(pia, 'GET', '/api/onboarding')).body.agent).toBe('claude');
   });
 
   it('refuses an agent without a guided sign-in, or none at all: 400 invalid_agent; any other body: 400 invalid_body', async () => {
     const pia = await invited('pia');
-    for (const agent of ['cursor', 'gpt', 42, null, '']) {
+    for (const agent of ['opencode', 'cursor', 'gpt', 42, null, '']) {
       const res = await call(pia, 'PUT', '/api/onboarding', { agent });
       expect(res.status, JSON.stringify(agent)).toBe(400);
       expect(res.body.error.code).toBe('invalid_agent');

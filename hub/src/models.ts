@@ -30,7 +30,9 @@ export { isModelName } from './shared/model-names.ts';
 export const MODEL_CHOICES: Record<AgentName, ModelChoices> = {
   claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   codex: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
-  cursor: { models: [], efforts: [] },
+  // Grok Build's thinking levels as its configuration reference names them; a model takes only those
+  // its own menu lists, and the CLI says so and ignores another.
+  grok: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
   antigravity: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   // `auto` lets Copilot choose; the catalog that `copilot help config` lists at 1.0.116.
   copilot: {
@@ -71,7 +73,7 @@ const noSettings = (): AgentRunSettings => ({ builder: { ...NONE }, assistant: {
 export const MODEL_DEFAULTS: Record<AgentName, AgentRunSettings> = {
   claude: { builder: { model: 'opus', effort: null }, assistant: { model: 'opus', effort: null }, routine: { model: 'haiku', effort: null } },
   codex: noSettings(),
-  cursor: noSettings(),
+  grok: noSettings(),
   antigravity: noSettings(),
   copilot: noSettings(),
   opencode: noSettings(),

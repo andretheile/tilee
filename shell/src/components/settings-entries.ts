@@ -57,7 +57,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'agent',
     icon: AgentIcon,
     lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
-    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search'),
+    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search'),
   },
   agent: {
     heading: 'agent',

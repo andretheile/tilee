@@ -265,6 +265,11 @@ describe('the checker, before anything changes', () => {
     for (const f of ['h.tar', 'h.tar.manifest']) fs.rmSync(path.join(base.dir, f));
     packArchive(base.parts, path.join(base.dir, 'manifest.in'), path.join(base.dir, 'h.tar'));
     expect(check(path.join(base.dir, 'h.tar')).stderr).toMatch(/"?root"? is not the home of a user of the workspace/);
+    // The home of a user the image does not have (cursor's), in an archive made before: taken, and left out.
+    crafted(path.join(base.parts, 'home.tar.gz'), "f('cursor', type=tarfile.DIRTYPE, size=0); f('cursor/.cursor', type=tarfile.DIRTYPE, size=0); f('cursor/.cursor/cli-config.json')");
+    for (const f of ['h.tar', 'h.tar.manifest']) fs.rmSync(path.join(base.dir, f));
+    packArchive(base.parts, path.join(base.dir, 'manifest.in'), path.join(base.dir, 'h.tar'));
+    expect(check(path.join(base.dir, 'h.tar')).stderr).not.toMatch(/is not the home of a user/);
   });
 
   it('an extended header is refused before it is read: an archive of a megabyte cannot make the checker take gigabytes', async () => {

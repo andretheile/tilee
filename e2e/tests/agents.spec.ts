@@ -20,7 +20,7 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({
 const REPORT = {
   claude: agent({ version: '2.1.326' }),
   codex: agent({ version: '0.172.0' }),
-  cursor: agent({ installed: false, version: null, signedIn: null }),
+  grok: agent({ installed: false, version: null, signedIn: null }),
 };
 
 /** A deferred step for a fake runner's script, released by the test. */
@@ -69,8 +69,8 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   const agents = await openAgents(page, 'Ada Example');
   const codex = agents.locator('[data-agent="codex"]');
   await expect(codex).toContainText('Not signed in');
-  await expect(agents.locator('[data-agent="cursor"]')).toHaveCount(0);
-  await expect(agents).toContainText('Not installed in your workspace: Cursor.');
+  await expect(agents.locator('[data-agent="grok"]')).toHaveCount(0);
+  await expect(agents).toContainText('Not installed in your workspace: Grok Build.');
   await codex.getByRole('button', { name: 'Connect' }).click();
 
   const dialog = await startSignIn(page, 'Codex');
@@ -101,6 +101,39 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   await expect(codex).toContainText('Signed in with a subscription');
   // The first agent signed in answers the chat.
   await expect(codex.getByRole('radio', { name: 'Chat' })).toBeChecked();
+  expect(runner.codes).toEqual([]);
+});
+
+test('Grok Build signs in by a device code on its vendor\'s site, and then answers the chat', async ({ world }) => {
+  // The page's address of the link is made up: the runner shows whatever https link on auth.x.ai or
+  // accounts.x.ai the CLI prints.
+  const { runner, page } = await connected(
+    world,
+    'grk',
+    {
+      async onLogin(login, r) {
+        await r.loginStep(login.id, { step: 'link', url: 'https://auth.x.ai/device', userCode: 'ABCD-EFGH' });
+      },
+    },
+    { claude: agent({ signedIn: false, method: null }), grok: agent({ version: '2.0.15', signedIn: false, method: null, internetLevels: ['off', 'search', 'open'] }) },
+  );
+  await page.goto('/');
+  const agents = await openAgents(page, 'Ada Example');
+  const grok = agents.locator('[data-agent="grok"]');
+  await expect(grok).toContainText('Grok Build');
+  await expect(grok).toContainText('Not signed in');
+  await grok.getByRole('button', { name: 'Connect' }).click();
+  const dialog = await startSignIn(page, 'Grok Build');
+  await expect(dialog.getByTestId('signin-host')).toHaveText('auth.x.ai');
+  await expect(dialog.getByLabel('Code to enter')).toHaveText('ABCD-EFGH');
+  await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
+  const start = await runner.waitForTrigger('login-start');
+  expect(start).toMatchObject({ agent: 'grok' });
+  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Grok Build.' });
+  await runner.setAgent('grok', { signedIn: true, method: 'subscription' });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(grok).toContainText('Signed in with a subscription');
+  await expect(grok.getByRole('radio', { name: 'Chat' })).toBeChecked();
   expect(runner.codes).toEqual([]);
 });
 
