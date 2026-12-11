@@ -1257,6 +1257,28 @@ def without_shim(env, shim_dir, homes=None):
     return out
 
 
+# Grok Build hands its shell three more descriptors than the standard ones: 3 (the shell's state in),
+# 4 (its state out) and 5 (the command), each one end of a socket pair its runtime made for this one
+# command (Node's pipes are socket pairs; seen with 2.0.15). Without them every command fails at
+# first. They reach the command, for grok only, and only when each is a pair's unnamed end: no
+# socket that is bound or connected to a name, such as a service's or its runtime's own socket.
+OWN_PAIRS = {'grok': (3, 4, 5)}
+
+
+def is_unnamed_pair(fd):
+    """Whether fd is a Unix socket with no name on either end, as one end of a socket pair is."""
+    try:
+        s = socket.socket(fileno=os.dup(fd))
+    except OSError:
+        return False
+    try:
+        return s.family == socket.AF_UNIX and s.getsockname() in ('', b'') and s.getpeername() in ('', b'')
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
 def stat_is_socket(fd):
     try:
         import stat as stat_module
@@ -1355,8 +1377,9 @@ def shell_main(argv, base=DIR):
             fds = sorted({*fds, fd})
     # No socket reaches a command beyond the standard three (which are the CLI's own pipes to it). A
     # CLI that leaves one open (its connection to the runner, its API, an MCP server) does not hand
-    # it to work or quiet, nor anything open in /proc.
-    fds = [fd for fd in fds if fd <= 2 or not (stat_is_socket(fd) or on_proc(fd))][:MAX_FDS]
+    # it to work or quiet, nor anything open in /proc. Grok Build's own pairs (OWN_PAIRS) alone do.
+    pairs = OWN_PAIRS.get(user, ())
+    fds = [fd for fd in fds if fd <= 2 or (fd in pairs and is_unnamed_pair(fd)) or not (stat_is_socket(fd) or on_proc(fd))][:MAX_FDS]
     try:
         cwd = os.getcwd()
     except OSError:

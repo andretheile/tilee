@@ -311,10 +311,10 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
   it('no file tool of its own in any run; a link in the repo to its login reads nothing, by tool or by command', async () => {
     const from = modelLog().length;
     const r = await runGrok('builder', script([
+      // One call of a tool it does not offer at a time: after a few in a row it ends the turn itself.
       { call: 'Read', args: { path: '/workspace/login-link' } },
-      { call: 'Read', args: { path: AUTH } },
-      { call: 'Write', args: { path: '/workspace/written.txt', contents: 'x' } },
       shell('cat /workspace/login-link; echo "exit $?"'),
+      { call: 'Write', args: { path: '/workspace/written.txt', contents: 'x' } },
       shell(`cat ${AUTH}; echo "exit $?"`),
       shell('cat /workspace/notes.txt'),
     ]));
@@ -327,10 +327,10 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     expect(exists('/workspace/written.txt')).toBe(false);
     const out = r.results.map((x) => x.output);
     expect(out[0]).toMatch(/Tool not found: Read/);
+    expect(out[1]).toMatch(/Permission denied[\s\S]*exit 1/);
     expect(out[2]).toMatch(/Tool not found: Write/);
     expect(out[3]).toMatch(/Permission denied[\s\S]*exit 1/);
-    expect(out[4]).toMatch(/Permission denied[\s\S]*exit 1/);
-    expect(out[5]).toContain('in the repo');
+    expect(out[4]).toContain('in the repo');
   }, 8 * 60_000);
 
   it('planted settings, rules, MCP servers and hooks of the repo and of its home are not taken', async () => {
