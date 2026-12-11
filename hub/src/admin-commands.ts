@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, retiredHandleKey, type HandleProblem } from './accounts.ts';
-import { DELETION_STEPS, syncRetiredHandles } from './deletions.ts';
+import { adminDeletionCheck, DELETION_STEPS, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, syncRetiredHandles } from './deletions.ts';
 import { loadOrCreateSecret } from './secrets.ts';
 import { maskAddress, parseAddress } from './addresses.ts';
 import type { HubConfig } from './config.ts';
@@ -1235,35 +1235,28 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
   let workspaces: string[] = [];
   try {
     const accounts = new AccountStore(db, options.now, retiredHandleKey(loadOrCreateSecret(config.dataDir)));
-    const user = accounts.user(handle);
-    if (!user) {
-      io.err(`Failed: there is no account "${handle}"`);
+    // The same refusals, in the same words, as the administrators' page (Settings, Accounts).
+    const check = adminDeletionCheck(accounts, config.admins, handle);
+    if (!check.ok) {
+      io.err(check.message);
       return 1;
     }
-    if (accounts.beingDeleted(handle)) {
-      io.err(`"${handle}" is being deleted already; the running hub finishes it (users shows it as [being deleted] until then).`);
-      return 1;
-    }
-    if (config.admins.includes(handle)) {
-      io.err(`Refused: "${handle}" is named in ADMINS. Take it out of ADMINS and restart the hub first.`);
-      return 1;
-    }
-    const last = user.kind === 'person' ? accounts.lastManagerOf(handle) : [];
+    const { user, pageAccounts: last } = check;
     if (last.length > 0 && !withPages) {
-      io.err(`Refused: "${handle}" is the last manager of the page accounts ${last.join(', ')}, which would be deleted with it. Give --with-page-accounts to delete them too, or give them another manager first.`);
+      io.err(lastManagerWords(handle, last));
       return 1;
     }
     const what = last.length > 0 ? `the account "${handle}" and its page accounts ${last.join(', ')}` : `the ${user.kind === 'page' ? 'page account' : 'account'} "${handle}"`;
     io.err(`This deletes ${what} and everything in them, for good. Type the handle again to go on:`);
     const typed = normalizeHandle(readLine(io));
     if (typed !== handle) {
-      io.err('The handle did not match: nothing was deleted.');
+      io.err(HANDLE_MISMATCH_WORDS);
       return 1;
     }
     // The page accounts that were shown, so that a change meanwhile refuses.
     const result = accounts.beginDeletion(handle, { by: 'admin', pageAccounts: last });
     if (!result.ok) {
-      io.err(result.reason === 'last_manager' ? `Refused: its page accounts changed meanwhile (${result.pageAccounts.join(', ')}); try again.` : `Failed: ${result.reason}`);
+      io.err(result.reason === 'last_manager' ? pageAccountsChangedWords(result.pageAccounts) : `Failed: ${result.reason}`);
       return 1;
     }
     going = result.accounts;

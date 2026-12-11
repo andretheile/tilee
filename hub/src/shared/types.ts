@@ -1159,6 +1159,61 @@ export interface InvitationsResponse {
 /** The administrators' list names at most this many persons who have not accepted the terms. */
 export const TERMS_LIST_SHOWN = 50;
 
+/**
+ * How an account came to the server, as far as the hub knows: by an invitation (`by`: the
+ * administrator who made it in the page, null for one made with the admin command; `recorded` false
+ * where the invitation's record went 90 days after it was used and only the account's onboarding
+ * says an invitation made it), by registering itself, or as a page account (made by its first
+ * manager, or by the admin command).
+ */
+export type AccountCame = { how: 'invitation'; by: string | null; recorded: boolean } | { how: 'registration' } | { how: 'page' };
+
+/** One account on the hub, as the administrators' list "Accounts" shows it. */
+export interface AdminAccount {
+  handle: string;
+  name: string;
+  kind: AccountKind;
+  /** A page account's managers, its owner (the longest-standing) first; empty for a person. */
+  managers: string[];
+  /** The account's address; the hub keeps one only once it is confirmed. Null: none. */
+  address: { display: string; confirmedAt: string } | null;
+  came: AccountCame;
+  createdAt: string;
+  workspace: {
+    mode: UserWorkspaceMode;
+    /** Where the hub knows it (a workspace the server runs, with a provisioner): its state of sleep. */
+    sleep: SleepState | null;
+    /** When its runner was last heard from; null: never. */
+    runnerSeen: string | null;
+  };
+  /** When a session of it (for a page account: one acting for it) was last used; null when none is left. */
+  lastSeen: string | null;
+  state: 'active' | 'suspended' | 'deleting';
+  /** Named in ADMINS. */
+  admin: boolean;
+}
+
+/** `GET /api/admin/accounts`: every account on the hub, newest first. */
+export interface AdminAccountsResponse {
+  accounts: AdminAccount[];
+  /** MAX_ACCOUNTS. */
+  maxAccounts: number;
+}
+
+/** `GET /api/admin/accounts/:handle/deletion`: what a deletion of the account takes with it, or why it is refused. */
+export interface AdminDeletionPreview {
+  handle: string;
+  kind: AccountKind;
+  /** The page accounts whose last manager it is: they go with it (the admin command's --with-page-accounts). */
+  pageAccounts: string[];
+  /** Its workspace's mode, and the page accounts' (a workspace the server made is removed, or waits in the removals). */
+  workspaces: { handle: string; mode: UserWorkspaceMode }[];
+  /** How many of its tiles (and its page accounts') are shared with others: with lists, everyone on the server, on a page or by a public link. */
+  sharedTiles: number;
+  /** Why the hub refuses it, in the admin command's words; null when it may be deleted. */
+  refusal: { code: string; message: string } | null;
+}
+
 /** `POST /api/admin/invitations` (201): the link is in this answer and nowhere else, ever. */
 export interface NewInvitationResponse {
   invitation: Invitation;

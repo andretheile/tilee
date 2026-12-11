@@ -101,6 +101,45 @@ const accountSchema = z.strictObject({ sleep: z.boolean({ error: 'sleep must be 
 
 const invalidLanguage = (c: Context) => apiError(c, 400, 'invalid_language', 'language must be "en" or "de"');
 
+/**
+ * The password of the person behind the session, asked again before something that cannot be undone
+ * (deleting an account, a workspace token), under the limits of a sign-in: 30 attempts in 15 minutes
+ * per client address, 5 failures per person and address, two hashes at once. Null when it is right;
+ * otherwise the refusal to send.
+ */
+export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown): Promise<Response | null> {
+  const server = ctx.server;
+  if (!server) return apiError(c, 404, 'not_found', 'server mode only');
+  const retryAfter = (ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
+  const actorId = c.get('actor') || c.get('user');
+  if (typeof rawPassword !== 'string' || rawPassword.length === 0 || rawPassword.length > PASSWORD_MAX_LENGTH) {
+    return apiError(c, 400, 'password_required', 'enter your current password to continue');
+  }
+  const client = clientKey(c, ctx.config);
+  if (!server.signInAttempts.take(client)) {
+    retryAfter(server.signInAttempts.retryAfterMs(client));
+    return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
+  }
+  const key = `${actorId}\n${client}`;
+  if (server.signInFailures.blocked(key)) {
+    retryAfter(server.signInFailures.retryAfterMs(key));
+    return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
+  }
+  const person = server.accounts.userWithPassword(actorId);
+  if (!person) return apiError(c, 401, 'not_signed_in', 'sign in first');
+  const checked = await server.passwordChecks.run(() => verifyPassword(rawPassword, person.password));
+  if (checked.busy) {
+    retryAfter(1000);
+    return apiError(c, 429, 'busy', 'other passwords are being checked right now; try again in a moment');
+  }
+  if (!checked.value) {
+    server.signInFailures.fail(key);
+    return apiError(c, 401, 'bad_credentials', 'the password is wrong');
+  }
+  server.signInFailures.clear(key);
+  return null;
+}
+
 export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { config } = ctx;
 
@@ -418,32 +457,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // separate-users mark and the stored report of secrets. An account whose workspace the server made
   // (`provisioned`) gets 409 for making, replacing and removing a token.
 
-  const verifyActorPassword = async (c: Context<Env>, rawPassword: unknown): Promise<Response | null> => {
-    const actorId = c.get('actor') || c.get('user');
-    if (typeof rawPassword !== 'string' || rawPassword.length === 0 || rawPassword.length > PASSWORD_MAX_LENGTH) {
-      return apiError(c, 400, 'password_required', 'enter your current password to continue');
-    }
-    const client = clientKey(c, config);
-    if (!server.signInAttempts.take(client)) {
-      retryAfter(c, server.signInAttempts.retryAfterMs(client));
-      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
-    }
-    const key = `${actorId}\n${client}`;
-    if (server.signInFailures.blocked(key)) {
-      retryAfter(c, server.signInFailures.retryAfterMs(key));
-      return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
-    }
-    const person = server.accounts.userWithPassword(actorId);
-    if (!person) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    const checked = await server.passwordChecks.run(() => verifyPassword(rawPassword, person.password));
-    if (checked.busy) return busy(c);
-    if (!checked.value) {
-      server.signInFailures.fail(key);
-      return apiError(c, 401, 'bad_credentials', 'the password is wrong');
-    }
-    server.signInFailures.clear(key);
-    return null;
-  };
+  const verifyActorPassword = (c: Context<Env>, rawPassword: unknown): Promise<Response | null> => checkActorPassword(c, ctx, rawPassword);
 
   const optionalJson = async (c: Context): Promise<Record<string, unknown>> => {
     const text = await c.req.text();
