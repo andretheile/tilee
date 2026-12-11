@@ -1036,6 +1036,7 @@ export const de = {
   'No agent connected': 'Kein Agent verbunden',
   'New conversation': 'Neue Unterhaltung',
   'Close the chat': 'Chat schließen',
+  'Back to the board': 'Zurück zum Board',
   Conversations: 'Unterhaltungen',
   Working: 'Arbeitet',
   working: 'arbeitet',

@@ -3947,10 +3947,6 @@ button.share-badge[data-public]:hover {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
-.chat-backdrop {
-  display: none;
-}
-
 /* A drawer on the right; on wide screens the board makes room for it (below). */
 .chat-panel {
   position: fixed;
@@ -4003,6 +3999,29 @@ button.share-badge[data-public]:hover {
 .chat-title {
   font-size: 15px;
   font-weight: 650;
+}
+
+/* The way back to the board, on a phone only (below). */
+.chat-back {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-left: -8px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-back:hover {
+  background: var(--hover);
 }
 
 .chat-agent {
@@ -7433,30 +7452,37 @@ pre.routine-change-before {
     grid-column: 1;
   }
 
-  /* The chat becomes a sheet from the bottom, over a dimmed board, which stays where it is meanwhile. */
+  /*
+   * The chat is the whole screen: nothing of the board shows behind it, which stays where it is
+   * meanwhile. Its height is the visible one (dvh: without the browser's bars, and with the keyboard
+   * up the page is resized, viewport meta), so its writing field stays above the keyboard. The way
+   * back is "Board" at its start, in place of the close button at its end.
+   */
   :root:has(.page[data-chat-open]) {
     overflow: hidden;
   }
 
-  .chat-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 39;
-    display: block;
-    background: color-mix(in srgb, #0b0b0e 38%, transparent);
-  }
-
   .chat-panel {
-    top: auto;
+    top: 0;
     right: 0;
     bottom: 0;
     left: 0;
     width: 100%;
-    height: 88dvh;
-    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
-    border-bottom: 0;
-    border-radius: 18px 18px 0 0;
+    height: 100vh;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     animation-name: sheet-in;
+  }
+
+  .chat-back {
+    display: inline-flex;
+  }
+
+  .chat-close {
+    display: none;
   }
 
   .agent-row {
@@ -7651,12 +7677,6 @@ pre.routine-change-before {
 
   .chat-tabs {
     padding-top: 2px;
-  }
-}
-
-@media (max-width: 720px) and (max-height: 500px) {
-  .chat-panel {
-    height: calc(100dvh - 8px);
   }
 }
 
