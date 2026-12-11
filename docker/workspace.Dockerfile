@@ -158,7 +158,9 @@ RUN if [ "${WITH_GROK}" = "1" ]; then \
 # nobody else can write; the program runs from it as it is. Only a run unpacks it: one as root with a
 # throwaway home and a model on a closed port, ended as soon as the folder is complete (its mark
 # .unpacked). The folder's own SHA256SUMS then checks every file of it; the Node cache that run
-# filled is taken out. No experiment and no campaign of the vendor's server for any start of it, also
+# filled is taken out. The mark holds each file's size and time to the nanosecond, and the program
+# unpacks again (into a folder it cannot write, so the run fails) when a time differs; an image
+# layer may keep whole seconds only, so every file's time and the mark are set to the whole second. No experiment and no campaign of the vendor's server for any start of it, also
 # in a terminal of scripts/ws (the runner sets all three for every start, and root's requirements
 # file says the same).
 ENV GROK_AGENT_HOST_RUNTIME_DIR=/opt/grok/runtime \
@@ -176,6 +178,7 @@ RUN if [ "${WITH_GROK}" = "1" ]; then \
    && { kill "${pid}" 2>/dev/null; pkill -f 'runtime/[0-9a-f]{64}/'; sleep 1; true; } \
    && test "$(ls -d /opt/grok/runtime/*/ | wc -l)" = 1 \
    && (cd /opt/grok/runtime/*/ && sha256sum -c --quiet SHA256SUMS) \
+   && python3 -I -c 'import os, sys; r = sys.argv[1]; mark = os.path.join(r, ".unpacked"); rows = [l.rstrip("\n").split(" ", 2) for l in open(mark) if l.strip()]; bad = [p for size, ns, p in rows if os.lstat(os.path.join(r, p)).st_size != int(size)]; bad and sys.exit("Grok Build runtime: sizes differ from its mark: " + " ".join(bad[:3])); whole = lambda ns: int(ns) // 10**9 * 10**9; [os.utime(os.path.join(r, p), ns=(whole(ns), whole(ns)), follow_symlinks=False) for size, ns, p in rows]; open(mark, "w").write("".join("%s %d %s\n" % (size, whole(ns), p) for size, ns, p in rows))' "$(ls -d /opt/grok/runtime/*/)" \
    && rm -rf /opt/grok/runtime/*/node-compile-cache "${HOME}" \
    && chown -R root:root /opt/grok/runtime \
    && chmod -R go-w,a+rX /opt/grok/runtime \
