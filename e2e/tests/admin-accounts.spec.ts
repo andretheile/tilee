@@ -79,7 +79,7 @@ test('an administrator finds every account with its address, filters them, and d
     const dialog = await openAccounts(page);
     const list = dialog.getByRole('list', { name: 'Accounts' });
     // 12 accounts: chief, anna, ben, 8 more, the page account.
-    await expect(dialog.locator('.settings-value').first()).toHaveText('12 of 1000');
+    await expect(dialog.locator('.settings-value').first()).toHaveText('12 of 1,000');
     await expect(list.locator('.account-row')).toHaveCount(12);
     const anna = list.locator('.account-row[data-handle="anna"]');
     await expect(anna.getByTestId('account-address')).toContainText('anna@example.org · confirmed');
