@@ -350,6 +350,53 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       expect(r.err).toMatch(message);
     }
   });
+
+  it('a tile chat travels with its messages and session; its Telegram topic stays behind; a removed one leaves nothing in the archive', async () => {
+    const { dir } = await aliceOnA();
+    let db = openHubDb(dir);
+    try {
+      db.prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id) VALUES ('alice', 'tasks', 'tc_aaaaaaaaa', 'My tasks', '2026-12-01T12:00:00.000Z', 77)").run();
+      db.prepare(
+        `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('t1', 'alice', 'user', 'What is due?', '2026-12-01T12:01:00.000Z', 'assistant:tasks'),
+           ('t2', 'alice', 'agent', 'Ship archive', '2026-12-01T12:02:00.000Z', 'assistant:tasks'), ('t3', 'alice', 'user', 'Of a chat removed', '2026-12-01T12:03:00.000Z', 'assistant:gone')`,
+      ).run();
+      db.prepare("INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES ('alice', 'assistant:tasks', 'sess-tile', 0), ('alice', 'assistant:gone', 'sess-gone', 0)").run();
+    } finally {
+      db.close();
+    }
+    const json = admin(dir, ['export-account', 'alice', '--with-tokens', '--with-logins']).out;
+    const a = JSON.parse(json) as HubAccountArchive;
+    expect(a.chat.tileChats).toEqual([{ widget: 'tasks', title: 'My tasks', createdAt: '2026-12-01T12:00:00.000Z' }]);
+    expect(json).not.toContain('Of a chat removed');
+    expect(json).not.toContain('sess-gone');
+    const done = admin(dir, ['import-account', 'alice', '--replace', '--framed', '--opened-encrypted'], framed(json, dir));
+    expect(done.code, done.err).toBe(0);
+    db = openHubDb(dir);
+    try {
+      expect(db.prepare("SELECT widget, title, telegram_thread_id FROM tile_chats WHERE user_id = 'alice'").all()).toEqual([{ widget: 'tasks', title: 'My tasks', telegram_thread_id: null }]);
+      expect(db.prepare("SELECT text FROM chat_messages WHERE user_id = 'alice' AND conversation = 'assistant:tasks' ORDER BY seq").all()).toEqual([{ text: 'What is due?' }, { text: 'Ship archive' }]);
+      expect(db.prepare("SELECT session FROM chat_sessions WHERE user_id = 'alice' AND conversation = 'assistant:tasks'").get()).toEqual({ session: 'sess-tile' });
+    } finally {
+      db.close();
+    }
+    // An archive written before tile chats has none, and is taken.
+    const older = JSON.parse(json) as Record<string, unknown> & { chat: Record<string, unknown> };
+    delete older.chat.tileChats;
+    older.chat.messages = (older.chat.messages as { conversation: string }[]).filter((m) => !m.conversation.includes(':'));
+    older.chat.sessions = (older.chat.sessions as { conversation: string }[]).filter((s) => !s.conversation.includes(':'));
+    const taken = admin(dir, ['import-account', 'alice', '--replace', '--check-only'], JSON.stringify(older));
+    expect(taken.code, taken.err).toBe(0);
+    const bad: [unknown, RegExp][] = [
+      [{ ...a, chat: { ...a.chat, tileChats: [...a.chat.tileChats!, ...a.chat.tileChats!] } }, /twice/],
+      [{ ...a, chat: { ...a.chat, tileChats: [] } }, /names the tile chat of "tasks"/],
+      [{ ...a, chat: { ...a.chat, messages: [...a.chat.messages, { ...a.chat.messages[0]!, conversation: 'assistant:Bad Name' }] } }, /hub\.json/],
+    ];
+    for (const [raw, message] of bad) {
+      const r = admin(dir, ['import-account', 'alice', '--replace', '--check-only'], JSON.stringify(raw));
+      expect(r.code, String(message)).toBe(1);
+      expect(r.err).toMatch(message);
+    }
+  });
 });
 
 describe('what stays on this server with the account', () => {

@@ -269,8 +269,8 @@ export const SCHEMA = `
     chosen_by   TEXT
   ) STRICT;
 
-  -- Chat. See chat.ts. Two conversations, 'assistant' and 'builder', each with its own agent
-  -- session (chat_sessions). A message keeps the routine it came from, a build suggestion, the
+  -- Chat. See chat.ts. Conversations: 'assistant', 'builder' and the tile chats (MIGRATIONS, 48),
+  -- each with its own agent session (chat_sessions). A message keeps the routine it came from, a build suggestion, the
   -- model that answered, the key a page sent it with (so that a message sent again is stored
   -- once), what the chat shows of its files (attachments), up to 3 suggestions, the code of what
   -- the hub said (said, JSON { "text", "suggestions" }), its offer cards, and the channel a
@@ -1293,6 +1293,37 @@ const INVITATION_ID_PATTERN = /^iv_[A-Za-z0-9_-]{12}$/;
  * (a test holds it).
  */
 export const MIGRATIONS: readonly string[] = [
+  // 48: tile chats. A tile chat is a conversation of the assistant's mode for one tile (or a main
+  // tile and its topic), `assistant:<widget>` in chat_messages, chat_runs and chat_sessions; its row
+  // here holds its title, a fresh id per opening, and, when the server's bot has topics on, the
+  // topic of the paired Telegram chat it has (topic_after: no try to make one before then).
+  // telegram_topic_ends: topics of removed tile chats that wait to be closed. telegram_outbox: the
+  // tile chat a row belongs to (its topic is looked up when it is sent) or the topic a reply goes
+  // to. telegram_offset.topics: whether the bot said it has topics on, the last time it was asked.
+  `
+  CREATE TABLE tile_chats (
+    user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget             TEXT NOT NULL,
+    id                 TEXT NOT NULL UNIQUE,
+    title              TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    telegram_thread_id INTEGER,
+    topic_after        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
+  CREATE TABLE telegram_topic_ends (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    chat_id   TEXT NOT NULL,
+    thread_id INTEGER NOT NULL,
+    queued_at INTEGER NOT NULL,
+    due_at    INTEGER NOT NULL
+  ) STRICT;
+  ALTER TABLE telegram_outbox ADD COLUMN tile TEXT;
+  ALTER TABLE telegram_outbox ADD COLUMN thread_id INTEGER;
+  ALTER TABLE telegram_offset ADD COLUMN topics INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The schema version this code works with. */

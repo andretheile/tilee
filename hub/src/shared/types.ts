@@ -2590,15 +2590,57 @@ export interface EncryptedCode {
 export type ChatRole = 'user' | 'agent' | 'notice';
 
 /**
- * The two conversations of the chat: the assistant (the default) talks about
- * the user's data and never commits; the builder changes widgets, layout and theme.
+ * The two modes of the chat, each with its tab: the assistant (the default) talks about the user's
+ * data and never commits; the builder changes widgets, layout and theme.
  */
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
-export type Conversation = (typeof CONVERSATIONS)[number];
-export const DEFAULT_CONVERSATION: Conversation = 'assistant';
+export type ChatMode = (typeof CONVERSATIONS)[number];
+/** A tile's own chat with the assistant: `assistant:<widget>`, the widget of the tile (or of a main tile, for its topic). */
+export type TileConversation = `assistant:${string}`;
+/**
+ * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
+ * conversation of the assistant's mode with its own messages and agent session.
+ */
+export type Conversation = ChatMode | TileConversation;
+export const DEFAULT_CONVERSATION: ChatMode = 'assistant';
+const TILE_CONVERSATION_PATTERN = /^assistant:([a-z0-9][a-z0-9-]{0,39})$/;
+/** At most this many tile chats per account. */
+export const TILE_CHATS_MAX = 32;
+/** The longest title of a tile chat, in characters. */
+export const TILE_CHAT_TITLE_MAX = 60;
 
 export function isConversation(value: unknown): value is Conversation {
-  return typeof value === 'string' && (CONVERSATIONS as readonly string[]).includes(value);
+  return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || TILE_CONVERSATION_PATTERN.test(value));
+}
+
+/** The widget of a tile chat's conversation; null for the board's assistant and the builder. */
+export function tileOfConversation(conversation: string): string | null {
+  return TILE_CONVERSATION_PATTERN.exec(conversation)?.[1] ?? null;
+}
+
+/** The conversation of a tile's chat. */
+export function tileConversation(widget: string): TileConversation {
+  return `assistant:${widget}`;
+}
+
+/** The mode of a conversation: a tile chat is the assistant's. */
+export function conversationMode(conversation: Conversation): ChatMode {
+  return conversation === 'builder' ? 'builder' : 'assistant';
+}
+
+/** A tile chat, as the chat panel lists it. */
+export interface TileChat {
+  conversation: TileConversation;
+  widget: string;
+  title: string;
+  /** A link that opens its topic in the person's Telegram chat; null without one. */
+  telegramLink: string | null;
+  createdAt: string;
+}
+
+/** `GET /api/chat/tiles` */
+export interface TileChatsResponse {
+  tileChats: TileChat[];
 }
 
 /** What started a run: a message in the chat, or a routine. */
@@ -3188,6 +3230,8 @@ export type HubEvent =
   | { event: 'agents'; data: Record<string, never> }
   | { event: 'login'; data: LoginEvent }
   | { event: 'chat'; data: ChatEvent }
+  /** The account's tile chats changed: one was opened or removed, or its Telegram topic came. */
+  | { event: 'tile-chats'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }
@@ -4003,6 +4047,8 @@ export interface ChannelsResponse {
     /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
     pairingUntil: string | null;
     sentToday: number;
+    /** The server's bot has topics on: each tile chat has a topic of its own in the paired chat. */
+    topics: boolean;
   } | null;
   /** Null while the server has no mail. */
   mail: {

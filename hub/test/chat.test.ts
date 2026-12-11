@@ -1,8 +1,8 @@
 // Chat: messages and runs in hub.sqlite, the queue of at most 5, the
 // agent-run and run-cancel triggers, run events passed on as chat events, the 5-minute rule, the
 // notice after an expired login, new conversations, and what another user must not see or do.
-// These tests use the builder conversation; the two conversations, run tokens and suggestions are
-// in conversations.test.ts.
+// These tests use the builder conversation; the assistant beside it, run tokens and suggestions are
+// in conversations.test.ts, the chats of tiles in chat-tiles.test.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_MAX, MESSAGES_KEPT, RUN_STALE_MS } from '../src/chat.ts';

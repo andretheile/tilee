@@ -1,7 +1,8 @@
 // A stand-in for Telegram's Bot API, started by the tests themselves on 127.0.0.1: getMe, getUpdates
 // (a long poll that holds until an update comes or its timeout ends), sendMessage, getFile and the
 // file download, and sendPhoto and sendDocument as multipart uploads (what a request of that form
-// carries is kept, the file's bytes too), with the
+// carries is kept, the file's bytes too); topics of a private chat when the bot has them on
+// (createForumTopic, closeForumTopic, a message into a topic, one the person deleted or closed), with the
 // token in the path as Telegram has it. No test ever reaches Telegram. It can be made hostile: slow, a huge answer, garbage, the same updates again
 // whatever the offset, 429 with retry_after, any other refusal, a description that carries the URL
 // with the token, and a file larger than it declares.
@@ -28,6 +29,16 @@ export interface SentFile {
   name: string;
   type: string;
   bytes: Buffer;
+  /** The topic it went into, if any. */
+  message_thread_id?: number;
+}
+
+/** A topic of a private chat, as the stand-in keeps it. */
+export interface Topic {
+  chat_id: string;
+  name: string;
+  closed: boolean;
+  deleted: boolean;
 }
 
 export interface Seen {
@@ -52,6 +63,11 @@ export class TelegramStandIn {
   readonly #waiting = new Set<() => void>();
   #nextUpdate = 1000;
   #nextMessage = 1;
+  #nextThread = 500;
+  /** The topics made, by their id. */
+  readonly topics = new Map<number, Topic>();
+  /** Whether getMe says the bot has topics on. */
+  topicsOn = false;
   /** Every request, by method, in order. */
   readonly seen: Seen[] = [];
   readonly sent: SentMessage[] = [];
@@ -109,6 +125,20 @@ export class TelegramStandIn {
 
   text(chatId: number, text: string, type = 'private'): number {
     return this.message(chatId, { text }, type);
+  }
+
+  /** A message written in a topic of the chat. */
+  topicText(chatId: number, thread: number, text: string): number {
+    return this.message(chatId, { text, message_thread_id: thread, is_topic_message: true });
+  }
+
+  /** What Telegram says of a message into `thread` of `chatId`: null when it may go there. */
+  #threadRefusal(chatId: unknown, thread: unknown): string | null {
+    if (thread === undefined) return null;
+    const topic = this.topics.get(Number(thread));
+    if (!this.topicsOn || !topic || topic.deleted || topic.chat_id !== String(chatId)) return 'Bad Request: message thread not found';
+    if (topic.closed) return 'Bad Request: TOPIC_CLOSED';
+    return null;
   }
 
   /** An update as it is, for shapes the hub must survive. */
@@ -226,7 +256,7 @@ export class TelegramStandIn {
     }
     switch (method) {
       case 'getMe':
-        return json(200, { ok: true, result: { id: 123456789, is_bot: true, first_name: 'Tilee', username: STAND_IN_BOT } });
+        return json(200, { ok: true, result: { id: 123456789, is_bot: true, first_name: 'Tilee', username: STAND_IN_BOT, has_topics_enabled: this.topicsOn } });
       case 'getUpdates': {
         const offset = typeof body.offset === 'number' ? body.offset : 0;
         if (!this.repeat) for (let i = this.#updates.length - 1; i >= 0; i--) if ((this.#updates[i]!.update_id as number) < offset) this.#updates.splice(i, 1);
@@ -247,6 +277,8 @@ export class TelegramStandIn {
         return json(200, { ok: true, result: pending() });
       }
       case 'sendMessage': {
+        const refused = this.#threadRefusal(body.chat_id, body.message_thread_id);
+        if (refused) return json(400, { ok: false, error_code: 400, description: refused });
         this.sent.push({ chat_id: String(body.chat_id), text: String(body.text), body });
         return json(200, { ok: true, result: { message_id: this.#nextMessage++, chat: { id: body.chat_id }, text: body.text } });
       }
@@ -254,8 +286,25 @@ export class TelegramStandIn {
       case 'sendDocument': {
         const field = method === 'sendPhoto' ? 'photo' : 'document';
         if (!upload || upload.field !== field) return json(400, { ok: false, error_code: 400, description: `Bad Request: there is no ${field} in the request` });
-        this.files.push({ ...upload, method, chat_id: String(body.chat_id) });
+        const refused = this.#threadRefusal(body.chat_id, body.message_thread_id);
+        if (refused) return json(400, { ok: false, error_code: 400, description: refused });
+        this.files.push({ ...upload, method, chat_id: String(body.chat_id), ...(body.message_thread_id !== undefined ? { message_thread_id: Number(body.message_thread_id) } : {}) });
         return json(200, { ok: true, result: { message_id: this.#nextMessage++, chat: { id: body.chat_id } } });
+      }
+      case 'createForumTopic': {
+        if (!this.topicsOn) return json(400, { ok: false, error_code: 400, description: 'Bad Request: the chat is not a forum' });
+        const name = String(body.name ?? '');
+        if (name.length < 1 || name.length > 128) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NAME_INVALID' });
+        const id = this.#nextThread++;
+        this.topics.set(id, { chat_id: String(body.chat_id), name, closed: false, deleted: false });
+        return json(200, { ok: true, result: { message_thread_id: id, name, icon_color: 7322096 } });
+      }
+      case 'closeForumTopic': {
+        const topic = this.topics.get(Number(body.message_thread_id));
+        if (!topic || topic.deleted || topic.chat_id !== String(body.chat_id)) return json(400, { ok: false, error_code: 400, description: 'Bad Request: message thread not found' });
+        if (topic.closed) return json(400, { ok: false, error_code: 400, description: 'Bad Request: TOPIC_NOT_MODIFIED' });
+        topic.closed = true;
+        return json(200, { ok: true, result: true });
       }
       case 'getFile': {
         const stored = this.#files.get(String(body.file_id));

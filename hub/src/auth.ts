@@ -24,7 +24,7 @@ import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
 import { addressKey, resolveClientAddress } from './proxies.ts';
 import { RUN_TOKEN_PREFIX } from './chat.ts';
 import { hashSecret } from './secrets.ts';
-import type { Conversation, RunOrigin } from './shared/types.ts';
+import type { ChatMode, RunOrigin } from './shared/types.ts';
 
 /** The session cookie on plain http, for local use. */
 const SESSION_COOKIE = 'board_session';
@@ -49,7 +49,7 @@ export type AuthKind = 'local' | 'session' | 'token' | 'run' | 'none';
  */
 export interface RunInfo {
   id: string;
-  mode: Conversation;
+  mode: ChatMode;
   origin: RunOrigin;
   /** The routine of a routine's run, otherwise null. */
   routine: string | null;
@@ -271,7 +271,7 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  */
 export function runTokenMay(kind: RunKind, method: string, pathname: string): boolean {
   const read = method === 'GET' || method === 'HEAD';
-  const mode: Conversation = kind === 'routine' ? 'assistant' : kind;
+  const mode: ChatMode = kind === 'routine' ? 'assistant' : kind;
   if (/^\/api\/data\/[^/]+$/.test(pathname)) return read || method === 'PUT';
   if (pathname === '/api/check' || pathname === '/api/workspace/shares' || pathname === '/api/workspace/shared-with-me') return read;
   // Every run reads the assistant's tables; only a builder's run asks for one.
@@ -301,7 +301,7 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
 }
 
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
-export type RunKind = Conversation | 'routine';
+export type RunKind = ChatMode | 'routine';
 
 /** The kind of `run` for runTokenMay. */
 export function runKind(run: RunInfo): RunKind {

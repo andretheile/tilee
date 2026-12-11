@@ -24,6 +24,7 @@ import { createShellApp } from './api.ts';
 import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
+import { TileChatStore } from './tile-chats.ts';
 import { reported } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
@@ -72,7 +73,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { type BoardView, type PublicEvent } from './shared/types.ts';
+import { parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -332,6 +333,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   });
   const models = new ModelSettings(db);
   const access = new AgentAccessStore(db, options.now);
+  const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
+  /** The main tile a sub-tile is bundled under on the user's board, as far as this process holds it. */
+  const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   const chat = new ChatHub({
     db,
     triggers,
@@ -364,6 +368,20 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     uploads: (user, attachments) => parts.uploads.present(user, attachments),
     // `first` is true until the account's first chat message.
     onUserMessage: (user) => parts.onboarding.messageSent(user),
+    tileConversations: (user) => tileChats.list(user).map((t) => tileConversation(t.widget)),
+    // A routine of a tile runs in its tile chat, one of a sub-tile in its main tile's.
+    tileChatFor: (user, widget) => {
+      if (tileChats.get(user, widget)) return widget;
+      const main = pinnedOf(user).find((entry) => entry.subTiles?.some((sub) => sub.widget === widget))?.widget;
+      return main && tileChats.get(user, main) ? main : null;
+    },
+    tileChatContext: (user, widget) => {
+      const row = tileChats.get(user, widget);
+      if (!row) return null;
+      const entry = pinnedOf(user).find((e) => e.widget === widget);
+      const subs = (entry?.subTiles ?? []).map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
+      return { title: row.title, widgets: [widget, ...subs] };
+    },
     staleMs: options.runStaleMs,
     sweepMs: options.runSweepMs,
   });
@@ -442,6 +460,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     models,
     access,
     chat,
+    tileChats,
     routines: new RoutineHub({
       db,
       accounts,

@@ -204,7 +204,7 @@ describe('files through Telegram', () => {
   it('an answer to a message from Telegram that names a file sends the file after it, its reference read as the file\'s name', async () => {
     await pairedAccount('alice', 81008);
     const chart = await give('alice', await png(), 'chart.png');
-    server().channels.runEnded('alice', { id: 'run_t1', routine: null, status: 'done', error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_t1', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
     await telegram.waitFor(() => telegram.filesTo(81008).length === 1);
     expect(texts(81008, 'Done: [chart.png]')).toHaveLength(1);
     expect(texts(81008, 'file:')).toHaveLength(0);
@@ -224,7 +224,7 @@ describe('files through Telegram', () => {
     expect(telegram.filesTo(81009)).toHaveLength(0);
     expect(server().db.prepare("SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
     // An answer that names a file, while suspended: nothing is queued.
-    server().channels.runEnded('alice', { id: 'run_t2', routine: null, status: 'done', error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_t2', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
     expect(server().db.prepare("SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
   });
 });

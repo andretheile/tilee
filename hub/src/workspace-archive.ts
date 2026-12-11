@@ -4,7 +4,8 @@
 // scripts/import-workspace call them.
 //
 // What is in it: the account's time zone and language; its stored widget data and the Now zone;
-// its routines; the chat (with the agents' sessions only when the logins travel too); the names of
+// its routines; the chat and its tile chats (with the agents' sessions only when the logins travel
+// too, and never a tile chat's Telegram topic, which belongs to a pairing); the names of
 // its secrets (never a value: the hub has none); its lists, shares, page and the hosts it allows
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
 // tokens only in an archive that is encrypted.
@@ -30,6 +31,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
 import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, offersOf, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
+import { cleanTileChatTitle } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
@@ -43,6 +45,9 @@ import {
   CHANNEL_NAMES,
   GIVEN_FILE_ID_PATTERN,
   CONVERSATIONS,
+  TILE_CHAT_TITLE_MAX,
+  TILE_CHATS_MAX,
+  tileOfConversation,
   INTERNET_LEVELS,
   isAgentName,
   isChannelName,
@@ -147,12 +152,14 @@ const routineSchema = z.strictObject({
 // A message as stored: its text is any text the chat took (control characters included: an escape
 // code pasted from a terminal is text); its other columns are read on import by the chat's own
 // readers, which keep only what is well-formed, as they do when the hub shows a message.
+const conversationSchema = z.string().refine(isConversation, 'not a conversation');
+
 const chatMessageSchema = z.strictObject({
   role: z.enum(['user', 'agent', 'notice']),
   text: z.string().refine((s) => codePoints(s) <= ANSWER_MAX, `longer than ${ANSWER_MAX} characters`),
   at: iso,
   notice: z.string().max(120).nullable(),
-  conversation: z.enum(CONVERSATIONS),
+  conversation: conversationSchema,
   routineId: z.string().max(64).nullable(),
   routineTitle: z.string().max(400).nullable(),
   suggestion: bytesAtMost(16 * 1024).nullable(),
@@ -196,7 +203,20 @@ const hubArchiveSchema = z.strictObject({
   chat: z.strictObject({
     messages: z.array(chatMessageSchema).max(MESSAGES_KEPT),
     // An agent's session id goes to its CLI as an argument: never one that could be taken for an option.
-    sessions: z.array(z.strictObject({ conversation: z.enum(CONVERSATIONS), session: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/, 'not a session id'), fresh: z.boolean() })).max(CONVERSATIONS.length),
+    sessions: z
+      .array(z.strictObject({ conversation: conversationSchema, session: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/, 'not a session id'), fresh: z.boolean() }))
+      .max(CONVERSATIONS.length + TILE_CHATS_MAX),
+    // The tile chats the account had open; an archive made before there were tile chats has none.
+    tileChats: z
+      .array(
+        z.strictObject({
+          widget: widgetName,
+          title: z.string().refine((s) => codePoints(s) <= TILE_CHAT_TITLE_MAX && !/[\u0000-\u001f\u007f]/.test(s) && s.trim() !== '', 'not the title of a tile chat'),
+          createdAt: iso,
+        }),
+      )
+      .max(TILE_CHATS_MAX)
+      .default([]),
   }),
   secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: iso })).max(50) }),
   shares: z.strictObject({
@@ -314,6 +334,12 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   unique(a.shares.publicLinks, (r) => r.widget, 'the public link of');
   unique(a.pushAddresses, (r) => r.widget, 'the push address of');
   unique(a.chat.sessions, (s) => s.conversation, 'the chat session');
+  const tileChats = unique(a.chat.tileChats, (t) => t.widget, 'the tile chat of');
+  // A message or a session of a tile chat comes only with its tile chat.
+  for (const conversation of [...a.chat.messages, ...a.chat.sessions].map((m) => m.conversation)) {
+    const tile = tileOfConversation(conversation);
+    if (tile !== null && !tileChats.has(tile)) throw new Error(`hub.json: the chat names the tile chat of "${tile}", which is not in it`);
+  }
   unique(a.agents.access, (r) => r.agent, 'the access of the agent');
   unique(a.embedHosts, (r) => r.host, 'the embed host');
   const tokens = [...a.shares.publicLinks, ...a.pushAddresses].map((r) => r.token);
@@ -374,6 +400,16 @@ export function exportAccountArchive(
   const sessions = options.withLogins
     ? (db.prepare('SELECT conversation, session, fresh FROM chat_sessions WHERE user_id = ? ORDER BY conversation').all(account) as { conversation: string; session: string; fresh: number }[])
     : [];
+  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, widget').all(account) as {
+    widget: string;
+    title: string;
+    created_at: string;
+  }[];
+  // Only what belongs to a conversation the account has (a tile chat's goes with it when it is removed).
+  const openConversation = (conversation: string) => {
+    const tile = tileOfConversation(conversation);
+    return tile === null || tileChats.some((t) => t.widget === tile);
+  };
   const secretRow = db.prepare('SELECT names FROM secret_reports WHERE user_id = ?').get(account) as { names: string } | undefined;
   let secretNames: { name: string; updatedAt: string }[] = [];
   try {
@@ -446,7 +482,7 @@ export function exportAccountArchive(
       wantsTell: String(r.wants_tell ?? '[]'),
     })),
     chat: {
-      messages: messages.map((m) => ({
+      messages: messages.filter((m) => openConversation(m.conversation)).map((m) => ({
         role: (m.role === 'user' || m.role === 'agent' ? m.role : 'notice') as never,
         text: String(m.text),
         at: String(m.at),
@@ -462,7 +498,8 @@ export function exportAccountArchive(
         offers: m.offers,
         channel: isChannelName(m.channel) ? m.channel : null,
       })),
-      sessions: sessions.filter((s) => isConversation(s.conversation)).map((s) => ({ conversation: s.conversation as never, session: s.session, fresh: s.fresh === 1 })),
+      sessions: sessions.filter((s) => isConversation(s.conversation) && openConversation(s.conversation)).map((s) => ({ conversation: s.conversation, session: s.session, fresh: s.fresh === 1 })),
+      tileChats: tileChats.map((t) => ({ widget: t.widget, title: t.title, createdAt: t.created_at })),
     },
     secrets: { names: secretNames },
     shares: {
@@ -612,6 +649,7 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['workspace_projects', 'user_id'],
     ['routines', 'user_id'],
     ['chat_messages', 'user_id'],
+    ['tile_chats', 'user_id'],
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
     ['instance_shares', 'owner_id'],
@@ -922,6 +960,7 @@ export function importAccountArchive(
       ['routines', 'user_id'],
       ['chat_messages', 'user_id'],
       ['chat_sessions', 'user_id'],
+      ['tile_chats', 'user_id'],
       ['audience_lists', 'owner_id'],
       ['lists', 'owner_id'],
       ['instance_shares', 'owner_id'],
@@ -972,6 +1011,9 @@ export function importAccountArchive(
       insertMessage.run(newId('m_'), account, m.role, m.text, m.at, m.notice, m.conversation, m.routineId ? (routineIds.get(m.routineId) ?? null) : null, m.routineTitle,
         columns.suggestion, m.model, columns.attachments, columns.suggestions, columns.said, columns.offers, m.channel);
     }
+    // The tile chats: fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
+    const insertTileChat = db.prepare('INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)');
+    for (const t of a.chat.tileChats) insertTileChat.run(account, t.widget, newId('tc_', 9), cleanTileChatTitle(t.title, t.widget), t.createdAt);
     // The agents' sessions only came along with their logins (export), and only make sense here then.
     const insertSession = db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, ?)');
     if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));

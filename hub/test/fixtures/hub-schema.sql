@@ -1,4 +1,4 @@
--- user_version 47
+-- user_version 48
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -265,6 +265,10 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_sessions_1 on sessions
 
+-- index sqlite_autoindex_tile_chats_1 on tile_chats
+
+-- index sqlite_autoindex_tile_chats_2 on tile_chats
+
 -- index sqlite_autoindex_tile_library_days_1 on tile_library_days
 
 -- index sqlite_autoindex_tile_library_files_1 on tile_library_files
@@ -298,6 +302,9 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_workspace_tokens_2 on workspace_tokens
 
 -- index sqlite_autoindex_workspace_usage_1 on workspace_usage
+
+-- index tile_chats_by_thread on tile_chats
+CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
 
 -- index tile_library_files_by_hash on tile_library_files
 CREATE INDEX tile_library_files_by_hash ON tile_library_files (sha256);
@@ -1191,7 +1198,7 @@ CREATE TABLE telegram_inbox (
 CREATE TABLE telegram_offset (
     id   INTEGER PRIMARY KEY CHECK (id = 1),
     next INTEGER NOT NULL
-  ) STRICT;
+  , topics INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table telegram_outbox on telegram_outbox
 CREATE TABLE telegram_outbox (
@@ -1206,6 +1213,28 @@ CREATE TABLE telegram_outbox (
     notify    INTEGER NOT NULL DEFAULT 1,
     file      TEXT,
     follows   INTEGER
+  , tile TEXT, thread_id INTEGER) STRICT;
+
+-- table telegram_topic_ends on telegram_topic_ends
+CREATE TABLE telegram_topic_ends (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    chat_id   TEXT NOT NULL,
+    thread_id INTEGER NOT NULL,
+    queued_at INTEGER NOT NULL,
+    due_at    INTEGER NOT NULL
+  ) STRICT;
+
+-- table tile_chats on tile_chats
+CREATE TABLE tile_chats (
+    user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget             TEXT NOT NULL,
+    id                 TEXT NOT NULL UNIQUE,
+    title              TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    telegram_thread_id INTEGER,
+    topic_after        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, widget)
   ) STRICT;
 
 -- table tile_library_days on tile_library_days
