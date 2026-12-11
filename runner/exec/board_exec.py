@@ -1260,20 +1260,26 @@ def without_shim(env, shim_dir, homes=None):
 # Grok Build hands its shell three more descriptors than the standard ones: 3 (the shell's state in),
 # 4 (its state out) and 5 (the command), each one end of a socket pair its runtime made for this one
 # command (Node's pipes are socket pairs; seen with 2.0.15). Without them every command fails at
-# first. They reach the command, for grok only, and only when each is a pair's unnamed end: no
-# socket that is bound or connected to a name, such as a service's or its runtime's own socket.
+# first. They reach the command, for grok only, and only when each is a pair's unnamed end whose
+# other end a process of grok's own made (the kernel's credentials of the peer): no socket that is
+# bound or connected to a name, such as a service's or its runtime's own socket, and no pair another
+# user handed in.
 OWN_PAIRS = {'grok': (3, 4, 5)}
 
 
-def is_unnamed_pair(fd):
-    """Whether fd is a Unix socket with no name on either end, as one end of a socket pair is."""
+def is_unnamed_pair(fd, uid=None):
+    """Whether fd is a Unix socket with no name on either end, as one end of a socket pair is, whose
+    peer is the user uid (this process's own when None)."""
     try:
         s = socket.socket(fileno=os.dup(fd))
     except OSError:
         return False
     try:
-        return s.family == socket.AF_UNIX and s.getsockname() in ('', b'') and s.getpeername() in ('', b'')
-    except OSError:
+        if not (s.family == socket.AF_UNIX and s.getsockname() in ('', b'') and s.getpeername() in ('', b'')):
+            return False
+        _pid, peer, _gid = struct.unpack('3i', s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))
+        return peer == (os.getuid() if uid is None else uid)
+    except (OSError, AttributeError):
         return False
     finally:
         s.close()

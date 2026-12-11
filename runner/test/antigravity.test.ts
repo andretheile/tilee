@@ -193,17 +193,18 @@ describe('board-sh for any CLI', () => {
     expect(JSON.parse(env!)).toEqual({ PATH: '/usr/local/bin:/home/agyx/bin:/usr/bin', HOME: '/home/work', BOARD_RUN: 'r', OPENCODE: '1' });
   });
 
-  it('Grok Build\'s own socket pairs (3, 4, 5) reach its commands; a socket with a name on either end or a pipe is no such pair', () => {
+  // The peer's credentials (SO_PEERCRED) are Linux's: on another system no pair passes.
+  it('Grok Build\'s own socket pairs (3, 4, 5) reach its commands; a pair whose peer is another user, a socket with a name on either end or a pipe is no such pair', () => {
     const r = sh([
       'import os, socket, tempfile',
       'one, two = socket.socketpair()',
       'd = tempfile.mkdtemp(); server = socket.socket(socket.AF_UNIX); server.bind(os.path.join(d, "s")); server.listen(1)',
       'client = socket.socket(socket.AF_UNIX); client.connect(os.path.join(d, "s"))',
       'r, w = os.pipe()',
-      'print(json.dumps([b.is_unnamed_pair(one.fileno()), b.is_unnamed_pair(server.fileno()), b.is_unnamed_pair(client.fileno()), b.is_unnamed_pair(r), b.OWN_PAIRS]))',
+      'print(json.dumps([b.is_unnamed_pair(one.fileno()), b.is_unnamed_pair(one.fileno(), os.getuid() + 1), b.is_unnamed_pair(server.fileno()), b.is_unnamed_pair(client.fileno()), b.is_unnamed_pair(r), b.OWN_PAIRS]))',
     ].join('\n'));
     expect(r.status, r.stderr).toBe(0);
-    expect(JSON.parse(r.stdout)).toEqual([true, false, false, false, { grok: [3, 4, 5] }]);
+    expect(JSON.parse(r.stdout)).toEqual([process.platform === 'linux', false, false, false, false, { grok: [3, 4, 5] }]);
   });
 
   it('the refusing program refuses whatever it is asked, with 126', () => {
