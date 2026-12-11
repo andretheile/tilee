@@ -47,8 +47,8 @@ function administratorText(): string {
   return t('You are an administrator of this server, so your account is not deleted from here. Whoever runs the server takes your handle out of ADMINS first, or deletes it with the admin command delete-account.');
 }
 
-/** The password and the handle typed again, and the last button: what both deletions ask. */
-function Confirm({
+/** The password and the handle typed again, and the last button: what every deletion asks (an administrator's too, Accounts.tsx). */
+export function Confirm({
   handle,
   button,
   busy,

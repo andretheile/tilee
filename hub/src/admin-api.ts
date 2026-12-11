@@ -2,7 +2,8 @@
 // making and withdrawing one, and trying again to make a workspace; the workspaces of deleted
 // accounts that wait to be removed by hand, with "Removed"; where the server
 // has terms of use, who has not accepted them; and, on a server with an account at the gallery's
-// host, the tiles proposed for everyone: each one opened, sent, declined and merged.
+// host, the tiles proposed for everyone: each one opened, sent, declined and merged; and every
+// account on the hub with its address, and deleting one as the admin command `delete-account` does.
 //
 // Every path needs a session (auth.ts: a token gets 403 `token_not_allowed`, as on every session
 // path), and a session whose person is one of ADMINS (invitations.ts), also while it acts for a page
@@ -16,11 +17,22 @@ import { bodyLimit } from 'hono/body-limit';
 import { normalizeHandle, type InvitationRecord } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { removeCommand } from './deletions.ts';
+import { checkActorPassword } from './account-api.ts';
+import { effectiveMaxAccounts } from './config.ts';
+import { adminDeletionCheck, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, removeCommand } from './deletions.ts';
 import { apiError, readCapped } from './http.ts';
 import { reportedRecently } from './provisioning.ts';
 import { checkInvitationNote } from './shared/names.ts';
-import { TERMS_LIST_SHOWN, type AdminProposalFull, type Invitation, type InvitationsResponse, type NewInvitationResponse, type ProposalsResponse } from './shared/types.ts';
+import {
+  TERMS_LIST_SHOWN,
+  type AdminAccountsResponse,
+  type AdminDeletionPreview,
+  type AdminProposalFull,
+  type Invitation,
+  type InvitationsResponse,
+  type NewInvitationResponse,
+  type ProposalsResponse,
+} from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
 import { CONTROL_OR_BIDI } from './library-check.ts';
 import { previewUrl } from './library-api.ts';
@@ -200,6 +212,95 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
       },
     );
   }
+
+  // --- every account on the hub, and deleting one ----------------------------------------------
+  //
+  // The list holds every account's address, so it goes to an administrator's own session only: a
+  // session that acts for a page account is the page account's, which is no administrator (403
+  // `not_admin`, as for anyone else). Every answer under /api/ is `no-store` (api.ts).
+
+  const ownSession = async (c: Context<Env>, next: () => Promise<void>) => {
+    if (c.get('user') !== c.get('actor')) return apiError(c, 403, 'not_admin', 'only the administrators of this server may do this, from their own board');
+    return next();
+  };
+  app.use('/api/admin/accounts', ownSession);
+  app.use('/api/admin/accounts/*', ownSession);
+
+  app.get('/api/admin/accounts', (c) =>
+    c.json({
+      accounts: server.accounts.adminAccounts({ sleep: Boolean(server.provisioning), admins: config.admins }),
+      maxAccounts: effectiveMaxAccounts(config),
+    } satisfies AdminAccountsResponse),
+  );
+
+  /** What goes with an account, or the admin command's refusal of it. */
+  app.get('/api/admin/accounts/:handle/deletion', (c) => {
+    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const check = adminDeletionCheck(server.accounts, config.admins, handle);
+    if (!check.ok && check.code === 'unknown_account') return apiError(c, 404, check.code, check.message);
+    const user = server.accounts.user(handle)!;
+    const pageAccounts = check.ok ? check.pageAccounts : [];
+    const going = [handle, ...pageAccounts];
+    const body: AdminDeletionPreview = {
+      handle,
+      kind: user.kind,
+      pageAccounts,
+      workspaces: going.map((id) => ({ handle: id, mode: server.accounts.user(id)?.workspaceMode ?? 'hub' })),
+      sharedTiles: server.accounts.sharedTileCount(going),
+      refusal: check.ok ? null : { code: check.code, message: check.message },
+    };
+    return c.json(body);
+  });
+
+  /**
+   * Deletes another account, as the admin command `delete-account` does and with its refusals in its
+   * words: `{ handle, password, pageAccounts }`, the handle typed again, the administrator's own
+   * password (under the limits of a sign-in), and the page accounts whose last manager it is, named
+   * exactly as they were shown (none named: refused as the command without --with-page-accounts).
+   * The mark is the answer's step; the hub's deletion carries out the rest (deletions.ts), and the
+   * person gets the mail of a deletion by the person who runs the server.
+   */
+  app.delete(
+    '/api/admin/accounts/:handle',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      const handle = normalizeHandle(c.req.param('handle') ?? '');
+      const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+      }
+      const named = isPlainObject(raw) ? raw.pageAccounts ?? [] : null;
+      if (
+        !isPlainObject(raw) ||
+        Object.keys(raw).some((key) => key !== 'handle' && key !== 'password' && key !== 'pageAccounts') ||
+        !Array.isArray(named) ||
+        named.length > 100 ||
+        !named.every((v) => typeof v === 'string' && v.length <= 64)
+      ) {
+        return apiError(c, 400, 'invalid_body', 'the body is { "handle", "password", "pageAccounts" }: the handle typed again, your password, and the page accounts that go with it');
+      }
+      const check = adminDeletionCheck(server.accounts, config.admins, handle);
+      if (!check.ok) return apiError(c, check.code === 'unknown_account' ? 404 : 409, check.code, check.message);
+      const pageAccounts = (named as string[]).map(normalizeHandle);
+      if (check.pageAccounts.length > 0 && pageAccounts.length === 0) {
+        return c.json({ error: { code: 'last_manager', message: lastManagerWords(handle, check.pageAccounts) }, pageAccounts: check.pageAccounts }, 409);
+      }
+      if (typeof raw.handle !== 'string' || normalizeHandle(raw.handle) !== handle) return apiError(c, 400, 'handle_mismatch', HANDLE_MISMATCH_WORDS);
+      const refused = await checkActorPassword(c, ctx, raw.password);
+      if (refused) return refused;
+      const result = server.deletions.begin(handle, { by: 'admin', pageAccounts, admin: c.get('actor') });
+      if (!result.ok) {
+        if (result.reason === 'last_manager') return c.json({ error: { code: 'page_accounts_changed', message: pageAccountsChangedWords(result.pageAccounts) }, pageAccounts: result.pageAccounts }, 409);
+        // Marked a moment ago by another request, or gone.
+        const again = adminDeletionCheck(server.accounts, config.admins, handle);
+        return again.ok ? apiError(c, 409, 'deleting', `Failed: ${result.reason}`) : apiError(c, again.code === 'unknown_account' ? 404 : 409, again.code, again.message);
+      }
+      return c.json({ deleted: result.accounts }, 202);
+    },
+  );
 
   /**
    * Queues `create` again for an account whose last one failed for good. Without
