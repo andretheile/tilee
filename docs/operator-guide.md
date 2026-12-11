@@ -86,7 +86,7 @@ Whether an agent can also get at its own CLI's sign-in, through the CLI, depends
 | GitHub Copilot CLI | Built | Built | Built | `board-sh` as its shell; deny rules on every run |
 | Antigravity CLI | Built | Built, with a race left open (below) | Built | `board-sh` as its shell; a fixed agent definition and deny rules on every run |
 | OpenCode | Built | It has none | Built | `board-sh` as its shell; its file tools are never offered, and nothing of the repo configures it |
-| Grok Build | Built | It has none | Built | `board-sh` as its shell; only its shell, its plan and its web search are offered (no file tool, no MCP tool, no sub-agent); a fixed `/etc/grok/requirements.toml` that no user can change; nothing of the repo or its home configures it |
+| Grok Build | Built | It has none | Built | `board-sh` as its shell, which passes on with each command only the three socket pairs Grok Build made for it; only its shell, its plan and its web search are offered (no file tool, no MCP tool, no sub-agent); a fixed `/etc/grok/requirements.toml` that no user can change; nothing of the repo or its home configures it |
 
 A sign-in file that leaves the workspace can be used elsewhere until it expires or the vendor ends it. Do not use an agent whose points are not all built for routines that read other people's text, such as mail or web pages.
 
@@ -166,6 +166,7 @@ docker logs board-ws-ann | grep -E 'run\.start|exec\.refused|socket\.refused|che
 
 - **A steered agent acts with its run's rights.** The separation decides what those rights are, not whether the agent is talked into using them: a steered builder run can change or delete everything in the repo, the database and the file space (but the kept originals), and an assistant run can read everything and write the tables the person opened to it. Workspaces are kept apart by their containers, not by PostgreSQL's rules. A routine an agent proposes waits for the person's yes.
 - **The CLI process holds its sign-in and reaches the network**: a flaw in the CLI is a way to both. Programs a CLI starts by itself rather than through its shell (its own status, sign-in and sign-out) run as the CLI's user.
+- **Grok Build** starts its own background service through `/bin/sh`, so `/bin/sh` is the one real shell its user may run (bash stays closed to it); its commands still go through `board-sh`. In the image no working folder or variable carries over from one of its commands to the next, and each command's output ends with a line of its own ("dump_bash_state: command not found").
 - **Antigravity CLI** checks a path and then opens it by name: a steered run that swaps a link in the repo between the two may, with many tries, read its sign-in through its own file tool.
 - **Claude Code** with a Team or Enterprise account whose organization delivers managed settings takes those in place of the image's file, and the image's deny rules then do not apply; "Check" shows it as a failed point.
 - **Files in `quiet`'s and `work`'s homes** outlive a run, so one assistant run's command can leave a file that the next assistant run's commands read (still as `quiet`, still without network).
