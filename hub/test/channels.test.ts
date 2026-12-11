@@ -419,12 +419,12 @@ describe('Telegram away, refusing or hostile', () => {
     await paired(76101);
     telegram.hostile('sendMessage', { kind: 'refuse', status: 429, retryAfter: 1 });
     const began = Date.now();
-    server().channels.runEnded('alice', { id: 'run_x1', routine: null, status: 'done', error: null, internet: null, answer: 'first', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_x1', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'first', failure: null, via: 'telegram' });
     await waitText(76101, 'first');
     expect(Date.now() - began).toBeGreaterThanOrEqual(950);
     expect(telegram.to(76101).filter((m) => m.text === 'first').length).toBe(1);
     telegram.hostile('sendMessage', { kind: 'hang' });
-    server().channels.runEnded('alice', { id: 'run_x2', routine: null, status: 'done', error: null, internet: null, answer: 'second', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_x2', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'second', failure: null, via: 'telegram' });
     await vi.waitFor(async () => expect((await board()).some((m) => m.notice === 'channel' && m.textSaid?.code === 'channel.telegram.perhaps')).toBe(true), { timeout: 4000 });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(telegram.sent.filter((m) => m.text === 'second')).toEqual([]);
@@ -436,7 +436,7 @@ describe('Telegram away, refusing or hostile', () => {
     const notices = async () => (await board()).filter((m) => m.notice === 'channel').map((m) => m.textSaid?.code);
     const tries = (text: string) => telegram.seen.filter((s) => s.method === 'sendMessage' && s.body.text === text);
     telegram.hostile('sendMessage', { kind: 'refuse', status: 400, description: "Bad Request: can't parse entities" });
-    server().channels.runEnded('alice', { id: 'run_e1', routine: null, status: 'done', error: null, internet: null, answer: 'a **bold** one', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_e1', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'a **bold** one', failure: null, via: 'telegram' });
     const plain = await waitText(76201, 'a bold one');
     expect(plain.body).toEqual({ chat_id: '76201', text: 'a bold one', link_preview_options: { is_disabled: true } });
     expect(tries('a bold one').map((s) => s.body.entities)).toEqual([[{ type: 'bold', offset: 2, length: 4 }], undefined]);
@@ -446,13 +446,13 @@ describe('Telegram away, refusing or hostile', () => {
     expect(await notices()).toEqual([]);
     // Refused without entities too: as any refused message.
     telegram.hostile('sendMessage', { kind: 'refuse', status: 400 }, 2);
-    server().channels.runEnded('alice', { id: 'run_e2', routine: null, status: 'done', error: null, internet: null, answer: 'a *second* one', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_e2', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'a *second* one', failure: null, via: 'telegram' });
     await vi.waitFor(async () => expect(await notices()).toEqual(['channel.telegram.refused']), { timeout: 4000 });
     expect(tries('a second one').length).toBe(2);
     expect(outbox()).toEqual({ n: 0 });
     // A 429 is not a refusal of the entities: the message goes after retry_after, with them.
     telegram.hostile('sendMessage', { kind: 'refuse', status: 429, retryAfter: 1 });
-    server().channels.runEnded('alice', { id: 'run_e3', routine: null, status: 'done', error: null, internet: null, answer: 'a ~~third~~ one', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_e3', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'a ~~third~~ one', failure: null, via: 'telegram' });
     const third = await waitText(76201, 'a third one');
     expect(third.body.entities).toEqual([{ type: 'strikethrough', offset: 2, length: 5 }]);
     expect(tries('a third one').map((s) => s.body.entities)).toEqual([[{ type: 'strikethrough', offset: 2, length: 5 }], [{ type: 'strikethrough', offset: 2, length: 5 }]]);
@@ -460,7 +460,7 @@ describe('Telegram away, refusing or hostile', () => {
 
   it('line ends go to Telegram as "\\n", the entities counted on that text', async () => {
     await paired(76301);
-    server().channels.runEnded('alice', { id: 'run_c1', routine: null, status: 'done', error: null, internet: null, answer: '# Title\r\n\r\n- **one**\r- two\r\nplain', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_c1', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: '# Title\r\n\r\n- **one**\r- two\r\nplain', failure: null, via: 'telegram' });
     const answer = await waitText(76301, 'Title');
     expect(answer.body.text).toBe('Title\n\n• one\n• two\nplain');
     expect(answer.body.entities).toEqual([
@@ -475,7 +475,7 @@ describe('Telegram away, refusing or hostile', () => {
     await telegram.waitFor(() => world.log.some((line) => line.includes('[token]')), 4000);
     await paired(76201);
     telegram.hostile('sendMessage', { kind: 'refuse', status: 403, description: `Forbidden: bot${STAND_IN_TOKEN} was blocked` });
-    server().channels.runEnded('alice', { id: 'run_x3', routine: null, status: 'done', error: null, internet: null, answer: 'blocked?', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_x3', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'blocked?', failure: null, via: 'telegram' });
     await vi.waitFor(async () => expect((await board()).some((m) => m.textSaid?.code === 'channel.telegram.refused')).toBe(true));
     // A wrong token: refused by "Telegram", and the loop waits long.
     const secret = STAND_IN_TOKEN.split(':')[1]!;
@@ -511,12 +511,12 @@ describe('limits', () => {
   it('40 a day per account and channel, then the board says that a message was not sent and why; 4,000 characters, cut with a line', async () => {
     await paired(77001);
     const long = `${'word '.repeat(1200)}end`;
-    server().channels.runEnded('alice', { id: 'run_l0', routine: null, status: 'done', error: null, internet: null, answer: long, failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_l0', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: long, failure: null, via: 'telegram' });
     const cut = await waitText(77001, 'The rest is on the board.');
     expect([...cut.text].length).toBeLessThanOrEqual(4000);
     const left = 40 - (await channels()).telegram!.sentToday;
-    for (let i = 0; i < left; i++) server().channels.runEnded('alice', { id: `run_l${i + 1}`, routine: null, status: 'done', error: null, internet: null, answer: `n${i}`, failure: null, via: 'telegram' });
-    server().channels.runEnded('alice', { id: 'run_over', routine: null, status: 'done', error: null, internet: null, answer: 'one too many', failure: null, via: 'telegram' });
+    for (let i = 0; i < left; i++) server().channels.runEnded('alice', { id: `run_l${i + 1}`, conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: `n${i}`, failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_over', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'one too many', failure: null, via: 'telegram' });
     await telegram.waitFor(() => telegram.to(77001).length === 40, 8000);
     const notice = (await board()).find((m) => m.notice === 'channel');
     expect(notice).toMatchObject({ channel: 'telegram', textSaid: { code: 'channel.telegram.daily_limit' } });
@@ -524,7 +524,7 @@ describe('limits', () => {
     expect(telegram.sent.some((m) => m.text === 'one too many')).toBe(false);
     // The next day in the account's time zone, again.
     skew = 24 * 60 * 60_000;
-    server().channels.runEnded('alice', { id: 'run_next', routine: null, status: 'done', error: null, internet: null, answer: 'a new day', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_next', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'a new day', failure: null, via: 'telegram' });
     await waitText(77001, 'a new day');
   });
 });
@@ -624,7 +624,7 @@ describe('mail as a channel', () => {
     expect(mail.log.some((line) => line.includes('120 EUR'))).toBe(false);
     // Off again: nothing more goes.
     await mail.api('PATCH', '/api/channels/mail', { as: 'ann', body: { on: false } });
-    server2(mail).channels.runEnded('ann', { id: 'run_m2', routine: { id: routine.body.id, title: 'Weekly money' }, status: 'done', error: null, internet: null, answer: 'again', failure: null, via: null });
+    server2(mail).channels.runEnded('ann', { id: 'run_m2', conversation: 'assistant', routine: { id: routine.body.id, title: 'Weekly money' }, status: 'done', error: null, internet: null, answer: 'again', failure: null, via: null });
     expect((await mail.mailsTo('ann@example.org')).length).toBe(1);
   });
 });
@@ -701,8 +701,8 @@ describe('cut texts, updates too large, claimed sends and database errors', () =
         },
       });
     }) as typeof db.prepare);
-    server().channels.runEnded('alice', { id: 'run_c1', routine: null, status: 'done', error: null, internet: null, answer: 'claimed elsewhere', failure: null, via: 'telegram' });
-    server().channels.runEnded('alice', { id: 'run_c2', routine: null, status: 'done', error: null, internet: null, answer: 'sent here', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_c1', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'claimed elsewhere', failure: null, via: 'telegram' });
+    server().channels.runEnded('alice', { id: 'run_c2', conversation: 'assistant', routine: null, status: 'done', error: null, internet: null, answer: 'sent here', failure: null, via: 'telegram' });
     await waitText(78701, 'sent here');
     spy.mockRestore();
     expect(claimed).toBe(true);

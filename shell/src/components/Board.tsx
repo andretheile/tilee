@@ -486,7 +486,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
             <ChatButton
               open={chatOpen}
-              running={Boolean(state.chats.assistant?.run || state.chats.builder?.run)}
+              running={Object.values(state.chats).some((c) => Boolean(c?.run))}
               onToggle={() => setChatOpen((open) => !open)}
             />
             <span className="board-dock-sep" aria-hidden="true" />

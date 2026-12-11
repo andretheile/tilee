@@ -13,6 +13,7 @@ import type { PictureLane } from './picture-lane.ts';
 import type { AgentStore } from './agents.ts';
 import type { BoardSource } from './boards.ts';
 import type { ChatHub } from './chat.ts';
+import type { TileChatStore } from './tile-chats.ts';
 import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
 import type { ModelSettings } from './models.ts';
@@ -111,8 +112,10 @@ export interface ServerParts {
   checks: CheckHub;
   /** Guided sign-ins in progress, in memory only. */
   logins: LoginHub;
-  /** Chat messages, runs, the two queues and run tokens. */
+  /** Chat messages, runs, the two queues (one per mode) and run tokens. */
   chat: ChatHub;
+  /** The tile chats: which tiles have a chat of their own, and their Telegram topics. */
+  tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
   /** The users' background pictures. */

@@ -4143,6 +4143,109 @@ button.share-badge[data-public]:hover {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
 }
 
+/* Under the assistant's tab: the board's chat and the chats of tiles. */
+.chat-tiles {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.chat-tile-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.chat-tile-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--board-border);
+  border-radius: 999px;
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+
+.chat-tile-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-tile-chip-gone {
+  font-weight: 400;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.chat-tile-chip:hover {
+  color: var(--board-fg);
+}
+
+.chat-tile-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.chat-tile-add {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px dashed var(--board-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chat-tile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.chat-tile-link,
+.chat-tile-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.chat-tile-link:hover,
+.chat-tile-remove:hover {
+  color: var(--board-fg);
+}
+
+.chat-tile-remove {
+  margin-left: auto;
+}
+
 .chat-view {
   position: relative;
   display: flex;

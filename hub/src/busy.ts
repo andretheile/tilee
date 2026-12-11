@@ -130,7 +130,7 @@ export function busyReasons(db: DatabaseSync, dataDir: string, user: string, now
     .prepare("SELECT id, status, conversation, origin, created_at, started_at FROM chat_runs WHERE user_id = ? AND status IN ('queued', 'running') ORDER BY seq")
     .all(user) as Array<{ id: string; status: string; conversation: string; origin: string; created_at: string; started_at: string | null }>;
   for (const run of runs) {
-    const kind = run.origin === 'routine' ? 'a routine\'s run' : `the ${run.conversation}'s run`;
+    const kind = run.origin === 'routine' ? 'a routine\'s run' : run.conversation.startsWith('assistant:') ? `a tile chat's run, of ${run.conversation.slice('assistant:'.length)}` : `the ${run.conversation}'s run`;
     reasons.push(run.status === 'running' ? `an agent run runs (${run.id}, ${kind}, since ${at(run.started_at)})` : `an agent run waits (${run.id}, ${kind}, since ${at(run.created_at)})`);
   }
   const jobs = db.prepare("SELECT id, started_at FROM jobs WHERE user_id = ? AND state = 'running' ORDER BY started_at").all(user) as Array<{ id: string; started_at: string }>;
