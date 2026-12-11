@@ -13,7 +13,7 @@ import { EVENT_RUNS_DEFAULT, type Routine } from '../../hub/src/shared/types.ts'
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { boardHistory, openSetting } from '../support/menu.ts';
 
 const catalog: Record<string, string> = de;
 
@@ -293,8 +293,7 @@ test('the board in German: a refresh that did not run, the problems panel, a rou
   // A restore the workspace refused, with its reason in German.
   const first = runner.commits.at(-1)!;
   await runner.commit('Change the title', { ...files, 'board.json': JSON.stringify({ ...board, title: 'Zweite Fassung' }), 'widgets/broken/widget.json': JSON.stringify({ version: 1, title: 'Broken', size: { w: 2, h: 2 } }) });
-  await page.getByRole('button', { name: G('History') }).click();
-  const history = page.getByRole('complementary', { name: G('History') });
+  const history = await boardHistory(page, G('Look'));
   const row = history.locator(`[data-sha="${first.sha}"]`);
   await row.hover();
   await row.getByRole('button', { name: G('Restore') }).click();
@@ -346,8 +345,7 @@ test('a widget’s restore in German: why it was refused, and a widget brought b
   await dialog.getByRole('button', { name: G('Done') }).click();
 
   // "Bring back": the folder is back, its tile could not be placed, said in German, not "is back on your board".
-  await page.getByRole('button', { name: G('History') }).click();
-  const panel = page.locator('#history-panel');
+  const panel = await boardHistory(page, G('Look'));
   await panel.getByRole('button', { name: G('Bring back “{title}”', { title: 'Weather' }) }).click();
   await expect.poll(() => answer.tile).toBeTruthy();
   const tile = answer.tile!;

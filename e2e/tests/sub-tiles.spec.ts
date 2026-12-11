@@ -299,7 +299,9 @@ test('on a phone, in German: each tile folds by its own 44-pixel control, an ope
   await expect(frames).toHaveCount(5);
 
   // All folded, one opened: in the column's full width, its frame filling its height.
-  await page.getByRole('button', { name: 'Alle einklappen' }).tap();
+  // On a phone "Collapse all" is in the bar's "More".
+  await page.getByRole('button', { name: 'Mehr', exact: true }).tap();
+  await page.getByRole('menuitem', { name: 'Alle einklappen' }).tap();
   await expect(frames).toHaveCount(0);
   await page.getByRole('button', { name: 'Tile 3 aufklappen', exact: true }).tap();
   await expect(frames).toHaveCount(1);

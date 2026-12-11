@@ -1,0 +1,344 @@
+// The board's top bar and what goes with it, on a phone (touch, at 360 and 390 pixels) and on a wide
+// screen: the bar is one row of buttons with the account at its end, never two rows, and what does
+// not fit on a phone is in "More"; on a wide screen it stays in view while the board scrolls, in a
+// smaller form; "Shared with me" is in it, with how many tiles are new; the board's history is in
+// Settings, Look; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
+// board scrolled a screen's height) and brings the page back; on a phone the chat is the whole screen
+// with a way back; and on a touch screen a tile rests until it is tapped, so that a swipe that starts
+// on it moves the board.
+
+import type { Locator, Page } from '@playwright/test';
+import type { AgentState } from '../support/fake-runner.ts';
+import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
+import { boardHistory, openSettings, settingsList } from '../support/menu.ts';
+
+const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+
+const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
+
+/** A tile whose own page is much taller than the tile: it scrolls inside. */
+const LONG_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
+${Array.from({ length: 80 }, (_, i) => `<p>Line ${i + 1}</p>`).join('\n')}
+</body></html>`;
+
+/** A tile with one button that counts its presses. */
+const COUNTER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
+<button id="press" type="button" style="width:100%;height:120px">Press</button>
+<p id="count">0</p>
+<script>
+  document.getElementById('press').addEventListener('click', function () {
+    var c = document.getElementById('count');
+    c.textContent = String(Number(c.textContent) + 1);
+  });
+</script>
+</body></html>`;
+
+/** The test board with many tiles, a scrolling one and a counter among them: taller than any screen. */
+function files(version: number): Record<string, string> {
+  const base = boardFiles(version);
+  const board = JSON.parse(base['board.json']!) as { title: string; pinned: object[] };
+  board.title = 'Familienzentrale Kastanienallee';
+  const extra: Record<string, string> = {
+    'widgets/long/index.html': LONG_HTML,
+    'widgets/long/widget.json': JSON.stringify({ version: 1, title: 'Long', size: { w: 6, h: 4 } }),
+    'widgets/counter/index.html': COUNTER_HTML,
+    'widgets/counter/widget.json': JSON.stringify({ version: 1, title: 'Counter', size: { w: 6, h: 4 } }),
+  };
+  board.pinned.unshift({ widget: 'long', x: 0, y: 0, w: 6, h: 4 }, { widget: 'counter', x: 6, y: 0, w: 6, h: 4 });
+  for (let i = 0; i < 14; i++) {
+    const name = `t${i}`;
+    board.pinned.push({ widget: name, x: (i % 2) * 6, y: 6 + Math.floor(i / 2) * 4, w: 6, h: 4 });
+    extra[`widgets/${name}/index.html`] = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p>Tile ${i}</p></body></html>`;
+    extra[`widgets/${name}/widget.json`] = JSON.stringify({ version: 1, title: `Tile ${i}`, size: { w: 6, h: 4 } });
+  }
+  return {
+    ...base,
+    ...extra,
+    'board.json': JSON.stringify(board),
+    'widgets/broken/index.html': '<p>broken</p>',
+    'widgets/broken/widget.json': '{ "version": 1,',
+  };
+}
+
+async function open(world: World, viewport: { width: number; height: number }, touch: boolean) {
+  const user = await world.user('barre', { name: 'Mira Example', files: () => files(1), viewport, touch });
+  await user.runner.connect();
+  await user.runner.reportAgents({ claude: agent });
+  // The working copy differs from the latest commit, and a tile is broken: the bar shows both.
+  await user.runner.edit(files(2));
+  const origin = new URL(user.runner.hubUrl).origin;
+  expect((await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  await user.page.goto('/');
+  await expect(user.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await expect(user.page.locator('.unpublished')).toBeVisible();
+  await expect(user.page.locator('.problems-button')).toBeVisible();
+  return user;
+}
+
+async function box(locator: Locator) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error(`${locator} has no box`);
+  return b;
+}
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+const sideways = (page: Page) =>
+  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
+
+test('on a phone the bar is one row of buttons as high as a finger, the account at its end, the title under it, and the rest in More', async ({ world }) => {
+  const { page } = await open(world, { width: 360, height: 740 }, true);
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    expect(await sideways(page), `${size.width}`).toBeLessThanOrEqual(0);
+    const bar = page.locator('.board-bar .topbar-actions');
+    const controls = bar.locator(':scope > :is(button, a, .account, .topbar-more):visible');
+    const account = await box(page.locator('.account-button'));
+    expect(account.x + account.width, `the account at the end at ${size.width}`).toBeLessThanOrEqual(size.width);
+    for (const control of await controls.all()) {
+      const b = await box(control);
+      // One row: each control at the account's height and line, inside the screen.
+      expect(Math.abs(b.y + b.height / 2 - (account.y + account.height / 2)), `${await control.getAttribute('class')} on the bar's line`).toBeLessThanOrEqual(1);
+      expect(b.height, `${await control.getAttribute('class')} as high as a finger`).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(account.x + account.width);
+    }
+    // The board's name under the bar, whole enough to read.
+    const title = await box(page.locator('.board-title'));
+    expect(title.y).toBeGreaterThanOrEqual(account.y + account.height);
+    expect(title.width).toBeGreaterThan(250);
+    // What the row has no room for is in More, by name.
+    await expect(bar.getByRole('link', { name: 'Gallery' })).toBeHidden();
+    await expect(bar.getByRole('button', { name: 'Collapse all' })).toBeHidden();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const more = page.getByRole('menu', { name: 'More' });
+    await expect(more.getByRole('menuitem')).toHaveText(['Collapse all', 'Gallery']);
+    const m = await box(more);
+    expect(m.x).toBeGreaterThanOrEqual(0);
+    expect(m.x + m.width).toBeLessThanOrEqual(size.width);
+    await page.keyboard.press('Escape');
+    await expect(more).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
+  }
+  // More's entries do what the bar's buttons do on a wide screen.
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Collapse all' }).click();
+  await expect(page.locator(`${pinned('long')}[data-collapsed]`)).toHaveCount(1);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Gallery' }).click();
+  await expect(page).toHaveURL(/\/gallery$/);
+});
+
+test('on a wide screen the bar is one row that stays in view while the board scrolls, smaller and quieter, and has no More', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  const bar = page.locator('.board-bar');
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toBeHidden();
+  for (const name of ['Collapse all', 'Arrange']) await expect(bar.getByRole('button', { name })).toBeVisible();
+  await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
+  const top = await box(bar);
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await expect(bar).toHaveAttribute('data-scrolled', '');
+  await expect.poll(async () => (await box(bar)).y).toBe(0);
+  await expect.poll(async () => (await box(bar)).height).toBeLessThan(top.height);
+  // Its buttons still work from there: the account menu opens on the screen.
+  await page.locator('.account-button').click();
+  const menu = page.getByRole('menu', { name: 'Account' });
+  await expect(menu).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(bar).not.toHaveAttribute('data-scrolled', '');
+});
+
+test('"Back to the top" shows once the bar is out of sight on a phone, and after a screen\'s height on a wide screen, and brings the page and the focus back', async ({ world }) => {
+  const { page } = await open(world, { width: 390, height: 844 }, true);
+  const toTop = page.getByRole('button', { name: 'Back to the top' });
+  await expect(toTop).toBeHidden();
+  // The bar scrolls away on a phone; the button comes.
+  const bar = await box(page.locator('.board-bar'));
+  await page.evaluate((y) => window.scrollTo(0, y), bar.y + bar.height + 40);
+  await expect(toTop).toBeVisible();
+  // In the lower right corner, clear of the dock's Chat.
+  // Once it has come in (it rises 8 pixels as it shows).
+  await toTop.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const b = await box(toTop);
+  expect(b.x + b.width).toBeLessThanOrEqual(390 - 12);
+  expect(b.y + b.height).toBeLessThanOrEqual(844 - 12);
+  expect(b.x + b.width).toBeGreaterThan(390 - 70);
+  expect(b.width).toBeGreaterThanOrEqual(44);
+  const chat = await box(page.locator('.board-dock .chat-button'));
+  expect(chat.x + chat.width).toBeLessThan(b.x);
+  await toTop.tap();
+  await expect.poll(() => scrollY(page)).toBe(0);
+  await expect(toTop).toBeHidden();
+  await expect(page.locator('.board-title')).toBeFocused();
+  // With the chat open, the chat is the screen and the button is not there.
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await expect(toTop).toBeVisible();
+  await page.getByRole('button', { name: 'Chat' }).tap();
+  await expect(toTop).toBeHidden();
+  await page.getByRole('button', { name: 'Back to the board' }).tap();
+
+  // A wide screen: the bar stays, so the button waits for a screen's height of scrolling.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await page.waitForTimeout(200);
+  await expect(toTop).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, 1000));
+  await expect(toTop).toBeVisible();
+  // With the keyboard, and with less motion asked for: at once.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toTop.focus();
+  await page.keyboard.press('Enter');
+  expect(await scrollY(page)).toBe(0);
+  await expect(page.locator('.board-title')).toBeFocused();
+});
+
+test('with the chat open on a wide screen, "Back to the top" stands left of the chat, clear of its writing field and Send', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  await expect(panel).toBeVisible();
+  const toTop = page.getByRole('button', { name: 'Back to the top' });
+  await expect(toTop).toBeVisible();
+  const p = await box(panel);
+  await expect.poll(async () => (await box(toTop)).x + (await box(toTop)).width).toBeLessThan(p.x);
+});
+
+test('on a phone the chat is the whole screen, and Board at its start goes back to the board', async ({ world }) => {
+  const { page } = await open(world, { width: 390, height: 844 }, true);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.getByRole('button', { name: 'Chat' }).tap();
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => JSON.stringify(await box(panel))).toBe(JSON.stringify({ x: 0, y: 0, width: 390, height: 844 }));
+  // The close button at the end gives way to the way back at the start.
+  await expect(panel.getByRole('button', { name: 'Close the chat' })).toBeHidden();
+  const back = panel.getByRole('button', { name: 'Back to the board' });
+  const b = await box(back);
+  expect(b.x).toBeLessThan(40);
+  expect(b.height).toBeGreaterThanOrEqual(44);
+  // The chips of the tile chats are on the screen.
+  await expect(panel.getByRole('group', { name: 'Assistant chats' })).toBeInViewport();
+  await back.tap();
+  await expect(panel).toHaveCount(0);
+  // The board is where it was.
+  expect(await scrollY(page)).toBe(300);
+});
+
+test('"Shared with me" is in the bar, with how many shared tiles are new until "Shared with me" was seen', async ({ world }) => {
+  const other = await world.user('theo', { name: 'Theo Example' });
+  await other.runner.connect();
+  await other.page.goto('/');
+  const otherOrigin = new URL(other.page.url()).origin;
+  expect((await other.page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin: otherOrigin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  const bar = page.locator('.board-bar');
+  await expect(page.locator('.board-dock .shared-link')).toHaveCount(0);
+  const link = bar.getByRole('link', { name: /^Shared with me/ });
+  await expect(link).toHaveAccessibleName(/^Shared with me: \d+ new$/);
+  await expect(link.getByTestId('shared-count')).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(/\/shared$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Shared with me' })).toBeVisible();
+  await expect(page.locator('.owner-head').first()).toBeVisible();
+  await page.goto('/');
+  await expect(bar.getByRole('link', { name: 'Shared with me', exact: true })).toBeVisible();
+  await expect(bar.getByTestId('shared-count')).toHaveCount(0);
+  // On a phone the same, its icon alone, with the count at its corner.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(bar.getByRole('link', { name: 'Shared with me', exact: true })).toBeVisible();
+  const other2 = await world.user('theo', { name: 'Theo Example' });
+  await other2.runner.connect();
+  await other2.page.goto('/');
+  expect((await other2.page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin: otherOrigin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  await expect(bar.getByRole('link', { name: 'Shared with me: 1 new' })).toBeVisible();
+});
+
+test('the board\'s history is in Settings, Look, at its end, found by searching for it, and nowhere on the board', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0);
+  const history = await boardHistory(page);
+  await expect(history.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(history.locator('.commit-message').first()).toHaveText('Initial board');
+  await expect(history.locator('[data-current] .badge')).toHaveText('Current');
+  // Searching the settings for it finds Look.
+  const window = await openSettings(page);
+  await window.getByRole('searchbox').fill('history');
+  await expect(settingsList(page).getByRole('link')).toHaveText(['Look']);
+});
+
+test('on a touch screen a tile rests until tapped: a swipe that starts on it moves the board, a tap makes its own page scroll, and a tap elsewhere puts it back', async ({ world, browserName }) => {
+  test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
+  const { page } = await open(world, { width: 390, height: 844 }, true);
+  const long = page.locator(pinned('long'));
+  const longBox = long.locator('.frame-box');
+  const inner = () => frame(page, 'long').locator('body').evaluate(() => document.scrollingElement!.scrollTop);
+  await expect(frame(page, 'long').getByText('Line 80')).toBeAttached();
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (x: number, y: number, by: number) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - (i * by) / 10 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+
+  // At rest: a swipe up that starts on the tile scrolls the board, not the tile's page.
+  await expect(longBox).not.toHaveAttribute('data-active', '');
+  const b = await box(longBox);
+  await swipe(b.x + b.width / 2, b.y + b.height - 20, 120);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(40);
+  expect(await inner()).toBe(0);
+
+  // A tap makes it the active one, marked; then the swipe scrolls its own page.
+  // Once the board has stopped gliding.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(250);
+      return scrollY(page);
+    })
+    .toBe(0);
+  const a = await box(longBox);
+  await page.touchscreen.tap(a.x + a.width / 2, a.y + a.height / 2);
+  await expect(longBox).toHaveAttribute('data-active', '');
+  expect(await longBox.evaluate((el) => getComputedStyle(el, '::after').boxShadow)).not.toBe('none');
+  await swipe(a.x + a.width / 2, a.y + a.height - 20, 120);
+  await expect.poll(inner).toBeGreaterThan(20);
+
+  // A tap elsewhere on the board puts it back at rest.
+  await page.touchscreen.tap(195, (await box(page.locator('.board-title'))).y + 10);
+  await expect(longBox).not.toHaveAttribute('data-active', '');
+
+  // The first tap only makes a tile active, it presses nothing in it; the second presses.
+  const counter = page.locator(pinned('counter')).locator('.frame-box');
+  await counter.scrollIntoViewIfNeeded();
+  const c = await box(counter);
+  await page.touchscreen.tap(c.x + c.width / 2, c.y + 40);
+  await expect(counter).toHaveAttribute('data-active', '');
+  await expect(frame(page, 'counter').locator('#count')).toHaveText('0');
+  await page.touchscreen.tap(c.x + c.width / 2, c.y + 40);
+  await expect(frame(page, 'counter').locator('#count')).toHaveText('1');
+  // Tapping another tile moves the active one there.
+  await page.touchscreen.tap(a.x + a.width / 2, (await box(longBox)).y + 30);
+  await expect(counter).not.toHaveAttribute('data-active', '');
+  await expect(longBox).toHaveAttribute('data-active', '');
+});
+
+test('with a mouse a tile takes the pointer at once, and an opened tile on a touch screen is active from the start', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  await frame(page, 'counter').locator('#press').click();
+  await expect(frame(page, 'counter').locator('#count')).toHaveText('1');
+  await expect(page.locator(`${pinned('counter')} .frame-box`)).not.toHaveAttribute('data-active', '');
+
+  const phone = await open(world, { width: 390, height: 844 }, true);
+  await phone.page.goto('/widget/counter');
+  await expect(phone.page.locator('.frame-box[data-touch-rest]')).toHaveCount(0);
+  const opened = phone.page.frameLocator('[data-widget="counter"] iframe');
+  await opened.locator('#press').tap();
+  await expect(opened.locator('#count')).toHaveText('1');
+});

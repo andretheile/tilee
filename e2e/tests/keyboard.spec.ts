@@ -316,9 +316,11 @@ for (const touch of [false, true]) {
     const frame = tile.locator('iframe');
     const inside = tile.frameLocator('iframe');
     await expect(inside.locator('#v')).toHaveText('none');
-    // Into its field, and typing.
-    if (touch) await inside.locator('#f').tap();
-    else await inside.locator('#f').click();
+    // Into its field, and typing; with touch the tile is made the active one by a tap first.
+    if (touch) {
+      await tile.locator('.frame-rest').tap();
+      await inside.locator('#f').tap();
+    } else await inside.locator('#f').click();
     await page.keyboard.type('milk');
     await expect(inside.locator('#v')).toHaveText('typed:milk');
     // Its own button puts the focus into its own field: the person's press, inside it.
@@ -346,7 +348,7 @@ for (const touch of [false, true]) {
     else await input.click();
     await page.keyboard.type('hello');
     await expect(input).toHaveValue('hello');
-    await page.getByRole('button', { name: 'Close the chat' }).click();
+    await page.getByRole('button', { name: touch ? 'Back to the board' : 'Close the chat' }).click();
     await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
     // The full view.
     await page.goto('/widget/note');
@@ -623,8 +625,11 @@ test('on a phone: a tap on a checkbox at a widget\'s edge at once after the chat
   await page.getByRole('button', { name: 'Chat', exact: true }).tap();
   await page.getByRole('textbox', { name: 'Message to the assistant' }).tap();
   await page.keyboard.type('hello');
-  await page.getByRole('button', { name: 'Close the chat' }).tap();
+  await page.getByRole('button', { name: 'Back to the board' }).tap();
   const box = (await tile.locator('iframe').boundingBox())!;
+  // The first tap makes the tile the active one (it rests on a touch screen until then); the next is in it.
+  await page.touchscreen.tap(box.x + 9, box.y + 9);
+  await expect(tile.locator('.frame-box')).toHaveAttribute('data-active', '');
   await page.touchscreen.tap(box.x + 9, box.y + 9);
   await expect(inside.locator('#v')).toHaveText('done');
   await expect(tile.getByTestId('frame-stopped')).toHaveCount(0);
@@ -635,6 +640,8 @@ test('on a phone: an honest widget\'s field tapped and typed into works; a widge
   await honest.page.goto('/');
   const note = honest.page.locator(pinned('note'));
   await expect(note.frameLocator('iframe').locator('#v')).toHaveText('none');
+  // A tap makes the tile the active one first (it rests on a touch screen until then).
+  await note.locator('.frame-rest').tap();
   await note.frameLocator('iframe').locator('#f').tap();
   await honest.page.keyboard.type('milk');
   await expect(note.frameLocator('iframe').locator('#v')).toHaveText('typed:milk');
@@ -651,7 +658,7 @@ test('on a phone: an honest widget\'s field tapped and typed into works; a widge
   await page.keyboard.type(typed, { delay: 80 });
   await page.waitForTimeout(300);
   expect(atMostOneLost(await input.inputValue(), typed), await input.inputValue()).toBe(true);
-  await page.getByRole('button', { name: 'Close the chat' }).tap();
+  await page.getByRole('button', { name: 'Back to the board' }).tap();
   await expect(tile.getByTestId('frame-stopped')).toBeVisible();
 });
 
