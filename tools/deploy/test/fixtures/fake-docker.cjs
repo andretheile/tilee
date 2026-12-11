@@ -6,7 +6,9 @@
 //   compose up (what scripts/up does: the hub and the provisioner start from their :latest images,
 //   the hub migrates the database to its schema, and does not get healthy on one it cannot read).
 // What an image of a commit does comes from that commit's tree: image.json (schema, lowest,
-// stateVersion, healthy, revision) and build-fails.
+// stateVersion, healthy, revision) and build-fails (the kinds that fail, or all when empty). A build
+// notes the modes of the context's files. docker-state.json's failRead names a read that fails
+// ("db", "schema", "prov"); failReadAfterUp sets it at the next compose up.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -59,10 +61,15 @@ if (cmd === 'image' && sub === 'inspect') {
   if (!id) fail(`Error: No such image: ${src}`);
   state.tags[withTag(dst)] = id;
   save();
+} else if (cmd === 'info') {
+  out(state.dockerRoot ?? '/');
 } else if (cmd === 'build') {
   const context = last();
   const kind = path.basename(option('--file')).replace('.Dockerfile', '');
-  if (fs.existsSync(path.join(context, 'build-fails'))) fail('the build failed (stand-in)');
+  const fails = path.join(context, 'build-fails');
+  if (fs.existsSync(fails) && (fs.readFileSync(fails, 'utf8').trim() === '' || fs.readFileSync(fails, 'utf8').includes(kind))) fail('the build failed (stand-in)');
+  const mode = (file) => (fs.statSync(path.join(context, file)).mode & 0o777).toString(8);
+  state.contextModes = { root: mode('.'), 'compose.yaml': mode('compose.yaml'), docker: mode('docker'), 'scripts/up': mode('scripts/up') };
   const version = fs.readFileSync(path.join(context, 'version.txt'), 'utf8').trim();
   const image = fs.existsSync(path.join(context, 'image.json')) ? JSON.parse(fs.readFileSync(path.join(context, 'image.json'), 'utf8')) : {};
   const arg = option('--build-arg');
@@ -93,15 +100,19 @@ if (cmd === 'image' && sub === 'inspect') {
   const id = resolve(image);
   if (!id) fail(`Unable to find image '${image}' locally`);
   if (!/^board-/.test(options['--name'] ?? '')) fail('a container of the deployer without a board- name');
+  const none = (v) => v === null || v === undefined;
   if (rest.includes('PRAGMA user_version')) {
-    if (state.db !== null && state.db !== undefined) out(String(state.db));
+    if (state.failRead === 'db') fail('Error: disk I/O error (stand-in)');
+    out(none(state.db) ? 'none' : String(state.db));
   } else if (rest.includes('SCHEMA_VERSION')) {
+    if (state.failRead === 'schema') fail('Error: no space left on device (stand-in)');
     const s = state.images[id];
     if (s?.schema !== undefined) out(`${s.schema} ${s.lowest ?? 1}`);
   } else if (options['--entrypoint'] === 'cat') {
     out(JSON.stringify({ version: state.provState }));
   } else if (rest.includes('state.json')) {
-    if (state.provState !== null && state.provState !== undefined) out(String(state.provState));
+    if (state.failRead === 'prov') fail('Error (stand-in)');
+    out(none(state.provState) ? 'none' : String(state.provState));
   }
 } else if (cmd === 'compose' && sub === 'up') {
   const hubId = state.tags['board-hub:latest'];
@@ -111,6 +122,7 @@ if (cmd === 'image' && sub === 'inspect') {
   if (state.db === null || state.db === undefined || hub.schema > state.db) state.db = hub.schema;
   else if (hub.schema < state.db || (hub.lowest ?? 1) > state.db) health = 'unhealthy';
   state.containers['board-hub'] = { image: hubId, health };
+  if (state.failReadAfterUp) state.failRead = state.failReadAfterUp;
   const provId = state.tags['board-provisioner:latest'];
   if (provId) {
     const prov = state.images[provId] ?? {};

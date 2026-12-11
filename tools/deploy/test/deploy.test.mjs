@@ -48,7 +48,7 @@ const TREE = (version, image) => ({
   'docker/embed.Dockerfile': `FROM scratch\n# ${version}\n`,
   'scripts/up': `${STUB('up')}if [ -f "$HOME/say-on-up" ]; then cat "$HOME/say-on-up"; fi\nif [ -f "$HOME/kill-on-up" ]; then pkill -KILL -f -- "$(cat "$HOME/kill-on-up")"; sleep 1; exit 1; fi\ndocker compose up --detach --wait\n`,
   'scripts/backup': `${STUB('backup')}n=$(( $(cat "$HOME/backups-made" 2>/dev/null || echo 0) + 1 ))\necho "$n" > "$HOME/backups-made"\nmkdir -p "$1/2026-12-03T0000$(printf %02d "$n")Z"\n`,
-  'scripts/update-workspaces': `${STUB('update-workspaces')}exit "$(cat "$HOME/update-exit" 2>/dev/null || echo 0)"\n`,
+  'scripts/update-workspaces': `${STUB('update-workspaces')}if [ -f "$HOME/kill-on-update" ]; then pkill -KILL -f -- "$(cat "$HOME/kill-on-update")"; sleep 1; exit 1; fi\nexit "$(cat "$HOME/update-exit" 2>/dev/null || echo 0)"\n`,
 });
 
 /** A machine with an installation, a repository in GitHub's place, GitHub's API and the stand-ins. */
@@ -66,7 +66,7 @@ function world(opts = {}) {
   fs.mkdirSync(bin);
   for (const name of ['fake-docker.cjs', 'fake-github.cjs']) fs.copyFileSync(path.join(FIXTURES, name), path.join(bin, name));
   write(path.join(bin, 'docker'), `#!${process.execPath}\nrequire(${JSON.stringify(path.join(bin, 'fake-docker.cjs'))});\n`, 0o755);
-  write(path.join(dir, 'board-role'), `${opts.role ?? 'stage'}\n`);
+  if (opts.role !== null) write(path.join(dir, 'board-role'), `${opts.role ?? (stage === 'prod' ? 'server' : 'stage')}\n`);
   write(path.join(home, 'other', 'keep.txt'), 'not the deployer\'s\n');
 
   // The repository in GitHub's place: a commit per version on the stage's branch.
@@ -108,6 +108,7 @@ function world(opts = {}) {
     provState: 5,
     busy: '',
     busyCode: 0,
+    dockerRoot: home,
   };
   write(path.join(bin, 'docker-state.json'), JSON.stringify(docker, null, 1));
 
@@ -157,10 +158,11 @@ function world(opts = {}) {
     DEPLOY_INSTALL_DIR: install,
     DEPLOY_STATE_DIR: state,
     DEPLOY_BACKUP_DIR: backups,
-    DEPLOY_ROLE: 'stage',
+    DEPLOY_ROLE: stage === 'prod' ? 'server' : 'stage',
     DEPLOY_ROLE_FILE: path.join(dir, 'board-role'),
     DEPLOY_HEALTH_SECONDS: '2',
     DEPLOY_BUSY_GIVE_UP_MINUTES: '30',
+    DEPLOY_MIN_FREE_GB: '0',
     ...opts.settings,
   };
   const writeSettings = (text) => write(config, text, 0o600);
@@ -171,6 +173,7 @@ function world(opts = {}) {
     const r = spawnSync('/bin/bash', [DEPLOY, '--config', config, ...args], {
       encoding: 'utf8',
       env: { PATH, HOME: home, LANG: 'C', DEPLOY_POLL_SECONDS: '0', ...env },
+      cwd: home,
       timeout: 120_000,
     });
     return { code: r.status, signal: r.signal, out: `${r.stdout}${r.stderr}` };
@@ -198,7 +201,7 @@ function world(opts = {}) {
 }
 
 /** Calls that change something on the machine: everything but reads. */
-const changing = (c) => !(['image', 'container', 'volume'].includes(c.args[0]) && c.args[1] === 'inspect') && !(c.args[0] === 'exec' && c.args.includes('busy')) && c.args[0] !== 'run';
+const changing = (c) => c.args[0] !== 'info' && !(['image', 'container', 'volume'].includes(c.args[0]) && c.args[1] === 'inspect') && !(c.args[0] === 'exec' && c.args.includes('busy')) && c.args[0] !== 'run';
 /** Nothing changed on the machine: no docker call that changes something, no script ran, the tree is a's. */
 const unchanged = (w) => {
   assert.deepEqual(w.dockerCalls().filter(changing), []);
@@ -462,8 +465,9 @@ describe('the head and the request', () => {
   });
 
   it('a branch that cannot be read is "try later"', () => {
-    const w = world({ settings: { DEPLOY_BRANCH: 'nowhere' } });
+    const w = world();
     w.adopt();
+    w.writeSettings(`${read(w.config)}DEPLOY_BRANCH=nowhere\n`);
     const r = w.deploy(['run']);
     assert.equal(r.code, 0, r.out);
     assert.match(w.log(), /the head of nowhere could not be read: the repository has no branch nowhere/);
@@ -532,7 +536,7 @@ describe('what the deployer refuses', () => {
   it('builds that fail: tried again at later runs, then given up', () => {
     const w = world({ settings: { DEPLOY_MAX_FAILURES: '2' } });
     w.adopt();
-    w.commit('b', { extra: { 'build-fails': 'yes\n' } });
+    w.commit('b', { extra: { 'build-fails': '' } });
     w.request('b');
     assert.equal(w.deploy(['run']).code, 1);
     assert.match(w.log(), /the hub image did not build\); trying again at the next run \(1 of 2\)/);
@@ -551,7 +555,7 @@ describe('what the deployer refuses', () => {
     fs.writeFileSync(path.join(w.dir, 'board-role'), 'test\n');
     let r = w.deploy(['run']);
     assert.equal(r.code, 1);
-    assert.match(r.out, /not the stage machine/);
+    assert.match(r.out, /says "test", not stage: this is not the machine for dev/);
     fs.writeFileSync(path.join(w.dir, 'board-role'), 'stage\n');
     fs.chmodSync(w.config, 0o620);
     r = w.deploy(['run']);
@@ -608,7 +612,8 @@ describe('what the deployer refuses', () => {
     });
     let r = w.deploy(['run'], { DEPLOY_TEST_NOW: '1000000' });
     assert.equal(r.code, 0, r.out);
-    assert.match(w.log(), /busy, so not now: ann: an agent run/);
+    assert.match(w.log(), /busy, so not now .*\n.* {2}ann: an agent run/);
+    assert.doesNotMatch(r.out, /ann/, 'who is busy goes to the log alone, not to the terminal or the journal');
     assert.deepEqual(w.ran(), [], 'not even a backup while busy');
     assert.equal(w.dockerCalls().filter((c) => c.args[0] === 'build').length, 0, 'nothing built while busy');
     r = w.deploy(['run'], { DEPLOY_TEST_NOW: String(1000000 + 29 * 60) });
@@ -783,7 +788,9 @@ describe('the other commands, and what it prints', () => {
     w.adopt();
     w.commit('b', { image: { healthy: false } });
     w.request('b');
-    fs.writeFileSync(path.join(w.home, 'say-on-up'), `the token ${TOKEN} and Bearer abcdefghijklmnop \u001b[31mred\u0007\n`);
+    const pem = ['-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', '-----END PRIVATE KEY-----'].join('\n');
+    const plain = 'Q'.repeat(43);
+    fs.writeFileSync(path.join(w.home, 'say-on-up'), `the token ${TOKEN} and Bearer abcdefghijklmnop \u001b[31mred\u0007\nkey sk-ant-api03-${'x'.repeat(40)} bot 123456789:${'B'.repeat(35)} code ${plain}.\n${pem}\nafter\n`);
     const r = w.deploy(['run']);
     assert.equal(r.code, 1);
     const logs = fs.readdirSync(path.join(w.state, 'logs')).map((f) => read(path.join(w.state, 'logs', f))).join('');
@@ -792,5 +799,197 @@ describe('the other commands, and what it prints', () => {
       assert.ok(!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text));
     }
     assert.match(logs, /the token bw_\.\.\. and Bearer \.\.\./);
+    assert.match(logs, /key sk-ant-\.\.\. bot <bot>:\.\.\. code \.\.\.\.\n\(a PEM block, not shown\)\nafter/);
+    for (const text of [r.out, w.log(), logs]) assert.ok(!text.includes(plain) && !text.includes('MIIEvQ') && !text.includes('x'.repeat(40)));
+  });
+});
+
+describe('modes, reads that fail, and leftovers', () => {
+  it('builds from a tree and puts a tree in place that the images\' and the containers\' own users can read', () => {
+    const w = world();
+    w.adopt();
+    w.commit('b', { extra: { 'docker/hub/new.txt': 'new\n' } });
+    w.request('b');
+    assert.equal(w.deploy(['run']).code, 0);
+    assert.deepEqual(w.docker().contextModes, { root: '755', 'compose.yaml': '644', docker: '755', 'scripts/up': '755' });
+    const mode = (f) => (fs.statSync(path.join(w.install, f)).mode & 0o777).toString(8);
+    // What the commit changed or brought (an unchanged file keeps the mode it had).
+    assert.equal(mode('version.txt'), '644');
+    assert.equal(mode('docker/hub'), '755');
+    assert.equal(mode('docker/hub/new.txt'), '644');
+    // Its own state stays the account's alone.
+    assert.equal((fs.statSync(path.join(w.state, 'log')).mode & 0o777).toString(8), '600');
+    assert.equal((fs.statSync(w.state).mode & 0o777).toString(8), '700');
+  });
+
+  it('a read of the database\'s or the new hub\'s schema version that fails is a failure of the attempt, never a pass', () => {
+    for (const what of ['db', 'schema', 'prov']) {
+      const w = world({ settings: { DEPLOY_MAX_FAILURES: '2' } });
+      w.adopt();
+      w.commit('b', { image: { schema: 21 } });
+      w.request('b');
+      w.setDocker((s) => {
+        s.failRead = what;
+      });
+      const r = w.deploy(['run']);
+      assert.equal(r.code, 1, `${what}: ${r.out}`);
+      assert.match(w.log(), /could not be read\); trying again at the next run \(1 of 2\)/, what);
+      assert.deepEqual(w.ran(), [], what);
+      assert.equal(w.docker().tags['board-hub:latest'], 'sha256:local-hub-a', what);
+      assert.equal(w.version(), 'a', what);
+      w.setDocker((s) => {
+        delete s.failRead;
+      });
+      assert.equal(w.deploy(['run']).code, 0, what);
+      assert.equal(w.version(), 'b', what);
+    }
+  });
+
+  it('does not go back when the database\'s version cannot be read after the switch; rollback --backup-restored does', () => {
+    const w = world();
+    w.adopt();
+    w.commit('b', { image: { schema: 22, healthy: false } });
+    w.request('b');
+    w.setDocker((s) => {
+      s.failReadAfterUp = 'db';
+    });
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.match(w.log(), /NOT going back .*the version of the hub's database could not be read, so a migration cannot be ruled out/);
+    assert.equal(w.docker().tags['board-hub:latest'], 'sha256:built-hub-b');
+    assert.equal(w.deploy(['rollback']).code, 2);
+    // The person restored the backup; the version still cannot be read.
+    w.setDocker((s) => {
+      s.db = 20;
+      delete s.failReadAfterUp;
+    });
+    const back = w.deploy(['rollback', '--backup-restored']);
+    assert.equal(back.code, 0, back.out);
+    assert.equal(w.docker().tags['board-hub:latest'], 'sha256:local-hub-a');
+  });
+
+  it('a run killed while the workspaces were updated leaves them to the next run', () => {
+    const w = world();
+    w.adopt();
+    w.commit('b');
+    w.request('b');
+    fs.writeFileSync(path.join(w.home, 'kill-on-update'), `--config ${w.config} run`);
+    assert.equal(w.deploy(['run']).signal, 'SIGKILL');
+    fs.rmSync(path.join(w.home, 'kill-on-update'));
+    assert.match(w.stateOf('workspaces'), /pending/);
+    assert.equal(w.deploy(['run']).code, 0);
+    assert.equal(w.ran().filter((l) => l.startsWith('update-workspaces')).length, 2);
+    assert.equal(w.stateOf('workspaces'), '');
+  });
+
+  it('keeps the newest backups it made itself and never touches another folder', () => {
+    const w = world({ settings: { DEPLOY_KEEP_BACKUPS: '1' } });
+    w.adopt();
+    const foreign = path.join(w.backups, '2020-01-01T000000Z');
+    write(path.join(foreign, 'keep.txt'), 'the operator\'s\n');
+    for (const v of ['b', 'c']) {
+      w.commit(v);
+      w.request(v);
+      assert.equal(w.deploy(['run']).code, 0);
+    }
+    assert.deepEqual(fs.readdirSync(w.backups).sort(), ['2020-01-01T000000Z', '2026-12-03T000002Z']);
+    assert.match(w.log(), /removed the backup .*2026-12-03T000001Z/);
+  });
+
+  it('too little free room is "try later"', () => {
+    const w = world({ settings: { DEPLOY_MIN_FREE_GB: '999999' } });
+    w.adopt();
+    w.commit('b');
+    w.request('b');
+    const r = w.deploy(['run']);
+    assert.equal(r.code, 0, r.out);
+    assert.match(w.log(), /too little room to deploy .* GB free, DEPLOY_MIN_FREE_GB is 999999; trying again/);
+    unchanged(w);
+    assert.equal(w.stateOf('attempt'), '');
+  });
+
+  it('removes the copy of the tree however a run ends, and the images of a build that failed part-way', () => {
+    const w = world();
+    w.adopt();
+    w.commit('b', { extra: { 'build-fails': 'workspace\n' } });
+    w.request('b');
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.equal(w.docker().tags[`board-hub:${w.commits.b}`], undefined, 'the hub image built before the failure is gone');
+    assert.deepEqual(fs.readdirSync(w.state).filter((f) => f.startsWith('tree.')), []);
+    fs.mkdirSync(path.join(w.state, 'tree.left'));
+    w.deploy(['run']);
+    assert.deepEqual(fs.readdirSync(w.state).filter((f) => f.startsWith('tree.')), []);
+  });
+
+  it('a link or a file where the new tree has a folder, and state or backups inside the installation folder', () => {
+    let w = world();
+    w.adopt();
+    fs.symlinkSync(path.join(w.home, 'other'), path.join(w.install, 'media'));
+    w.commit('b', { extra: { 'media/logo.txt': 'logo\n' } });
+    w.request('b');
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.match(w.log(), /media \(not in the tree that runs; the new tree has a folder there\)/);
+    assert.equal(read(path.join(w.home, 'other', 'keep.txt')), 'not the deployer\'s\n');
+    assert.ok(fs.lstatSync(path.join(w.install, 'media')).isSymbolicLink());
+
+    w = world();
+    w.adopt();
+    write(path.join(w.install, 'notes'), 'a file\n');
+    w.commit('b', { extra: { 'notes/x/y.txt': 'y\n' } });
+    w.request('b');
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.match(w.log(), /notes \(not in the tree that runs/);
+    assert.equal(read(path.join(w.install, 'notes')), 'a file\n');
+
+    for (const [name, where] of [['DEPLOY_STATE_DIR', 'state'], ['DEPLOY_BACKUP_DIR', 'backups']]) {
+      w = world();
+      w.writeSettings(`${read(w.config)}${name}=${path.join(w.install, where)}\n`);
+      const r = w.deploy(['status']);
+      assert.equal(r.code, 1, name);
+      assert.match(r.out, /is inside DEPLOY_INSTALL_DIR/, name);
+    }
+  });
+
+  it('the machine must say what it is, and dev runs only on a stage, prod only on the server', () => {
+    let w = world({ role: null });
+    assert.match(w.deploy(['status']).out, /board-role does not exist: this machine does not say what it is/);
+    w = world({ role: 'server' });
+    assert.match(w.deploy(['status']).out, /says "server", not stage/);
+    w = world({ settings: { DEPLOY_ROLE: 'server' }, role: 'server' });
+    assert.match(w.deploy(['status']).out, /DEPLOY_ROLE must be stage for DEPLOY_STAGE=dev/);
+    w = world({ stage: 'prod', role: 'stage', settings: { DEPLOY_ROLE: 'stage' } });
+    assert.match(w.deploy(['status']).out, /DEPLOY_ROLE must be server for DEPLOY_STAGE=prod/);
+    w = world({ stage: 'prod' });
+    const r = w.deploy(['status']);
+    assert.equal(r.code, 0, r.out);
+  });
+
+  it('numbers in its state files are never evaluated', () => {
+    const w = world();
+    w.adopt();
+    w.commit('b');
+    w.request('b');
+    w.setDocker((s) => {
+      s.busy = 'ann: an agent run';
+    });
+    write(path.join(w.state, 'attempt'), `${w.commits.b} a[$(touch PWNED)] b[$(touch PWNED2)] busy\n`, 0o600);
+    const r = w.deploy(['run']);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(fs.existsSync(path.join(w.home, 'PWNED')), false);
+    assert.equal(fs.existsSync(path.join(w.home, 'PWNED2')), false);
+    assert.match(w.stateOf('attempt'), new RegExp(`^${w.commits.b} [0-9]+ 0 busy$`));
+  });
+
+  it('adopt takes only a commit of the stage\'s branch whose tree it accepts', () => {
+    let w = world();
+    w.commit('x', { on: 'feature' });
+    let r = w.deploy(['adopt', w.commits.x]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /is not on dev of .*: only a commit of the stage's branch is adopted/);
+    w = world();
+    w.commit('b', { extra: { '.env': 'X=1\n' } });
+    r = w.deploy(['adopt', w.commits.b]);
+    assert.equal(r.code, 1);
+    assert.match(r.out, /is refused: it has a file \.env/);
+    assert.equal(w.stateOf('deployed'), '');
   });
 });

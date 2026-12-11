@@ -20,18 +20,28 @@
 #
 # For its tests only: DEPLOY_TEST_NOW (the time, in seconds since 1970), DEPLOY_POLL_SECONDS.
 set -euo pipefail
+# Its own state, log and copies are the account's alone. What it builds and puts into the installation
+# folder is made under umask 022 (`readable`), as a person working there would: an image built from a
+# tree of mode 600 files has files its non-root users cannot read.
 umask 077
+readable() { (umask 022 && "$@"); }
 
 die() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
 now() { if [[ -n "${DEPLOY_TEST_NOW:-}" ]]; then echo "$DEPLOY_TEST_NOW"; else date +%s; fi; }
 stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# What may be printed of other programs' words: no token of the product's kinds, of GitHub's or of a
-# bearer header, and nothing but printable ASCII, tab and line end.
+# What may be written of other programs' words: no token of the product's kinds (bw_, br_, bs_, bp_
+# and the unprefixed 43 characters of its codes and push addresses), of GitHub's, of Anthropic's, of
+# a Telegram bot or of a bearer header, no PEM block, and nothing but printable ASCII, tab and line end.
 masked() {
   LC_ALL=C sed -E \
+    -e '/-----BEGIN [A-Z0-9 ]+-----/,/-----END [A-Z0-9 ]+-----/c(a PEM block, not shown)' \
     -e 's/(bw|bp|br|bs|bt|lg|wt|st)_[A-Za-z0-9_-]{16,}/\1_.../g' \
     -e 's/gh[pousr]_[A-Za-z0-9]{20,}/gh?_.../g' \
+    -e 's/github_pat_[A-Za-z0-9_]{20,}/github_pat_.../g' \
+    -e 's/sk-ant-[A-Za-z0-9_-]{8,}/sk-ant-.../g' \
+    -e 's/[0-9]{6,12}:[A-Za-z0-9_-]{35}/<bot>:.../g' \
     -e 's/(Bearer|Basic) [A-Za-z0-9._~+\/=-]{8,}/\1 .../g' \
+    -e 's/(^|[^A-Za-z0-9_-])[A-Za-z0-9_-]{43}([^A-Za-z0-9_-]|$)/\1...\2/g' \
     | LC_ALL=C tr -d '\000-\010\013-\037\177-\377'
 }
 
@@ -53,7 +63,7 @@ shift
 [[ -n "$config" ]] || die "--config <file> is missing (tools/deploy/prod.env.example says what goes in it)"
 [[ -f "$config" ]] || die "no settings file $config"
 
-KNOWN=" DEPLOY_STAGE DEPLOY_REPOSITORY DEPLOY_BRANCH DEPLOY_WORKFLOW DEPLOY_JOB DEPLOY_GIT_URL DEPLOY_API_URL DEPLOY_INSTALL_DIR DEPLOY_COMPOSE_PROJECT DEPLOY_HUB_CONTAINER DEPLOY_PROVISIONER_CONTAINER DEPLOY_HUB_VOLUME DEPLOY_PROVISIONER_VOLUME DEPLOY_STATE_DIR DEPLOY_BACKUP_DIR DEPLOY_LOCK_FILE DEPLOY_HEALTH_URL DEPLOY_HEALTH_SECONDS DEPLOY_BUSY_GIVE_UP_MINUTES DEPLOY_MAX_FAILURES DEPLOY_ROLE DEPLOY_ROLE_FILE DEPLOY_KEEP_FILES "
+KNOWN=" DEPLOY_STAGE DEPLOY_REPOSITORY DEPLOY_BRANCH DEPLOY_WORKFLOW DEPLOY_JOB DEPLOY_GIT_URL DEPLOY_API_URL DEPLOY_INSTALL_DIR DEPLOY_COMPOSE_PROJECT DEPLOY_HUB_CONTAINER DEPLOY_PROVISIONER_CONTAINER DEPLOY_HUB_VOLUME DEPLOY_PROVISIONER_VOLUME DEPLOY_STATE_DIR DEPLOY_BACKUP_DIR DEPLOY_KEEP_BACKUPS DEPLOY_MIN_FREE_GB DEPLOY_HEALTH_URL DEPLOY_HEALTH_SECONDS DEPLOY_BUSY_GIVE_UP_MINUTES DEPLOY_MAX_FAILURES DEPLOY_ROLE DEPLOY_ROLE_FILE DEPLOY_KEEP_FILES "
 
 # The file must be the account's own and writable by nobody else: whoever can change it chooses which
 # repository and branch are deployed.
@@ -105,31 +115,44 @@ declare -A IMAGE=([hub]=board-hub [workspace]=board-workspace [provisioner]=boar
 STATE="$(setting DEPLOY_STATE_DIR "$HOME/.local/state/tilee-deploy/$STAGE")"
 BACKUPS="$(setting DEPLOY_BACKUP_DIR)"
 [[ -n "$BACKUPS" ]] || die "DEPLOY_BACKUP_DIR is not set (where scripts/backup writes, such as ~/backups)"
-LOCK="$(setting DEPLOY_LOCK_FILE "$STATE/lock")"
+KEEP_BACKUPS="$(setting DEPLOY_KEEP_BACKUPS 10)"
+MIN_FREE_GB="$(setting DEPLOY_MIN_FREE_GB 20)"
 HEALTH_URL="$(setting DEPLOY_HEALTH_URL)"
 HEALTH_SECONDS="$(setting DEPLOY_HEALTH_SECONDS 180)"
 GIVE_UP_MINUTES="$(setting DEPLOY_BUSY_GIVE_UP_MINUTES 180)"
 MAX_FAILURES="$(setting DEPLOY_MAX_FAILURES 5)"
 ROLE="$(setting DEPLOY_ROLE)"
 ROLE_FILE="$(setting DEPLOY_ROLE_FILE /etc/board-role)"
-KEEP_FILES="$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem metrics-token privacy.md imprint.md terms.md workspace-token")"
+read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem metrics-token privacy.md imprint.md terms.md workspace-token")"
 POLL="${DEPLOY_POLL_SECONDS:-5}"
-for n in HEALTH_SECONDS GIVE_UP_MINUTES MAX_FAILURES POLL; do
+for n in HEALTH_SECONDS GIVE_UP_MINUTES MAX_FAILURES KEEP_BACKUPS MIN_FREE_GB POLL; do
   [[ "${!n}" =~ ^[0-9]{1,6}$ ]] || die "$n is not a whole number"
 done
+(( KEEP_BACKUPS >= 1 )) || die "DEPLOY_KEEP_BACKUPS must be 1 or more"
 # Only Docker objects named board-… are ever touched, whatever the settings say.
 for value in "$HUB" "$PROVISIONER" "$HUB_VOLUME" "$PROV_VOLUME"; do
   [[ "$value" =~ ^board-[a-z0-9][a-z0-9._-]{0,60}$ ]] || die "\"$value\" is not a name of the product's Docker objects (board-…); nothing was done"
 done
 
+# Its state and the backups must not be inside the installation folder, where a commit's tree goes
+# (a tree could bring <state>/repo.git/hooks/…).
+[[ "$INSTALL" == /* && "$STATE" == /* && "$BACKUPS" == /* ]] || die "DEPLOY_INSTALL_DIR, DEPLOY_STATE_DIR and DEPLOY_BACKUP_DIR must be absolute (or start with ~/)"
+install_real="$(realpath -m "$INSTALL")"
+for value in "$STATE" "$BACKUPS"; do
+  real="$(realpath -m "$value")"
+  [[ "$real" != "$install_real" && "$real" != "$install_real"/* ]] || die "$value is inside DEPLOY_INSTALL_DIR ($INSTALL): the state and the backups must be outside it; nothing was done"
+done
+
 GITDIR="$STATE/repo.git"
 LOG="$STATE/log"
+LOCK="$STATE/lock"
 RUNLOG=/dev/null
 
 # ------------------------------------------------------------------------------------ helpers
 
 mkdir -p "$STATE/logs"
 chmod 700 "$STATE"
+touch "$LOG" && chmod 600 "$LOG"
 
 say() {
   local line
@@ -137,17 +160,22 @@ say() {
   printf '%s %s\n' "$(stamp)" "$line" | tee -a "$LOG" >>"$RUNLOG"
   printf '%s\n' "$line"
 }
+# A line into the deployer's own log alone (mode 600), never to the terminal or the journal: what
+# names people, such as the hub's reasons for being busy.
+log_only() { printf '%s %s\n' "$(stamp)" "$(printf '%s' "$*" | masked)" | tee -a "$LOG" >>"$RUNLOG"; }
 # A line only when it differs from the one before, so that a timer every few minutes does not fill
-# the log with "nothing to do".
+# the log with "nothing to do". A third argument goes to the log alone.
 note() {
-  local key="$1" line
-  shift
-  line="$*"
-  if [[ "$(cat "$STATE/note-$key" 2>/dev/null || true)" != "$line" ]]; then
-    printf '%s' "$line" >"$STATE/note-$key"
+  local key="$1" line="$2" private="${3:-}"
+  if [[ "$(cat "$STATE/note-$key" 2>/dev/null || true)" != "$line $private" ]]; then
+    printf '%s' "$line $private" >"$STATE/note-$key"
     say "$line"
+    if [[ -n "$private" ]]; then log_only "  $private"; fi
   fi
 }
+# A whole number from a state file or another program, or nothing: never a word that arithmetic would
+# evaluate.
+num() { if [[ "${1:-}" =~ ^[0-9]{1,12}$ ]]; then printf '%s' "$((10#$1))"; fi; }
 fail() { say "STOPPED: $*"; exit 1; }
 state_get() { cat "$STATE/$1" 2>/dev/null || true; }
 state_put() { printf '%s\n' "$2" >"$STATE/$1.new" && mv "$STATE/$1.new" "$STATE/$1"; }
@@ -163,23 +191,23 @@ logged() {
   set -e
   return "$code"
 }
-logged_tail() { tail -n "${1:-15}" "$RUNLOG" | sed 's/^/    /'; }
+# The end of the deployment's output goes to its log only: the scripts name workspaces and people.
+logged_tail() { log_only "the last lines of $RUNLOG say why"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed or not on PATH"; }
 
+# The machine must say what it is, in DEPLOY_ROLE_FILE, and it must be what the settings expect: dev
+# only on a stage's machine, prod only on the server.
 guard_machine() {
-  local role
-  role="$(cat "$ROLE_FILE" 2>/dev/null || true)"
-  case "$ROLE" in
-    stage) [[ "$role" == stage ]] || die "DEPLOY_ROLE=stage, but $ROLE_FILE does not say stage: this is not the stage machine; nothing was done" ;;
-    server) [[ "$role" != stage && "$role" != test ]] || die "DEPLOY_ROLE=server, but $ROLE_FILE says $role: this is not the server; nothing was done" ;;
-    "") die "DEPLOY_ROLE is not set (stage or server)" ;;
-    *) die "DEPLOY_ROLE must be stage or server" ;;
-  esac
+  local role want=server
+  if [[ "$STAGE" == dev ]]; then want=stage; fi
+  [[ "$ROLE" == "$want" ]] || die "DEPLOY_ROLE must be $want for DEPLOY_STAGE=$STAGE; nothing was done"
+  [[ -f "$ROLE_FILE" ]] || die "$ROLE_FILE does not exist: this machine does not say what it is (docs/deployments.md, Installing a deployer); nothing was done"
+  role="$(head -n 1 "$ROLE_FILE" | tr -d '[:space:]')"
+  [[ "$role" == "$ROLE" ]] || die "$ROLE_FILE says \"$role\", not $ROLE: this is not the machine for $STAGE; nothing was done"
 }
 
 take_lock() {
-  mkdir -p "$(dirname "$LOCK")"
   exec 9>>"$LOCK"
   if ! flock -n 9; then
     note lock "another deployment or a reset runs on this machine now ($LOCK); trying again at the next run"
@@ -319,7 +347,7 @@ check_tree() {
   for file in compose.yaml scripts/up scripts/backup scripts/update-workspaces docker/hub.Dockerfile docker/workspace.Dockerfile; do
     git --git-dir="$GITDIR" cat-file -e "$commit:$file" 2>/dev/null || { echo "it has no $file: no tree of this product"; return 1; }
   done
-  for file in $KEEP_FILES; do
+  for file in "${KEEP_FILES[@]}"; do
     if git --git-dir="$GITDIR" cat-file -e "$commit:$file" 2>/dev/null; then
       echo "it has a file $file, which this installation keeps as its own (DEPLOY_KEEP_FILES)"
       return 1
@@ -327,45 +355,71 @@ check_tree() {
   done
 }
 
-# Files of the folder that differ from the tree put there last (changed by hand), and files the new
-# tree brings that are in the folder already without being part of that tree (they would be replaced).
+# Files of the folder that differ from the tree put there last (changed by hand), and what the new
+# tree's added files would replace in the folder without being part of that tree: the file itself,
+# or a file or link where the new tree has a folder on the way to it (checkout would delete it).
 local_changes() {
-  local commit="$1" file
+  local commit="$1" file part rest
   git_ diff --name-only 2>/dev/null | head -n 20
   while IFS= read -r file; do
     if [[ -e "$INSTALL/$file" || -L "$INSTALL/$file" ]]; then echo "$file (not in the tree that runs)"; fi
+    part=""
+    rest="$file"
+    while [[ "$rest" == */* ]]; do
+      part+="${rest%%/*}"
+      rest="${rest#*/}"
+      if [[ -L "$INSTALL/$part" || ( -e "$INSTALL/$part" && ! -d "$INSTALL/$part" ) ]] \
+        && ! git --git-dir="$GITDIR" cat-file -e "HEAD:$part" 2>/dev/null; then
+        echo "$part (not in the tree that runs; the new tree has a folder there)"
+        break
+      fi
+      part+="/"
+    done
   done < <(git --git-dir="$GITDIR" diff --name-only --no-renames --diff-filter=A HEAD "$commit" 2>/dev/null | head -n 1000)
 }
 
-put_tree() { logged git_ checkout --quiet --force --detach "$1"; }
+put_tree() { readable logged git_ checkout --quiet --force --detach "$1"; }
 
 # ------------------------------------------------------------------------------------ data versions
 
+# These reads fail closed: a number, or "none" when there is no data at all; any other outcome (Docker
+# failed, the disk is full, the answer is not a number) is a failure, never "nothing to compare".
+#
 # PRAGMA user_version of the hub's database, read through a container of image $1 with the volume, as
-# the hub's own user, read-only; empty when there is no data.
+# the hub's own user, opened read-only (the volume is mounted writable so that SQLite can use the
+# database's shared-memory file while the hub holds it open in WAL mode).
 db_version() {
-  volume_exists "$HUB_VOLUME" || return 0
-  [[ -n "$(image_id "$1")" ]] || return 0
-  docker run --rm --name "board-deploy-read-$$" --network none --user node --entrypoint node \
-    --volume "$HUB_VOLUME:/data:ro" "$1" --disable-warning=ExperimentalWarning -e \
-    "const { DatabaseSync } = require('node:sqlite'); const fs = require('node:fs'); if (fs.existsSync('/data/hub.sqlite')) { const db = new DatabaseSync('/data/hub.sqlite', { readOnly: true }); console.log(db.prepare('PRAGMA user_version').get().user_version); }" 2>/dev/null | grep -E '^[0-9]+$' || true
+  local out
+  volume_exists "$HUB_VOLUME" || { echo none; return 0; }
+  out="$(docker run --rm --name "board-deploy-read-$$" --network none --user node --entrypoint node \
+    --volume "$HUB_VOLUME:/data" "$1" --disable-warning=ExperimentalWarning -e \
+    "const { DatabaseSync } = require('node:sqlite'); const fs = require('node:fs'); if (fs.existsSync('/data/hub.sqlite')) { const db = new DatabaseSync('/data/hub.sqlite', { readOnly: true }); console.log(db.prepare('PRAGMA user_version').get().user_version); } else console.log('none');" 2>/dev/null)" || return 1
+  [[ "$out" == none || -n "$(num "$out")" ]] || return 1
+  if [[ "$out" == none ]]; then echo none; else num "$out"; fi
 }
 # "<SCHEMA_VERSION> <LOWEST_SCHEMA_VERSION>" of an image's hub (hub/dist/accounts.js): the schema it
-# migrates a database to, and the oldest it reads. Empty when it cannot be told.
+# migrates a database to, and the oldest it reads.
 image_schema() {
-  docker run --rm --name "board-deploy-schema-$$" --network none --entrypoint node "$1" \
+  local out
+  out="$(docker run --rm --name "board-deploy-schema-$$" --network none --entrypoint node "$1" \
     --disable-warning=ExperimentalWarning --input-type=module -e \
-    "const m = await import('/app/hub/dist/accounts.js'); console.log(m.SCHEMA_VERSION, m.LOWEST_SCHEMA_VERSION);" 2>/dev/null | grep -E '^[0-9]+ [0-9]+$' || true
+    "const m = await import('/app/hub/dist/accounts.js'); console.log(m.SCHEMA_VERSION, m.LOWEST_SCHEMA_VERSION);" 2>/dev/null)" || return 1
+  [[ "$out" =~ ^([0-9]{1,9})\ ([0-9]{1,9})$ ]] || return 1
+  echo "$out"
 }
-# The version of the provisioner's state file, through a container of image $1; empty without one.
+# The version of the provisioner's state file, through a container of image $1 (the hub's, which
+# every installation has); "none" without one.
 prov_state_version() {
-  volume_exists "$PROV_VOLUME" || return 0
-  [[ -n "$(image_id "$1")" ]] || return 0
-  docker run --rm --name "board-deploy-read-$$" --network none --user 4411:4411 --entrypoint node \
+  local out
+  volume_exists "$PROV_VOLUME" || { echo none; return 0; }
+  out="$(docker run --rm --name "board-deploy-read-$$" --network none --user 4411:4411 --entrypoint node \
     --volume "$PROV_VOLUME:/s:ro" "$1" -e \
-    "const fs = require('node:fs'); if (fs.existsSync('/s/state.json')) console.log(JSON.parse(fs.readFileSync('/s/state.json', 'utf8')).version);" 2>/dev/null | grep -E '^[0-9]+$' || true
+    "const fs = require('node:fs'); console.log(fs.existsSync('/s/state.json') ? JSON.parse(fs.readFileSync('/s/state.json', 'utf8')).version : 'none');" 2>/dev/null)" || return 1
+  [[ "$out" == none || -n "$(num "$out")" ]] || return 1
+  echo "$out"
 }
-# A copy of the provisioner's state, which scripts/backup does not take, for going back by hand.
+# A copy of the provisioner's state, which scripts/backup does not take, for going back by hand; read
+# through a container of image $1 (the hub's, which every installation has).
 save_prov_state() {
   local target="$2"
   volume_exists "$PROV_VOLUME" || return 0
@@ -442,7 +496,7 @@ build_image() {
   local kind="$1" commit="$2" src="$3" extra=()
   if [[ "$kind" != workspace ]]; then extra+=(--label "org.opencontainers.image.revision=$commit"); fi
   if [[ "$kind" == hub ]]; then extra+=(--build-arg "REVISION=$commit"); fi
-  logged env DOCKER_BUILDKIT=0 docker build --file "$src/docker/$kind.Dockerfile" "${extra[@]}" \
+  readable logged env DOCKER_BUILDKIT=0 docker build --file "$src/docker/$kind.Dockerfile" "${extra[@]}" \
     --tag "${IMAGE[$kind]}:$commit" "$src"
 }
 
@@ -472,12 +526,28 @@ cmd_status() {
 
 # ------------------------------------------------------------------------------------ adopt
 
+# Whether the commit is in the history of the branch: the branch is fetched whole into a repository
+# of its own, which is removed afterwards (a commit fetched by its id may exist only in a fork).
+on_branch() {
+  local tmp code=0
+  tmp="$(mktemp -d "$STATE/branch.XXXXXX")"
+  if ! git init -q --bare "$tmp" \
+    || ! logged git --git-dir="$tmp" -c transfer.fsckObjects=true fetch --quiet --no-tags "$GIT_URL" "refs/heads/$BRANCH:refs/heads/$BRANCH" \
+    || ! git --git-dir="$tmp" merge-base --is-ancestor "$1" "refs/heads/$BRANCH" 2>/dev/null; then
+    code=1
+  fi
+  rm -rf "$tmp"
+  return "$code"
+}
+
 cmd_adopt() {
-  local commit="${1:-}" changes
+  local commit="${1:-}" changes why
   [[ "$commit" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || die "adopt needs the whole id of the commit whose tree is in $INSTALL"
   [[ -d "$INSTALL" ]] || die "$INSTALL does not exist"
   take_lock
+  on_branch "$commit" || die "$commit is not on $BRANCH of $GIT_URL: only a commit of the stage's branch is adopted"
   fetch_commit "$commit" || die "could not fetch $commit from $GIT_URL"
+  why="$(check_tree "$commit")" || die "$commit is refused: $why"
   git_ read-tree "$commit"
   git --git-dir="$GITDIR" update-ref --no-deref HEAD "$commit"
   state_put deployed "$commit $(stamp)"
@@ -486,7 +556,7 @@ cmd_adopt() {
   say "adopted: $INSTALL holds the tree of $commit"
   if [[ -n "$changes" ]]; then
     say "these files differ from that commit, and a deployment refuses to run until they do not:"
-    printf '  %s\n' $changes
+    sed 's/^/  /' <<<"$changes"
     echo "Look at each (git --git-dir=$GITDIR --work-tree=$INSTALL diff -- <file>); to put the commit's version back:"
     echo "  git --git-dir=$GITDIR --work-tree=$INSTALL checkout $commit -- <file>"
   fi
@@ -502,29 +572,45 @@ go_back() {
   local why="$1" restored="${2:-0}" previous before_db before_prov now_db now_prov schema_prev="" hub_prev
   previous="$(state_get previous-commit)"
   [[ -n "$previous" ]] || { say "cannot go back: no deployment before this one is recorded"; return 1; }
-  before_db="$(state_get versions-before | awk '$1 != "-" {print $1}')"
+  before_db="$(state_get versions-before | awk '{print $1}')"
   before_prov="$(state_get versions-before | awk '{print $2}')"
   hub_prev="$(awk '$1 == "hub" {print $2}' <<<"$(state_get previous-images)")"
-  now_db="$(db_version "${hub_prev:-${IMAGE[hub]}:latest}")"
-  if [[ -n "$hub_prev" ]]; then schema_prev="$(image_schema "$hub_prev" | awk '{print $1}')"; fi
-  # The hub before cannot be asked (its image is gone): then the database as it was before.
-  [[ -n "$schema_prev" ]] || schema_prev="$before_db"
-  if [[ -n "$now_db" && -n "$schema_prev" && "$now_db" -gt "$schema_prev" ]]; then
-    state_put stopped "the hub's database is at schema $now_db, the hub before knows $schema_prev: a migration ran; restore the hub's data from $(state_get last-backup) (docker/README.md, Restoring), then: deploy rollback --backup-restored"
-    say "NOT going back ($why): $(state_get stopped)"
+  # The hub's database: going back only while it is at most what the hub before knows. A read that
+  # fails stops for a person, unless the person says the backup from before is restored.
+  if now_db="$(db_version "${hub_prev:-${IMAGE[hub]}:latest}")"; then
+    if [[ "$now_db" != none ]]; then
+      if [[ -n "$hub_prev" ]]; then schema_prev="$(image_schema "$hub_prev" | awk '{print $1}')" || schema_prev=""; fi
+      # The hub before cannot be asked (its image is gone): then the database as it was before.
+      [[ -n "$schema_prev" ]] || schema_prev="$(num "$before_db")"
+      if [[ -z "$schema_prev" && "$restored" != 1 ]]; then
+        stop_back "$why" "what the hub before can read could not be told (its image and the version from before are unknown); if the hub's data is the backup from $(state_get last-backup) or older than this deployment: deploy rollback --backup-restored"
+        return 2
+      fi
+      if [[ -n "$schema_prev" ]] && (( now_db > schema_prev )); then
+        stop_back "$why" "the hub's database is at schema $now_db, the hub before knows $schema_prev: a migration ran; restore the hub's data from $(state_get last-backup) (docker/README.md, Restoring), then: deploy rollback --backup-restored"
+        return 2
+      fi
+    fi
+  elif [[ "$restored" != 1 ]]; then
+    stop_back "$why" "the version of the hub's database could not be read, so a migration cannot be ruled out; look (deploy status, docker/README.md, Restoring), restore the hub's data from $(state_get last-backup) if a migration ran, then: deploy rollback --backup-restored"
     return 2
   fi
-  now_prov="$(prov_state_version "${IMAGE[provisioner]}:latest")"
-  if [[ "$restored" != 1 && -n "$now_prov" && -n "$before_prov" && "$now_prov" -gt "$before_prov" ]]; then
-    state_put stopped "the provisioner's state is at version $now_prov, it was $before_prov: the provisioner before may refuse it; put back $(state_get last-prov-state) into the volume $PROV_VOLUME, then: deploy rollback --backup-restored"
-    say "NOT going back ($why): $(state_get stopped)"
-    return 2
+  if [[ "$restored" != 1 ]]; then
+    now_prov="$(prov_state_version "${IMAGE[hub]}:latest")" || now_prov=""
+    if [[ -z "$now_prov" || ( "$before_prov" != none && -z "$(num "$before_prov")" ) ]]; then
+      stop_back "$why" "the version of the provisioner's state could not be read; look, put back $(state_get last-prov-state) into the volume $PROV_VOLUME if it changed, then: deploy rollback --backup-restored"
+      return 2
+    fi
+    if [[ "$now_prov" != none && "$before_prov" != none ]] && (( now_prov > before_prov )); then
+      stop_back "$why" "the provisioner's state is at version $now_prov, it was $before_prov: the provisioner before may refuse it; put back $(state_get last-prov-state) into the volume $PROV_VOLUME, then: deploy rollback --backup-restored"
+      return 2
+    fi
   fi
   say "going back to $previous and the images before ($why)"
   retag_from "$(state_get previous-images)" || { say "the images before could not be tagged again"; return 1; }
   put_tree "$previous" || { say "the tree of $previous could not be put back"; return 1; }
-  if ! (cd "$INSTALL" && logged scripts/up --no-build); then
-    say "scripts/up failed while going back:"
+  if ! (cd "$INSTALL" && readable logged scripts/up --no-build); then
+    say "scripts/up failed while going back"
     logged_tail
     return 1
   fi
@@ -537,6 +623,10 @@ go_back() {
   fi
   say "went back, but the hub is still not healthy ($status)"
   return 1
+}
+stop_back() {
+  state_put stopped "$2"
+  say "NOT going back ($1): $2"
 }
 
 cmd_rollback() {
@@ -568,14 +658,17 @@ give_up() {
 attempt_counts() {
   local attempt
   attempt="$(state_get attempt)"
-  if [[ "$(field "$attempt" 1)" == "$1" ]]; then echo "$(field "$attempt" 2) $(field "$attempt" 3)"; else echo "0 0"; fi
+  local since count
+  since="$(num "$(field "$attempt" 2)")"
+  count="$(num "$(field "$attempt" 3)")"
+  if [[ "$(field "$attempt" 1)" == "$1" ]]; then echo "${since:-0} ${count:-0}"; else echo "0 0"; fi
 }
 
 # One failure that may pass next time (the network, a build); after DEPLOY_MAX_FAILURES, give up.
 failed_once() {
   local commit="$1" why="$2" since count
   read -r since count <<<"$(attempt_counts "$commit")"
-  count=$((count + 1))
+  count=$(( $(num "$count") + 1 ))
   if [[ "$count" -ge "$MAX_FAILURES" ]]; then
     give_up "$commit" "$why ($count times)"
   else
@@ -589,20 +682,24 @@ failed_once() {
 wait_for_idle() {
   local commit="$1" why="$2" since count
   read -r since count <<<"$(attempt_counts "$commit")"
-  if [[ "$since" == 0 ]]; then since="$(now)"; fi
-  if (( $(now) - since >= GIVE_UP_MINUTES * 60 )); then
-    give_up "$commit" "busy for $GIVE_UP_MINUTES minutes (last: $why)"
+  since="$(num "$since")"
+  if [[ -z "$since" || "$since" == 0 ]]; then since="$(num "$(now)")"; fi
+  if (( $(num "$(now)") - since >= GIVE_UP_MINUTES * 60 )); then
+    log_only "busy, last: $why"
+    give_up "$commit" "busy for $GIVE_UP_MINUTES minutes (who and why: the log)"
     exit 0
   fi
-  state_put attempt "$commit $since $count busy"
-  note busy "busy, so not now: $why (waiting since $(date -u -d "@$since" +%H:%M 2>/dev/null || echo "$since") UTC; gives up after $GIVE_UP_MINUTES minutes)"
+  state_put attempt "$commit $since $(num "$count") busy"
+  note busy "busy, so not now (waiting since $(date -u -d "@$since" +%H:%M 2>/dev/null || echo "$since") UTC; gives up after $GIVE_UP_MINUTES minutes; who and why: the log)" "$why"
   exit 0
 }
 
 update_workspaces() {
   local commit="$1" code=0
+  # Marked before it starts, so that a run killed meanwhile leaves the workspaces to the next run.
+  state_put workspaces "$commit pending; tried again at the next run"
   say "scripts/update-workspaces"
-  (cd "$INSTALL" && logged scripts/update-workspaces) || code=$?
+  (cd "$INSTALL" && readable logged scripts/update-workspaces) || code=$?
   case "$code" in
     0) state_rm workspaces; say "every workspace runs the new image" ;;
     4) state_put workspaces "$commit busy ones left; tried again at the next run"; say "some workspaces were busy and still run the image before; tried again at the next run" ;;
@@ -615,6 +712,9 @@ cmd_run() {
   local force=0 commit deployed reason why changed used kind
   if [[ "${1:-}" == --force ]]; then force=1; fi
   take_lock
+  # The copy of a tree from a run killed meanwhile, and this run's when it ends however it ends.
+  rm -rf "$STATE"/tree.* "$STATE"/branch.*
+  trap 'rm -rf "$STATE"/tree.*' EXIT
   guard_stack
   [[ -d "$INSTALL" && -f "$INSTALL/.env" ]] || die "$INSTALL has no .env: set the installation up first (docs/deployments.md, Installing a deployer)"
   [[ -f "$GITDIR/index" ]] || die "$INSTALL was never adopted: deploy adopt <the commit whose tree is there>"
@@ -639,7 +739,7 @@ cmd_run() {
         : >"$RUNLOG"
         update_workspaces "$commit"
       else
-        note busy "workspaces still to update, busy now: $busy_now"
+        note busy "workspaces still to update, busy now (who and why: the log)" "$busy_now"
       fi
     else
       note idle "$commit runs; nothing to do"
@@ -674,24 +774,31 @@ cmd_run() {
     fail "$(state_get stopped)"
   fi
 
-  # 4. Busy: nothing is built, and the next run asks again.
+  # 4. Busy, and room: nothing is built, and the next run asks again.
   reason="$(busy)" || wait_for_idle "$commit" "$reason"
+  local short
+  if short="$(room_short)"; then
+    note room "too little room to deploy $commit: $short; trying again at the next run"
+    exit 0
+  fi
 
   RUNLOG="$STATE/logs/$(date -u +%Y-%m-%dT%H%M%SZ)-${commit:0:12}.log"
   : >"$RUNLOG"
   say "deploying $commit to $INSTALL; the whole output is in $RUNLOG"
   rm -f "$STATE"/note-*
 
-  # 5. The images, from exactly that tree.
+  # 5. The images, from exactly that tree, readable by the images' own users.
   used="$(images_used)"
   local src
   src="$(mktemp -d "$STATE/tree.XXXXXX")"
-  git --git-dir="$GITDIR" archive "$commit" | tar -x -C "$src"
+  chmod 755 "$src"
+  git --git-dir="$GITDIR" archive "$commit" | readable tar -x -C "$src"
   for kind in $used; do
     say "building the $kind image of ${commit:0:12}"
     if ! build_image "$kind" "$commit" "$src"; then
-      rm -rf "$src"
-      logged_tail 20
+      logged_tail
+      local other
+      for other in $used; do docker image rm "${IMAGE[$other]}:$commit" >/dev/null 2>&1 || true; done
       failed_once "$commit" "the $kind image did not build"
     fi
   done
@@ -699,10 +806,13 @@ cmd_run() {
   local built
   built="$(state_get built)"
   if [[ "$(field "$built" 1)" != "$commit" ]]; then state_put built "$commit $(awk '{print $1, $2}' <<<"$built")"; fi
-  local db_now schema
-  db_now="$(db_version "${IMAGE[hub]}:latest")"
-  schema="$(image_schema "${IMAGE[hub]}:$commit")"
-  if [[ -n "$db_now" && -n "$schema" ]]; then
+  # The database as it is, and what the new hub reads: never across a migration. A read that fails is
+  # a failure of this attempt, never "nothing to compare".
+  local db_now schema prov_now
+  db_now="$(db_version "${IMAGE[hub]}:$commit")" || failed_once "$commit" "the version of the hub's database could not be read"
+  prov_now="$(prov_state_version "${IMAGE[hub]}:$commit")" || failed_once "$commit" "the version of the provisioner's state could not be read"
+  schema="$(image_schema "${IMAGE[hub]}:$commit")" || failed_once "$commit" "the schema its hub knows could not be read"
+  if [[ "$db_now" != none ]]; then
     if (( $(field "$schema" 1) < db_now )); then
       give_up "$commit" "its hub knows the database schema $(field "$schema" 1), the data is at $db_now: that is going back across a migration, which needs the backup from before it restored by a person"
       exit 1
@@ -726,6 +836,7 @@ cmd_run() {
     fi
     after_list="$(find "$BACKUPS" -mindepth 1 -maxdepth 1 -type d -name '????-??-??T??????Z' | sort)"
     backup="$(comm -13 <(printf '%s\n' "$before_list") <(printf '%s\n' "$after_list") | tail -n 1)"
+    if [[ -n "$backup" ]]; then printf '%s\n' "$backup" >>"$STATE/backups"; fi
     state_put last-backup "${backup:-$BACKUPS (newest)}"
     say "backed up into ${backup:-$BACKUPS}"
   else
@@ -736,10 +847,8 @@ cmd_run() {
   # 7. The switch. From here until the hub is healthy, `switching` says so: a run killed meanwhile
   # leaves it, and the next run stops for a person instead of taking the half-switched images as
   # the ones before.
-  state_put versions-before "${db_now:--} $(prov_state_version "${IMAGE[provisioner]}:latest")"
-  if [[ -n "$(image_id "${IMAGE[provisioner]}:latest")" ]]; then
-    save_prov_state "${IMAGE[provisioner]}:latest" "$STATE/provisioner-state-before-${commit:0:12}.json"
-  fi
+  state_put versions-before "$db_now $prov_now"
+  save_prov_state "${IMAGE[hub]}:$commit" "$STATE/provisioner-state-before-${commit:0:12}.json"
   local previous_images id
   previous_images="$(current_images)"
   state_put previous-images "$previous_images"
@@ -756,7 +865,7 @@ cmd_run() {
   done
   say "the tree of $commit and its images are in place; scripts/up --no-build"
   local up_ok=1 status=""
-  (cd "$INSTALL" && logged scripts/up --no-build) || up_ok=0
+  (cd "$INSTALL" && readable logged scripts/up --no-build) || up_ok=0
   if [[ "$up_ok" == 1 ]] && status="$(healthy "$(image_id "${IMAGE[hub]}:$commit")" "$commit")"; then
     state_put deployed "$commit $(stamp)"
     state_rm switching
@@ -773,13 +882,43 @@ cmd_run() {
 
   # 9. The workspaces.
   update_workspaces "$commit"
-  # The images built two deployments ago are neither :latest nor :previous any more.
+  # The images built two deployments ago are neither :latest nor :previous any more; the backups it
+  # made beyond the newest DEPLOY_KEEP_BACKUPS go.
   local older
   older="$(field "$(state_get built)" 3)"
   if [[ -n "$older" && "$older" != "$commit" ]]; then
     for kind in hub workspace provisioner embed; do docker image rm "${IMAGE[$kind]}:$older" >/dev/null 2>&1 || true; done
   fi
+  prune_backups
   find "$STATE/logs" -type f -name '*.log' | sort | head -n -30 | xargs -r rm -f
+}
+
+# What is too full to build and back up now: the file systems of its state, the backups and Docker's
+# data each need DEPLOY_MIN_FREE_GB; a size that cannot be read counts as too little.
+room_short() {
+  local path free
+  for path in "$STATE" "$BACKUPS" "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo "Docker's data folder")"; do
+    while [[ ! -e "$path" && "$path" == /* && "$path" != / ]]; do path="$(dirname "$path")"; done
+    free="$(num "$(df -Pk "$path" 2>/dev/null | awk 'NR == 2 {print $4}')")"
+    if [[ -z "$free" ]]; then echo "the free room of $path could not be read"; return 0; fi
+    if (( free < MIN_FREE_GB * 1024 * 1024 )); then echo "$path has $((free / 1024 / 1024)) GB free, DEPLOY_MIN_FREE_GB is $MIN_FREE_GB"; return 0; fi
+  done
+  return 1
+}
+
+# The backup folders this deployer made (it lists each in $STATE/backups), beyond the newest
+# DEPLOY_KEEP_BACKUPS, are removed; folders it did not make are never touched.
+prune_backups() {
+  local line made=() old
+  while IFS= read -r line; do
+    if [[ "${line%/*}" == "$BACKUPS" && "${line##*/}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z$ ]]; then made+=("$line"); fi
+  done < <(state_get backups)
+  while (( ${#made[@]} > KEEP_BACKUPS )); do
+    old="${made[0]}"
+    made=("${made[@]:1}")
+    if [[ -d "$old" && ! -L "$old" ]]; then rm -rf -- "$old" && say "removed the backup $old (DEPLOY_KEEP_BACKUPS is $KEEP_BACKUPS)"; fi
+  done
+  state_put backups "$(printf '%s\n' ${made[@]+"${made[@]}"})"
 }
 
 # ------------------------------------------------------------------------------------ main
