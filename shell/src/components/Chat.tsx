@@ -46,6 +46,7 @@ import { OfferCards } from './OfferCards.tsx';
 import {
   AgentIcon,
   AlertIcon,
+  BackIcon,
   ChatIcon,
   CheckIcon,
   ClockIcon,
@@ -295,115 +296,117 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
   const ofMode = (m: ChatMode): Conversation[] => (m === 'assistant' ? ['assistant', ...tileChats.map((c) => c.conversation)] : ['builder']);
 
   return (
-    <>
-      <div className="chat-backdrop" aria-hidden="true" onClick={onClose} />
-      <aside id="chat-panel" className="chat-panel" aria-label={t('Chat')} data-conversation={tab}>
-        <header className="chat-head">
-          <div className="chat-head-text">
-            <h2 className="chat-title">{t('Chat')}</h2>
-            <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
-              <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
-              <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
-            </button>
-          </div>
-          <div className="chat-head-actions">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t('New conversation')}
-              title={tileChat ? TILE_TAB.fresh : TABS[mode].fresh}
-              disabled={!chat}
-              onClick={() => void client.newConversation(tab).catch(() => {})}
-            >
-              <PlusIcon size={15} />
-            </button>
-            <button type="button" className="icon-button" aria-label={t('Close the chat')} onClick={onClose}>
-              <CloseIcon size={14} />
-            </button>
-          </div>
-        </header>
-
-        <div
-          className="chat-tabs"
-          role="tablist"
-          aria-label={t('Conversations')}
-          onKeyDown={(event) => {
-            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
-            event.preventDefault();
-            const index = CONVERSATIONS.indexOf(mode);
-            const next =
-              event.key === 'Home'
-                ? CONVERSATIONS[0]
-                : event.key === 'End'
-                  ? CONVERSATIONS[CONVERSATIONS.length - 1]
-                  : CONVERSATIONS[(index + (event.key === 'ArrowRight' ? 1 : CONVERSATIONS.length - 1)) % CONVERSATIONS.length];
-            if (next) choose(next, true);
-          }}
-        >
-          {CONVERSATIONS.map((conversation) => {
-            const { label, icon: Icon } = TABS[conversation];
-            const selected = conversation === mode;
-            const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
-            const unseen = ofMode(conversation).some((c) => c !== tab && Boolean(state.chatUnseen[c]));
-            return (
-              <button
-                key={conversation}
-                ref={(el) => {
-                  tabRefs.current[conversation] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`chat-tab-${conversation}`}
-                className="chat-tab"
-                aria-selected={selected}
-                aria-controls={`chat-view-${conversation}`}
-                tabIndex={selected ? 0 : -1}
-                data-conversation={conversation}
-                onClick={() => choose(conversation)}
-              >
-                <Icon size={14} />
-                <span>{label}</span>
-                {running && (
-                  <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
-                    <SpinnerIcon size={11} />
-                  </span>
-                )}
-                {unseen && <span className="chat-tab-dot" aria-label={t('new')} />}
-              </button>
-            );
-          })}
+    <aside id="chat-panel" className="chat-panel" aria-label={t('Chat')} data-conversation={tab}>
+      <header className="chat-head">
+        <div className="chat-head-text">
+          {/* On a phone the chat is the whole screen: the way back to the board is at its start. */}
+          <button type="button" className="chat-back" aria-label={t('Back to the board')} onClick={onClose}>
+            <BackIcon size={16} />
+            <span>{t('Board')}</span>
+          </button>
+          <h2 className="chat-title">{t('Chat')}</h2>
+          <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
+            <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
+            <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
+          </button>
         </div>
+        <div className="chat-head-actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t('New conversation')}
+            title={tileChat ? TILE_TAB.fresh : TABS[mode].fresh}
+            disabled={!chat}
+            onClick={() => void client.newConversation(tab).catch(() => {})}
+          >
+            <PlusIcon size={15} />
+          </button>
+          <button type="button" className="icon-button chat-close" aria-label={t('Close the chat')} onClick={onClose}>
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      </header>
 
-        {mode === 'assistant' && <TileChatRow board={board} state={state} client={client} tab={tab} tileChat={tileChat} />}
+      <div
+        className="chat-tabs"
+        role="tablist"
+        aria-label={t('Conversations')}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+          event.preventDefault();
+          const index = CONVERSATIONS.indexOf(mode);
+          const next =
+            event.key === 'Home'
+              ? CONVERSATIONS[0]
+              : event.key === 'End'
+                ? CONVERSATIONS[CONVERSATIONS.length - 1]
+                : CONVERSATIONS[(index + (event.key === 'ArrowRight' ? 1 : CONVERSATIONS.length - 1)) % CONVERSATIONS.length];
+          if (next) choose(next, true);
+        }}
+      >
+        {CONVERSATIONS.map((conversation) => {
+          const { label, icon: Icon } = TABS[conversation];
+          const selected = conversation === mode;
+          const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
+          const unseen = ofMode(conversation).some((c) => c !== tab && Boolean(state.chatUnseen[c]));
+          return (
+            <button
+              key={conversation}
+              ref={(el) => {
+                tabRefs.current[conversation] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`chat-tab-${conversation}`}
+              className="chat-tab"
+              aria-selected={selected}
+              aria-controls={`chat-view-${conversation}`}
+              tabIndex={selected ? 0 : -1}
+              data-conversation={conversation}
+              onClick={() => choose(conversation)}
+            >
+              <Icon size={14} />
+              <span>{label}</span>
+              {running && (
+                <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
+                  <SpinnerIcon size={11} />
+                </span>
+              )}
+              {unseen && <span className="chat-tab-dot" aria-label={t('new')} />}
+            </button>
+          );
+        })}
+      </div>
 
-        <ConversationView
-          key={tab}
-          conversation={tab}
-          tileTitle={tileChat?.title ?? null}
-          chat={chat}
-          builder={state.chats.builder}
-          board={board}
-          state={state}
-          client={client}
-          text={drafts[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? ''}
-          setText={(text) =>
-            setDrafts((d) => {
-              const current = d[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? '';
-              return { ...d, [tab]: typeof text === 'function' ? text(current) : text };
-            })
-          }
-          files={files[tab] ?? []}
-          onAttach={(list) => attachFiles(tab, list)}
-          onRemoveFile={(key) => removeFile(tab, key)}
-          onSentFiles={(keys) => clearFiles(tab, keys)}
-          onAgents={onAgents}
-          onInternet={onInternet}
-          onFirstSteps={onFirstSteps}
-          tokens={tokens}
-          draftKey={tab === 'builder' ? draftKey : 0}
-        />
-      </aside>
-    </>
+      {mode === 'assistant' && <TileChatRow board={board} state={state} client={client} tab={tab} tileChat={tileChat} />}
+
+      <ConversationView
+        key={tab}
+        conversation={tab}
+        tileTitle={tileChat?.title ?? null}
+        chat={chat}
+        builder={state.chats.builder}
+        board={board}
+        state={state}
+        client={client}
+        text={drafts[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? ''}
+        setText={(text) =>
+          setDrafts((d) => {
+            const current = d[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? '';
+            return { ...d, [tab]: typeof text === 'function' ? text(current) : text };
+          })
+        }
+        files={files[tab] ?? []}
+        onAttach={(list) => attachFiles(tab, list)}
+        onRemoveFile={(key) => removeFile(tab, key)}
+        onSentFiles={(keys) => clearFiles(tab, keys)}
+        onAgents={onAgents}
+        onInternet={onInternet}
+        onFirstSteps={onFirstSteps}
+        tokens={tokens}
+        draftKey={tab === 'builder' ? draftKey : 0}
+      />
+    </aside>
   );
 }
 

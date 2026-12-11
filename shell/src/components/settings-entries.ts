@@ -50,8 +50,8 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   look: {
     heading: 'board',
     icon: PaletteIcon,
-    lead: () => t('How your board looks. Changes show at once and are saved to your board.'),
-    words: () => t('theme dark light colour color background font text size language sleep#search'),
+    lead: () => t('How your board looks, and every saved version of it. Changes show at once and are saved to your board.'),
+    words: () => t('theme dark light colour color background font text size language sleep history version restore#search'),
   },
   agents: {
     heading: 'agent',

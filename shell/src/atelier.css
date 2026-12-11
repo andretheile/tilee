@@ -563,13 +563,6 @@
     0 2px 6px rgb(0 0 0 / 0.35);
 }
 
-.board-dock-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 2px;
-  background: var(--board-border);
-}
-
 /* Primary Chat trigger inside the dock: the ONE earned accent button */
 .board-dock .chat-button {
   height: 34px;
@@ -617,52 +610,15 @@
   animation: none;
 }
 
-/* Secondary dock buttons: quiet ghost surfaces */
-.board-dock .history-button,
-.board-dock .shared-link {
-  height: 34px;
-  padding: 0 11px;
-  border-color: transparent;
-  border-radius: calc(min(var(--board-radius), 12px) * 0.85);
-  background: transparent;
-  color: var(--board-muted);
-  text-decoration: none;
-}
-
-.board-dock .history-button:hover,
-.board-dock .shared-link:hover,
-.board-dock .history-button[aria-expanded='true'] {
-  background: var(--hover);
-  color: var(--board-fg);
-}
-
-/* History popover opens cleanly upward above the floating dock */
-.board-dock-wrap .history-panel {
-  pointer-events: auto;
-  top: auto;
-  right: auto;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  animation: dock-panel-in 200ms var(--ease-spring);
-}
-
-@keyframes dock-panel-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
-}
-
 /*
  * The notice of what the person's tiles marked stands above the dock, not on it:
- * the dock's buttons stay in reach while it shows (on a phone, as the History panel does).
+ * the dock's button stays in reach while it shows.
  */
 .page[data-has-dock] .mark-notice {
   bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
 }
 
-/* Spring drawer entrance for ChatPanel; on a phone the chat stays the sheet it is (styles.css). */
+/* Spring drawer entrance for ChatPanel; on a phone the chat is the whole screen (styles.css). */
 @media (min-width: 721px) {
   :root[data-style='atelier'] .chat-panel {
     border-radius: calc(min(var(--board-radius), 16px) + 2px);
@@ -960,17 +916,6 @@
   }
 }
 
-/*
- * A phone's header with the dock: the title and the account on the first line; what stays of the
- * rest (the states, the gallery) is a few small things, which sit at the end of the line below,
- * under the account, rather than strewn along it.
- */
-@media (max-width: 720px) {
-  .page[data-has-dock] .topbar {
-    justify-content: flex-end;
-  }
-}
-
 @media (max-width: 1024px) {
   /* Keep primary Chat label visible in the spacious floating dock; hide keyboard hint */
   .board-dock .chat-button span:not(.chat-button-dot) {
@@ -1001,20 +946,9 @@
     gap: 6px;
   }
 
-  .board-dock .chat-button,
-  .board-dock .history-button,
-  .board-dock .shared-link {
+  .board-dock .chat-button {
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .board-dock-wrap .history-panel {
-    position: fixed;
-    right: 12px;
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
-    left: 12px;
-    width: auto;
-    transform: none;
   }
 
   .style-cards {
@@ -1026,8 +960,7 @@
   ::view-transition-new(root),
   .board-dock-wrap,
   .tile,
-  .chat-panel,
-  .board-dock-wrap .history-panel {
+  .chat-panel {
     animation: none !important;
     transition: none !important;
   }

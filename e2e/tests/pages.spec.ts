@@ -207,7 +207,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
   await expect(tile(bob.page, 'echo').getByRole('button', { name: 'Put Echo on my board' })).toBeVisible();
 
   // From "Shared with me".
-  await board.getByRole('link', { name: 'Shared with me' }).click();
+  await board.getByRole('link', { name: /^Shared with me/ }).click();
   const group = board.getByRole('region', { name: 'Shared by Alice Example' });
   await group.getByRole('button', { name: 'Put Version on my board' }).click();
   await confirmPut(board);

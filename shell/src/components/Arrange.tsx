@@ -222,7 +222,7 @@ export function ArrangeBar({ board, layout, allPinned, topicLabel = null, online
                   {info.manifest.title}
                 </button>
                 {onRemove && !onPage && removing?.name !== name && (
-                  <button type="button" className="button button-small arrange-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: info.manifest.title })}>
+                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: info.manifest.title })}>
                     {t('Remove')}
                   </button>
                 )}

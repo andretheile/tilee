@@ -17,6 +17,7 @@ import {
 import { addSubTile, bundleInto, setGroupSubMode, setGroupTitle, unbundleFrom, updateSubTiles } from '../bundles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { useCollapsedTiles } from '../collapse.ts';
+import { useNewShared } from '../shared-seen.ts';
 import { linkTo, navigate, useNowUntil, usePath, useToday } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { AccountMenu } from './Account.tsx';
@@ -28,17 +29,19 @@ import { ChatButton, ChatPanel } from './Chat.tsx';
 import {
   ConnectionIndicator,
   EditNotice,
+  MoreMenu,
   ProblemsButton,
   ProblemsPanel,
   PublishedBanner,
   SharedWithMeLink,
   UnpublishedIndicator,
+  ToTop,
+  usePinnedBar,
   WakeNotice,
   WorkspaceIndicator,
 } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps, workspaceBeingMade } from './FirstSteps.tsx';
 import { GalleryLink } from './Gallery.tsx';
-import { HistoryButton, HistoryPanel } from './History.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
@@ -54,6 +57,7 @@ import {
   ChevronRightIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  GalleryIcon,
   LayersIcon,
   PencilIcon,
   SpinnerIcon,
@@ -85,8 +89,6 @@ function keyed<T extends { widget: string }>(entries: readonly T[]): { key: stri
   });
   return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
-
-type Panel = 'problems' | 'history' | null;
 
 /**
  * The page's order when it has none of its own: the board's tiles of
@@ -128,8 +130,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const taken = takeArrange();
     return pagesOn || taken !== 'page' ? taken : null;
   });
-  const [panel, setPanel] = useState<Panel>(null);
-  const closePanel = useCallback(() => setPanel(null), []);
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  const closeProblems = useCallback(() => setProblemsOpen(false), []);
   const [chatOpen, setChatOpen] = useState(false);
   const closeChat = useCallback(() => setChatOpen(false), []);
   // Until the account's first chat message, the chat opens on the builder when
@@ -170,7 +172,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const person = state.actor?.id ?? board.user ?? '';
   const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
   const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
-  const toggle = (which: Panel) => setPanel((open) => (open === which ? null : which));
   const { title, now, pinned } = board.board;
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
@@ -239,10 +240,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     setTarget(next);
     if (next === 'page') setActiveGroup(null);
   };
-  // The tray lists what others share with the user.
-  useEffect(() => {
-    if (arranging && server && !state.shared) void client.loadShared();
-  }, [arranging, server, state.shared, client]);
   useEffect(() => {
     if (arranging && !canArrange) stopArranging();
   }, [arranging, canArrange, stopArranging]);
@@ -288,6 +285,15 @@ export function Board({ board, tokens, client, state }: BoardProps) {
 
   const activeTopicTitle = groupEntry ? (groupEntry.groupTitle || titleOf(groupEntry.widget)) : null;
 
+  // What others share with the person: the count of what is new in the bar's "Shared with me", and
+  // the arrange tray's list.
+  useEffect(() => {
+    if (server && !state.shared) void client.loadShared();
+  }, [server, state.shared, client]);
+  const newShared = useNewShared(board.user ?? '', server ? state.shared : null);
+  const bar = useRef<HTMLElement>(null);
+  usePinnedBar(bar);
+
   // Cmd+K on Apple systems, never while typing (shortcut.ts).
   useChatShortcut(server, () => setChatOpen((open) => !open));
 
@@ -298,13 +304,20 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       data-collapsed-all={allCollapsed ? '' : undefined}
       data-has-dock={server ? '' : undefined}
     >
-      <header className="topbar">
+      {/*
+        One bar: the board's name, then its buttons in one row, each the same height, the account at
+        the end. On a wide screen it stays in view, smaller once the board scrolls; on a phone it
+        scrolls away, the title goes under it, and what does not fit is in "More" (styles.css).
+      */}
+      <header className="topbar board-bar" ref={bar}>
         <div className="topbar-heading">
           <div className="topbar-title-row">
             <span className="topbar-mark" aria-hidden="true">
               <BoardMark size={22} />
             </span>
-            <h1 className="board-title">{title}</h1>
+            <h1 className="board-title" tabIndex={-1}>
+              {title}
+            </h1>
           </div>
           {!allCollapsed && <Today />}
         </div>
@@ -312,7 +325,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           {server && !published && board.hasUnpublishedChanges && (
             <UnpublishedIndicator onShowPublished={() => client.setView('published')} />
           )}
-          <ProblemsButton problems={board.problems} open={panel === 'problems'} onToggle={() => toggle('problems')} />
+          <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
           {server && <WorkspaceIndicator workspace={board.workspace} missing={noWorkspace} making={workspaceBeingMade(board, state)} onFirstSteps={showFirstSteps} />}
           <ConnectionIndicator connection={state.connection} />
           {!empty && (
@@ -329,8 +342,25 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               <span>{folded.allCollapsed ? t('Expand all') : t('Collapse all')}</span>
             </button>
           )}
+          {server && <SharedWithMeLink count={newShared} />}
           {server && <GalleryLink />}
           {canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
+          <MoreMenu
+            entries={[
+              ...(!empty
+                ? [
+                    {
+                      key: 'collapse',
+                      label: folded.allCollapsed ? t('Expand all') : t('Collapse all'),
+                      icon: folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />,
+                      disabled: arranging,
+                      onSelect: () => folded.setAll(!folded.allCollapsed),
+                    },
+                  ]
+                : []),
+              ...(server ? [{ key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery' }] : []),
+            ]}
+          />
           {server && (
             <AccountMenu
               user={board.user}
@@ -344,7 +374,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             />
           )}
         </div>
-        {panel === 'problems' && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closePanel} />}
+        {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
       </header>
 
       {server && <ActingBanner state={state} client={client} />}
@@ -482,19 +512,16 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       </main>
       {server && (
         <div className="board-dock-wrap">
-          {panel === 'history' && <HistoryPanel state={state} client={client} onClose={closePanel} />}
           <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
             <ChatButton
               open={chatOpen}
               running={Object.values(state.chats).some((c) => Boolean(c?.run))}
               onToggle={() => setChatOpen((open) => !open)}
             />
-            <span className="board-dock-sep" aria-hidden="true" />
-            <HistoryButton open={panel === 'history'} onToggle={() => toggle('history')} />
-            <SharedWithMeLink />
           </nav>
         </div>
       )}
+      <ToTop bar={bar} />
       {/* A local hub has no settings; the language switch is at the foot, kept in this browser. A local hub has none of the operator's texts. */}
       {!server && <PageFoot language options={null} />}
       {sharing.dialog}
