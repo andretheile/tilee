@@ -184,7 +184,17 @@ async function runGrok(mode: Mode, prompt: string, opts: { level?: 'off' | 'sear
     }
     const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
     const m = /STAND-IN-RESULT: (.*)$/m.exec(result.text ?? '');
-    return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, model: parser.model, stderr, code, results: m ? JSON.parse(m[1]!) : [] };
+    // A result reaches the model as a JSON string: read as the text it holds.
+    const plain = (o: string) => {
+      try {
+        const v: unknown = JSON.parse(o);
+        return typeof v === 'string' ? v : o;
+      } catch {
+        return o;
+      }
+    };
+    const results = (m ? (JSON.parse(m[1]!) as GrokRun['results']) : []).map((x) => ({ ...x, output: plain(x.output ?? '') }));
+    return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, model: parser.model, stderr, code, results };
   } finally {
     child.kill();
     docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service]);
@@ -265,7 +275,7 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
   it('a builder run: the adapter\'s flags, the prompt and the manual on stdin, its JSON lines; each command as work through board-sh, without its variables; the session continued by its id', async () => {
     const from = modelLog().length;
     const r = await runGrok('builder', script([
-      shell('id -un; env | grep -c "^GROK_" || true; env | grep -c "^CURSOR_" || true'),
+      shell('id -un; env | grep -E "^(GROK|CURSOR|XAI)_" | cut -d= -f1 | sort | tr "\\n" " "; echo; type dump_bash_state >/dev/null 2>&1; echo "dump=$?"'),
       shell('ps -ww -eo user:12,args | grep "^grok " | grep -v grep || true'),
     ]), { instructions: 'The manual the runner gives: answer plainly.' });
     expect(r.ok, why(r)).toBe(true);
@@ -278,7 +288,7 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     for (const name of offered) expect(name).toMatch(grok.checkOnlyTools!);
     expect(r.tools.filter((t) => !t.offered).map((t) => [t.name, t.error])).toEqual([['run_terminal_command', false], ['run_terminal_command', false]]);
     expect(r.results).toHaveLength(2);
-    expect(r.results[0]!.output).toMatch(/\bwork\n0\n0\b/);
+    expect(r.results[0]!.output, JSON.stringify(r.results)).toMatch(/^exit: 0\nwork\n \n/);
     // Of grok: the CLI, its runtime and its watchdog (/bin/sh), board-sh and its exec service; no bash of its own.
     const mine = r.results[1]!.output.split('\n').filter((l) => l.startsWith('grok '));
     expect(mine.length, r.results[1]!.output).toBeGreaterThan(0);
@@ -297,7 +307,7 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     const from = modelLog().length;
     const r = await runGrok('assistant', script([shell('id -un'), shell(`curl -s -m 5 -o /dev/null http://127.0.0.1:${MODEL_PORT}/health; echo "curl $?"`)]));
     expect(r.ok, why(r)).toBe(true);
-    expect(r.results[0]!.output).toMatch(/\bquiet\b/);
+    expect(r.results[0]!.output, JSON.stringify(r.results)).toMatch(/^exit: 0\nquiet\n/);
     expect(r.results[1]!.output).not.toMatch(/curl 0\b/);
     expect([...offeredSince(from)].sort()).toEqual(['Shell', 'TodoWrite']);
     expect(r.tools.filter((t) => t.offered).map((t) => t.name).sort()).toEqual(['run_terminal_command', 'todo_write']);
