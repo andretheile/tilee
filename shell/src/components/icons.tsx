@@ -205,6 +205,13 @@ export const SendIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An arrow up to a line: back to the top of the page. */
+export const ToTopIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.5 2.75h9M8 13.25V6.25M4.75 9.5 8 6.25l3.25 3.25" />
+  </Svg>
+);
+
 /** A filled square: stop. */
 export const StopIcon = (p: IconProps) => (
   <Svg {...p}>

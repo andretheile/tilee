@@ -474,6 +474,8 @@ export const de = {
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
   '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
   'Tiles other people share with you': 'Kacheln, die andere mit dir teilen',
+  'Shared with me: {n} new|Shared with me: {n} new': 'Mit mir geteilt: {n} neu|Mit mir geteilt: {n} neu',
+  'Back to the top': 'Nach oben',
   Connecting: 'Verbindet',
   Live: 'Live',
   Reconnecting: 'Verbindet neu',

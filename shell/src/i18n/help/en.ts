@@ -47,7 +47,7 @@ export const helpEn: HelpWriter = (f) => {
       gallery: {
         title: 'The gallery',
         body: p(
-          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
+          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} in the bar at the top of your board (on a phone, under ${b(t('More'))} there). Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
           list(
             `${b(t('Starters'))} come with ${theApp} and work without an account, a key or a secret.`,
             `${b(t('From people here'))}: tiles that people on ${app} offered to each other.`,
@@ -74,7 +74,7 @@ export const helpEn: HelpWriter = (f) => {
           `On a narrow screen, such as a phone held upright, the tiles stand in one column and there is no ${b(t('Arrange'))}: turn the phone sideways. While your workspace is offline, the board cannot be rearranged.`,
           `While you arrange, ${b(t('Tiles not on the board'))} holds the tiles that are not on your board, and the tiles others share with you. A button on each tile takes it off the board; it stays in your workspace, and you can put it back from there. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} there removes a tile for good: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
           `Tiles that belong together can share one place: a main tile holds the others as its sub-tiles. While arranging, ${b(t('Bundle into…'))} on a tile makes it a sub-tile of the main tile you choose. A main tile shows its sub-tiles as ${b(t('Tabs'))} inside it, or as a ${b(t('Sub-board'))} that opens from the number in its title bar; you choose which while arranging. In an open sub-board, ${b(t('Arrange'))} arranges the sub-tiles, and ${b(t('Main board'))} moves one back onto the board. A sub-tile holds no sub-tiles of its own, and a main tile taken off the board leaves its sub-tiles on the board.`,
-          `${b(t('Collapse all'))} at the top folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
+          `${b(t('Collapse all'))} in the bar at the top (on a phone, under ${b(t('More'))} there) folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
         ),
         see: ['keyboard'],
       },
@@ -137,7 +137,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who can edit change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
           `Some tiles are made to know the people they are shared with. For such a tile, the share dialog has ${b(t('Let this tile know the people it is shared with'))}; each person is then asked once whether to show their name in it (${b(t('Show my name'))}).`,
-          `Tiles that others share with you are under ${b(t('Shared with me'))} at the bottom of your board. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
+          `Tiles that others share with you are under ${b(t('Shared with me'))} in the bar at the top of your board, which counts the ones you have not seen there yet. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
           `To stop sharing, take the tick away from a list or from everyone in the share dialog${f.pages === false ? '' : `, or from ${b(t('On my page'))}`}, or ${b(t('Revoke'))} the link.`,
         ),
         see: ['who-reads-what'],

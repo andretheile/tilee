@@ -17,6 +17,7 @@ import {
 import { addSubTile, bundleInto, setGroupSubMode, setGroupTitle, unbundleFrom, updateSubTiles } from '../bundles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { useCollapsedTiles } from '../collapse.ts';
+import { useNewShared } from '../shared-seen.ts';
 import { linkTo, navigate, useNowUntil, usePath, useToday } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { AccountMenu } from './Account.tsx';
@@ -28,11 +29,14 @@ import { ChatButton, ChatPanel } from './Chat.tsx';
 import {
   ConnectionIndicator,
   EditNotice,
+  MoreMenu,
   ProblemsButton,
   ProblemsPanel,
   PublishedBanner,
   SharedWithMeLink,
   UnpublishedIndicator,
+  ToTop,
+  usePinnedBar,
   WakeNotice,
   WorkspaceIndicator,
 } from './Chrome.tsx';
@@ -53,6 +57,7 @@ import {
   ChevronRightIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  GalleryIcon,
   LayersIcon,
   PencilIcon,
   SpinnerIcon,
@@ -235,10 +240,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     setTarget(next);
     if (next === 'page') setActiveGroup(null);
   };
-  // The tray lists what others share with the user.
-  useEffect(() => {
-    if (arranging && server && !state.shared) void client.loadShared();
-  }, [arranging, server, state.shared, client]);
   useEffect(() => {
     if (arranging && !canArrange) stopArranging();
   }, [arranging, canArrange, stopArranging]);
@@ -284,6 +285,15 @@ export function Board({ board, tokens, client, state }: BoardProps) {
 
   const activeTopicTitle = groupEntry ? (groupEntry.groupTitle || titleOf(groupEntry.widget)) : null;
 
+  // What others share with the person: the count of what is new in the bar's "Shared with me", and
+  // the arrange tray's list.
+  useEffect(() => {
+    if (server && !state.shared) void client.loadShared();
+  }, [server, state.shared, client]);
+  const newShared = useNewShared(board.user ?? '', server ? state.shared : null);
+  const bar = useRef<HTMLElement>(null);
+  usePinnedBar(bar);
+
   // Cmd+K on Apple systems, never while typing (shortcut.ts).
   useChatShortcut(server, () => setChatOpen((open) => !open));
 
@@ -294,13 +304,20 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       data-collapsed-all={allCollapsed ? '' : undefined}
       data-has-dock={server ? '' : undefined}
     >
-      <header className="topbar">
+      {/*
+        One bar: the board's name, then its buttons in one row, each the same height, the account at
+        the end. On a wide screen it stays in view, smaller once the board scrolls; on a phone it
+        scrolls away, the title goes under it, and what does not fit is in "More" (styles.css).
+      */}
+      <header className="topbar board-bar" ref={bar}>
         <div className="topbar-heading">
           <div className="topbar-title-row">
             <span className="topbar-mark" aria-hidden="true">
               <BoardMark size={22} />
             </span>
-            <h1 className="board-title">{title}</h1>
+            <h1 className="board-title" tabIndex={-1}>
+              {title}
+            </h1>
           </div>
           {!allCollapsed && <Today />}
         </div>
@@ -325,8 +342,25 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               <span>{folded.allCollapsed ? t('Expand all') : t('Collapse all')}</span>
             </button>
           )}
+          {server && <SharedWithMeLink count={newShared} />}
           {server && <GalleryLink />}
           {canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
+          <MoreMenu
+            entries={[
+              ...(!empty
+                ? [
+                    {
+                      key: 'collapse',
+                      label: folded.allCollapsed ? t('Expand all') : t('Collapse all'),
+                      icon: folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />,
+                      disabled: arranging,
+                      onSelect: () => folded.setAll(!folded.allCollapsed),
+                    },
+                  ]
+                : []),
+              ...(server ? [{ key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery' }] : []),
+            ]}
+          />
           {server && (
             <AccountMenu
               user={board.user}
@@ -484,11 +518,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               running={Object.values(state.chats).some((c) => Boolean(c?.run))}
               onToggle={() => setChatOpen((open) => !open)}
             />
-            <span className="board-dock-sep" aria-hidden="true" />
-            <SharedWithMeLink />
           </nav>
         </div>
       )}
+      <ToTop bar={bar} />
       {/* A local hub has no settings; the language switch is at the foot, kept in this browser. A local hub has none of the operator's texts. */}
       {!server && <PageFoot language options={null} />}
       {sharing.dialog}

@@ -14,7 +14,7 @@ import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySou
 import { saidText } from '../i18n/said.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { ConnectionIndicator, EditNotice } from './Chrome.tsx';
+import { ConnectionIndicator, EditNotice, ToTop } from './Chrome.tsx';
 import { ContributeDialog } from './Contribute.tsx';
 import { PageFoot } from './Foot.tsx';
 import { BackIcon, CheckIcon, GalleryIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
@@ -41,6 +41,7 @@ type Listing = { entries: LibraryEntry[] } | null;
 
 export function GalleryView({ board, tokens, state, client }: Props) {
   const lang = useLanguage();
+  const bar = useRef<HTMLElement>(null);
   const title = t('Gallery');
   useEffect(() => {
     document.title = [title, board.appName].join(' · ');
@@ -139,7 +140,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
 
   return (
     <div className="page page-sub gallery-page">
-      <header className="topbar topbar-compact">
+      <header className="topbar topbar-compact" ref={bar}>
         <a className="back-link" href="/" onClick={linkTo('/')}>
           <BackIcon size={16} />
           <span>{board.board.title}</span>
@@ -254,6 +255,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       </main>
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
+      <ToTop bar={bar} />
     </div>
   );
 }

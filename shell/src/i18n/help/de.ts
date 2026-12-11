@@ -49,7 +49,7 @@ export const helpDe: HelpWriter = (f) => {
       gallery: {
         title: 'Die Galerie',
         body: p(
-          `Die Galerie enthält Kacheln zum Nehmen und Ideen, um die du den Builder bitten kannst. Du öffnest sie mit ${b(t('Gallery'))} oben auf deinem Board. Jede Kachel zeigt sich dort selbst, lebendig, mit ausgedachten Beispieldaten, nie mit den Daten von jemandem. Unter ${b(t('Show'))} wählst du, was du siehst:`,
+          `Die Galerie enthält Kacheln zum Nehmen und Ideen, um die du den Builder bitten kannst. Du öffnest sie mit ${b(t('Gallery'))} in der Leiste oben auf deinem Board (auf dem Handy unter ${b(t('More'))} dort). Jede Kachel zeigt sich dort selbst, lebendig, mit ausgedachten Beispieldaten, nie mit den Daten von jemandem. Unter ${b(t('Show'))} wählst du, was du siehst:`,
           list(
             `${b(t('Starters'))} kommen mit ${name ?? 'diesem Server'} und funktionieren ohne Konto, Schlüssel oder Secret.`,
             `${b(t('From people here'))}: Kacheln, die Leute ${onApp} einander angeboten haben.`,
@@ -76,7 +76,7 @@ export const helpDe: HelpWriter = (f) => {
           `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte und es gibt kein ${b(t('Arrange'))}: Dreh das Handy quer. Solange dein Arbeitsbereich offline ist, lässt sich das Board nicht neu anordnen.`,
           `Beim Anordnen enthält ${b(t('Tiles not on the board'))} die Kacheln, die nicht auf deinem Board liegen, und die Kacheln, die andere mit dir teilen. Ein Knopf auf jeder Kachel nimmt sie vom Board; sie bleibt in deinem Arbeitsbereich, und von dort legst du sie zurück. Um eine Kachel ganz zu entfernen, bitte den Builder. Auf einem Board, das der Server ohne Arbeitsbereich führt, entfernt ${b(t('Remove'))} dort eine Kachel ganz: Ihre Daten bleiben 7 Tage erhalten, und der ${b(t('History'))} holt sie zurück (${b(t('Bring back'))}).`,
           `Kacheln, die zusammengehören, können sich einen Platz teilen: Eine Hauptkachel enthält die anderen als ihre Unterkacheln. Beim Anordnen macht ${b(t('Bundle into…'))} an einer Kachel sie zur Unterkachel der Hauptkachel, die du wählst. Eine Hauptkachel zeigt ihre Unterkacheln als ${b(t('Tabs'))} in sich oder als ${b(t('Sub-board'))}, das sich über die Zahl in ihrer Titelleiste öffnet; was davon, wählst du beim Anordnen. In einem offenen Unter-Board ordnet ${b(t('Arrange'))} die Unterkacheln, und ${b(t('Main board'))} legt eine zurück aufs Board. Eine Unterkachel hat keine eigenen Unterkacheln, und eine Hauptkachel, die vom Board genommen wird, lässt ihre Unterkacheln auf dem Board.`,
-          `${b(t('Collapse all'))} oben klappt jede Kachel in ihre Titelleiste ein, ${b(t('Expand all'))} klappt sie wieder auf. Was eingeklappt ist, merkt sich nur dieser Browser.`,
+          `${b(t('Collapse all'))} in der Leiste oben (auf dem Handy unter ${b(t('More'))} dort) klappt jede Kachel in ihre Titelleiste ein, ${b(t('Expand all'))} klappt sie wieder auf. Was eingeklappt ist, merkt sich nur dieser Browser.`,
         ),
         see: ['keyboard'],
       },
@@ -139,7 +139,7 @@ export const helpDe: HelpWriter = (f) => {
           ),
           'Die Leute, mit denen du teilst, sehen die Kachel so, wie dein Agent sie zuletzt gespeichert hat, mit ihren Daten, die sich live ändern, und nichts sonst von deinem Board: nicht deine anderen Kacheln, nicht deine Chats, nicht ihren Verlauf. Wer bearbeiten kann, ändert, was in der Kachel steht, über die Kachel, nie die Kachel selbst; sein Name steht bei seiner Änderung.',
           `Manche Kacheln sind dafür gemacht, die Leute zu kennen, mit denen sie geteilt sind. Für so eine Kachel hat das Teilen-Fenster ${b(t('Let this tile know the people it is shared with'))}; jede Person wird dann einmal gefragt, ob ihr Name darin stehen soll (${b(t('Show my name'))}).`,
-          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))} unten auf deinem Board. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
+          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))} in der Leiste oben auf deinem Board; dort steht auch, wie viele du noch nicht gesehen hast. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
           `Um nicht mehr zu teilen, nimm im Teilen-Fenster den Haken bei einer Liste oder bei allen weg${f.pages === false ? '' : ` oder bei ${b(t('On my page'))}`}, oder beende den Link mit ${b(t('Revoke'))}.`,
         ),
         see: ['who-reads-what'],
