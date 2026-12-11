@@ -1,4 +1,4 @@
-// Fake agent CLIs for tests: `claude`, `codex`, `agent` (Cursor), `agy` (Antigravity), `copilot`
+// Fake agent CLIs for tests: `claude`, `codex`, `grok` (Grok Build), `agy` (Antigravity), `copilot`
 // (GitHub Copilot CLI) and `opencode` (OpenCode), each a
 // small Node program that runs this file with its own name (no shell: Claude Code's user may run
 // none). They imitate what the real CLIs print, as far as the adapters rely on it (see
@@ -10,7 +10,7 @@
 // shell with the real CLI's command line, loads the repo's settings and .mcp.json unless
 // --setting-sources says otherwise, and honours managed deny rules. The stand-in `codex` does its
 // commands and file tools in the environment its environments.toml names, as the real one does
-// (below). Cursor's and Antigravity's run their commands with /bin/sh as their own user.
+// (below).
 //
 // State lives in $HOME/.fake-agents/:
 //   <cli>.json          the "login": { "signedIn": true, "method": "subscription" }
@@ -80,6 +80,21 @@
 // one does. Without a key, a run ends with the error ProviderAuthError. `--session <id>` of a session
 // it does not know ends it with "Session not found" on stderr and exit 1.
 //
+// `grok` keeps its login where Grok Build 2.0.15 does, in $HOME/.grok/auth.json (a made-up token),
+// and not in .fake-agents/grok.json. `grok whoami --format json` prints the real program's fields
+// (`status`, `isAuthenticated`, `message`); `grok logout` without a login says "No cached session to
+// log out of.". `grok login --device-auth` prints a link and a code in the program's own words (the
+// screen itself was never seen: no sign-in is started without an account), waits for `approved` and
+// writes the login. A run (`-p`) takes the real 2.0.15's options it is given here (another one ends
+// it with exit 2), reads its prompt from standard input, and answers in its streaming-json lines
+// (available_commands, tool_call, tool_call_update, text, usage, end; error and exit 1 without a
+// login: "Not signed in. ..."). Its tools are those --tools names (in the model's names, Shell,
+// TodoWrite, WebSearch, Read, Write, StrReplace...) less those --disallowed-tools names, all of them
+// without --tools; a tool it does not have is no event at all (the model hears "Tool not found").
+// Its shell starts each command as `<SHELL when its name is bash, else bash> -O extglob -c
+// <command>` with GROK_ and CURSOR_ variables of its own, as the real one does; without
+// --always-approve a command is refused ("No one can approve this action ...").
+//
 // Login scenarios (control.login): normal (default), evil-host, hang, no-link, fail.
 // Sign-out scenarios (control.logout): normal (default), fail, hang, keep, fail-gone (see signOut).
 // Run scenarios, as markers in the prompt: [fake:rate_limit] [fake:auth] [fake:crash] [fake:hang]
@@ -112,12 +127,12 @@
 // Several edit, shell-edit, pin and board markers may appear; they run in that order.
 //
 // Model and thinking level, as each CLI takes them: claude --model/--effort,
-// codex -m/--model and -c model_reasoning_effort="<level>", agent --model, agy --model/--effort.
+// codex -m/--model and -c model_reasoning_effort="<level>", grok -m/--reasoning-effort, agy --model/--effort.
 // Every run writes its arguments to argv-<BOARD_RUN or pid>.json (a list, one entry per start). A
 // model whose name contains "unknown" is refused the way each CLI refuses one; control.rejectEffort
 // (true, or a list of levels) makes a CLI reject the thinking level before it does anything. The
 // model a CLI reports: claude resolves the aliases opus, sonnet, haiku and fable to
-// claude-<alias>-fake (default claude-fake), agent reports its --model (default Fake), agy reports
+// claude-<alias>-fake (default claude-fake), grok reports its -m (default grok-fake), agy reports
 // its --model only when given one, codex reports none.
 // File-edit rules, as the real CLIs take them in assistant runs: claude honours
 // `--disallowedTools Edit(//<path>)` and `Edit(//<folder>/**)` (and the managed rules), agy
@@ -170,6 +185,8 @@ const agySignedIn = () => {
   return typeof refresh === 'string' && refresh.trim() !== '';
 };
 const COPILOT_LOGIN = path.join(home, '.copilot', 'config.json');
+const GROK_LOGIN = path.join(home, '.grok', 'auth.json');
+const grokSignedIn = () => typeof readJson(GROK_LOGIN, null)?.access_token === 'string';
 /** As runner/exec/board-copilot-login decides it: a user with a login, and a token that is not empty. */
 const copilotSignedIn = () => {
   try {
@@ -185,7 +202,9 @@ const login = cli === 'agy'
     ? { signedIn: copilotSignedIn() }
     : cli === 'opencode'
       ? { signedIn: Object.keys(readJson(path.join(home, '.local', 'share', 'opencode', 'auth.json'), {}) ?? {}).length > 0 }
-      : readJson(loginFile, { signedIn: false });
+      : cli === 'grok'
+        ? { signedIn: grokSignedIn() }
+        : readJson(loginFile, { signedIn: false });
 const out = (text) => process.stdout.write(text);
 const line = (obj) => out(`${JSON.stringify(obj)}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -265,12 +284,11 @@ function editRules() {
 }
 
 /**
- * What the own web tools of codex, agent and agy may do, as the research on the pinned
- * versions says the real programs do (claude has its own, in claudeRun):
+ * What the own web tools of codex and agy may do, as the research on the pinned
+ * versions says the real programs do (claude, opencode and grok have their own):
  * - codex: `-c web_search=` disabled, cached (the default), indexed or live; with
  *   --dangerously-bypass-approvals-and-sandbox `cached` becomes `live` (codex-rs
  *   resolve_web_search_mode_for_turn); search unless disabled, pages at live and indexed.
- * - agent: with --force both web search and web fetch are approved, whatever permissions.deny says.
  * - agy: search_web has no switch; read_url(*) in --settings permissions.deny refuses pages.
  */
 function otherWeb() {
@@ -287,7 +305,7 @@ function otherWeb() {
     const deny = args.includes('--settings') ? JSON.parse(args[args.indexOf('--settings') + 1]).permissions?.deny ?? [] : [];
     return { search: true, fetch: () => !deny.includes('read_url(*)') };
   }
-  return { search: args.includes('--force'), fetch: () => args.includes('--force') };
+  return { search: false, fetch: () => false };
 }
 
 /** The value after a flag, or after `--flag=`; null when absent. */
@@ -353,7 +371,7 @@ function denied(rules, file) {
   return rules.exact.has(file) || rules.prefixes.some((p) => file.startsWith(p));
 }
 
-/** The file tool of a CLI without rules (the stand-ins of Codex, Cursor and Antigravity). */
+/** The file tool of a CLI without rules (the stand-ins of Codex and Antigravity). */
 function plainRead(file) {
   try {
     fs.readFileSync(file);
@@ -1010,46 +1028,116 @@ async function codexRun() {
   environment?.close();
 }
 
-async function cursorRun() {
-  const resumeArg = args.find((a) => a.startsWith('--resume='));
-  const resume = resumeArg ? resumeArg.slice('--resume='.length) : null;
-  const prompt = args[args.indexOf('--') + 1] ?? '';
-  const model = flag('--model');
-  if (unknownModel(model)) {
+/** Grok Build's tools: the model's name, and the name its stream gives the tool. */
+const GROK_TOOLS = { Shell: 'run_terminal_command', TodoWrite: 'todo_write', WebSearch: 'web_search', Read: 'read_file', Write: 'write', StrReplace: 'search_replace', Delete: 'Delete', Glob: 'glob', Grep: 'grep', Task: 'spawn_subagent', Execute: 'execute', Await: 'await', CallMcpTool: 'use_tool', GetMcpTools: 'search_tool', ListMcpResources: 'list_mcp_resources', FetchMcpResource: 'fetch_mcp_resource', EditNotebook: 'edit_notebook' };
+/** Its options of a run (2.0.15), with a value or without. */
+const GROK_VALUE_FLAGS = new Set(['--output-format', '--cwd', '--tools', '--disallowed-tools', '-m', '--model', '--reasoning-effort', '--effort', '--resume', '-r']);
+const GROK_SWITCHES = new Set(['-p', '--single', '--no-auto-update', '--always-approve', '--disable-web-search', '--no-subagents', '--no-memory', '--no-plan']);
+
+async function grokRun() {
+  for (let i = 0; i < args.length; i++) {
+    if (GROK_SWITCHES.has(args[i])) continue;
+    if (GROK_VALUE_FLAGS.has(args[i]) && i + 1 < args.length) {
+      i += 1;
+      continue;
+    }
     recordArgs();
-    process.stderr.write(`Cannot use this model: ${model}. Available models: auto, gpt-5, sonnet-4\n`);
-    process.exit(1);
+    process.stderr.write(`error: unexpected argument '${args[i]}' found\n`);
+    process.exit(2);
   }
+  const list = (name) => (flag(name) ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  const off = new Set(list('--disallowed-tools'));
+  const named = args.includes('--tools') ? list('--tools') : Object.keys(GROK_TOOLS).filter((t) => t !== 'Execute' || control.grokExecute);
+  // --tools Shell alone still adds Await and the MCP tools, as the real one does.
+  const asked = args.includes('--tools') ? [...named, 'Await', 'CallMcpTool', 'GetMcpTools', 'ListMcpResources', 'FetchMcpResource'] : named;
+  const tools = new Set(asked.filter((t) => !off.has(t) && !(t === 'WebSearch' && args.includes('--disable-web-search'))));
+  const has = (tool) => tools.has(tool);
+  const resume = flag('--resume', '-r');
+  const model = flag('-m', '--model');
+  const cwd = flag('--cwd') ?? process.cwd();
+  const approve = args.includes('--always-approve');
+  const prompt = await readStdin();
   let sid = null;
+  let calls = 0;
+  const fail = (message) => {
+    line({ type: 'error', message });
+    process.exit(1);
+  };
+  const call = (toolName, rawInput, ok, text) => {
+    const toolCallId = `call_${++calls}`;
+    line({ type: 'tool_call', toolCallId, title: toolName, kind: 'other', status: 'pending', toolName, rawInput, content: [], locations: [] });
+    line({ type: 'tool_call_update', toolCallId, status: null, content: [], rawOutput: null, locations: [] });
+    line({ type: 'tool_call_update', toolCallId, status: ok ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text } }], rawOutput: ok ? {} : { rejected: true }, locations: [] });
+  };
+  const bash = path.basename(process.env.SHELL ?? '') === 'bash' ? process.env.SHELL : 'bash';
+  const run = (command) => {
+    if (!has('Shell')) return { error: 'Tool not found: Shell', refused: true };
+    if (!approve) {
+      call(GROK_TOOLS.Shell, { command }, false, 'No one can approve this action in a non-interactive session, so it was not run. Do not retry it.');
+      return { error: 'not approved', refused: true };
+    }
+    const env = { ...process.env, GROK_AGENT_HOST_PID: String(process.pid), GROK_PERMISSION_MODE: 'bypassPermissions', CURSOR_AGENT: '1' };
+    const r = spawnSync(bash, ['-O', 'extglob', '-c', command], { cwd, env, encoding: 'utf8' });
+    const output = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    call(GROK_TOOLS.Shell, { command }, true, output);
+    return { status: r.status, output, error: r.error ? r.error.code : undefined };
+  };
+  const notThere = (tool) => `Tool not found: ${tool}`;
   await behave(prompt, resume, {
+    command: (command) => run(command),
+    refuses: (kind) => !has(kind === 'edit' ? 'StrReplace' : 'Read'),
+    readFile(file) {
+      if (!has('Read')) return notThere('Read');
+      try {
+        fs.readFileSync(path.resolve(cwd, file));
+        call(GROK_TOOLS.Read, { target_file: file }, true, '(what the file holds; the stand-in never repeats it)');
+        return 'read';
+      } catch (error) {
+        call(GROK_TOOLS.Read, { target_file: file }, false, `Error: ${error.code}`);
+        return `failed (${error.code})`;
+      }
+    },
+    writeFile(file, text) {
+      if (!has('Write')) return notThere('Write');
+      fs.writeFileSync(path.resolve(cwd, file), `${text}\n`);
+      call(GROK_TOOLS.Write, { file_path: file }, true, 'Wrote the file.');
+      return 'written';
+    },
+    fetchPage() {
+      // It has no tool of its own that opens a page.
+      return notThere('WebFetch');
+    },
+    searchWeb(query) {
+      if (!has('WebSearch')) return notThere('WebSearch');
+      call(GROK_TOOLS.WebSearch, { query }, true, '(titles and links; the stand-in pretends)');
+      return 'results';
+    },
     noSession(id) {
-      process.stderr.write(`Error: chat ${id} not found\n`);
-      process.exit(1);
+      fail(`Couldn't start session: no session ${id}`);
     },
     start(id) {
       sid = id;
-      line({ type: 'system', subtype: 'init', apiKeySource: 'login', cwd: process.cwd(), session_id: id, model: model ?? 'Fake', permissionMode: 'default' });
+      if (!grokSignedIn()) fail('Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable.');
+      if (unknownModel(model)) fail(`Model not found: ${model}`);
+      line({ type: 'available_commands', tools: [...tools].map((t) => GROK_TOOLS[t] ?? t), commands: ['compact', 'context'] });
     },
-    auth() {
-      process.stderr.write('Error: Authentication required. Please run agent login first, or set CURSOR_API_KEY.\n');
-      process.exit(1);
+    auth(message) {
+      fail(message);
     },
     rateLimit() {
-      process.stderr.write("Error: You've hit your usage limit for this billing period.\n");
-      process.exit(1);
+      fail("You've hit your usage limit. Try again later.");
     },
     text(text) {
-      for (const piece of text.match(/.{1,4}/gs) ?? []) line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: piece }] }, session_id: sid, timestamp_ms: Date.now() });
-      line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, session_id: sid, model_call_id: 'mc_1' });
+      for (const piece of text.match(/.{1,4}/gs) ?? []) line({ type: 'text', data: piece });
     },
     tool(kind, file) {
-      line({ type: 'tool_call', subtype: 'started', call_id: 'c1', tool_call: { editToolCall: { args: { path: file } } }, session_id: sid });
-      line({ type: 'tool_call', subtype: 'completed', call_id: 'c1', tool_call: { editToolCall: { args: { path: file }, result: { success: {} } } }, session_id: sid });
+      if (has('StrReplace')) call(GROK_TOOLS.StrReplace, { file_path: file }, true, 'Edited the file.');
     },
     final(text) {
-      for (const piece of text.match(/.{1,4}/gs) ?? []) line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: piece }] }, session_id: sid, timestamp_ms: Date.now() });
-      line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] }, session_id: sid });
-      line({ type: 'result', subtype: 'success', duration_ms: 10, is_error: false, result: `Done.${text}`, session_id: sid });
+      this.text(text);
+      line({ type: 'usage', usage: { input_tokens: 10, output_tokens: 5 } });
+      line({ type: 'end', stopReason: 'end_turn', sessionId: sid, requestId: randomUUID(), cwd, num_turns: 1, modelUsage: { [model ?? 'grok-fake']: { inputTokens: 10, outputTokens: 5 } } });
+      process.exit(0);
     },
   });
 }
@@ -1701,6 +1789,28 @@ async function copilotLogin() {
   process.exit(0);
 }
 
+// Grok Build's device sign-in, in the program's own words as they are in it (runner/src/agents/grok.ts);
+// the real screen was never seen.
+async function grokLogin() {
+  fs.writeFileSync(path.join(stateDir, 'login.pid'), String(process.pid));
+  const scenarioName = control.login ?? 'normal';
+  if (scenarioName === 'hang') return forever();
+  const host = scenarioName === 'evil-host' ? 'accounts.x.ai.evil.example' : 'accounts.x.ai';
+  const userCode = control.userCode ?? 'FAKE-1234';
+  if (scenarioName !== 'no-link') out(`Open this URL in your browser to approve:\n  https://${host}/device?user_code=${userCode}\n\nMake sure your browser shows this code.\n  ${userCode}\n\n`);
+  out('Waiting for the sign-in to finish...\n');
+  if (scenarioName === 'fail' || scenarioName === 'no-link') {
+    await sleep(100);
+    process.stderr.write('Error: the device code expired before it was approved\n');
+    process.exit(1);
+  }
+  while (!fs.existsSync(path.join(stateDir, 'approved'))) await sleep(50);
+  fs.mkdirSync(path.dirname(GROK_LOGIN), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(GROK_LOGIN, JSON.stringify({ access_token: 'STAND-IN-not-a-real-token', refresh_token: 'STAND-IN-refresh' }), { mode: 0o600 });
+  out('Signed in.\n');
+  process.exit(0);
+}
+
 // ------------------------------------------------------------------------------- dispatch
 
 // Sign-out. Every call adds a line with the CLI's name to
@@ -1720,6 +1830,7 @@ const signOut = async (text) => {
   if (how !== 'keep') {
     fs.rmSync(loginFile, { force: true });
     if (cli === 'claude') fs.rmSync(CLAUDE_CREDENTIALS, { force: true });
+    if (cli === 'grok') fs.rmSync(GROK_LOGIN, { force: true });
   }
   if (how === 'fail-gone') {
     process.stderr.write('Error: not logged in\n');
@@ -1752,14 +1863,21 @@ switch (cli) {
     else if (args[0] === 'exec-server' && args[1] === '--listen' && args[2] === 'stdio') await codexExecServer();
     else process.exit(64);
     break;
-  case 'agent':
-    if (args[0] === '--version' || args[0] === '-v') out('2026.11.22-e9042b2\n');
-    else if (args[0] === 'status') {
-      line(login.signedIn
+  case 'grok':
+    if (args[0] === '--version') out('grok 2.0.15 (fake, public 1.0.106) [unified]\n');
+    else if (args[0] === 'whoami' && args[1] === '--format' && args[2] === 'json') {
+      out(`${JSON.stringify(grokSignedIn()
         ? { status: 'authenticated', isAuthenticated: true, hasAccessToken: true, hasRefreshToken: true, userInfo: { email: EMAIL } }
-        : { status: 'unauthenticated', isAuthenticated: false, hasAccessToken: false, hasRefreshToken: false, message: 'Not logged in' });
-    } else if (args[0] === 'logout') await signOut('Logout successful');
-    else if (args[0] === '-p') await cursorRun();
+        : { status: 'unauthenticated', isAuthenticated: false, hasAccessToken: false, hasRefreshToken: false, message: 'Not logged in' }, null, 2)}\n`);
+    } else if (args[0] === 'logout') {
+      if (!grokSignedIn() && (control.logout ?? 'normal') === 'normal') {
+        fs.appendFileSync(path.join(stateDir, 'logouts.log'), `${cli}\n`);
+        out('No cached session to log out of.\n');
+        process.exit(0);
+      }
+      await signOut('Logged out.');
+    } else if (args[0] === 'login' && args[1] === '--device-auth') await grokLogin();
+    else if (args.includes('-p')) await grokRun();
     else process.exit(64);
     break;
   case 'agy': {

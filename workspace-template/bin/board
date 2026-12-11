@@ -28,7 +28,7 @@ const MAX_SEARCH = 500;
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 // Secrets (hosted boards): names a script may declare, and what it may not be called.
 const SECRET_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
-const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 const SECRET_RESERVED = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 const MAX_SECRETS = 50;
 const MAX_SECRET_BYTES = 8 * 1024;

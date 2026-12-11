@@ -1,0 +1,69 @@
+# Grok Build's system requirements: /etc/grok/requirements.toml, root's, mode 0644, which no user of
+# the workspace can change. The program reads it at every start, whoever starts it (`grok inspect`
+# names it as the layer system-requirements, seen with 2.0.15), and its values hold over every
+# setting of its home, of a repository and of its environment; it refuses to start when the file
+# cannot be read or parsed. Its keys, as its configuration reference names them:
+#
+# - no MCP servers at all (only managed ones, and an empty list of them), no MCP servers of the
+#   vendor's account, and no plugin marketplace;
+# - nothing taken over from other agents' folders (.cursor/, .claude/, .codex/: their rules, skills,
+#   agents, MCP servers, hooks, conversations);
+# - no updates (the image is the update channel), no telemetry, no memory across conversations, no
+#   helpers (subagents), no workflows (Execute: code that would run as grok), no .envrc;
+# - conversations stay in the workspace (no sync of a session to the vendor).
+#
+# Its tools are not here: the runner gives each run its list of tools (runner/src/agents/grok.ts).
+# A deny rule here for its file tools would make a run without a person refuse every command it
+# cannot check against that rule (its permissions guide).
+
+allow_managed_mcp_servers_only = true
+enable_all_project_mcp_servers = false
+allowed_mcp_servers = []
+strict_known_marketplaces = []
+
+[cli]
+auto_update = false
+
+[features]
+telemetry = "off"
+remote_fetch = false
+writeback = false
+
+[managed_mcps]
+enabled = false
+
+[memory]
+enabled = false
+
+[memory_v2]
+enabled = false
+
+[subagents]
+enabled = false
+
+[workflows]
+enabled = false
+
+[session]
+load_envrc = false
+
+[compat.cursor]
+skills = false
+rules = false
+agents = false
+mcps = false
+hooks = false
+sessions = false
+
+[compat.claude]
+skills = false
+rules = false
+agents = false
+mcps = false
+hooks = false
+sessions = false
+
+[compat.codex]
+skills = false
+hooks = false
+sessions = false

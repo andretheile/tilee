@@ -24,7 +24,7 @@ describe('model names, one rule in the hub and the runner', () => {
     expect(isModelName('codex', 'lmstudio/qwen/qwen3-coder')).toBe(true);
     expect(isModelName('codex', 'gpt-5.5')).toBe(true);
     expect(modelNameProblem('codex', 'openrouter/x')).toBe('slash');
-    for (const agent of ['claude', 'copilot', 'cursor', 'antigravity']) {
+    for (const agent of ['claude', 'copilot', 'grok', 'antigravity']) {
       expect(modelNameProblem(agent, 'openrouter/anthropic/claude-sonnet-4'), agent).toBe('slash');
       expect(isModelName(agent, 'sonnet[1m]'), agent).toBe(true);
     }

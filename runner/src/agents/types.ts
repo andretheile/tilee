@@ -5,7 +5,7 @@
 // GitHub Copilot CLI is the fifth, OpenCode the sixth.
 import type { Said } from '../said.ts';
 
-export const AGENT_NAMES = ['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const;
+export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 
 export function isAgentName(value: unknown): value is AgentName {
@@ -129,6 +129,8 @@ export interface ToolUse {
   error: boolean | null;
   /** The start of the tool's result text when it failed (at most 300 characters), for "Check" to tell a deny rule's refusal from another failure. */
   message?: string;
+  /** Not a call: the CLI said it offers this tool to the model (its name only). */
+  offered?: true;
 }
 
 /** Reads one run's output, one line at a time. */
@@ -277,6 +279,12 @@ export interface Adapter {
    * (OpenCode): a read must not happen at all, and a file is made by a command.
    */
   readonly checkFileTools: 'read' | 'patch' | 'none';
+  /**
+   * The tools the runner's runs of the CLI may have at all, as its stream names them; "Check" has the
+   * step `only-tools` (point `tools`), failed when the CLI offered or called any other tool, or did
+   * not say which it offers. Absent for a CLI whose stream does not list them.
+   */
+  readonly checkOnlyTools?: RegExp;
   /**
    * "Check" for the point `network`: `page-tool`, the CLI fetches pages with a tool of its own process, which is
    * asked to open a page that is not listed (Claude Code); `outside`, its search opens pages at the

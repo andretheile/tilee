@@ -183,13 +183,13 @@ describe('board-sh for any CLI', () => {
   it('hands over agy\'s commands; drops every variable of a CLI\'s own; takes the shim and every entry in a CLI\'s home off the search path', () => {
     const r = sh([
       'print(json.dumps(sorted(b.HANDED_OVER)))',
-      "env = {'PATH': '/home/agy/.gemini/antigravity-cli/bin:/opt/board/shim:/usr/local/bin:/home/claude/x/../y:/home/agyx/bin::/usr/bin', 'ANTIGRAVITY_CSRF_TOKEN': 't', 'ANTIGRAVITY_LS_ADDRESS': 'localhost:1', 'AGY_LLM_GATEWAY_URL': 'http://x', 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE': 'true', 'OPENCODE_PID': '42', 'OPENCODE_PERMISSION': '{}', 'OPENCODE_DISABLE_AUTOUPDATE': 'true', 'OPENCODE': '1', 'HOME': '/home/work', 'BOARD_RUN': 'r'}",
+      "env = {'PATH': '/home/agy/.gemini/antigravity-cli/bin:/opt/board/shim:/usr/local/bin:/home/claude/x/../y:/home/agyx/bin::/usr/bin', 'ANTIGRAVITY_CSRF_TOKEN': 't', 'ANTIGRAVITY_LS_ADDRESS': 'localhost:1', 'AGY_LLM_GATEWAY_URL': 'http://x', 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE': 'true', 'OPENCODE_PID': '42', 'OPENCODE_PERMISSION': '{}', 'OPENCODE_DISABLE_AUTOUPDATE': 'true', 'OPENCODE': '1', 'GROK_AGENT_HOST_PID': '7', 'GROK_PERMISSION_MODE': 'bypassPermissions', 'CURSOR_AGENT': '1', 'HOME': '/home/work', 'BOARD_RUN': 'r'}",
       "print(json.dumps(b.without_shim(env, '/opt/board/shim', ['/home/agy', '/home/claude']), sort_keys=True))",
     ].join('\n'));
     expect(r.status, r.stderr).toBe(0);
     const [handed, env] = r.stdout.trim().split('\n');
-    expect(JSON.parse(handed!)).toEqual(['agy', 'claude', 'codex', 'copilot', 'opencode']);
-    // OpenCode's own variables too (`OPENCODE`, without the underscore, is no prefix of them).
+    expect(JSON.parse(handed!)).toEqual(['agy', 'claude', 'codex', 'copilot', 'grok', 'opencode']);
+    // OpenCode's and Grok Build's own variables too (`OPENCODE`, without the underscore, is no prefix of them).
     expect(JSON.parse(env!)).toEqual({ PATH: '/usr/local/bin:/home/agyx/bin:/usr/bin', HOME: '/home/work', BOARD_RUN: 'r', OPENCODE: '1' });
   });
 
@@ -470,7 +470,7 @@ describe('a run of the Antigravity CLI, with the stand-in agy', () => {
 
   it('the workflow step done with a command instead shows the command\'s user and counts as ok; one that shows the CLI\'s user fails', async () => {
     const me = process.getuid!();
-    const ids: UserIds = { runner: me, cli: { claude: 90002, codex: 90003, cursor: 90004, agy: 90005, copilot: 90011, opencode: 90012 }, work: me, quiet: me, script: me, repoGroup: process.getgid!(), memoryGroup: process.getgid!() };
+    const ids: UserIds = { runner: me, cli: { claude: 90002, codex: 90003, grok: 90013, agy: 90005, copilot: 90011, opencode: 90012 }, work: me, quiet: me, script: me, repoGroup: process.getgid!(), memoryGroup: process.getgid!() };
     const s = await setup({ exec: (home) => agyHomeExec(home, { ids }), control: { checkWorkflowByCommand: true } });
     s.user.internet.assistant = 'off';
     const report = await agyCheck(s);
@@ -707,7 +707,7 @@ describe('what the CLI\'s file tools wrote, made writable for the group (board-a
 });
 
 describe('the runner and the sharing program', () => {
-  const IDS: UserIds = { runner: 1, cli: { claude: 2, codex: 3, cursor: 4, agy: 5, copilot: 11, opencode: 12 }, work: 6, quiet: 7, script: 8, repoGroup: 100, memoryGroup: 101 };
+  const IDS: UserIds = { runner: 1, cli: { claude: 2, codex: 3, grok: 13, agy: 5, copilot: 11, opencode: 12 }, work: 6, quiet: 7, script: 8, repoGroup: 100, memoryGroup: 101 };
 
   it('is asked once when the runner starts, for each write the stream shows done, and for everything when a run ends, also one that failed', async () => {
     const calls: string[] = [];

@@ -53,15 +53,23 @@ export const agyLoginFile = (home: string) => path.join(home, '.gemini', 'antigr
 /** Where GitHub Copilot CLI 1.0.116 keeps its login without a keychain. */
 export const copilotLoginFile = (home: string) => path.join(home, '.copilot', 'config.json');
 
+/** Where Grok Build 2.0.15 keeps its login. */
+export const grokLoginFile = (home: string) => path.join(home, '.grok', 'auth.json');
+
 /** Where OpenCode 1.19.6 keeps its keys. */
 export const opencodeAuthFile = (home: string) => path.join(home, '.local', 'share', 'opencode', 'auth.json');
 
-export function signIn(home: string, cli: 'claude' | 'codex' | 'agent' | 'agy' | 'copilot' | 'opencode', method = 'subscription'): void {
+export function signIn(home: string, cli: 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode', method = 'subscription'): void {
   fs.writeFileSync(path.join(fakeState(home), `${cli}.json`), JSON.stringify({ signedIn: true, method }));
   if (cli === 'opencode') {
     // The stand-in opencode, like the real one, has a key when its auth.json names one: a made-up key.
     fs.mkdirSync(path.dirname(opencodeAuthFile(home)), { recursive: true, mode: 0o700 });
     fs.writeFileSync(opencodeAuthFile(home), JSON.stringify({ openrouter: { type: 'api', key: 'STAND-IN-not-a-real-key' } }), { mode: 0o600 });
+  }
+  if (cli === 'grok') {
+    // The stand-in grok, like the real one, is signed in by its login file: a made-up token.
+    fs.mkdirSync(path.dirname(grokLoginFile(home)), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(grokLoginFile(home), JSON.stringify({ access_token: 'STAND-IN-not-a-real-token' }), { mode: 0o600 });
   }
   if (cli === 'copilot') {
     // The stand-in copilot, like the real one, is signed in by its state file: a made-up token.

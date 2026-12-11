@@ -14,13 +14,13 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-async function setup(agent: 'claude' | 'codex' | 'cursor' | 'antigravity' | 'copilot' = 'claude', opts: Parameters<typeof startAgentRunner>[4] = {}, hubOpts: ConstructorParameters<typeof MockHub>[0] = {}) {
+async function setup(agent: 'claude' | 'codex' | 'antigravity' | 'copilot' = 'claude', opts: Parameters<typeof startAgentRunner>[4] = {}, hubOpts: ConstructorParameters<typeof MockHub>[0] = {}) {
   const hub = new MockHub(hubOpts);
   await hub.listen();
   cleanups.push(() => hub.close());
   const token = hub.issueToken('ann');
   const ws = agentWorkspace();
-  signIn(ws.home, ({ claude: 'claude', codex: 'codex', cursor: 'agent', antigravity: 'agy', copilot: 'copilot' } as const)[agent]);
+  signIn(ws.home, ({ claude: 'claude', codex: 'codex', antigravity: 'agy', copilot: 'copilot' } as const)[agent]);
   const { runner, log } = await startAgentRunner(ws, hub, token, cleanups, opts);
   const user = hub.user('ann');
   await hub.waitFor(() => hub.online('ann') && user.agents && user.history, 10_000, 'runner ready');
@@ -263,7 +263,7 @@ describe('chat runs', () => {
   });
 
   // One test per CLI: each has a hub, a runner and four runs of its own, and its own time limit.
-  for (const agent of ['codex', 'cursor', 'antigravity'] as const) {
+  for (const agent of ['codex', 'antigravity'] as const) {
     it(`works with ${agent} too`, async () => {
       const s = await setup(agent);
       const run = await send(s, `Edit it [fake:edit widgets/notes/index.html]`);
@@ -301,8 +301,8 @@ describe('chat runs', () => {
 
     // A login the vendor no longer takes, though the file looks complete: signed out until it changes.
     signIn(s.ws.home, 'agy');
-    // A sign-in that ends (Cursor's ends at once) brings a fresh agents report.
-    expect((await call(s.hub, s.cookie, 'POST', '/api/agents/cursor/login')).status).toBe(202);
+    // A sign-in that ends (OpenCode's ends at once: it has no guided one) brings a fresh agents report.
+    expect((await call(s.hub, s.cookie, 'POST', '/api/agents/opencode/login')).status).toBe(202);
     await s.hub.waitFor(() => s.user.agents?.antigravity?.signedIn === true, 10_000, 'signed in again by the file');
     expect((await call(s.hub, s.cookie, 'PUT', '/api/agents/active', { agent: 'antigravity' })).status).toBe(200);
     const refused = await send(s, 'Hello [fake:needs-login]');

@@ -24,7 +24,7 @@ afterEach(async () => {
 
 const LOGIN_TEXT = 'LOGIN-OF-THE-STAND-IN-1234567890';
 
-async function setup(opts: { hub?: MockHubOptions; exec?: Exec; cliEnv?: NodeJS.ProcessEnv; secrets?: boolean; agent?: 'claude' | 'codex' | 'cursor' | 'antigravity' | 'copilot'; timings?: Partial<RunnerTimings> } = {}) {
+async function setup(opts: { hub?: MockHubOptions; exec?: Exec; cliEnv?: NodeJS.ProcessEnv; secrets?: boolean; agent?: 'claude' | 'codex' | 'grok' | 'antigravity' | 'copilot'; timings?: Partial<RunnerTimings> } = {}) {
   const hub = new MockHub({ routineTickMs: 0, ...opts.hub });
   await hub.listen();
   cleanups.push(() => hub.close());
@@ -33,7 +33,7 @@ async function setup(opts: { hub?: MockHubOptions; exec?: Exec; cliEnv?: NodeJS.
   fs.cpSync(path.join(TEMPLATE_DIR, 'bin'), path.join(ws.dir, 'bin'), { recursive: true });
   signIn(ws.home, 'claude');
   signIn(ws.home, 'codex');
-  signIn(ws.home, 'agent');
+  signIn(ws.home, 'grok');
   signIn(ws.home, 'agy');
   signIn(ws.home, 'copilot');
   const { runner, log } = await startAgentRunner(ws, hub, token, cleanups, { exec: opts.exec, cliEnv: opts.cliEnv, secrets: opts.secrets, timings: opts.timings });
@@ -292,9 +292,10 @@ describe('how much internet a run has, with the stand-in CLIs', () => {
   const PROMPT = 'Web [fake:search weather] [fake:fetch https://example.com/] [fake:fetch https://example.org/]';
   /** What each level allows, for the run's notes: the search, the listed page, the page off the list. */
   const EXPECT: Record<string, [boolean, boolean, boolean]> = { off: [false, false, false], search: [true, false, false], sites: [true, true, false], open: [true, true, true] };
-  const LEVELS = { claude: ['off', 'search', 'sites', 'open'], codex: ['off', 'search', 'open'], cursor: ['open'], antigravity: ['off', 'search', 'open'] } as const;
+  // Grok Build's own tools only search, at every level (grok-runs.test.ts).
+  const LEVELS = { claude: ['off', 'search', 'sites', 'open'], codex: ['off', 'search', 'open'], antigravity: ['off', 'search', 'open'] } as const;
 
-  for (const agent of ['claude', 'codex', 'cursor', 'antigravity'] as const) {
+  for (const agent of ['claude', 'codex', 'antigravity'] as const) {
     it(`${agent}: every level asked gets one that is not more open, the CLI's web tools do no more than the level given, and the start event says what it got`, async () => {
       const managed = imageManaged();
       const s = await setup({ agent, cliEnv: { FAKE_CLAUDE_MANAGED_DIR: managed } });
@@ -564,7 +565,7 @@ describe('secrets only with separate users', () => {
   }, 40_000);
 
   it('a runner with separate users says "protected": true, and the hub keeps its report', async () => {
-    const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, cursor: 1004, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, repoGroup: 1100, memoryGroup: 1101 };
+    const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, grok: 1013, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, repoGroup: 1100, memoryGroup: 1101 };
     const s = await setup({ secrets: true, exec: { ...plainExec(tmpDir('home-')), ids } });
     await s.hub.waitFor(() => s.user.secrets, 10_000, 'the report');
     expect(s.user.secrets).toMatchObject({ protected: true, secrets: [] });
@@ -620,7 +621,7 @@ describe('board-sh for a user whose commands it does not hand over', () => {
 });
 
 describe('Codex\'s bridge and the services\' count, on one machine', () => {
-  it('board-sh hands over for claude, codex, copilot, agy and opencode; the bridge refuses any user but Codex\'s; the services count only the image\'s exec-server, exactly', () => {
+  it('board-sh hands over for claude, codex, copilot, agy, opencode and grok; the bridge refuses any user but Codex\'s; the services count only the image\'s exec-server, exactly', () => {
     const r = spawnSync('python3', ['-I', '-B', '-c', [
       'import sys',
       `sys.path.insert(0, ${JSON.stringify(path.dirname(EXEC_SCRIPT))})`,
@@ -630,7 +631,7 @@ describe('Codex\'s bridge and the services\' count, on one machine', () => {
       "print(b.bridge_main(['board-codex-env']))",
     ].join('\n')], { encoding: 'utf8', env: { ...process.env, BOARD_RUN_MODE: 'builder' } });
     expect(r.stdout.trim().split('\n')).toEqual([
-      "('claude', 'codex', 'copilot', 'agy', 'opencode') ('codex',) ['/usr/local/bin/codex', 'exec-server', '--listen', 'stdio']",
+      "('claude', 'codex', 'copilot', 'agy', 'opencode', 'grok') ('codex',) ['/usr/local/bin/codex', 'exec-server', '--listen', 'stdio']",
       'True False False False',
       '126',
     ]);
@@ -797,7 +798,7 @@ describe('web-redirect: Claude Code at sites, in a run whose only site is the pr
 });
 
 describe('a Codex run whose environment was not asked for', () => {
-  const IDS: UserIds = { runner: 1, cli: { claude: 2, codex: 3, cursor: 4, agy: 5, copilot: 11, opencode: 12 }, work: 6, quiet: 7, script: 8, repoGroup: 100, memoryGroup: 101 };
+  const IDS: UserIds = { runner: 1, cli: { claude: 2, codex: 3, grok: 13, agy: 5, copilot: 11, opencode: 12 }, work: 6, quiet: 7, script: 8, repoGroup: 100, memoryGroup: 101 };
   /** A runner that believes it has users and a bridge, without them (the CLI still runs as this user). */
   function bridgedExec(home: string, bridged: () => number, homes: string[]): Exec {
     return { ...plainExec(home), ids: IDS, shim: '/opt/board/shim', bridged: async () => bridged(), prepareHome: async (user, helper) => void homes.push(`${user} ${helper}`) };

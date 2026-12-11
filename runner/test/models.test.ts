@@ -17,17 +17,17 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-type Agent = 'claude' | 'codex' | 'cursor' | 'antigravity';
-const CLI = { claude: 'claude', codex: 'codex', cursor: 'agent', antigravity: 'agy' } as const;
+type Agent = 'claude' | 'codex' | 'grok' | 'antigravity';
+const CLI = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy' } as const;
 
-async function setup(agent: Agent = 'claude') {
+async function setup(agent: Agent = 'claude', opts: Parameters<typeof startAgentRunner>[4] = {}) {
   const hub = new MockHub({ routineTickMs: 0 });
   await hub.listen();
   cleanups.push(() => hub.close());
   const token = hub.issueToken('ann');
   const ws = agentWorkspace();
   signIn(ws.home, CLI[agent]);
-  const { runner, log } = await startAgentRunner(ws, hub, token, cleanups);
+  const { runner, log } = await startAgentRunner(ws, hub, token, cleanups, opts);
   const user = hub.user('ann');
   await hub.waitFor(() => hub.online('ann') && user.agents && user.history, 10_000, 'runner ready');
   const cookie = hub.createSession('ann');
@@ -83,7 +83,7 @@ describe('model and thinking level', () => {
     expect((await call(s.hub, s.cookie, 'GET', '/api/agents/models')).json).toMatchObject({
       settings: { claude: { assistant: { model: 'sonnet', effort: 'high' }, builder: { model: null, effort: null } } },
       defaults: { claude: { builder: { model: 'opus' }, routine: { model: 'haiku' } }, codex: { builder: { model: null } } },
-      choices: { claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }, cursor: { efforts: [] } },
+      choices: { claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }, grok: { efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] } },
     });
     expect((await setModels(s, { builder: { model: 'opus', effort: 'ultracode' } })).json.error.code).toBe('invalid_effort');
     expect((await setModels(s, { builder: { model: '--dangerous', effort: null } })).json.error.code).toBe('invalid_model');
@@ -117,16 +117,22 @@ describe('model and thinking level', () => {
     }
   });
 
-  it('Cursor gets --model and ignores a thinking level, which the log says once; Antigravity gets --model and --effort', async () => {
-    const s = await setup('cursor');
-    const outcome = await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_cursor', agent: 'cursor', prompt: 'Hi', conversation: 'c_cursor', newConversation: true, mode: 'builder', origin: 'chat', model: 'gpt-5', effort: 'high', runToken: `br_${'d'.repeat(43)}` }).outcome;
+  it('Grok Build gets -m and --reasoning-effort and reports the model of its end; a CLI without levels ignores one, which the log says once; Antigravity gets --model and --effort', async () => {
+    const s = await setup('grok');
+    await setModels(s, { builder: { model: 'grok-fake-2', effort: 'high' } });
+    const first = await send(s, 'Hi');
+    await ended(s, first);
+    const argv = argvOf(s, first.id)[0]!;
+    expect([after(argv, '-m'), after(argv, '--reasoning-effort')]).toEqual(['grok-fake-2', 'high']);
+    expect(endOf(s, first)).toMatchObject({ ok: true, model: 'grok-fake-2' });
+
+    // No CLI here has no thinking level; one without them, as such a CLI would be.
+    const n = await setup('grok', { adapters: { grok: { ...ADAPTERS.grok, efforts: [] } } });
+    const outcome = await n.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_nolevel', agent: 'grok', prompt: 'Hi', conversation: 'c_nolevel', newConversation: true, mode: 'builder', origin: 'chat', model: 'grok-fake', effort: 'high', runToken: `br_${'d'.repeat(43)}` }).outcome;
     expect(outcome.ok).toBe(true);
-    await until(() => s.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_cursor'), 10_000, 'the run');
-    const argv = argvOf(s, 'run_cursor')[0]!;
-    expect(after(argv, '--model')).toBe('gpt-5');
-    expect(argv.join(' ')).not.toContain('high');
-    expect(s.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_cursor', agent: 'cursor', effort: 'high', reason: 'Cursor has no setting for a thinking level' }]);
-    expect(s.log.events.find((e) => e.event === 'run.end' && e.fields.run === 'run_cursor')?.fields).toMatchObject({ model: 'gpt-5' });
+    await until(() => n.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_nolevel'), 10_000, 'the run');
+    expect(argvOf(n, 'run_nolevel')[0]!).not.toContain('--reasoning-effort');
+    expect(n.log.events.filter((e) => e.event === 'run.effort-ignored').map((e) => e.fields)).toEqual([{ run: 'run_nolevel', agent: 'grok', effort: 'high', reason: 'Grok Build has no setting for a thinking level' }]);
 
     const g = await setup('antigravity');
     await setModels(g, { builder: { model: 'gemini-fake', effort: 'low' } });
@@ -196,12 +202,12 @@ describe('model and thinking level', () => {
   }
 
   // One test per CLI: each is a hub, a runner and three runs of its own, and gets its own time limit.
-  for (const agent of ['claude', 'codex', 'cursor', 'antigravity'] as const) {
+  for (const agent of ['claude', 'codex', 'grok', 'antigravity'] as const) {
     it(`a model the CLI refuses fails the run as a crash with its message, with no retries, and the conversation's session survives (${agent})`, async () => {
       const s = await setup(agent);
       const first = await send(s, 'My name is Ann');
       await ended(s, first);
-      await setModels(s, { builder: { model: 'opus-unknown-9', effort: agent === 'cursor' ? null : 'high' } });
+      await setModels(s, { builder: { model: 'opus-unknown-9', effort: 'high' } });
       const bad = await send(s, 'Hello');
       await ended(s, bad);
       const end = endOf(s, bad);
@@ -210,7 +216,7 @@ describe('model and thinking level', () => {
       expect(end.error?.message, agent).toContain('opus-unknown-9');
       // One start, or two when a thinking level was dropped first; never one without the session.
       const starts = argvOf(s, bad.id);
-      expect(starts.length, agent).toBe(agent === 'cursor' ? 1 : 2);
+      expect(starts.length, agent).toBe(2);
       expect(s.log.has('run.model-refused'), agent).toBe(true);
       expect(s.log.has('run.resume-failed'), agent).toBe(false);
       expect(end.effortIgnored, agent).toBeUndefined();

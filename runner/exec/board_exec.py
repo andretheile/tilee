@@ -100,7 +100,7 @@ ALWAYS_DROPPED = ('BOARD_TOKEN',)
 VENDOR = {
     'claude': re.compile(r'^(ANTHROPIC_[A-Z0-9_]*|CLAUDE_CODE_OAUTH_TOKEN)$'),
     'codex': re.compile(r'^(OPENAI_API_KEY|CODEX_API_KEY)$'),
-    'cursor': re.compile(r'^CURSOR_API_KEY$'),
+    'grok': re.compile(r'^XAI_API_KEY$'),
     'agy': re.compile(r'^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GENAI_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|AGY_ADC_AUTH)$'),
     # GitHub Copilot CLI's own variable for a login (it also takes GH_TOKEN and GITHUB_TOKEN, which
     # a widget's script may need for GitHub itself and are left to the rule below).
@@ -112,7 +112,7 @@ VENDOR = {
 ANY_VENDOR = re.compile('|'.join(f'(?:{v.pattern})' for v in VENDOR.values()))
 # Names that look like a secret; dropped for the users that run an agent's commands.
 SECRETISH = re.compile(r'(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIALS?|PRIVATE_KEY)$')
-CLI_USERS = ('claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode')
+CLI_USERS = ('claude', 'codex', 'grok', 'agy', 'copilot', 'opencode')
 
 
 def filter_env(service, env):
@@ -1197,13 +1197,18 @@ SHIM_DIR = '/opt/board/shim'
 # <command>` on a pseudo-terminal of its own (seen with 1.5.17).
 # OpenCode too; its bash tool starts each command as `$SHELL -c <command>` (seen with 1.19.6), and
 # SHELL is board-sh.
-HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode')
+# Grok Build too; its shell tool runs `bash -O extglob -ilc <script>` once to read the shell's state
+# and then each command as `bash -O extglob -c <script>`, the bash of SHELL when its name is bash
+# (seen with 2.0.15), and SHELL is board-sh.
+HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode', 'grok')
 # What a CLI gives its commands of its own and no command may have, for any CLI:
 # the Antigravity CLI's address and token of its loopback server, its ids, its folders (seen with
 # 1.5.17: ten ANTIGRAVITY_ variables, and every AGY_ variable it was given);
 # OpenCode's, which it hands every command it starts (OPENCODE_PID, and every OPENCODE_ variable the
-# runner gave it, its rules among them).
-CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_')
+# runner gave it, its rules among them); Grok Build's, which gives every command of its shell tool
+# GROK_ variables (its launcher's and permission settings among them) and CURSOR_ ones of the agent
+# harness it is built on (CURSOR_AGENT, CURSOR_API_ENDPOINT and more; seen with 2.0.15).
+CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_', 'GROK_', 'CURSOR_')
 # The users whose CLI may use the bridge.
 BRIDGED = ('codex',)
 # The kind of run (BOARD_RUN_MODE, which the runner gives the CLI) and the user its commands run as.

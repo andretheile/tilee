@@ -566,7 +566,7 @@ console.log(JSON.stringify({ done: true, message: path.dirname(out) + ' ' + (fs.
 });
 
 describe('where a job reaches the runner', () => {
-  const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, cursor: 1004, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, job: 1010, repoGroup: 1100, memoryGroup: 1101 };
+  const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, grok: 1013, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, job: 1010, repoGroup: 1100, memoryGroup: 1101 };
   const peer = (uid: number, sid: number): Peer => ({ uid, gid: uid, pid: sid + 1, sid, chain: [sid + 1, sid] });
 
   it('by the session the job service started for it, with its widget, and as nothing else', () => {

@@ -341,7 +341,7 @@ export interface SnapshotProblem {
   message: string;
 }
 
-export const AGENTS = ['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const;
+export const AGENTS = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
 export interface AgentState {
   installed: boolean;
   version: string | null;
@@ -370,7 +370,7 @@ export interface AgentAccess {
   counting: boolean;
 }
 /** The hub's names of the agents, for its messages. */
-export const AGENT_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode' };
+export const AGENT_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', antigravity: 'Antigravity', copilot: 'GitHub Copilot CLI', opencode: 'OpenCode' };
 
 export type LoginStep =
   | { step: 'link'; url: string; userCode: string | null }
@@ -490,7 +490,7 @@ export interface PushAddress {
 }
 
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
-const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+const SECRET_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 const SECRET_RESERVED = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 export const isSecretName = (name: unknown): name is string =>
   typeof name === 'string' && SECRET_NAME.test(name) && !SECRET_PREFIXES.some((p) => name.startsWith(p)) && !SECRET_RESERVED.includes(name);
@@ -520,7 +520,7 @@ export const MODEL_DEFAULTS: Record<string, ModelSettings> = {
 export const MODEL_CHOICES: Record<string, { models: string[]; efforts: string[] }> = {
   claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   codex: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
-  cursor: { models: [], efforts: [] },
+  grok: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
   antigravity: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   // As hub/src/models.ts has it (a model of the catalog, or `auto`).
   copilot: { models: [], efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
@@ -3244,7 +3244,7 @@ export class MockHub {
     if ((m = /^\/api\/agents\/([^/]+)\/(access|pause|resume)$/.exec(path)) && (method === (m[2] === 'access' ? 'PUT' : 'POST'))) {
       this.requireSession(who.via);
       const agent = decodeURIComponent(m[1] ?? '');
-      if (!(AGENTS as readonly string[]).includes(agent)) throw new ApiError(400, 'invalid_agent', 'agents are "claude", "codex", "cursor", "antigravity", "copilot" and "opencode"');
+      if (!(AGENTS as readonly string[]).includes(agent)) throw new ApiError(400, 'invalid_agent', 'agents are "claude", "codex", "grok", "antigravity", "copilot" and "opencode"');
       const a = user.access[agent]!;
       const online = user.streams.size > 0;
       if (m[2] === 'access') {

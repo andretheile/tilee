@@ -241,7 +241,7 @@ missing=()
 if [[ "$encrypt" == 1 ]]; then
   home_excludes=(--exclude runner/.board/workspace-token --exclude '*/.cache')
   if [[ "$with_logins" == 0 ]]; then
-    for l in claude codex cursor agy copilot opencode; do home_excludes+=(--exclude "$l"); done
+    for l in claude codex grok agy copilot opencode; do home_excludes+=(--exclude "$l"); done
     missing+=("the agents' logins: sign in again after an import (--encrypt --with-logins takes them)")
   else
     while IFS= read -r ended; do

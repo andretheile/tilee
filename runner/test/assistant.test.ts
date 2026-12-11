@@ -18,8 +18,8 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-type Agent = 'claude' | 'codex' | 'cursor' | 'antigravity';
-const CLI = { claude: 'claude', codex: 'codex', cursor: 'agent', antigravity: 'agy' } as const;
+type Agent = 'claude' | 'codex' | 'antigravity';
+const CLI = { claude: 'claude', codex: 'codex', antigravity: 'agy' } as const;
 
 async function setup(agent: Agent = 'claude', opts: { prepare?: boolean } = {}) {
   const hub = new MockHub({ routineTickMs: 0 });
@@ -220,12 +220,9 @@ describe('assistant runs', () => {
     expect(s.log.has('run.undo-commit')).toBe(true);
   });
 
-  // One test per CLI: each has a hub and a runner of its own, and its own time limit.
-  for (const agent of ['codex', 'cursor'] as const) {
+  for (const agent of ['codex'] as const) {
     it(`with ${agent} rely on the check after the run`, async () => {
       const s = await setup(agent);
-      // Cursor can give an assistant run only an open internet.
-      if (agent === 'cursor') s.user.internet.assistant = 'open';
       const run = await send(s, 'Fix it [fake:edit widgets/notes/index.html]');
       await ended(s, run);
       expect(endOf(s, run)).toMatchObject({ ok: true, reverted: ['widgets/notes/index.html'] });

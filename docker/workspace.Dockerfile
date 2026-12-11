@@ -1,8 +1,8 @@
 # Workspace image: Debian, git, curl, Node,
 # Python, tini, PostgreSQL, the runner, the workspace template, and the agent CLIs, with one Unix
-# user per job: `runner` runs the runner; `claude`, `codex`, `cursor`, `agy` and
-# `copilot` each run their own CLI; `work` and `quiet` run an agent's commands (Claude
-# Code's, Codex's, GitHub Copilot CLI's and the Antigravity CLI's, through board-sh); `script` runs refresh and connect
+# user per job: `runner` runs the runner; `claude`, `codex`, `grok`, `agy`, `copilot` and
+# `opencode` each run their own CLI; `work` and `quiet` run an agent's commands (every CLI's,
+# through board-sh); `script` runs refresh and connect
 # scripts; `job` runs a widget's jobs; `db` runs the workspace's own database server
 # and nothing else.
 # The container starts as root with exactly SETUID, SETGID and NET_ADMIN; the start program
@@ -16,12 +16,12 @@
 # it is BuildKit's alone (no `RUN --network` or `--mount`, no heredocs, no syntax line), which
 # runner/test/dockerfiles.test.ts checks.
 #
-# Claude Code and Codex are always installed. Cursor CLI, Antigravity CLI and GitHub Copilot CLI can
-# be left out when a vendor's download is broken: --build-arg WITH_CURSOR=0, --build-arg
+# Claude Code and Codex are always installed. Grok Build, Antigravity CLI and GitHub Copilot CLI can
+# be left out when a vendor's download is broken: --build-arg WITH_GROK=0, --build-arg
 # WITH_ANTIGRAVITY=0, --build-arg WITH_COPILOT=0.
 #
 # Every version is fixed: the base image by digest, each
-# agent CLI by version, Cursor's, Antigravity's and Copilot's packages also by checksum, and pnpm. A build
+# agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
 # therefore installs what was tested, and a new version comes only with a change to the ARGs below
 # ("Raising a version" in docker/README.md). The Debian packages (git, Python, curl and the rest)
 # come from Debian 13's repository at build time and follow its security updates.
@@ -59,17 +59,18 @@ FROM ${NODE_IMAGE}
 
 ARG WITH_CLAUDE=1
 ARG WITH_CODEX=1
-ARG WITH_CURSOR=1
+ARG WITH_GROK=1
 ARG WITH_ANTIGRAVITY=1
 # Claude Code: the package version in the stable channel of Anthropic's apt repository.
 ARG CLAUDE_CHANNEL=stable
 ARG CLAUDE_CODE_VERSION=2.1.326-1
 # Codex: the npm version; its platform packages are fixed to the same version by the package itself.
 ARG CODEX_VERSION=0.172.0
-# Cursor CLI: the version its installer names, and the SHA-256 of that package per architecture.
-ARG CURSOR_VERSION=2026.11.22-e9042b2
-ARG CURSOR_SHA256_AMD64=7663b1c5d1b56e095ef8e23bef38d66df6cfd665c4873470214e0e411f0f97b3
-ARG CURSOR_SHA256_ARM64=7b7dd0020fb9a2a9e1e7e3f39e2f9f512d1dd9577174ecda8aa82ac31dbc9565
+# Grok Build: the version of its installer's feed, and the SHA-256 the vendor publishes beside that
+# version's program per architecture (<program>.sha256).
+ARG GROK_VERSION=2.0.15
+ARG GROK_SHA256_AMD64=20ffe0ce67642d8e24092ec0e63d7ae0c3108c8aaf804f929066a63f583cf7cf
+ARG GROK_SHA256_ARM64=97ab22d444ff3a30ec7ac54dd51b52eb6af8bc86679122c4d670be498efd8eb7
 # Antigravity CLI: the release its installer's manifest names, and that manifest's SHA-512 per
 # architecture.
 ARG ANTIGRAVITY_RELEASE=1.5.17-4823843970351104
@@ -88,6 +89,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     DISABLE_AUTOUPDATER=1 \
+    GROK_DISABLE_AUTOUPDATER=1 \
     AGY_CLI_DISABLE_AUTO_UPDATE=true \
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true
 
@@ -129,27 +131,24 @@ RUN if [ "${WITH_CODEX}" = "1" ]; then \
    && npm cache clean --force; \
     fi
 
-# Cursor CLI (https://cursor.com/docs/cli/installation: "curl https://cursor.com/install -fsS | bash").
-# That installer always installs its newest version and cannot be told another one, so this does
-# its steps with the version fixed: it downloads the package from the address the installer names,
-# checks its checksum (which the installer does not), unpacks it into the versions folder under
-# $HOME/.local, and links `agent` and `cursor-agent`. HOME is /opt/cursor, so the CLI lives in the image.
-RUN if [ "${WITH_CURSOR}" = "1" ]; then \
+# Grok Build (https://docs.x.ai/build/overview: "curl -fsSL https://x.ai/cli/unified/install.sh |
+# bash"). That installer always takes the newest version of its feed, so this does its steps with
+# the version fixed: it downloads the program for the architecture from the vendor's storage (the
+# address the installer falls back to, the same files as https://x.ai/cli/unified), checks it against
+# the SHA-256 above before anything else reads it, and installs it as root's /opt/grok/grok, linked
+# as `grok` only. Nobody else can write it, so it never updates itself.
+RUN if [ "${WITH_GROK}" = "1" ]; then \
       case "$(dpkg --print-architecture)" in \
-        amd64) arch=x64; sum="${CURSOR_SHA256_AMD64}" ;; \
-        arm64) arch=arm64; sum="${CURSOR_SHA256_ARM64}" ;; \
-        *) echo "no Cursor CLI for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+        amd64) arch=x86_64; sum="${GROK_SHA256_AMD64}" ;; \
+        arm64) arch=aarch64; sum="${GROK_SHA256_ARM64}" ;; \
+        *) echo "no Grok Build for $(dpkg --print-architecture)" >&2; exit 1 ;; \
       esac \
-   && curl -fsSL "https://downloads.cursor.com/lab/${CURSOR_VERSION}/linux/${arch}/agent-cli-package.tar.gz" -o /tmp/cursor.tar.gz \
-   && echo "${sum}  /tmp/cursor.tar.gz" | sha256sum -c --quiet - \
-   && dir="/opt/cursor/.local/share/cursor-agent/versions/${CURSOR_VERSION}" \
-   && mkdir -p "${dir}" /opt/cursor/.local/bin \
-   && tar --strip-components=1 -xzf /tmp/cursor.tar.gz -C "${dir}" \
-   && rm /tmp/cursor.tar.gz \
-   && ln -s "${dir}/cursor-agent" /opt/cursor/.local/bin/agent \
-   && ln -s "${dir}/cursor-agent" /opt/cursor/.local/bin/cursor-agent \
-   && ln -s /opt/cursor/.local/bin/agent /usr/local/bin/agent \
-   && ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent; \
+   && curl -fsSL "https://storage.googleapis.com/grok-build-public-artifacts/cli/unified/agent-host-${GROK_VERSION}-linux-${arch}" -o /tmp/grok \
+   && echo "${sum}  /tmp/grok" | sha256sum -c --quiet - \
+   && install -d -m 0755 -o root -g root /opt/grok \
+   && install -m 0755 -o root -g root /tmp/grok /opt/grok/grok \
+   && rm /tmp/grok \
+   && ln -s /opt/grok/grok /usr/local/bin/grok; \
     fi
 
 # Antigravity CLI (https://antigravity.google/docs/install, CLI tab:
@@ -179,10 +178,10 @@ RUN export HOME="$(mktemp -d)" \
  && expect() { local out; out="$("$1" --version 2>/dev/null)"; echo "$1: ${out}"; [[ "${out}" == *"$2"* ]] || { echo "$1 is not version $2" >&2; exit 1; }; } \
  && if [ "${WITH_CLAUDE}" = "1" ]; then expect claude "${CLAUDE_CODE_VERSION%-*}"; fi \
  && if [ "${WITH_CODEX}" = "1" ]; then expect codex "${CODEX_VERSION}"; fi \
- && if [ "${WITH_CURSOR}" = "1" ]; then expect agent "${CURSOR_VERSION}"; fi \
+ && if [ "${WITH_GROK}" = "1" ]; then expect grok "${GROK_VERSION}"; fi \
  && if [ "${WITH_ANTIGRAVITY}" = "1" ]; then expect agy "${ANTIGRAVITY_RELEASE%%-*}"; fi \
  && mkdir -p /opt/board \
- && { for cli in claude codex agent agy; do \
+ && { for cli in claude codex grok agy; do \
         command -v "${cli}" >/dev/null || continue; \
         echo "${cli} $("${cli}" --version 2>/dev/null | tail -n 1)"; \
         sha256sum "$(readlink -f "$(command -v "${cli}")")"; \
@@ -362,9 +361,12 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
 # exception: its server makes its own socket, so the folder belongs to db, whom nothing else runs as,
 # and a client checks that the listener is db's. The two temporary folders are sticky: a user can
 # rename or remove only what it made there.
-#   shell          every user but claude, codex, copilot, agy   running the real shells
+#   shell          every user but the CLI users                 running the real shells
+#   posix-sh       the members of shell, and grok               running /bin/sh (dash) alone
 #
-# `copilot` (1011) and `opencode` (1012) are the fifth and sixth CLI users, so ask-copilot (1120) and ask-opencode (1121) follow ask-db.
+# `copilot` (1011), `opencode` (1012) and `grok` (1013) are the CLI users added last, so ask-copilot
+# (1120), ask-opencode (1121) and ask-grok (1122) follow ask-db. uid 1004 and gid 1112 (the third
+# place of the ask- loop) belong to nobody, so that every other number stays what it is.
 #
 # OpenCode (https://github.com/anomalyco/opencode, MIT), off by default on a server
 # (WITH_OPENCODE=1 builds it in; compose.workspace.yaml does). Its release's program for Linux at its
@@ -406,12 +408,11 @@ RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
     fi
 RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
  && groupadd --gid 1102 tmp-builder && groupadd --gid 1103 tmp-assistant && groupadd --gid 1104 shell && groupadd --gid 1105 files \
- && n=1110; for who in claude codex cursor agy script work quiet runner job db copilot opencode; do groupadd --gid "$n" "ask-$who"; n=$((n + 1)); done \
+ && n=1110; for who in claude codex - agy script work quiet runner job db copilot opencode grok; do [ "$who" = - ] || groupadd --gid "$n" "ask-$who"; n=$((n + 1)); done \
  && add() { useradd --uid "$2" --user-group --no-create-home --home-dir "${5:-/home/$1}" --shell "$3" --groups "$4" "$1"; } \
- && add runner 1001 /usr/sbin/nologin repo,memory,ask-claude,ask-codex,ask-cursor,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,files,shell \
+ && add runner 1001 /usr/sbin/nologin repo,memory,ask-claude,ask-codex,ask-grok,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,files,shell \
  && add claude 1002 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
  && add codex 1003 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
- && add cursor 1004 /bin/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner,shell \
  && add agy 1005 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
  && add work 1006 /bin/bash repo,tmp-builder,ask-runner,ask-db,files,shell \
  && add quiet 1007 /bin/bash memory,tmp-assistant,ask-runner,ask-db,shell \
@@ -420,14 +421,17 @@ RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
  && add job 1010 /usr/sbin/nologin ask-runner,ask-db,files,shell \
  && add copilot 1011 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
  && add opencode 1012 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && add grok 1013 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
  && test "$(getent group ask-copilot | cut -d: -f3)" = 1120 \
  && test "$(getent group ask-opencode | cut -d: -f3)" = 1121 \
+ && test "$(getent group ask-grok | cut -d: -f3)" = 1122 \
+ && test "$(id -g grok)" = 1013 \
  && chmod 0755 /home \
- && for who in runner claude codex cursor agy copilot opencode work quiet script job; do install -d -m 0700 -o "$who" -g "$who" "/home/$who"; done \
+ && for who in runner claude codex grok agy copilot opencode work quiet script job; do install -d -m 0700 -o "$who" -g "$who" "/home/$who"; done \
  && printf '{"layout": "users", "phase": "done", "manifest": {}}\n' > /home/.board-homes && chmod 0600 /home/.board-homes \
  && chown work:repo /workspace && chmod 2775 /workspace \
  && install -d -m 0755 /run/board \
- && for who in claude codex cursor agy copilot opencode script work quiet runner job; do install -d -m 2750 -o root -g "ask-$who" "/run/board/$who"; done \
+ && for who in claude codex grok agy copilot opencode script work quiet runner job; do install -d -m 2750 -o root -g "ask-$who" "/run/board/$who"; done \
  && install -d -m 2750 -o db -g ask-db /run/board/db \
  && ln -s /run/board/db /run/postgresql \
  && install -d -m 0755 /var/lib/board && install -d -m 0700 -o db -g db /var/lib/board/db \
@@ -489,16 +493,19 @@ COPY docker/profile/board-projects.sh /etc/profile.d/board-projects.sh
 RUN chmod 0644 /etc/profile.d/board-projects.sh \
  && test "$(env -i BOARD_PROJECT_PATH=/var/lib/board/project-commands/project1:/var/lib/board/projects/project1/env/bin:/etc bash -l -c 'echo "$PATH"' | tr ':' '\n' | grep -c '^/var/lib/board/project-commands/project1$\|^/var/lib/board/projects/project1/env/bin$\|^/etc$')" = 1
 
-# Claude Code, Codex, GitHub Copilot CLI and the Antigravity CLI: their commands run apart from their
-# logins.
+# Every CLI's commands run apart from its login.
 #
 # - board-sh is installed as bash, sh and zsh in /opt/board/shim, which comes first on the CLI's
 #   search path; it is the user claude's shell (above) and SHELL and CLAUDE_CODE_SHELL of its runs.
 #   It hands every command to work (builder run) or quiet (assistant or routine run). VERSION is the
 #   real bash's first line, which board-sh gives when asked for its version.
-# - The real shells are not executable for claude, codex, copilot and agy: they belong to root and
-#   the group shell, which has every user but these four, mode 0750. A CLI that falls back to a real
+# - The real shells are not executable for the CLI users: they belong to root and the group shell,
+#   which has every user but these, mode 0750. A CLI that falls back to a real
 #   shell then fails loudly. The build fails if any of them can still run one of /etc/shells.
+#   Grok Build alone may run /bin/sh (dash, group posix-sh): it starts its own background service
+#   and that service's watchdog through /bin/sh and does not start without it (seen with 2.0.15:
+#   "failed to start Grok's background service via /bin/sh: Permission denied"). Its commands
+#   still go to board-sh (SHELL, whose name is bash), and bash stays closed to it.
 # - For Codex: board-sh is codex's shell too, its commands and file tools act in its
 #   environment (board-codex-env, which the work or quiet service runs), and nothing of a command
 #   ever runs as codex.
@@ -509,6 +516,8 @@ RUN chmod 0644 /etc/profile.d/board-projects.sh \
 #   path (it starts each command as `<that bash> -c <command>` on a pseudo-terminal, seen with 1.5.17). What its own file
 #   tools make is only agy's to write (seen); runner/exec/board-agy-share, run as agy, gives the group
 #   its right to write after each write and at the end of every run.
+# - For Grok Build: board-sh is grok's shell, and SHELL of its runs (its shell tool starts each
+#   command as `bash -O extglob -c <script>` with the bash of SHELL, seen with 2.0.15).
 # - `git` in the same folder refuses (board-git), as git does outside a
 #   repository, so that the CLI's own git, which would run as claude, never runs; the agent's git
 #   commands run as work, whose search path has no shim.
@@ -553,12 +562,16 @@ COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
 # it would still read from its home.
 COPY docker/opencode/opencode.json /etc/opencode/
 COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
+# For Grok Build: its system requirements (docker/grok/requirements.toml), root's, which it reads at
+# every start whoever starts it. runner/exec/board-grok-home clears what it would still read from its
+# home.
+COPY docker/grok/requirements.toml /etc/grok/
 # The database's configuration, root's, which no user of the workspace can change.
 # `extensions` names those the set-up creates in the workspace's database (none by default); the
 # two roles can add none themselves.
 COPY docker/postgres/ /etc/board/db/
 RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmod 0644 /etc/board/db/* \
- && python3 -I -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' /opt/board/runner/exec/board-db /opt/board/runner/exec/board-start /opt/board/runner/exec/board-agy-login /opt/board/runner/exec/board-agy-home /opt/board/runner/exec/board-agy-refuse /opt/board/runner/exec/board-agy-share /opt/board/runner/exec/board_share.py /opt/board/runner/exec/board-copilot-login /opt/board/runner/exec/board-copilot-home /opt/board/runner/exec/board-opencode-home /opt/board/runner/exec/board-opencode /opt/board/runner/exec/board-keep \
+ && python3 -I -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' /opt/board/runner/exec/board-db /opt/board/runner/exec/board-start /opt/board/runner/exec/board-agy-login /opt/board/runner/exec/board-agy-home /opt/board/runner/exec/board-agy-refuse /opt/board/runner/exec/board-agy-share /opt/board/runner/exec/board_share.py /opt/board/runner/exec/board-copilot-login /opt/board/runner/exec/board-copilot-home /opt/board/runner/exec/board-opencode-home /opt/board/runner/exec/board-opencode /opt/board/runner/exec/board-grok-home /opt/board/runner/exec/board-keep \
  && printf 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore\n' > /opt/board/opencode/xdg/opencode/.gitignore \
  && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \
@@ -579,12 +592,18 @@ RUN install -d -m 0755 /opt/board/shim \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/claude-code/managed-settings.json /etc/claude-code/managed-mcp.json \
  && chown -R root:root /etc/codex /opt/board/codex && chmod 0755 /etc/codex /opt/board/codex && chmod 0644 /etc/codex/* /opt/board/codex/* \
  && python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:]]' /etc/codex/requirements.toml /opt/board/codex/config.toml /opt/board/codex/environments.toml \
+ && chown -R root:root /etc/grok && chmod 0755 /etc/grok && chmod 0644 /etc/grok/requirements.toml \
+ && python3 -I -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' /etc/grok/requirements.toml \
  && chown -R root:root /etc/github-copilot /opt/board/copilot && chmod 0755 /etc/github-copilot /opt/board/copilot && chmod 0644 /etc/github-copilot/* /opt/board/copilot/* \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/github-copilot/managed-settings.json /opt/board/copilot/settings.json /opt/board/copilot/mcp-config.json /opt/board/copilot/lsp-config.json \
  && chown -R root:root /etc/antigravity /opt/board/antigravity && chmod 0755 /etc/antigravity /opt/board/antigravity /opt/board/antigravity/agents && chmod 0644 /etc/antigravity/* /opt/board/antigravity/*.json /opt/board/antigravity/agents/* \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/antigravity/admin_settings.json /opt/board/antigravity/settings.json /opt/board/antigravity/config.json /opt/board/antigravity/hooks.json /opt/board/antigravity/mcp_config.json \
- && for shell in $(grep '^/' /etc/shells | xargs -n1 readlink -f | sort -u); do chgrp shell "$shell" && chmod 0750 "$shell"; done \
- && for cli in claude codex copilot agy opencode; do python3 -I -c 'import os, pwd, sys; name = sys.argv[1]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[2:] if os.access(s, os.X_OK)]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$cli" $(grep '^/' /etc/shells) || exit 1; done \
+ && groupadd --gid 1106 posix-sh \
+ && for who in $(getent group shell | cut -d: -f4 | tr ',' ' ') grok; do usermod -aG posix-sh "$who"; done \
+ && dash="$(readlink -f /bin/sh)" && [ "$(basename "$dash")" = dash ] \
+ && for shell in $(grep '^/' /etc/shells | xargs -n1 readlink -f | sort -u); do if [ "$shell" = "$dash" ]; then chgrp posix-sh "$shell"; else chgrp shell "$shell"; fi && chmod 0750 "$shell"; done \
+ && for cli in claude codex copilot agy opencode grok; do may=""; [ "$cli" = grok ] && may="$dash"; python3 -I -c 'import os, pwd, sys; name, may = sys.argv[1], sys.argv[2]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[3:] if os.access(s, os.X_OK) and os.path.realpath(s) != may]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$cli" "$may" $(grep '^/' /etc/shells) || exit 1; done \
+ && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/sh", os.X_OK) and not os.access("/bin/bash", os.X_OK) else "grok must run /bin/sh and not bash")' \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("work"); os.setgroups(os.getgrouplist("work", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/bash", os.X_OK) and os.access("/bin/sh", os.X_OK) else "work cannot run the real shells")' \
  && /opt/board/shim/bash --version
 
@@ -631,10 +650,25 @@ RUN if [ "${WITH_ANTIGRAVITY}" = "1" ]; then \
  && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("agy"); os.setgroups(os.getgrouplist("agy", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec"] + [os.path.join(d, n) for top in ("/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec") for d, ds, fs in os.walk(top) for n in ds + fs]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("agy can write " + " ".join(left[:5]) if left else 0)' \
  && { /opt/board/runner/exec/board-agy-refuse -I -c 'print(1)' 2>/dev/null; test $? -eq 126 || { echo "board-agy-refuse does not refuse" >&2; exit 1; }; }
 
+# Grok Build takes root's requirements file (`grok inspect --json` names it as the layer
+# system-requirements, and its MCP lock as enforced from it), and grok can change none of it nor of
+# the program. inspect reads the configuration only: as grok, offline, with a throwaway home;
+# nothing signs in.
+RUN if [ "${WITH_GROK}" = "1" ]; then \
+      export HOME="$(mktemp -d)" \
+   && chown grok:grok "${HOME}" \
+   && setpriv --reuid=grok --regid=grok --init-groups env HOME="${HOME}" PATH=/usr/local/bin:/usr/bin:/bin GROK_DISABLE_AUTOUPDATER=1 NO_COLOR=1 \
+        timeout 60 grok inspect --json </dev/null >"${HOME}/inspect.json" 2>/dev/null \
+   && python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); layers = d.get("configSources", {}).get("layers", []); perms = d.get("permissions", {}); ok = {"role": "system-requirements", "path": "/etc/grok/requirements.toml"} in layers and perms.get("mcpManagedServersOnly") == "enforced"; sys.exit(0 if ok else "Grok Build did not take /etc/grok/requirements.toml")' "${HOME}/inspect.json" \
+   && echo "grok: took /etc/grok/requirements.toml" \
+   && rm -rf "${HOME}" \
+   && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("grok"); os.setgroups(os.getgrouplist("grok", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/grok", "/etc/grok/requirements.toml", "/opt/grok", "/opt/grok/grok", "/usr/local/bin", "/opt/board/runner/exec"]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("grok can write " + " ".join(left[:5]) if left else 0)'; \
+    fi
+
 # No workspace token in the image, whatever the file that held it was called. A
 # token file put by mistake into a folder this image copies (the runner's programs, the template, the
 # CLIs' fixed files) fails the build here, naming the file and never its content.
-RUN if grep -rsEIl 'bw_[A-Za-z0-9_-]{43}' /opt/board /etc/board /etc/claude-code /etc/codex /etc/github-copilot /etc/antigravity /etc/opencode 2>/dev/null; then echo "the files named above hold a workspace token's form: a token was in the folder this image is built from; move it out (compose.workspace.yaml reads it from workspace-token beside it, which every build leaves out) and build again" >&2; exit 1; fi
+RUN if grep -rsEIl 'bw_[A-Za-z0-9_-]{43}' /opt/board /etc/board /etc/claude-code /etc/codex /etc/github-copilot /etc/antigravity /etc/opencode /etc/grok 2>/dev/null; then echo "the files named above hold a workspace token's form: a token was in the folder this image is built from; move it out (compose.workspace.yaml reads it from workspace-token beside it, which every build leaves out) and build again" >&2; exit 1; fi
 
 # No HOME here: each user gets its own from the start program or from docker exec --user. Every
 # program finds the workspace's database without being told (PGHOST, PGDATABASE), and libpq
