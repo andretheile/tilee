@@ -28,6 +28,8 @@ export interface AgentState {
   internetLevels?: ReadonlyArray<'off' | 'search' | 'sites' | 'open'>;
   /** The number of the way the runner runs this CLI (Adapter.separationRev). */
   separationRev?: number;
+  /** The models the CLI listed for its signed-in account (Adapter.listModels); empty when none were read. */
+  models: string[];
 }
 
 export type LoginState = Pick<AgentState, 'signedIn' | 'method' | 'expiresAt' | 'detail' | 'detailSaid'>;
@@ -222,6 +224,19 @@ export interface Adapter {
    * agent as signed out, also when the login state looks complete.
    */
   loginRefused?(run: RunCommand): Promise<void>;
+  /**
+   * The models the CLI lists for the login the last `status` saw signed in, without spending model
+   * usage; empty when it lists none. With `ask` false the CLI is not started: only what an earlier
+   * listing of this login gave. Asking ends within `listModelsMs`.
+   */
+  listModels?(run: RunCommand, ask: boolean): Promise<string[]>;
+  readonly listModelsMs?: number;
+  /**
+   * The model name a run with the setting's `model` and thinking level `effort` is started with
+   * instead, when the CLI would refuse the pair and a name that takes the level is known to exist;
+   * null when `model` stays.
+   */
+  runModel?(model: string, effort: string): string | null;
   /**
    * How the CLI itself forbids file edits in an assistant run, in a few words for the log; null when
    * there is no way we could confirm, and the check after the run is the only protection.

@@ -47,6 +47,20 @@ export const MODEL_CHOICES: Record<AgentName, ModelChoices> = {
   opencode: { models: [], efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] },
 };
 
+/**
+ * The choices for `agent` in a workspace: the models its CLI listed for the account there first
+ * (the agents report, checked by cleanAgentState), then the suggestions above, each once.
+ */
+export function choicesFor(agent: AgentName, listed: readonly string[]): ModelChoices {
+  const base = MODEL_CHOICES[agent];
+  return { models: [...new Set([...listed, ...base.models])], efforts: base.efforts };
+}
+
+/** choicesFor for every agent, from a workspace's agents report. */
+export function allChoices(report: Partial<Record<AgentName, { models: readonly string[] }>>): Record<AgentName, ModelChoices> {
+  return Object.fromEntries(AGENT_NAMES.map((agent) => [agent, choicesFor(agent, report[agent]?.models ?? [])])) as Record<AgentName, ModelChoices>;
+}
+
 const NONE: RunSetting = { model: null, effort: null };
 const noSettings = (): AgentRunSettings => ({ builder: { ...NONE }, assistant: { ...NONE }, routine: { ...NONE } });
 

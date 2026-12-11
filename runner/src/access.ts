@@ -192,7 +192,7 @@ interface AgentAccessOptions {
   stopRuns: StopRuns;
   /** Forgets the agent's sessions of every chat conversation. */
   forgetSessions: (agent: AgentName) => void;
-  /** Checks the CLIs again and reports them, as after any sign-out. */
+  /** Checks the CLIs again and reports them, as after any sign-out, or once the hub's answer made an agent known. */
   report: (reason: string) => void;
   /** The agents report has to go to the hub again (what it says changed, or the time started). */
   markReport: () => void;
@@ -452,6 +452,7 @@ export class AgentAccess {
       return;
     }
     const given = agents as Record<string, unknown>;
+    const unknownBefore = AGENT_NAMES.filter((a) => !this.state[a].known);
     for (const agent of AGENT_NAMES) {
       // A trigger that came while the request was on its way is newer than this answer.
       if (this.seq[agent] !== before[agent]) continue;
@@ -468,6 +469,9 @@ export class AgentAccess {
     this.save();
     this.settled();
     this.evaluate();
+    // A CLI is asked for its account's models only while its runs may start: the check that saw it
+    // unknown did not ask, the next one may.
+    if (unknownBefore.some((a) => this.state[a].known)) this.opts.report('access-known');
   }
 
   /** No agent is unknown for an unreadable record any more: the wait at start is over. */

@@ -421,9 +421,10 @@ describe('a point that is not built', () => {
     detail: '',
     internetLevels: rev === 2 ? ['off', 'search', 'open'] : ['search', 'open'],
     separationRev: rev,
+    models: [],
     ...change,
   });
-  const cursor = (change: Record<string, unknown> = {}) => ({ installed: true, version: '2026.11.20', signedIn: null, method: null, expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, ...change });
+  const cursor = (change: Record<string, unknown> = {}) => ({ installed: true, version: '2026.11.20', signedIn: null, method: null, expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, models: [], ...change });
   const reportAgents = async (agents: Record<string, unknown>) => expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn(agents) })).status).toBe(200);
   const level = async (assistant: string) => expect((await world.api('PUT', '/api/agents/models', { as: 'alice', body: { internet: { assistant } } })).status).toBe(200);
   const separation = async (agent: string) => (await agents()).agents[agent as 'claude']!.separation;
@@ -693,7 +694,7 @@ describe('a check that could not finish', () => {
   });
 
   it('Antigravity at separationRev 3: nothing not built and nothing not possible; a result of separationRev 2 counts for nothing, also one that was confirmed', async () => {
-    const antigravity = (rev: number) => ({ installed: true, version: '1.5.17', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: rev });
+    const antigravity = (rev: number) => ({ installed: true, version: '1.5.17', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: rev, models: [] });
     const reportAgents = async (rev: number) => expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn({ antigravity: antigravity(rev) }) })).status).toBe(200);
     await reportAgents(2);
     expect((await world.api('PUT', '/api/agents/models', { as: 'alice', body: { internet: { assistant: 'off' } } })).status).toBe(200);

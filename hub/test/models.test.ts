@@ -137,6 +137,65 @@ describe('what the run says back', () => {
   });
 });
 
+describe("the models a workspace's CLI listed", () => {
+  const TOKEN = `ya29.a0AfH6SMB${'x1Y2z3'.repeat(8)}`;
+  const antigravity = (models: unknown, signedIn: boolean | null = true) => ({
+    agents: { ...REPORT.agents, antigravity: { ...REPORT.agents.claude, version: '1.5.17', signedIn, models } },
+  });
+  const report = (body: unknown) => world.api('PUT', '/api/workspace/agents', { token: 'alice', body });
+  const choices = async () => (await world.api<ModelsResponse>('GET', '/api/agents/models', { as: 'alice' })).body.choices;
+
+  it('come first in the choices, checked again: only model names of the agent that do not look private, only while signed in', async () => {
+    const shell = await world.shell('alice');
+    expect((await report(antigravity(['gemini-4-neon-high', 'gemini-4-neon-low', TOKEN, '--model', 'a b', 'x/y', 'gemini-4-neon-high', 'someone@example.org']))).status).toBe(200);
+    await shell.waitFor((e) => e.event === 'models');
+    expect((await choices()).antigravity).toEqual({ models: ['gemini-4-neon-high', 'gemini-4-neon-low'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
+    expect((await world.api('GET', '/api/agents', { as: 'alice' })).body.agents.antigravity.models).toEqual(['gemini-4-neon-high', 'gemini-4-neon-low']);
+    // Ahead of the fixed suggestions, each once.
+    expect((await report({ agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, models: ['claude-made-up-9', 'sonnet'] } } })).status).toBe(200);
+    expect((await choices()).claude.models).toEqual(['claude-made-up-9', 'sonnet', 'opus', 'haiku', 'fable']);
+    // Not signed in, or a CLI that cannot say: none.
+    expect((await report(antigravity(['gemini-4-neon-high'], false))).status).toBe(200);
+    expect((await choices()).antigravity.models).toEqual([]);
+    expect((await report(antigravity(['gemini-4-neon-high'], null))).status).toBe(200);
+    expect((await choices()).antigravity.models).toEqual([]);
+    // /model names them.
+    expect((await report(antigravity(['gemini-4-neon-high']))).status).toBe(200);
+    expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'antigravity' } })).status).toBe(200);
+    const notice = (await send('/model', 'builder')).body as ChatCommandResponse;
+    expect(notice.notice.text).toMatch(/Choices: gemini-4-neon-high\b/);
+  });
+
+  it('a report without them (an older runner) counts with no models; one with too many is refused', async () => {
+    const { models: _, ...without } = antigravity(['gemini-4-neon-high']).agents.antigravity;
+    expect((await report({ agents: { ...REPORT.agents, antigravity: without } })).status).toBe(200);
+    expect((await choices()).antigravity.models).toEqual([]);
+    const many = await report(antigravity(Array.from({ length: 65 }, (_, i) => `m-${i}`)));
+    expect(many.status).toBe(400);
+    expect(many.body.error.message).toBe('agents.antigravity.models: models has at most 64 names');
+    expect((await report(antigravity([42]))).status).toBe(400);
+  });
+
+  it("says in the chat when a run used the model's short name, and only when it fits the setting", async () => {
+    expect((await report(antigravity(['gemini-4-neon-high', 'gemini-4-neon-low']))).status).toBe(200);
+    expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'antigravity' } })).status).toBe(200);
+    await world.api('PUT', '/api/agents/models', { as: 'alice', body: { agent: 'antigravity', builder: { model: 'gemini-4-neon-high', effort: 'low' } } });
+    const first = await send('Think lightly', 'builder');
+    await triggerOf(first.body.run.id);
+    await end(first.body.run.id, { model: 'gemini-4-neon', modelAs: 'gemini-4-neon' });
+    expect((await messages('builder')).at(-1)).toMatchObject({
+      role: 'notice',
+      notice: 'model',
+      text: 'Antigravity does not take the thinking level “low” with the model “gemini-4-neon-high”, whose name ends in another level, so this run used “gemini-4-neon” at “low”.',
+    });
+    // A name that is not the start of the setting's says nothing.
+    const second = await send('Again', 'builder');
+    await triggerOf(second.body.run.id);
+    await end(second.body.run.id, { modelAs: 'other' });
+    expect((await messages('builder')).filter((m) => m.notice === 'model')).toHaveLength(1);
+  });
+});
+
 describe('chat commands', () => {
   const command = async (text: string, conversation: 'assistant' | 'builder') => {
     const res = await send(text, conversation);

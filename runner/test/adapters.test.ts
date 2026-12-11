@@ -13,9 +13,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkAgent } from '../src/agents-report.ts';
+import { agyShortModel, antigravityAdapter, parseAgyModels } from '../src/agents/antigravity.ts';
 import { classifyText, describeTool, parseVersion } from '../src/agents/common.ts';
 import { MANUAL_HEADING } from '../src/agents/claude.ts';
 import { ADAPTERS } from '../src/agents/index.ts';
+import { MODEL_LIST_MAX } from '../src/model-names.ts';
 import type { Adapter, CommandResult, ParsedEvent, RunCommand } from '../src/agents/types.ts';
 import { RUNNER_DIR } from './helpers.ts';
 
@@ -317,7 +319,7 @@ describe('login state without model usage', () => {
   it('Claude Code: claude auth status --json, never passing on the email or organisation', async () => {
     const status = (data: unknown, code = 0) => checkAgent(ADAPTERS.claude, fakeRun({ 'claude --version': { stdout: '2.1.326 (Claude Code)\n' }, 'claude auth status --json': { stdout: JSON.stringify(data), code } }));
     const signedIn = await status({ loggedIn: true, authMethod: 'claude.ai', email: 'ann@example.invalid', orgName: 'Ann Org', loginExpiresAt: '2026-12-20T10:00:00.000Z' });
-    expect(signedIn).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2026-12-20T10:00:00.000Z', detail: '' });
+    expect(signedIn).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2026-12-20T10:00:00.000Z', detail: '', models: [] });
     expect(JSON.stringify(signedIn)).not.toMatch(/ann@|Ann Org/);
     expect(await status({ loggedIn: true, authMethod: 'oauth_token', loginExpiresAt: null })).toMatchObject({ signedIn: true, method: 'subscription', detail: 'Signed in with a long-lived token from the environment.' });
     expect(await status({ loggedIn: true, authMethod: 'api_key' })).toMatchObject({ method: 'api-key' });
@@ -329,7 +331,7 @@ describe('login state without model usage', () => {
 
   it('Codex: codex login status, never passing on the key it shows', async () => {
     const status = (stdout: string, code: number, stderr = '') => checkAgent(ADAPTERS.codex, fakeRun({ 'codex --version': { stdout: 'codex-cli 0.172.0\n' }, 'codex login status': { stdout, stderr, code } }));
-    expect(await status('Logged in using ChatGPT\n', 0)).toEqual({ installed: true, version: '0.172.0', signedIn: true, method: 'subscription', expiresAt: null, detail: '' });
+    expect(await status('Logged in using ChatGPT\n', 0)).toEqual({ installed: true, version: '0.172.0', signedIn: true, method: 'subscription', expiresAt: null, detail: '', models: [] });
     const key = await status('Logged in using an API key - sk-proj-***ABCD\n', 0);
     expect(key).toMatchObject({ signedIn: true, method: 'api-key' });
     expect(JSON.stringify(key)).not.toContain('ABCD');
@@ -339,7 +341,7 @@ describe('login state without model usage', () => {
 
   it('Cursor: agent status --format json', async () => {
     const cursor = await checkAgent(ADAPTERS.cursor, fakeRun({ 'agent --version': { stdout: '2026.11.22-e9042b2\n' }, 'agent status --format json': { stdout: JSON.stringify({ status: 'authenticated', isAuthenticated: true, userInfo: { email: 'ann@example.invalid' } }) } }));
-    expect(cursor).toEqual({ installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '' });
+    expect(cursor).toEqual({ installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '', models: [] });
   });
 
   it('Antigravity: the image\'s program as agy, by its full path; agy itself only for its version', async () => {
@@ -349,7 +351,7 @@ describe('login state without model usage', () => {
       return { run, state: checkAgent(ADAPTERS.antigravity, run) };
     };
     const signedIn = status({ stdout: '{"state": "signed-in", "stamp": "0123456789abcdef"}\n' });
-    expect(await signedIn.state).toEqual({ installed: true, version: '1.5.17', signedIn: true, method: 'subscription', expiresAt: null, detail: '' });
+    expect(await signedIn.state).toEqual({ installed: true, version: '1.5.17', signedIn: true, method: 'subscription', expiresAt: null, detail: '', models: [] });
     expect(signedIn.run.calls).toEqual(['agy --version', STATUS]); // nothing that could start a prompt
     expect(await status({ stdout: '{"state": "signed-out", "why": "no-refresh-token"}\n' }).state).toMatchObject({ signedIn: false, detail: 'Not signed in.' });
     expect(await status({ stdout: '{"state": "unknown", "why": "link"}\n' }).state).toMatchObject({ signedIn: null, detail: expect.stringContaining('behind a link') });
@@ -407,6 +409,7 @@ describe('login state without model usage', () => {
       expiresAt: null,
       detail: 'Claude Code is not installed in this workspace.',
       detailSaid: { code: 'agent.not_installed', values: { agent: 'Claude Code' } },
+      models: [],
     });
   });
 });
@@ -530,6 +533,142 @@ describe('model and thinking level', () => {
 function after(argv: string[], flag: string): string | undefined {
   return argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined;
 }
+
+// ------------------------------------------------------------------------------- Antigravity's models
+
+describe("Antigravity's models", () => {
+  // The form agy 1.5.17 prints on stdout (seen through a stand-in model gateway, no account).
+  const LISTED = 'gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-low\tGemini 4 Neon (Low)\nsolo-model\tsolo-model\n';
+  const TOKEN = `ya29.a0AfH6SMB${'x1Y2z3'.repeat(8)}`;
+
+  it('takes only lines of the form <name>, a tab, <label>, and nothing that looks private', () => {
+    expect(parseAgyModels(LISTED)).toEqual(['gemini-4-neon-high', 'gemini-4-neon-low', 'solo-model']);
+    expect(parseAgyModels(LISTED.replaceAll('\n', '\r\n'))).toEqual(['gemini-4-neon-high', 'gemini-4-neon-low', 'solo-model']);
+    // Notices, errors and a token on lines of their own: nothing.
+    expect(parseAgyModels(`Error: something\nWarning: update available\n${TOKEN}\nFetching available models...\n\n`)).toEqual([]);
+    const hostile = [
+      `${TOKEN}\tGemini`, // a token-shaped name
+      `gemini-4-neon-max\tsigned in as someone@example.org`, // a label that looks private
+      `gemini-4-neon-xhigh\t${TOKEN}`,
+      'Error: x\tError: x', // the program lists what the service names, spaces and all
+      'my model with spaces\tmy model with spaces',
+      '--model\tx',
+      '-x\tx',
+      'a/b\tslash',
+      'name\t', // no label
+      '\tlabel', // no name
+      'two\ttabs\there',
+      'gemini-4-neon-medium Gemini 4 Neon (Medium)', // no tab
+      ' gemini-4-carbon\tGemini 4 Carbon',
+      'gemini-4-carbon \tGemini 4 Carbon',
+      '\u001b[32mgemini-4-green\u001b[0m\tGreen', // a terminal's colours
+      'gemini-4-bell\tBell\u0007',
+      `${'g'.repeat(129)}\tToo long a name`,
+      `gemini-4-long\t${'L'.repeat(600)}`, // an overlong line
+      '',
+      '   ',
+    ];
+    expect(parseAgyModels(hostile.join('\n'))).toEqual([]);
+    // Each once, at most MODEL_LIST_MAX, in the program's order.
+    const many = Array.from({ length: MODEL_LIST_MAX + 10 }, (_, i) => `model-${i}\tModel ${i}`);
+    expect(parseAgyModels([...many, 'model-0\tModel 0'].join('\n'))).toEqual(Array.from({ length: MODEL_LIST_MAX }, (_, i) => `model-${i}`));
+    expect(parseAgyModels('')).toEqual([]);
+  });
+
+  it("the short name only when the account's list has it: the name itself, or two levels of it", () => {
+    const known = ['gemini-4-neon-high', 'gemini-4-neon-low', 'solo-max', 'pair', 'pair-high'];
+    expect(agyShortModel('gemini-4-neon-high', 'low', known)).toBe('gemini-4-neon');
+    expect(agyShortModel('gemini-4-neon-xhigh', 'medium', known)).toBe('gemini-4-neon'); // a level the list lacks: agy says so itself
+    expect(agyShortModel('gemini-4-neon-high', 'high', known)).toBeNull(); // no contradiction
+    expect(agyShortModel('gemini-4-neon', 'low', known)).toBeNull(); // no level at its end
+    expect(agyShortModel('solo-max', 'low', known)).toBeNull(); // one level only: "max" may be its name
+    expect(agyShortModel('pair-high', 'low', known)).toBe('pair'); // the short name is listed itself
+    expect(agyShortModel('gemini-4-neon-high', 'low', [])).toBeNull(); // nothing known
+    expect(agyShortModel('gemini-4-neon-ultra', 'low', known)).toBeNull(); // not one of agy's levels
+    expect(agyShortModel('-high', 'low', ['-low', '-max'])).toBeNull();
+  });
+
+  /** board-agy-login's answer and `agy models`, as a test sets them; every call is counted. */
+  function agyWorld() {
+    const world = {
+      stamp: '0123456789abcdef' as string | null,
+      models: { code: 0 as number | null, stdout: LISTED, failure: undefined as CommandResult['failure'], hang: false },
+      calls: [] as string[],
+      time: 1_000_000,
+    };
+    const run: RunCommand = async (command, args) => {
+      const key = [command, ...args].join(' ');
+      world.calls.push(key);
+      if (key === 'agy --version') return { code: 0, stdout: '1.5.17\n', stderr: '' };
+      if (key === 'agy models') {
+        if (world.models.hang) return new Promise<CommandResult>(() => {});
+        return { code: world.models.code, stdout: world.models.stdout, stderr: 'Fetching available models...\n', failure: world.models.failure };
+      }
+      const answer = world.stamp ? { state: 'signed-in', stamp: world.stamp } : { state: 'signed-out', why: 'no-refresh-token' };
+      return { code: 0, stdout: `${JSON.stringify(answer)}\n`, stderr: '' };
+    };
+    const adapter = antigravityAdapter({ loginProgram: ['login'], now: () => world.time });
+    const asks = () => world.calls.filter((c) => c === 'agy models').length;
+    return { world, run, adapter, asks };
+  }
+
+  it('asks the CLI only while signed in and only when it may, keeps the list per login for 10 minutes, 2 after a failure', async () => {
+    const { world, run, adapter, asks } = agyWorld();
+    // It may not ask (paused, out of time, a run going): nothing is known yet, so the report has none.
+    expect((await checkAgent(adapter, run, () => false)).models).toEqual([]);
+    expect(asks()).toBe(0);
+    expect((await checkAgent(adapter, run, () => true)).models).toEqual(['gemini-4-neon-high', 'gemini-4-neon-low', 'solo-model']);
+    expect(asks()).toBe(1);
+    expect(adapter.runModel!('gemini-4-neon-high', 'low')).toBe('gemini-4-neon');
+    // Kept: not asked again within 10 minutes, and kept while it may not ask.
+    world.time += 9 * 60_000;
+    expect((await checkAgent(adapter, run, () => true)).models).toHaveLength(3);
+    world.time += 2 * 60_000;
+    expect((await checkAgent(adapter, run, () => false)).models).toHaveLength(3);
+    expect(asks()).toBe(1);
+    // Asked again after 10 minutes; a failure keeps the list and asks again after 2.
+    world.models = { ...world.models, code: 1, stdout: '' };
+    expect((await checkAgent(adapter, run, () => true)).models).toHaveLength(3);
+    expect(asks()).toBe(2);
+    world.time += 60_000;
+    await checkAgent(adapter, run, () => true);
+    expect(asks()).toBe(2);
+    world.time += 60_000;
+    world.models = { ...world.models, code: 0, stdout: 'solo-model\tsolo-model\n' };
+    expect((await checkAgent(adapter, run, () => true)).models).toEqual(['solo-model']);
+    expect(asks()).toBe(3);
+    // Another login: the list was the other one's.
+    world.stamp = 'fedcba9876543210';
+    expect((await checkAgent(adapter, run, () => false)).models).toEqual([]);
+    expect(adapter.runModel!('gemini-4-neon-high', 'low')).toBeNull();
+    // Signed out: never asked, nothing reported or known.
+    world.stamp = null;
+    expect((await checkAgent(adapter, run, () => true)).models).toEqual([]);
+    expect(asks()).toBe(3);
+  });
+
+  it('a run that said it has no login forgets the list; a sign-in that agy models confirmed gives it at once', async () => {
+    const { world, run, adapter, asks } = agyWorld();
+    await checkAgent(adapter, run, () => true);
+    await adapter.loginRefused!(run);
+    expect((await checkAgent(adapter, run, () => true)).models).toEqual([]); // reported as signed out
+    expect(asks()).toBe(1);
+    world.stamp = 'fedcba9876543210'; // a new sign-in
+    expect((await adapter.status(run)).signedIn).toBe(true);
+    expect(await adapter.confirmSignIn!(run)).toBe(true);
+    expect((await checkAgent(adapter, run, () => true)).models).toHaveLength(3);
+    expect(asks()).toBe(2);
+  });
+
+  it('a CLI that hangs holds up the report no longer than its own time limit', async () => {
+    const { world, run, adapter } = agyWorld();
+    world.models.hang = true;
+    const quick = { ...adapter, listModelsMs: 50 } as Adapter;
+    const started = Date.now();
+    expect(await checkAgent(quick, run, () => true)).toMatchObject({ signedIn: true, models: [] });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+});
 
 // ------------------------------------------------------------------------------- Antigravity's sign-in
 

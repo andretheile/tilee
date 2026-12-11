@@ -21,7 +21,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { INTERNET_DEFAULTS, isModelName, MODEL_CHOICES, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
+import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import {
@@ -117,6 +117,8 @@ export type RunEvent =
       model?: string;
       /** The CLI refused the thinking level, and the run was repeated without it. */
       effortIgnored?: boolean;
+      /** The name the run was started with in place of the setting's model, whose name ended in another thinking level. */
+      modelAs?: string;
     };
 
 /** How a run ended badly: its kind, and why, with the sentence's code. */
@@ -279,6 +281,8 @@ interface ChatHubOptions {
   routineInternet?(user: string, routine: string): InternetLevel | null;
   /** The levels the agent can give in the user's workspace, or null when its runner does not say. */
   internetLevels?(user: string, agent: AgentName): InternetLevel[] | null;
+  /** The models the agent's CLI listed for the account in the user's workspace (its agents report). */
+  listedModels?(user: string, agent: AgentName): readonly string[];
   /** Why the agent may not run now (paused, or its time is up), or null. */
   unavailable?(user: string, agent: AgentName): Sentence | null;
   /** The person's language, told to every run; null while they never chose one. */
@@ -907,7 +911,7 @@ export class ChatHub {
     const label = AGENT_LABELS[agent];
     // The model and the thinking level are the mode's: a tile chat has the assistant's.
     const kind: ChatMode = conversationMode(conversation);
-    const choices = MODEL_CHOICES[agent];
+    const choices = choicesFor(agent, this.#options.listedModels?.(user, agent) ?? []);
     const current = this.#options.models.all(user)[agent][kind];
     const fallback = MODEL_DEFAULTS[agent][kind];
     const effective = this.#options.models.forRun(user, agent, kind);
@@ -1200,7 +1204,7 @@ export class ChatHub {
       } else {
         // `text` events include what the agent wrote on the way; `end.text` is the answer.
         const answer = event.text.trim();
-        const extra = { reverted: event.reverted ?? [], stray: event.stray, model: event.model, effortIgnored: event.effortIgnored === true };
+        const extra = { reverted: event.reverted ?? [], stray: event.stray, model: event.model, effortIgnored: event.effortIgnored === true, modelAs: event.modelAs };
         if (event.ok) this.#end(user, id, 'done', null, answer, extra);
         else {
           const error: RunError = event.error ?? runError('crash', say('chat.run_failed'));
@@ -1331,7 +1335,7 @@ export class ChatHub {
     status: Exclude<RunStatus, 'queued' | 'running'>,
     error: RunError | null,
     answer = '',
-    extra: { reverted?: readonly string[]; stray?: string; model?: string; effortIgnored?: boolean } = {},
+    extra: { reverted?: readonly string[]; stray?: string; model?: string; effortIgnored?: boolean; modelAs?: string } = {},
   ): void {
     const reverted = extra.reverted ?? [];
     const row = this.#run(user, id);
@@ -1380,6 +1384,10 @@ export class ChatHub {
     if (extra.effortIgnored && row.effort) {
       // The CLI refused the thinking level, and the runner repeated the run without it.
       this.#say(user, { ...about, role: 'notice', notice: 'model' }, say(`chat.effort_ignored.${kind}`, { agent: label, effort: row.effort }));
+    }
+    if (extra.modelAs && row.model && row.effort && row.model.startsWith(`${extra.modelAs}-`) && isModelName(row.agent, extra.modelAs)) {
+      // The setting's model ended in another thinking level: the runner started the run with the name that takes the setting's level.
+      this.#say(user, { ...about, role: 'notice', notice: 'model' }, say('chat.model_short', { agent: label, effort: row.effort, model: row.model, short: extra.modelAs }));
     }
     if (error?.kind === 'crash' && row.model && error.message.toLowerCase().includes(row.model.toLowerCase())) {
       // A refused model is not retried; say which setting it was and where it is changed.

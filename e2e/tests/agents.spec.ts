@@ -286,7 +286,7 @@ test('after a takeover the chat says so and offers the choice; routines wait unt
 
 test('the agent settings show the agent that answers the chat, follow it, and keep what the user picked or typed', async ({ world }) => {
   const signedIn = { signedIn: true, method: 'subscription' as const };
-  const { page } = await connected(world, 'pik', {}, { ...REPORT, claude: agent({ version: '2.1.326', ...signedIn }), codex: agent({ version: '0.172.0', ...signedIn }) });
+  const { page, runner } = await connected(world, 'pik', {}, { ...REPORT, claude: agent({ version: '2.1.326', ...signedIn }), codex: agent({ version: '0.172.0', ...signedIn, models: ['made-up-model-1'] }) });
   await page.goto('/');
   await page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
   const choose = async (name: string) => {
@@ -301,6 +301,11 @@ test('the agent settings show the agent that answers the chat, follow it, and ke
   const picker = dialog.getByRole('combobox', { name: 'For', exact: true });
   await expect(picker).toHaveValue('codex');
   await expect(dialog.getByRole('list', { name: 'Models of Codex' })).toBeVisible();
+  // The models the workspace's CLI listed for the account are the suggestions, and follow its report.
+  const suggestions = () => dialog.locator('datalist#models-codex option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  await expect.poll(suggestions).toEqual(['made-up-model-1']);
+  await runner.reportAgents({ ...REPORT, claude: agent({ version: '2.1.326', ...signedIn }), codex: agent({ version: '0.172.0', ...signedIn, models: ['made-up-model-2', 'made-up-model-1'] }) });
+  await expect.poll(suggestions).toEqual(['made-up-model-2', 'made-up-model-1']);
 
   // The agent that answers the chat changes elsewhere: the form follows.
   await choose('claude');

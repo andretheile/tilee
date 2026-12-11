@@ -1,0 +1,14 @@
+# One run of the deployer for the stage named by the instance (dev or prod), as the account's own
+# service: no root. Installed into ~/.config/systemd/user/ (docs/deployments.md, "Installing a deployer").
+[Unit]
+Description=Tilee deployer, stage %i
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/lib/tilee-deploy/deploy --config %h/.config/tilee-deploy/%i.env run
+# 75: another deployment held the lock; the next run tries again.
+SuccessExitStatus=75
+# A deployment builds four images and waits for the workspaces: give it time.
+TimeoutStartSec=3h
+Nice=10

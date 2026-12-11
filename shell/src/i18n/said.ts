@@ -89,6 +89,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.effort_ignored.assistant': (v) =>
     t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for the assistant: change it in Settings, Models and internet, or with /effort.', v),
   'chat.effort_ignored.routine': (v) => t('{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.', v),
+  'chat.model_short': (v) => t('{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.', v),
   'chat.model_refused.builder': (v) => t('{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.', v),
   'chat.model_refused.assistant': (v) => t('{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.', v),
   'chat.model_refused.routine': (v) => t('{agent} refused the model “{model}”, the setting for routines. Choose another in Settings, Models and internet.', v),

@@ -38,7 +38,7 @@ describe('one of the agents everywhere', () => {
     // Nothing it cannot do at all: its commands, tools and network are each kept, which a check confirms.
     expect(SEPARATION_NOT_POSSIBLE.copilot).toEqual({ 1: [] });
     expect(SEPARATION_NOT_BUILT.copilot).toEqual({ 1: [] });
-    expect((await report({ ...REPORT.agents, copilot: { ...copilot(false), internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 } })).status).toBe(200);
+    expect((await report({ ...REPORT.agents, copilot: { ...copilot(false), internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] } })).status).toBe(200);
     const listed = await agents();
     expect(Object.keys(listed.agents)).toEqual(['claude', 'codex', 'copilot', 'cursor']);
     expect(listed.agents.copilot).toMatchObject({

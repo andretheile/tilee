@@ -469,7 +469,9 @@ export class Runner {
         }
       : null;
     this.cli = this.agents ? commandRunner(withoutToken(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
-    this.monitor = this.agents && this.cli ? new AgentMonitor(this.agents.adapters, this.cli, this.log) : null;
+    // A CLI is asked for its account's models only while its runs may start and none is going (two
+    // starts of it at once might both renew its login file).
+    this.monitor = this.agents && this.cli ? new AgentMonitor(this.agents.adapters, this.cli, this.log, (agent) => !!this.access && this.access.refusal(agent) === null && !this.chat?.agentGoing(agent)) : null;
     this.clock = opts.clock ?? systemClock;
     this.sessions = this.agents ? new SessionStore(`${this.agents.stateDir}/sessions.json`) : null;
     this.chat = this.agents && this.sessions

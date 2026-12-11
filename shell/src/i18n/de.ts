@@ -2659,6 +2659,8 @@ export const de = {
     '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Assistenten: Ändere sie unter Einstellungen, Modelle und Internet, oder mit /effort.',
   '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.':
     '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für Routinen: Ändere sie unter Einstellungen, Modelle und Internet.',
+  '{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.':
+    '{agent} nimmt die Denkstufe „{effort}“ nicht mit dem Modell „{model}“, dessen Name auf eine andere Stufe endet, deshalb hat dieser Lauf „{short}“ mit „{effort}“ genutzt.',
   '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.':
     '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Builder. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder mit /model.',
   '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.':

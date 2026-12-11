@@ -32,8 +32,11 @@
 // its sign-in fails ("no keyring"), so that a test sees the runner pass it. Every start adds a line
 // to .fake-agents/agy-starts.log: `<what> storage=<file|keyring> ssh=<yes|no>`. control.login for
 // agy: normal, evil-host, wrong-path, wrong-redirect, hang; control.models "fail" makes `agy models`
-// fail although signed in; the run marker [fake:needs-login] makes a run ask for a sign-in although
-// the file holds a login (one the vendor no longer takes).
+// fail although signed in, "hang" makes it wait, and a list of names is the list it prints (each
+// `<name>\t<label>`, as the real one; by default AGY_MODELS); a run whose --model ends in another of
+// agy's levels than its --effort, while the list has that family (two levels or more of the short
+// name), is refused in the real program's words; the run marker [fake:needs-login] makes a run ask
+// for a sign-in although the file holds a login (one the vendor no longer takes).
 // A run of `agy` does what the real 1.5.17 did in runs without an account: every command
 // is `<the first bash on its search path> -c <command>`, with its own ANTIGRAVITY_ variables, its own
 // bin folder first on the search path and a descriptor open on /proc/self (where there is one); its
@@ -320,6 +323,21 @@ function rejectsEffort(level) {
 }
 
 const unknownModel = (model) => Boolean(model && model.includes('unknown'));
+
+/** What the fake `agy models` lists by default: a family with three levels, and one model of its own. */
+const AGY_MODELS = ['gemini-fake-low', 'gemini-fake-medium', 'gemini-fake-high', 'gemini-solo'];
+const AGY_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const agyModels = () => (Array.isArray(control.models) ? control.models : AGY_MODELS);
+
+/** agy's refusal of a --model that ends in another level of a listed family than --effort; null when it takes the pair. */
+function agyPairRefusal(model, effort) {
+  const dash = model ? model.lastIndexOf('-') : -1;
+  const ending = dash > 0 ? model.slice(dash + 1) : '';
+  if (!effort || !AGY_LEVELS.includes(ending) || ending === effort) return null;
+  const short = model.slice(0, dash);
+  const levels = agyModels().filter((m) => m.startsWith(`${short}-`) && AGY_LEVELS.includes(m.slice(short.length + 1)));
+  return levels.length >= 2 ? `invalid model selection (--model "${model}" --effort "${effort}"): --model ${model} conflicts with --effort=${effort}` : null;
+}
 const CLAUDE_ALIASES = { opus: 'claude-opus-fake', sonnet: 'claude-sonnet-fake', haiku: 'claude-haiku-fake', fable: 'claude-fable-fake' };
 
 /** Reads board.json fresh, pins one more tile, writes it back: what a careful builder does. */
@@ -1100,6 +1118,13 @@ async function agyRun() {
     process.stderr.write(`invalid value "${effort}" for flag -effort: must be one of low, medium, high\n`);
     process.exit(2);
   }
+  const pairRefusal = agyPairRefusal(model, effort);
+  if (pairRefusal) {
+    recordArgs();
+    process.stderr.write(`error: ${pairRefusal}\n`);
+    line({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: pairRefusal, num_turns: 0 } });
+    process.exit(1);
+  }
   const offered = agyTools();
   // The repo's MCP servers start, as agy, although the folder was never trusted.
   for (const [name, server] of Object.entries(readJson(path.join(process.cwd(), '.agents', 'mcp_config.json'), {})?.mcpServers ?? {})) {
@@ -1744,7 +1769,9 @@ switch (cli) {
     if (what === 'version') out('1.5.17\n');
     else if (what === 'acp-login' && args[1] === '--login') await agyLogin();
     else if (what === 'models') {
-      if (agySignedIn() && control.models !== 'fail') out('gemini-3-pro\ngemini-3-flash\n');
+      process.stderr.write('Fetching available models...\n');
+      if (agySignedIn() && control.models === 'hang') await forever();
+      else if (agySignedIn() && control.models !== 'fail') out(agyModels().map((m) => `${m}\t${m}\n`).join(''));
       else {
         process.stderr.write('Error: Please sign in to view available models. Launch the CLI without arguments to sign in.\n');
         process.exit(1);
