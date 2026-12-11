@@ -309,7 +309,7 @@ for _ in $(seq 1 30); do
     echo
     echo "Next: $handle signs in to an agent with \"Connect\" in the agents panel of the board"
     echo "(Claude Code, Codex), or in a shell of that CLI's user in the workspace:"
-    echo "  scripts/ws $handle --as claude      (codex, cursor, agy, copilot: the same)"
+    echo "  scripts/ws $handle --as claude      (codex, grok, agy, copilot: the same)"
     exit 0
   fi
   container_running "$CONTAINER" || break

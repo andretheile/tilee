@@ -5,7 +5,8 @@
 //   recorded in real runs of an earlier project, trimmed to the fields the parser reads; the
 //   `stream_event` lines follow the CLI reference for --include-partial-messages.
 // - codex-*.jsonl: from codex-rs/exec/src/exec_events.rs and the sample in the non-interactive docs.
-// - cursor-*.jsonl: from cursor.com/docs/cli/reference/output-format.
+// - grok-*.jsonl: the shape of Grok Build 2.0.15 `-p --output-format streaming-json`, as it printed it
+//   in a container without an account against a stand-in model (runner/agents/grok.ts).
 // - agy-*.jsonl: from antigravity.google/docs/cli/headless.
 
 import fs from 'node:fs';
@@ -115,17 +116,22 @@ describe('Claude Code', () => {
     expect(ADAPTERS.codex.separation).toEqual({ commands: 'built', tools: 'built', network: 'built' });
     expect(ADAPTERS.codex.loginFile).toBe('.codex/auth.json');
     // Antigravity's way of running is number 3: its check names a stand-in for its login.
-    expect([ADAPTERS.codex.separationRev, ADAPTERS.claude.separationRev, ADAPTERS.cursor.separationRev, ADAPTERS.antigravity.separationRev]).toEqual([2, 1, 1, 3]);
+    expect([ADAPTERS.codex.separationRev, ADAPTERS.claude.separationRev, ADAPTERS.grok.separationRev, ADAPTERS.antigravity.separationRev]).toEqual([2, 1, 1, 3]);
     expect([ADAPTERS.codex.bridged, ADAPTERS.codex.homeHelper, ADAPTERS.codex.checkFileTools, ADAPTERS.codex.checkWeb]).toEqual([true, '/opt/board/runner/exec/board-codex-home', 'patch', 'outside']);
-    for (const name of ['claude', 'cursor'] as const) expect([ADAPTERS[name].bridged, ADAPTERS[name].homeHelper, ADAPTERS[name].checkFileTools, ADAPTERS[name].checkWeb]).toEqual([false, null, 'read', 'page-tool']);
-    expect(ADAPTERS.cursor.separation).toEqual({ commands: 'not_built', tools: 'not_built', network: 'not_built' });
+    expect([ADAPTERS.claude.bridged, ADAPTERS.claude.homeHelper, ADAPTERS.claude.checkFileTools, ADAPTERS.claude.checkWeb]).toEqual([false, null, 'read', 'page-tool']);
+    // Grok Build has no file tools in the runner's runs, its search is at the vendor, and its check
+    // names no stand-in for its login (no tool of its own could read one).
+    expect([ADAPTERS.grok.bridged, ADAPTERS.grok.homeHelper, ADAPTERS.grok.checkFileTools, ADAPTERS.grok.checkWeb, ADAPTERS.grok.checkStandIn]).toEqual([false, '/opt/board/runner/exec/board-grok-home', 'none', 'outside', undefined]);
+    expect(ADAPTERS.grok.separation).toEqual({ commands: 'built', tools: 'built', network: 'built' });
+    expect(ADAPTERS.grok.loginFile).toBe('.grok/auth.json');
+    expect([ADAPTERS.grok.checkEnvPrefixes, ADAPTERS.grok.passesManual, ADAPTERS.grok.checkWorkflow]).toEqual([['GROK_', 'XAI_', 'CURSOR_'], true, undefined]);
     // Antigravity's commands go through board-sh, its home is set before every run.
     expect([ADAPTERS.antigravity.bridged, ADAPTERS.antigravity.homeHelper, ADAPTERS.antigravity.checkFileTools, ADAPTERS.antigravity.checkWeb]).toEqual([false, '/opt/board/runner/exec/board-agy-home', 'read', 'page-tool']);
     expect(ADAPTERS.antigravity.separation).toEqual({ commands: 'built', tools: 'built', network: 'built' });
     expect(ADAPTERS.antigravity.loginFile).toBe('.gemini/antigravity-cli/antigravity-oauth-token');
     expect([ADAPTERS.antigravity.checkEnvPrefixes, ADAPTERS.antigravity.checkWorkflow]).toEqual([['ANTIGRAVITY_', 'AGY_'], true]);
-    for (const name of ['claude', 'codex', 'cursor', 'copilot'] as const) expect([ADAPTERS[name].checkEnvPrefixes, ADAPTERS[name].checkWorkflow]).toEqual([undefined, undefined]);
-    for (const name of ['codex', 'cursor', 'antigravity'] as const) expect(ADAPTERS[name].passesManual).toBe(false);
+    for (const name of ['claude', 'codex', 'copilot'] as const) expect([ADAPTERS[name].checkEnvPrefixes, ADAPTERS[name].checkWorkflow]).toEqual([undefined, undefined]);
+    for (const name of ['codex', 'antigravity'] as const) expect(ADAPTERS[name].passesManual).toBe(false);
   });
 
   it('reports which tool calls failed, never what a tool returned', () => {
@@ -210,37 +216,72 @@ describe('Codex', () => {
   });
 });
 
-describe('Cursor', () => {
-  it('with partial output: pieces once, flushes skipped, the last segment is the answer', () => {
-    const { parser, result, text, activity } = parse(ADAPTERS.cursor, 'cursor-session.jsonl');
-    expect(parser.sessionId).toBe('c6b62c6f-7ead-4fd6-9922-e952131177ff');
-    expect(text).toBe("I'll read the README\n\nDone! Summary written.");
-    expect(activity).toEqual(['Reading README.md', 'Running bin/board check']);
-    expect(result).toEqual({ ok: true, text: 'Done! Summary written.', error: null });
+describe('Grok Build', () => {
+  it('pieces of text once, one line per tool call, the last text after a call is the answer, the session and the model from its end', () => {
+    const { parser, result, text, activity } = parse(ADAPTERS.grok, 'grok-session.jsonl');
+    expect(parser.sessionId).toBe('df7934fb-987f-4dcd-9f34-6d77db3fd7fb');
+    expect(parser.model).toBe('grok-fake-model');
+    expect(text).toBe("I'll look at the widget.\n\nThe weather widget now shows the wind.");
+    expect(activity).toEqual(['Running cat widgets/weather/index.html', 'Running rm -rf /']);
+    expect(result).toEqual({ ok: true, text: 'The weather widget now shows the wind.', error: null });
+    // The calls with their outcome and a refusal's words, the tools it offered, never a tool's output.
+    expect(parser.tools).toEqual([
+      { name: 'run_terminal_command', input: {}, error: null, offered: true },
+      { name: 'todo_write', input: {}, error: null, offered: true },
+      { name: 'run_terminal_command', input: { command: 'cat widgets/weather/index.html' }, error: false },
+      { name: 'run_terminal_command', input: { command: 'rm -rf /' }, error: true, message: 'No one can approve this action in a non-interactive session, so it was not run. Do not retry it.' },
+    ]);
+    expect(JSON.stringify(parser.tools)).not.toContain('TOOL OUTPUT');
   });
 
-  it('without partial output: whole segments', () => {
-    const { text, result, activity } = parse(ADAPTERS.cursor, 'cursor-no-partial.jsonl');
-    expect(text).toBe("I'll read the README.md file\n\nDone! I've created the summary in summary.txt");
-    expect(activity).toEqual(['Editing summary.txt']);
-    expect(result.text).toBe("Done! I've created the summary in summary.txt");
+  it('its read tool names the file target_file, which the check reads as the path', () => {
+    const parser = ADAPTERS.grok.parser('/w');
+    parser.feed(JSON.stringify({ type: 'tool_call', toolCallId: 'c1', toolName: 'read_file', rawInput: { target_file: '/home/grok/.grok/auth.json' } }));
+    parser.feed(JSON.stringify({ type: 'tool_call_update', toolCallId: 'c1', status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'Denied by permission policy' } }] }));
+    expect(parser.tools).toEqual([{ name: 'read_file', input: { target_file: '/home/grok/.grok/auth.json', path: '/home/grok/.grok/auth.json' }, error: true, message: 'Denied by permission policy' }]);
   });
 
-  it('a failure on stderr without a result', () => {
-    const parser = ADAPTERS.cursor.parser('/w');
-    expect(parser.result({ code: 1, signal: null, stderr: 'Error: Authentication required. Please run agent login first.' }).error?.kind).toBe('auth');
+  it('without a login: its error, as auth; a stop before the end of its turn is no answer', () => {
+    const parser = ADAPTERS.grok.parser('/w');
+    parser.feed(JSON.stringify({ type: 'error', message: 'Not signed in. To authenticate without a browser, run:\n  grok login --device-code' }));
+    expect(parser.result({ code: 1, signal: null, stderr: '' })).toMatchObject({ ok: false, error: { kind: 'auth' } });
+    const cancelled = ADAPTERS.grok.parser('/w');
+    cancelled.feed(JSON.stringify({ type: 'text', data: 'Partly' }));
+    cancelled.feed(JSON.stringify({ type: 'end', stopReason: 'cancelled', sessionId: 'not-a-uuid' }));
+    expect(cancelled.sessionId).toBeNull();
+    expect(cancelled.result({ code: 0, signal: null, stderr: '' })).toMatchObject({ ok: false, text: 'Partly', error: { message: 'Grok Build ended the run early (cancelled)' } });
   });
 
-  it('the prompt goes after -- so it can never be read as an option', () => {
-    expect(ADAPTERS.cursor.invocation('--version', 'chat-1', '/w')).toEqual({
-      command: 'agent',
-      args: ['-p', '--output-format', 'stream-json', '--stream-partial-output', '--force', '--trust', '--workspace', '/w', '--resume=chat-1', '--', '--version'],
-      stdin: null,
+  it('the prompt and the manual on stdin; its shell and plan only, search where the run may search; a session only of its form', () => {
+    const sid = '11111111-2222-4333-8444-555555555555';
+    const builder = ADAPTERS.grok.invocation('--version', null, '/w', { instructions: 'MANUAL' });
+    expect(builder).toEqual({
+      command: 'grok',
+      args: ['-p', '--output-format', 'streaming-json', '--no-auto-update', '--always-approve', '--cwd', '/w', '--tools', 'Shell,TodoWrite,WebSearch', '--disallowed-tools', 'CallMcpTool,GetMcpTools,ListMcpResources,FetchMcpResource,Await,Execute,Task,StrReplace,Delete,EditNotebook', '--no-subagents', '--no-memory', '--no-plan'],
+      stdin: expect.stringMatching(/^The workspace's manual, AGENTS\.md \(given here: Grok Build reads no file of the repository by itself\):\n\nMANUAL\n\n---\n\n--version$/),
+      env: { GROK_DISABLE_AUTOUPDATER: '1', GROK_DISABLE_EXPERIMENTS: '1', GROK_CAMPAIGNS: '0', GROK_AGENT_HOST_RUNTIME_DIR: '/opt/grok/runtime', NO_COLOR: '1' },
     });
+    const resumed = ADAPTERS.grok.invocation('p', sid, '/w', { instructions: 'MANUAL' });
+    expect(resumed.stdin).toBe('p');
+    expect(resumed.args.slice(-2)).toEqual(['--resume', sid]);
+    expect(ADAPTERS.grok.invocation('p', '--evil', '/w').args).not.toContain('--resume');
+    const off = ADAPTERS.grok.invocation('p', null, '/w', { mode: 'assistant', internet: { level: 'off', sites: [] } }).args;
+    expect(after(off, '--tools')).toBe('Shell,TodoWrite');
+    expect(off).toContain('--disable-web-search');
+    for (const level of ['search', 'open'] as const) {
+      const args = ADAPTERS.grok.invocation('p', null, '/w', { mode: 'assistant', internet: { level, sites: [] } }).args;
+      expect([after(args, '--tools'), args.includes('--disable-web-search')]).toEqual(['Shell,TodoWrite,WebSearch', false]);
+    }
+    expect(ADAPTERS.grok.internetLevels).toEqual(['off', 'search', 'open']);
+    expect(ADAPTERS.grok.refusedRepoFiles).toEqual(['.grok', '.cursor', '.mcp.json']);
   });
 
-  it('never approves the MCP servers of the repo\'s .cursor/mcp.json', () => {
-    for (const mode of ['builder', 'assistant'] as const) expect(ADAPTERS.cursor.invocation('x', null, '/w', { mode }).args).not.toContain('--approve-mcps');
+  it('the guided sign-in: a device code on x.ai\'s hosts', () => {
+    const spec = ADAPTERS.grok.signIn!;
+    expect([spec.kind, spec.command, spec.args, spec.hosts]).toEqual(['device-code', 'grok', ['login', '--device-auth'], ['auth.x.ai', 'accounts.x.ai']]);
+    expect(spec.userCode!('Open this URL in your browser to approve:\n  https://accounts.x.ai/device\n\nMake sure your browser shows this code.\n  WXYZ-1234\n')).toBe('WXYZ-1234');
+    expect(spec.userCode!('Waiting for the sign-in to finish...\n')).toBeNull();
+    expect(ADAPTERS.grok.signOut).toEqual({ command: 'grok', args: ['logout'] });
   });
 });
 
@@ -339,9 +380,15 @@ describe('login state without model usage', () => {
     expect(await status('Error checking login status: boom', 1)).toMatchObject({ signedIn: null });
   });
 
-  it('Cursor: agent status --format json', async () => {
-    const cursor = await checkAgent(ADAPTERS.cursor, fakeRun({ 'agent --version': { stdout: '2026.11.22-e9042b2\n' }, 'agent status --format json': { stdout: JSON.stringify({ status: 'authenticated', isAuthenticated: true, userInfo: { email: 'ann@example.invalid' } }) } }));
-    expect(cursor).toEqual({ installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '', models: [] });
+  it('Grok Build: grok whoami --format json, only its one field read', async () => {
+    const VERSION = 'grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]\n';
+    const status = (out: Partial<CommandResult>) => checkAgent(ADAPTERS.grok, fakeRun({ 'grok --version': { stdout: VERSION }, 'grok whoami --format json': out }));
+    const signedIn = await status({ stdout: JSON.stringify({ status: 'authenticated', isAuthenticated: true, userInfo: { email: 'ann@example.invalid' } }) });
+    expect(signedIn).toEqual({ installed: true, version: '2.0.15', signedIn: true, method: 'subscription', expiresAt: null, detail: '', models: [] });
+    expect(JSON.stringify(signedIn)).not.toContain('ann@');
+    expect(await status({ stdout: JSON.stringify({ status: 'unauthenticated', isAuthenticated: false, hasAccessToken: false, message: 'Not logged in' }, null, 2) })).toMatchObject({ signedIn: false });
+    expect(await status({ stdout: 'Not logged in\n' })).toMatchObject({ signedIn: null });
+    expect(await status({ code: 1, stdout: JSON.stringify({ isAuthenticated: true }) })).toMatchObject({ signedIn: null });
   });
 
   it('Antigravity: the image\'s program as agy, by its full path; agy itself only for its version', async () => {
@@ -491,30 +538,27 @@ describe('model and thinking level', () => {
     const codexNew = ADAPTERS.codex.invocation('p', null, '/w', opts).args;
     expect(codexNew).toEqual(['exec', '--json', '--skip-git-repo-check', '--model', 'sonnet', '-c', 'model_reasoning_effort="high"', '-c', 'web_search="live"', '-']);
     expect(ADAPTERS.codex.invocation('p', 'tid', '/w', opts).args).toEqual(['exec', 'resume', ...codexNew.slice(1, -1), 'tid', '-']);
-    const cursor = ADAPTERS.cursor.invocation('p', null, '/w', opts).args;
-    expect(after(cursor, '--model')).toBe('sonnet');
-    expect(cursor).not.toContain('high');
-    expect(cursor.slice(-2)).toEqual(['--', 'p']);
+    const grok = ADAPTERS.grok.invocation('p', null, '/w', opts).args;
+    expect([after(grok, '-m'), after(grok, '--reasoning-effort')]).toEqual(['sonnet', 'high']);
     const agy = ADAPTERS.antigravity.invocation('p', 'cid', '/w', opts).args;
     expect([after(agy, '--model'), after(agy, '--effort')]).toEqual(['sonnet', 'high']);
     expect(agy.slice(-2)).toEqual(['-p', 'p']);
     for (const adapter of Object.values(ADAPTERS)) {
       const args = adapter.invocation('p', null, '/w', { model: null, effort: null }).args;
-      expect(args.join(' '), adapter.name).not.toMatch(/--model|--effort|model_reasoning_effort/);
+      expect(args.join(' '), adapter.name).not.toMatch(/--model|--effort|--reasoning-effort|model_reasoning_effort|(^| )-m /);
     }
   });
 
-  it('the documented levels: none for Cursor', () => {
+  it('the documented levels', () => {
     expect(ADAPTERS.claude.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     expect(ADAPTERS.antigravity.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
     expect(ADAPTERS.codex.efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
-    expect(ADAPTERS.cursor.efforts).toEqual([]);
+    expect(ADAPTERS.grok.efforts).toEqual(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   });
 
   it('the model that answered, where the stream says it', () => {
     expect(parse(ADAPTERS.claude, 'claude-session.jsonl').parser.model).toBe('claude-haiku-5-5');
     expect(parse(ADAPTERS.claude, 'claude-overloaded.jsonl', { code: 1 }).parser.model).toBe('claude-sonnet-5-5'); // not <synthetic>
-    expect(parse(ADAPTERS.cursor, 'cursor-session.jsonl').parser.model).toBe('Claude 4 Sonnet');
     expect(parse(ADAPTERS.codex, 'codex-session.jsonl').parser.model).toBeNull();
     expect(parse(ADAPTERS.antigravity, 'agy-session.jsonl').parser.model).toBeNull(); // only with --model
     const agy = ADAPTERS.antigravity.parser('/w');
@@ -733,6 +777,6 @@ describe("Antigravity's sign-in, against the real program's texts", () => {
     expect(re.test(`Authentication required. Please visit the URL to log in:\n  ${LINK}\n`)).toBe(true);
     expect(re.test('some log line\nAuthentication required. Please visit the URL to log in:')).toBe(true);
     expect(re.test('The model said: Authentication required. Please visit the URL to log in')).toBe(false);
-    for (const name of ['claude', 'codex', 'cursor'] as const) expect(ADAPTERS[name].needsSignIn).toBeUndefined();
+    for (const name of ['claude', 'codex', 'grok'] as const) expect(ADAPTERS[name].needsSignIn).toBeUndefined();
   });
 });

@@ -95,7 +95,10 @@ AGE_HEADER = b'age-encryption.org/v1\n'
 PART_OF = {'repo.tar.gz': 'repo', 'home.tar.gz': 'home', 'files.tar.gz': 'files'}
 # Where each part is mounted in a workspace: a symbolic link may name its part absolutely.
 MOUNTS = {'repo': '/workspace', 'home': '/home', 'files': '/files'}
-HOME_USERS = ('runner', 'claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
+HOME_USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
+# Homes of users that earlier images had (`cursor`, the Cursor CLI's): an archive made then may hold
+# one; it is taken as checked and left out of the volume.
+GONE_HOME_USERS = ('cursor',)
 FORBIDDEN_HOME = ('runner/.board/workspace-token',)
 
 
@@ -141,7 +144,7 @@ def check_name(raw, part):
         if len(seg.encode('utf-8', 'surrogateescape')) > SEGMENT_BYTES_MAX:
             raise Refused(f'{part}: a name with a part longer than {SEGMENT_BYTES_MAX} bytes: {shown(name)}')
     if part == 'home':
-        if segments[0] not in HOME_USERS:
+        if segments[0] not in HOME_USERS and segments[0] not in GONE_HOME_USERS:
             raise Refused(f'home: {shown(segments[0])} is not the home of a user of the workspace')
         if name in FORBIDDEN_HOME or any(name.startswith(f + '/') for f in FORBIDDEN_HOME):
             raise Refused(f'home: {shown(name)} is never in an archive')
@@ -1156,7 +1159,7 @@ def cmd_extract(args):
             if rel is None:
                 continue
             segments = rel.split('/')
-            if part == 'home' and segments[0] in skip:
+            if part == 'home' and (segments[0] in skip or segments[0] in GONE_HOME_USERS):
                 continue
             at = parent_fd(segments[:-1])
             leaf = segments[-1]

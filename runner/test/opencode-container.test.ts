@@ -99,7 +99,7 @@ function build(): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = ['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '--build-arg', 'WITH_OPENCODE=1'];
     // Only OpenCode: the other CLIs' downloads are not needed here.
-    for (const cli of ['CLAUDE', 'CODEX', 'CURSOR', 'ANTIGRAVITY', 'COPILOT']) args.push('--build-arg', `WITH_${cli}=0`);
+    for (const cli of ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT']) args.push('--build-arg', `WITH_${cli}=0`);
     const child = spawn('docker', [...args, '-t', IMAGE, ROOT], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (c) => (out += c));

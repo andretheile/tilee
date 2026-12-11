@@ -421,12 +421,12 @@ test('a level the agent cannot give here is marked with what it gets instead, an
 // lists nothing as strict as the level asked does not start; the page says so before, where the
 // level is chosen and on every routine it concerns, and after, with a way to the settings.
 test('an agent that cannot be as strict as asked: its runs will not start, the page says so before, and the notice after leads to the settings', async ({ world, server }) => {
-  const message = 'Cursor CLI cannot be kept to searching, so this run did not start. Choose another agent, or set its internet to “open” or more in Settings, Models and internet.';
+  const message = 'Example CLI cannot be kept to searching, so this run did not start. Choose another agent, or set its internet to “open” or more in Settings, Models and internet.';
   const { page, runner } = await ready(world, 'ref', {
     onRun: async (run, r) => {
       // As the real runner ends such a run.
       // With its code, as the real runner sends it: the page knows the notice by it.
-      await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message, messageSaid: { code: 'internet.impossible.search', values: { agent: 'Cursor CLI', lowest: 'open' } } }, commit: null }]);
+      await r.runEvents(run.run, [{ type: 'end', ok: false, text: '', error: { kind: 'unavailable', message, messageSaid: { code: 'internet.impossible.search', values: { agent: 'Example CLI', lowest: 'open' } } }, commit: null }]);
     },
   });
   // Like Antigravity: its search has no switch, so nothing stricter than "search".

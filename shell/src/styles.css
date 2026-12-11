@@ -10244,7 +10244,7 @@ pre.routine-change-before {
   border-top: 1px solid var(--board-border);
 }
 
-.choice:hover:not([data-off]) {
+.choice:hover {
   background: var(--hover);
 }
 
@@ -10257,11 +10257,6 @@ pre.routine-change-before {
 .choice[data-on] {
   background: color-mix(in srgb, var(--board-accent) 7%, transparent);
   box-shadow: inset 3px 0 0 var(--board-accent);
-}
-
-.choice[data-off] {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .choice:has(input:focus-visible) {

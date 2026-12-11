@@ -44,7 +44,7 @@ const PLAN_NEEDS: Record<AgentName, () => string> = {
   codex: () => t('included in paid ChatGPT plans'),
   copilot: () => t('included in GitHub Copilot plans'),
   antigravity: () => t('sign in with your Google account'),
-  cursor: () => t('a Cursor subscription'),
+  grok: () => t('included in SuperGrok and X Premium Plus'),
   opencode: () => t('an API key of a model provider, such as OpenRouter'),
 };
 
@@ -53,7 +53,7 @@ const PLAN_NAMES: Record<AgentName, () => string> = {
   codex: () => t('a paid ChatGPT plan'),
   copilot: () => t('GitHub Copilot#plan'),
   antigravity: () => t('Antigravity with your Google account'),
-  cursor: () => t('Cursor#plan'),
+  grok: () => t('SuperGrok or X Premium Plus'),
   opencode: () => t('OpenCode#plan'),
 };
 
@@ -232,16 +232,6 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
             <span className="choice-radio" aria-hidden="true" />
           </label>
         ))}
-        <label className="choice" data-off="">
-          <input type="radio" name="welcome-agent" value="cursor" disabled />
-          <span className="agent-mark" aria-hidden="true">
-            {initials(AGENT_LABELS.cursor)}
-          </span>
-          <span className="choice-text">
-            <span className="choice-name">{AGENT_LABELS.cursor}</span>
-            <span className="choice-sub">{t("Can't be connected from this page yet.")}</span>
-          </span>
-        </label>
       </div>
       {error && (
         <p className="form-error" role="alert">

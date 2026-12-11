@@ -43,10 +43,11 @@ const stateSchema = z.object(
 );
 
 /**
- * A runner newer than the hub may report an agent the hub does not know yet; its entry is left out (the
- * route keeps only known agents) and the rest of the report counts, so that a workspace on its person's
- * own computer, updated before the hub, keeps its agents on the page. A name must still look like an
- * agent's.
+ * A runner newer than the hub may report an agent the hub does not know yet, and a runner older than
+ * the hub one the hub does not offer (`cursor`, before its workspace takes the new image); its entry is
+ * left out (the route keeps only known agents) and the rest of the report counts, so that a workspace
+ * on its person's own computer, updated before the hub, keeps its agents on the page. A name must
+ * still look like an agent's.
  */
 const AGENT_KEY = /^[a-z][a-z0-9-]{0,31}$/;
 

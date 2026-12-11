@@ -23,7 +23,7 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-type Cli = 'claude' | 'codex' | 'agent' | 'agy';
+type Cli = 'claude' | 'codex' | 'grok' | 'agy';
 
 async function setup(opts: { signedIn?: Cli[]; before?: (home: string) => void; beforeStart?: (hub: MockHub) => void; runner?: AgentRunnerOptions; active?: string | null } = {}) {
   const hub = new MockHub();
@@ -231,19 +231,19 @@ describe('the end of an agent\'s time, end to end', () => {
   });
 
   it('a CLI that is missing: the agents report says the runner could not sign it out', { timeout: MANY_PROCESSES_MS }, async () => {
-    const missing = { ...ADAPTERS.cursor, binary: 'board-test-no-such-cli', signOut: { command: 'board-test-no-such-cli', args: ['logout'] } };
-    const s = await setup({ runner: { adapters: { cursor: missing } } });
-    s.user.access.cursor!.staySignedIn = 1;
-    s.hub.setSignedInUntil(s.user, 'cursor', new Date(Date.now() - MINUTE).toISOString());
+    const missing = { ...ADAPTERS.grok, binary: 'board-test-no-such-cli', signOut: { command: 'board-test-no-such-cli', args: ['logout'] } };
+    const s = await setup({ runner: { adapters: { grok: missing } } });
+    s.user.access.grok!.staySignedIn = 1;
+    s.hub.setSignedInUntil(s.user, 'grok', new Date(Date.now() - MINUTE).toISOString());
     await until(() => s.log.has('access.sign-out-failed'), 30_000, 'the failed sign-out');
-    const told = 'Its time to stay signed in has ended, but Cursor is not installed';
-    await s.hub.waitFor(() => s.user.agents?.cursor?.detail.startsWith(told), 30_000, 'the report');
+    const told = 'Its time to stay signed in has ended, but Grok Build is not installed';
+    await s.hub.waitFor(() => s.user.agents?.grok?.detail.startsWith(told), 30_000, 'the report');
     // A missing CLI reports signed out, so the hub says that nothing is counted. The end has passed and
     // its login was not removed: the runner keeps it, and the message stays.
-    await s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.type === 'access-set' && o.trigger.agent === 'cursor' && o.trigger.signedInUntil === null), 30_000, 'the hub\'s "nothing counted"');
-    expect(accessOf(s.runner).view('cursor').problem).toMatch(new RegExp(`^${told}`));
-    expect(accessOf(s.runner).view('cursor').signedInUntil).not.toBeNull();
-    expect(s.user.agents!.cursor!.detail.startsWith(told)).toBe(true);
+    await s.hub.waitFor(() => s.user.outcomes.find((o) => o.trigger.type === 'access-set' && o.trigger.agent === 'grok' && o.trigger.signedInUntil === null), 30_000, 'the hub\'s "nothing counted"');
+    expect(accessOf(s.runner).view('grok').problem).toMatch(new RegExp(`^${told}`));
+    expect(accessOf(s.runner).view('grok').signedInUntil).not.toBeNull();
+    expect(s.user.agents!.grok!.detail.startsWith(told)).toBe(true);
   });
 });
 
@@ -444,12 +444,12 @@ describe('the hub\'s side, as the mock hub has it', () => {
     }
 
     // A pause with an end is over at that time, for the hub too.
-    s.user.access.cursor!.paused = true;
-    s.user.access.cursor!.pausedUntil = new Date(Date.now() - 1000).toISOString();
+    s.user.access.grok!.paused = true;
+    s.user.access.grok!.pausedUntil = new Date(Date.now() - 1000).toISOString();
     const answer = await asToken('GET', '/api/workspace/agent-access');
     expect(answer).toEqual({
       status: 200,
-      json: { agents: Object.fromEntries(['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])) },
+      json: { agents: Object.fromEntries(['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'].map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null }])) },
     });
   });
 

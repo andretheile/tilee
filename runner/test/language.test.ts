@@ -16,7 +16,7 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-const CLI = { claude: 'claude', codex: 'codex', cursor: 'agent', antigravity: 'agy', copilot: 'copilot' } as const;
+const CLI = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot' } as const;
 type Agent = keyof typeof CLI;
 
 async function setup(agent: Agent) {
@@ -60,7 +60,7 @@ async function run(s: Setup, kind: 'builder' | 'assistant' | 'routine', prompt: 
     effort: null,
     runToken: `br_${String(n).padStart(43, 'c')}`,
     ...(kind === 'routine' ? { routine: { id: `rt_${n}`, title: 'Morning', quiet: false } } : {}),
-    // Every CLI can start a run at `open` (Cursor knows no other level).
+    // Every CLI can start a run at `open`.
     ...(kind === 'builder' ? {} : { internet: 'open' }),
     ...(language ? { language } : {}),
   };

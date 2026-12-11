@@ -28,7 +28,7 @@ export const SAYING_FILES = [
   'hub/src/connects.ts', 'hub/src/onboarding.ts', 'hub/src/provisioning.ts', 'hub/src/jobs.ts', 'hub/src/triggers.ts', 'hub/src/checks.ts',
   'hub/src/agents.ts', 'hub/src/validate.ts', 'hub/src/workspace.ts', 'hub/src/boards.ts', 'hub/src/files.ts',
   'runner/src/chat.ts', 'runner/src/agent-run.ts', 'runner/src/agents/common.ts', 'runner/src/agents/claude.ts', 'runner/src/agents/codex.ts',
-  'runner/src/agents/cursor.ts', 'runner/src/agents/antigravity.ts', 'runner/src/agents/copilot.ts', 'runner/src/agents/opencode.ts', 'runner/src/agents-report.ts',
+  'runner/src/agents/grok.ts', 'runner/src/agents/antigravity.ts', 'runner/src/agents/copilot.ts', 'runner/src/agents/opencode.ts', 'runner/src/agents-report.ts',
   'runner/src/access.ts', 'runner/src/login.ts', 'runner/src/login-crypto.ts', 'runner/src/connect.ts', 'runner/src/secrets.ts',
   'runner/src/restore.ts', 'runner/src/widget-history.ts', 'runner/src/scheduler.ts', 'runner/src/board-edit.ts', 'runner/src/jobs.ts', 'runner/src/usage.ts',
   'runner/src/internet.ts', 'runner/src/runner.ts',

@@ -361,13 +361,13 @@ test('a sign-in that waits for a pasted code is still there after the page was l
 });
 
 
-// On a phone: the agents panel with points that are not built (Cursor with
-// nothing built, Antigravity run the way numbered 1), and one's own page that is off.
+// On a phone: the agents panel with points that are not built (OpenCode run the
+// way numbered 1, with nothing built, Antigravity run the way numbered 1), and one's own page that is off.
 test('the agents panel with points not built yet, and one\'s own page that is off, stay on the screen and take a finger', async ({ world }) => {
   const { page, runner, handle } = await phone(world);
   await runner.reportAgents({
     claude: agent,
-    cursor: { ...agent, version: '2026.11.20', signedIn: null, method: null, internetLevels: ['open'] },
+    opencode: { ...agent, version: '1.19.0', signedIn: null, method: null, internetLevels: ['off', 'open'], separationRev: 1 },
     antigravity: { ...agent, version: '1.5.17', internetLevels: ['search', 'open'] },
   });
   const origin = new URL(page.url()).origin;
@@ -379,7 +379,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
     const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
     await expect(dialog).toBeVisible();
     const d = await box(dialog);
-    for (const name of ['cursor', 'antigravity']) {
+    for (const name of ['opencode', 'antigravity']) {
       const section = dialog.locator(`[data-agent="${name}"]`).getByTestId('separation');
       await expect(section.locator('[data-state="not_built"]').first()).toBeVisible();
       await expect(section.getByTestId('separation-not-built')).toBeVisible();

@@ -5,7 +5,7 @@
 // englische Wort an einer Stelle, an der es auf Deutsch anders heißt.
 //
 // Wir sprechen die Person mit "du" an: kurz, freundlich, ohne Behördendeutsch. Namen von Agenten
-// und Produkten (Claude Code, Codex, Gemini CLI, Cursor CLI, GitHub Copilot CLI, Antigravity) und
+// und Produkten (Claude Code, Codex, Gemini CLI, Grok Build, GitHub Copilot CLI, Antigravity) und
 // APP_NAME bleiben, wie sie sind. Anführungszeichen „so“, Auslassungspunkte mit Leerzeichen davor
 // („Wird geladen …“), Knöpfe im Infinitiv („Speichern“), Anweisungen im Imperativ („Wähle …“).
 //
@@ -1333,7 +1333,7 @@ export const de = {
   'Needs your attention': 'Braucht deine Aufmerksamkeit',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
   'theme dark light colour color background font text size language sleep history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen Verlauf Version wiederherstellen',
-  'login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Cursor Pause',
+  'login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Grok Pause',
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
   'Telegram mail notifications#search': 'Telegram E-Mail Benachrichtigungen',
@@ -2344,12 +2344,12 @@ export const de = {
   'included in paid ChatGPT plans': 'in bezahlten ChatGPT-Abos enthalten',
   'included in GitHub Copilot plans': 'in den Abos von GitHub Copilot enthalten',
   'sign in with your Google account': 'Anmeldung mit deinem Google-Konto',
-  'a Cursor subscription': 'ein Cursor-Abo',
+  'included in SuperGrok and X Premium Plus': 'in SuperGrok und X Premium Plus enthalten',
   'Claude Pro or Max': 'Claude Pro oder Max',
   'a paid ChatGPT plan': 'ein bezahltes ChatGPT-Abo',
   'GitHub Copilot#plan': 'GitHub Copilot',
   'Antigravity with your Google account': 'Antigravity mit deinem Google-Konto',
-  'Cursor#plan': 'Cursor',
+  'SuperGrok or X Premium Plus': 'SuperGrok oder X Premium Plus',
   'Welcome · {app}': 'Willkommen · {app}',
   Steps: 'Schritte',
   'Your account': 'Dein Konto',
@@ -2370,7 +2370,6 @@ export const de = {
   "{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.":
     '{app} arbeitet mit einem KI-Abo, das du schon hast. Wähle deins: Du meldest dich auf dessen eigener Website an, und {app} sieht dein Passwort nie.',
   'from {vendor} · {needs}': 'von {vendor} · {needs}',
-  "Can't be connected from this page yet.": 'Lässt sich auf dieser Seite noch nicht verbinden.',
   "I don't have any of these": 'Ich habe keins davon',
   'Continue with {agent}': 'Weiter mit {agent}',
   '{list}, or {last}': '{list} oder {last}',
@@ -2650,6 +2649,10 @@ export const de = {
   'Signed in to {agent} again. Send your message again to go on.': 'Wieder bei {agent} angemeldet. Schick deine Nachricht noch einmal, um weiterzumachen.',
   '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.':
     '{agent} antwortet jetzt im Chat, weil {from} abgemeldet wurde. Routinen laufen erst mit {agent}, wenn du ihn auswählst.',
+  '{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.':
+    '{next} tritt hier an die Stelle von {agent}: Melde dich unter Einstellungen, Anmeldung der Agenten, an, um ihn auszuwählen.',
+  '{agent} is not offered here, so this run did not finish. Choose another agent and send your message again.':
+    '{agent} wird hier nicht angeboten, deshalb wurde dieser Lauf nicht beendet. Wähle einen anderen Agenten und schick deine Nachricht noch einmal.',
   'Your sign-in to {agent} has ended. Sign in again, then send your message again.':
     'Deine Anmeldung bei {agent} ist abgelaufen. Melde dich neu an und schick deine Nachricht dann noch einmal.',
   'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.':
@@ -3253,6 +3256,9 @@ export const de = {
   'made by the file tool': 'vom Datei-Werkzeug angelegt',
   'made by a command, as {user}': 'von einem Befehl angelegt, als {user}',
   'it has no file tool of its own, and nothing was read': 'es hat kein eigenes Datei-Werkzeug, und nichts wurde gelesen',
+  'it offered no tool but its shell, its plan and its web search, and called no other': 'es bot kein Werkzeug außer seiner Shell, seinem Plan und seiner Websuche an und rief kein anderes auf',
+  'it offered or called {n} other tool|it offered or called {n} other tools': 'es bot {n} anderes Werkzeug an oder rief es auf|es bot {n} andere Werkzeuge an oder rief sie auf',
+  'it did not say which tools it offered': 'es sagte nicht, welche Werkzeuge es anbot',
   'changed by a command': 'von einem Befehl geändert',
   results: 'Ergebnisse',
   'no page': 'keine Webseite',

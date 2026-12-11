@@ -80,3 +80,29 @@ describe('board-prep: a home volume without a marker', () => {
     expect(JSON.parse(foreign(linked).stdout)).toEqual([ME]);
   });
 });
+
+describe('board-prep: the home of a user the image does not have', () => {
+  it('cursor\'s home is removed with all in it; a link in its place is removed itself, and what it leads to stays; nothing else is touched', () => {
+    const home = tmpDir('prep-home-');
+    write(home, 'cursor/.cursor/cli-config.json', '{}');
+    write(home, 'cursor/.config/cursor/auth.json', '{"accessToken": "STAND-IN"}');
+    write(home, 'grok/.grok/auth.json', '{"access_token": "STAND-IN"}');
+    const r = withPrep(home, 'm.remove_gone_homes()');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout + r.stderr).toContain(`removed ${path.join(home, 'cursor')}, the home of a user this image does not have`);
+    expect(fs.existsSync(path.join(home, 'cursor'))).toBe(false);
+    expect(fs.existsSync(path.join(home, 'grok/.grok/auth.json'))).toBe(true);
+
+    const outside = tmpDir('outside-');
+    write(outside, 'keep.txt', 'keep');
+    fs.symlinkSync(outside, path.join(home, 'cursor'));
+    expect(withPrep(home, 'm.remove_gone_homes()').status).toBe(0);
+    expect(fs.existsSync(path.join(home, 'cursor'))).toBe(false);
+    expect(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep');
+
+    // Nothing there: nothing to say.
+    const again = withPrep(home, 'm.remove_gone_homes()');
+    expect(again.status).toBe(0);
+    expect(again.stdout + again.stderr).not.toContain('removed');
+  });
+});

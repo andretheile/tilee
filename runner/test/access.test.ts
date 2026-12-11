@@ -22,7 +22,7 @@ afterEach(() => cleanupTmp());
 type Scenario = 'normal' | 'fail' | 'hang' | 'keep' | 'fail-gone' | 'missing' | 'throw';
 const AGY_LOGIN = '/opt/board/runner/exec/board-agy-login';
 const COPILOT_LOGIN = '/opt/board/runner/exec/board-copilot-login';
-const BINARY: Record<AgentName, string> = { claude: 'claude', codex: 'codex', cursor: 'agent', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' };
+const BINARY: Record<AgentName, string> = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' };
 
 /** CLIs that answer at once, the way the real ones do for status and sign-out (see src/agents). */
 function stubCli(logins: Record<string, boolean>, scenario: Record<string, Scenario>, calls: string[]): RunCommand {
@@ -54,7 +54,7 @@ function stubCli(logins: Record<string, boolean>, scenario: Record<string, Scena
     }
     if (command === 'claude') return { code: signedIn ? 0 : 1, stdout: JSON.stringify({ loggedIn: signedIn, authMethod: signedIn ? 'claude.ai' : 'none' }), stderr: '' };
     if (command === 'codex') return signedIn ? { code: 0, stdout: 'Logged in using ChatGPT\n', stderr: '' } : { code: 1, stdout: '', stderr: 'Not logged in\n' };
-    if (command === 'agent') return { code: 0, stdout: JSON.stringify({ isAuthenticated: signedIn }), stderr: '' };
+    if (command === 'grok') return { code: 0, stdout: JSON.stringify({ isAuthenticated: signedIn }), stderr: '' };
     return { code: 64, stdout: '', stderr: '' };
   };
 }
@@ -79,7 +79,7 @@ function harness(opts: HarnessOptions = {}) {
   }
   const clock = opts.clock ?? new ManualClock();
   const log = memoryLogger();
-  const logins: Record<string, boolean> = Object.fromEntries((opts.signedIn ?? ['claude', 'codex', 'cursor']).map((a) => [BINARY[a], true]));
+  const logins: Record<string, boolean> = Object.fromEntries((opts.signedIn ?? ['claude', 'codex', 'grok']).map((a) => [BINARY[a], true]));
   const scenario: Record<string, Scenario> = Object.fromEntries(Object.entries(opts.scenario ?? {}).map(([a, s]) => [BINARY[a as AgentName], s]));
   const calls: string[] = [];
   const stopped: Array<{ agent: AgentName; kind: string; message: string; dropSession: boolean }> = [];
@@ -204,7 +204,7 @@ describe('the end of an agent\'s time, on the runner\'s clock', () => {
     expect(h.access.refusal('codex')).toBeNull();
     h.clock.advance(3 * HOUR);
     await h.signedOut('codex');
-    expect(h.logins).toMatchObject({ claude: false, codex: false, agent: true });
+    expect(h.logins).toMatchObject({ claude: false, codex: false, grok: true });
     expect(h.stopped.map((s) => s.agent)).toEqual(['claude', 'codex']);
   });
 
@@ -331,7 +331,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     const h = harness({ record: allAlways() }).begin();
     const end = h.clock.now() + 4 * HOUR;
     await h.set('codex', end);
-    await h.access.handleTrigger({ type: 'pause', agent: 'cursor', until: null });
+    await h.access.handleTrigger({ type: 'pause', agent: 'grok', until: null });
     expect(fs.statSync(h.file).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(path.dirname(h.file))).toEqual(['agent-access.json']);
     const saved = JSON.parse(fs.readFileSync(h.file, 'utf8'));
@@ -340,7 +340,7 @@ describe('the record in ~/.board/agent-access.json', () => {
       agents: {
         claude: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null },
         codex: { staySignedIn: 4, signedInUntil: new Date(end).toISOString(), endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null },
-        cursor: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: true, pausedUntil: null, signedOutFor: null },
+        grok: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: true, pausedUntil: null, signedOutFor: null },
         antigravity: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null },
         copilot: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null },
         opencode: { staySignedIn: 'always', signedInUntil: null, endByRunner: false, paused: false, pausedUntil: null, signedOutFor: null },
@@ -348,7 +348,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     });
     const next = harness({ home: h.home, clock: h.clock }).begin();
     expect(next.access.view('codex')).toMatchObject({ known: true, signedInUntil: new Date(end).toISOString() });
-    expect(next.access.refusal('cursor')).toContain('paused');
+    expect(next.access.refusal('grok')).toContain('paused');
   });
 
   it('a record that others may read is made private again', () => {
@@ -406,12 +406,12 @@ describe('the record in ~/.board/agent-access.json', () => {
     h.clock.advance(1);
     await h.signedOut('claude');
     await h.signedOut('codex');
-    await h.signedOut('cursor');
+    await h.signedOut('grok');
     // Antigravity is signed out the same way, through the image's program.
     await h.signedOut('antigravity');
     // GitHub Copilot CLI too, through its program.
     await h.signedOut('copilot');
-    expect(h.log.events.find((e) => e.event === 'access.unknown-time-up')?.fields.agents).toBe('claude,codex,cursor,antigravity,copilot,opencode');
+    expect(h.log.events.find((e) => e.event === 'access.unknown-time-up')?.fields.agents).toBe('claude,codex,grok,antigravity,copilot,opencode');
     expect(h.logins).toMatchObject({ claude: false, codex: false });
     expect(h.access.view('antigravity').problem).toBeNull();
     expect(h.calls).toContain(`${AGY_LOGIN} sign-out`);
@@ -458,7 +458,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     const h = harness({ record }).begin();
     expect(h.access.view('claude')).toMatchObject({ known: false, unknownWhy: 'unreadable' });
     expect(h.access.view('codex')).toMatchObject({ known: false, unknownWhy: 'unreadable' });
-    expect(h.access.view('cursor').known).toBe(true);
+    expect(h.access.view('grok').known).toBe(true);
     expect(h.log.events.filter((e) => e.event === 'access.entry-unreadable').map((e) => [e.fields.agent, e.fields.reason])).toEqual([['claude', 'not readable'], ['codex', 'missing from the record']]);
     // A pause says nothing about the end: the agent stays unknown, and so does its record.
     await h.access.handleTrigger({ type: 'pause', agent: 'claude', until: null });
@@ -470,7 +470,7 @@ describe('the record in ~/.board/agent-access.json', () => {
     // The record held something about codex that is lost: signed out when the hub has not answered.
     h.clock.advance(DEFAULT_ACCESS_TIMINGS.unknownGraceMs);
     await h.signedOut('codex');
-    expect(h.logouts('claude') + h.logouts('cursor')).toBe(0);
+    expect(h.logouts('claude') + h.logouts('grok')).toBe(0);
   });
 
   it('a record that cannot be read at all (a folder in its place) does not crash the runner', async () => {
@@ -607,13 +607,13 @@ describe('a sign-out that fails', () => {
   });
 
   it('a CLI that is missing: the user is told, and it is not tried again until the next start', async () => {
-    const h = harness({ record: allAlways(), scenario: { cursor: 'missing' } }).begin();
-    await h.set('cursor', h.clock.now() - 1);
-    await until(() => h.access.view('cursor').problem, 5000, 'the problem');
-    expect(h.access.view('cursor').problem).toBe('Its time to stay signed in has ended, but Cursor is not installed, so it could not be signed out. A login it left in /home/cursor stays until removed in a terminal, as the user cursor.');
+    const h = harness({ record: allAlways(), scenario: { grok: 'missing' } }).begin();
+    await h.set('grok', h.clock.now() - 1);
+    await until(() => h.access.view('grok').problem, 5000, 'the problem');
+    expect(h.access.view('grok').problem).toBe('Its time to stay signed in has ended, but Grok Build is not installed, so it could not be signed out. A login it left in /home/grok stays until removed in a terminal, as the user grok.');
     h.clock.advance(10 * DEFAULT_ACCESS_TIMINGS.signOutRetryMs);
     await flush();
-    expect(h.logouts('cursor')).toBe(1);
+    expect(h.logouts('grok')).toBe(1);
   });
 
   it('a login removed in a terminal clears the message with the next check', async () => {

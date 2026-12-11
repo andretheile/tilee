@@ -97,7 +97,7 @@ describe('runner process', () => {
 
     const user = hub.user('ann');
     await hub.waitFor(() => user.snapshots.draft && user.snapshots.published && user.history && user.agents, 10_000, 'uploads from the new workspace');
-    expect(Object.keys(user.agents!)).toEqual(['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode']);
+    expect(Object.keys(user.agents!)).toEqual(['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode']);
     expect(user.agents!.claude).toMatchObject({ installed: true, version: '2.1.326', signedIn: false });
     expect(git(dir, env, 'log', '--format=%s')).toBe('Initial board');
     expect(user.history!.commits).toHaveLength(1);

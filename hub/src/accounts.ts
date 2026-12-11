@@ -1328,6 +1328,30 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE telegram_outbox ADD COLUMN thread_id INTEGER;
   ALTER TABLE telegram_offset ADD COLUMN topics INTEGER NOT NULL DEFAULT 0;
   `,
+  // 49: Grok Build takes the place of Cursor (agent id `cursor`), which leaves every table. An
+  // account whose chat Cursor answered has no agent chosen afterwards and finds one notice in its
+  // assistant's conversation (chat.agent_gone, with the hub's English text beside its code, as every
+  // notice); its models and thinking levels, the runner's report, the stay-signed-in and pause
+  // settings, the check results and the first visit's choice lose Cursor's entry; a run of Cursor's
+  // that waits or runs ends as failed (chat.agent_not_offered). Finished runs keep their history.
+  `
+  INSERT INTO chat_messages (id, user_id, conversation, role, text, at, notice, said)
+    SELECT 'msg_' || lower(hex(randomblob(12))), user_id, 'assistant', 'notice',
+      'Grok Build takes the place of Cursor here: sign in to it in Settings, Agent sign-in, to choose it.',
+      strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'agent',
+      json_object('text', json_object('code', 'chat.agent_gone', 'values', json_object('agent', 'Cursor', 'next', 'Grok Build')))
+    FROM agent_state WHERE active = 'cursor';
+  UPDATE agent_state SET active = NULL, chosen_by = NULL WHERE active = 'cursor';
+  UPDATE agent_state SET models = json_remove(models, '$.cursor') WHERE json_valid(models) AND json_type(models, '$.cursor') IS NOT NULL;
+  UPDATE agent_state SET report = json_remove(report, '$.cursor') WHERE json_valid(report) AND json_type(report, '$.cursor') IS NOT NULL;
+  DELETE FROM agent_access WHERE agent = 'cursor';
+  DELETE FROM agent_checks WHERE agent = 'cursor';
+  UPDATE onboarding SET agent = NULL WHERE agent = 'cursor';
+  UPDATE chat_runs SET status = 'failed', ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), error_kind = 'unavailable',
+      error_message = 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
+      error_said = json_object('code', 'chat.agent_not_offered', 'values', json_object('agent', 'Cursor'))
+    WHERE agent = 'cursor' AND status IN ('queued', 'running');
+  `,
 ];
 
 /** The schema version this code works with. */

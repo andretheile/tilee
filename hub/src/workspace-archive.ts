@@ -44,6 +44,7 @@ import {
   AGENT_NAMES,
   CHANNEL_NAMES,
   GIVEN_FILE_ID_PATTERN,
+  GONE_AGENT_LABELS,
   CONVERSATIONS,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
@@ -184,6 +185,28 @@ const listSchema = z.strictObject({
 const tokenOrNone = z.string().regex(PUBLIC_TOKEN_PATTERN, 'not a token').nullable();
 const accessLevel = z.enum(['view', 'edit']);
 
+/** Agent ids an older archive may name that this hub does not have: those of the agents that left. */
+const RETIRED_AGENTS: readonly string[] = Object.keys(GONE_AGENT_LABELS);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * An archive that names such an id comes back without it: no agent chosen and no access row for it,
+ * as step 49 left the hub's own rows. Everything else is the schema's to judge.
+ */
+function withoutRetiredAgents(raw: unknown): unknown {
+  if (!isRecord(raw) || !isRecord(raw.agents)) return raw;
+  const { state, access } = raw.agents;
+  const retired = (v: unknown) => typeof v === 'string' && RETIRED_AGENTS.includes(v);
+  return {
+    ...raw,
+    agents: {
+      ...raw.agents,
+      ...(isRecord(state) && retired(state.active) ? { state: { ...state, active: null, chosenBy: null } } : {}),
+      ...(Array.isArray(access) ? { access: access.filter((x) => !(isRecord(x) && retired(x.agent))) } : {}),
+    },
+  };
+}
+
 const hubArchiveSchema = z.strictObject({
   version: z.literal(HUB_ARCHIVE_VERSION),
   exportedAt: iso,
@@ -305,7 +328,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('hub.json must be a JSON object');
   const version = (raw as { version?: unknown }).version;
   if (version !== HUB_ARCHIVE_VERSION) throw new Error(`hub.json has the version ${JSON.stringify(version)}; this hub knows ${HUB_ARCHIVE_VERSION}`);
-  const parsed = hubArchiveSchema.safeParse(raw);
+  const parsed = hubArchiveSchema.safeParse(withoutRetiredAgents(raw));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path?.length ? `${issue.path.join('.')}: ` : '';
@@ -696,7 +719,7 @@ interface ImportPlan {
 const AGENT_HOMES: Record<(typeof AGENT_NAMES)[number], string> = {
   claude: 'claude',
   codex: 'codex',
-  cursor: 'cursor',
+  grok: 'grok',
   antigravity: 'agy',
   copilot: 'copilot',
   opencode: 'opencode',

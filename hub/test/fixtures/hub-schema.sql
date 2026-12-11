@@ -1,4 +1,4 @@
--- user_version 48
+-- user_version 49
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);

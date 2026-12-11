@@ -1,7 +1,7 @@
 // Who runs as whom, from the runner's side.
 //
 // In a workspace container every program the runner starts runs as a user of its own: each agent
-// CLI as that CLI's user (claude, codex, cursor, agy, copilot), refresh and connect scripts as `script`, jobs
+// CLI as that CLI's user (claude, codex, grok, agy, copilot, opencode), refresh and connect scripts as `script`, jobs
 // as `job`, git as `work`. The runner cannot switch user itself; it asks the exec service of that user
 // (runner/exec/board_exec.py), through a small client that it starts with the program's standard
 // input, output and error and that passes them on over the service's socket. That client behaves
@@ -23,14 +23,14 @@ import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
 
 /** The image's users for projects, one per project (project1 to project4). */
 export type ProjectUser = `project${number}`;
-export type ExecUser = 'claude' | 'codex' | 'cursor' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser;
+export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
 const dbUser = (user: string) => DB_USERS.has(user) || /^project[0-9]+$/.test(user);
-export type CliUser = 'claude' | 'codex' | 'cursor' | 'agy' | 'copilot' | 'opencode';
+export type CliUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode';
 
 /** The Unix user each agent CLI runs as. */
-export const AGENT_USER: Readonly<Record<AgentName, CliUser>> = { claude: 'claude', codex: 'codex', cursor: 'cursor', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' };
+export const AGENT_USER: Readonly<Record<AgentName, CliUser>> = { claude: 'claude', codex: 'codex', grok: 'grok', antigravity: 'agy', copilot: 'copilot', opencode: 'opencode' };
 /**
  * The image's program that tells whether the Antigravity CLI's login file
  * holds a login, and removes it on a sign-out, run as agy by its full path.
@@ -43,7 +43,7 @@ export const IMAGE_AGY_LOGIN = '/opt/board/runner/exec/board-agy-login';
 export const IMAGE_COPILOT_LOGIN = '/opt/board/runner/exec/board-copilot-login';
 /** The user of a short command, by the binary an adapter names (the image's login programs by their full path). */
 export const BINARY_USER: Readonly<Record<string, CliUser>> = {
-  claude: 'claude', codex: 'codex', agent: 'cursor', 'cursor-agent': 'cursor', agy: 'agy', [IMAGE_AGY_LOGIN]: 'agy', copilot: 'copilot', [IMAGE_COPILOT_LOGIN]: 'copilot', opencode: 'opencode',
+  claude: 'claude', codex: 'codex', grok: 'grok', agy: 'agy', [IMAGE_AGY_LOGIN]: 'agy', copilot: 'copilot', [IMAGE_COPILOT_LOGIN]: 'copilot', opencode: 'opencode',
 };
 
 /** runner/exec/board_exec.py, next to src/ and dist/. */
@@ -201,7 +201,7 @@ export function readUserIds(passwd = '/etc/passwd', group = '/etc/group'): UserI
   const user = (name: string) => need(ids, name, 'user');
   return {
     runner: user('runner'),
-    cli: { claude: user('claude'), codex: user('codex'), cursor: user('cursor'), agy: user('agy'), copilot: user('copilot'), opencode: user('opencode') },
+    cli: { claude: user('claude'), codex: user('codex'), grok: user('grok'), agy: user('agy'), copilot: user('copilot'), opencode: user('opencode') },
     work: user('work'),
     quiet: user('quiet'),
     script: user('script'),
@@ -287,6 +287,9 @@ export const IMAGE_COPILOT_HOME = '/opt/board/runner/exec/board-copilot-home';
 export const IMAGE_AGY_HOME = '/opt/board/runner/exec/board-agy-home';
 /** The image's program that clears OpenCode's home before a run, as opencode. */
 export const IMAGE_OPENCODE_HOME = '/opt/board/runner/exec/board-opencode-home';
+
+/** The image's program that clears Grok Build's home before a run, as grok. */
+export const IMAGE_GROK_HOME = '/opt/board/runner/exec/board-grok-home';
 /** The image's program that makes what agy's file tools wrote writable for the group, as agy. */
 export const IMAGE_AGY_SHARE = '/opt/board/runner/exec/board-agy-share';
 /** The image's program that refuses whatever it is asked to run (agy's workflow interpreter). */
