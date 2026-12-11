@@ -385,7 +385,7 @@ test('at phone width the chat has both tabs, and the routines panel fits', async
   expect(box?.width).toBe(phone.width);
   const builder = await panel.getByRole('tab', { name: 'Builder' }).boundingBox();
   expect((builder?.x ?? 0) + (builder?.width ?? 0)).toBeLessThanOrEqual(phone.width);
-  await panel.getByRole('button', { name: 'Close the chat' }).click();
+  await panel.getByRole('button', { name: 'Back to the board' }).click();
   const dialog = await openRoutines(page);
   await dialog.getByRole('button', { name: 'Add a routine' }).click();
   await expect(dialog.getByLabel('Sunday')).toBeAttached();

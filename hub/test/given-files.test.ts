@@ -455,7 +455,7 @@ describe('a widget\'s pictures, for whoever may see the widget and for nobody el
     expect((await world.api('GET', '/api/shared', { as: 'carol' })).body.widgets).toEqual([]);
     expect((await world.api('GET', '/api/files', { as: 'carol' })).body.files).toEqual([]);
     const sealed = new URL(ownerUrl).pathname.slice(3);
-    const tampered = `${WIDGETS}/f/${sealed.slice(0, -2)}${sealed.endsWith('A') ? 'B' : 'A'}${sealed.slice(-1)}`;
+    const tampered = `${WIDGETS}/f/${sealed.slice(0, -2)}${sealed.at(-2) === 'A' ? 'B' : 'A'}${sealed.slice(-1)}`;
     expect((await fetchWidget(world, tampered)).status).toBe(403);
     expect((await fetchWidget(world, `${WIDGETS}/f/${'A'.repeat(80)}`)).status).toBe(403);
     // A preview address or a document address of the widget origin is no file address.

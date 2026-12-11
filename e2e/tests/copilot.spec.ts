@@ -114,7 +114,7 @@ for (const [kind, viewport, touch] of [
     await noSideScroll(page, viewport.width);
 
     // Where the levels of internet are explained, one sentence for it: GitHub's search needs its login.
-    await page.getByRole('button', { name: 'Close the chat' }).click();
+    await page.getByRole('button', { name: touch ? 'Back to the board' : 'Close the chat' }).click();
     await openSetting(page, 'Look');
     const settings = page.locator('dialog.settings-dialog');
     await openSetting(settings.page(), 'Models and internet');

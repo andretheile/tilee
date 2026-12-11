@@ -293,6 +293,9 @@ async function cutOff(page: Page): Promise<string[]> {
       // Text that leaves its box to the side.
       const range = document.createRange();
       range.selectNodeContents(el);
+      // A count that sits at a button's corner (the bar's, where only icons show) is meant to overlap its edge.
+      const corner = el.querySelector(':scope > .bar-count');
+      if (corner && getComputedStyle(corner).position === 'absolute') range.setEndBefore(corner);
       const text = range.getBoundingClientRect();
       if (text.width > 0 && (text.right > box.right + 2 || text.left < box.left - 2)) found.push(`sticks out: ${describe(el)} (${Math.round(text.width)} in ${Math.round(box.width)})`);
     }
