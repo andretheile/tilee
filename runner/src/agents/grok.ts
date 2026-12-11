@@ -28,7 +28,13 @@
 // - Its commands: its shell tool starts bash (SHELL when its name is bash) as `bash -O extglob -c
 //   <script>`, after one `bash -O extglob -ilc` that reads the shell's state; SHELL is board-sh, so
 //   each is handed to work or quiet (chat.ts, board_exec.py). It gives each command GROK_ and CURSOR_
-//   variables of its own, which board-sh drops.
+//   variables of its own, which board-sh drops; its command script then sets CURSOR_CONVERSATION_ID
+//   and CURSOR_REQUEST_ID itself. It hands the command its shell's state and the command on
+//   descriptors 3 to 5, socket pairs, which board-sh passes on for grok only (OWN_PAIRS). In the
+//   image its first `bash -ilc` gives it no state, so each command's output ends with "dump_bash_state:
+//   command not found" and no working folder or variable carries over to the next command (seen).
+//   It starts its own background service and that service's watchdog through /bin/sh, which the image
+//   leaves open to grok alone.
 // - Its web: WebSearch is a search at the vendor (the model's API with its hosted search tool);
 //   no tool of the process opens a page. `--disable-web-search` and leaving it off the list take it
 //   away. Seen only with an API key's route; with a subscription's login nobody has seen its list.
@@ -282,7 +288,9 @@ export const grok: Adapter = {
   checkOnlyTools: GROK_ONLY_TOOLS,
   checkWeb: 'outside',
   refusedRepoFiles: GROK_REFUSED_REPO_FILES,
-  checkEnvPrefixes: ['GROK_', 'CURSOR_', 'XAI_'],
+  // Not CURSOR_: its command script itself sets CURSOR_CONVERSATION_ID and CURSOR_REQUEST_ID (the
+  // ids of the conversation and of the request, seen with 2.0.15), after board-sh, as work or quiet.
+  checkEnvPrefixes: ['GROK_', 'XAI_'],
   checkEnvKnown: Object.keys(GROK_ENV).filter((k) => k.startsWith('GROK_')),
   loginFile: '.grok/auth.json',
   passesManual: true,

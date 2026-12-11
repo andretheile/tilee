@@ -124,7 +124,7 @@ describe('Claude Code', () => {
     expect([ADAPTERS.grok.bridged, ADAPTERS.grok.homeHelper, ADAPTERS.grok.checkFileTools, ADAPTERS.grok.checkWeb, ADAPTERS.grok.checkStandIn]).toEqual([false, '/opt/board/runner/exec/board-grok-home', 'none', 'outside', undefined]);
     expect(ADAPTERS.grok.separation).toEqual({ commands: 'built', tools: 'built', network: 'built' });
     expect(ADAPTERS.grok.loginFile).toBe('.grok/auth.json');
-    expect([ADAPTERS.grok.checkEnvPrefixes, ADAPTERS.grok.passesManual, ADAPTERS.grok.checkWorkflow]).toEqual([['GROK_', 'CURSOR_', 'XAI_'], true, undefined]);
+    expect([ADAPTERS.grok.checkEnvPrefixes, ADAPTERS.grok.passesManual, ADAPTERS.grok.checkWorkflow]).toEqual([['GROK_', 'XAI_'], true, undefined]);
     // Antigravity's commands go through board-sh, its home is set before every run.
     expect([ADAPTERS.antigravity.bridged, ADAPTERS.antigravity.homeHelper, ADAPTERS.antigravity.checkFileTools, ADAPTERS.antigravity.checkWeb]).toEqual([false, '/opt/board/runner/exec/board-agy-home', 'read', 'page-tool']);
     expect(ADAPTERS.antigravity.separation).toEqual({ commands: 'built', tools: 'built', network: 'built' });

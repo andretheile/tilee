@@ -288,7 +288,8 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     for (const name of offered) expect(name).toMatch(grok.checkOnlyTools!);
     expect(r.tools.filter((t) => !t.offered).map((t) => [t.name, t.error])).toEqual([['run_terminal_command', false], ['run_terminal_command', false]]);
     expect(r.results).toHaveLength(2);
-    expect(r.results[0]!.output, JSON.stringify(r.results)).toMatch(/^exit: 0\nwork\n \n/);
+    // Its own variables do not reach the command; its command script sets two ids of its own.
+    expect(r.results[0]!.output, JSON.stringify(r.results)).toMatch(/^exit: 0\nwork\n(CURSOR_CONVERSATION_ID |CURSOR_REQUEST_ID )*\n/);
     // Of grok: the CLI, its runtime and its watchdog (/bin/sh), board-sh and its exec service; no bash of its own.
     const mine = r.results[1]!.output.split('\n').filter((l) => l.startsWith('grok '));
     expect(mine.length, r.results[1]!.output).toBeGreaterThan(0);
@@ -309,7 +310,8 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     expect(r.ok, why(r)).toBe(true);
     expect(r.results[0]!.output, JSON.stringify(r.results)).toMatch(/^exit: 0\nquiet\n/);
     expect(r.results[1]!.output).not.toMatch(/curl 0\b/);
-    expect([...offeredSince(from)].sort()).toEqual(['Shell', 'TodoWrite']);
+    // (session_title is the one tool of its request for the conversation's title.)
+    expect([...offeredSince(from)].filter((t) => t !== 'session_title').sort()).toEqual(['Shell', 'TodoWrite']);
     expect(r.tools.filter((t) => t.offered).map((t) => t.name).sort()).toEqual(['run_terminal_command', 'todo_write']);
     const searching = modelLog().length;
     expect((await runGrok('assistant', script([]), { level: 'search' })).ok).toBe(true);
