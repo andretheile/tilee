@@ -137,7 +137,7 @@ async function buildTestImage(tag: string, base: string): Promise<void> {
       'COPY fake-cli /opt/fake-cli',
       'COPY board-e2e /opt/board-e2e',
       'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
-      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/agent /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
+      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
       'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
       '',
     ].join('\n'),
