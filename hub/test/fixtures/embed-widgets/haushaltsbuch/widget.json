@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Haushaltsbuch",
+  "description": "Ausgaben pro Monat und Kategorie gegen das Budget, mit Eingabe im Tile",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

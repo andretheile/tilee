@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; }
+  .label { color: var(--board-muted); font-size: 12px; }
+  .big { font-size: clamp(28px, 12vmin, 50px); font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+  .big small { font-size: 14px; font-weight: 500; color: var(--board-muted); margin-left: 4px; letter-spacing: 0; }
+  .cost { color: var(--board-muted); margin-top: 3px; }
+  .forecast { text-align: right; min-width: 0; }
+  .forecast b { font-weight: 600; }
+  .diff { font-weight: 600; }
+  .diff.plus { color: var(--board-success); }
+  .diff.minus { color: var(--board-warning); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--board-border); }
+  .tabs button {
+    border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--board-muted);
+    padding: 4px 8px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--board-fg); border-bottom-color: var(--board-accent); font-weight: 600; }
+  .panel { flex: 1; min-height: 0; position: relative; }
+  .panel[hidden] { display: none; }
+  #p-chart canvas { position: absolute; inset: 0; }
+  .note { color: var(--board-muted); font-size: 12px; text-align: center; padding-top: 20px; }
+  #p-list { overflow-y: auto; }
+  .reading { display: grid; grid-template-columns: 80px 1fr auto auto; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--board-border); font-variant-numeric: tabular-nums; }
+  .reading .d { color: var(--board-muted); }
+  .reading .v { text-align: right; }
+  .reading .delta { color: var(--board-muted); text-align: right; min-width: 70px; }
+  .del { border: 0; background: none; color: var(--board-muted); cursor: pointer; font: inherit; font-size: 15px; padding: 0 2px; }
+  .tariff { display: grid; grid-template-columns: 1fr 110px; gap: 8px 10px; align-items: center; padding-top: 4px; }
+  .tariff span { color: var(--board-muted); }
+  input {
+    min-width: 0; width: 100%; padding: 6px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  form.add { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; }
+  form.add button {
+    border: 0; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600;
+    background: var(--board-accent); color: var(--board-accent-fg); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only form.add, body.read-only .del { display: none; }
+  body.read-only .tariff input { pointer-events: none; border-color: transparent; background: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 330px) { .tabs, .panel { display: none; } }
+  @media (max-height: 200px) { form.add, .cost { display: none; } }
+  @media (max-width: 340px) { .forecast { display: none; } }
+</style>
+</head>
+<body>
+<section class="top">
+  <div>
+    <div class="label" id="month-label">Letzter Monat</div>
+    <div class="big"><span id="kwh">–</span><small>kWh</small></div>
+    <div class="cost" id="cost"></div>
+  </div>
+  <div class="forecast">
+    <div class="label">Prognose Jahr</div>
+    <div><b id="year-kwh">–</b></div>
+    <div class="diff" id="diff"></div>
+  </div>
+</section>
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="chart" aria-selected="true">Verlauf</button>
+  <button type="button" role="tab" data-tab="list" aria-selected="false">Ablesungen</button>
+  <button type="button" role="tab" data-tab="tariff" aria-selected="false">Tarif</button>
+</nav>
+<section class="panel" id="p-chart"><canvas id="canvas" aria-label="Verbrauch pro Monat"></canvas><div class="note" id="chart-note" hidden></div></section>
+<section class="panel" id="p-list" hidden></section>
+<section class="panel" id="p-tariff" hidden>
+  <div class="tariff">
+    <span>Arbeitspreis (ct/kWh)</span><input id="t-price" inputmode="decimal" placeholder="32,5">
+    <span>Grundpreis (€/Monat)</span><input id="t-base" inputmode="decimal" placeholder="12,90">
+    <span>Abschlag (€/Monat)</span><input id="t-abschlag" inputmode="decimal" placeholder="75">
+  </div>
+</section>
+<div class="error" id="error" role="status" hidden></div>
+<form class="add" id="add" autocomplete="off">
+  <input id="r-date" type="date" aria-label="Datum der Ablesung">
+  <input id="r-value" inputmode="decimal" placeholder="Zählerstand kWh" aria-label="Zählerstand">
+  <button type="submit">Ablesen</button>
+</form>
+<script>
+  // Daten (dataVersion 1):
+  // { "readings": [ { "id": string, "date": "YYYY-MM-DD", "value": number } ],            // Zählerstand in kWh
+  //   "tariff": { "pricePerKwh": number, "basePerMonth": number, "abschlag": number } }   // Euro brutto, Preis in €/kWh
+  // Verbrauch zwischen zwei Ablesungen wird gleichmäßig auf die Tage verteilt und so den Monaten zugeordnet.
+  const $ = (id) => document.getElementById(id);
+  const DAY = 864e5;
+  const kwhFmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+  const eur = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v);
+  const dec = (s) => Number(String(s).trim().replace(/\s/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+  const dateDE = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const utc = (d) => Date.parse(`${d}T00:00:00Z`);
+
+  let stored = { readings: [], tariff: {} };
+  let pending = [];
+  let chart = null;
+  let errorTimer;
+
+  function normalize(data) {
+    const readings = (data && Array.isArray(data.readings) ? data.readings : [])
+      .filter((r) => r && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && typeof r.value === 'number')
+      .map((r, n) => ({ id: String(r.id ?? `r-${n}`), date: r.date, value: r.value }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const t = (data && data.tariff) || {};
+    return { readings, tariff: { pricePerKwh: Number(t.pricePerKwh) || 0, basePerMonth: Number(t.basePerMonth) || 0, abschlag: Number(t.abschlag) || 0 } };
+  }
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => fn(normalize(data)))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function showError(text) {
+    $('error').textContent = text;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+  const failed = (err) => showError(`Nicht gespeichert: ${err && err.message ? err.message : err}`);
+
+  // kWh pro Monat ("YYYY-MM"), Verbrauch tageweise verteilt.
+  function perMonth(readings) {
+    const months = new Map();
+    for (let i = 1; i < readings.length; i++) {
+      const a = readings[i - 1], b = readings[i];
+      const days = Math.round((utc(b.date) - utc(a.date)) / DAY);
+      if (days <= 0 || b.value < a.value) continue;
+      const perDay = (b.value - a.value) / days;
+      for (let t = utc(a.date); t < utc(b.date); t += DAY) {
+        const key = new Date(t).toISOString().slice(0, 7);
+        months.set(key, (months.get(key) || 0) + perDay);
+      }
+    }
+    return months;
+  }
+
+  function lastMonths(count) {
+    const out = [];
+    const now = new Date();
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 15);
+      out.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleDateString('de-DE', { month: 'short' }) });
+    }
+    return out;
+  }
+
+  function css(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+  function drawChart(rows, price) {
+    if (typeof Chart === 'undefined') {
+      $('chart-note').textContent = 'Das Diagramm konnte nicht geladen werden.';
+      $('chart-note').hidden = false;
+      return;
+    }
+    const hasData = rows.some((r) => r.kwh > 0);
+    $('chart-note').hidden = hasData;
+    $('chart-note').textContent = 'Ab der zweiten Ablesung siehst du hier den Verbrauch pro Monat.';
+    $('canvas').hidden = !hasData;
+    const values = rows.map((r) => Math.round(r.kwh));
+    const colors = rows.map((r) => (r.partial ? css('--board-border') : css('--board-accent')));
+    if (chart) {
+      chart.data.labels = rows.map((r) => r.label);
+      chart.data.datasets[0].data = values;
+      chart.data.datasets[0].backgroundColor = colors;
+      chart.options.plugins.tooltip.callbacks.label = (ctx) => `${kwhFmt.format(ctx.raw)} kWh${price ? ` · ${eur(ctx.raw * price)}` : ''}`;
+      chart.update('none');
+      return;
+    }
+    Chart.defaults.font.family = css('--board-font') || 'system-ui';
+    Chart.defaults.color = css('--board-muted');
+    chart = new Chart($('canvas'), {
+      type: 'bar',
+      data: { labels: rows.map((r) => r.label), datasets: [{ data: values, backgroundColor: colors, borderRadius: 4, maxBarThickness: 26 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { displayColors: false, callbacks: { label: (ctx) => `${kwhFmt.format(ctx.raw)} kWh${price ? ` · ${eur(ctx.raw * price)}` : ''}` } },
+        },
+        scales: {
+          x: { grid: { display: false }, border: { color: css('--board-border') }, ticks: { font: { size: 10 } } },
+          y: { beginAtZero: true, border: { display: false }, grid: { color: css('--board-border') }, ticks: { maxTicksLimit: 4, font: { size: 10 } } },
+        },
+      },
+    });
+  }
+
+  function renderList(readings) {
+    const box = $('p-list');
+    if (!readings.length) {
+      const p = document.createElement('div');
+      p.className = 'note';
+      p.textContent = 'Noch keine Ablesung. Trag unten den aktuellen Zählerstand ein.';
+      box.replaceChildren(p);
+      return;
+    }
+    box.replaceChildren(...readings.slice().reverse().map((r, i, list) => {
+      const prev = list[i + 1];
+      const row = document.createElement('div');
+      row.className = 'reading';
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = dateDE(r.date);
+      const v = document.createElement('span'); v.className = 'v'; v.textContent = `${kwhFmt.format(r.value)} kWh`;
+      const delta = document.createElement('span'); delta.className = 'delta';
+      delta.textContent = prev ? `+${kwhFmt.format(r.value - prev.value)}` : '';
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', `Ablesung vom ${dateDE(r.date)} löschen`);
+      del.addEventListener('click', () => change((s) => ({ ...s, readings: s.readings.filter((x) => x.id !== r.id) })));
+      row.append(d, v, delta, del);
+      return row;
+    }));
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const { readings, tariff } = view();
+    const price = tariff.pricePerKwh;
+    const months = perMonth(readings);
+    const thisMonth = new Date().toLocaleDateString('en-CA').slice(0, 7);
+    const firstDate = readings.length ? readings[0].date : '';
+    const lastDate = readings.length ? readings[readings.length - 1].date : '';
+    // Ein Monat ist vollständig, wenn Ablesungen ihn vom ersten bis zum letzten Tag abdecken.
+    const complete = (key) => key !== thisMonth
+      && (firstDate.slice(0, 7) < key || (firstDate.slice(0, 7) === key && firstDate.endsWith('-01')))
+      && lastDate.slice(0, 7) > key;
+    const rows = lastMonths(12).map((m) => ({ ...m, kwh: months.get(m.key) || 0, partial: !complete(m.key) }));
+
+    // Großer Wert: der letzte Monat, der vollständig zwischen zwei Ablesungen liegt.
+    const full = rows.filter((r) => !r.partial && r.kwh > 0);
+    const shown = full[full.length - 1];
+    if (shown) {
+      const name = new Date(`${shown.key}-15T12:00:00`).toLocaleDateString('de-DE', { month: 'long' });
+      $('month-label').textContent = name;
+      $('kwh').textContent = kwhFmt.format(shown.kwh);
+      $('cost').textContent = price ? `${eur(shown.kwh * price + tariff.basePerMonth)} inkl. Grundpreis` : 'Arbeitspreis unter „Tarif“ eintragen';
+    } else {
+      $('month-label').textContent = 'Letzter Monat';
+      $('kwh').textContent = '–';
+      $('cost').textContent = readings.length ? 'Noch kein ganzer Monat abgelesen' : 'Noch keine Ablesung';
+    }
+
+    // Jahresprognose aus dem Verbrauch der letzten bis zu 365 Tage.
+    const end = readings[readings.length - 1];
+    const startCandidates = end ? readings.filter((r) => utc(end.date) - utc(r.date) <= 365 * DAY) : [];
+    const start = startCandidates[0];
+    const span = start && end ? (utc(end.date) - utc(start.date)) / DAY : 0;
+    if (span >= 45 && end.value > start.value) {
+      const yearKwh = ((end.value - start.value) / span) * 365;
+      const yearCost = yearKwh * price + tariff.basePerMonth * 12;
+      $('year-kwh').textContent = `${kwhFmt.format(yearKwh)} kWh${price ? ` · ${eur(yearCost)}` : ''}`;
+      if (price && tariff.abschlag) {
+        const diff = tariff.abschlag * 12 - yearCost;
+        $('diff').className = `diff ${diff >= 0 ? 'plus' : 'minus'}`;
+        $('diff').textContent = diff >= 0 ? `ca. ${eur(diff)} Guthaben` : `ca. ${eur(-diff)} Nachzahlung`;
+        $('diff').title = `Abschläge ${eur(tariff.abschlag * 12)} im Jahr`;
+      } else {
+        $('diff').className = 'diff';
+        $('diff').textContent = '';
+      }
+    } else {
+      $('year-kwh').textContent = '–';
+      $('diff').className = 'label';
+      $('diff').textContent = 'ab 6 Wochen Ablesungen';
+    }
+
+    renderList(readings);
+    for (const [id, key, factor] of [['t-price', 'pricePerKwh', 100], ['t-base', 'basePerMonth', 1], ['t-abschlag', 'abschlag', 1]]) {
+      if (document.activeElement !== $(id)) $(id).value = tariff[key] ? String(Math.round(tariff[key] * factor * 100) / 100).replace('.', ',') : '';
+    }
+    if (!$('p-chart').hidden) drawChart(rows, price);
+  }
+
+  document.querySelectorAll('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
+    document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    for (const name of ['chart', 'list', 'tariff']) $(`p-${name}`).hidden = name !== tab.dataset.tab;
+    render();
+  }));
+
+  for (const [id, key, factor] of [['t-price', 'pricePerKwh', 100], ['t-base', 'basePerMonth', 1], ['t-abschlag', 'abschlag', 1]]) {
+    $(id).addEventListener('change', () => {
+      const value = dec($(id).value);
+      if (Number.isNaN(value) || value < 0) return showError('Bitte eine Zahl eintragen, z. B. 32,5');
+      change((s) => ({ ...s, tariff: { ...s.tariff, [key]: value / factor } }));
+    });
+  }
+
+  $('r-date').value = new Date().toLocaleDateString('en-CA');
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = dec($('r-value').value);
+    const date = $('r-date').value || new Date().toLocaleDateString('en-CA');
+    if (!(value > 0)) return showError('Bitte den Zählerstand in kWh eintragen.');
+    const before = view().readings.filter((r) => r.date < date).pop();
+    if (before && value < before.value) return showError(`Der Stand ist kleiner als am ${dateDE(before.date)} (${kwhFmt.format(before.value)} kWh).`);
+    const reading = { id: newId(), date, value };
+    // Eine Ablesung pro Tag: ein zweiter Wert am selben Tag ersetzt den ersten.
+    change((s) => ({ ...s, readings: [...s.readings.filter((r) => r.date !== date), reading].sort((a, b) => a.date.localeCompare(b.date)) }));
+    $('r-value').value = '';
+  });
+
+  board.onData((data) => { stored = normalize(data); render(); });
+  if (typeof board.onTheme === 'function') board.onTheme(() => { if (chart) { chart.destroy(); chart = null; } render(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Headlines",
+  "description": "Top stories from Tagesschau and Hacker News, two tabs. RSS via refresh.mjs.",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "30m" }
+}

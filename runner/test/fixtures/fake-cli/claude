@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// Fake claude for tests: see fake-cli.mjs next to this file. A Node program and not a shell
+// script, because Claude Code's user may run no real shell.
+process.argv.splice(2, 0, 'claude');
+import('file://' + encodeURI(process.argv[1].replace(/[^/]*$/, '') + 'fake-cli.mjs'));

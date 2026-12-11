@@ -1,0 +1,104 @@
+# The Redis server the hub's processes share their state through. It is
+# used together with compose.yaml (and a proxy variant), by naming it in COMPOSE_FILE in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.redis.yaml
+#
+# Without this file nothing of it is active: the hub keeps its state in its own memory, as one
+# process, and never loads its Redis client. With it, the hub joins the network board-redis and gets
+# REDIS_URL and REDIS_PASSWORD_FILE; the server is on that network and on no other. The network is
+# internal: it has no way out of the server, and nothing else is on it, no workspace ever
+# (scripts/connect-hub joins the hub to the workspaces' networks, never this one to anything). The
+# server publishes no port.
+#
+# The server is Valkey, the Linux Foundation's server of the Redis protocol (BSD 3-Clause), an image
+# fixed by its digest; REDIS_IMAGE names another (an image of Redis 7.2 or later works as well:
+# docker/redis/start runs redis-server when there is no valkey-server). It keeps nothing on disk: what
+# it holds is what a restart of the hub loses anyway, and it is lost with a restart of the server, on
+# purpose. Full, it refuses writes and drops no key.
+#
+# Its password is never in .env, in an environment or on a command line: scripts/up makes it once, in
+# the volume board-redis-secret (64 hexadecimal digits from /dev/urandom, made inside a short-lived
+# container without network), as the file redis-password, owned by root and the group 4420, mode
+# 0440, in a folder of mode 0750. The hub (in the group 4420 by group_add) and the server (its user
+# 4421, of the group 4420) mount the volume read-only. The server's users are docker/redis/users.acl:
+# the hub's user may run exactly the commands its client sends, on the keys under its own name.
+# docker/README.md, "Redis", says how to switch it on and off and how to look at it.
+
+services:
+  hub:
+    environment:
+      REDIS_URL: redis://hub@board-redis:6379
+      REDIS_PASSWORD_FILE: /run/board-redis/redis-password
+    group_add:
+      - "4420"
+    volumes:
+      - type: volume
+        source: redis-secret
+        target: /run/board-redis
+        read_only: true
+        volume:
+          nocopy: true
+    # Started after the server, but not held back by it: a hub whose server is away starts all the
+    # same and is not healthy until it is back.
+    depends_on:
+      redis:
+        condition: service_started
+    networks:
+      - redis
+
+  redis:
+    image: ${REDIS_IMAGE:-valkey/valkey:9.0.8-trixie@sha256:80def298b278d20a574e6b68d34e244c785f4600c7902fccd5f22c55743d5420}
+    container_name: board-redis
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/bin/sh", "/opt/board-redis/start"]
+    user: "4421:4420"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The server's own limit is three quarters of this (docker/redis/start).
+    mem_limit: ${REDIS_MEMORY:-256m}
+    memswap_limit: ${REDIS_MEMORY:-256m}
+    cpus: ${REDIS_CPUS:-1}
+    pids_limit: 64
+    volumes:
+      - type: bind
+        source: ./docker/redis
+        target: /opt/board-redis
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: volume
+        source: redis-secret
+        target: /run/board-redis
+        read_only: true
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD-SHELL", "sh /opt/board-redis/look ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks:
+      - redis
+
+volumes:
+  # Made by scripts/up, with its password; Compose refuses to start without it.
+  redis-secret:
+    name: board-redis-secret
+    external: true
+
+networks:
+  redis:
+    name: board-redis
+    internal: true

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "title": "Welcome",
+  "description": "Explains the board to a new user. Static, no data.",
+  "size": { "w": 4, "h": 5 }
+}

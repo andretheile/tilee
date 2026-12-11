@@ -1,0 +1,70 @@
+// Types for checking widget-sdk.js (see tsconfig.sdk.json). Not part of the hub build.
+
+type BoardThemeTokens = import('../shared/theme.ts').ThemeTokens;
+
+interface BoardSdkConfig {
+  name: string;
+  shellOrigin: string;
+  theme: import('../shared/theme.ts').ThemeTokenSet;
+  pictures?: Record<string, string>;
+}
+
+/** Who changed the data last. */
+interface BoardBy {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** A person of a tile that knows its people: only those who said yes. */
+interface BoardPerson {
+  readonly id: string;
+  readonly name: string;
+  /** Present on the tile's owner. */
+  readonly owner?: true;
+}
+
+/** One mark: whose, what and when; the hub vouches for `by`. */
+interface BoardMark {
+  readonly by: BoardBy;
+  readonly value: unknown;
+  readonly at: string;
+}
+
+interface BoardSdk {
+  readonly name: string;
+  readonly data: unknown;
+  readonly readOnly: boolean;
+  readonly by: BoardBy | null;
+  readonly byMe: boolean;
+  readonly theme: BoardThemeTokens;
+  /** The people who said yes; null where the tile does not know its people. */
+  readonly people: readonly BoardPerson[] | null;
+  /** The person looking, when they are one of `people`; null otherwise. */
+  readonly me: BoardPerson | null;
+  /** Every key's marks; null where the tile does not know its people. */
+  readonly marks: Readonly<Record<string, readonly BoardMark[]>> | null;
+  onData(fn: (data: unknown) => void): () => void;
+  setData(value: unknown): Promise<void>;
+  update(fn: (data: unknown) => unknown): Promise<unknown>;
+  onTheme(fn: (theme: BoardThemeTokens) => void): () => void;
+  query(name: string, params?: unknown[]): Promise<BoardQueryAnswer>;
+  /** Sealed address of a picture kept for this widget, or null. */
+  picture(key: string): string | null;
+  onPeople(fn: (people: readonly BoardPerson[] | null) => void): () => void;
+  onMarks(fn: (marks: Readonly<Record<string, readonly BoardMark[]>> | null, key: string | null) => void): () => void;
+  setMark(key: string, value?: unknown): Promise<readonly BoardMark[]>;
+  clearMark(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
+  clearMarks(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
+}
+
+/** What board.query resolves with. */
+interface BoardQueryAnswer {
+  columns: { name: string; type: string }[];
+  rows: unknown[][];
+  more: boolean;
+  asOf: string;
+  /** Left out for everyone but the owner where the workspace sleeps: read it as false then. */
+  stale?: boolean;
+}
+
+declare const __BOARD_SDK_CONFIG__: BoardSdkConfig;

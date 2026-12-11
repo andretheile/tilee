@@ -1,0 +1,124 @@
+// The settings window's entries by name and address, and the one way the page names where something
+// is: "Settings, Secrets". Every sentence that sends a person to an entry builds its place with
+// `settingsPlace`, so that it names the entry exactly as the window's list does. Nothing here needs
+// the browser, so that the help's texts can use it where they are checked outside one.
+
+import { t } from './i18n/index.ts';
+
+export type SettingsEntry =
+  | 'look'
+  | 'agents'
+  | 'agent'
+  | 'routines'
+  | 'channels'
+  | 'secrets'
+  | 'database'
+  | 'projects'
+  | 'sources'
+  | 'workspace'
+  | 'your-page'
+  | 'page'
+  | 'page-accounts'
+  | 'lists'
+  | 'people'
+  | 'invitations'
+  | 'proposals'
+  | 'address'
+  | 'timezone'
+  | 'passkeys'
+  | 'account';
+
+/** The two entries that lead out of the window, to a page of their own. */
+export type LeavingEntry = 'your-page' | 'lists';
+
+/** An entry the window shows on its right. */
+export type ShownEntry = Exclude<SettingsEntry, LeavingEntry>;
+
+/** What a name depends on: the session, as the page's state has it. */
+export interface NameState {
+  board: { mode: string } | null;
+  actor: unknown;
+  me: unknown;
+}
+
+/** Whether the settings offer the account itself (its deletion): a person's own session on a server. */
+export function offersAccountSettings(state: NameState): boolean {
+  return state.board?.mode === 'server' && state.actor === null && state.me !== null;
+}
+
+/** Each entry's name in the list, and the title over it on the right. */
+const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
+  look: () => t('Look'),
+  agents: () => t('Agent sign-in'),
+  agent: () => t('Models and internet'),
+  routines: () => t('Routines'),
+  channels: () => t('Messages outside the board'),
+  secrets: () => t('Secrets'),
+  database: () => t('Database'),
+  projects: () => t('Projects'),
+  sources: () => t('Publishing'),
+  workspace: () => t('Workspace'),
+  'your-page': (state) => (state?.actor ? t('Its page') : t('Your page')),
+  page: () => t('Page settings'),
+  'page-accounts': () => t('Page accounts'),
+  lists: () => t('Your lists'),
+  people: () => t('Your name in tiles'),
+  invitations: () => t('Invitations'),
+  proposals: () => t('Proposed for everyone'),
+  address: () => t('E-mail address'),
+  timezone: () => t('Time zone'),
+  passkeys: () => t('Passkeys'),
+  account: (state) => (state === null || offersAccountSettings(state) ? t('Download and delete') : t('Download your tiles')),
+};
+
+/** The address of each entry the window shows: `/settings/<this>`. */
+const SLUGS: Record<ShownEntry, string> = {
+  look: 'look',
+  agents: 'agent-sign-in',
+  agent: 'models-and-internet',
+  routines: 'routines',
+  channels: 'messages',
+  secrets: 'secrets',
+  database: 'database',
+  projects: 'projects',
+  sources: 'publishing',
+  workspace: 'workspace',
+  page: 'page-settings',
+  'page-accounts': 'page-accounts',
+  people: 'your-name-in-tiles',
+  invitations: 'invitations',
+  proposals: 'proposed-for-everyone',
+  address: 'e-mail-address',
+  timezone: 'time-zone',
+  passkeys: 'passkeys',
+  account: 'account',
+};
+
+export function isLeaving(entry: SettingsEntry): entry is LeavingEntry {
+  return entry === 'your-page' || entry === 'lists';
+}
+
+export function entryName(entry: SettingsEntry, state: NameState | null = null): string {
+  return NAMES[entry](state);
+}
+
+/** Where an entry is, in the page's words: "Settings, Secrets". The one way the page says it. */
+export function settingsPlace(entry: SettingsEntry, state: NameState | null = null): string {
+  return t('Settings, {entry}', { entry: entryName(entry, state) });
+}
+
+/** The window's address, at an entry or (null) at none in particular. */
+export function settingsPath(entry: ShownEntry | null): string {
+  return entry ? `/settings/${SLUGS[entry]}` : '/settings';
+}
+
+const SETTINGS_ROUTE = /^\/settings(?:\/([a-z-]+))?\/?$/;
+
+/** What an address asks of the window: closed (null), open at no entry, or open at one. */
+export function settingsOfPath(path: string): { entry: ShownEntry | null } | null {
+  const found = SETTINGS_ROUTE.exec(path);
+  if (!found) return null;
+  const slug = found[1];
+  const entry = slug ? ((Object.keys(SLUGS) as ShownEntry[]).find((each) => SLUGS[each] === slug) ?? null) : null;
+  return { entry };
+}

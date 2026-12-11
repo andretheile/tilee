@@ -1,0 +1,12 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/workspace","session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","model":"Claude 4 Sonnet","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Read README.md and create a summary"}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I'll read "}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","timestamp_ms":1700000000001}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"the README"}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","timestamp_ms":1700000000002}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I'll read the README"}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","model_call_id":"mc_1","timestamp_ms":1700000000003}
+{"type":"tool_call","subtype":"started","call_id":"toolu_1","tool_call":{"readToolCall":{"args":{"path":"README.md"}}},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
+{"type":"tool_call","subtype":"completed","call_id":"toolu_1","tool_call":{"readToolCall":{"args":{"path":"README.md"},"result":{"success":{"content":"TOOL OUTPUT must not leak"}}}},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
+{"type":"tool_call","subtype":"started","call_id":"toolu_2","tool_call":{"shellToolCall":{"args":{"command":"bin/board check"}}},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done! "}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","timestamp_ms":1700000000004}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Summary written."}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","timestamp_ms":1700000000005}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done! Summary written."}]},"session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff"}
+{"type":"result","subtype":"success","duration_ms":5234,"duration_api_ms":5234,"is_error":false,"result":"I'll read the READMEDone! Summary written.","session_id":"c6b62c6f-7ead-4fd6-9922-e952131177ff","request_id":"10e11780-df2f-45dc-a1ff-4540af32e9c0"}

@@ -1,0 +1,279 @@
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  DEFAULT_THEME,
+  resolveTheme,
+  themeCssVariables,
+  TILE_BACKDROP,
+  withAlpha,
+  type ThemeFile,
+  type ThemeTokens,
+} from '@tilee/hub/shared';
+import { formatDate, formatRelative, t } from './i18n/index.ts';
+
+// --- theme --------------------------------------------------------------------------------
+
+const darkQuery = '(prefers-color-scheme: dark)';
+
+function subscribeDark(callback: () => void): () => void {
+  const media = window.matchMedia(darkQuery);
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
+
+/** Theme tokens for theme.json, following the system colour scheme when the mode is `auto`. */
+export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
+  const prefersDark = useSyncExternalStore(subscribeDark, () => window.matchMedia(darkQuery).matches);
+  const key = JSON.stringify(theme ?? DEFAULT_THEME);
+  // Keyed on content: a board refresh with an unchanged theme must not restyle every widget.
+  return useMemo(() => resolveTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
+}
+
+/**
+ * The next change of the look is one the person makes on this page (the Look settings: a style, a
+ * plate, light or dark): only that one may play the reveal. The first
+ * look after a load, and a change that comes from the hub (another tab, the builder, a restore), are
+ * applied at once.
+ */
+let revealUntil = 0;
+const REVEAL_WITHIN_MS = 1000;
+
+export function revealNextLook(): void {
+  revealUntil = performance.now() + REVEAL_WITHIN_MS;
+}
+
+/**
+ * Puts the tokens on the shell's own root as the same CSS variables widgets get, and the style, font
+ * size and tile translucency as attributes and variables the stylesheet reads.
+ * The shell's `--board-surface` stays solid: only tiles are translucent. `known` is false while the
+ * page does not know the board's own theme yet (it loads): the root then says so (`data-look`
+ * "pending"), and the stylesheet shows the plain background of the system's light or dark and nothing
+ * of a style. A change of the light or dark scheme, the style or the colour plate that the person made
+ * on this page animates with the View Transitions API where the browser has it and reduced motion is
+ * not asked for; nothing else does. `standard` says that the tokens are the standard look's, shown
+ * because no board's look is there (`data-standard` on the root), so that a page opened next keeps
+ * the standard look whole (StandardLookUnlessBoard).
+ */
+export function useApplyTheme(tokens: ThemeTokens, known = true, standard = false): void {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const prevKey = root.dataset.themeKey;
+    // A colour plate shows in the page colour; its name is not among the tokens.
+    const nextKey = `${tokens.mode}:${tokens.style}:${tokens.bg}`;
+    const apply = () => {
+      for (const [name, value] of Object.entries(themeCssVariables(tokens))) root.style.setProperty(name, value);
+      root.style.colorScheme = tokens.mode;
+      root.dataset.mode = tokens.mode;
+      root.dataset.density = tokens.density;
+      root.dataset.style = tokens.style;
+      root.dataset.fontSize = tokens.fontSize;
+      root.dataset.themeKey = nextKey;
+      if (standard) root.dataset.standard = '';
+      else delete root.dataset.standard;
+      if (known) delete root.dataset.look;
+      else root.dataset.look = 'pending';
+      root.style.setProperty('--fs', String(tokens.zoom));
+      if (tokens.tileOpacity < 1) {
+        root.dataset.translucent = '';
+        root.style.setProperty('--tile-fill', withAlpha(tokens.surface, tokens.tileOpacity));
+        root.style.setProperty('--tile-backdrop', TILE_BACKDROP[tokens.mode].filter);
+      } else {
+        delete root.dataset.translucent;
+        root.style.removeProperty('--tile-fill');
+        root.style.removeProperty('--tile-backdrop');
+      }
+    };
+
+    const asked = performance.now() < revealUntil;
+    revealUntil = 0;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const startViewTransition = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
+    if (asked && known && prevKey && prevKey !== nextKey && !reducedMotion && typeof startViewTransition === 'function') {
+      try {
+        startViewTransition.call(document, apply);
+        return;
+      } catch {
+        // Fall through to synchronous update when a transition cannot start.
+      }
+    }
+    apply();
+  }, [tokens, known, standard]);
+}
+
+// --- routing ------------------------------------------------------------------------------
+
+const NAVIGATE = 'shell:navigate';
+
+function subscribePath(callback: () => void): () => void {
+  window.addEventListener('popstate', callback);
+  window.addEventListener(NAVIGATE, callback);
+  return () => {
+    window.removeEventListener('popstate', callback);
+    window.removeEventListener(NAVIGATE, callback);
+  };
+}
+
+export function usePath(): string {
+  return useSyncExternalStore(subscribePath, () => window.location.pathname);
+}
+
+/**
+ * Goes to another address of the page. `state` is kept with the history entry; `scroll: false` keeps
+ * the page where it is (the settings window, which opens over the board).
+ */
+export function navigate(to: string, options: { replace?: boolean; state?: unknown; scroll?: boolean } = {}): void {
+  if (to === window.location.pathname) return;
+  if (options.replace) window.history.replaceState(options.state ?? null, '', to);
+  else window.history.pushState(options.state ?? null, '', to);
+  window.dispatchEvent(new Event(NAVIGATE));
+  if (options.scroll !== false) window.scrollTo(0, 0);
+}
+
+/** Click handler for in-app links that keeps modified clicks (new tab, etc.) working. */
+export function linkTo(to: string) {
+  return (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to);
+  };
+}
+
+// --- time ---------------------------------------------------------------------------------
+
+const MAX_TIMEOUT_MS = 60 * 60 * 1000;
+
+/**
+ * The current time, refreshed when the next of `deadlines` passes (and at least hourly), so
+ * entries with an `until` disappear on time without polling.
+ */
+export function useNowUntil(deadlines: readonly number[]): number {
+  const [now, setNow] = useState(() => Date.now());
+  const next = deadlines.filter((t) => t > now).reduce((a, b) => Math.min(a, b), Infinity);
+  useEffect(() => {
+    const delay = Math.min(Math.max(next - Date.now() + 50, 0), MAX_TIMEOUT_MS);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [next, now]);
+  return now;
+}
+
+/** Today's date, refreshed every minute. */
+export function useToday(): Date {
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setToday(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return today;
+}
+
+/** The current time, refreshed every `intervalMs`, for texts such as "5 minutes ago". */
+export function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['year', 365 * 24 * 3600],
+  ['month', 30 * 24 * 3600],
+  ['week', 7 * 24 * 3600],
+  ['day', 24 * 3600],
+  ['hour', 3600],
+  ['minute', 60],
+];
+
+/** "just now", "5 minutes ago", "yesterday", "in 10 minutes". */
+export function relativeTime(iso: string, now: number): string {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return '';
+  const seconds = Math.round((time - now) / 1000);
+  if (Math.abs(seconds) < 45) return seconds <= 5 ? t('just now') : t('in a moment');
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return formatRelative(Math.round(seconds / size), unit);
+  }
+  return formatRelative(Math.round(seconds / 60), 'minute');
+}
+
+/** A full local date and time, for tooltips next to a relative time. */
+export function fullTime(iso: string): string {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return '';
+  return formatDate(time, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/**
+ * Brings `ref` to the top of what scrolls around it once `active`, and keeps it there while the
+ * content around it still changes size (rows that load, fonts, a longer language), until the person
+ * scrolls, presses a key or a pointer, or two seconds have passed. The first look waits for the next
+ * frame: a dialog that holds it opens (showModal) in its own effect, which runs after its children's,
+ * and an element in a closed dialog cannot be scrolled to.
+ */
+export function useReveal(ref: React.RefObject<HTMLElement | null>, active: boolean): void {
+  useEffect(() => {
+    const element = ref.current;
+    if (!active || !element) return;
+    let done = false;
+    const reveal = () => {
+      if (!done) element.scrollIntoView({ block: 'start' });
+    };
+    const frame = requestAnimationFrame(reveal);
+    const observer = new ResizeObserver(() => requestAnimationFrame(reveal));
+    observer.observe(element.closest('dialog') ?? document.body);
+    for (let child = element.parentElement?.firstElementChild; child; child = child.nextElementSibling) observer.observe(child);
+    const stop = () => {
+      done = true;
+      observer.disconnect();
+    };
+    const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    for (const name of events) window.addEventListener(name, stop, { capture: true, passive: true });
+    const timer = window.setTimeout(stop, 2000);
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      for (const name of events) window.removeEventListener(name, stop, { capture: true });
+    };
+  }, [ref, active]);
+}
+
+/** Closes a popover on Escape and on a pointer press outside it (or outside `keepOpen`). */
+/**
+ * A popover placed under its button (`at.top`, fixed to the screen): when it would go past the
+ * bottom of the screen, as from a tile low on a phone, it opens above the button (`at.above` is the
+ * button's top) or as high as the screen lets it, so that all of it can be reached.
+ */
+export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top: number; above: number }): void {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const height = element.getBoundingClientRect().height;
+    const bottom = window.innerHeight - 8;
+    const top = at.top + height <= bottom ? at.top : Math.max(8, Math.min(at.above - 6 - height, bottom - height));
+    element.style.top = `${top}px`;
+  }, [ref, at]);
+}
+
+export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, keepOpen?: string): void {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (keepOpen && (target as Element).closest?.(keepOpen)) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [ref, onClose, keepOpen]);
+}

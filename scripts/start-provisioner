@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# Starts the provisioner, or replaces its container. scripts/up runs it
+# after the hub when, and only when, .env sets PROVISIONER_SOCKET; and with --stop when it does not.
+#
+#   scripts/start-provisioner               build its image, make its token once, start or replace it
+#   scripts/start-provisioner --no-build    start the image board-provisioner:latest as it is
+#   scripts/start-provisioner --new-token   also make a new token: the hub revokes the earlier one
+#   scripts/start-provisioner --stop        stop and remove its container; its volumes stay
+#
+# Its token: made once with the hub's admin CLI (`provisioner-token <machine>`, which prints a new one
+# and revokes the machine's earlier one), handed on standard input to a short-lived container of the
+# provisioner's image that writes it into the volume board-provisioner-token, as the file
+# provisioner-token, mode 0400, owned by the provisioner's user (4411) in a folder only that user
+# opens; on the host it lies in Docker's own storage, which only root reads. The provisioner gets
+# that volume read-only at /run/secrets. The token is never an argument, never in an environment,
+# and never printed.
+#
+# Its container, board-provisioner: no network, the Docker socket, the volume board-provision at
+# /run/board-provision (the hub's socket), its state in the volume
+# board-provisioner-state, a read-only root file system with a temporary folder, no-new-privileges,
+# every capability dropped, the user 4411 in the Docker socket's group (read from the socket as a
+# container sees it, so it fits the machine) and in the group 4410 of the hub's socket folder; its log
+# at most 3 files of 10 MB. Its volumes, when they exist already, are used only with its label.
+# Its settings, PROVISION_*, come from .env (docker/README.md, "The provisioner").
+#
+# The range its creates take the workspaces' networks from (PROVISION_SUBNETS)
+# is checked here, on the host, before anything changes: one that overlaps a route of this machine
+# that is not Docker's own stops the script (exit code 2), naming the routes. The provisioner is told
+# that it was checked (PROVISION_ROUTES_CHECKED, the range), and its creates, in a container without
+# network, look no further. A route that comes later (a VPN set up afterwards) is seen at the
+# provisioner's next start. On macOS with Docker Desktop the check is left out, saying so
+# (PROVISION_ROUTES_CHECKED=left-out); anywhere else that cannot read the routes, it does not start.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+PROVISIONER_CONTAINER="${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"
+PROVISIONER_IMAGE="${BOARD_PROVISIONER_IMAGE:-board-provisioner:latest}"
+PROVISION_VOLUME="${BOARD_PROVISION_VOLUME:-board-provision}"
+STATE_VOLUME="${BOARD_PROVISIONER_STATE_VOLUME:-board-provisioner-state}"
+TOKEN_VOLUME="${BOARD_PROVISIONER_TOKEN_VOLUME:-board-provisioner-token}"
+DOCKER_SOCKET="${BOARD_DOCKER_SOCKET:-/var/run/docker.sock}"
+# docker/provisioner.Dockerfile's user, and the group of the hub's socket folder.
+PROVISIONER_UID=4411
+SOCKET_GROUP=4410
+ROLE_LABEL="board.role"
+
+usage() {
+  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+build=1
+new_token=0
+stop=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-build) build=0 ;;
+    --new-token) new_token=1 ;;
+    --stop) stop=1 ;;
+    -h | --help) usage ;;
+    *) die "unknown option $arg" ;;
+  esac
+done
+
+# Only a container this script made is stopped or replaced.
+ours() { [[ "$(container_label "$PROVISIONER_CONTAINER" "$ROLE_LABEL")" == provisioner ]]; }
+
+remove_provisioner() {
+  container_exists "$PROVISIONER_CONTAINER" || return 0
+  ours || die "a container named $PROVISIONER_CONTAINER exists that scripts/start-provisioner did not make; nothing was changed"
+  # Up to its stop timeout: a job that runs is let end, or reported as interrupted at the next start.
+  echo "Stopping $PROVISIONER_CONTAINER"
+  docker stop "$PROVISIONER_CONTAINER" >/dev/null 2>&1 || true
+  docker rm --force "$PROVISIONER_CONTAINER" >/dev/null
+  echo "Removed $PROVISIONER_CONTAINER (its volumes $STATE_VOLUME and $TOKEN_VOLUME are kept)"
+}
+
+if [[ "$stop" == 1 ]]; then
+  remove_provisioner
+  exit 0
+fi
+
+socket="$(env_setting PROVISIONER_SOCKET)"
+[[ -n "$socket" ]] || die "PROVISIONER_SOCKET is not set in .env, so the provisioner is off (docker/README.md, \"The provisioner\")"
+[[ "$socket" =~ ^/run/board-provision/[A-Za-z0-9._-]+$ ]] \
+  || die "PROVISIONER_SOCKET must be a socket in the volume board-provision, such as /run/board-provision/hub.sock"
+machine="$(env_setting PROVISION_MACHINE)"
+machine="${machine:-main}"
+[[ "$machine" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || die "PROVISION_MACHINE=\"$machine\" is not a machine name: lowercase letters, digits, - and _"
+
+# Its settings, from the environment or .env, each only when set; the provisioner checks them all at
+# its start and refuses to run with a wrong one.
+settings=(--env "PROVISION_SOCKET=$socket" --env "PROVISION_TOKEN_FILE=/run/secrets/provisioner-token" --env "PROVISION_MACHINE=$machine" --env "PROVISION_HUB_CONTAINER=$HUB_CONTAINER")
+for name in PROVISION_IMAGE PROVISION_RUNTIME PROVISION_MEMORY PROVISION_CPUS PROVISION_PIDS PROVISION_ALLOWANCE PROVISION_MAX_WORKSPACES \
+  PROVISION_MEMORY_BUDGET PROVISION_CREATES_PER_DAY PROVISION_REMOVES_PER_DAY PROVISION_GRACE_DAYS PROVISION_REMOVE PROVISION_SLEEP \
+  PROVISION_TEST_SLEEP_YOUNG_SECONDS PROVISION_TEST_SLEEP_STOPS_PER_HOUR \
+  PROVISION_SUBNETS PROVISION_SUBNET_SIZE; do
+  value="$(env_setting "$name")"
+  if [[ -n "$value" ]]; then settings+=(--env "$name=$value"); fi
+done
+
+# The provisioner's range against this machine's routes, read here because its
+# creates cannot read them; nothing is ever started on the host's network for it.
+WS_SUBNETS="$(env_setting PROVISION_SUBNETS)"
+WS_SUBNETS="${WS_SUBNETS:-10.84.0.0/16}"
+WS_SUBNET_SIZE="$(env_setting PROVISION_SUBNET_SIZE)"
+WS_SUBNET_SIZE="${WS_SUBNET_SIZE:-28}"
+WS_SUBNETS_NAME=PROVISION_SUBNETS
+WS_SUBNET_SIZE_NAME=PROVISION_SUBNET_SIZE
+check_subnet_settings
+case "$(route_reach)" in
+  ip)
+    refuse_overlapping_routes
+    routes_checked="$WS_SUBNETS"
+    echo "Checked the range $WS_SUBNETS against this machine's routes: none that is not Docker's own overlaps it"
+    ;;
+  desktop)
+    routes_checked=left-out
+    echo "This machine has no ip of the machine Docker runs on (Docker Desktop), so the range $WS_SUBNETS was not checked against routes"
+    ;;
+  missing) die "this machine has no ip (iproute2), so the range $WS_SUBNETS cannot be checked against its routes: install it; nothing was changed" ;;
+  *) die "the routes of the machine Docker runs on cannot be read from here (inside a container, or with a Docker elsewhere): run scripts/start-provisioner on that machine; nothing was changed" ;;
+esac
+settings+=(--env "PROVISION_ROUTES_CHECKED=$routes_checked")
+
+# The runtime its workspaces run under, when PROVISION_RUNTIME names one: one of the
+# provisioner's list (provisioner/src/config.ts, RUNTIMES), and one this machine's Docker has, looked
+# at here before anything changes (a name Docker does not know would show only as every create
+# failing).
+PROVISION_RUNTIMES=(runc)
+runtime="$(env_setting PROVISION_RUNTIME)"
+if [[ -n "$runtime" ]]; then
+  taken=0
+  for known in "${PROVISION_RUNTIMES[@]}"; do
+    if [[ "$runtime" == "$known" ]]; then taken=1; fi
+  done
+  [[ "$taken" == 1 ]] \
+    || die "PROVISION_RUNTIME names no runtime the provisioner takes (${PROVISION_RUNTIMES[*]}); leave it out for Docker's default; nothing was changed"
+  docker_has_runtime "$runtime" \
+    || die "Docker on this machine has no runtime $runtime (PROVISION_RUNTIME; docker info lists the runtimes it has); nothing was changed"
+  # Runc is Docker's default, which the provisioner never names; a workspace an administrator
+  # moved to another runtime by hand keeps that one when the provisioner makes it again.
+  if [[ "$runtime" == runc ]]; then
+    echo "PROVISION_RUNTIME=runc is Docker's default: the provisioner names no runtime, and a workspace moved to another by hand keeps it"
+  else
+    echo "The workspaces it makes run under the runtime $runtime (PROVISION_RUNTIME)"
+  fi
+fi
+
+if [[ "$build" == 1 ]]; then
+  echo "Building $PROVISIONER_IMAGE"
+  docker build --quiet -f "$here/../docker/provisioner.Dockerfile" -t "$PROVISIONER_IMAGE" "$here/.." >/dev/null
+fi
+docker image inspect "$PROVISIONER_IMAGE" >/dev/null 2>&1 \
+  || die "image $PROVISIONER_IMAGE not found; build it with: docker build -f docker/provisioner.Dockerfile -t $PROVISIONER_IMAGE ."
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+volume_exists "$PROVISION_VOLUME" \
+  || die "the volume $PROVISION_VOLUME does not exist: the hub makes it when PROVISIONER_SOCKET is set (compose.yaml); run scripts/up"
+# Its own volumes, made with its label; one of that name without the label is
+# another's, and is never used.
+for volume in "$STATE_VOLUME" "$TOKEN_VOLUME"; do
+  if ! volume_exists "$volume"; then
+    docker volume create --label "$ROLE_LABEL=provisioner" "$volume" >/dev/null
+    echo "Created volume $volume"
+  elif [[ "$(volume_label "$volume" "$ROLE_LABEL")" != provisioner ]]; then
+    die "a volume named $volume exists that scripts/start-provisioner did not make (it lacks the label $ROLE_LABEL=provisioner); nothing was changed"
+  fi
+done
+
+# A short-lived container of the provisioner's image, with as few rights as the provisioner itself.
+setup="$PROVISIONER_CONTAINER-setup"
+once() {
+  if container_exists "$setup"; then
+    [[ "$(container_label "$setup" "$ROLE_LABEL")" == provisioner-setup ]] || die "a container named $setup exists that scripts/start-provisioner did not make; nothing was changed"
+    docker rm --force "$setup" >/dev/null
+  fi
+  docker run --rm --pull never --name "$setup" --label "$ROLE_LABEL=provisioner-setup" --network none --read-only \
+    --cap-drop ALL --security-opt no-new-privileges:true --user "$PROVISIONER_UID:$PROVISIONER_UID" "$@"
+}
+
+# The Docker socket's group, as a container sees the socket: the group docker on a server, root on
+# Docker Desktop. The provisioner's user joins it, and needs no other right to use Docker.
+socket_group="$(once --volume "$DOCKER_SOCKET:/var/run/docker.sock" --entrypoint stat "$PROVISIONER_IMAGE" -c %g /var/run/docker.sock)" \
+  || die "the Docker socket $DOCKER_SOCKET could not be looked at from a container"
+[[ "$socket_group" =~ ^[0-9]+$ ]] || die "the Docker socket's group is not a number: $socket_group"
+
+# The token: once, or anew with --new-token. Written by a short-lived container that gets it on its
+# standard input; the first container to mount the new volume gives it the folder's owner and mode.
+has_token() { once --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets" "$PROVISIONER_IMAGE" board-provisioner token-check >/dev/null 2>&1; }
+if [[ "$new_token" == 1 ]] || ! has_token; then
+  token_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js provisioner-token "$machine" 2>&1)" \
+    || die "the hub's admin CLI could not make a provisioner token: $(head -n 1 <<<"$token_output")"
+  token="$(grep -oE 'bp_[A-Za-z0-9_-]{43}' <<<"$token_output" | head -n 1 || true)"
+  unset token_output
+  [[ -n "$token" ]] || die "the hub's admin CLI printed no provisioner token"
+  printf '%s\n' "$token" | once --interactive --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets" "$PROVISIONER_IMAGE" board-provisioner store-token \
+    || die "the provisioner's token could not be stored"
+  unset token
+  echo "Made the provisioner's token for the machine $machine (the hub revoked any earlier one)"
+fi
+
+remove_provisioner
+docker run --detach \
+  --name "$PROVISIONER_CONTAINER" \
+  --label "$ROLE_LABEL=provisioner" \
+  --hostname board-provisioner \
+  --restart unless-stopped \
+  --stop-timeout 120 \
+  --init \
+  --pull never \
+  --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+  --network none \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL \
+  --user "$PROVISIONER_UID:$PROVISIONER_UID" \
+  --group-add "$socket_group" \
+  --group-add "$SOCKET_GROUP" \
+  --memory 512m --memory-swap 512m --pids-limit 256 --cpus 1 \
+  --volume "$DOCKER_SOCKET:/var/run/docker.sock" \
+  --mount "type=volume,source=$PROVISION_VOLUME,target=/run/board-provision,volume-nocopy" \
+  --mount "type=volume,source=$STATE_VOLUME,target=/var/lib/board-provisioner" \
+  --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets,readonly" \
+  "${settings[@]}" \
+  "$PROVISIONER_IMAGE" >/dev/null
+echo "Started $PROVISIONER_CONTAINER (machine $machine, the Docker socket's group $socket_group)"
+
+# A problem shows up here and not later: wait briefly for it to reach the hub.
+for _ in $(seq 1 30); do
+  log="$(docker logs "$PROVISIONER_CONTAINER" 2>&1 || true)"
+  if grep -q ' hub.connected' <<<"$log"; then
+    echo "The provisioner is connected to the hub."
+    exit 0
+  fi
+  if grep -q ' hub.token-refused' <<<"$log"; then
+    echo "The hub refuses the provisioner's token; make a new one: scripts/start-provisioner --new-token" >&2
+    break
+  fi
+  sleep 1
+done
+echo "The provisioner has not connected to the hub yet. Its last log lines:" >&2
+docker logs --tail 15 "$PROVISIONER_CONTAINER" >&2 || true
+exit 1

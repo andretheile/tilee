@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.3 var(--board-font);
+  }
+  .clocks { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-content: center; }
+  .clock { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dial { flex: none; width: clamp(40px, 18vmin, 64px); height: clamp(40px, 18vmin, 64px); }
+  .face { fill: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface)); stroke: var(--board-border); stroke-width: 1.5; }
+  .clock.night .face { fill: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
+  .mark { stroke: var(--board-muted); stroke-width: 1.4; stroke-linecap: round; }
+  .hand { stroke: var(--board-fg); stroke-linecap: round; }
+  .hand.h { stroke-width: 3.2; }
+  .hand.m { stroke-width: 2.2; }
+  .hand.s { stroke: var(--board-accent); stroke-width: 1.2; }
+  .pin { fill: var(--board-accent); }
+  .info { min-width: 0; }
+  .city { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .city svg { width: 13px; height: 13px; flex: none; }
+  .sun { fill: none; stroke: var(--board-warning); stroke-width: 2; stroke-linecap: round; }
+  .moon { fill: var(--board-muted); }
+  .time { font-size: clamp(18px, 7vmin, 28px); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1.1; }
+  .offset { font-size: 11px; color: var(--board-muted); white-space: nowrap; }
+  .clock.here .offset { color: var(--board-accent); }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-height: 120px) { .dial { display: none; } .offset { display: none; } }
+  @media (max-width: 260px) { .clocks { grid-template-columns: 1fr; gap: 6px; } .dial { width: 32px; height: 32px; } }
+</style>
+</head>
+<body>
+<div class="clocks" id="clocks"></div>
+<div class="empty" id="empty"><strong>Noch keine Uhren</strong><span>Hier erscheinen die Städte, sobald sie gespeichert sind.</span></div>
+<script>
+  // Daten (dataVersion 1): { "clocks": [ { "label": string, "timeZone": IANA-Name, z. B. "America/New_York" } ] }
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const DAY_FROM = 7, DAY_TO = 19;   // grob: Tag zwischen 7 und 19 Uhr Ortszeit
+
+  let clocks = [];
+
+  // Uhrzeit einer Zone als Zahlen, über Intl (kennt Sommerzeit von selbst).
+  function wall(date, timeZone) {
+    const f = new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    });
+    const p = Object.fromEntries(f.formatToParts(date).map((x) => [x.type, Number(x.value)]));
+    return { ...p, ms: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) };
+  }
+
+  function offsetText(min, dayDiff) {
+    let text;
+    if (min === 0) text = 'gleiche Zeit';
+    else {
+      const abs = Math.abs(min), h = Math.floor(abs / 60), m = abs % 60;
+      text = `${min > 0 ? '+' : '−'}${h}${m ? `:${String(m).padStart(2, '0')}` : ''} Std.`;
+    }
+    if (dayDiff > 0) text += ' · morgen';
+    if (dayDiff < 0) text += ' · gestern';
+    return text;
+  }
+
+  function svg(name, attrs) {
+    const n = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  }
+
+  function build() {
+    $('empty').hidden = clocks.length > 0;
+    $('clocks').replaceChildren(...clocks.map((c) => {
+      const div = document.createElement('div');
+      div.className = 'clock';
+      const dial = svg('svg', { class: 'dial', viewBox: '0 0 64 64', 'aria-hidden': 'true' });
+      dial.append(svg('circle', { class: 'face', cx: 32, cy: 32, r: 30 }));
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6, r1 = i % 3 === 0 ? 22 : 25;
+        dial.append(svg('line', { class: 'mark', x1: 32 + r1 * Math.sin(a), y1: 32 - r1 * Math.cos(a), x2: 32 + 27 * Math.sin(a), y2: 32 - 27 * Math.cos(a) }));
+      }
+      const h = svg('line', { class: 'hand h', x1: 32, y1: 32, x2: 32, y2: 17 });
+      const m = svg('line', { class: 'hand m', x1: 32, y1: 32, x2: 32, y2: 10 });
+      const s = svg('line', { class: 'hand s', x1: 32, y1: 36, x2: 32, y2: 8 });
+      dial.append(h, m, s, svg('circle', { class: 'pin', cx: 32, cy: 32, r: 2.2 }));
+      const info = document.createElement('div');
+      info.className = 'info';
+      const city = document.createElement('div');
+      city.className = 'city';
+      const icon = svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+      const name = document.createElement('span');
+      name.textContent = c.label;
+      city.append(icon, name);
+      const time = document.createElement('div');
+      time.className = 'time';
+      const offset = document.createElement('div');
+      offset.className = 'offset';
+      info.append(city, time, offset);
+      div.append(dial, info);
+      c.nodes = { div, h, m, s, icon, time, offset };
+      return div;
+    }));
+    tick();
+  }
+
+  // Jede Sekunde: Zeiger, Digitalzeit, Tag/Nacht und Abstand zur eigenen Zeit.
+  function tick() {
+    const now = new Date();
+    const here = wall(now, LOCAL_TZ);
+    for (const c of clocks) {
+      const w = wall(now, c.timeZone);
+      const n = c.nodes;
+      const rot = (el, deg) => el.setAttribute('transform', `rotate(${deg} 32 32)`);
+      rot(n.h, (w.hour % 12) * 30 + w.minute * 0.5);
+      rot(n.m, w.minute * 6 + w.second * 0.1);
+      rot(n.s, w.second * 6);
+      n.time.textContent = `${String(w.hour).padStart(2, '0')}:${String(w.minute).padStart(2, '0')}`;
+      const day = w.hour >= DAY_FROM && w.hour < DAY_TO;
+      n.div.classList.toggle('night', !day);
+      n.icon.innerHTML = day
+        ? '<circle class="sun" cx="8" cy="8" r="3"/><path class="sun" d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/>'
+        : '<path class="moon" d="M13.5 10A6 6 0 1 1 6 2.5a4.6 4.6 0 0 0 7.5 7.5z"/>';
+      n.icon.setAttribute('aria-label', day ? 'Tag' : 'Nacht');
+      const diffMin = Math.round((w.ms - here.ms) / 60000);
+      const dayDiff = Math.round((Date.UTC(w.year, w.month - 1, w.day) - Date.UTC(here.year, here.month - 1, here.day)) / 864e5);
+      n.div.classList.toggle('here', diffMin === 0);
+      n.offset.textContent = offsetText(diffMin, dayDiff);
+      n.div.title = new Intl.DateTimeFormat('de-DE', { timeZone: c.timeZone, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(now);
+    }
+  }
+
+  // Nur Zonen, die der Browser kennt.
+  const known = (tz) => { try { new Intl.DateTimeFormat('de-DE', { timeZone: tz }); return true; } catch { return false; } };
+
+  board.onData((data) => {
+    clocks = (Array.isArray(data?.clocks) ? data.clocks : [])
+      .filter((c) => c && typeof c.timeZone === 'string' && known(c.timeZone))
+      .map((c) => ({ label: c.label || c.timeZone.split('/').pop().replace(/_/g, ' '), timeZone: c.timeZone }));
+    build();
+  });
+  setInterval(() => { if (clocks.length) tick(); }, 1000);
+</script>
+</body>
+</html>

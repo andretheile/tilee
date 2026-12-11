@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .date { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  figure { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; overflow: hidden; }
+  blockquote { margin: 0; font-size: clamp(15px, 6.5vmin, 24px); line-height: 1.3; font-weight: 500; text-wrap: balance; overflow-wrap: anywhere; }
+  blockquote.long { font-size: clamp(13px, 4.6vmin, 18px); }
+  blockquote::before { content: "„"; color: var(--board-accent); }
+  blockquote::after { content: "“"; color: var(--board-accent); }
+  blockquote[lang="en"]::before { content: "“"; }
+  blockquote[lang="en"]::after { content: "”"; }
+  figcaption { color: var(--board-muted); }
+  figcaption b { color: var(--board-fg); font-weight: 600; }
+  .actions { display: flex; gap: 12px; align-items: center; }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--board-accent); }
+  .link.liked { font-weight: 600; }
+  .count { margin-left: auto; font-size: 11px; color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  [hidden] { display: none !important; }
+  body.read-only #like { display: none; }
+  @media (max-height: 170px) { .date, .actions { display: none; } }
+  @media (max-height: 110px) { figcaption { display: none; } }
+</style>
+</head>
+<body>
+<div class="date" id="date"></div>
+<figure>
+  <blockquote id="quote"></blockquote>
+  <figcaption id="author"></figcaption>
+</figure>
+<div class="actions">
+  <button class="link" id="like" type="button">♡ Merken</button>
+  <button class="link" id="next" type="button">Noch eins</button>
+  <span class="count" id="count"></span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Daten (dataVersion 1, optional): { "liked": [ Zitattext ] }  – gemerkte Zitate. null = noch keins gemerkt.
+  // Die Zitate selbst stehen fest im Widget; welches gezeigt wird, hängt nur vom Datum ab.
+  const QUOTES = [
+    { t: "Das Gute – dieser Satz steht fest – ist stets das Böse, was man lässt.", a: "Wilhelm Busch", w: "Die fromme Helene" },
+    { t: "Wer immer strebend sich bemüht, den können wir erlösen.", a: "Johann Wolfgang von Goethe", w: "Faust II" },
+    { t: "Edel sei der Mensch, hilfreich und gut!", a: "Johann Wolfgang von Goethe", w: "Das Göttliche" },
+    { t: "Grau, teurer Freund, ist alle Theorie, und grün des Lebens goldner Baum.", a: "Johann Wolfgang von Goethe", w: "Faust I" },
+    { t: "Es irrt der Mensch, solang er strebt.", a: "Johann Wolfgang von Goethe", w: "Faust I" },
+    { t: "Zwei Seelen wohnen, ach! in meiner Brust.", a: "Johann Wolfgang von Goethe", w: "Faust I" },
+    { t: "Ich bin ein Teil von jener Kraft, die stets das Böse will und stets das Gute schafft.", a: "Johann Wolfgang von Goethe", w: "Faust I" },
+    { t: "Es ist nicht genug, zu wissen, man muss auch anwenden; es ist nicht genug, zu wollen, man muss auch tun.", a: "Johann Wolfgang von Goethe", w: "Wilhelm Meisters Wanderjahre" },
+    { t: "Alles Gescheite ist schon gedacht worden, man muss nur versuchen, es noch einmal zu denken.", a: "Johann Wolfgang von Goethe", w: "Wilhelm Meisters Wanderjahre" },
+    { t: "In der Beschränkung zeigt sich erst der Meister.", a: "Johann Wolfgang von Goethe", w: "Natur und Kunst" },
+    { t: "Wer fremde Sprachen nicht kennt, weiß nichts von seiner eigenen.", a: "Johann Wolfgang von Goethe", w: "Maximen und Reflexionen" },
+    { t: "Was mich nicht umbringt, macht mich stärker.", a: "Friedrich Nietzsche", w: "Götzen-Dämmerung" },
+    { t: "Ohne Musik wäre das Leben ein Irrtum.", a: "Friedrich Nietzsche", w: "Götzen-Dämmerung" },
+    { t: "Man muss noch Chaos in sich haben, um einen tanzenden Stern gebären zu können.", a: "Friedrich Nietzsche", w: "Also sprach Zarathustra" },
+    { t: "Hat man sein Warum des Lebens, so verträgt man sich fast mit jedem Wie.", a: "Friedrich Nietzsche", w: "Götzen-Dämmerung" },
+    { t: "Der Mensch ist nur da ganz Mensch, wo er spielt.", a: "Friedrich Schiller", w: "Über die ästhetische Erziehung des Menschen" },
+    { t: "Mit der Dummheit kämpfen Götter selbst vergebens.", a: "Friedrich Schiller", w: "Die Jungfrau von Orleans" },
+    { t: "Habe Mut, dich deines eigenen Verstandes zu bedienen!", a: "Immanuel Kant", w: "Was ist Aufklärung?" },
+    { t: "Zwei Dinge erfüllen das Gemüt mit immer neuer und zunehmender Bewunderung und Ehrfurcht, je öfter und anhaltender sich das Nachdenken damit beschäftigt: der bestirnte Himmel über mir und das moralische Gesetz in mir.", a: "Immanuel Kant", w: "Kritik der praktischen Vernunft" },
+    { t: "Die Grenzen meiner Sprache bedeuten die Grenzen meiner Welt.", a: "Ludwig Wittgenstein", w: "Tractatus logico-philosophicus" },
+    { t: "Wovon man nicht sprechen kann, darüber muss man schweigen.", a: "Ludwig Wittgenstein", w: "Tractatus logico-philosophicus" },
+    { t: "Man sieht nur mit dem Herzen gut. Das Wesentliche ist für die Augen unsichtbar.", a: "Antoine de Saint-Exupéry", w: "Der kleine Prinz" },
+    { t: "Denk ich an Deutschland in der Nacht, dann bin ich um den Schlaf gebracht.", a: "Heinrich Heine", w: "Nachtgedanken" },
+    { t: "Wenn jemand eine Reise tut, so kann er was erzählen.", a: "Matthias Claudius", w: "Urians Reise um die Welt" },
+    { t: "Im Grunde sind es immer die Verbindungen mit Menschen, die dem Leben seinen Wert geben.", a: "Wilhelm von Humboldt" },
+    { t: "Der aus Büchern erworbene Reichtum fremder Erfahrung heißt Gelehrsamkeit.", a: "Gotthold Ephraim Lessing" },
+    { t: "Ein Buch muss die Axt sein für das gefrorene Meer in uns.", a: "Franz Kafka", w: "Brief an Oskar Pollak" },
+    { t: "Der Wechsel allein ist das Beständige.", a: "Arthur Schopenhauer" },
+    { t: "Es ist fast unmöglich, die Fackel der Wahrheit durch ein Gedränge zu tragen, ohne jemandem den Bart zu sengen.", a: "Georg Christoph Lichtenberg", w: "Sudelbücher" },
+    { t: "Humor ist, wenn man trotzdem lacht.", a: "Otto Julius Bierbaum" },
+    { t: "Kunst gibt nicht das Sichtbare wieder, sondern macht sichtbar.", a: "Paul Klee" },
+    { t: "Die Freiheit ist immer die Freiheit des Andersdenkenden.", a: "Rosa Luxemburg" },
+    { t: "Wer sich nicht bewegt, spürt seine Fesseln nicht.", a: "Rosa Luxemburg" },
+    { t: "Kunst ist schön, macht aber viel Arbeit.", a: "Karl Valentin" },
+    { t: "Es ist schon alles gesagt, nur noch nicht von allen.", a: "Karl Valentin" },
+    { t: "Der Mensch ist, was er isst.", a: "Ludwig Feuerbach" },
+    { t: "Die Philosophen haben die Welt nur verschieden interpretiert; es kommt aber darauf an, sie zu verändern.", a: "Karl Marx", w: "Thesen über Feuerbach" },
+    { t: "Wo aber Gefahr ist, wächst das Rettende auch.", a: "Friedrich Hölderlin", w: "Patmos" },
+    { t: "Wer nichts weiß, muss alles glauben.", a: "Marie von Ebner-Eschenbach" },
+    { t: "Wenn die Sonne der Kultur niedrig steht, werfen selbst Zwerge lange Schatten.", a: "Karl Kraus" },
+    { t: "Ich habe keine besonderen Begabungen, sondern bin nur leidenschaftlich neugierig.", a: "Albert Einstein" },
+    { t: "Die Würde des Menschen ist unantastbar.", a: "Grundgesetz", w: "Artikel 1" },
+    { t: "Gut Ding will Weile haben.", a: "Sprichwort" },
+    { t: "Die Erinnerung ist das einzige Paradies, aus welchem wir nicht vertrieben werden können.", a: "Jean Paul" },
+    { t: "The only thing we have to fear is fear itself.", a: "Franklin D. Roosevelt", en: true },
+    { t: "Nothing great was ever achieved without enthusiasm.", a: "Ralph Waldo Emerson", w: "Circles", en: true },
+    { t: "The unexamined life is not worth living.", a: "Sokrates", w: "Platon, Apologie", en: true },
+    { t: "Simplify, simplify.", a: "Henry David Thoreau", w: "Walden", en: true },
+    { t: "Lost time is never found again.", a: "Benjamin Franklin", w: "Poor Richard's Almanack", en: true },
+    { t: "Don't put the cart before the horse.", a: "Proverb", en: true },
+    { t: "Actions speak louder than words.", a: "Proverb", en: true },
+    { t: "Errors using inadequate data are much less than those using no data at all.", a: "Charles Babbage", en: true },
+    { t: "The Analytical Engine weaves algebraical patterns just as the Jacquard loom weaves flowers and leaves.", a: "Ada Lovelace", w: "Notes", en: true },
+    { t: "Measure twice, cut once.", a: "Proverb", en: true },
+    { t: "Afoot and light-hearted I take to the open road.", a: "Walt Whitman", w: "Song of the Open Road", en: true },
+    { t: "Begin at the beginning, and go on till you come to the end: then stop.", a: "Lewis Carroll", w: "Alice's Adventures in Wonderland", en: true },
+    { t: "The journey of a thousand miles begins with one step.", a: "Laozi", en: true },
+    { t: "To be, or not to be, that is the question.", a: "William Shakespeare", w: "Hamlet", en: true },
+    { t: "Brevity is the soul of wit.", a: "William Shakespeare", w: "Hamlet", en: true },
+    { t: "I can resist everything except temptation.", a: "Oscar Wilde", w: "Lady Windermere's Fan", en: true },
+    { t: "We are all in the gutter, but some of us are looking at the stars.", a: "Oscar Wilde", w: "Lady Windermere's Fan", en: true },
+    { t: "Experience is the name everyone gives to their mistakes.", a: "Oscar Wilde", w: "Lady Windermere's Fan", en: true },
+    { t: "To believe your own thought, to believe that what is true for you in your private heart is true for all men, that is genius.", a: "Ralph Waldo Emerson", w: "Self-Reliance", en: true },
+    { t: "A house divided against itself cannot stand.", a: "Abraham Lincoln", w: "House Divided Speech", en: true },
+    { t: "If I have seen further it is by standing on the shoulders of Giants.", a: "Isaac Newton", en: true },
+    { t: "Nothing in life is to be feared, it is only to be understood.", a: "Marie Curie", en: true },
+    { t: "The important thing is not to stop questioning.", a: "Albert Einstein", en: true },
+    { t: "Life is like riding a bicycle. To keep your balance you must keep moving.", a: "Albert Einstein", en: true },
+    { t: "A wise man proportions his belief to the evidence.", a: "David Hume", w: "An Enquiry Concerning Human Understanding", en: true },
+    { t: "Never put off till to-morrow what may be done day after to-morrow just as well.", a: "Mark Twain", w: "The Late Benjamin Franklin", en: true },
+    { t: "I think, therefore I am.", a: "René Descartes", w: "Discourse on the Method", en: true },
+    { t: "Whenever you find yourself on the side of the majority, it is time to pause and reflect.", a: "Mark Twain", en: true },
+    { t: "Hope is the thing with feathers that perches in the soul, and sings the tune without the words.", a: "Emily Dickinson", en: true },
+    { t: "Waste no more time arguing about what a good man should be. Be one.", a: "Marcus Aurelius", w: "Meditations", en: true },
+    { t: "We suffer more often in imagination than in reality.", a: "Seneca", en: true },
+    { t: "It is not that we have a short time to live, but that we waste a lot of it.", a: "Seneca", w: "On the Shortness of Life", en: true },
+    { t: "Well done is better than well said.", a: "Benjamin Franklin", w: "Poor Richard's Almanack", en: true },
+    { t: "Form follows function.", a: "Louis Sullivan", en: true },
+    { t: "Simplicity is the ultimate sophistication.", a: "Leonardo da Vinci", en: true },
+    { t: "Reading is to the mind what exercise is to the body.", a: "Joseph Addison", en: true },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  let liked = [];
+  let skip = 0;            // "Noch eins" zählt hoch, nur im Speicher, morgen wieder 0
+  let shownDay = null;
+
+  // Tag als Zahl aus dem lokalen Datum; 37 ist teilerfremd zu 80, so kommt jedes Zitat dran, bevor sich eins wiederholt.
+  function dayNumber() {
+    const [y, m, d] = new Date().toLocaleDateString('en-CA').split('-').map(Number);
+    return Math.floor(Date.UTC(y, m - 1, d) / 864e5);
+  }
+  const pick = (day) => QUOTES[((day * 37 + skip) % QUOTES.length + QUOTES.length) % QUOTES.length];
+
+  function render() {
+    const day = dayNumber();
+    if (day !== shownDay) { shownDay = day; skip = 0; }
+    const q = pick(day);
+    $('date').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('quote').textContent = q.t;
+    $('quote').lang = q.en ? 'en' : 'de';
+    $('quote').classList.toggle('long', q.t.length > 130);
+    $('author').replaceChildren();
+    const b = document.createElement('b');
+    b.textContent = q.a;
+    $('author').append('— ', b, q.w ? `, ${q.w}` : '');
+    const isLiked = liked.includes(q.t);
+    $('like').textContent = isLiked ? '♥ Gemerkt' : '♡ Merken';
+    $('like').classList.toggle('liked', isLiked);
+    $('count').textContent = liked.length ? `${liked.length} gemerkt` : '';
+    document.body.classList.toggle('read-only', board.readOnly === true);
+  }
+
+  // Merken: optimistisch anzeigen, dann speichern; bei Fehler zurück auf den gespeicherten Stand.
+  $('like').addEventListener('click', () => {
+    if (board.readOnly) return;
+    const text = pick(dayNumber()).t;
+    const toggle = (data) => {
+      const list = Array.isArray(data?.liked) ? data.liked.filter((x) => typeof x === 'string') : [];
+      return { ...(data || {}), liked: list.includes(text) ? list.filter((x) => x !== text) : [...list, text] };
+    };
+    const before = liked;
+    liked = toggle({ liked }).liked;
+    render();
+    const write = typeof board.update === 'function' ? board.update(toggle) : board.setData(toggle({ liked: before }));
+    write.catch((err) => {
+      liked = before;
+      render();
+      $('error').textContent = `Nicht gespeichert: ${err?.message || err}`;
+      $('error').hidden = false;
+      setTimeout(() => { $('error').hidden = true; }, 5000);
+    });
+  });
+
+  $('next').addEventListener('click', () => { skip++; render(); });
+
+  board.onData((data) => {
+    liked = Array.isArray(data?.liked) ? data.liked.filter((x) => typeof x === 'string') : [];
+    render();
+  });
+  setInterval(render, 10 * 60 * 1000);   // nach Mitternacht das neue Zitat
+</script>
+</body>
+</html>

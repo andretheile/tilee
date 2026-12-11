@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid; grid-template-rows: auto auto 1fr; gap: 12px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .muted { color: var(--board-muted); font-size: 12px; }
+  form { display: flex; flex-direction: column; gap: 8px; }
+  .form-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .form-head b { font-weight: 600; }
+  .faces { display: flex; gap: 6px; }
+  .face {
+    flex: 1; max-width: 52px; aspect-ratio: 1; padding: 4px; cursor: pointer; display: grid; place-items: center;
+    border: 1px solid var(--board-border); border-radius: 50%; background: none; color: var(--board-muted);
+  }
+  .face svg { width: 100%; height: 100%; }
+  .face:hover { color: var(--board-fg); }
+  .face[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+  .face:focus-visible, textarea:focus-visible, .save:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  textarea {
+    resize: none; height: 54px; padding: 7px 9px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  textarea::placeholder { color: var(--board-muted); }
+  .form-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .save {
+    border: 0; padding: 6px 14px; cursor: pointer; font: inherit; font-weight: 600;
+    background: var(--board-accent); color: var(--board-accent-fg); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  .save:disabled { opacity: 0.5; cursor: default; }
+  .month-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .month-head b { flex: 1; font-weight: 600; }
+  .nav { border: 0; background: none; cursor: pointer; color: var(--board-muted); font: inherit; font-size: 16px; padding: 0 6px; }
+  .nav:disabled { opacity: 0.3; cursor: default; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .wd { text-align: center; font-size: 10px; color: var(--board-muted); }
+  .day {
+    aspect-ratio: 1; min-height: 0; border: 0; padding: 0; cursor: pointer; font: inherit; font-size: 10px;
+    border-radius: calc(var(--board-radius, 14px) * 0.3); color: var(--board-muted);
+    background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface));
+  }
+  .day.m1 { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg); }
+  .day.m2 { background: color-mix(in srgb, var(--board-accent) 32%, var(--board-surface)); color: var(--board-fg); }
+  .day.m3 { background: color-mix(in srgb, var(--board-accent) 52%, var(--board-surface)); color: var(--board-fg); }
+  .day.m4 { background: color-mix(in srgb, var(--board-accent) 75%, var(--board-surface)); color: var(--board-accent-fg); }
+  .day.m5 { background: var(--board-accent); color: var(--board-accent-fg); }
+  .day.today { box-shadow: inset 0 0 0 2px var(--board-fg); }
+  .day.selected { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .day:disabled { cursor: default; opacity: 0.45; }
+  .day.pad { visibility: hidden; }
+  .entries { min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+  .entry { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; padding: 6px 0; border-top: 1px solid var(--board-border); }
+  .entry svg { width: 22px; height: 22px; color: var(--board-accent); grid-row: span 2; }
+  .entry .date { font-size: 11px; color: var(--board-muted); }
+  .entry .text { overflow-wrap: anywhere; white-space: pre-wrap; }
+  .empty { color: var(--board-muted); padding: 10px 0; text-align: center; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only form { display: none; }
+  [hidden] { display: none !important; }
+  /* Wide tiles: form and calendar on the left, the entries on the right. */
+  @media (min-width: 560px) {
+    body { grid-template-columns: minmax(240px, 1fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr; column-gap: 20px; }
+    form { grid-column: 1; grid-row: 1; }
+    .month { grid-column: 1; grid-row: 2; align-self: start; }
+    .entries { grid-column: 2; grid-row: 1 / span 2; }
+    .cal { max-width: 300px; }
+  }
+  @media (max-height: 460px) and (max-width: 559px) { .entries { display: none; } }
+  @media (max-height: 300px) { .month { display: none; } textarea { height: 36px; } }
+</style>
+</head>
+<body>
+<form id="form" autocomplete="off">
+  <div class="form-head"><b id="form-title">Wie war dein Tag?</b><span class="muted" id="form-date"></span></div>
+  <div class="faces" id="faces" role="group" aria-label="Stimmung"></div>
+  <textarea id="text" maxlength="600" placeholder="Ein paar Sätze zum Tag …" aria-label="Notiz"></textarea>
+  <div class="form-foot"><span class="muted" id="saved"></span><button class="save" id="save" type="submit" disabled>Speichern</button></div>
+  <div class="error" id="error" role="status" hidden></div>
+</form>
+<section class="month">
+  <div class="month-head">
+    <button class="nav" id="prev" type="button" aria-label="Voriger Monat">‹</button>
+    <b id="month-name"></b>
+    <span class="muted" id="avg"></span>
+    <button class="nav" id="next" type="button" aria-label="Nächster Monat">›</button>
+  </div>
+  <div class="cal" id="cal"></div>
+</section>
+<ul class="entries" id="entries" aria-label="Einträge"></ul>
+<script>
+  // Data (dataVersion 1):
+  // { "entries": [ { "date": "YYYY-MM-DD", "mood": 1 | 2 | 3 | 4 | 5, "text": string } ] }   // one per day
+  const $ = (id) => document.getElementById(id);
+  const MOODS = ['Schlecht', 'Eher schlecht', 'Okay', 'Gut', 'Sehr gut'];
+  const MOUTHS = ['M8 17 Q12 13 16 17', 'M8.5 16.2 Q12 14.4 15.5 16.2', 'M8.5 15.5 H15.5', 'M8.5 14.6 Q12 17.2 15.5 14.6', 'M7.8 14 Q12 19.5 16.2 14'];
+  const face = (mood) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+    <circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="0.9" fill="currentColor"/><circle cx="15" cy="10" r="0.9" fill="currentColor"/>
+    <path d="${MOUTHS[mood - 1]}"/></svg>`;
+  const ymd = (d) => d.toLocaleDateString('en-CA');
+  const longDate = (s) => new Date(`${s}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  let stored = [];
+  let pending = [];
+  let loaded = false;
+  let selected = ymd(new Date());    // the day the form writes
+  let month = selected.slice(0, 7);  // the month the calendar shows
+  let draft = null;                  // { date, mood, text } while the viewer types
+  let errorTimer;
+
+  function normalize(data) {
+    const raw = data && Array.isArray(data.entries) ? data.entries : [];
+    const byDate = new Map();
+    for (const e of raw) {
+      if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.date)) continue;
+      const mood = Math.round(Number(e.mood));
+      if (mood < 1 || mood > 5) continue;
+      byDate.set(e.date, { date: e.date, mood, text: typeof e.text === 'string' ? e.text : '' });
+    }
+    return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  const upsert = (entry) => (list) => [entry, ...list.filter((e) => e.date !== entry.date)].sort((a, b) => b.date.localeCompare(a.date));
+  const view = () => pending.reduce((list, fn) => fn(list), stored);
+
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      return board.setData({ entries: stored }).catch((err) => { stored = before; render(); failed(err); throw err; });
+    }
+    pending.push(fn);
+    render();
+    return board.update((data) => ({ entries: fn(normalize(data)) }))
+      .catch((err) => { failed(err); throw err; })
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function failed(err) {
+    $('error').textContent = `Nicht gespeichert: ${err && err.message ? err.message : err}`;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function renderForm(entries) {
+    const today = ymd(new Date());
+    const saved = entries.find((e) => e.date === selected);
+    const current = draft && draft.date === selected ? draft : saved ? { ...saved } : { date: selected, mood: 0, text: '' };
+    $('form-title').textContent = selected === today ? 'Wie war dein Tag?' : `Eintrag für ${longDate(selected)}`;
+    $('form-date').textContent = selected === today ? longDate(today) : '';
+    $('faces').replaceChildren(...MOODS.map((label, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'face';
+      b.innerHTML = face(i + 1);
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.setAttribute('aria-pressed', String(current.mood === i + 1));
+      b.addEventListener('click', () => { draft = { ...current, mood: i + 1, text: $('text').value }; renderForm(view()); });
+      return b;
+    }));
+    if (document.activeElement !== $('text')) $('text').value = current.text;
+    const dirty = draft && draft.date === selected && (!saved || draft.mood !== saved.mood || draft.text.trim() !== saved.text);
+    $('save').disabled = !current.mood || !dirty;
+    $('saved').textContent = saved && !dirty ? 'Gespeichert' : '';
+  }
+
+  function renderCalendar(entries) {
+    const [y, m] = month.split('-').map(Number);
+    const first = new Date(y, m - 1, 1);
+    const days = new Date(y, m, 0).getDate();
+    const today = ymd(new Date());
+    const byDate = new Map(entries.map((e) => [e.date, e]));
+    $('month-name').textContent = first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    $('next').disabled = month >= today.slice(0, 7);
+    const inMonth = entries.filter((e) => e.date.startsWith(month));
+    $('avg').textContent = inMonth.length ? `Ø ${(inMonth.reduce((s, e) => s + e.mood, 0) / inMonth.length).toLocaleString('de-DE', { maximumFractionDigits: 1 })}` : '';
+
+    const cells = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => {
+      const s = document.createElement('span'); s.className = 'wd'; s.textContent = d; return s;
+    });
+    const offset = (first.getDay() + 6) % 7;   // Monday first
+    for (let i = 0; i < offset; i++) { const pad = document.createElement('span'); pad.className = 'day pad'; cells.push(pad); }
+    for (let d = 1; d <= days; d++) {
+      const date = `${month}-${String(d).padStart(2, '0')}`;
+      const e = byDate.get(date);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `day${e ? ` m${e.mood}` : ''}${date === today ? ' today' : ''}${date === selected ? ' selected' : ''}`;
+      b.textContent = String(d);
+      b.title = e ? `${longDate(date)}: ${MOODS[e.mood - 1]}` : longDate(date);
+      b.disabled = date > today;
+      b.addEventListener('click', () => { selected = date; draft = null; render(); });
+      cells.push(b);
+    }
+    $('cal').replaceChildren(...cells);
+  }
+
+  function renderEntries(entries) {
+    if (!entries.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = loaded ? 'Noch keine Einträge. Wähl oben, wie es dir heute geht.' : '';
+      $('entries').replaceChildren(li);
+      return;
+    }
+    $('entries').replaceChildren(...entries.slice(0, 60).map((e) => {
+      const li = document.createElement('li');
+      li.className = 'entry';
+      li.innerHTML = face(e.mood);
+      li.firstElementChild.setAttribute('aria-label', MOODS[e.mood - 1]);
+      const date = document.createElement('span'); date.className = 'date'; date.textContent = `${longDate(e.date)} · ${MOODS[e.mood - 1]}`;
+      const text = document.createElement('span'); text.className = 'text'; text.textContent = e.text || '–';
+      li.append(date, text);
+      return li;
+    }));
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const entries = view();
+    renderForm(entries);
+    renderCalendar(entries);
+    renderEntries(entries);
+  }
+
+  $('text').addEventListener('input', () => {
+    const saved = view().find((e) => e.date === selected);
+    const mood = draft && draft.date === selected ? draft.mood : saved ? saved.mood : 0;
+    draft = { date: selected, mood, text: $('text').value };
+    renderForm(view());
+  });
+
+  $('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!draft || !draft.mood) return;
+    const entry = { date: draft.date, mood: draft.mood, text: $('text').value.trim() };
+    draft = null;
+    $('text').blur();
+    change(upsert(entry)).catch(() => { draft = entry; render(); });
+  });
+
+  $('prev').addEventListener('click', () => {
+    const [y, m] = month.split('-').map(Number);
+    month = ymd(new Date(y, m - 2, 1)).slice(0, 7);
+    renderCalendar(view());
+  });
+  $('next').addEventListener('click', () => {
+    const [y, m] = month.split('-').map(Number);
+    month = ymd(new Date(y, m, 1)).slice(0, 7);
+    renderCalendar(view());
+  });
+
+  board.onData((data) => { stored = normalize(data); loaded = true; render(); });
+  // After midnight the form moves on to the new day, unless the viewer is typing or picked another day.
+  let shownToday = selected;
+  setInterval(() => {
+    const today = ymd(new Date());
+    if (today === shownToday) return;
+    if (!draft && selected === shownToday) { selected = today; month = today.slice(0, 7); }
+    shownToday = today;
+    render();
+  }, 5 * 60 * 1000);
+</script>
+</body>
+</html>

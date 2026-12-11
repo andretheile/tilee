@@ -1,0 +1,748 @@
+// /gallery: what a board can hold, to take from and to get ideas
+// from. Four kinds of card: what people of this server offered (first), the starters that come with
+// the product, the ideas of the galleries this server follows (each marked with its gallery), and
+// ideas in words, which are a request in a person's words without code. A card of an entry or a
+// starter shows the widget itself, live, fed with its example (preview.ts answers it and nothing
+// else does); at most 12 are live at once, and only near the visible part of the page. The search
+// field asks the hub (GET /api/library?q=); ideas are filtered by their words here. On a hub with
+// the gallery's App, the person's own card says where its proposal for everyone stands.
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, ThemeTokens } from '@tilee/hub/shared';
+import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalOpen, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { saidText } from '../i18n/said.ts';
+import { linkTo, navigate } from '../hooks.ts';
+import { language, t, useLanguage, type Language } from '../i18n/index.ts';
+import { ConnectionIndicator, EditNotice } from './Chrome.tsx';
+import { ContributeDialog } from './Contribute.tsx';
+import { PageFoot } from './Foot.tsx';
+import { BackIcon, CheckIcon, GalleryIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { ActingBanner } from './PageAccounts.tsx';
+import { problemPlace } from './Offer.tsx';
+import { PreviewFrame } from './Preview.tsx';
+import { joinAnd } from './Tile.tsx';
+import { takeLabel, useTake, type TakeAction } from './Take.tsx';
+import { waitingWord } from './Waking.tsx';
+
+interface Props {
+  board: BoardResponse;
+  tokens: ThemeTokens;
+  state: ClientState;
+  client: BoardClient;
+}
+
+/** How long the search waits after the last key before it asks the hub. */
+const SEARCH_DELAY_MS = 350;
+/** How far beyond the visible part a card counts as near. */
+const NEAR_MARGIN = '400px 0px';
+
+type Listing = { entries: LibraryEntry[] } | null;
+
+export function GalleryView({ board, tokens, state, client }: Props) {
+  const lang = useLanguage();
+  const title = t('Gallery');
+  useEffect(() => {
+    document.title = [title, board.appName].join(' · ');
+  }, [title, board.appName]);
+
+  const [filter, setFilter] = useState<GalleryFilter>('all');
+  const [query, setQuery] = useState('');
+  const [all, setAll] = useState<Listing>(null);
+  const [allError, setAllError] = useState<string | null>(null);
+  const [found, setFound] = useState<{ q: string; entries: LibraryEntry[] } | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [ideas, setIdeas] = useState<GalleryIdea[] | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  /** A frame whose address went stale asks for the list again, at most every 20 seconds. */
+  const lastStale = useRef(0);
+  const onStale = useCallback(() => {
+    if (Date.now() - lastStale.current < 20_000) return;
+    lastStale.current = Date.now();
+    reload();
+  }, [reload]);
+
+  // Everything, again whenever the library changes (the `library` event) or the language does.
+  useEffect(() => {
+    let current = true;
+    client.library(lang).then(
+      (answer) => {
+        if (!current) return;
+        setAll({ entries: answer.entries });
+        setAllError(null);
+      },
+      (error: unknown) => current && setAllError(errorSentence(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, lang, state.libraryStamp, reloads]);
+  useEffect(() => {
+    let current = true;
+    client.galleryIdeas(lang).then(
+      (list) => current && setIdeas(list),
+      () => current && setIdeas([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, lang]);
+
+  // The search, once the person stops typing for a moment.
+  const q = query.trim();
+  useEffect(() => {
+    if (!q) {
+      setFound(null);
+      setSearchError(null);
+      setSearching(false);
+      return;
+    }
+    let current = true;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      client.library(lang, q).then(
+        (answer) => {
+          if (!current) return;
+          setFound({ q, entries: answer.entries });
+          setSearchError(null);
+          setSearching(false);
+        },
+        (error: unknown) => {
+          if (!current) return;
+          setSearchError(searchErrorText(error));
+          setSearching(false);
+        },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [client, lang, q, state.libraryStamp, reloads]);
+
+  const source = q ? (found?.q === q ? found.entries : null) : (all?.entries ?? null);
+  const entries = source ? entriesFor(filter, source) : [];
+  const shownIdeas = ideas ? ideasFor(filter, ideas, q) : [];
+  const people = entries.filter((e) => !e.starter && !e.gallery);
+  const starters = entries.filter((e) => e.starter);
+  const shared = entries.filter((e) => e.gallery);
+
+  // Which previews are live.
+  const order = useMemo(() => (q ? entries : [...people, ...starters, ...shared]).map((e) => e.id), [q, entries, people, starters, shared]);
+  const live = useLivePreviews(order);
+
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true };
+  const loading = source === null && !(q ? searchError : allError);
+  const ideaFilter = filter === 'all' || filter === 'ideas';
+
+  return (
+    <div className="page page-sub gallery-page">
+      <header className="topbar topbar-compact">
+        <a className="back-link" href="/" onClick={linkTo('/')}>
+          <BackIcon size={16} />
+          <span>{board.board.title}</span>
+        </a>
+        <div className="topbar-actions">
+          <ConnectionIndicator connection={state.connection} />
+        </div>
+      </header>
+      <ActingBanner state={state} client={client} />
+      {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      <main className="sub-main">
+        <div className="sub-intro">
+          <h1 className="sub-title">{t('Gallery')}</h1>
+          <p className="sub-lead">
+            {t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
+          </p>
+        </div>
+        <div className="gallery-tools">
+          <GalleryFilters filter={filter} onFilter={setFilter} />
+          <label className="gallery-search">
+            <span className="sr-only">{t('Search the gallery')}</span>
+            <SearchIcon size={14} />
+            <input
+              className="input"
+              type="search"
+              value={query}
+              maxLength={500}
+              placeholder={t('Search the gallery')}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {searching && (
+              <span className="gallery-search-busy" aria-hidden="true">
+                <SpinnerIcon size={13} />
+              </span>
+            )}
+          </label>
+        </div>
+        <p className="sr-only" role="status" aria-live="polite">
+          {q && found?.q === q ? t('{n} tile found|{n} tiles found', { n: entries.length }) : ''}
+        </p>
+        {(q ? searchError : allError) && (
+          <p className="panel-notice" data-tone="danger" role="alert">
+            {q ? searchError : allError}
+          </p>
+        )}
+        {loading && <p className="sub-empty">{t('Loading…')}</p>}
+
+        {source && q && filter !== 'ideas' && (
+          <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length} id="gallery-found">
+            {entries.map((entry) => (
+              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+            ))}
+          </GallerySection>
+        )}
+        {source && !q && (filter === 'all' || filter === 'people') && (
+          <GallerySection
+            heading={t('From people here')}
+            text={t('Tiles the people of this server offered to each other.')}
+            empty={t('Nobody here has offered a tile yet. You can offer one of yours from its menu.')}
+            count={people.length}
+            id="gallery-people"
+            // In "All", an empty part says nothing: the starters follow.
+            hideEmpty={filter === 'all'}
+          >
+            {people.map((entry) => (
+              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+            ))}
+          </GallerySection>
+        )}
+        {source && !q && (filter === 'all' || filter === 'starters') && (
+          <GallerySection
+            heading={t('Starters')}
+            text={t('They come with {app} and work without an account, a key or a secret.', { app: board.appName })}
+            empty={t('No starters are shown on this server.')}
+            count={starters.length}
+            id="gallery-starters"
+          >
+            {starters.map((entry) => (
+              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+            ))}
+          </GallerySection>
+        )}
+        {source && !q && (filter === 'all' || filter === 'galleries') && (
+          <GallerySection
+            heading={t('From galleries')}
+            text={t('Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.')}
+            empty={t('No tile of a gallery is shown on this server.')}
+            count={shared.length}
+            id="gallery-shared"
+            // In "All", an empty part says nothing.
+            hideEmpty={filter === 'all'}
+          >
+            {shared.map((entry) => (
+              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+            ))}
+          </GallerySection>
+        )}
+        {ideas && ideaFilter && (
+          <GallerySection
+            heading={t('Ideas')}
+            text={t('Things the builder can make for you, often with your own accounts or data. Ask, and it builds one of your own.')}
+            empty={q ? t('No idea fits “{q}”.', { q }) : t('No ideas here yet.')}
+            count={shownIdeas.length}
+            id="gallery-ideas"
+            hideEmpty={filter === 'all' && Boolean(q)}
+          >
+            {shownIdeas.map((idea) => (
+              <IdeaCard key={idea.id} idea={idea} client={client} />
+            ))}
+          </GallerySection>
+        )}
+      </main>
+      {/* The server's links. */}
+      <PageFoot options={state.mailOptions} />
+    </div>
+  );
+}
+
+/** The search's own sentences: a request too long, or too many searches. */
+function searchErrorText(error: unknown): string {
+  if (error instanceof HubError && error.code === 'rate_limited') return t('That was many searches in a short time. Wait a minute, then search again.');
+  if (error instanceof HubError && error.code === 'invalid_query') return t('Search for 1 to 500 characters.');
+  return errorSentence(error);
+}
+
+function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter: (filter: GalleryFilter) => void }) {
+  const name = useId();
+  const labels: Record<GalleryFilter, () => string> = {
+    all: () => t('All'),
+    starters: () => t('Starters'),
+    people: () => t('From people here'),
+    galleries: () => t('From galleries'),
+    ideas: () => t('Ideas'),
+  };
+  return (
+    <div className="segmented segmented-wrap gallery-filters" role="radiogroup" aria-label={t('Show')}>
+      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).map((value) => (
+        <label key={value}>
+          <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
+          <span>{labels[value]()}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function GallerySection({
+  heading,
+  text,
+  empty,
+  count,
+  id,
+  hideEmpty = false,
+  children,
+}: {
+  heading: string;
+  text?: string;
+  empty: string;
+  count: number;
+  id: string;
+  hideEmpty?: boolean;
+  children: React.ReactNode;
+}) {
+  if (count === 0 && hideEmpty) return null;
+  return (
+    <section className="gallery-section" aria-labelledby={id}>
+      <h2 id={id} className="gallery-heading">
+        {heading}
+      </h2>
+      {text && <p className="gallery-heading-text">{text}</p>}
+      {count === 0 ? <p className="sub-empty">{empty}</p> : <div className="gallery-grid">{children}</div>}
+    </section>
+  );
+}
+
+// --- which previews are live ------------------------------------------------------------
+
+/**
+ * Watches the cards' previews and keeps at most 12 of those near the visible part live. `observe`
+ * is the ref of a card's preview, which carries its id.
+ */
+function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
+  const [near, setNear] = useState<ReadonlySet<string>>(() => new Set());
+  const observer = useRef<IntersectionObserver | null>(null);
+  const elements = useRef(new Map<string, HTMLElement>());
+  const refs = useRef(new Map<string, (element: HTMLElement | null) => void>());
+  const liveRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const watcher = new IntersectionObserver(
+      (records) => {
+        setNear((before) => {
+          const next = new Set(before);
+          for (const record of records) {
+            const id = (record.target as HTMLElement).dataset.entry;
+            if (!id) continue;
+            if (record.isIntersecting) next.add(id);
+            else next.delete(id);
+          }
+          return next;
+        });
+      },
+      { rootMargin: NEAR_MARGIN },
+    );
+    observer.current = watcher;
+    for (const element of elements.current.values()) watcher.observe(element);
+    return () => {
+      watcher.disconnect();
+      observer.current = null;
+    };
+  }, []);
+
+  const observe = useCallback((id: string) => {
+    let ref = refs.current.get(id);
+    if (!ref) {
+      ref = (element: HTMLElement | null) => {
+        const before = elements.current.get(id);
+        if (before && before !== element) {
+          observer.current?.unobserve(before);
+          elements.current.delete(id);
+          setNear((set) => {
+            if (!set.has(id)) return set;
+            const next = new Set(set);
+            next.delete(id);
+            return next;
+          });
+        }
+        if (element) {
+          elements.current.set(id, element);
+          observer.current?.observe(element);
+        }
+      };
+      refs.current.set(id, ref);
+    }
+    return ref;
+  }, []);
+
+  const ids = chooseLive(order, near, liveRef.current);
+  liveRef.current = ids;
+  return { ids: new Set(ids), observe };
+}
+
+// --- a card of an entry or a starter ---------------------------------------------------------------
+
+/** The entries with their files and examples this page loaded, by id, version and language. */
+const fullEntries = new Map<string, Promise<LibraryEntryFull>>();
+
+function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Promise<LibraryEntryFull> {
+  const key = `${entry.id}@${entry.version}@${lang}`;
+  let loading = fullEntries.get(key);
+  if (!loading) {
+    loading = client.libraryEntry(entry.id, lang);
+    loading.catch(() => fullEntries.delete(key));
+    fullEntries.set(key, loading);
+  }
+  return loading;
+}
+
+interface CardProps {
+  entry: LibraryEntry;
+  client: BoardClient;
+  tokens: ThemeTokens;
+  live: ReadonlySet<string>;
+  observe: (id: string) => (element: HTMLElement | null) => void;
+  /** The entry is gone: the list loads again. */
+  onGone: () => void;
+  onStale: () => void;
+  /** The product's name, which names its own gallery. */
+  appName: string;
+  /** The hub proposes to the gallery through its App. */
+  proposals: boolean;
+}
+
+/** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
+function byline(entry: LibraryEntry, appName: string): string {
+  if (entry.gallery) return gallerySource(entry.gallery, appName);
+  return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
+}
+
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, proposals }: CardProps) {
+  const isLive = live.has(entry.id);
+  const [full, setFull] = useState<LibraryEntryFull | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
+  const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
+  const titleId = useId();
+  const take = useTake({
+    client,
+    entry,
+    where: 'gallery',
+    full,
+    onGone,
+    onTaken: (action, widget) => {
+      // "Start from this": the builder's chat on the board, with the request begun and nothing sent;
+      // the copy named by the name the take gave it, never by a text of the entry.
+      if (action === 'start') {
+        client.askBuilder(changeRequest(widget));
+        navigate('/');
+      }
+    },
+  });
+
+  // The entry with its files and example, in the version the card shows; a new version loads again.
+  const current = full !== null && full.version === entry.version ? full : null;
+  useEffect(() => {
+    if (!isLive || current) return;
+    let mounted = true;
+    loadFull(client, entry, language()).then(
+      (loaded) => mounted && setFull(loaded),
+      (failure: unknown) => {
+        if (!mounted) return;
+        if (failure instanceof HubError && failure.code === 'unknown_entry') onGone();
+      },
+    );
+    return () => {
+      mounted = false;
+    };
+  }, [isLive, current, client, entry, onGone]);
+
+  const withdraw = async () => {
+    setWithdrawing(true);
+    setError(null);
+    try {
+      await client.withdrawEntry(entry.id);
+      onGone();
+    } catch (failure) {
+      setError(errorSentence(failure));
+      setWithdrawing(false);
+    }
+  };
+
+  const state = take.state;
+  const added = state.phase === 'done' && state.action === 'add';
+  const preview = entry.preview;
+  // Once added, the way to the board takes the focus that the card's button had.
+  const cardRef = useRef<HTMLElement>(null);
+  const boardLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!added) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || cardRef.current?.contains(focused)) boardLink.current?.focus();
+  }, [added]);
+
+  return (
+    <article
+      ref={cardRef}
+      className="gallery-card"
+      aria-labelledby={titleId}
+      data-entry={entry.id}
+      data-starter={entry.starter ? '' : undefined}
+      data-mine={entry.mine ? '' : undefined}
+      data-gallery={entry.gallery ? entry.gallery.id : undefined}
+    >
+      <div className="preview-try-slot" ref={setTrySlot} />
+      <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={isLive && current && preview ? '' : undefined}>
+        {isLive && current && preview ? (
+          // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
+          <PreviewFrame
+            key={`${entry.id}:${entry.version}`}
+            url={preview}
+            name={entry.widget}
+            example={current.example}
+            title={entry.title}
+            tokens={tokens}
+            onStale={onStale}
+            tryIn={trySlot}
+          />
+        ) : (
+          <div className="gallery-plain" aria-hidden="true">
+            <span>{entry.title}</span>
+          </div>
+        )}
+      </div>
+      <div className="gallery-card-text">
+        <h3 id={titleId} className="gallery-card-title">
+          {entry.title}
+        </h3>
+        {entry.description && (
+          <p className="gallery-card-desc" title={entry.description}>
+            {entry.description}
+          </p>
+        )}
+        <ul className="gallery-facts">
+          <li className="gallery-by">{byline(entry, appName)}</li>
+          {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
+          {entry.hasScript && entry.contacts.length > 0 && (
+            <li>
+              <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
+            </li>
+          )}
+          {entry.project && (
+            <li data-testid="gallery-project">
+              <PlugIcon size={11} />{' '}
+              {entry.gallery
+                ? t('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })
+                : t('Sets up {package} {version} from PyPI, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })}
+            </li>
+          )}
+          {entry.wantsSecrets.map((name) => (
+            <li key={name}>
+              <KeyIcon size={11} /> {t('Needs {name}', { name })}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="gallery-actions">
+        {entry.mine ? (
+          confirming ? (
+            <div className="secret-confirm gallery-confirm" role="group" aria-label={t('Withdraw “{title}”?', { title: entry.title })}>
+              <p>{t('Withdraw “{title}” from the gallery? Copies others took stay with them.', { title: entry.title })}</p>
+              <button type="button" className="button button-small button-danger" disabled={withdrawing} autoFocus onClick={() => void withdraw()}>
+                {withdrawing && <SpinnerIcon size={12} />} {t('Withdraw')}
+              </button>
+              <button type="button" className="button button-small" disabled={withdrawing} onClick={() => setConfirming(false)}>
+                {t('Keep it')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <button type="button" className="button" aria-describedby={titleId} onClick={() => setConfirming(true)}>
+                {t('Withdraw')}
+              </button>
+              {canShareWithEveryone(entry) && !proposalOpen(entry.proposal) && (
+                <button type="button" className="button" aria-describedby={titleId} onClick={() => setSharing(true)}>
+                  {t('Share with everyone')}
+                </button>
+              )}
+            </>
+          )
+        ) : added ? (
+          <p className="gallery-added" role="status">
+            <CheckIcon size={13} />
+            <span>{t('Added.')}</span>
+            <a ref={boardLink} className="button button-small" href="/" onClick={linkTo('/')}>
+              {t('Open my board')}
+            </a>
+          </p>
+        ) : (
+          <>
+            <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} primary />
+            <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />
+          </>
+        )}
+      </div>
+      {entry.mine && entry.proposal && <ProposalState proposal={entry.proposal} entry={entry.id} client={client} />}
+      {state.phase === 'failed' && (
+        <p className="form-error" role="alert">
+          {state.error}
+        </p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {take.installing ? (
+        <p className="field-hint" role="status" data-testid="take-installing">
+          {t('Installing the packages of its project in your workspace. This can take some minutes; the tile follows.')}
+        </p>
+      ) : (
+        (state.phase === 'loading' || state.phase === 'taking') && (
+          <span className="sr-only" role="status">
+            {state.action === 'add' ? t('Adding “{title}” to your board…', { title: entry.title }) : t('Taking “{title}”…', { title: entry.title })}
+          </span>
+        )
+      )}
+      {take.dialog}
+      {sharing && <ContributeDialog entry={entry} client={client} proposals={proposals} onClose={() => setSharing(false)} />}
+    </article>
+  );
+}
+
+/** Where the person's proposal for everyone stands, on their own card; the page loads again with the library event. */
+function ProposalState({ proposal, entry, client }: { proposal: ProposalView; entry: string; client: BoardClient }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const takeBack = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await client.withdrawProposal(entry);
+    } catch (failure) {
+      setError(failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state}>
+      <p role="status">{proposalStateText(proposal.state)}</p>
+      {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
+      {proposal.state === 'refused' && proposal.problems.length > 0 && (
+        <ul className="offer-problem-list">
+          {proposal.problems.slice(0, 5).map((problem, index) => (
+            <li key={`${problem.file}:${problem.line ?? ''}:${index}`} data-reason={problem.reason}>
+              <code>{problemPlace(problem)}</code>
+              <span>{saidText(problem.message, problem.messageSaid)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {proposal.link && (
+        <a className="gallery-proposal-link" href={proposal.link} target="_blank" rel="noopener noreferrer">
+          {t('Open the proposal at the gallery')}
+        </a>
+      )}
+      {proposal.state === 'waiting' && (
+        <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
+          {busy && <SpinnerIcon size={12} />} {t('Take it back')}
+        </button>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TakeButton({
+  action,
+  describedBy,
+  state,
+  waiting,
+  wakes,
+  onStart,
+  primary = false,
+}: {
+  action: TakeAction;
+  /** The card's title: a list of buttons that say the same tells them apart by it. */
+  describedBy: string;
+  state: ReturnType<typeof useTake>['state'];
+  /** A take of this page waits; only one goes at a time. */
+  waiting: boolean;
+  /** This card's take waits for the workspace's wake. */
+  wakes: boolean;
+  onStart: (action: TakeAction) => void;
+  primary?: boolean;
+}) {
+  const taking = state.phase === 'loading' || state.phase === 'taking';
+  const busy = taking || waiting;
+  const mine = taking && state.action === action;
+  return (
+    <button
+      type="button"
+      className={primary ? 'button button-primary' : 'button'}
+      disabled={busy}
+      aria-describedby={describedBy}
+      onClick={() => onStart(action)}
+    >
+      {mine && <SpinnerIcon size={13} />}
+      {mine && wakes ? waitingWord() : takeLabel(action, 'gallery')}
+    </button>
+  );
+}
+
+// --- an idea ---------------------------------------------------------------------------------------
+
+function IdeaCard({ idea, client }: { idea: GalleryIdea; client: BoardClient }) {
+  const titleId = useId();
+  return (
+    <article className="gallery-card gallery-idea" aria-labelledby={titleId} data-idea={idea.id}>
+      <span className="gallery-idea-mark" aria-hidden="true">
+        <SparkIcon size={14} />
+      </span>
+      <h3 id={titleId} className="gallery-card-title">
+        {idea.title}
+      </h3>
+      <p className="gallery-idea-text">{idea.text}</p>
+      {idea.needs && (
+        <p className="gallery-idea-needs">
+          <PlugIcon size={11} /> {t('Needs: {what}', { what: idea.needs })}
+        </p>
+      )}
+      <div className="gallery-actions">
+        <button
+          type="button"
+          className="button"
+          aria-describedby={titleId}
+          onClick={() => {
+            // Into the builder's input, as it is; nothing is sent by itself.
+            client.askBuilder(idea.ask);
+            navigate('/');
+          }}
+        >
+          {t('Ask for this')}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** The header's way to the gallery, beside "Shared with me". */
+export function GalleryLink() {
+  return (
+    <a className="button gallery-link" href="/gallery" onClick={linkTo('/gallery')} aria-label={t('Gallery')} title={t('Tiles to take, and ideas to ask for')}>
+      <GalleryIcon size={14} />
+      <span>{t('Gallery')}</span>
+    </a>
+  );
+}

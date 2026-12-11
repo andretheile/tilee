@@ -1,0 +1,11 @@
+{
+  "items": [
+    { "id": "p1", "name": "Reisepass", "who": "Jonas", "kind": "passport", "expires": "@today+7w", "renewAhead": { "n": 8, "unit": "weeks" } },
+    { "id": "p2", "name": "Bankkarte", "who": "Jonas", "kind": "card", "expires": "@month+2m-1d", "monthOnly": true, "renewAhead": { "n": 3, "unit": "weeks" } },
+    { "id": "p3", "name": "TÜV (Hauptuntersuchung)", "who": "Kombi", "kind": "car", "expires": "@month+4m-1d", "monthOnly": true, "renewAhead": { "n": 1, "unit": "months" } },
+    { "id": "p4", "name": "Personalausweis", "who": "Lena", "kind": "id", "expires": "@today+9m+12d", "renewAhead": { "n": 6, "unit": "weeks" } },
+    { "id": "p5", "name": "Krankenversichertenkarte", "who": "Lena", "kind": "health", "expires": "@today+1y+5m", "renewAhead": { "n": 4, "unit": "weeks" } },
+    { "id": "p6", "name": "Tetanus-Impfung", "who": "Lena", "kind": "health", "expires": "@today+3y+2m", "renewAhead": { "n": 1, "unit": "months" } },
+    { "id": "p7", "name": "Führerschein", "who": "Jonas", "kind": "id", "expires": "@today+11y+4m", "renewAhead": { "n": 2, "unit": "months" } }
+  ]
+}

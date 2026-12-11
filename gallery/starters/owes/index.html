@@ -1,0 +1,483 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* What to do, in one line, and what was spent. */
+  .head { font-size: clamp(15px, 5vmin, 19px); font-weight: 650; line-height: 1.25; }
+  .sub { color: var(--board-muted); margin-top: 2px; }
+  .tiny { display: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; display: flex; flex-direction: column; gap: 12px; }
+  h3 { margin: 0 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+
+  /* Settling up: who pays whom, and a button to say it happened. */
+  .transfer { display: flex; align-items: center; gap: 8px; padding: 5px 0; min-width: 0; }
+  .transfer + .transfer { border-top: 1px solid var(--board-border); }
+  .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who b { font-weight: 600; }
+  .arrow { color: var(--board-muted); margin: 0 3px; }
+  .money { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .settle {
+    flex: none; padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--board-accent); background: none; color: var(--board-accent);
+  }
+  .settle:hover { background: var(--board-accent); color: var(--board-accent-fg); }
+  .square { color: var(--board-muted); }
+
+  /* Balances: a bar to the right for who gets money back, to the left for who owes. */
+  .bal { display: grid; grid-template-columns: minmax(48px, 0.8fr) minmax(60px, 1.4fr) auto; align-items: center; gap: 8px; padding: 3px 0; }
+  .bal .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); }
+  .bar::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--board-border); }
+  .bar span { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
+  .bar .gets { left: 50%; background: var(--board-success); }
+  .bar .owes { right: 50%; background: var(--board-warning); }
+  .bal .money { text-align: right; min-width: 72px; font-weight: 500; }
+
+  /* Expenses, newest first; a row opens it to change. */
+  .expense {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; width: 100%;
+    padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px); border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: none; text-align: left; cursor: pointer;
+  }
+  button.expense:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  div.expense { cursor: default; }
+  .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .paid { grid-column: 1 / -1; color: var(--board-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .add {
+    padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600;
+  }
+  .add:hover { border-color: var(--board-accent); }
+  .add.quiet { font-weight: 400; color: var(--board-muted); }
+  .by { color: var(--board-muted); font-size: 11.5px; margin-left: auto; }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
+  .people label { display: flex; align-items: center; gap: 5px; }
+  input:not([type="checkbox"]), select {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+
+  body.read-only .add, body.read-only .settle { display: none; }
+  body.is-empty .head, body.is-empty .sub, body.is-empty .scroll { display: none; }
+  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }   /* the first step when nobody is there */
+
+  /* Smaller tiles: first the expenses, then the balances, then everything but the next payment. */
+  @media (max-height: 300px) { #expenses-part, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 200px) { #balances-part, .sub, .by { display: none; } }
+  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, h3 { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; gap: 2px; }
+    body:not(.is-empty) .head, .scroll, .foot { display: none; }
+    body:not(.is-empty) .tiny { display: block; }
+  }
+  @media (max-width: 260px) { .settle, .bar { display: none; } .bal { grid-template-columns: minmax(0, 1fr) auto; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="head" id="head"></div>
+  <div class="sub" id="sub"></div>
+</div>
+<p class="tiny" id="tiny"></p>
+<div class="scroll" id="scroll">
+  <section id="transfers-part"><h3>{{t.settleUp}}</h3><ul id="transfers" aria-label="{{t.settleUp}}"></ul></section>
+  <section id="balances-part"><h3>{{t.balances}}</h3><ul id="balances" aria-label="{{t.balances}}"></ul></section>
+  <section id="expenses-part"><h3>{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
+</div>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M3 19c0-3 2.2-5 5-5s5 2 5 5M13.5 19c.2-2.4 1.4-4 3.2-4 1.9 0 3.3 1.6 3.3 4"/></svg>
+  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="foot">
+  <button class="add" id="add-expense" type="button">{{t.addExpense}}</button>
+  <button class="add quiet" id="add-person" type="button">{{t.addPerson}}</button>
+  <span class="by" id="by" hidden></span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+
+<form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="expense-title"></h2>
+  <label class="field"><span>{{t.fieldWhat}}</span><input id="f-what" maxlength="60" placeholder="{{t.fieldWhatExample}}"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldAmount}}</span><input id="f-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input id="f-date" type="date"></label>
+  </div>
+  <label class="field"><span>{{t.fieldPaidBy}}</span><select id="f-paid-by"></select></label>
+  <fieldset><legend>{{t.fieldSplit}}</legend><div class="people" id="f-split"></div></fieldset>
+  <div class="error" id="expense-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" data-close>{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<form class="sheet" id="person-sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.addPerson}}</h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="30"></label>
+  <div class="error" id="person-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" data-close>{{t.cancel}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "people": [ { "id": string, "name": string } ],
+  //   "expenses": [ { "id": string, "date": "YYYY-MM-DD", "what": string, "amount": number (euros),
+  //                   "paidBy": person id, "split"?: [person ids] } ],   split: who shares it; everyone when missing
+  //   "settlements": [ { "id": string, "date": "YYYY-MM-DD", "from": person id, "to": person id, "amount": number } ] }
+  //
+  // How it is worked out (the same rule for an agent that reads this data), in whole cents: an
+  // expense is shared equally by the people in `split`; cents that do not divide go one each to
+  // the first people of `split`, in its order (10,00 € for three: 3,34 + 3,33 + 3,33). Whoever
+  // paid gets the rest back from the others. A settlement is money from `from` to `to`. Settling
+  // up takes the person who owes most and the person who gets most, has the one pay the other as
+  // much as fits, and repeats: never more payments than people minus one.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+  // ------------------------------------------------------------ the sums, in whole cents
+  const cents = (euros) => Math.round(Number(euros) * 100);
+
+  /** An amount shared by `ids`: [[id, cents]], the odd cents to the first of them. */
+  function shares(total, ids) {
+    const base = Math.floor(total / ids.length);
+    const rest = total - base * ids.length;
+    return ids.map((id, i) => [id, base + (i < rest ? 1 : 0)]);
+  }
+
+  /** Each person's balance in cents: more than 0 gets money back, less than 0 owes. In people's order. */
+  function balances({ people, expenses, settlements }) {
+    const b = new Map(people.map((p) => [p.id, 0]));
+    for (const e of expenses) {
+      const total = cents(e.amount);
+      if (!b.has(e.paidBy) || !(total > 0)) continue;
+      let ids = Array.isArray(e.split) ? e.split.filter((id, i, all) => b.has(id) && all.indexOf(id) === i) : [];
+      if (!ids.length) ids = [...b.keys()];
+      b.set(e.paidBy, b.get(e.paidBy) + total);
+      for (const [id, share] of shares(total, ids)) b.set(id, b.get(id) - share);
+    }
+    for (const s of settlements) {
+      const amount = cents(s.amount);
+      if (!b.has(s.from) || !b.has(s.to) || !(amount > 0)) continue;
+      b.set(s.from, b.get(s.from) + amount);
+      b.set(s.to, b.get(s.to) - amount);
+    }
+    return b;
+  }
+
+  /** The payments that settle everything: [{ from, to, amount (cents) }], largest first. */
+  function settleUp(balance) {
+    const order = [...balance.keys()];
+    const open = (sign) => order.map((id) => ({ id, left: sign * balance.get(id) })).filter((x) => x.left > 0);
+    const gets = open(1);
+    const owes = open(-1);
+    const biggest = (list) => list.reduce((a, x) => (x.left > a.left ? x : a), list[0]);   // the first of equals
+    const out = [];
+    while (gets.some((x) => x.left > 0) && owes.some((x) => x.left > 0)) {
+      const g = biggest(gets.filter((x) => x.left > 0));
+      const o = biggest(owes.filter((x) => x.left > 0));
+      const amount = Math.min(g.left, o.left);
+      out.push({ from: o.id, to: g.id, amount });
+      g.left -= amount;
+      o.left -= amount;
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ data
+  let state = { people: [], expenses: [], settlements: [] };
+  let loaded = false;
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function parts(data) {
+    const d = asObject(data);
+    const list = (v, kind) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ ...x, id: String(x.id ?? `${kind}-${i}`) }));
+    return {
+      people: list(d.people, 'person').filter((p) => typeof p.name === 'string'),
+      expenses: list(d.expenses, 'expense'),
+      settlements: list(d.settlements, 'settlement'),
+    };
+  }
+
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  // Every change is a function of the current people, expenses and settlements. board.update runs it
+  // again on newer data when a friend changed something meanwhile; other fields are kept.
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), ...change(parts(data)) });
+    return inTurn(() => board.update(next));
+  }
+  const addTo = (key, item) => (p) => (p[key].some((x) => x.id === item.id) ? p : { ...p, [key]: [...p[key], item] });
+  const replaceIn = (key, id, fields) => (p) => ({ ...p, [key]: p[key].map((x) => (x.id === id ? { ...x, ...fields, id } : x)) });
+  const removeFrom = (key, id) => (p) => ({ ...p, [key]: p[key].filter((x) => x.id !== id) });
+
+  // ------------------------------------------------------------ showing it
+  const money = (c, sign) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', signDisplay: sign ? 'exceptZero' : 'auto' }).format(c / 100);
+  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  function transferRow(t, name) {
+    const li = el('li', 'transfer');
+    const who = el('span', 'who');
+    who.append(el('b', '', name(t.from)), el('span', 'arrow', '→'), el('b', '', name(t.to)));
+    li.append(who, el('span', 'money', money(t.amount)));
+    if (!board.readOnly) {
+      const button = el('button', 'settle', T.settled);
+      button.type = 'button';
+      button.setAttribute('aria-label', fill(T.settledLabel, { from: name(t.from), to: name(t.to), amount: money(t.amount) }));
+      button.addEventListener('click', () => {
+        button.disabled = true;
+        const settlement = { id: newId(), date: today(), from: t.from, to: t.to, amount: t.amount / 100 };
+        save(addTo('settlements', settlement)).catch(failed).finally(() => { button.disabled = false; });
+      });
+      li.append(button);
+    }
+    return li;
+  }
+
+  function balanceRow(p, c, most) {
+    const li = el('li', 'bal');
+    const bar = el('span', 'bar');
+    if (c !== 0) {
+      const part = el('span', c > 0 ? 'gets' : 'owes');
+      part.style.width = `${(Math.abs(c) / most) * 50}%`;
+      bar.append(part);
+    }
+    bar.setAttribute('aria-hidden', 'true');
+    li.append(el('span', 'name', p.name), bar, el('span', 'money', money(c, true)));
+    li.title = c > 0 ? fill(T.getsBack, { name: p.name, amount: money(c) }) : c < 0 ? fill(T.owesAmount, { name: p.name, amount: money(-c) }) : fill(T.isSquare, { name: p.name });
+    return li;
+  }
+
+  function expenseRow(e, name, everyone) {
+    const li = el('li');
+    const row = el(board.readOnly ? 'div' : 'button', 'expense');
+    const split = Array.isArray(e.split) && e.split.length && e.split.length < everyone ? fill(T.forSome, { names: e.split.map(name).join(', ') }) : '';
+    const paid = [isDate(e.date) ? shortDate(e.date) : '', fill(T.paidBy, { name: name(e.paidBy) }), split].filter(Boolean).join(' · ');
+    row.append(el('span', 'what', e.what || '–'), el('span', 'money', money(cents(e.amount) || 0)), el('span', 'paid', paid));
+    if (!board.readOnly) {
+      row.type = 'button';
+      row.dataset.id = e.id;
+      row.addEventListener('click', () => openExpense(e));
+    }
+    li.append(row);
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const { people, expenses } = state;
+    const names = new Map(people.map((p) => [p.id, p.name]));
+    const name = (id) => names.get(id) ?? '?';
+    const balance = balances(state);
+    const transfers = settleUp(balance);
+    const empty = loaded && people.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+
+    $('head').textContent = !loaded ? '' : transfers.length ? plural(T.toSettle, transfers.length) : T.allSquare;
+    const spent = expenses.reduce((sum, e) => sum + (cents(e.amount) > 0 ? cents(e.amount) : 0), 0);
+    $('sub').textContent = expenses.length ? `${fill(T.spent, { amount: money(spent) })} · ${plural(T.expenseCount, expenses.length)}` : T.noExpenses;
+    $('tiny').textContent = transfers.length ? `${name(transfers[0].from)} → ${name(transfers[0].to)} · ${money(transfers[0].amount)}` : T.allSquare;
+
+    $('transfers').replaceChildren(...(transfers.length ? transfers.map((t) => transferRow(t, name)) : [el('li', 'square', T.nothingToSettle)]));
+    const most = Math.max(1, ...[...balance.values()].map(Math.abs));
+    $('balances').replaceChildren(...people.map((p) => balanceRow(p, balance.get(p.id), most)));
+    const recent = [...expenses].map((e, i) => ({ e, i })).sort((a, b) => String(b.e.date ?? '').localeCompare(String(a.e.date ?? '')) || b.i - a.i).map((x) => x.e);
+    const focused = document.activeElement?.dataset?.id;
+    $('expenses').replaceChildren(...recent.map((e) => expenseRow(e, name, people.length)));
+    if (focused) document.querySelector(`.expense[data-id="${CSS.escape(focused)}"]`)?.focus();
+    $('expenses-part').hidden = expenses.length === 0;
+    $('add-expense').hidden = people.length < 2;
+
+    const by = board.by;   // who changed it last; never the person looking, who is not told who they are
+    $('by').hidden = !(by && by.name) || board.byMe === true;
+    $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+  }
+
+  let errorTimer;
+  function failed(err) {
+    $('error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ the forms
+  let editing = null;   // the expense being changed, or null for a new one
+  let opener = null;    // where the focus goes back to
+  let armed = false;    // delete was pressed once and waits for a second press
+
+  function openSheet(sheet, first) {
+    opener = document.activeElement;
+    sheet.hidden = false;
+    sheet.querySelector('.error').hidden = true;
+    first.focus();
+  }
+  function closeSheets() {
+    for (const sheet of document.querySelectorAll('.sheet')) sheet.hidden = true;
+    editing = null;
+    if (opener && document.contains(opener)) opener.focus();
+    else $('add-expense').hidden ? $('add-person').focus() : $('add-expense').focus();
+  }
+  function sheetError(sheet, message) {
+    const box = sheet.querySelector('.error');
+    box.textContent = message;
+    box.hidden = false;
+  }
+  function submit(sheet, change) {
+    const buttons = [...sheet.querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    save(change)
+      .then(closeSheets)
+      .catch((err) => sheetError(sheet, fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  function openExpense(e) {
+    if (board.readOnly) return;
+    editing = e;
+    armed = false;
+    $('expense-title').textContent = e ? T.editExpense : T.addExpense;
+    $('f-what').value = e?.what ?? '';
+    $('f-amount').value = e && cents(e.amount) > 0 ? (cents(e.amount) / 100).toFixed(2) : '';
+    $('f-date').value = e && isDate(e.date) ? e.date : today();
+    $('f-paid-by').replaceChildren(...state.people.map((p) => new Option(p.name, p.id)));
+    if (e && state.people.some((p) => p.id === e.paidBy)) $('f-paid-by').value = e.paidBy;
+    const split = e && Array.isArray(e.split) && e.split.length ? e.split : state.people.map((p) => p.id);
+    $('f-split').replaceChildren(...state.people.map((p) => {
+      const label = el('label');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = p.id;
+      box.checked = split.includes(p.id);
+      label.append(box, el('span', '', p.name));
+      return label;
+    }));
+    $('delete').hidden = !e;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    openSheet($('expense-sheet'), $('f-what'));
+  }
+
+  $('expense-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sheet = $('expense-sheet');
+    const what = $('f-what').value.trim();
+    const amount = Math.round(Number($('f-amount').value) * 100);
+    if (!what) return sheetError(sheet, T.needWhat);
+    if (!(amount > 0)) return sheetError(sheet, T.needAmount);
+    const checked = [...$('f-split').querySelectorAll('input:checked')].map((b) => b.value);
+    if (!checked.length) return sheetError(sheet, T.needSplit);
+    const fields = { what, amount: amount / 100, paidBy: $('f-paid-by').value, date: isDate($('f-date').value) ? $('f-date').value : today() };
+    // Everyone ticked: no list, so that someone added later shares later expenses only.
+    if (checked.length < state.people.length) fields.split = checked;
+    if (editing) {
+      const id = editing.id;
+      submit(sheet, (p) => ({ ...p, expenses: p.expenses.map((x) => (x.id === id ? (({ split, ...rest }) => ({ ...rest, ...fields, id }))(x) : x)) }));
+    } else {
+      submit(sheet, addTo('expenses', { id: newId(), ...fields }));
+    }
+  });
+
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    opener = null;
+    submit($('expense-sheet'), removeFrom('expenses', editing.id));
+  });
+
+  $('person-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('f-name').value.trim();
+    if (!name) return sheetError($('person-sheet'), T.needName);
+    submit($('person-sheet'), addTo('people', { id: newId(), name }));
+  });
+
+  $('add-expense').addEventListener('click', () => openExpense(null));
+  $('add-person').addEventListener('click', () => {
+    if (board.readOnly) return;
+    $('f-name').value = '';
+    openSheet($('person-sheet'), $('f-name'));
+  });
+  for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', closeSheets);
+  for (const sheet of document.querySelectorAll('.sheet')) {
+    sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSheets(); });
+  }
+
+  board.onData((data) => {
+    state = parts(data);
+    loaded = true;
+    render();
+  });
+</script>
+</body>
+</html>

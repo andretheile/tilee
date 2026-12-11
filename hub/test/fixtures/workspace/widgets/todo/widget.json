@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Todo",
+  "description": "Things to do today",
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "15m" }
+}

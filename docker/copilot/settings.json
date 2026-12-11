@@ -1,0 +1,14 @@
+{
+  "autoUpdate": false,
+  "remoteExport": false,
+  "memory": false,
+  "askUser": false,
+  "storeTokenPlaintext": true,
+  "banner": "never",
+  "ide": {
+    "autoConnect": false
+  },
+  "extensions": {
+    "enabled": false
+  }
+}

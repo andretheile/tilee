@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; gap: 16px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.45 var(--board-font);
+  }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+  /* Liste */
+  .search { position: relative; }
+  .search svg {
+    position: absolute; left: 9px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%);
+    fill: none; stroke: var(--board-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none;
+  }
+  .search input {
+    width: 100%; padding: 7px 28px 7px 30px; outline: none; background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  .search input:focus { border-color: var(--board-accent); }
+  .search input::placeholder { color: var(--board-muted); }
+  .search .clear {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px;
+    border: 0; border-radius: 50%; background: none; cursor: pointer; color: var(--board-muted); font-size: 15px; line-height: 1;
+  }
+  .tags { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
+  .tags::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none; padding: 3px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 12px;
+    border: 1px solid var(--board-border); background: none; color: var(--board-fg);
+  }
+  .chip[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+  .count { font-size: 11px; color: var(--board-muted); }
+  ul.recipes { list-style: none; margin: 0 -6px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  .recipe {
+    display: block; width: 100%; text-align: left; padding: 7px 6px; cursor: pointer;
+    border: 0; border-bottom: 1px solid var(--board-border); background: none; border-radius: 0;
+  }
+  li:last-child .recipe { border-bottom: 0; }
+  .recipe:hover { background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface)); }
+  .recipe.active { background: color-mix(in srgb, var(--board-accent) 13%, var(--board-surface)); }
+  .recipe .t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recipe .m { display: block; font-size: 12px; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recipe .hit { color: var(--board-accent); }
+
+  /* Detail */
+  .detail { overflow-y: auto; }
+  .back { align-self: flex-start; border: 0; padding: 0; background: none; cursor: pointer; color: var(--board-accent); font-size: 12px; }
+  h2 { margin: 0; font-size: clamp(16px, 5vmin, 20px); line-height: 1.25; font-weight: 650; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--board-muted); }
+  .meta a { color: var(--board-accent); text-decoration: none; }
+  .section { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+  .section h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .stepper { display: flex; align-items: center; gap: 2px; border: 1px solid var(--board-border); border-radius: 999px; padding: 1px; }
+  .stepper button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; cursor: pointer; font-size: 15px; line-height: 1; }
+  .stepper button:hover:not(:disabled) { background: var(--board-bg); }
+  .stepper button:disabled { opacity: 0.35; cursor: default; }
+  .stepper span { min-width: 78px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .stepper.scaled span { color: var(--board-accent); font-weight: 600; }
+  ul.ingredients { list-style: none; margin: 0; padding: 0; columns: 2 200px; column-gap: 18px; }
+  ul.ingredients li { display: flex; gap: 8px; padding: 3px 0; break-inside: avoid; border-bottom: 1px dashed var(--board-border); }
+  ul.ingredients .amt { flex: none; min-width: 64px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  ul.ingredients .note { color: var(--board-muted); }
+  ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: step; }
+  .step {
+    display: flex; gap: 10px; width: 100%; text-align: left; align-items: flex-start; padding: 6px 6px; cursor: pointer;
+    border: 0; background: none; border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  .step:hover { background: var(--board-bg); }
+  .step:disabled { cursor: default; }
+  .step .num {
+    flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
+    font-size: 11px; font-weight: 600; border: 1.5px solid var(--board-border); color: var(--board-muted);
+  }
+  .step .num svg { width: 12px; height: 12px; display: none; }
+  .step.done .num { background: var(--board-success); border-color: var(--board-success); color: var(--board-accent-fg); }
+  .step.done .num b { display: none; }
+  .step.done .num svg { display: block; }
+  .step.done .txt { color: var(--board-muted); text-decoration: line-through; text-decoration-color: var(--board-border); }
+  .progress { font-size: 12px; color: var(--board-muted); }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-accent); }
+  .notes { margin: 4px 0 0; padding: 8px 10px; border-left: 3px solid var(--board-accent); background: var(--board-bg); border-radius: 0 6px 6px 0; color: var(--board-fg); white-space: pre-line; }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); padding: 8px; }
+  .empty svg { width: 40px; height: 40px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error {
+    position: fixed; left: var(--board-gap, 16px); right: var(--board-gap, 16px); bottom: 6px;
+    font-size: 12px; color: var(--board-danger); background: var(--board-surface);
+  }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  body.read-only .link { display: none; }
+
+  /* Breit: Liste links, Rezept rechts. Schmal: eins von beiden. */
+  @media (min-width: 640px) {
+    .list-pane { flex: 0 0 min(38%, 320px); }
+    .back { display: none; }
+    .detail-pane { border-left: 1px solid var(--board-border); padding-left: 16px; }
+  }
+  @media (max-width: 639px) {
+    body.showing-detail .list-pane { display: none; }
+    body:not(.showing-detail) .detail-pane { display: none; }
+  }
+  @media (max-height: 200px) { .tags, .count { display: none; } }
+</style>
+</head>
+<body>
+<section class="pane list-pane" id="list-pane">
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    <input id="q" type="search" placeholder="Rezept oder Zutat suchen" aria-label="Rezepte durchsuchen" autocomplete="off">
+    <button class="clear" id="q-clear" type="button" aria-label="Suche löschen" hidden>×</button>
+  </div>
+  <div class="tags" id="tags" role="group" aria-label="Nach Tag filtern"></div>
+  <div class="count" id="count"></div>
+  <ul class="recipes" id="recipes"></ul>
+  <div class="empty" id="no-match" hidden><strong>Nichts gefunden</strong><span id="no-match-text"></span></div>
+</section>
+
+<section class="pane detail-pane detail" id="detail-pane">
+  <button class="back" id="back" type="button">‹ Alle Rezepte</button>
+  <div id="detail" hidden>
+    <h2 id="d-title"></h2>
+    <div class="meta" id="d-meta"></div>
+    <div class="section">
+      <h3>Zutaten</h3>
+      <div class="stepper" id="stepper">
+        <button id="less" type="button" aria-label="Weniger Portionen">−</button>
+        <span id="servings"></span>
+        <button id="more" type="button" aria-label="Mehr Portionen">+</button>
+      </div>
+    </div>
+    <ul class="ingredients" id="d-ingredients"></ul>
+    <div class="section">
+      <h3>Zubereitung</h3>
+      <span class="progress" id="d-progress"></span>
+    </div>
+    <ol class="steps" id="d-steps"></ol>
+    <button class="link" id="reset" type="button" hidden>Haken zurücksetzen</button>
+    <p class="notes" id="d-notes" hidden></p>
+  </div>
+  <div class="empty" id="pick" hidden><span>Wähle links ein Rezept.</span></div>
+</section>
+
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h10a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 0 1 2-2z"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg>
+  <strong>Noch keine Rezepte</strong>
+  <span>Schick deinem Agenten ein Rezept als Text, Foto oder Link – er trägt es hier ein.</span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+
+<script>
+  // Data (dataVersion 1):
+  // { "recipes": [ { "id": string, "title": string, "tags"?: [string], "servings"?: number, "minutes"?: number,
+  //                  "ingredients": [ { "amount"?: number, "unit"?: string, "name": string, "note"?: string } | string ],
+  //                  "steps": [string], "notes"?: string, "source"?: "https://..." } ],
+  //   "cooking"?: { "<recipe id>": [Schritt-Index, ...] } }   // abgehakte Schritte, bleiben bis "zurücksetzen"
+  const $ = (id) => document.getElementById(id);
+  const FIXED_TAGS = ['vegetarisch', 'schnell', 'Kuchen'];
+  const QUICK_MINUTES = 30;     // "schnell" passt auch ohne Tag, wenn ein Rezept höchstens so lange dauert
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const FRACTIONS = [[0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']];
+  const dec = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+  const int = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+
+  let stored = { recipes: [], cooking: {} };
+  let pending = [];
+  let loaded = false;
+  let query = '';
+  let tag = null;
+  let selected = null;              // id des offenen Rezepts
+  const servingsBy = new Map();     // gewählte Portionen je Rezept, nur in dieser Ansicht
+  let errorTimer;
+
+  // Suche ohne Groß/klein, Akzente und ß-Unterschiede: "Crème brûlée" findet man mit "creme brulee".
+  const fold = (s) => String(s ?? '').toLocaleLowerCase('de').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
+
+  function normalize(data) {
+    const raw = Array.isArray(data?.recipes) ? data.recipes : [];
+    const recipes = raw.filter((r) => r && typeof r.title === 'string').map((r, n) => ({
+      id: String(r.id ?? `rezept-${n}`),
+      title: r.title,
+      tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
+      servings: Number(r.servings) > 0 ? Number(r.servings) : null,
+      minutes: Number(r.minutes) > 0 ? Number(r.minutes) : null,
+      ingredients: (Array.isArray(r.ingredients) ? r.ingredients : [])
+        .map((i) => (typeof i === 'string' ? { name: i } : i))
+        .filter((i) => i && i.name),
+      steps: (Array.isArray(r.steps) ? r.steps : []).map(String),
+      notes: typeof r.notes === 'string' ? r.notes : '',
+      source: typeof r.source === 'string' && /^https:\/\//.test(r.source) ? r.source : '',
+    }));
+    recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
+    const cooking = data && data.cooking && typeof data.cooking === 'object' ? data.cooking : {};
+    return { recipes, cooking };
+  }
+
+  const current = () => pending.reduce((d, own) => own.fn(d), stored);
+  const hasTag = (r, t) => r.tags.some((x) => fold(x) === fold(t)) || (fold(t) === 'schnell' && r.minutes && r.minutes <= QUICK_MINUTES);
+
+  // Treffer: alle Wörter der Suche müssen in Titel, Tags oder Zutaten vorkommen.
+  function matches(r) {
+    if (tag && !hasTag(r, tag)) return null;
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return { via: null };
+    const title = fold(r.title);
+    const tags = fold(r.tags.join(' '));
+    let via = null;
+    for (const w of words) {
+      if (title.includes(w) || tags.includes(w)) continue;
+      const ing = r.ingredients.find((i) => fold(i.name).includes(w));
+      if (!ing) return null;
+      via = via || ing.name;
+    }
+    return { via };
+  }
+
+  function formatAmount(value, unit) {
+    if (!Number.isFinite(value) || value <= 0) return '';
+    const u = (unit || '').toLowerCase();
+    if (u === 'g' || u === 'ml') {
+      const step = value >= 500 ? 25 : value >= 100 ? 10 : value >= 20 ? 5 : 1;
+      return int.format(Math.max(step, Math.round(value / step) * step));
+    }
+    if (u === 'kg' || u === 'l') return dec.format(Math.round(value * 100) / 100);
+    // Stück, EL, TL, Prise …: als Bruch, wenn es nah dran ist
+    const whole = Math.floor(value + 0.07);
+    const rest = value - whole;
+    if (Math.abs(rest) < 0.07) return whole > 0 ? int.format(whole) : dec.format(value);
+    const hit = FRACTIONS.find(([f]) => Math.abs(rest - f) < 0.07);
+    if (hit) return whole > 0 ? `${whole} ${hit[1]}` : hit[1];
+    return dec.format(Math.round(value * 10) / 10);
+  }
+
+  function duration(minutes) {
+    if (minutes < 60) return `${minutes} Min`;
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    return m ? `${h} Std ${m} Min` : `${h} Std`;
+  }
+
+  function span(cls, text) {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = text;
+    return s;
+  }
+
+  function renderTags(recipes) {
+    const seen = new Map(FIXED_TAGS.map((t) => [fold(t), t]));
+    for (const r of recipes) for (const t of r.tags) if (!seen.has(fold(t))) seen.set(fold(t), t);
+    const all = [null, ...seen.values()];
+    $('tags').replaceChildren(...all.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = t ?? 'Alle';
+      b.setAttribute('aria-pressed', String(t === tag || (t && tag && fold(t) === fold(tag))));
+      b.addEventListener('click', () => { tag = t; render(); });
+      return b;
+    }));
+  }
+
+  function renderList(recipes) {
+    const hits = recipes.map((r) => [r, matches(r)]).filter(([, m]) => m);
+    $('count').textContent = hits.length === recipes.length
+      ? `${recipes.length} ${recipes.length === 1 ? 'Rezept' : 'Rezepte'}`
+      : `${hits.length} von ${recipes.length}`;
+    $('no-match').hidden = hits.length > 0;
+    $('no-match-text').textContent = query ? `für „${query.trim()}“${tag ? ` mit ${tag}` : ''}` : `mit dem Tag ${tag}`;
+    $('recipes').hidden = hits.length === 0;
+    $('recipes').replaceChildren(...hits.map(([r, m]) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'recipe' + (r.id === selected ? ' active' : '');
+      const meta = [];
+      if (r.minutes) meta.push(`${r.minutes} Min`);
+      meta.push(...r.tags);
+      const line = span('m', meta.join(' · '));
+      if (m.via) line.prepend(span('hit', `mit ${m.via}`), meta.length ? ' · ' : '');
+      b.append(span('t', r.title), line);
+      b.addEventListener('click', () => open(r.id));
+      li.append(b);
+      return li;
+    }));
+    return hits.map(([r]) => r);
+  }
+
+  function renderDetail(r, cooking) {
+    $('detail').hidden = !r;
+    $('pick').hidden = Boolean(r);
+    if (!r) return;
+    $('d-title').textContent = r.title;
+    const meta = [];
+    if (r.minutes) meta.push(span('', duration(r.minutes)));
+    for (const t of r.tags) meta.push(span('', t));
+    if (r.source) {
+      const a = document.createElement('a');
+      a.href = r.source;
+      a.textContent = 'Quelle';
+      a.rel = 'noopener';
+      meta.push(a);
+    }
+    $('d-meta').replaceChildren(...meta);
+
+    // Portionen: skaliert alle Mengen, die eine Zahl haben.
+    const base = r.servings;
+    const servings = servingsBy.get(r.id) ?? base ?? 0;
+    const factor = base ? servings / base : 1;
+    $('stepper').hidden = !base;
+    $('stepper').classList.toggle('scaled', Boolean(base) && servings !== base);
+    $('servings').textContent = `${servings} ${servings === 1 ? 'Portion' : 'Portionen'}`;
+    $('less').disabled = servings <= 1;
+    $('more').disabled = servings >= 24;
+    $('d-ingredients').replaceChildren(...r.ingredients.map((i) => {
+      const li = document.createElement('li');
+      const amount = Number(i.amount);
+      const text = Number.isFinite(amount) && amount > 0
+        ? [formatAmount(amount * factor, i.unit), i.unit].filter(Boolean).join(' ')
+        : (i.unit || '');
+      const name = span('name', i.name);
+      if (i.note) name.append(' ', span('note', `(${i.note})`));
+      li.append(span('amt', text), name);
+      return li;
+    }));
+
+    const done = new Set(Array.isArray(cooking[r.id]) ? cooking[r.id] : []);
+    $('d-steps').replaceChildren(...r.steps.map((text, n) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'step' + (done.has(n) ? ' done' : '');
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', String(done.has(n)));
+      b.disabled = board.readOnly === true;
+      const num = span('num', '');
+      const nb = document.createElement('b');
+      nb.textContent = String(n + 1);
+      num.append(nb);
+      num.insertAdjacentHTML('beforeend', CHECK);
+      b.append(num, span('txt', text));
+      b.addEventListener('click', () => change(toggleStep(r.id, n, !done.has(n))));
+      li.append(b);
+      return li;
+    }));
+    const count = r.steps.filter((_, n) => done.has(n)).length;
+    $('d-progress').textContent = r.steps.length ? (count ? `${count} von ${r.steps.length} erledigt` : `${r.steps.length} Schritte`) : '';
+    $('reset').hidden = count === 0 || board.readOnly === true;
+    $('d-notes').hidden = !r.notes;
+    $('d-notes').textContent = r.notes;
+  }
+
+  function render() {
+    const data = current();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const has = data.recipes.length > 0;
+    $('empty').hidden = !loaded || has;
+    $('list-pane').hidden = !has;
+    $('detail-pane').hidden = !has;
+    if (!has) return;
+    renderTags(data.recipes);
+    const shown = renderList(data.recipes);
+    const wide = WIDE.matches;
+    if (selected && !data.recipes.some((r) => r.id === selected)) selected = null;
+    if (wide && !selected && shown.length) selected = shown[0].id;
+    document.body.classList.toggle('showing-detail', Boolean(selected) && !wide);
+    renderDetail(data.recipes.find((r) => r.id === selected) || null, data.cooking);
+    $('q-clear').hidden = !query;
+  }
+
+  // Änderungen an den Daten: Funktionen, die neue Daten liefern und ihr Argument nicht ändern.
+  const toggleStep = (id, n, on) => (d) => {
+    const before = Array.isArray(d.cooking[id]) ? d.cooking[id] : [];
+    const next = on ? [...new Set([...before, n])].sort((a, b) => a - b) : before.filter((x) => x !== n);
+    const cooking = { ...d.cooking };
+    if (next.length) cooking[id] = next; else delete cooking[id];
+    return { ...d, cooking };
+  };
+  const resetSteps = (id) => (d) => {
+    const cooking = { ...d.cooking };
+    delete cooking[id];
+    return { ...d, cooking };
+  };
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // Sofort zeigen, dann speichern. Nur "cooking" wird geschrieben, die Rezepte bleiben, wie sie sind.
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, stored: false };
+    pending.push(own);
+    render();
+    const apply = (data) => ({ ...(data || {}), cooking: fn(normalize(data)).cooking });
+    const write = typeof board.update === 'function' ? board.update(apply) : board.setData(apply(stored.raw));
+    write
+      .then(() => { own.stored = true; })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        render();
+        showError(`Nicht gespeichert: ${err && err.message ? err.message : err}`);
+      });
+  }
+
+  function open(id) {
+    selected = id;
+    render();
+    $('detail-pane').scrollTop = 0;
+  }
+
+  $('q').addEventListener('input', () => { query = $('q').value; render(); });
+  $('q-clear').addEventListener('click', () => { query = ''; $('q').value = ''; render(); $('q').focus(); });
+  $('back').addEventListener('click', () => { selected = null; render(); });
+  $('less').addEventListener('click', () => step(-1));
+  $('more').addEventListener('click', () => step(1));
+  $('reset').addEventListener('click', () => { if (selected) change(resetSteps(selected)); });
+
+  function step(by) {
+    const r = current().recipes.find((x) => x.id === selected);
+    if (!r || !r.servings) return;
+    const now = servingsBy.get(r.id) ?? r.servings;
+    servingsBy.set(r.id, Math.max(1, Math.min(24, now + by)));
+    render();
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === '/' && document.activeElement !== $('q')) { event.preventDefault(); $('q').focus(); }
+    else if (event.key === 'Escape' && document.activeElement === $('q') && query) { query = ''; $('q').value = ''; render(); }
+    else if (event.key === 'Escape' && selected && !WIDE.matches) { selected = null; render(); }
+  });
+
+  const WIDE = window.matchMedia('(min-width: 640px)');
+  WIDE.addEventListener('change', render);
+
+  board.onData((data) => {
+    stored = { ...normalize(data), raw: data };
+    loaded = true;
+    pending = pending.filter((p) => !p.stored);
+    render();
+  });
+</script>
+</body>
+</html>

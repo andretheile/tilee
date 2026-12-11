@@ -1,0 +1,454 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* Today's progress, large. */
+  .top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .score { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .label { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* What is still open today, for tiles too small for the list. */
+  .open { display: none; margin: 0; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* One row per habit: name and streak, (a heat map in wide tiles), the last seven days. */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  .head { color: var(--board-muted); font-size: 11px; }
+  ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li { padding: 6px 0; }
+  li + li { border-top: 1px solid var(--board-border); }
+  .who { min-width: 0; }
+  .name {
+    display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
+    font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  span.name { cursor: default; }
+  .streak { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--board-muted); font-size: 12px; }
+  .streak span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .streak svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--board-muted); stroke-width: 1.8; stroke-linejoin: round; }
+  .streak.hot { color: var(--board-fg); }
+  .streak.hot svg { fill: var(--board-accent); stroke: var(--board-accent); }
+  .days { display: flex; gap: 3px; }
+  .days > * { width: 26px; flex: none; text-align: center; }
+  .head .today { color: var(--board-accent); font-weight: 700; }
+  .day {
+    height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: 50%; background: none; color: var(--board-accent-fg);
+  }
+  .day svg { width: 12px; height: 12px; visibility: hidden; }
+  .day[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); }
+  .day[aria-pressed="true"] svg { visibility: visible; }
+  .day.today { border-color: var(--board-accent); border-width: 2px; }
+  .day:disabled { cursor: default; }
+  /* Twelve weeks, a column per week from Monday to Sunday, only in wide tiles. */
+  .heat { display: none; grid-template-rows: repeat(7, 8px); grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; }
+  .heat i { border-radius: 2px; background: var(--board-border); }
+  .heat i.on { background: var(--board-accent); }
+  .heat i.later { background: none; }
+
+  .foot { display: flex; align-items: center; gap: 10px; }
+  .add { padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; background: var(--board-surface); font-weight: 600; }
+  .add:hover { border-color: var(--board-accent); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  input, select { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  input:focus, select:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+
+  body.read-only .foot { display: none; }
+  body.is-empty .top, body.is-empty .head { display: none; }
+
+  @media (min-width: 540px) {
+    .grid { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .heat { display: grid; }
+    .head .heat { display: block; width: 118px; height: 0; }   /* 12 columns of 8 px, 2 px apart */
+  }
+  /* Narrow tiles show fewer days, the oldest first to go. */
+  @media (max-width: 330px) { .days > :nth-child(-n + 2) { display: none; } }
+  @media (max-width: 250px) { .days > :nth-child(-n + 4) { display: none; } }
+  @media (max-height: 170px) {
+    ul, .head, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    body:not(.is-empty) .open { display: block; }
+  }
+  @media (max-height: 100px) { body { justify-content: center; gap: 2px; } .open, .foot { display: none !important; } }
+</style>
+</head>
+<body>
+<header class="top"><span class="score" id="score">–</span><span class="label" id="label"></span></header>
+<p class="open" id="open"></p>
+<div class="grid head" id="head" aria-hidden="true"></div>
+<ul id="list" aria-label="{{t.habits}}"></ul>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+<div class="foot"><button class="add" id="add" type="button">{{t.add}}</button></div>
+
+<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+  <h2 id="sheet-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldOften}}</span><select id="f-often"></select></label>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "habits": [ { "id": string, "name": string,
+  //                 "perWeek"?: 1 to 7,            how often a week; 7 (the default) is every day
+  //                 "done": ["YYYY-MM-DD", …] } ] }  the days it was done
+  //
+  // The streak, the same rule for an agent that reads this data: a daily habit counts the days in
+  // a row it was done, back from today; today not done yet does not break it (it counts back from
+  // yesterday). A habit of n times a week counts the weeks in a row, Monday to Sunday, with at
+  // least n days done; the running week adds one once it has n and never breaks the streak.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const DAYS_SHOWN = 7;      // tappable days in a row, ending today
+  const HEAT_WEEKS = 12;     // weeks in the heat map of wide tiles
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>';
+
+  // ------------------------------------------------------------ dates
+  // "YYYY-MM-DD", counted as whole days in UTC, so that summer time never moves a day.
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const fromDays = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  const addDays = (s, n) => fromDays(toDays(s) + n);
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  /** The Monday of the week of `s`. */
+  const weekStart = (s) => addDays(s, -((new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+  const perWeekOf = (h) => (Number.isInteger(h.perWeek) && h.perWeek >= 1 && h.perWeek <= 7 ? h.perWeek : 7);
+  /** How many days of the week starting on `monday` are in `done` (a Set). */
+  function weekCount(done, monday) {
+    let n = 0;
+    for (let i = 0; i < 7; i++) if (done.has(addDays(monday, i))) n++;
+    return n;
+  }
+
+  /** { n, unit: "day" | "week" }: the streak on `day`, by the rule at the top. */
+  function streakOf(habit, day) {
+    const done = new Set(Array.isArray(habit.done) ? habit.done : []);
+    const per = perWeekOf(habit);
+    if (per === 7) {
+      let d = done.has(day) ? day : addDays(day, -1);
+      let n = 0;
+      while (done.has(d)) { n++; d = addDays(d, -1); }
+      return { n, unit: 'day' };
+    }
+    let monday = weekStart(day);
+    let n = weekCount(done, monday) >= per ? 1 : 0;   // the running week: counts once met, never breaks
+    for (monday = addDays(monday, -7); weekCount(done, monday) >= per; monday = addDays(monday, -7)) n++;
+    return { n, unit: 'week' };
+  }
+
+  // ------------------------------------------------------------ data
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function habitsOf(data) {
+    const list = asObject(data).habits;
+    return (Array.isArray(list) ? list : [])
+      .filter((h) => h && typeof h === 'object' && typeof h.name === 'string')
+      .map((h, i) => ({ ...h, id: String(h.id ?? `habit-${i}`), done: Array.isArray(h.done) ? h.done.filter(isDate) : [] }));
+  }
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), habits: change(habitsOf(data)) });
+    return inTurn(() => board.update(next));
+  }
+
+  // A tap shows at once and is stored behind it (as in the to-do starter): `pending` holds own
+  // changes on their way, drawn on top of what the board last delivered.
+  let stored = [];
+  let pending = [];
+  let loaded = false;
+  let errorTimer;
+  const habits = () => pending.reduce((list, own) => own.change(list), stored);
+
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const own = { change: fn, seen: [], stored: false };
+    pending.push(own);
+    render();
+    return save(fn)
+      .then((value) => {
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        if (!own.seen.includes(own.json)) return;   // its data has not come back yet: onData drops it
+        pending = pending.filter((p) => p !== own);
+        render();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        render();
+        showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+        throw err;
+      });
+  }
+  // Sets one day, never flips it: run again on newer data, it still means what the person tapped.
+  const setDay = (id, date, on) => (list) => list.map((h) => {
+    if (h.id !== id) return h;
+    const rest = h.done.filter((d) => d !== date);
+    return { ...h, done: on ? [...rest, date].sort() : rest };
+  });
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const at = (s) => new Date(`${s}T00:00:00Z`);
+  const weekday = (s) => fmt({ weekday: 'short' }).format(at(s)).replace('.', '');
+
+  function streakText(h, day) {
+    const s = streakOf(h, day);
+    const text = s.n === 0 ? T.noStreak : plural(s.unit === 'day' ? T.streakDays : T.streakWeeks, s.n);
+    const long = s.n === 0 ? T.noStreak : plural(s.unit === 'day' ? T.streakDaysLong : T.streakWeeksLong, s.n);
+    if (s.unit === 'day') return { text, long, hot: s.n > 0 };
+    const week = fill(T.thisWeek, { n: weekCount(new Set(h.done), weekStart(day)), of: perWeekOf(h) });
+    return { text: `${text} · ${week}`, long: `${long} · ${week}`, hot: s.n > 0 };
+  }
+
+  function rowFor(h, day, days) {
+    const li = document.createElement('li');
+    li.className = 'grid';
+    const who = document.createElement('div');
+    who.className = 'who';
+    const name = document.createElement(board.readOnly ? 'span' : 'button');
+    name.className = 'name';
+    name.textContent = h.name;
+    if (!board.readOnly) {
+      name.type = 'button';
+      name.dataset.id = h.id;
+      name.title = T.change;
+      name.addEventListener('click', () => openSheet(h));
+    }
+    const streak = document.createElement('div');
+    const s = streakText(h, day);
+    streak.className = `streak${s.hot ? ' hot' : ''}`;
+    streak.title = s.long;
+    streak.innerHTML = FLAME;
+    const words = document.createElement('span');
+    words.textContent = s.text;
+    streak.append(words);
+    who.append(name, streak);
+    li.append(who);
+
+    const done = new Set(h.done);
+    const heat = document.createElement('div');
+    heat.className = 'heat';
+    heat.setAttribute('aria-hidden', 'true');
+    const first = addDays(weekStart(day), -7 * (HEAT_WEEKS - 1));
+    for (let i = 0; i < HEAT_WEEKS * 7; i++) {
+      const d = addDays(first, i);
+      const cell = document.createElement('i');
+      cell.className = d > day ? 'later' : done.has(d) ? 'on' : '';
+      heat.append(cell);
+    }
+    li.append(heat);
+
+    const row = document.createElement('div');
+    row.className = 'days';
+    for (const d of days) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `day${d === day ? ' today' : ''}`;
+      b.innerHTML = CHECK;
+      b.setAttribute('aria-pressed', String(done.has(d)));
+      b.setAttribute('aria-label', `${h.name}, ${d === day ? T.today : fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(at(d))}`);
+      b.disabled = board.readOnly === true;
+      b.addEventListener('click', () => change(setDay(h.id, d, !done.has(d))).catch(() => {}));
+      row.append(b);
+    }
+    li.append(row);
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    const list = habits();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const empty = loaded && list.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(day, i - DAYS_SHOWN + 1));
+    const doneToday = list.filter((h) => h.done.includes(day));
+    $('score').textContent = loaded && list.length ? `${doneToday.length}/${list.length}` : '';
+    $('label').textContent = list.length ? T.doneToday : '';
+    const open = list.filter((h) => !h.done.includes(day)).map((h) => h.name);
+    $('open').textContent = open.length ? fill(T.stillOpen, { names: open.join(', ') }) : T.allDone;
+
+    // The weekday heads line up with the day buttons below them.
+    const labels = document.createElement('div');
+    labels.className = 'days';
+    for (const d of days) {
+      const span = document.createElement('span');
+      span.textContent = d === day ? T.todayShort : weekday(d);
+      if (d === day) span.className = 'today';
+      labels.append(span);
+    }
+    const spacer = document.createElement('span');
+    const heatHead = document.createElement('span');
+    heatHead.className = 'heat';
+    $('head').replaceChildren(spacer, heatHead, labels);
+    $('head').hidden = !list.length;
+
+    const focused = document.activeElement;
+    const keep = focused && focused.closest && focused.closest('li') ? [focused.getAttribute('aria-label'), focused.dataset.id] : null;
+    $('list').replaceChildren(...list.map((h) => rowFor(h, day, days)));
+    if (keep) {
+      // Keep the focus on the button that had it, so that tapping on with the keyboard works.
+      const again = [...$('list').querySelectorAll('button')].find((b) => (keep[1] && b.dataset.id === keep[1]) || (keep[0] && b.getAttribute('aria-label') === keep[0]));
+      again?.focus();
+    }
+    focusPending();
+    $('list').hidden = list.length === 0;
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+  }
+
+  // ------------------------------------------------------------ the form
+  let editing = null;
+  let armed = false;
+  let focusNext = null;   // a habit whose name gets the focus as soon as it is shown
+
+  function focusPending() {
+    if (!focusNext) return;
+    const b = $('list').querySelector(`.name[data-id="${CSS.escape(focusNext)}"]`);
+    if (b) { b.focus(); focusNext = null; }
+  }
+
+  function openSheet(h) {
+    if (board.readOnly) return;
+    editing = h;
+    armed = false;
+    $('sheet-title').textContent = h ? T.editTitle : T.addTitle;
+    $('f-name').value = h ? h.name : '';
+    const options = [new Option(T.everyDay, '7')];
+    for (let n = 6; n >= 1; n--) options.push(new Option(plural(T.timesAWeek, n), String(n)));
+    $('f-often').replaceChildren(...options);
+    $('f-often').value = String(h ? perWeekOf(h) : 7);
+    $('delete').hidden = !h;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    $('sheet-error').hidden = true;
+    $('sheet').hidden = false;
+    $('f-name').focus();
+  }
+
+  function closeSheet(id = editing && editing.id) {
+    $('sheet').hidden = true;
+    editing = null;
+    $('add').focus();
+    focusNext = id || null;
+    focusPending();
+  }
+
+  function submit(fn, id) {
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    change(fn)
+      .then(() => closeSheet(id))
+      .catch((err) => {
+        $('sheet-error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+        $('sheet-error').hidden = false;
+      })
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('f-name').value.trim();
+    if (!name) {
+      $('sheet-error').textContent = T.needName;
+      $('sheet-error').hidden = false;
+      return;
+    }
+    const perWeek = Number($('f-often').value);
+    if (editing) {
+      const id = editing.id;
+      submit((list) => list.map((h) => (h.id === id ? { ...h, name, perWeek } : h)), id);
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      submit((list) => [...list, { id, name, perWeek, done: [] }], id);
+    }
+  });
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    submit((list) => list.filter((h) => h.id !== id), null);
+  });
+  $('cancel').addEventListener('click', () => closeSheet());
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('add').addEventListener('click', () => openSheet(null));
+
+  board.onData((data) => {
+    stored = habitsOf(data);
+    loaded = true;
+    // Own changes whose data came back are part of `stored` now (as in the to-do starter).
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);
+    render();
+  });
+  setInterval(render, 30 * 60 * 1000);   // a new day moves the row of days on
+</script>
+</body>
+</html>

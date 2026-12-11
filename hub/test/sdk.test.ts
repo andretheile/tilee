@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import { sdkScriptTag, sdkSource } from '../src/sdk.ts';
+import { themeBase, themeTokenSet, DEFAULT_THEME } from '../src/shared/theme.ts';
+
+describe('widget SDK source', () => {
+  it('contains its placeholder exactly once and nothing that ends an inline script', () => {
+    const source = sdkSource();
+    expect(source.split('__BOARD_SDK_CONFIG__')).toHaveLength(2);
+    expect(source).not.toMatch(/<\/script|<!--/i);
+  });
+
+  it('is inlined with its config and no leftover placeholder', () => {
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
+    expect(tag).not.toContain('__BOARD_SDK_CONFIG__');
+    expect(tag).toMatch(/^<script data-board-sdk>[\s\S]*\}\)\(\{"name":"todo","shellOrigin":"http:\/\/localhost:4400",[\s\S]*\);\s*<\/script>$/);
+  });
+
+  it('escapes config values that could end the script element', () => {
+    const tag = sdkScriptTag({ name: '</script><b>', shellOrigin: 'x', theme: themeTokenSet(DEFAULT_THEME) });
+    expect(tag.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  it('defines window.board, sets every CSS variable and runs in a fake page', () => {
+    // Minimal DOM stand-ins: enough to run the SDK and observe what it does.
+    const props = new Map<string, string>();
+    const posted: unknown[] = [];
+    const listeners: Record<string, ((e: unknown) => void)[]> = {};
+    const parent = { postMessage: (m: unknown) => posted.push(m) };
+    const win: Record<string, unknown> = {
+      parent,
+      matchMedia: () => ({ matches: true }),
+      addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    };
+    const doc = {
+      readyState: 'complete',
+      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      addEventListener: () => {},
+    };
+    // A theme in `auto` on a dark system.
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet({ ...DEFAULT_THEME, mode: 'auto' }) });
+    const code = tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, '');
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', code)(win, doc, () => 0, TextEncoder);
+
+    const board = win.board as { name: string; data: unknown; theme: { mode: string } };
+    expect(board.name).toBe('todo');
+    expect(board.data).toBeUndefined();
+    expect(board.theme.mode).toBe('dark');
+    expect([...props.keys()].sort()).toEqual(
+      [
+        '--board-bg', '--board-surface', '--board-fg', '--board-muted', '--board-border', '--board-accent',
+        '--board-accent-fg', '--board-danger', '--board-warning', '--board-success', '--board-radius',
+        '--board-font', '--board-gap', '--board-shadow', '--board-glow',
+      ].sort(),
+    );
+    expect(doc.documentElement.style.colorScheme).toBe('dark');
+    expect(posted).toEqual([{ type: 'board:ready' }]);
+
+    // board:init from the shell delivers data.
+    const seen: unknown[] = [];
+    (win.board as { onData: (fn: (d: unknown) => void) => void }).onData((d) => seen.push(d));
+    for (const fn of listeners.message ?? []) {
+      fn({ source: parent, origin: 'http://localhost:4400', data: { type: 'board:init', name: 'todo', data: { a: 1 }, theme: board.theme, readOnly: false } });
+      fn({ source: parent, origin: 'http://evil.example', data: { type: 'board:data', data: 'ignored' } });
+    }
+    expect(seen).toEqual([{ a: 1 }]);
+  });
+
+  it('applies fontSize as a zoom, and leaves the surface to a translucent tile', () => {
+    const props = new Map<string, string>();
+    const doc = {
+      readyState: 'complete',
+      documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
+      addEventListener: () => {},
+    };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const theme = { ...themeBase('soft'), mode: 'light' as const, fontSize: 'large' as const, background: { kind: 'gradient' as const, preset: 'dusk' as const }, tileOpacity: 0.7 };
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(theme) });
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
+    expect(props.get('zoom')).toBe('1.12');
+    expect(props.get('--board-surface')).toBe('transparent');
+    const board = win.board as { theme: { surface: string; zoom: number; style: string; fontSize: string } };
+    // The token keeps the solid colour, for widgets that compute with it.
+    expect(board.theme).toMatchObject({ surface: '#fdfcff', zoom: 1.12, style: 'soft', fontSize: 'large' });
+    expect(props.get('--board-shadow')).toMatch(/rgb\(/);
+    expect(props.get('--board-glow')).toBe('none');
+  });
+});
+
+/**
+ * The SDK in a fake page, with the shell's side: what the widget posted, and a way to answer. Its
+ * timers run at once, so that board.update's short wait before a new try takes no time here.
+ */
+function fakePage() {
+  const posted: Record<string, any>[] = [];
+  const listeners: Record<string, ((e: unknown) => void)[]> = {};
+  const parent = { postMessage: (m: Record<string, any>) => posted.push(m) };
+  const timers = new Map<number, () => void>();
+  let nextTimer = 1;
+  const win: Record<string, unknown> = {
+    parent,
+    matchMedia: () => ({ matches: false }),
+    addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
+    // A short wait (board.update's) runs on the next turn; the 30-second answer timeouts never do.
+    setTimeout: (fn: () => void, ms: number) => {
+      const id = nextTimer++;
+      if (ms < 1000) setTimeout(fn, 0);
+      else timers.set(id, fn);
+      return id;
+    },
+    clearTimeout: (id: number) => timers.delete(id),
+  };
+  const doc = {
+    readyState: 'complete',
+    documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+    addEventListener: () => {},
+  };
+  const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
+  new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
+  const deliver = (data: Record<string, unknown>) => {
+    for (const fn of listeners.message ?? []) fn({ source: parent, origin: 'http://localhost:4400', data });
+  };
+  const board = win.board as {
+    data: unknown;
+    by: { id: string; name: string } | null;
+    byMe: boolean;
+    readOnly: boolean;
+    onData(fn: (d: unknown) => void): () => void;
+    setData(v: unknown): Promise<void>;
+    update(fn: (d: any) => unknown): Promise<unknown>;
+  };
+  const writes = () => posted.filter((m) => m.type === 'board:set-data');
+  const flush = () => new Promise((r) => setTimeout(r, 5));
+  return { board, posted, deliver, writes, flush };
+}
+
+describe('board.update, board.by and board.byMe', () => {
+  const bob = { id: 'bob', name: 'Bob' };
+  const init = (page: ReturnType<typeof fakePage>, fields: Record<string, unknown> = {}) =>
+    page.deliver({ type: 'board:init', name: 'todo', theme: {}, readOnly: false, data: { n: 1 }, updatedAt: 't1', by: null, byMe: false, ...fields });
+
+  it('knows who changed the data last before any listener runs, and never who is looking', () => {
+    const page = fakePage();
+    const seen: unknown[] = [];
+    page.board.onData(() => seen.push([page.board.by, page.board.byMe]));
+    init(page, { by: bob, byMe: true });
+    page.deliver({ type: 'board:data', data: { n: 2 }, updatedAt: 't2', by: null, byMe: false });
+    // byMe without a writer is no writer at all.
+    page.deliver({ type: 'board:data', data: { n: 3 }, updatedAt: 't3', byMe: true });
+    // A malformed `by` is nobody.
+    page.deliver({ type: 'board:data', data: { n: 4 }, updatedAt: 't4', by: { id: 7 }, byMe: false });
+    expect(seen).toEqual([
+      [bob, true],
+      [null, false],
+      [null, false],
+      [null, false],
+    ]);
+    // The same version delivered twice reaches the widget once.
+    page.deliver({ type: 'board:data', data: { n: 4 }, updatedAt: 't4', by: null, byMe: false });
+    expect(seen).toHaveLength(4);
+    expect(Object.keys(page.board)).not.toContain('viewer');
+    expect(JSON.stringify(page.posted)).not.toContain('bob');
+  });
+
+  it('writes on top of the version it read, and resolves with what was stored', async () => {
+    const page = fakePage();
+    init(page);
+    let given: any;
+    const done = page.board.update((data) => {
+      given = data;
+      data.n = 99; // a careless fn: it must not change board.data
+      return { n: 2 };
+    });
+    await page.flush();
+    expect(page.writes()).toEqual([{ type: 'board:set-data', id: expect.any(Number), data: { n: 2 }, base: 't1' }]);
+    expect(given).toEqual({ n: 99 });
+    expect(page.board.data).toEqual({ n: 1 });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[0]!.id, ok: true, updatedAt: 't2' });
+    await expect(done).resolves.toEqual({ n: 2 });
+    // setData sends no base: it replaces whatever is there.
+    void page.board.setData({ n: 5 });
+    expect(page.writes()[1]).not.toHaveProperty('base');
+  });
+
+  it('calls fn again with the newer data when someone else changed it, five times in all, then rejects', async () => {
+    const page = fakePage();
+    init(page);
+    const calls: unknown[] = [];
+    const done = page.board.update((data) => {
+      calls.push(data);
+      return { n: data.n + 1 };
+    });
+    for (let i = 0; i < 5; i++) {
+      await page.flush();
+      const last = page.writes().at(-1)!;
+      expect(last.base).toBe(i === 0 ? 't1' : `c${i}`);
+      page.deliver({ type: 'board:set-data-result', id: last.id, ok: false, code: 'changed', error: 'changed', data: { n: 10 * (i + 1) }, updatedAt: `c${i + 1}` });
+    }
+    await expect(done).rejects.toThrow(/tried 5 times/);
+    expect(calls).toEqual([{ n: 1 }, { n: 10 }, { n: 20 }, { n: 30 }, { n: 40 }]);
+    expect(page.writes()).toHaveLength(5);
+
+    // A change that succeeds on the second try stores fn's answer for the newer data.
+    const again = page.board.update((data) => ({ n: (data?.n ?? 0) + 1 }));
+    await page.flush();
+    page.deliver({ type: 'board:set-data-result', id: page.writes().at(-1)!.id, ok: false, code: 'changed', data: null, updatedAt: null });
+    await page.flush();
+    expect(page.writes().at(-1)).toMatchObject({ data: { n: 1 }, base: null });
+    page.deliver({ type: 'board:set-data-result', id: page.writes().at(-1)!.id, ok: true, updatedAt: 'x' });
+    await expect(again).resolves.toEqual({ n: 1 });
+  });
+
+  it('rejects at once when read-only, or when the error is not about a change; waits for the first data', async () => {
+    const viewer = fakePage();
+    init(viewer, { readOnly: true });
+    await expect(viewer.board.update(() => ({}))).rejects.toThrow(/read-only/);
+    await expect(viewer.board.setData({})).rejects.toThrow(/read-only/);
+    expect(viewer.writes()).toEqual([]);
+
+    const editor = fakePage();
+    const early = editor.board.update((data) => ({ seen: data }));
+    await editor.flush();
+    expect(editor.writes()).toEqual([]);
+    init(editor);
+    await editor.flush();
+    expect(editor.writes()[0]).toMatchObject({ data: { seen: { n: 1 } }, base: 't1' });
+    editor.deliver({ type: 'board:set-data-result', id: editor.writes()[0]!.id, ok: false, error: 'This widget is read-only here.' });
+    await expect(early).rejects.toThrow('This widget is read-only here.');
+    expect(editor.writes()).toHaveLength(1);
+    await expect(editor.board.update(() => undefined)).rejects.toThrow(/not JSON-serializable/);
+  });
+});

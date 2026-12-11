@@ -1,0 +1,471 @@
+#!/usr/bin/python3 -IB
+# The repo's helper. Whatever the runner changes in the repo, and whatever it reads there apart from
+# the snapshot, goes through this program, which the work service starts as work (inside memory/,
+# which work cannot enter, the quiet service as quiet), so that the runner never acts on the repo
+# with its own rights. It opens every part of every path without following a symbolic link (a
+# directory descriptor per part, O_NOFOLLOW), writes a file under a random name first and then
+# renames it, and makes the folder for an assistant run's stray files itself, new, so that nothing
+# of it can have been prepared by the run.
+#
+# Input (stdin): one JSON object {"root": "/workspace", "ops": [...]}; output (stdout): {"results":
+# [...]}, one per op, each {"ok": true, ...} or {"ok": false, "code": "ELOOP", "message": "..."}.
+# Paths are relative to root, never absolute, never with "..". The root itself is trusted.
+#
+#   read    {path, max}            {type: file, data (base64), mode, uid, size} | {type: missing | link | dir | other}
+#   stat    {path}                 {type, mode, uid, gid, size, target (a link's)}
+#   list    {path}                 {entries: [{name, type}]}
+#   write   {path, data, mode, dirMode}   new parent folders get dirMode (default 0o2775)
+#   remove  {path, recursive}      a missing path is fine
+#   mkdir   {path, mode}           with its parents
+#   symlink {path, target}         a new link (fails when the path exists)
+#   chmod   {path, mode}           a file or folder, never through a link
+#   stray   {paths, into, name, folder?}  makes the folder <into>/<name> (or <name>-2, ...) new,
+#                                  mode 0755 (or takes `folder`, which it made before and which only
+#                                  this user can write), and moves each path there, keeping its
+#                                  relative path; returns {folder}; empty folders left behind are removed
+#   copyin  {from, to, skipTop, groupWritable}   copies the folder `from` (outside the repo, trusted)
+#                                  into `to`, never following a link in either
+
+import base64
+import errno
+import json
+import os
+import stat
+import sys
+
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+MAX_DEPTH = 256
+MAX_ENTRIES = 200_000
+MAX_READ = 64 << 20
+
+
+class Refused(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def parts_of(rel):
+    if not isinstance(rel, str) or not rel or '\0' in rel or rel.startswith('/'):
+        raise Refused('EINVAL', f'not a relative path: {rel!r}')
+    parts = [p for p in rel.split('/') if p not in ('', '.')]
+    if not parts or any(p == '..' for p in parts):
+        raise Refused('EINVAL', f'not a path inside the repo: {rel!r}')
+    return parts
+
+
+def open_dir(parent, name, create=False, mode=0o2775):
+    try:
+        return os.open(name, DIR_FLAGS, dir_fd=parent)
+    except FileNotFoundError:
+        if not create:
+            raise
+        try:
+            os.mkdir(name, mode & 0o777, dir_fd=parent)
+        except FileExistsError:
+            pass
+        fd = os.open(name, DIR_FLAGS, dir_fd=parent)
+        if mode & 0o7000:
+            os.fchmod(fd, mode)
+        return fd
+
+
+def walk(root, parts, create=False, mode=0o2775):
+    """A descriptor of the folder that holds the last part, each part opened without following a link."""
+    fd = os.dup(root)
+    try:
+        for name in parts:
+            nxt = open_dir(fd, name, create, mode)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def kind(st):
+    m = st.st_mode
+    if stat.S_ISREG(m):
+        return 'file'
+    if stat.S_ISDIR(m):
+        return 'dir'
+    if stat.S_ISLNK(m):
+        return 'link'
+    return 'other'
+
+
+def lstat_at(parent, name):
+    try:
+        return os.stat(name, dir_fd=parent, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+
+
+def op_read(root, op):
+    parts = parts_of(op['path'])
+    limit = min(int(op.get('max', MAX_READ)), MAX_READ)
+    try:
+        parent = walk(root, parts[:-1])
+    except FileNotFoundError:
+        return {'type': 'missing'}
+    try:
+        st = lstat_at(parent, parts[-1])
+        if st is None:
+            return {'type': 'missing'}
+        if not stat.S_ISREG(st.st_mode):
+            out = {'type': kind(st)}
+            if stat.S_ISLNK(st.st_mode):
+                out['target'] = os.readlink(parts[-1], dir_fd=parent)
+            return out
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return {'type': kind(st)}
+            if st.st_size > limit:
+                raise Refused('EFBIG', f'{op["path"]} is larger than {limit} bytes')
+            chunks, total = [], 0
+            while True:
+                chunk = os.read(fd, 1 << 20)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > limit:
+                    raise Refused('EFBIG', f'{op["path"]} is larger than {limit} bytes')
+                chunks.append(chunk)
+        finally:
+            os.close(fd)
+        return {'type': 'file', 'data': base64.b64encode(b''.join(chunks)).decode(), 'mode': stat.S_IMODE(st.st_mode), 'uid': st.st_uid, 'size': total}
+    finally:
+        os.close(parent)
+
+
+def op_stat(root, op):
+    parts = parts_of(op['path'])
+    try:
+        parent = walk(root, parts[:-1])
+    except FileNotFoundError:
+        return {'type': 'missing'}
+    try:
+        st = lstat_at(parent, parts[-1])
+        if st is None:
+            return {'type': 'missing'}
+        out = {'type': kind(st), 'mode': stat.S_IMODE(st.st_mode), 'uid': st.st_uid, 'gid': st.st_gid, 'size': st.st_size}
+        if stat.S_ISLNK(st.st_mode):
+            out['target'] = os.readlink(parts[-1], dir_fd=parent)
+        return out
+    finally:
+        os.close(parent)
+
+
+def op_list(root, op):
+    fd = os.dup(root) if op.get('path') in ('', '.') else walk(root, parts_of(op['path']))
+    try:
+        entries = []
+        for name in sorted(os.listdir(fd)):
+            st = lstat_at(fd, name)
+            if st is not None:
+                entries.append({'name': name, 'type': kind(st)})
+        return {'entries': entries}
+    finally:
+        os.close(fd)
+
+
+def write_at(parent, name, data, mode):
+    tmp = f'.{name[:40]}.board-{os.urandom(8).hex()}.tmp'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=parent)
+    try:
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fchmod(fd, mode)
+        finally:
+            os.close(fd)
+        st = lstat_at(parent, name)
+        if st is not None and stat.S_ISDIR(st.st_mode):
+            raise Refused('EISDIR', f'{name} is a folder')
+        os.rename(tmp, name, src_dir_fd=parent, dst_dir_fd=parent)
+    except BaseException:
+        try:
+            os.unlink(tmp, dir_fd=parent)
+        except OSError:
+            pass
+        raise
+
+
+def op_write(root, op):
+    parts = parts_of(op['path'])
+    parent = walk(root, parts[:-1], create=True, mode=int(op.get('dirMode', 0o2775)))
+    try:
+        write_at(parent, parts[-1], base64.b64decode(op.get('data', '')), int(op.get('mode', 0o664)) & 0o7777)
+        return {}
+    finally:
+        os.close(parent)
+
+
+def remove_tree(parent, name):
+    """Removes the folder `name` in `parent` and everything in it, without recursion or links."""
+    top = os.open(name, DIR_FLAGS, dir_fd=parent)
+    stack = [(top, iter(sorted(os.listdir(top))), name)]
+    count = 0
+    while stack:
+        fd, entries, _ = stack[-1]
+        descended = False
+        for entry in entries:
+            count += 1
+            if count > MAX_ENTRIES:
+                raise Refused('E2BIG', f'{name} holds more than {MAX_ENTRIES} entries')
+            st = lstat_at(fd, entry)
+            if st is None:
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                if len(stack) >= MAX_DEPTH:
+                    raise Refused('ELOOP', f'{name} is more than {MAX_DEPTH} folders deep')
+                child = os.open(entry, DIR_FLAGS, dir_fd=fd)
+                stack.append((child, iter(sorted(os.listdir(child))), entry))
+                descended = True
+                break
+            os.unlink(entry, dir_fd=fd)
+        if descended:
+            continue
+        fd, _, own = stack.pop()
+        os.close(fd)
+        os.rmdir(own, dir_fd=stack[-1][0] if stack else parent)
+
+
+def op_remove(root, op):
+    parts = parts_of(op['path'])
+    try:
+        parent = walk(root, parts[:-1])
+    except FileNotFoundError:
+        return {}
+    try:
+        st = lstat_at(parent, parts[-1])
+        if st is None:
+            return {}
+        if stat.S_ISDIR(st.st_mode):
+            if op.get('recursive'):
+                remove_tree(parent, parts[-1])
+            else:
+                os.rmdir(parts[-1], dir_fd=parent)
+        else:
+            os.unlink(parts[-1], dir_fd=parent)
+        return {}
+    finally:
+        os.close(parent)
+
+
+def op_mkdir(root, op):
+    mode = int(op.get('mode', 0o2775))
+    os.close(walk(root, parts_of(op['path']), create=True, mode=mode))
+    return {}
+
+
+def op_symlink(root, op):
+    parts = parts_of(op['path'])
+    target = op['target']
+    if not isinstance(target, str) or not target or '\0' in target:
+        raise Refused('EINVAL', 'a link needs a target')
+    parent = walk(root, parts[:-1], create=True)
+    try:
+        os.symlink(target, parts[-1], dir_fd=parent)
+        return {}
+    finally:
+        os.close(parent)
+
+
+def op_chmod(root, op):
+    parts = parts_of(op['path'])
+    parent = walk(root, parts[:-1])
+    try:
+        st = lstat_at(parent, parts[-1])
+        if st is None:
+            raise Refused('ENOENT', f'{op["path"]} is not there')
+        if stat.S_ISLNK(st.st_mode):
+            raise Refused('ELOOP', f'{op["path"]} is a symbolic link')
+        flags = DIR_FLAGS if stat.S_ISDIR(st.st_mode) else os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        fd = os.open(parts[-1], flags, dir_fd=parent)
+        try:
+            os.fchmod(fd, int(op['mode']) & 0o7777)
+        finally:
+            os.close(fd)
+        return {}
+    finally:
+        os.close(parent)
+
+
+def new_folder(parent, name):
+    """Makes `name` (or name-2, name-3, ...) in `parent`: a folder that did not exist before."""
+    for n in range(1, 1000):
+        candidate = name if n == 1 else f'{name}-{n}'
+        try:
+            os.mkdir(candidate, 0o755, dir_fd=parent)
+        except FileExistsError:
+            continue
+        fd = os.open(candidate, DIR_FLAGS, dir_fd=parent)
+        os.fchmod(fd, 0o755)
+        return candidate, fd
+    raise Refused('EEXIST', f'no free name for {name}')
+
+
+def op_stray(root, op):
+    into = parts_of(op['into'])
+    if op.get('folder'):
+        # A folder this helper made earlier for the same run: still this user's, and only its.
+        parts = parts_of(op['folder'])
+        if parts[:-1] != into:
+            raise Refused('EINVAL', 'the stray folder is not where it was made')
+        folder = walk(root, parts)
+        st = os.fstat(folder)
+        if st.st_uid != os.geteuid() or st.st_mode & 0o022:
+            os.close(folder)
+            raise Refused('EPERM', f'{op["folder"]} is not a folder only this user can write')
+        name = parts[-1]
+    else:
+        base = walk(root, into, create=True)
+        try:
+            name, folder = new_folder(base, str(op['name']))
+        finally:
+            os.close(base)
+    moved, failed = [], []
+    try:
+        for rel in op['paths']:
+            parts = parts_of(rel)
+            try:
+                src = walk(root, parts[:-1])
+            except OSError as e:
+                failed.append({'path': rel, 'code': errno.errorcode.get(e.errno or 0, 'EIO')})
+                continue
+            try:
+                dst = os.dup(folder)
+                try:
+                    # Folders inside the new folder are made here: none of them existed before.
+                    for p in parts[:-1]:
+                        nxt = open_dir(dst, p, create=True, mode=0o755)
+                        os.close(dst)
+                        dst = nxt
+                    os.rename(parts[-1], parts[-1], src_dir_fd=src, dst_dir_fd=dst)
+                    moved.append(rel)
+                finally:
+                    os.close(dst)
+            except OSError as e:
+                failed.append({'path': rel, 'code': errno.errorcode.get(e.errno or 0, 'EIO')})
+            finally:
+                os.close(src)
+            # Folders the move left empty go too (a folder that is not empty stays).
+            for depth in range(len(parts) - 1, 0, -1):
+                try:
+                    holder = walk(root, parts[:depth - 1])
+                except OSError:
+                    break
+                try:
+                    os.rmdir(parts[depth - 1], dir_fd=holder)
+                except OSError:
+                    break
+                finally:
+                    os.close(holder)
+    finally:
+        os.close(folder)
+    return {'folder': '/'.join([*into, name]), 'moved': moved, 'failed': failed}
+
+
+def op_copyin(root, op):
+    source = op['from']
+    if not isinstance(source, str) or not source.startswith('/'):
+        raise Refused('EINVAL', 'copyin needs an absolute folder to copy from')
+    skip = set(op.get('skipTop', []))
+    group = bool(op.get('groupWritable'))
+    dest = walk(root, parts_of(op['to']), create=True) if op.get('to') not in (None, '', '.') else os.dup(root)
+    src = os.open(source, DIR_FLAGS)
+    stack = [(src, dest, iter(sorted(os.listdir(src))), 0)]
+    count = 0
+    try:
+        while stack:
+            s, d, entries, depth = stack[-1]
+            descended = False
+            for entry in entries:
+                if depth == 0 and entry in skip:
+                    continue
+                count += 1
+                if count > MAX_ENTRIES:
+                    raise Refused('E2BIG', f'{source} holds more than {MAX_ENTRIES} entries')
+                st = lstat_at(s, entry)
+                if st is None or stat.S_ISLNK(st.st_mode):
+                    continue
+                mode = stat.S_IMODE(st.st_mode)
+                if stat.S_ISDIR(st.st_mode):
+                    if depth + 1 >= MAX_DEPTH:
+                        raise Refused('ELOOP', f'{source} is more than {MAX_DEPTH} folders deep')
+                    if lstat_at(d, entry) is None:
+                        os.mkdir(entry, 0o775, dir_fd=d)
+                    child_d = os.open(entry, DIR_FLAGS, dir_fd=d)
+                    if group:
+                        os.fchmod(child_d, mode | 0o2070)
+                    child_s = os.open(entry, DIR_FLAGS, dir_fd=s)
+                    stack.append((child_s, child_d, iter(sorted(os.listdir(child_s))), depth + 1))
+                    descended = True
+                    break
+                if not stat.S_ISREG(st.st_mode) or lstat_at(d, entry) is not None:
+                    continue  # only files, and nothing that is already there
+                fd = os.open(entry, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=s)
+                try:
+                    data = b''
+                    while (chunk := os.read(fd, 1 << 20)):
+                        data += chunk
+                finally:
+                    os.close(fd)
+                if group:
+                    mode |= 0o060 | (0o010 if mode & 0o100 else 0)
+                write_at(d, entry, data, mode)
+            if descended:
+                continue
+            s, d, _, _ = stack.pop()
+            os.close(s)
+            os.close(d)
+    finally:
+        for s, d, _, _ in stack:
+            os.close(s)
+            os.close(d)
+    return {}
+
+
+OPS = {'read': op_read, 'stat': op_stat, 'list': op_list, 'write': op_write, 'remove': op_remove, 'mkdir': op_mkdir,
+       'symlink': op_symlink, 'chmod': op_chmod, 'stray': op_stray, 'copyin': op_copyin}
+
+
+def main():
+    os.umask(0o002)
+    try:
+        req = json.loads(sys.stdin.buffer.read(MAX_READ * 2).decode('utf-8'))
+        root_path = req['root']
+        ops = req['ops']
+        if not isinstance(root_path, str) or not root_path.startswith('/') or not isinstance(ops, list):
+            raise ValueError('a request needs an absolute "root" and a list of "ops"')
+        root = os.open(root_path, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except (OSError, ValueError, KeyError) as e:
+        sys.stdout.write(json.dumps({'error': f'board-repo: {e}'}) + '\n')
+        return 2
+    results = []
+    for op in ops:
+        try:
+            fn = OPS.get(op.get('op') if isinstance(op, dict) else None)
+            if fn is None:
+                raise Refused('EINVAL', f'no such operation: {op!r:.80}')
+            results.append({'ok': True, **fn(root, op)})
+        except Refused as e:
+            results.append({'ok': False, 'code': e.code, 'message': str(e)})
+        except OSError as e:
+            code = errno.errorcode.get(e.errno or 0, 'EIO')
+            if e.errno in (errno.ELOOP, errno.EMLINK) or (sys.platform == 'darwin' and e.errno == errno.ENOTDIR and False):
+                code = 'ELOOP'
+            results.append({'ok': False, 'code': code, 'message': f'{op.get("path", op.get("into", ""))}: {e.strerror or e}'})
+        except (KeyError, TypeError, ValueError) as e:
+            results.append({'ok': False, 'code': 'EINVAL', 'message': f'a bad operation: {e}'})
+    sys.stdout.write(json.dumps({'results': results}) + '\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

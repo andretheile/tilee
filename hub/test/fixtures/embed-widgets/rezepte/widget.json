@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Rezepte",
+  "description": "Rezeptsammlung mit Suche (Titel, Zutaten, Tags) und Tag-Filter; Detailansicht mit Portionen-Umrechnung und abhakbaren Schritten. Data: { recipes: [{ id, title, tags, servings, minutes, ingredients: [{ amount, unit, name }], steps, notes }], cooking: { id: [index] } }",
+  "size": { "w": 6, "h": 6 },
+  "dataVersion": 1
+}

@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* Kopfzeile: fällig heute, Leitner-Kästen, heutige Bilanz */
+  .stats { display: flex; align-items: flex-end; gap: 14px; }
+  .due { display: flex; align-items: baseline; gap: 6px; }
+  .due b { font-size: clamp(24px, 8vmin, 38px); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .due span { color: var(--board-muted); }
+  .boxes { display: flex; align-items: flex-end; gap: 4px; height: 34px; margin-left: auto; }
+  .box { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 18px; height: 100%; justify-content: flex-end; }
+  .box .bar { width: 100%; min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--board-accent); }
+  .box:nth-child(1) .bar { opacity: 0.35; }
+  .box:nth-child(2) .bar { opacity: 0.5; }
+  .box:nth-child(3) .bar { opacity: 0.65; }
+  .box:nth-child(4) .bar { opacity: 0.8; }
+  .box .n { font-size: 10px; color: var(--board-muted); line-height: 1; }
+  .tally { font-size: 12px; color: var(--board-muted); white-space: nowrap; }
+  .tally .ok { color: var(--board-success); }
+  .tally .again { color: var(--board-warning); }
+
+  /* Karteikarte mit Umdrehen */
+  .stage { flex: 1; min-height: 0; display: flex; perspective: 900px; }
+  .card {
+    position: relative; flex: 1; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer;
+    transform-style: preserve-3d; transition: transform 0.45s cubic-bezier(.3, .7, .3, 1);
+  }
+  .card.flipped { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; padding: 12px; text-align: center; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.8);
+    background: var(--board-bg); box-shadow: var(--board-shadow);
+  }
+  .face.back { transform: rotateY(180deg); background: color-mix(in srgb, var(--board-accent) 9%, var(--board-bg)); }
+  .lang { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .word { font-size: clamp(18px, 9vmin, 34px); font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+  .note { font-size: 12px; color: var(--board-muted); }
+  .tap { font-size: 11px; color: var(--board-muted); }
+  .badge {
+    position: absolute; top: 8px; right: 10px; font-size: 10px; color: var(--board-muted);
+    padding: 1px 6px; border-radius: 999px; border: 1px solid var(--board-border);
+  }
+  .speak {
+    position: absolute; top: 6px; left: 8px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+    border: 0; border-radius: 50%; background: none; cursor: pointer; color: var(--board-muted);
+  }
+  .speak:hover { color: var(--board-accent); background: var(--board-surface); }
+  .speak svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .actions { display: flex; gap: 8px; }
+  .actions button {
+    flex: 1; padding: 9px 10px; cursor: pointer; font-weight: 600;
+    border-radius: calc(var(--board-radius, 14px) * 0.6); border: 1px solid var(--board-border); background: var(--board-bg);
+  }
+  .actions .again:not(:disabled):hover { border-color: var(--board-warning); color: var(--board-warning); }
+  .actions .known { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+  .actions button:disabled { opacity: 0.45; cursor: default; }
+  .actions kbd { font: inherit; font-size: 10px; font-weight: 400; opacity: 0.7; margin-left: 4px; }
+
+  .foot { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--board-muted); }
+  .foot .deck { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-accent); white-space: nowrap; }
+
+  form.add { display: flex; gap: 6px; }
+  input {
+    flex: 1; min-width: 0; padding: 7px 9px; outline: none; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); }
+  input::placeholder { color: var(--board-muted); }
+  form.add button {
+    flex: none; padding: 0 12px; cursor: pointer; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: var(--board-accent); color: var(--board-accent-fg); font-weight: 600;
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 2px; }
+
+  .done { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .done strong { color: var(--board-fg); font-size: 15px; font-weight: 600; }
+  .done svg { width: 38px; height: 38px; fill: none; stroke: var(--board-success); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .actions, body.read-only .link, body.read-only form.add { display: none !important; }
+
+  @media (max-height: 330px) { .boxes, .tap, .actions kbd { display: none; } }
+  @media (max-height: 250px) { .foot { display: none; } .note { display: none; } }
+  @media (max-height: 170px) { .stats { display: none; } .actions button { padding: 6px; } }
+  @media (max-width: 300px) { .tally { display: none; } }
+</style>
+</head>
+<body>
+<section class="stats" id="stats">
+  <div class="due"><b id="due">–</b><span id="due-label">heute fällig</span></div>
+  <div class="tally" id="tally"></div>
+  <div class="boxes" id="boxes" aria-label="Karten pro Kasten"></div>
+</section>
+
+<section class="stage" id="stage">
+  <button class="card" id="card" type="button" aria-label="Karte umdrehen">
+    <div class="face front">
+      <span class="badge" id="badge"></span>
+      <span class="lang" id="front-lang"></span>
+      <span class="word" id="front-word"></span>
+      <span class="tap">Tippen zum Umdrehen</span>
+    </div>
+    <div class="face back">
+      <span class="lang" id="back-lang"></span>
+      <span class="word" id="back-word"></span>
+      <span class="note" id="back-note"></span>
+    </div>
+  </button>
+</section>
+
+<div class="done" id="done" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.7L16.5 9"/></svg>
+  <strong>¡Muy bien! Für heute alles gelernt.</strong>
+  <span id="done-next"></span>
+</div>
+
+<div class="actions" id="actions">
+  <button class="again" id="again" type="button" disabled>Nochmal<kbd>←</kbd></button>
+  <button class="known" id="known" type="button" disabled>Gewusst<kbd>→</kbd></button>
+</div>
+
+<form class="add" id="add" autocomplete="off" hidden>
+  <input id="add-es" maxlength="80" placeholder="Spanisch" aria-label="Spanisch" lang="es">
+  <input id="add-de" maxlength="80" placeholder="Deutsch" aria-label="Deutsch">
+  <button type="submit">+</button>
+</form>
+
+<div class="foot" id="foot">
+  <span class="deck" id="deck"></span>
+  <button class="link" id="direction" type="button" title="Abfragerichtung wechseln"></button>
+  <button class="link" id="toggle-add" type="button">+ Karte</button>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+
+<script>
+  // Data (dataVersion 1):
+  // { "cards"?:   [ { "id": string, "es": string, "de": string, "note"?: string } ],  // eigenes Deck; fehlt es, gilt STARTER
+  //   "progress": { "<card id>": { "box": 1..5, "due": "YYYY-MM-DD" } },              // Karten ohne Eintrag sind neu
+  //   "log":      { "YYYY-MM-DD": { "right": number, "wrong": number, "new": number } }, // die letzten 60 Tage
+  //   "direction": "es-de" | "de-es",
+  //   "newPerDay"?: number }                                                           // Standard 10
+  const $ = (id) => document.getElementById(id);
+
+  // Leitner: Kasten 1 jeden Tag, dann 2, 4, 8 und 16 Tage Abstand. "Nochmal" schickt in Kasten 1 zurück.
+  const INTERVALS = [0, 1, 2, 4, 8, 16];
+  const NEW_PER_DAY = 10;
+  const KEEP_LOG_DAYS = 60;
+
+  // Startdeck, bis ein eigenes Deck in den Daten steht (A1/A2, Alltag und Reise).
+  const STARTER = [
+    { id: 's01', es: 'el perro', de: 'der Hund' },
+    { id: 's02', es: 'el gato', de: 'die Katze' },
+    { id: 's03', es: 'la casa', de: 'das Haus' },
+    { id: 's04', es: 'el agua', de: 'das Wasser', note: 'weiblich, trotzdem „el agua“' },
+    { id: 's05', es: 'el pan', de: 'das Brot' },
+    { id: 's06', es: 'la leche', de: 'die Milch' },
+    { id: 's07', es: 'el libro', de: 'das Buch' },
+    { id: 's08', es: 'la mesa', de: 'der Tisch' },
+    { id: 's09', es: 'la silla', de: 'der Stuhl' },
+    { id: 's10', es: 'la ventana', de: 'das Fenster' },
+    { id: 's11', es: 'la puerta', de: 'die Tür' },
+    { id: 's12', es: 'la calle', de: 'die Straße' },
+    { id: 's13', es: 'la ciudad', de: 'die Stadt' },
+    { id: 's14', es: 'el pueblo', de: 'das Dorf' },
+    { id: 's15', es: 'el trabajo', de: 'die Arbeit' },
+    { id: 's16', es: 'la semana', de: 'die Woche' },
+    { id: 's17', es: 'el día', de: 'der Tag', note: 'männlich, obwohl auf -a' },
+    { id: 's18', es: 'la noche', de: 'die Nacht' },
+    { id: 's19', es: 'la mañana', de: 'der Morgen, der Vormittag' },
+    { id: 's20', es: 'el año', de: 'das Jahr' },
+    { id: 's21', es: 'hoy', de: 'heute' },
+    { id: 's22', es: 'mañana', de: 'morgen' },
+    { id: 's23', es: 'ayer', de: 'gestern' },
+    { id: 's24', es: 'siempre', de: 'immer' },
+    { id: 's25', es: 'nunca', de: 'nie' },
+    { id: 's26', es: 'a veces', de: 'manchmal' },
+    { id: 's27', es: 'rápido', de: 'schnell' },
+    { id: 's28', es: 'despacio', de: 'langsam' },
+    { id: 's29', es: 'grande', de: 'groß' },
+    { id: 's30', es: 'pequeño', de: 'klein' },
+    { id: 's31', es: 'caro', de: 'teuer' },
+    { id: 's32', es: 'barato', de: 'billig, günstig' },
+    { id: 's33', es: 'cansado', de: 'müde' },
+    { id: 's34', es: 'contento', de: 'zufrieden, froh' },
+    { id: 's35', es: 'hablar', de: 'sprechen' },
+    { id: 's36', es: 'comer', de: 'essen' },
+    { id: 's37', es: 'beber', de: 'trinken' },
+    { id: 's38', es: 'vivir', de: 'leben, wohnen' },
+    { id: 's39', es: 'trabajar', de: 'arbeiten' },
+    { id: 's40', es: 'aprender', de: 'lernen' },
+    { id: 's41', es: 'entender', de: 'verstehen', note: 'e → ie: entiendo' },
+    { id: 's42', es: 'buscar', de: 'suchen' },
+    { id: 's43', es: 'encontrar', de: 'finden', note: 'o → ue: encuentro' },
+    { id: 's44', es: 'querer', de: 'wollen, lieben', note: 'e → ie: quiero' },
+    { id: 's45', es: 'poder', de: 'können', note: 'o → ue: puedo' },
+    { id: 's46', es: 'saber', de: 'wissen', note: 'unregelmäßig: sé' },
+    { id: 's47', es: 'conocer', de: 'kennen', note: 'conozco' },
+    { id: 's48', es: 'salir', de: 'hinausgehen, abfahren', note: 'salgo' },
+    { id: 's49', es: 'llegar', de: 'ankommen' },
+    { id: 's50', es: 'esperar', de: 'warten, hoffen' },
+    { id: 's51', es: 'el tren', de: 'der Zug' },
+    { id: 's52', es: 'la estación', de: 'der Bahnhof' },
+    { id: 's53', es: 'el billete', de: 'die Fahrkarte' },
+    { id: 's54', es: 'el aeropuerto', de: 'der Flughafen' },
+    { id: 's55', es: 'la playa', de: 'der Strand' },
+    { id: 's56', es: 'el mercado', de: 'der Markt' },
+    { id: 's57', es: 'la cuenta', de: 'die Rechnung' },
+    { id: 's58', es: 'el desayuno', de: 'das Frühstück' },
+    { id: 's59', es: 'la cena', de: 'das Abendessen' },
+    { id: 's60', es: '¿Cuánto cuesta?', de: 'Was kostet das?' },
+    { id: 's61', es: '¿Dónde está…?', de: 'Wo ist …?' },
+    { id: 's62', es: 'lo siento', de: 'es tut mir leid' },
+    { id: 's63', es: 'de nada', de: 'gern geschehen' },
+    { id: 's64', es: 'por favor', de: 'bitte' },
+  ];
+
+  const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+
+  let stored = null;     // Daten, wie das Board sie zuletzt geliefert hat
+  let view = null;       // stored plus eigene Änderungen, die noch unterwegs sind
+  let pending = [];
+  let queue = [];        // Karten-IDs dieser Runde, vorn die aktuelle
+  let started = false;
+  let flipped = false;
+  let errorTimer;
+
+  const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const key = (d) => d.toLocaleDateString('en-CA');
+  function addDays(days) {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + days);
+    return key(d);
+  }
+  const today = () => addDays(0);
+
+  function deckOf(data) {
+    const own = data && Array.isArray(data.cards)
+      ? data.cards.filter((c) => c && typeof c.es === 'string' && typeof c.de === 'string')
+      : [];
+    return own.length ? own.map((c, n) => ({ ...c, id: String(c.id ?? `card-${n}`) })) : STARTER;
+  }
+  const isOwnDeck = (data) => deckOf(data) !== STARTER;
+  const progressOf = (data) => (data && data.progress && typeof data.progress === 'object' ? data.progress : {});
+  const directionOf = (data) => (data && data.direction === 'de-es' ? 'de-es' : 'es-de');
+
+  function isDue(card, progress, t) {
+    const p = progress[card.id];
+    return !p || typeof p.due !== 'string' || p.due <= t;
+  }
+
+  function shuffle(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // Neue Runde: fällige Karten (niedrige Kästen zuerst, innerhalb gemischt), danach neue Karten bis zum Tageslimit.
+  function buildQueue(data) {
+    const t = today();
+    const deck = deckOf(data);
+    const progress = progressOf(data);
+    const due = deck.filter((c) => progress[c.id] && isDue(c, progress, t));
+    const byBox = [1, 2, 3, 4, 5].flatMap((b) => shuffle(due.filter((c) => (progress[c.id].box || 1) === b)));
+    const limit = Number.isFinite(data?.newPerDay) ? data.newPerDay : NEW_PER_DAY;
+    const introduced = data?.log?.[t]?.new ?? 0;
+    const fresh = deck.filter((c) => !progress[c.id]).slice(0, Math.max(0, limit - introduced));
+    return [...byBox, ...fresh].map((c) => c.id);
+  }
+
+  // Antwort als Funktion der aktuellen Daten: liefert neue Daten, ändert ihr Argument nicht.
+  const answer = (cardId, knew, day) => (data) => {
+    const d = data || {};
+    const progress = { ...progressOf(d) };
+    const before = progress[cardId];
+    const box = knew ? Math.min(5, (before?.box ?? 0) + 1) : 1;
+    progress[cardId] = { box, due: knew ? addDays(INTERVALS[box]) : day };
+    const log = {};
+    const cutoff = addDays(-KEEP_LOG_DAYS);
+    for (const [k, v] of Object.entries(d.log || {})) if (k >= cutoff) log[k] = v;
+    const entry = { right: 0, wrong: 0, new: 0, ...(log[day] || {}) };
+    if (knew) entry.right++; else entry.wrong++;
+    if (!before) entry.new++;
+    log[day] = entry;
+    return { ...d, progress, log };
+  };
+  const setDirection = (direction) => (data) => ({ ...(data || {}), direction });
+  // Die erste eigene Karte übernimmt das Startdeck mit, damit der Fortschritt nicht verloren geht.
+  const addCard = (card) => (data) => {
+    const d = data || {};
+    const deck = deckOf(d);
+    if (deck.some((c) => c.id === card.id)) return d;
+    return { ...d, cards: [...deck, card] };
+  };
+
+  function render() {
+    const data = view;
+    const readOnly = board.readOnly === true;
+    document.body.classList.toggle('read-only', readOnly);
+    const t = today();
+    const deck = deckOf(data);
+    const progress = progressOf(data);
+    const byId = new Map(deck.map((c) => [c.id, c]));
+    queue = queue.filter((id) => byId.has(id) && isDue(byId.get(id), progress, t));
+
+    // Kopfzeile
+    const dueCount = deck.filter((c) => progress[c.id] && isDue(c, progress, t)).length;
+    $('due').textContent = String(queue.length);
+    $('due-label').textContent = queue.length === 1 ? 'Karte heute' : 'Karten heute';
+    const freshCount = queue.filter((id) => !progress[id]).length;
+    $('due').title = `${dueCount} zur Wiederholung fällig, ${freshCount} neu`;
+    const log = data?.log?.[t] || {};
+    $('tally').replaceChildren();
+    if (log.right || log.wrong) {
+      const ok = document.createElement('span');
+      ok.className = 'ok';
+      ok.textContent = `${log.right || 0} gewusst`;
+      const again = document.createElement('span');
+      again.className = 'again';
+      again.textContent = `${log.wrong || 0} nochmal`;
+      $('tally').append(ok, ' · ', again);
+    }
+    const counts = [0, 0, 0, 0, 0];
+    for (const c of deck) if (progress[c.id]) counts[Math.min(5, Math.max(1, progress[c.id].box || 1)) - 1]++;
+    const max = Math.max(1, ...counts);
+    $('boxes').replaceChildren(...counts.map((n, i) => {
+      const box = document.createElement('div');
+      box.className = 'box';
+      box.title = `Kasten ${i + 1}: ${n} ${n === 1 ? 'Karte' : 'Karten'}`;
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.height = `${Math.round((n / max) * 22)}px`;
+      const label = document.createElement('span');
+      label.className = 'n';
+      label.textContent = String(i + 1);
+      box.append(bar, label);
+      return box;
+    }));
+
+    // Karte oder "fertig"
+    const current = byId.get(queue[0]);
+    $('stage').hidden = !current;
+    $('actions').hidden = !current;
+    $('done').hidden = Boolean(current);
+    if (current) {
+      const esFirst = directionOf(data) === 'es-de';
+      $('front-lang').textContent = esFirst ? 'Spanisch' : 'Deutsch';
+      $('back-lang').textContent = esFirst ? 'Deutsch' : 'Spanisch';
+      $('front-word').textContent = esFirst ? current.es : current.de;
+      $('back-word').textContent = esFirst ? current.de : current.es;
+      $('front-word').lang = esFirst ? 'es' : 'de';
+      $('back-word').lang = esFirst ? 'de' : 'es';
+      $('back-note').textContent = current.note || '';
+      const p = progress[current.id];
+      $('badge').textContent = p ? `Kasten ${p.box || 1}` : 'neu';
+      addSpeaker(esFirst ? '.front' : '.back', current.es);
+    } else {
+      const tomorrow = addDays(1);
+      const next = deck.filter((c) => progress[c.id]?.due === tomorrow).length;
+      $('done-next').textContent = next ? `Morgen ${next === 1 ? 'ist 1 Karte' : `sind ${next} Karten`} fällig.` : 'Morgen ist nichts fällig.';
+    }
+    $('card').classList.toggle('flipped', flipped);
+    $('again').disabled = !flipped || readOnly;
+    $('known').disabled = !flipped || readOnly;
+
+    $('deck').textContent = isOwnDeck(data)
+      ? `Dein Deck · ${deck.length} Karten`
+      : `Startdeck · ${deck.length} Karten`;
+    $('direction').textContent = directionOf(data) === 'es-de' ? 'ES → DE' : 'DE → ES';
+  }
+
+  // Aussprache über die Sprachausgabe des Browsers, wenn es sie gibt.
+  function addSpeaker(face, text) {
+    document.querySelectorAll('.speak').forEach((b) => b.remove());
+    if (!('speechSynthesis' in window)) return;
+    const btn = document.createElement('span');
+    btn.className = 'speak';
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-label', 'Vorlesen');
+    btn.innerHTML = SPEAKER;
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();   // nicht umdrehen
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'es-ES';
+      u.rate = 0.9;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    });
+    document.querySelector(`.face${face}`).append(btn);
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function show() {
+    view = pending.reduce((d, own) => own.fn(d), stored);
+    render();
+  }
+
+  // Optimistisch: sofort zeigen, dann speichern; bei Fehler zurück auf den gespeicherten Stand.
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const own = { fn, stored: false };
+    pending.push(own);
+    show();
+    const write = typeof board.update === 'function' ? board.update(fn) : board.setData(fn(stored));
+    return write
+      .then(() => { own.stored = true; })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        showError(`Nicht gespeichert: ${err && err.message ? err.message : err}`);
+      });
+  }
+
+  function flip() {
+    if (!queue.length) return;
+    flipped = !flipped;
+    render();
+  }
+
+  function rate(knew) {
+    if (!flipped || !queue.length) return;
+    const id = queue.shift();
+    if (!knew) queue.push(id);     // kommt in dieser Runde noch einmal
+    flipped = false;
+    // erst zurückdrehen, dann die nächste Karte zeigen, damit man die Lösung nicht vorab sieht
+    $('card').classList.remove('flipped');
+    change(answer(id, knew, today()));
+  }
+
+  $('card').addEventListener('click', flip);
+  $('known').addEventListener('click', () => rate(true));
+  $('again').addEventListener('click', () => rate(false));
+  $('direction').addEventListener('click', () => {
+    flipped = false;
+    change(setDirection(directionOf(view) === 'es-de' ? 'de-es' : 'es-de'));
+  });
+  $('toggle-add').addEventListener('click', () => {
+    $('add').hidden = !$('add').hidden;
+    $('toggle-add').textContent = $('add').hidden ? '+ Karte' : 'Fertig';
+    if (!$('add').hidden) $('add-es').focus();
+  });
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const es = $('add-es').value.trim();
+    const de = $('add-de').value.trim();
+    if (!es || !de) { (es ? $('add-de') : $('add-es')).focus(); return; }
+    $('add-es').value = '';
+    $('add-de').value = '';
+    const card = { id: newId(), es, de };
+    change(addCard(card));
+    if (!queue.includes(card.id)) queue.push(card.id);   // neue Karte gleich in dieser Runde
+    $('add-es').focus();
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.target.closest('input, textarea')) return;
+    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); flip(); }
+    else if (event.key === 'ArrowRight' || event.key === 'j') rate(true);
+    else if (event.key === 'ArrowLeft' || event.key === 'n') rate(false);
+  });
+
+  board.onData((data) => {
+    stored = data;
+    pending = pending.filter((p) => !p.stored);
+    view = pending.reduce((d, own) => own.fn(d), stored);
+    if (!started || queue.length === 0) {
+      queue = buildQueue(view);
+      started = true;
+    }
+    render();
+  });
+
+  // Neuer Tag: neue Runde.
+  let shownDay = today();
+  setInterval(() => {
+    if (today() === shownDay) return;
+    shownDay = today();
+    queue = buildQueue(view);
+    flipped = false;
+    render();
+  }, 60 * 1000);
+</script>
+</body>
+</html>

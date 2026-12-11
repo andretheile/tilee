@@ -1,0 +1,241 @@
+// scripts/remove-workspace --delete-volumes and scripts/backup take "there is no database" only
+// from a positive finding (the volume was looked at and is empty); when the look itself fails,
+// remove-workspace dumps, or archives the stopped files, or removes nothing; backup says that the
+// dump failed. Each case runs the scripts against a small stand-in docker (bash) that keeps its
+// state in a folder; nothing real is touched.
+//
+//   pnpm --filter @tilee/provisioner exec vitest run test/lazy-database-scripts.test.ts
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
+const made: string[] = [];
+afterAll(() => {
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+});
+const tmp = (p: string) => {
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
+  made.push(d);
+  return d;
+};
+
+const PR = path.join(ROOT, 'scripts');
+
+const FAKE = `#!/bin/bash
+# A stand-in docker for these scenarios only. State: files in $FAKE_STATE.
+S="$FAKE_STATE"
+echo "docker $*" >> "$S/calls"
+has() { [[ -e "$S/$1" ]]; }
+case "$1" in
+  container)
+    shift
+    [[ "$1" == inspect ]] || exit 2
+    shift
+    fmt=""
+    if [[ "$1" == -f ]]; then fmt="$2"; shift 2; fi
+    name="$1"
+    if [[ "$name" == board-hub ]]; then
+      [[ "$fmt" == '{{.State.Running}}' ]] && echo true
+      exit 0
+    fi
+    has container || { echo "Error: No such container: $name" >&2; exit 1; }
+    case "$fmt" in
+      '{{.State.Running}}') if has running; then echo true; else echo false; fi ;;
+      *StopTimeout*) echo 10 ;;
+      '{{.State.ExitCode}}') echo 0 ;;
+      '') echo '[{}]' ;;
+      *) echo "" ;;
+    esac
+    exit 0 ;;
+  volume)
+    case "$2" in
+      inspect) [[ -e "$S/vol-$3" ]] && exit 0; exit 1 ;;
+      rm) rm -f "$S/vol-$3"; echo "$3"; exit 0 ;;
+      ls) for f in "$S"/vol-*; do [[ -e "$f" ]] && basename "$f" | sed 's/^vol-//'; done; exit 0 ;;
+    esac
+    exit 2 ;;
+  network) exit 1 ;;
+  image)
+    [[ "$2" == inspect ]] || exit 2
+    if [[ "$3" == board-workspace:latest ]]; then has image && exit 0; echo "Error: No such image: $3" >&2; exit 1; fi
+    exit 0 ;;
+  pause|unpause) exit 0 ;;
+  stop) rm -f "$S/running"; exit 0 ;;
+  rm) rm -f "$S/container" "$S/running"; exit 0 ;;
+  exec)
+    if [[ "$*" == *hub/dist/admin.js* ]]; then exit 0; fi
+    if has exec_fails; then echo "Error response from daemon: Container board-ws-ann is paused, unpause the container before exec" >&2; exit 1; fi
+    if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
+    if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi
+    if [[ "$*" == *pg_dump* ]]; then has cluster && { echo DUMP; exit 0; }; exit 1; fi
+    if [[ "$*" == *board-db\\ drop-empty* ]]; then echo dropped >> "$S/dropped"; echo "removed empty database"; exit 0; fi
+    if [[ "$*" == *--user\\ work*python3* ]]; then code="\${@: -1}"; python3 -I -c "\${code//\\/workspace\\/widgets/$S/widgets}"; exit $?; fi
+    exit 2 ;;
+  run)
+    shift
+    image="" bind=""
+    args=("$@")
+    for ((i = 0; i < \${#args[@]}; i++)); do
+      a="\${args[$i]}"
+      if [[ "$a" == --mount ]]; then m="\${args[$((i+1))]}"; [[ "$m" == type=bind,* ]] && bind="\${m#type=bind,source=}" && bind="\${bind%%,target=*}"; fi
+      if [[ "$a" == board-workspace:latest || "$a" == board-hub:latest ]]; then image="$a"; fi
+    done
+    if [[ "$image" == board-workspace:latest ]] && ! has image; then
+      echo "Unable to find image 'board-workspace:latest' locally" >&2
+      echo "docker: Error response from daemon: pull access denied for board-workspace" >&2
+      exit 125
+    fi
+    if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
+    if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi
+    if [[ "$*" == *tar\\ -czf* ]]; then
+      n=$#; name="\${args[$((n-2))]}"
+      touch "$bind/$name.tar.gz"; echo "archived $name" >> "$S/archived"; exit 0
+    fi
+    exit 2 ;;
+esac
+echo "fake docker: $*" >&2
+exit 2
+`;
+
+interface World {
+  state: string;
+  bin: string;
+  removed: string;
+}
+function world(opts: { container?: boolean; running?: boolean; image?: boolean; cluster?: boolean; execFails?: boolean; lookFails?: boolean }): World {
+  const state = tmp('rv4-state-');
+  const bin = tmp('rv4-bin-');
+  const removed = tmp('rv4-removed-');
+  fs.writeFileSync(path.join(bin, 'docker'), FAKE, { mode: 0o755 });
+  for (const v of ['repo', 'home', 'db', 'files']) fs.writeFileSync(path.join(state, `vol-board-ws-ann-${v}`), '');
+  fs.writeFileSync(path.join(state, 'vol-board-hub-data'), '');
+  if (opts.container !== false) fs.writeFileSync(path.join(state, 'container'), '');
+  if (opts.running) fs.writeFileSync(path.join(state, 'running'), '');
+  if (opts.image) fs.writeFileSync(path.join(state, 'image'), '');
+  if (opts.cluster) fs.writeFileSync(path.join(state, 'cluster'), '');
+  if (opts.execFails) fs.writeFileSync(path.join(state, 'exec_fails'), '');
+  if (opts.lookFails) fs.writeFileSync(path.join(state, 'look_fails'), '');
+  return { state, bin, removed };
+}
+function run(scripts: string, name: string, args: string[], w: World) {
+  const r = spawnSync('/bin/bash', [path.join(scripts, name), ...args], {
+    encoding: 'utf8',
+    env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state, BOARD_REMOVED_DIR: w.removed },
+    timeout: 30_000,
+  });
+  return { code: r.status, out: r.stdout + r.stderr, dbKept: fs.existsSync(path.join(w.state, 'vol-board-ws-ann-db')), copies: fs.readdirSync(w.removed) };
+}
+
+describe('remove-workspace --delete-volumes when the look at the database fails', () => {
+  it('a stopped workspace with a database, the image missing: it refuses and keeps everything', () => {
+    const opts = { running: false, image: false, cluster: true };
+    const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world(opts));
+    expect(after.code, after.out).not.toBe(0);
+    expect(after.dbKept).toBe(true);
+    expect(after.out).toMatch(/nothing was removed/);
+    expect(after.out).not.toMatch(/No database yet/);
+  });
+
+  it('a running workspace with a database whose docker exec fails (paused): its files are archived before the volume goes', () => {
+    const opts = { running: true, image: true, cluster: true, execFails: true };
+    const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world(opts));
+    expect(after.copies.some((f) => f.endsWith('.tar.gz')), after.out).toBe(true);
+    expect(after.out).not.toMatch(/No database yet/);
+  });
+
+  it('a workspace whose volume cannot be looked at is copied as one with a database, running or stopped', () => {
+    for (const running of [false, true]) {
+      const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world({ running, image: true, cluster: true, lookFails: true }));
+      expect(after.out).not.toMatch(/No database yet/);
+      expect(after.copies.length, after.out).toBe(1);
+    }
+  });
+
+  it('a stopped workspace with a database and the image there is archived', () => {
+    const opts = { running: false, image: true, cluster: true };
+    const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world(opts));
+    expect(after.copies.some((f) => f.endsWith('.tar.gz')), after.out).toBe(true);
+  });
+
+  it('a running workspace with a database is dumped by its own server', () => {
+    const opts = { running: true, image: true, cluster: true };
+    const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world(opts));
+    expect(after.code, after.out).toBe(0);
+    expect(after.copies.some((f) => f.endsWith('.dump')), after.out).toBe(true);
+  });
+
+  it('a workspace whose volume was looked at and is empty (it never made a database) is not copied, running or stopped', () => {
+    for (const running of [false, true]) {
+      const after = run(PR, 'remove-workspace', ['ann', '--delete-volumes', '--yes', '--no-revoke'], world({ running, image: true, cluster: false }));
+      expect(after.out).toMatch(/No database yet in board-ws-ann-db: it was looked at and is empty/);
+      expect(after.code, after.out).toBe(0);
+      expect(after.copies).toEqual([]);
+      expect(after.dbKept).toBe(false);
+    }
+  });
+});
+
+describe('scripts/backup when the look at the database fails', () => {
+  const backupRun = (scripts: string, w: World, env: Record<string, string> = {}) =>
+    spawnSync('/bin/bash', [path.join(scripts, 'backup'), tmp('rv4-backup-')], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state, ...env } });
+  const backup = (scripts: string, w: World) => {
+    const r = backupRun(scripts, w);
+    return r.stdout + r.stderr;
+  };
+
+  it('a running workspace whose docker exec fails: the dump failed, not "no database yet"', () => {
+    const opts = { running: true, image: true, cluster: true, execFails: true };
+    const after = backup(PR, world(opts));
+    expect(after).toMatch(/board-ws-ann-db: the dump failed/);
+    expect(after).not.toMatch(/no database yet/);
+  });
+
+  it('a stopped workspace whose volume cannot be looked at is archived as one with a database, not skipped', () => {
+    const w = world({ running: false, image: true, cluster: true, lookFails: true });
+    const after = backupRun(PR, w);
+    expect(after.stdout + after.stderr).not.toMatch(/no database yet/);
+    expect(after.stdout + after.stderr).toMatch(/board-ws-ann-db\.tar\.gz/);
+  });
+
+  it('a running workspace whose volume cannot be looked at is dumped as one with a database, not skipped', () => {
+    const after = backup(PR, world({ running: true, image: true, cluster: true, lookFails: true }));
+    expect(after).not.toMatch(/no database yet/);
+    expect(after).toMatch(/board-ws-ann-db\.dump/);
+  });
+
+  it('a workspace whose volume was looked at and is empty is skipped, running or stopped', () => {
+    for (const running of [false, true]) expect(backup(PR, world({ running, image: true, cluster: false }))).toMatch(/board-ws-ann-db: no database yet \(skipped\)/);
+  });
+});
+
+describe('scripts/ws --drop-empty-database refuses while a widget declares the database', () => {
+  const widget = (w: World, name: string, manifest: unknown) => {
+    fs.mkdirSync(path.join(w.state, 'widgets', name), { recursive: true });
+    fs.writeFileSync(path.join(w.state, 'widgets', name, 'widget.json'), JSON.stringify(manifest));
+  };
+  const ws = (w: World) => {
+    const r = spawnSync('/bin/bash', [path.join(PR, 'ws'), 'ann', '--drop-empty-database'], { encoding: 'utf8', env: { PATH: `${w.bin}:/usr/bin:/bin`, HOME: tmp('rv4-home-'), LANG: 'C', FAKE_STATE: w.state } });
+    return { code: r.status, out: r.stdout + r.stderr, dropped: fs.existsSync(path.join(w.state, 'dropped')) };
+  };
+
+  it('names the widgets that declare it and drops nothing; without one it asks board-db', () => {
+    const w = world({ running: true, image: true, cluster: true });
+    widget(w, 'notes', { version: 1, title: 'Notes', refresh: { command: './r.mjs', every: '1h', database: false } });
+    widget(w, 'weekly', { version: 1, title: 'Weekly', queries: { weeks: { sql: 'select 1' } } });
+    widget(w, 'importer', { version: 1, title: 'Importer', jobs: { all: { command: './a.mjs', database: true } } });
+    widget(w, 'page', { version: 1, title: 'Page', kind: 'embed', queries: { x: { sql: 'select 1' } } });
+    const refused = ws(w);
+    expect(refused.code).not.toBe(0);
+    expect(refused.out).toContain('refused: the widgets importer weekly declare the database');
+    expect(refused.dropped).toBe(false);
+    fs.rmSync(path.join(w.state, 'widgets', 'weekly'), { recursive: true });
+    fs.rmSync(path.join(w.state, 'widgets', 'importer'), { recursive: true });
+    const done = ws(w);
+    expect(done.code, done.out).toBe(0);
+    expect(done.dropped).toBe(true);
+  });
+});

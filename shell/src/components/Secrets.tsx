@@ -1,0 +1,393 @@
+// Server mode: the secrets in the settings. The page lists which
+// secrets are set, when, and which widgets use them; the names widgets want that are not set yet,
+// each with a field; and adds, replaces and deletes. A value is typed here, encrypted here for the
+// runner that is connected now, and never shown again: no field is ever filled with a stored value.
+// Every state says what is the case and what to do.
+
+import { useEffect, useId, useState } from 'react';
+import { MAX_SECRETS, type SecretsResponse } from '@tilee/hub/shared';
+import { canReach, secretErrorText, type BoardClient, type ClientState } from '../client.ts';
+import { secretNameText } from '../i18n/errors.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
+import { CheckIcon, KeyIcon, LockIcon, PlusIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { useWaking, waitingWord } from './Waking.tsx';
+
+/** The one sentence every value field carries. */
+export function valueNote(): string {
+  return t('The value goes encrypted from this page to your workspace. The hub passes it on and cannot read it, and nobody can see it here again.');
+}
+
+/** `text` is read in the page's language when it is shown, the workspace's reason too. */
+type Outcome = { tone: 'ok' | 'error'; text: () => string } | null;
+
+/** "Weather and Strava", from widget names. */
+function widgetList(names: readonly string[], titleOf: (name: string) => string): string {
+  const titles = names.map(titleOf);
+  if (titles.length <= 1) return titles[0] ?? '';
+  return t('{first} and {last}', { first: titles.slice(0, -1).join(', '), last: titles.at(-1) ?? '' });
+}
+
+/**
+ * What is the case with the workspace, and what to do; null when secrets can be set now. `wakes`: it
+ * sleeps or wakes, and what is set or deleted now waits for it. `noWorkspace`: the board is on the hub.
+ */
+export function secretsNotice(secrets: SecretsResponse, wakes: boolean, noWorkspace: boolean): string | null {
+  const online = secrets.workspace.online;
+  if (noWorkspace && !online) return t("You don't have a workspace yet. Secrets are kept there, for your tiles' scripts.");
+  if (!secrets.available) {
+    // A workspace on its person's own computer has no administrator.
+    const own = secrets.workspace.ownMachine === true;
+    if (secrets.reason === 'not_protected') {
+      return own
+        ? t('Your workspace runs on your own computer and has not said that it keeps secrets out of your agents’ reach, which it does only in the container of compose.workspace.yaml. Until then nothing can be set here.')
+        : t('Your workspace needs an update before it can keep secrets: it does not yet keep them out of your agent’s reach. Ask your administrator to update it. Until then nothing can be set here.');
+    }
+    if (own) return online ? t('Your workspace on your own computer has not said yet whether it can keep secrets. It says so when it connects.') : t('Your workspace is offline. Start it, and its secrets show here.');
+    return online
+      ? t('Your workspace has not said whether it can keep secrets, which means it needs an update. Ask your administrator to update it.')
+      : t('Your workspace is offline. Start it, and its secrets show here.');
+  }
+  if (!online && wakes) return t('Your workspace is waking. The list shows what it last reported; what you set or delete now waits for it a moment.');
+  if (!online) return t('Your workspace is offline. The list shows what it last reported; to set or delete a secret, start it.');
+  if (!secrets.publicKey) return t('Your workspace is starting. Secrets can be set in a moment.');
+  return null;
+}
+
+/** "Not set yet. Weather needs it: enter it here." */
+function wantedText(widgets: string, count: number, ready: boolean): string {
+  if (count === 1) return ready ? t('Not set yet. {widgets} needs it: enter it here.', { widgets }) : t('Not set yet. {widgets} needs it.', { widgets });
+  return ready ? t('Not set yet. {widgets} need it: enter it here.', { widgets }) : t('Not set yet. {widgets} need it.', { widgets });
+}
+
+export function SecretsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
+  const secrets = state.secrets;
+  const now = useNow(60_000);
+  const noteId = useId();
+  useEffect(() => {
+    void client.openSecrets();
+    return () => client.dropSecrets();
+  }, [client]);
+  if (!secrets) return <p className="share-hint settings-body">{t('Loading…')}</p>;
+
+  const titleOf = (name: string) => state.board?.widgets[name]?.manifest.title ?? name;
+  // A sleeping workspace is woken for a secret, which waits for it meanwhile.
+  const wakes = secrets.available && !secrets.workspace.online && canReach(state.board?.workspace ?? secrets.workspace);
+  const notice = secretsNotice(secrets, wakes, state.workspaceMode === 'hub');
+  const ready = notice === null || wakes;
+  const set = secrets.secrets;
+  const wanted = secrets.wanted;
+
+  return (
+    <div className="settings-body secrets-settings" data-state={!secrets.available ? (secrets.reason ?? 'unavailable') : !secrets.workspace.online ? 'offline' : ready ? 'ready' : 'starting'}>
+      {notice && (
+        <p className="dialog-notice" role="status" data-testid="secrets-notice">
+          {notice}
+        </p>
+      )}
+      {ready && (
+        <p className="secret-note" id={noteId}>
+          <LockIcon size={12} /> {valueNote()}
+        </p>
+      )}
+
+      {wanted.length > 0 && (
+        <section className="settings-section" aria-labelledby={`${noteId}-wanted`}>
+          <h3 className="settings-heading" id={`${noteId}-wanted`}>
+            {t('Wanted by your tiles')}
+            <span className="settings-value">{t('{n} not set', { n: wanted.length })}</span>
+          </h3>
+          <ul className="secret-rows">
+            {wanted.map((w) => (
+              <li key={w.name} className="secret-row" data-name={w.name} data-state="wanted">
+                <div className="secret-head">
+                  <code className="secret-name">{w.name}</code>
+                  <span className="secret-meta">{wantedText(widgetList(w.widgets, titleOf), w.widgets.length, ready)}</span>
+                </div>
+                {ready && <ValueForm name={w.name} client={client} noteId={noteId} action="Set" />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {secrets.available && (
+        <section className="settings-section" aria-labelledby={`${noteId}-set`}>
+          <h3 className="settings-heading" id={`${noteId}-set`}>
+            {t('Set in your workspace')}
+            <span className="settings-value">{t('{used} of {max}', { used: set.length, max: MAX_SECRETS })}</span>
+          </h3>
+          {set.length === 0 ? (
+            <p className="field-hint">
+              {wanted.length > 0 ? t('None yet.') : t('None yet. When a tile needs a key or a token, its name shows here; you can also add one below.')}
+            </p>
+          ) : (
+            <ul className="secret-rows">
+              {set.map((secret) => (
+                <SetSecretRow
+                  key={secret.name}
+                  name={secret.name}
+                  updatedAt={secret.updatedAt}
+                  usedBy={secret.usedBy.length > 0 ? widgetList(secret.usedBy, titleOf) : null}
+                  now={now}
+                  ready={ready}
+                  client={client}
+                  noteId={noteId}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {ready && set.length < MAX_SECRETS && <AddSecret client={client} taken={new Set([...set.map((s) => s.name), ...wanted.map((w) => w.name)])} noteId={noteId} />}
+    </div>
+  );
+}
+
+/** A field for one value, with its button and what came of it. The field never holds a stored value. A tile's set-up card uses it too. */
+export function ValueForm({ name, client, noteId, action, onDone, autoFocus = false }: { name: string; client: BoardClient; noteId: string; action: 'Set' | 'Replace'; onDone?: () => void; autoFocus?: boolean }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const waking = useWaking(client);
+  const submit = async () => {
+    if (!value.trim() || busy) return;
+    setBusy(true);
+    setOutcome(null);
+    try {
+      await client.setSecret(name, value);
+      setValue('');
+      setOutcome({ tone: 'ok', text: () => t('Stored in your workspace.') });
+      onDone?.();
+    } catch (error) {
+      setOutcome({ tone: 'error', text: () => secretErrorText(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <form
+        className="secret-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <input
+          className="input"
+          type="password"
+          aria-label={t('Value of {name}', { name })}
+          aria-describedby={noteId}
+          placeholder={t('Paste the value')}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoFocus={autoFocus}
+          value={value}
+          disabled={busy}
+          onChange={(event) => {
+            setValue(event.target.value);
+            if (outcome?.tone === 'error') setOutcome(null);
+          }}
+        />
+        <button type="submit" className="button button-primary" disabled={busy || !value.trim()} data-waiting={busy && waking ? '' : undefined}>
+          {busy ? <SpinnerIcon size={12} /> : <KeyIcon size={12} />}
+          {busy && waking ? waitingWord() : busy ? t('Sending') : action === 'Set' ? t('Set') : t('Replace')}
+        </button>
+      </form>
+      {outcome && (
+        <p className={outcome.tone === 'ok' ? 'secret-status' : 'form-error'} role={outcome.tone === 'ok' ? 'status' : 'alert'}>
+          {outcome.tone === 'ok' && <CheckIcon size={12} />} {outcome.text()}
+        </p>
+      )}
+    </>
+  );
+}
+
+interface SetSecretRowProps {
+  name: string;
+  updatedAt: string;
+  /** The titles of the widgets that use it, or null when none does. */
+  usedBy: string | null;
+  now: number;
+  ready: boolean;
+  client: BoardClient;
+  noteId: string;
+}
+
+function SetSecretRow({ name, updatedAt, usedBy, now, ready, client, noteId }: SetSecretRowProps) {
+  const [mode, setMode] = useState<'idle' | 'replace' | 'delete'>('idle');
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const waking = useWaking(client);
+  const remove = async () => {
+    setBusy(true);
+    setOutcome(null);
+    try {
+      await client.deleteSecret(name);
+    } catch (error) {
+      setOutcome({ tone: 'error', text: () => secretErrorText(error, true) });
+      setMode('idle');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="secret-row" data-name={name} data-state="set">
+      <div className="secret-head">
+        <code className="secret-name">{name}</code>
+        <span className="secret-meta" title={fullTime(updatedAt)}>
+          {usedBy === null
+            ? t('Set {when}, used by no tile', { when: relativeTime(updatedAt, now) })
+            : t('Set {when}, used by {widgets}', { when: relativeTime(updatedAt, now), widgets: usedBy })}
+        </span>
+        {ready && mode === 'idle' && (
+          <span className="secret-actions">
+            <button type="button" className="button button-small" onClick={() => setMode('replace')}>
+              {t('Replace')}
+            </button>
+            <button type="button" className="button button-small button-danger" aria-label={t('Delete {name}', { name })} onClick={() => setMode('delete')}>
+              <TrashIcon size={12} />
+            </button>
+          </span>
+        )}
+      </div>
+      {ready && mode === 'replace' && (
+        <div className="secret-replace">
+          <ValueForm name={name} client={client} noteId={noteId} action="Replace" autoFocus onDone={() => setMode('idle')} />
+          <button type="button" className="button button-small" onClick={() => setMode('idle')}>
+            {t('Keep the stored one')}
+          </button>
+        </div>
+      )}
+      {ready && mode === 'delete' && (
+        <div className="secret-confirm" role="group" aria-label={t('Delete {name}?', { name })}>
+          <p>{t('Delete {name}? Scripts that use it no longer get it.', { name })}</p>
+          <button type="button" className="button button-small button-danger" disabled={busy} data-waiting={busy && waking ? '' : undefined} onClick={() => void remove()}>
+            {busy ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />} {busy && waking ? waitingWord() : t('Delete')}
+          </button>
+          <button type="button" className="button button-small" disabled={busy} onClick={() => setMode('idle')}>
+            {t('Keep it')}
+          </button>
+        </div>
+      )}
+      {outcome && (
+        <p className="form-error" role="alert">
+          {outcome.text()}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** A secret no widget asks for yet: a name and a value. */
+function AddSecret({ client, taken, noteId }: { client: BoardClient; taken: ReadonlySet<string>; noteId: string }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const ids = { name: useId(), value: useId() };
+  const waking = useWaking(client);
+  if (!open) {
+    return (
+      <div>
+        <button type="button" className="button" onClick={() => setOpen(true)}>
+          <PlusIcon size={13} /> {t('Add a secret')}
+        </button>
+        {outcome && (
+          <p className="secret-status" role="status">
+            <CheckIcon size={12} /> {outcome.text()}
+          </p>
+        )}
+      </div>
+    );
+  }
+  const submit = async () => {
+    const problem = secretNameText(name);
+    if (problem) {
+      setOutcome({ tone: 'error', text: () => problem });
+      return;
+    }
+    if (taken.has(name)) {
+      setOutcome({ tone: 'error', text: () => t('{name} is in the list above: set or replace it there.', { name }) });
+      return;
+    }
+    setBusy(true);
+    setOutcome(null);
+    try {
+      await client.setSecret(name, value);
+      setName('');
+      setValue('');
+      setOpen(false);
+      setOutcome({ tone: 'ok', text: () => t('{name} is stored in your workspace.', { name }) });
+    } catch (error) {
+      setOutcome({ tone: 'error', text: () => secretErrorText(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="settings-section">
+      <h3 className="settings-heading">{t('Add a secret')}</h3>
+      <form
+        className="secret-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <label className="field" htmlFor={ids.name}>
+          <span className="field-label">{t('Name')}</span>
+          <input
+            id={ids.name}
+            className="input secret-name-input"
+            // i18n-ignore: an example of a name, which is the same in every language.
+            placeholder="WEATHER_API_KEY"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={64}
+            value={name}
+            disabled={busy}
+            onChange={(event) => setName(event.target.value.toUpperCase().replace(/[\s-]/g, '_'))}
+          />
+        </label>
+        <label className="field" htmlFor={ids.value}>
+          <span className="field-label">{t('Value')}</span>
+          <input
+            id={ids.value}
+            className="input"
+            type="password"
+            aria-describedby={noteId}
+            placeholder={t('Paste the value')}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={value}
+            disabled={busy}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+        <div className="secret-add-actions">
+          <button type="button" className="button" disabled={busy} onClick={() => setOpen(false)}>
+            {t('Cancel')}
+          </button>
+          <button type="submit" className="button button-primary" disabled={busy || !name || !value.trim()} data-waiting={busy && waking ? '' : undefined}>
+            {busy ? <SpinnerIcon size={12} /> : <KeyIcon size={12} />}
+            {busy && waking ? waitingWord() : busy ? t('Sending') : t('Add')}
+          </button>
+        </div>
+      </form>
+      {outcome?.tone === 'error' && (
+        <p className="form-error" role="alert">
+          {outcome.text()}
+        </p>
+      )}
+      <p className="field-hint">{t('A tile’s script gets a secret only when its widget.json names it. Ask your agent to name it there.')}</p>
+    </section>
+  );
+}

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Air quality",
+  "description": "European AQI, PM2.5, PM10, ozone and birch/grass pollen for home, from the Open-Meteo air quality API",
+  "size": { "w": 3, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "30m" }
+}

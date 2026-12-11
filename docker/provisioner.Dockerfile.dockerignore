@@ -1,0 +1,25 @@
+# Build context of docker/provisioner.Dockerfile (BuildKit reads this file for that Dockerfile only).
+**/node_modules
+**/dist
+**/.git
+data
+dev-workspace
+e2e
+**/test-results
+**/playwright-report
+**/*.log
+**/.DS_Store
+**/.env
+**/.env.*
+workspace-template/.board
+**/__pycache__
+# The relay's password, the privacy notice, the imprint and the terms of use on a server
+# (compose.mail.yaml, compose.privacy.yaml, compose.imprint.yaml, compose.terms.yaml).
+smtp-password
+telegram-token
+metrics-token
+privacy.md
+imprint.md
+terms.md
+# The workspace token of a workspace on one's own computer (compose.workspace.yaml).
+workspace-token

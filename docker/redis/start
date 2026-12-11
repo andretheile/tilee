@@ -1,0 +1,58 @@
+#!/bin/sh
+# Starts the Redis server of compose.redis.yaml, as its container's
+# entry point, under the container's user (not root):
+#
+# 1. reads the password from /run/board-redis/redis-password (the volume board-redis-secret, which
+#    scripts/up fills once) and writes the users of users.acl, with the password's SHA-256 in place
+#    of @HASH@, into /tmp/users.acl, the container's temporary folder. The password goes into
+#    sha256sum through a pipe from the shell's own printf: never into an argument, a setting, a file
+#    or the log; the server itself only ever sees its hash;
+# 2. sets the server's memory limit to three quarters of the container's (REDIS_MEMORY), so that its
+#    own overhead and its clients' buffers fit beside it;
+# 3. runs the server with valkey.conf (valkey-server, or redis-server in an image of Redis).
+set -eu
+
+here=$(dirname "$0")
+secret=/run/board-redis/redis-password
+acl=/tmp/users.acl
+umask 077
+
+fail() {
+  echo "board-redis: $*" >&2
+  exit 1
+}
+
+[ -r "$secret" ] || fail "the password file $secret cannot be read: run scripts/up, which makes it"
+password=$(cat "$secret")
+# What the hub accepts too (hub/src/shared-state/settings.ts): printable ASCII without spaces.
+case "$password" in
+  *[!!-~]*) fail "the password file holds something that is not a password" ;;
+esac
+[ "${#password}" -ge 16 ] && [ "${#password}" -le 512 ] || fail "the password must have 16 to 512 characters"
+hash=$(printf '%s' "$password" | sha256sum)
+password=
+hash=${hash%% *}
+case "$hash" in
+  *[!0-9a-f]*) fail "sha256sum gave no hash" ;;
+esac
+[ "${#hash}" -eq 64 ] || fail "sha256sum gave no hash"
+
+: >"$acl"
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    '' | '#'*) continue ;;
+    *@HASH@*) line="${line%%@HASH@*}${hash}${line#*@HASH@}" ;;
+  esac
+  printf '%s\n' "$line" >>"$acl"
+done <"$here/users.acl"
+
+limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max)
+case "$limit" in
+  '' | max | *[!0-9]*) maxmemory=201326592 ;;
+  *) maxmemory=$((limit / 4 * 3)) ;;
+esac
+# A limit of the cgroup v1 kind with no limit set is a number near 2^63: no limit, as above.
+[ "$maxmemory" -lt 1099511627776 ] || maxmemory=201326592
+
+server=$(command -v valkey-server || command -v redis-server) || fail "neither valkey-server nor redis-server is in this image"
+exec "$server" "$here/valkey.conf" --maxmemory "$maxmemory"

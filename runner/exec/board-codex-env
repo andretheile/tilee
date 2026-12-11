@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -IB
+# board-codex-env: the one environment of Codex, named in docker/codex/environments.toml, which the
+# runner writes into Codex's home before every run. Codex starts it without a shell and speaks its
+# exec-server protocol over its standard input and output. It hands those to the `work` service in a
+# builder run and to the `quiet` service in an assistant or routine run, which start the image's
+# Codex as `codex exec-server` there: every command and every file tool of Codex then acts as that
+# user. It refuses outside a run. See bridge_main in board_exec.py.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_exec  # noqa: E402
+
+if __name__ == '__main__':
+    sys.exit(board_exec.bridge_main(sys.argv))

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "Linkup",
+  "description": "Test widget: a made-up service that needs a sign-in. Its connect script stores LINKUP_TOKEN, its refresh script stores a fingerprint of it. Data: { fingerprint, at }",
+  "size": { "w": 3, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "12h", "secrets": ["LINKUP_TOKEN"] },
+  "connect": { "command": "./connect.mjs", "title": "Connect Linkup", "secrets": ["LINKUP_TOKEN"] }
+}

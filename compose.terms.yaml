@@ -1,0 +1,24 @@
+# The terms of use: the operator's text that a person accepts when
+# they make an account in the page, shown at /terms and /nutzungsbedingungen and linked from every
+# page. It needs nothing else; name it in COMPOSE_FILE in .env, for example:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.terms.yaml
+#
+# The terms are the file ./terms.md next to this file (Markdown, at most 256 KB), mounted read-only;
+# the hub reads it when it starts, so after a change run scripts/up. The hub keeps, with each account,
+# when its person accepted and a hash of the file as it was then; after a change everyone who has not
+# accepted the new text is told on their board. Without this file there are no terms, no link and no
+# box, and the hub's log says so at every start while anyone may register (REGISTRATION=open). What
+# your terms say is yours to write and to check.
+
+services:
+  hub:
+    environment:
+      TERMS_FILE: /run/board/terms.md
+    volumes:
+      - type: bind
+        source: ./terms.md
+        target: /run/board/terms.md
+        read_only: true
+        bind:
+          create_host_path: false

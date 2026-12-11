@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}p{margin:0 0 4px}</style></head>
+<body>
+<p id="state">staying home</p>
+<script>
+  // When told to, navigates its own frame: the shell must treat the second load as a fault.
+  board.onData(function (data) {
+    if (data && data.wander) location.href = location.pathname + '?wandered';
+  });
+</script>
+</body>
+</html>

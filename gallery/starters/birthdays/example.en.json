@@ -1,0 +1,12 @@
+{
+  "people": [
+    { "id": "b1", "name": "Maya", "date": "@today-30y", "note": "Bring cake" },
+    { "id": "b2", "name": "Sam", "date": "@today-34y+2d" },
+    { "id": "b3", "name": "Grandma Rose", "date": "@today-85y+6d", "note": "Ring her, she loves a card" },
+    { "id": "b4", "name": "Dad", "date": "@today-63y+19d" },
+    { "id": "b5", "name": "Ellie", "date": "@today-29y+40d" },
+    { "id": "b6", "name": "Leo (godson)", "date": "@today-7y+52d", "note": "Into comics" },
+    { "id": "b7", "name": "Mrs Okafor", "date": "@today+75d", "noYear": true, "note": "Next door, flowers" },
+    { "id": "b8", "name": "Uncle Frank", "date": "@today-58y+120d" }
+  ]
+}

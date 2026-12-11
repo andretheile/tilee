@@ -1,0 +1,18 @@
+# The users of the Redis server of compose.redis.yaml. docker/redis/start
+# writes this file into the server's temporary folder without its comments and with @HASH@ replaced by
+# the SHA-256 of the password, and the server loads that; the password itself is never in it.
+#
+# default  off: nothing works without signing in as one of the users below.
+# hub      the hub's processes: exactly the commands of hub/src/redis/client.ts (CLIENT_COMMANDS) and
+#          of the scripts it runs (hub/src/redis/scripts.ts, SCRIPT_COMMANDS), on the keys and channels
+#          under its own name and on no others; hub/test/redis-files.test.ts keeps the three the same.
+#          A second hub on the same server would be a second user with a name of its own, and its
+#          keys under that name.
+# look     the administrator's look (docker/README.md, "Redis"): counts, names, ends and values,
+#          never a write; it signs in with the same password.
+#
+# No other command is anyone's: CONFIG, FLUSHALL, KEYS, DEBUG, MODULE, SHUTDOWN, ACL, MONITOR, EVAL,
+# SCRIPT FLUSH and the rest are refused (NOPERM), which is why no command is renamed.
+user default off resetkeys resetchannels -@all
+user hub on #@HASH@ resetkeys ~hub:* resetchannels &hub:* -@all +ping +get +set +getdel +del +pexpire +pttl +hget +hgetall +hdel +publish +subscribe +unsubscribe +evalsha +script|load +incrby +hset +time +lindex +lpop +llen +rpush +ltrim +exists +incr
+user look on #@HASH@ resetkeys %R~* resetchannels -@all +ping +info +dbsize +scan +type +pttl +get +hgetall +hlen +llen +lrange +strlen +memory|usage +client|list +pubsub|channels +pubsub|numsub +slowlog|get +latency|latest

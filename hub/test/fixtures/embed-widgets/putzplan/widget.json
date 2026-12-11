@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Putzplan",
+  "description": "WG cleaning rota: who has which task this ISO week, tick off, who is behind",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

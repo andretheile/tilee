@@ -1,0 +1,818 @@
+// @ts-check
+// Widget SDK. The hub inlines this file into every widget document,
+// before any other script, with the placeholder in the last line replaced by a JSON object.
+// Keep it dependency-free, and never write the closing script tag or an HTML comment opener here.
+(function (config) {
+  'use strict';
+
+  var SET_DATA_TIMEOUT_MS = 30000;
+  /** A query's answer comes within its 5 seconds and the hub's 5 more; past this the board did not answer. */
+  var QUERY_TIMEOUT_MS = 20000;
+  var MAX_DATA_BYTES = 1024 * 1024;
+  /** board.update tries this often in all before it gives up. */
+  var UPDATE_TRIES = 5;
+  /**
+   * Before each new try, board.update waits a moment, at random and a little longer each time, so
+   * that two people writing at full speed do not keep meeting each other in step.
+   */
+  var UPDATE_BACKOFF_MS = 30;
+  var MAX_ERROR_REPORTS = 20;
+  /** A mark's value as JSON, and a key's length. */
+  var MARK_MAX_BYTES = 1024;
+  var MARK_KEY_MAX_LENGTH = 120;
+  /** The most keys one clear names. */
+  var MARK_CLEAR_KEYS_MAX = 500;
+  /** @type {Array<[string, keyof BoardThemeTokens, string]>} */
+  var CSS_VARIABLES = [
+    ['--board-bg', 'bg', ''],
+    ['--board-surface', 'surface', ''],
+    ['--board-fg', 'fg', ''],
+    ['--board-muted', 'muted', ''],
+    ['--board-border', 'border', ''],
+    ['--board-accent', 'accent', ''],
+    ['--board-accent-fg', 'accentFg', ''],
+    ['--board-danger', 'danger', ''],
+    ['--board-warning', 'warning', ''],
+    ['--board-success', 'success', ''],
+    ['--board-radius', 'radius', 'px'],
+    ['--board-font', 'font', ''],
+    ['--board-gap', 'gap', 'px'],
+    ['--board-shadow', 'shadow', ''],
+    ['--board-glow', 'glow', ''],
+  ];
+
+  var shell = window.parent;
+  var shellOrigin = config.shellOrigin;
+  var root = document.documentElement;
+
+  /**
+   * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
+   * it last. Who is looking the widget is told only where it knows its people:
+   * `people`, `me` and `marks` stay null everywhere else.
+   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null }}
+   */
+  var state = {
+    data: undefined,
+    updatedAt: null,
+    by: null,
+    byMe: false,
+    theme: initialTheme(),
+    readOnly: false,
+    initialized: false,
+    people: null,
+    me: null,
+    marks: null,
+  };
+  /** @type {Array<(data: unknown) => void>} */
+  var dataListeners = [];
+  /** @type {Array<(people: ReadonlyArray<BoardPerson> | null) => void>} */
+  var peopleListeners = [];
+  /** @type {Array<(marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, key: string | null) => void>} */
+  var marksListeners = [];
+  /** @type {Map<number, { key: string | null, resolve: (marks: any) => void, reject: (error: Error) => void, timer: number }>} */
+  var marking = new Map();
+  /** @type {Array<(theme: BoardThemeTokens) => void>} */
+  var themeListeners = [];
+  /** @type {Map<number, { resolve: (value?: unknown) => void, reject: (error: Error) => void, timer: number }>} */
+  var pending = new Map();
+  /** @type {Map<number, { resolve: (value: BoardQueryAnswer) => void, reject: (error: Error) => void, timer: number }>} */
+  var queries = new Map();
+  /** @type {Array<(value?: unknown) => void>} */
+  var waitingForInit = [];
+  var nextId = 1;
+  /**
+   * board.setData and board.update calls not settled yet: the board's
+   * "the same data once more" waits for them, so that a widget hears of its data again only when
+   * nothing of it is on its way; a write that ends with new data brings that data instead.
+   */
+  var writing = 0;
+  var againWaiting = false;
+  var errorReports = 0;
+  var lastError = '';
+
+  function initialTheme() {
+    var set = config.theme;
+    var dark = false;
+    if (set.mode === 'dark') dark = true;
+    else if (set.mode === 'auto') {
+      try {
+        dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      } catch (_) {
+        dark = false;
+      }
+    }
+    return dark ? set.dark : set.light;
+  }
+
+  /** @param {unknown} message */
+  function post(message) {
+    try {
+      shell.postMessage(message, shellOrigin);
+    } catch (_) {
+      // Not embedded in the board: nothing to talk to.
+    }
+  }
+
+  /** @param {BoardThemeTokens} theme */
+  function applyTheme(theme) {
+    CSS_VARIABLES.forEach(function (entry) {
+      var value = theme[entry[1]];
+      if (value !== undefined && value !== null) root.style.setProperty(entry[0], String(value) + entry[2]);
+    });
+    // Translucent tiles: the tile paints the translucent colour itself, so a
+    // widget that paints its surface would paint it twice. board.theme.surface stays the solid colour.
+    if (typeof theme.tileOpacity === 'number' && theme.tileOpacity < 1) root.style.setProperty('--board-surface', 'transparent');
+    root.style.colorScheme = theme.mode === 'dark' ? 'dark' : 'light';
+    // fontSize: widgets written with fixed pixel sizes scale too.
+    var zoom = typeof theme.zoom === 'number' && theme.zoom >= 0.5 && theme.zoom <= 2 ? theme.zoom : 1;
+    if (zoom === 1) root.style.removeProperty('zoom');
+    else root.style.setProperty('zoom', String(zoom));
+  }
+
+  /**
+   * Calls listeners; an exception in one is reported like any uncaught error and does not stop the others.
+   * @template T
+   * @param {Array<(value: T) => void>} listeners
+   * @param {T} value
+   */
+  function notify(listeners, value) {
+    listeners.slice().forEach(function (fn) {
+      try {
+        fn(value);
+      } catch (error) {
+        setTimeout(function () {
+          throw error;
+        });
+      }
+    });
+  }
+
+  /** @param {unknown} value */
+  function byOf(value) {
+    if (!value || typeof value !== 'object') return null;
+    var by = /** @type {{ id?: unknown, name?: unknown }} */ (value);
+    if (typeof by.id !== 'string' || typeof by.name !== 'string') return null;
+    return Object.freeze({ id: by.id, name: by.name });
+  }
+
+  /**
+   * One mark as the board sent it, frozen, or null when it is not one.
+   * @param {unknown} value
+   * @returns {BoardMark | null}
+   */
+  function markOf(value) {
+    if (!value || typeof value !== 'object') return null;
+    var mark = /** @type {{ by?: unknown, value?: unknown, at?: unknown }} */ (value);
+    var by = byOf(mark.by);
+    if (!by || typeof mark.at !== 'string') return null;
+    var copy = mark.value === undefined ? null : JSON.parse(JSON.stringify(mark.value));
+    return Object.freeze({ by: by, value: deepFreeze(copy), at: mark.at });
+  }
+
+  /**
+   * @template T
+   * @param {T} value
+   * @returns {T}
+   */
+  function deepFreeze(value) {
+    if (value && typeof value === 'object') {
+      Object.keys(value).forEach(function (key) {
+        deepFreeze(/** @type {Record<string, unknown>} */ (value)[key]);
+      });
+      Object.freeze(value);
+    }
+    return value;
+  }
+
+  /**
+   * @param {unknown} list
+   * @returns {ReadonlyArray<BoardMark>}
+   */
+  function marksListOf(list) {
+    /** @type {BoardMark[]} */
+    var out = [];
+    if (Array.isArray(list)) {
+      list.forEach(function (item) {
+        var mark = markOf(item);
+        if (mark) out.push(mark);
+      });
+    }
+    return Object.freeze(out);
+  }
+
+  /**
+   * The people, who of them is looking, and the marks, or nothing of them:
+   * `value` null where the tile does not know its people. `quiet`: the listeners hear of it later.
+   * @param {unknown} value
+   * @param {boolean} [quiet]
+   */
+  function receivePeople(value, quiet) {
+    // The listeners hear only what changed, so that nothing tells a tile when
+    // something it is not given happened (a "no" against "not asked").
+    var peopleBefore = JSON.stringify([state.people, state.me]);
+    var marksBefore = JSON.stringify(state.marks);
+    if (!value || typeof value !== 'object') {
+      state.people = null;
+      state.me = null;
+      state.marks = null;
+    } else {
+      var given = /** @type {{ people?: unknown, me?: unknown, marks?: unknown }} */ (value);
+      /** @type {BoardPerson[]} */
+      var people = [];
+      if (Array.isArray(given.people)) {
+        given.people.forEach(function (item) {
+          var person = byOf(item);
+          if (!person) return;
+          var owner = item && /** @type {{ owner?: unknown }} */ (item).owner === true;
+          people.push(Object.freeze(owner ? { id: person.id, name: person.name, owner: /** @type {true} */ (true) } : { id: person.id, name: person.name }));
+        });
+      }
+      state.people = Object.freeze(people);
+      state.me =
+        people.find(function (person) {
+          return person.id === given.me;
+        }) || null;
+      /** @type {Record<string, ReadonlyArray<BoardMark>>} */
+      var marks = {};
+      if (given.marks && typeof given.marks === 'object' && !Array.isArray(given.marks)) {
+        var all = /** @type {Record<string, unknown>} */ (given.marks);
+        Object.keys(all).forEach(function (key) {
+          var list = marksListOf(all[key]);
+          if (list.length > 0) marks[key] = list;
+        });
+      }
+      state.marks = Object.freeze(marks);
+    }
+    if (quiet) return;
+    if (JSON.stringify([state.people, state.me]) !== peopleBefore) notify(peopleListeners, state.people);
+    if (JSON.stringify(state.marks) !== marksBefore) notifyMarks(null);
+  }
+
+  /**
+   * One key's marks as they are now.
+   * @param {string} key
+   * @param {unknown} list
+   */
+  function receiveMarks(key, list) {
+    if (state.marks === null || typeof key !== 'string') return;
+    var marks = marksListOf(list);
+    if (JSON.stringify(marks) === JSON.stringify(state.marks[key] || [])) return;
+    /** @type {Record<string, ReadonlyArray<BoardMark>>} */
+    var next = {};
+    var current = state.marks;
+    Object.keys(current).forEach(function (k) {
+      var kept = current[k];
+      if (k !== key && kept) next[k] = kept;
+    });
+    if (marks.length > 0) next[key] = marks;
+    state.marks = Object.freeze(next);
+    notifyMarks(key);
+  }
+
+  /** @param {string | null} key */
+  function notifyMarks(key) {
+    marksListeners.slice().forEach(function (fn) {
+      try {
+        fn(state.marks, key);
+      } catch (error) {
+        setTimeout(function () {
+          throw error;
+        });
+      }
+    });
+  }
+
+  /**
+   * Asks the board to set or clear a mark. The board takes it only right after
+   * the person's own press on this tile, and only from a person the tile knows by name.
+   * @param {string} who
+   * @param {unknown} key one key, or (only to clear) a list of up to 500
+   * @param {{ value?: unknown, clear?: 'mine' | 'all' }} change
+   * @returns {Promise<any>}
+   */
+  function mark(who, key, change) {
+    /** @param {string} message @param {string} code */
+    var refuse = function (message, code) {
+      var error = /** @type {Error & { code?: string }} */ (new Error(who + ': ' + message));
+      error.code = code;
+      return Promise.reject(error);
+    };
+    /** @param {unknown} k */
+    var badKey = function (k) {
+      return typeof k !== 'string' || k.length === 0 || Array.from(k).length > MARK_KEY_MAX_LENGTH || /[\u0000-\u001f\u007f]/.test(k);
+    };
+    var keys = Array.isArray(key) && change.clear ? key : null;
+    if (keys ? keys.length === 0 || keys.length > MARK_CLEAR_KEYS_MAX || keys.some(badKey) : badKey(key)) {
+      return refuse('the key is text of 1 to ' + MARK_KEY_MAX_LENGTH + ' characters, such as a to-do\'s id (to clear, a list of at most ' + MARK_CLEAR_KEYS_MAX + ')', 'invalid_key');
+    }
+    /** @type {Record<string, unknown>} */
+    var message = keys ? { type: 'board:mark', key: String(keys[0]), keys: keys.map(String) } : { type: 'board:mark', key: key };
+    if (change.clear) message.clear = change.clear;
+    else {
+      var json;
+      try {
+        json = JSON.stringify(change.value === undefined ? true : change.value);
+      } catch (_) {
+        json = undefined;
+      }
+      if (json === undefined) return refuse('the value is not JSON', 'invalid_mark');
+      if (new TextEncoder().encode(json).length > MARK_MAX_BYTES) return refuse('a mark holds at most ' + MARK_MAX_BYTES + ' bytes of JSON', 'mark_too_large');
+      message.value = JSON.parse(json);
+    }
+    return whenInitialized().then(function () {
+      if (state.people === null) return refuse('this tile does not know its people here', 'no_people');
+      return new Promise(function (resolve, reject) {
+        var id = nextId++;
+        message.id = id;
+        var timer = window.setTimeout(function () {
+          marking.delete(id);
+          var error = /** @type {Error & { code?: string }} */ (new Error(who + ': the board did not answer'));
+          error.code = 'no_answer';
+          reject(error);
+        }, SET_DATA_TIMEOUT_MS);
+        marking.set(id, { key: keys ? null : /** @type {string} */ (key), resolve: resolve, reject: reject, timer: timer });
+        post(message);
+      });
+    });
+  }
+
+  /**
+   * The data and who changed it last; listeners run once `board.by` and `board.byMe` are current.
+   * @param {{ data?: unknown, updatedAt?: unknown, by?: unknown, byMe?: unknown, again?: unknown }} message
+   */
+  function receiveData(message) {
+    var updatedAt = typeof message.updatedAt === 'string' ? message.updatedAt : null;
+    // The board's "the same data once more": the listeners hear of the data they have,
+    // which stays as it is, its version (a board.update's base) too.
+    if (message.again === true && state.data !== undefined && updatedAt === state.updatedAt) return hearAgain();
+    // The same version again (it came back on two ways): nothing changed.
+    if (state.data !== undefined && updatedAt !== null && updatedAt === state.updatedAt) return;
+    state.data = message.data === undefined ? null : message.data;
+    state.updatedAt = updatedAt;
+    state.by = byOf(message.by);
+    state.byMe = message.byMe === true && state.by !== null;
+    againWaiting = false;
+    notify(dataListeners, state.data);
+  }
+
+  /** The onData listeners once more with the data the widget has, once no write of it is on its way. */
+  function hearAgain() {
+    if (writing > 0) {
+      againWaiting = true;
+      return;
+    }
+    againWaiting = false;
+    notify(dataListeners, state.data);
+  }
+
+  /**
+   * Counts a write while it is on its way.
+   * @template T
+   * @param {() => Promise<T>} start
+   * @returns {Promise<T>}
+   */
+  function written(start) {
+    writing++;
+    var done = function () {
+      writing--;
+      if (writing === 0 && againWaiting) hearAgain();
+    };
+    var promise = start();
+    promise.then(done, done);
+    return promise;
+  }
+
+  /** Resolves once the shell has sent board:init. */
+  function whenInitialized() {
+    if (state.initialized) return Promise.resolve();
+    return new Promise(function (resolve) {
+      waitingForInit.push(resolve);
+    });
+  }
+
+  /** @param {unknown} theme */
+  function receiveTheme(theme) {
+    if (!theme || typeof theme !== 'object') return;
+    state.theme = /** @type {BoardThemeTokens} */ (theme);
+    applyTheme(state.theme);
+    notify(themeListeners, state.theme);
+  }
+
+  /**
+   * @template T
+   * @param {Array<T>} list
+   * @param {T} item
+   */
+  function remover(list, item) {
+    return function () {
+      var index = list.indexOf(item);
+      if (index >= 0) list.splice(index, 1);
+    };
+  }
+
+  /**
+   * The value as JSON goes through the board, or an error that says why it cannot.
+   * @param {string} who
+   * @param {unknown} value
+   * @returns {{ data: unknown } | { error: Error }}
+   */
+  function jsonValue(who, value) {
+    var json;
+    try {
+      json = JSON.stringify(value);
+    } catch (error) {
+      return { error: new TypeError(who + ': value is not JSON-serializable: ' + String(error)) };
+    }
+    if (json === undefined) return { error: new TypeError(who + ': value is not JSON-serializable') };
+    if (new TextEncoder().encode(json).length > MAX_DATA_BYTES) return { error: new RangeError(who + ': data is larger than 1 MB') };
+    return { data: JSON.parse(json) };
+  }
+
+  /**
+   * Sends one write to the shell. With `base` (an updatedAt, or null for "nothing stored"), the
+   * board stores it only when that is still the stored version; otherwise it rejects with
+   * `changed` set and the current data.
+   * @param {string} who
+   * @param {unknown} data
+   * @param {string | null} [base]
+   */
+  function send(who, data, base) {
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      var timer = window.setTimeout(function () {
+        pending.delete(id);
+        reject(new Error(who + ': the board did not answer'));
+      }, SET_DATA_TIMEOUT_MS);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      /** @type {Record<string, unknown>} */
+      var message = { type: 'board:set-data', id: id, data: data };
+      if (base !== undefined) message.base = base;
+      post(message);
+    });
+  }
+
+  /** @param {unknown} value */
+  function setData(value) {
+    if (state.readOnly) return Promise.reject(new Error('board.setData: this widget is read-only here'));
+    var checked = jsonValue('board.setData', value);
+    if ('error' in checked) return Promise.reject(checked.error);
+    var data = checked.data;
+    return written(function () {
+      return send('board.setData', data);
+    }).then(function () {});
+  }
+
+  /**
+   * Stores what `fn` makes of the current data. When someone else changed the data meanwhile, it
+   * calls `fn` again with the newer data and tries again, UPDATE_TRIES times in all.
+   * `fn` gets a copy, so a careless `fn` cannot change board.data. Resolves with the
+   * stored value.
+   * @param {(data: unknown) => unknown} fn
+   */
+  function update(fn) {
+    if (typeof fn !== 'function') return Promise.reject(new TypeError('board.update expects a function'));
+    if (state.readOnly) return Promise.reject(new Error('board.update: this widget is read-only here'));
+    var tries = 0;
+    /**
+     * @param {unknown} data
+     * @param {string | null} base
+     * @returns {Promise<unknown>}
+     */
+    function attempt(data, base) {
+      tries++;
+      return Promise.resolve()
+        .then(function () {
+          return fn(data === null || data === undefined ? null : JSON.parse(JSON.stringify(data)));
+        })
+        .then(function (next) {
+          var checked = jsonValue('board.update', next);
+          if ('error' in checked) throw checked.error;
+          var stored = checked.data;
+          return send('board.update', stored, base).then(function () {
+            return stored;
+          });
+        })
+        .catch(function (error) {
+          var changed = error && error.changed;
+          if (!changed) throw error;
+          if (tries >= UPDATE_TRIES) {
+            throw new Error('board.update: the data kept changing while this change was saved; it was tried ' + UPDATE_TRIES + ' times');
+          }
+          return new Promise(function (resolve) {
+            window.setTimeout(resolve, Math.random() * UPDATE_BACKOFF_MS * tries);
+          }).then(function () {
+            return attempt(changed.data, changed.updatedAt);
+          });
+        });
+    }
+    return written(function () {
+      return whenInitialized().then(function () {
+        if (state.readOnly) throw new Error('board.update: this widget is read-only here');
+        return attempt(state.data, state.updatedAt);
+      });
+    });
+  }
+
+  /**
+   * One of the widget's named queries: `name` from its widget.json, and the
+   * values of $1, $2, ... A Date becomes its ISO time. Resolves with { columns, rows, more, asOf,
+   * stale }; `stale` is true when the workspace could not be reached and this is the last answer
+   * the board kept, from `asOf`. For everyone but the owner, where the workspace sleeps,
+   * `asOf` is to the quarter of an hour and `stale` is left out: a widget
+   * reads it as false. Rejects with an Error whose `code` says why (unknown_query,
+   * invalid_params, no_database, sql_error, timeout, too_large, too_many_queries, ...).
+   * @param {string} name
+   * @param {unknown[]} [params]
+   * @returns {Promise<BoardQueryAnswer>}
+   */
+  function query(name, params) {
+    if (typeof name !== 'string' || !name) return Promise.reject(new TypeError('board.query expects the name of a query from widget.json'));
+    var list = params === undefined ? [] : params;
+    if (!Array.isArray(list)) return Promise.reject(new TypeError('board.query: params must be a list of values for $1, $2, ...'));
+    /** @type {Array<string | number | boolean | null>} */
+    var values = [];
+    for (var i = 0; i < list.length; i++) {
+      var value = list[i];
+      if (value instanceof Date) value = value.toISOString();
+      if (value === undefined) value = null;
+      if (value !== null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+        return Promise.reject(new TypeError('board.query: $' + (i + 1) + ' must be text, a number, a date, true, false or null'));
+      }
+      values.push(/** @type {string | number | boolean | null} */ (value));
+    }
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      var timer = window.setTimeout(function () {
+        queries.delete(id);
+        var error = /** @type {Error & { code?: string }} */ (new Error('board.query: the board did not answer'));
+        error.code = 'no_answer';
+        reject(error);
+      }, QUERY_TIMEOUT_MS);
+      queries.set(id, { resolve: resolve, reject: reject, timer: timer });
+      post({ type: 'board:query', id: id, name: name, params: values });
+    });
+  }
+
+  /**
+   * @param {string} message
+   * @param {string | undefined} stack
+   */
+  function reportError(message, stack) {
+    var key = message + '\n' + (stack || '');
+    if (key === lastError || errorReports >= MAX_ERROR_REPORTS) return;
+    lastError = key;
+    errorReports++;
+    post({ type: 'board:error', message: String(message).slice(0, 2000), stack: String(stack || '').slice(0, 8000) });
+  }
+
+  /**
+   * Returns the viewer-sealed address of a picture kept for this
+   * widget under `key`, for use in `<img src>`, or null if none is kept under that key.
+   * @param {string} key
+   * @returns {string | null}
+   */
+  function picture(key) {
+    if (typeof key !== 'string' || !config.pictures || !Object.prototype.hasOwnProperty.call(config.pictures, key)) return null;
+    var url = config.pictures[key];
+    return typeof url === 'string' ? url : null;
+  }
+
+  /** @type {BoardSdk} */
+  var board = Object.freeze({
+    get name() {
+      return config.name;
+    },
+    get data() {
+      return state.data;
+    },
+    get readOnly() {
+      return state.readOnly;
+    },
+    get by() {
+      return state.by;
+    },
+    get byMe() {
+      return state.byMe;
+    },
+    get theme() {
+      return state.theme;
+    },
+    get people() {
+      return state.people;
+    },
+    get me() {
+      return state.me;
+    },
+    get marks() {
+      return state.marks;
+    },
+    /** @param {(data: unknown) => void} fn */
+    onData: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onData expects a function');
+      dataListeners.push(fn);
+      if (state.data !== undefined) notify([fn], state.data);
+      return remover(dataListeners, fn);
+    },
+    setData: setData,
+    update: update,
+    query: query,
+    picture: picture,
+    /** @param {(people: ReadonlyArray<BoardPerson> | null) => void} fn */
+    onPeople: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onPeople expects a function');
+      peopleListeners.push(fn);
+      if (state.initialized) notify([fn], state.people);
+      return remover(peopleListeners, fn);
+    },
+    /** @param {(marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, key: string | null) => void} fn */
+    onMarks: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onMarks expects a function');
+      marksListeners.push(fn);
+      if (state.initialized) {
+        try {
+          fn(state.marks, null);
+        } catch (error) {
+          setTimeout(function () {
+            throw error;
+          });
+        }
+      }
+      return remover(marksListeners, fn);
+    },
+    /** @param {string} key @param {unknown} [value] */
+    setMark: function (key, value) {
+      return mark('board.setMark', key, { value: value });
+    },
+    /** @param {string | string[]} key one key, or a list of them cleared as one change */
+    clearMark: function (key) {
+      return mark('board.clearMark', key, { clear: 'mine' });
+    },
+    /** @param {string | string[]} key one key, or a list of them cleared as one change (the owner's) */
+    clearMarks: function (key) {
+      return mark('board.clearMarks', key, { clear: 'all' });
+    },
+    /** @param {(theme: BoardThemeTokens) => void} fn */
+    onTheme: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onTheme expects a function');
+      themeListeners.push(fn);
+      notify([fn], state.theme);
+      return remover(themeListeners, fn);
+    },
+  });
+
+  Object.defineProperty(window, 'board', { value: board, writable: false, enumerable: true, configurable: false });
+  applyTheme(state.theme);
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== shell || event.origin !== shellOrigin) return;
+    var message = event.data;
+    if (!message || typeof message !== 'object' || typeof message.type !== 'string') return;
+    switch (message.type) {
+      case 'board:init':
+        if (state.initialized) return;
+        state.initialized = true;
+        state.readOnly = message.readOnly === true;
+        receiveTheme(message.theme);
+        // Given only where the tile knows its people; listeners hear it after the data.
+        if (message.people && typeof message.people === 'object') receivePeople(message.people, true);
+        receiveData(message);
+        notify(peopleListeners, state.people);
+        notifyMarks(null);
+        waitingForInit.splice(0).forEach(function (resolve) {
+          resolve();
+        });
+        break;
+      case 'board:people':
+        if (state.initialized) receivePeople(message.people);
+        break;
+      case 'board:marks':
+        if (state.initialized) receiveMarks(message.key, message.marks);
+        break;
+      case 'board:mark-result': {
+        var asking = marking.get(message.id);
+        if (!asking) return;
+        marking.delete(message.id);
+        window.clearTimeout(asking.timer);
+        if (message.ok) {
+          if (asking.key !== null) {
+            receiveMarks(asking.key, message.marks);
+            asking.resolve(marksListOf(message.marks));
+            break;
+          }
+          // Several keys at once: each one's marks after it.
+          /** @type {Record<string, ReadonlyArray<BoardMark>>} */
+          var byKey = {};
+          var given = message.keys && typeof message.keys === 'object' ? /** @type {Record<string, unknown>} */ (message.keys) : {};
+          Object.keys(given).forEach(function (k) {
+            receiveMarks(k, given[k]);
+            byKey[k] = marksListOf(given[k]);
+          });
+          asking.resolve(Object.freeze(byKey));
+          break;
+        }
+        var markRefused = /** @type {Error & { code?: string }} */ (new Error(message.error ? String(message.error) : 'the mark was not set'));
+        markRefused.code = typeof message.code === 'string' ? message.code : 'mark_failed';
+        asking.reject(markRefused);
+        break;
+      }
+      case 'board:data':
+        if (state.initialized) receiveData(message);
+        break;
+      case 'board:theme':
+        receiveTheme(message.theme);
+        break;
+      case 'board:query-result': {
+        var asked = queries.get(message.id);
+        if (!asked) return;
+        queries.delete(message.id);
+        window.clearTimeout(asked.timer);
+        if (message.ok && message.result && typeof message.result === 'object') {
+          asked.resolve(/** @type {BoardQueryAnswer} */ (message.result));
+          break;
+        }
+        var refused = /** @type {Error & { code?: string }} */ (new Error(message.error ? String(message.error) : 'board.query failed'));
+        refused.code = typeof message.code === 'string' ? message.code : 'query_failed';
+        asked.reject(refused);
+        break;
+      }
+      case 'board:set-data-result': {
+        var request = pending.get(message.id);
+        if (!request) return;
+        pending.delete(message.id);
+        window.clearTimeout(request.timer);
+        if (message.ok) {
+          request.resolve();
+          break;
+        }
+        var failure = /** @type {Error & { changed?: { data: unknown, updatedAt: string | null } }} */ (
+          new Error(message.error ? String(message.error) : 'board.setData failed')
+        );
+        // Someone else changed the data meanwhile: board.update tries again on what is stored now.
+        if (message.code === 'changed') {
+          failure.changed = { data: message.data === undefined ? null : message.data, updatedAt: typeof message.updatedAt === 'string' ? message.updatedAt : null };
+        }
+        request.reject(failure);
+        break;
+      }
+    }
+  });
+
+  window.addEventListener('error', function (event) {
+    var error = event.error;
+    reportError(event.message || (error && error.message) || 'Error', error && error.stack);
+  });
+
+  window.addEventListener('unhandledrejection', function (event) {
+    var reason = event.reason;
+    var message = reason instanceof Error ? reason.message : 'Unhandled promise rejection: ' + String(reason);
+    reportError(message, reason instanceof Error ? reason.stack : undefined);
+  });
+
+  // Links: a click on an http or https link never navigates this frame. The
+  // shell opens the address in a new tab, and only while the click still counts as the user's.
+  // Links within this document (#section) keep working; other schemes are left alone.
+  /** @param {MouseEvent} event */
+  function onLinkClick(event) {
+    if (event.button !== 0 && event.button !== 1) return;
+    var target = /** @type {Element | null} */ (event.target instanceof Element ? event.target : null);
+    var anchor = target && target.closest('a[href], area[href]');
+    if (!anchor) return;
+    // An SVG link's href is an object with the address in baseVal.
+    var raw = /** @type {{ href: string | { baseVal: string } }} */ (/** @type {unknown} */ (anchor)).href;
+    var href = typeof raw === 'string' ? raw : raw && raw.baseVal;
+    if (!href) return;
+    var url;
+    try {
+      url = new URL(href, document.baseURI);
+    } catch (_) {
+      return;
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    var here = new URL(window.location.href);
+    if (url.origin === here.origin && url.pathname === here.pathname && url.search === here.search && url.hash) return;
+    event.preventDefault();
+    // A relative link points into the widget origin, which has nothing to open.
+    if (url.origin === here.origin) return;
+    post({ type: 'board:open-link', url: url.href });
+  }
+  window.addEventListener('click', onLinkClick, true);
+  window.addEventListener('auxclick', onLinkClick, true);
+
+  // The widget tried to load or contact something the sandbox forbids (for example fetch).
+  document.addEventListener('securitypolicyviolation', function (event) {
+    reportError(
+      'Blocked by the widget sandbox: ' + event.effectiveDirective + ' ' + (event.blockedURI || ''),
+      undefined,
+    );
+  });
+
+  // Say hello once the document's own scripts have registered their listeners.
+  var readyAttempts = 0;
+  function sayReady() {
+    if (state.initialized) return;
+    post({ type: 'board:ready' });
+    if (++readyAttempts < 4) setTimeout(sayReady, 1500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sayReady, { once: true });
+  else sayReady();
+})(__BOARD_SDK_CONFIG__);

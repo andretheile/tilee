@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .aqi { font-size: clamp(30px, 13vmin, 54px); font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+  .verdict { font-weight: 600; }
+  .where { margin-left: auto; color: var(--board-muted); font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rows { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 10px; align-items: center; }
+  .name { color: var(--board-muted); white-space: nowrap; }
+  .value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .value small { color: var(--board-muted); font-size: 10px; }
+  .scale { position: relative; display: flex; gap: 2px; height: 6px; }
+  .scale i { flex: 1; border-radius: 2px; background: var(--board-border); }
+  .scale i.on.l0, .scale i.on.l1 { background: var(--board-success); }
+  .scale i.on.l2, .scale i.on.l3 { background: var(--board-warning); }
+  .scale i.on.l4, .scale i.on.l5 { background: var(--board-danger); }
+  .sep { grid-column: 1 / -1; height: 1px; background: var(--board-border); margin: 2px 0; }
+  .lvl { font-size: 12px; text-align: right; white-space: nowrap; }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  body.is-empty > :not(.empty) { display: none; }
+  body:not(.is-empty) > .empty { display: none; }
+  @media (max-height: 200px) { .rows { display: none; } .head { flex: 1; align-items: center; } }
+  @media (max-width: 260px) { .where { display: none; } }
+</style>
+</head>
+<body class="is-empty">
+<section class="head">
+  <span class="aqi" id="aqi">–</span>
+  <span class="verdict" id="verdict"></span>
+  <span class="where" id="where"></span>
+</section>
+<section class="rows" id="rows"></section>
+<div class="empty"><strong>No air data yet</strong><span>PM2.5, PM10, ozone and pollen appear after the first refresh.</span></div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs from https://air-quality-api.open-meteo.com/v1/air-quality
+  // { "location": string, "fetchedAt": ISO time,
+  //   "current": { "european_aqi": number, "pm2_5": number, "pm10": number, "ozone": number },   // µg/m³
+  //   "pollen": { "birch": number | null, "grass": number | null } }                            // grains/m³, null out of season
+  const $ = (id) => document.getElementById(id);
+  const LEVELS = ['Good', 'Fair', 'Moderate', 'Poor', 'Very poor', 'Extremely poor'];
+  // Upper limits of the European AQI bands per pollutant (EEA), the last band is open.
+  const BANDS = {
+    european_aqi: [20, 40, 60, 80, 100],
+    pm2_5: [10, 20, 25, 50, 75],
+    pm10: [20, 40, 50, 100, 150],
+    ozone: [50, 100, 130, 240, 380],
+  };
+  const POLLEN = { birch: [10, 50, 100], grass: [5, 20, 50] };   // low / moderate / high / very high from these
+  const POLLEN_LEVELS = ['None', 'Low', 'Moderate', 'High', 'Very high'];
+
+  const level = (bands, v) => { const i = bands.findIndex((b) => v <= b); return i === -1 ? bands.length : i; };
+
+  function scale(lvl) {
+    const box = document.createElement('span');
+    box.className = 'scale';
+    for (let i = 0; i < 6; i++) {
+      const seg = document.createElement('i');
+      seg.className = `l${lvl}${i <= lvl ? ' on' : ''}`;
+      box.append(seg);
+    }
+    return box;
+  }
+
+  function cell(cls, text, small) {
+    const s = document.createElement('span');
+    s.className = cls;
+    s.textContent = text;
+    if (small) { const u = document.createElement('small'); u.textContent = ` ${small}`; s.append(u); }
+    return s;
+  }
+
+  board.onData((data) => {
+    const c = data && data.current;
+    document.body.classList.toggle('is-empty', !c || typeof c.european_aqi !== 'number');
+    if (!c || typeof c.european_aqi !== 'number') return;
+
+    $('aqi').textContent = Math.round(c.european_aqi);
+    $('verdict').textContent = LEVELS[level(BANDS.european_aqi, c.european_aqi)];
+    const age = Date.now() - Date.parse(data.fetchedAt);
+    $('where').textContent = [data.location, age > 3 * 3600e3 ? `${Math.round(age / 3600e3)} h old` : ''].filter(Boolean).join(' · ');
+
+    const rows = [];
+    for (const [key, label] of [['pm2_5', 'PM2.5'], ['pm10', 'PM10'], ['ozone', 'Ozone']]) {
+      if (typeof c[key] !== 'number') continue;
+      const lvl = level(BANDS[key], c[key]);
+      const name = cell('name', label);
+      name.title = LEVELS[lvl];
+      rows.push(name, scale(lvl), cell('value', String(Math.round(c[key])), 'µg/m³'));
+    }
+    const pollen = data.pollen || {};
+    const seasonal = ['birch', 'grass'].filter((k) => typeof pollen[k] === 'number');
+    if (seasonal.length) rows.push(Object.assign(document.createElement('span'), { className: 'sep' }));
+    for (const key of seasonal) {
+      const v = pollen[key];
+      const lvl = v < 1 ? 0 : level(POLLEN[key], v) + 1;
+      rows.push(cell('name', key === 'birch' ? 'Birch' : 'Grass'), scale(Math.min(5, lvl + (lvl > 2 ? 1 : 0))), cell('lvl', POLLEN_LEVELS[lvl]));
+    }
+    if (!seasonal.length) rows.push(Object.assign(cell('name', 'No birch or grass pollen in season'), { style: 'grid-column: 1 / -1' }));
+    $('rows').replaceChildren(...rows);
+  });
+</script>
+</body>
+</html>

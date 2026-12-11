@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Urlaubsfotos",
+  "description": "Digital photo frame: our holiday photos, changing every 30 seconds with a fade, with caption and date. Data: { photos: [{ src: data URL, caption?, date? }], interval? }",
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1
+}

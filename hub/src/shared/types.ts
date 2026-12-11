@@ -1,0 +1,4119 @@
+// Types shared by the hub and the shell.
+
+import type { ThemeTokens } from './theme.ts';
+import type { WidgetSetupStep } from './setup.ts';
+import type { JobAsk } from './job-ask.ts';
+
+/**
+ * Display name of the product, while APP_NAME sets none. The only place it is defined: the hub's
+ * settings (config.ts) and the pages without a session, until they learn the setting, use it.
+ */
+export const DEFAULT_APP_NAME = 'Tilee';
+
+/** Widget names: `widgets/<name>/` in the workspace. */
+export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/**
+ * A widget someone else shares, as it appears in board.json: `@<owner handle>/<widget name>`.
+ * The handle follows the pattern of a user id (USER_ID_PATTERN).
+ */
+export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
+
+export function parseWidgetRef(value: string): { owner: string; name: string } | null {
+  const match = WIDGET_REF_PATTERN.exec(value);
+  return match ? { owner: match[1] ?? '', name: match[2] ?? '' } : null;
+}
+
+export function widgetRef(owner: string, name: string): string {
+  return `@${owner}/${name}`;
+}
+
+/**
+ * The operator's texts: the privacy notice, the imprint and the
+ * terms of use. Each is a file the operator names, read at start and shown as written at its addresses,
+ * and served by the hub at `GET /api/<text>`. A further text is one more entry here and in the lists
+ * that follow from it (hub/src/operator-texts.ts, shell/src/components/Foot.tsx and Notices.tsx).
+ */
+export const OPERATOR_TEXTS = ['imprint', 'privacy', 'terms'] as const;
+export type OperatorText = (typeof OPERATOR_TEXTS)[number];
+
+/**
+ * Each text's addresses: its own, and its German twin where it has one. All are reserved handles,
+ * so that the hub serves them as the shell's.
+ */
+export const OPERATOR_TEXT_ADDRESSES: Readonly<Record<OperatorText, readonly string[]>> = {
+  imprint: ['imprint', 'impressum'],
+  privacy: ['privacy'],
+  terms: ['terms', 'nutzungsbedingungen'],
+};
+
+/** The imprint's two addresses, `/imprint` and its German twin. */
+export const IMPRINT_ADDRESSES: readonly string[] = OPERATOR_TEXT_ADDRESSES.imprint;
+/** The terms' two addresses, `/terms` and its German twin. */
+export const TERMS_ADDRESSES: readonly string[] = OPERATOR_TEXT_ADDRESSES.terms;
+
+/**
+ * Handles that would collide with a path of the shell, refused at sign-up,
+ * and every handle shorter than 3 characters. An account that already has such a handle keeps it;
+ * it cannot switch its page on, because `/<handle>` belongs to the shell.
+ */
+export const RESERVED_HANDLES: readonly string[] = [
+  'api', 'p', 's', 'w', 'a', 'assets', 'invite', 'reset', 'shared', 'lists', 'widget', 'settings', 'library', 'explore',
+  'admin', 'login', 'logout', 'about', 'help', 'static', 'favicon.ico', 'robots.txt', 'local',
+  // The first visit's page, and the page for a forgotten password.
+  'welcome', 'forgot',
+  // The privacy notice.
+  'privacy',
+  // Names of the system's own containers and
+  // services, so that no account's name can be mistaken for one of them.
+  'hub', 'embed', 'provisioner', 'workspace', 'board', 'traefik',
+  // The gallery's page.
+  'gallery',
+  // Open registration page.
+  'signup',
+  // The help's German address (`help` is above).
+  'hilfe',
+  // The imprint's two addresses.
+  ...IMPRINT_ADDRESSES,
+  // The terms' two addresses.
+  ...TERMS_ADDRESSES,
+];
+
+export function isReservedHandle(handle: string): boolean {
+  return handle.length < 3 || RESERVED_HANDLES.includes(handle);
+}
+
+/**
+ * Names that pass for the
+ * server, its operator or the product, which no new account may take, by any way (an open sign-up, an
+ * invitation, a page account). An account that already has one keeps it. Who may have such a name is
+ * the hub's decision alone: the provisioner keeps no copy, and makes a workspace for whatever account
+ * the hub names.
+ */
+export const SERVER_HANDLES: readonly string[] = [
+  'administrator', 'root', 'support', 'security', 'abuse', 'info', 'postmaster', 'hostmaster', 'webmaster',
+  'tilee', 'www', 'app', 'status', 'team', 'staff', 'official', 'register', 'join', 'mail',
+  'noreply', 'no-reply', 'contact', 'legal', 'imprint', 'impressum', 'terms', 'system', 'operator', 'moderator',
+];
+
+export function isServerHandle(handle: string): boolean {
+  return SERVER_HANDLES.includes(handle);
+}
+
+/** An allowed embed host: `host` or `host:port`, lowercase, as a policy's host-source names it. */
+export const EMBED_HOST_PATTERN = /^(?=[^:]{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::\d{1,5})?$/;
+export const EMBED_HOSTS_MAX = 20;
+
+/** The host of an embed's https address as an allowed host names it: with the port only when it is not 443. Null for anything else. */
+export function embedHost(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+  const host = parsed.host.toLowerCase();
+  return EMBED_HOST_PATTERN.test(host) ? host : null;
+}
+
+export const GRID_COLUMNS = 12;
+export const GRID_ROW_HEIGHT = 88;
+/**
+ * How many widgets a board may have, and so how many tiles an arrangement may
+ * have: each widget at most once per zone.
+ */
+export const BOARD_MAX_WIDGETS = 200;
+export const NOW_MAX_ENTRIES = 4;
+export const NOW_REASON_MAX = 80;
+
+export type ProblemLevel = 'error' | 'warning';
+
+export interface Problem {
+  level: ProblemLevel;
+  /** Path relative to the workspace root, e.g. `widgets/todo/widget.json`. */
+  file: string;
+  message: string;
+  /** The code of `message`, when it has one. */
+  messageSaid?: Said;
+}
+
+/**
+ * Who put an entry into the Now zone: the user in the page, the assistant in
+ * a chat run, the builder (a builder run), a routine, or a script (a refresh script or another
+ * request with the workspace token while no builder run is going).
+ */
+export type NowBy = 'user' | 'assistant' | 'builder' | 'routine' | 'script';
+export const NOW_BY: readonly NowBy[] = ['user', 'assistant', 'builder', 'routine', 'script'];
+
+/**
+ * An entry of the Now zone in the shape of `board.now` in `GET /api/board`. The
+ * entries are data, and the hub adds `by`; in board.json the field is
+ * ignored.
+ */
+export interface NowEntry {
+  widget: string;
+  reason?: string;
+  until?: string;
+  by?: NowBy;
+}
+
+/** One entry of `GET /api/now`. */
+export interface NowItem {
+  widget: string;
+  /** Empty when there is none. */
+  reason: string;
+  until: string;
+  by: NowBy;
+  /** When the entry was set. */
+  at: string;
+}
+
+/** `GET /api/now`, and the answer to `PUT /api/now` and `DELETE /api/now/:widget`. */
+export interface NowResponse {
+  entries: NowItem[];
+}
+
+/** `PUT /api/now` */
+export interface NowUpdate {
+  entries: { widget: string; reason?: string; until: string }[];
+}
+
+/** How a main tile presents its bundled sub-tiles: drill-down topic sub-board or in-place tabs. */
+export type SubTileMode = 'drill' | 'tabs';
+export const SUB_TILE_MODES = ['drill', 'tabs'] as const;
+/** Maximum length of a topic bundle title (`groupTitle`). */
+export const GROUP_TITLE_MAX = 60;
+
+/** A sub-tile bundled inside a main tile (1 level deep: sub-tiles cannot contain nested sub-tiles). */
+export interface SubTileEntry {
+  widget: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface PinnedEntry {
+  widget: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Optional topic label for a main tile bundle (defaults to the main tile's title). */
+  groupTitle?: string;
+  /** Optional sub-tiles bundled under this main tile (1 level deep). */
+  subTiles?: SubTileEntry[];
+  /** How sub-tiles open: `'drill'` (topic sub-board, default) or `'tabs'` (in-place tabs inside the tile). */
+  subMode?: SubTileMode;
+}
+
+/** Every widget name or `@owner/name` reference pinned on the board, including sub-tiles. */
+export function allPinnedWidgets(pinned: readonly PinnedEntry[]): string[] {
+  const out: string[] = [];
+  for (const entry of pinned) {
+    out.push(entry.widget);
+    if (entry.subTiles) for (const sub of entry.subTiles) out.push(sub.widget);
+  }
+  return out;
+}
+
+/** Whether `widget` is pinned anywhere on the board (top-level or bundled as a sub-tile). */
+export function hasPinnedWidget(pinned: readonly PinnedEntry[], widget: string): boolean {
+  return pinned.some((entry) => entry.widget === widget || Boolean(entry.subTiles?.some((sub) => sub.widget === widget)));
+}
+
+/**
+ * A tile as it is written: its five fields, and only on a main tile, one that has sub-tiles, the
+ * topic's title and way of showing. A tile without sub-tiles is five fields,
+ * so both go with the last sub-tile.
+ */
+export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
+  const out: PinnedEntry = { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  if (entry.subTiles && entry.subTiles.length > 0) {
+    const title = entry.groupTitle?.trim();
+    if (title) out.groupTitle = title;
+    if (entry.subMode === 'tabs' || entry.subMode === 'drill') out.subMode = entry.subMode;
+    out.subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  }
+  return out;
+}
+
+/**
+ * How many tiles a `pinned` list holds, every main tile's sub-tiles included, valid or not:
+ * what is counted before any tile is looked at. The caller
+ * has refused a list of more than BOARD_MAX_WIDGETS entries already, so this takes at most that many
+ * steps, whatever the sub-tile lists hold.
+ */
+export function countTiles(pinned: readonly unknown[]): number {
+  let count = pinned.length;
+  for (const entry of pinned) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const subs = (entry as { subTiles?: unknown }).subTiles;
+    if (Array.isArray(subs)) count += subs.length;
+  }
+  return count;
+}
+
+/**
+ * The page's order when it has none of its own: the board's tiles
+ * from the top, row by row, each main tile followed by its sub-tiles in the order of their own grid.
+ * The page has no sub-tiles: there a sub-tile is a tile of its own, at its own size, put where its
+ * main tile is (moved left as far as it must to fit), so that it follows its main tile, also when
+ * that one is not on the page. Five fields each; the order of the result is the order to lay out in
+ * (compactLayout with `sorted`), never to be sorted again.
+ */
+export function boardOrderForPage(pinned: readonly PinnedEntry[]): PinnedEntry[] {
+  const byPlace = <T extends { x: number; y: number }>(a: T, b: T) => a.y - b.y || a.x - b.x;
+  const out: PinnedEntry[] = [];
+  for (const entry of [...pinned].sort(byPlace)) {
+    out.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
+    for (const sub of [...(entry.subTiles ?? [])].sort(byPlace)) {
+      const w = Math.min(Math.max(sub.w, 1), GRID_COLUMNS);
+      out.push({ widget: sub.widget, x: Math.min(entry.x, GRID_COLUMNS - w), y: entry.y, w, h: sub.h });
+    }
+  }
+  return out;
+}
+
+/**
+ * Tiles put into the grid from the top, one after another, each as far up as it goes: the height of
+ * each of the 12 columns is all it needs, because each tile is put below what was placed in its
+ * columns before it, so that no two ever overlap, whatever the input. Valid input never overlaps, so
+ * where a tile is put is where moving it up one row at a time would stop. The tile's columns are
+ * kept inside the grid and it is at least 1 by 1.
+ */
+function stackFromTop() {
+  const heights = new Array<number>(GRID_COLUMNS).fill(0);
+  const top = (x: number, w: number): number => {
+    let y = 0;
+    for (let column = x; column < x + w; column++) y = Math.max(y, heights[column] ?? 0);
+    return y;
+  };
+  const put = (x: number, w: number, h: number, y: number): void => {
+    for (let column = x; column < x + w; column++) heights[column] = y + h;
+  };
+  /** Where the tile goes, with its columns and height as the grid takes them, and it is put there. */
+  const moveUp = (entry: { x: number; w: number; h: number }): { x: number; y: number; w: number; h: number } => {
+    const x = Math.min(Math.max(entry.x, 0), GRID_COLUMNS - 1);
+    const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS - x);
+    const h = Math.max(entry.h, 1);
+    const y = top(x, w);
+    put(x, w, h, y);
+    return { x, y, w, h };
+  };
+  return { top, put, moveUp };
+}
+
+/**
+ * The layout with every tile moved up as far as it goes without overlapping another: from the top
+ * (row, then column), each tile goes up until it meets the grid's top or a tile above it. Only `y`
+ * changes: each entry keeps its columns, its size and every other field (its sub-tiles, its topic's
+ * title), and the list keeps its order. An entry that does not move is the same object.
+ */
+export function closeGaps<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[]): T[] {
+  const stack = stackFromTop();
+  const result = [...layout];
+  const fromTop = layout.map((entry, index) => ({ entry, index })).sort((a, b) => a.entry.y - b.entry.y || a.entry.x - b.entry.x);
+  for (const { entry, index } of fromTop) {
+    const { y } = stack.moveUp(entry);
+    if (y !== entry.y) result[index] = { ...entry, y };
+  }
+  return result;
+}
+
+/**
+ * The owner's order with only the tiles in `keep`, moved up: each tile, from the top, goes as far
+ * up as it can without overlapping the ones above it (stackFromTop). Visible widgets that the order
+ * leaves out follow below it, at their own size, each in the lowest place on top of what is there,
+ * leftmost first. With `sorted` the order is taken as it is given (boardOrderForPage's); without, it
+ * is sorted by row, then column, first. Five fields each.
+ */
+export function compactLayout(
+  order: readonly PinnedEntry[],
+  keep: ReadonlySet<string>,
+  extra: readonly { widget: string; w: number; h: number }[] = [],
+  sorted = false,
+): PinnedEntry[] {
+  const { top, put, moveUp } = stackFromTop();
+  const place = (widget: string, x: number, w: number, h: number, y: number): PinnedEntry => {
+    put(x, w, h, y);
+    return { widget, x, y, w, h };
+  };
+  const placed: PinnedEntry[] = [];
+  const kept = order.filter((e) => keep.has(e.widget));
+  if (!sorted) kept.sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const entry of kept) placed.push({ widget: entry.widget, ...moveUp(entry) });
+  for (const item of extra) {
+    const w = Math.min(Math.max(item.w, 1), GRID_COLUMNS);
+    const h = Math.max(item.h, 1);
+    let best = 0;
+    let bestY = Number.POSITIVE_INFINITY;
+    for (let x = 0; x + w <= GRID_COLUMNS; x++) {
+      const y = top(x, w);
+      if (y < bestY) {
+        bestY = y;
+        best = x;
+      }
+    }
+    placed.push(place(item.widget, best, w, h, bestY));
+  }
+  return placed;
+}
+
+export interface BoardFile {
+  version: 1;
+  title: string;
+  now: NowEntry[];
+  pinned: PinnedEntry[];
+  /**
+   * The page's own arrangement, when the owner gave it one: the owner's own
+   * widgets only. It never decides who sees a widget; the audiences do.
+   */
+  page?: { pinned: PinnedEntry[] };
+}
+
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
+export type ThemeDensity = 'comfortable' | 'compact';
+
+/** Style presets, in the order the Look settings offer them, every one of them. */
+export const THEME_STYLES = ['atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export type ThemeStyle = (typeof THEME_STYLES)[number];
+/** Colour plates: a fixed list of palettes for light and dark, never free colours. */
+export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
+export type ThemePalette = (typeof THEME_PALETTES)[number];
+export const THEME_FONTS: readonly ThemeFont[] = ['atelier', 'system', 'serif', 'mono', 'rounded'];
+export const THEME_FONT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
+export type ThemeFontSize = (typeof THEME_FONT_SIZES)[number];
+/** Background gradients, drawn with CSS only. */
+export const GRADIENT_PRESETS = ['travertine', 'terracotta', 'moss', 'mist', 'ember', 'meadow', 'dusk', 'aurora'] as const;
+export type GradientPreset = (typeof GRADIENT_PRESETS)[number];
+
+export const BACKGROUND_DIM_MAX = 0.7;
+export const BACKGROUND_BLUR_MAX = 24;
+export const TILE_OPACITY_MIN = 0.6;
+
+/** What is behind the tiles. `dim` (0 to 0.7) and `blur` (0 to 24 px) are optional. */
+export type ThemeBackground =
+  | { kind: 'none' }
+  | { kind: 'gradient'; preset: GradientPreset; dim?: number; blur?: number }
+  | { kind: 'image'; dim?: number; blur?: number };
+
+/**
+ * theme.json, as validated. `palette`, `accent`, `radius` and `font`
+ * are left out when the file does not set them: the style's own value applies then, and an explicit
+ * one wins over it.
+ */
+export interface ThemeFile {
+  version: 1;
+  mode: ThemeMode;
+  style: ThemeStyle;
+  palette?: ThemePalette;
+  accent?: string;
+  radius?: number;
+  font?: ThemeFont;
+  fontSize: ThemeFontSize;
+  density: ThemeDensity;
+  background: ThemeBackground;
+  /** 0.6 to 1: how solid tiles are over a background. */
+  tileOpacity: number;
+}
+
+export interface WidgetSize {
+  w: number;
+  h: number;
+}
+
+export interface WidgetManifest {
+  version: 1;
+  title: string;
+  description?: string;
+  size: WidgetSize;
+  dataVersion: number;
+  /** `secrets`: the names the script gets; left out when it declares none. */
+  /**
+   * `whileAsleep`: the script also runs while nobody looks, waking a sleeping workspace for it; left
+   * out when false.
+   */
+  refresh?: { command: string; every: string; secrets?: string[]; whileAsleep?: true };
+  /** A script that connects a service, started only from the page. */
+  connect?: WidgetConnect;
+  /**
+   * An embed tile: a page of another site in a frame, with no document of its
+   * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub.
+   */
+  kind?: 'embed' | 'site';
+  /** For an embed: the https address it shows. */
+  embed?: { url: string };
+  /** For a site: the name of its folder under `sites/`. */
+  site?: string;
+  /**
+   * Named queries of the workspace's database: the widget asks for one by
+   * name with `board.query`, never with SQL. Only the owner's own board gets them in the manifest.
+   */
+  queries?: Record<string, WidgetQuery>;
+  /** Long scripts the user starts. Only the owner's own board gets them. */
+  jobs?: Record<string, WidgetJob>;
+  /**
+   * The steps that set the tile up (setup.ts): each starts its connect script, one of its jobs or the
+   * field of one of its secrets. Only the owner's own board gets them.
+   */
+  setup?: WidgetSetupStep[];
+  /** A copy taken from the library or the gallery: where it came from. */
+  from?: WidgetFrom;
+  /**
+   * A widget a source published from outside: `"from": { "source", "version" }`
+   * in its widget.json, read into this field. Only the owner's own board gets it (shares.ts, viewerManifest).
+   */
+  published?: PublishedFrom;
+  /** The project this widget wraps, by its name in the workspace. */
+  project?: string;
+  /**
+   * The tile is made to know the people it is shared with. Only the
+   * manifest's word: it makes the share dialog offer the switch, and switches nothing on by itself.
+   */
+  people?: true;
+}
+
+/** A project's name, which is also its schema's in the workspace's database. */
+export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+/** The image's users for projects, and so the most projects a workspace holds. */
+export const PROJECT_SLOTS = 4;
+export const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
+/** A host of a project's list: a name (its last part with a letter), or `*.` and a name. */
+export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
+export const GALLERY_PROJECT_PURPOSE_MAX = 300;
+export const PROJECT_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
+
+/** Why `name` cannot be a project's name; null when it can. */
+export function projectNameProblem(name: unknown): string | null {
+  if (typeof name !== 'string' || !PROJECT_NAME_PATTERN.test(name)) {
+    return 'a project name is lower-case letters, digits and _, starting with a letter, at most 32 characters';
+  }
+  if (PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_')) return `"${name}" is reserved and cannot be a project's name`;
+  return null;
+}
+
+/**
+ * What the runner follows (GET /api/workspace/projects): what the person agreed to. A project is a
+ * repository at a commit, or packages from PyPI named by a lock; `source` says which.
+ */
+export type ProjectRecordForRunner = RepositoryRecordForRunner | PackagesRecordForRunner;
+
+export interface RepositoryRecordForRunner {
+  source: 'repository';
+  name: string;
+  url: string;
+  commit: string;
+  hosts: string[];
+  fetchSecret: { name: string; host: string } | null;
+  purpose: string;
+}
+
+/** Everything that sets the same project up in a workspace: the lock, its main package, the hosts, the purpose. */
+export interface PackagesRecordForRunner {
+  source: 'packages';
+  name: string;
+  /** The main package, as the lock names it: whose commands are the project's. */
+  package: string;
+  /** The lock's text: `name==version --hash=sha256:…` on every line. */
+  lock: string;
+  /** The sha256 of the lock's text (hex): what the runner and its helper check it against. */
+  lockSha256: string;
+  hosts: string[];
+  purpose: string;
+}
+
+/** A project's licence as the repository states it. */
+export interface ProjectLicence {
+  file?: string;
+  line?: string;
+  spdx?: string;
+}
+
+/** A package and its exact version, as the hub read them from a lock. */
+export interface PackageVersion {
+  name: string;
+  version: string;
+}
+
+/** What the page shows of a project's state, for both kinds. */
+interface ProjectStateView {
+  agreedAt: string;
+  state: 'ready' | 'fetching' | 'building' | 'failed' | 'missing';
+  env: 'python' | 'node' | null;
+  /** The runner's own sentence about its state. */
+  message: string | null;
+}
+
+/** A project as the page shows it. */
+export type ProjectView = RepositoryProjectView | PackagesProjectView;
+
+export interface RepositoryProjectView extends RepositoryRecordForRunner, ProjectStateView {
+  licence: ProjectLicence | null;
+  committedAt: string | null;
+  /** The commit the runner last reported the checkout at. */
+  stateCommit: string | null;
+}
+
+/** Packages from PyPI as the page shows them: what the hub read from the lock itself, never the lock's hashes. */
+export interface PackagesProjectView extends ProjectStateView {
+  source: 'packages';
+  name: string;
+  package: string;
+  /** The main package's version in the lock. */
+  version: string;
+  /** Every package of the lock, the main one among them. */
+  packages: PackageVersion[];
+  lockSha256: string;
+  hosts: string[];
+  purpose: string;
+  /** The sha256 of the lock the runner last reported its environment built from. */
+  stateLock: string | null;
+  /** Who offered the tile whose take made it (their display name then, the server's name once their account is deleted); null for a project the builder asked for. */
+  offeredBy: string | null;
+}
+
+interface RequestViewBase {
+  id: string;
+  kind: 'add' | 'update';
+  name: string;
+  hosts: string[];
+  /** The hosts of the record now (what an update changes). */
+  currentHosts: string[];
+  purpose: string;
+  /** The hub's word: this request replaced one of the same project that waited. */
+  replaced?: boolean;
+  /** A request the hub made when the person took a tile of the library: the entry, its title and who offered it (the server's name once their account is deleted). */
+  take?: { entry: string; title: string; by: string };
+  status: 'pending' | 'applying' | 'applied' | 'declined' | 'failed' | 'expired';
+  message: string | null;
+  requestedAt: string;
+}
+
+/** A request the page shows: what the runner fetched and checked, and the person's answer. */
+export type ProjectRequestView = RepositoryRequestView | PackagesRequestView;
+
+export interface RepositoryRequestView extends RequestViewBase {
+  source: 'repository';
+  url: string;
+  commit: string;
+  fromCommit: string | null;
+  /** How the builder named it: `commit`, or `tag <name>`. */
+  how?: string;
+  fetchSecret?: { name: string; host: string } | null;
+  committedAt?: string;
+  licence?: ProjectLicence | null;
+  bytes?: number;
+  fileCount?: number;
+  locks?: string[];
+  /** Whether every pinned package carries a hash. */
+  hashed?: boolean;
+  /** An update: whether the new commit continues the current one. */
+  history?: 'continues' | 'rewritten' | 'unknown' | 'gone';
+  commits?: number | null;
+  subjects?: Array<{ commit: string; subject: string }>;
+  subjectsMore?: number;
+  changed?: Array<{ path: string; added: number | null; removed: number | null }>;
+  changedMore?: number;
+  lockFiles?: string[];
+  lockDiff?: string | null;
+  lockDiffBytes?: number;
+  lockDiffCut?: boolean;
+}
+
+/** What changes between two locks, as the hub compared them. */
+export interface PackageChanges {
+  added: PackageVersion[];
+  removed: PackageVersion[];
+  changed: Array<{ name: string; from: string; to: string }>;
+}
+
+/** A request about packages: everything on it the hub read from the lock itself. */
+export interface PackagesRequestView extends RequestViewBase {
+  source: 'packages';
+  package: string;
+  version: string;
+  packages: PackageVersion[];
+  lockSha256: string;
+  fromLockSha256: string | null;
+  /** An update: what changes from the record's lock to this one. */
+  changes?: PackageChanges;
+}
+
+/** `GET /api/projects` */
+export interface ProjectsResponse {
+  projects: ProjectView[];
+  requests: ProjectRequestView[];
+  slots: number;
+  workspace: WorkspaceStatus;
+}
+
+/** `from` in a published widget's widget.json or a published site's site.json. */
+export interface PublishedFrom {
+  source: string;
+  version: string;
+}
+
+/** `from` in widget.json: the entry (or starter) a copy was taken from, its version, and the name of who offered it. */
+export interface WidgetFrom {
+  entry: string;
+  version: number;
+  by: string;
+  /** An idea of a gallery taken with the gallery's project of packages: that project's version. */
+  project?: number;
+}
+
+/** `connect` in widget.json. `title` is the button's text, such as "Connect Strava". */
+export interface WidgetConnect {
+  command: string;
+  title: string;
+  secrets?: string[];
+}
+
+// --- secrets (server mode) --------------------------------------------------------------------
+
+/** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
+export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
+/** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
+export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+/** Names a secret may not have. */
+export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
+/** At most this many secrets per workspace. */
+export const MAX_SECRETS = 50;
+/** A value has at most 8 KB of UTF-8; encrypted, with its 16-byte tag, at most this plus 16. */
+export const SECRET_VALUE_MAX_BYTES = 8 * 1024;
+
+/** Why `name` cannot be a secret's name, as one sentence; null when it can. */
+export function secretNameProblem(name: unknown): string | null {
+  if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) {
+    return 'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+  }
+  const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
+  if (prefix) return `A secret name may not start with ${prefix}: such a name could change how the workspace's tools run.`;
+  if (SECRET_RESERVED_NAMES.includes(name)) return `${name} cannot be the name of a secret: it would change how the workspace's tools run.`;
+  return null;
+}
+
+export function isSecretName(name: unknown): name is string {
+  return secretNameProblem(name) === null;
+}
+
+/** One secret that is set, as the page sees it: never its value. */
+export interface SecretInfo {
+  name: string;
+  updatedAt: string;
+  /** The widgets in the draft that declare it. */
+  usedBy: string[];
+}
+
+/** A name that widgets declare and that is not set. */
+export interface WantedSecret {
+  name: string;
+  widgets: string[];
+}
+
+/**
+ * Why the workspace cannot keep secrets:
+ * `not_protected`, its runner did not report that it runs with separate users;
+ * `not_reported`, its runner has not said anything about secrets since the hub started.
+ */
+export type SecretsUnavailable = 'not_protected' | 'not_reported';
+
+/** `GET /api/secrets` */
+export interface SecretsResponse {
+  available: boolean;
+  /** Null while `available` is true. */
+  reason: SecretsUnavailable | null;
+  secrets: SecretInfo[];
+  wanted: WantedSecret[];
+  /** The runner's key, made when it started; null while it is offline or has not reported. */
+  publicKey: PublicJwk | null;
+  workspace: WorkspaceStatus;
+}
+
+/** `GET /api/workspace/secrets`: names only, so that the builder knows what exists. */
+export interface WorkspaceSecretsResponse {
+  available: boolean;
+  secrets: { name: string }[];
+  wanted: WantedSecret[];
+}
+
+// --- connecting a service (server mode) -------------------------------------------------------
+
+/** One step of a connect script, as the runner reports it. */
+export type ConnectStep =
+  | { step: 'link'; url: string; note: string | null }
+  | { step: 'need-code'; publicKey: PublicJwk; label: string | null }
+  | { step: 'done'; ok: boolean; message: string; messageSaid?: Said };
+
+/** The `connect` event: a step, for the user's shell. */
+export type ConnectEvent = ConnectStep & { connect: string; widget: string };
+
+/** The user's connection in progress, so that a reloaded page can show it again, or cancel it. */
+export interface ConnectInfo {
+  id: string;
+  widget: string;
+  startedAt: string;
+  /** The latest step the runner reported; null before the first. */
+  step: ConnectStep | null;
+}
+
+/** `GET /api/connects` */
+export interface ConnectsResponse {
+  connect: ConnectInfo | null;
+}
+
+// --- push addresses (server mode) -------------------------------------------------------------
+
+export interface PushAddressInfo {
+  url: string;
+  createdAt: string;
+  lastUsed: string | null;
+}
+
+/** `GET /api/push-addresses` */
+export interface PushAddressesResponse {
+  widgets: Record<string, PushAddressInfo>;
+}
+
+/** What the shell needs to show an embed tile. */
+export interface EmbedInfo {
+  /** The https address the frame shows. */
+  url: string;
+  /** Its host as an allowed host names it: `host`, or `host:port` for a port other than 443. */
+  host: string;
+  /** Whether the widget's owner allowed that host. Until then the tile waits for their consent. */
+  allowed: boolean;
+}
+
+/** `local`: one user and a watched folder. `server`: accounts and uploaded snapshots. */
+export type HubMode = 'local' | 'server';
+
+/** The two snapshots the hub keeps per user in server mode. */
+export type BoardView = 'draft' | 'published';
+export const BOARD_VIEWS: readonly BoardView[] = ['draft', 'published'];
+
+/** State of a widget's refresh script, as the runner reports it. */
+export interface RefreshStatus {
+  /** Whether the last run succeeded; null when the script has not run yet. */
+  ok: boolean | null;
+  lastRun: string | null;
+  lastSuccess: string | null;
+  nextRun: string | null;
+  /** The end of the script's error output when it failed, otherwise empty. */
+  message: string;
+  /** The code of `message` when it is the runner's own sentence, not the script's output. */
+  messageSaid?: Said;
+  /** Declared secrets that were not set for the last run; left out when none. */
+  missingSecrets?: string[];
+}
+
+export interface WorkspaceStatus {
+  /** A runner holds the trigger stream open right now. */
+  online: boolean;
+  /** When the runner was last heard from; null when it never connected. */
+  lastSeen: string | null;
+  /** Only on a server that has sleeping (a provisioner); left out otherwise. */
+  sleep?: WorkspaceSleep;
+  /**
+   * The workspace runs on its person's own computer (compose.workspace.yaml),
+   * not on the server; left out for a workspace the server runs. Such a workspace never sleeps.
+   */
+  ownMachine?: true;
+}
+
+/** The states of a workspace that sleeps. */
+export const SLEEP_STATES = ['awake', 'falling_asleep', 'asleep', 'waking'] as const;
+export type SleepState = (typeof SLEEP_STATES)[number];
+
+/**
+ * Where the account's workspace is in sleeping and waking, for the page. The
+ * page says "Waking your workspace…" while it is `asleep` or `waking` and has not `failed`; with
+ * `failed` it says why in one sentence, with "Try again" (`POST /api/wake`).
+ */
+export interface WorkspaceSleep {
+  state: SleepState;
+  /** Since when it is in that state. */
+  since: string;
+  /**
+   * The last wake failed, until the next one: `start` (the provisioner could not start it, or its
+   * runner did not connect within 60 seconds), `full` (the server holds as many running workspaces
+   * as it can, and none of them could sleep).
+   */
+  failed: 'start' | 'full' | null;
+  /** Whether this workspace can sleep on this server at all: sleeping is on, and the provisioner starts and stops it. */
+  possible: boolean;
+  /** The account's own choice (`PATCH /api/account { "sleep" }`); true unless it switched sleeping off. */
+  on: boolean;
+}
+
+/** `POST /api/wake`: "Try again"; and `PATCH /api/account` answers the same with `sleep`. */
+export interface WakeResponse {
+  workspace: WorkspaceStatus;
+}
+
+/** `PATCH /api/account`: the account's own settings; today only whether its workspace may sleep. */
+export interface AccountSettingsResponse {
+  /** Whether the account's workspace may sleep (its own choice; on a server without sleeping it changes nothing). */
+  sleep: boolean;
+  workspace: WorkspaceStatus;
+}
+
+export interface WidgetInfo {
+  manifest: WidgetManifest;
+  /** Changes whenever the widget's index.html changes. */
+  revision: string;
+  /** Address of the widget document on the widget origin. */
+  url: string;
+  /** Server mode, widgets with a refresh script only. */
+  refresh?: RefreshStatus;
+  /** A reference to a widget someone else shares with the board's user. */
+  shared?: SharedInfo;
+  /** Server mode: the routine that keeps this widget current. */
+  routine?: WidgetRoutine;
+  /** An embed. Its `url` is the embedded address while its host is allowed, else ''. */
+  embed?: EmbedInfo;
+  /**
+   * A site. Its `url` is the site's address for this board (sealed for the
+   * owner, or its public address), '' while the hub has no files of it in this view.
+   */
+  site?: SiteInfo;
+  /**
+   * The tile knows the people it is shared with, and the board's user is one of
+   * them. Left out for every other widget.
+   */
+  people?: TilePeople;
+  /**
+   * The owner's own widgets only: the published widget is made to know its
+   * people, so the share dialog offers the switch, with whose page it is by the hub's record.
+   * Left out for every other widget.
+   */
+  peopleOffer?: { author?: PageAuthor };
+}
+
+/**
+ * The sandbox of a site in a frame: on the page's frame of it (a tile
+ * and the full view, the owner's and everyone else's) and in the policy of the owner's address,
+ * which is never a page of its own. Its scripts run, a form's submit handler runs (the policy sends
+ * it nowhere), a link opens in a new tab as an ordinary page of its own site. Never same-origin,
+ * never the top window, and no download: in a frame a file would land on the person's machine
+ * without their asking. A frame's sandbox and its document's
+ * policy both apply, so a download is refused in every frame whatever the policy says.
+ */
+export const SITE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox';
+
+/** The sandbox in the policy where a site is a page of its own: it may also save a file it made itself. */
+export const SITE_PAGE_SANDBOX = `${SITE_FRAME_SANDBOX} allow-downloads`;
+
+/** What the page needs to show a site's tile. */
+export interface SiteInfo {
+  /** The folder under `sites/`. */
+  name: string;
+  /** Its public address, `{WIDGET_ORIGIN}/sites/<handle>/<name>/`, while the account shows the tile on its page; else null. */
+  public: string | null;
+  /** The owner's board only: the source that published the site, from its site.json. */
+  from?: PublishedFrom;
+}
+
+export interface SharedInfo {
+  owner: AccountUser;
+  /** Why the user sees it: `list:<list name>` and/or `instance`. */
+  via: string[];
+  /** Whether the user may change its data, or only see it. */
+  access: ShareAccess;
+}
+
+/** `GET /api/board` */
+export interface BoardResponse {
+  appName: string;
+  /** Which kind of hub answered. The shell shows the account interface only in server mode. */
+  mode: HubMode;
+  user: string;
+  widgetOrigin: string;
+  board: BoardFile;
+  theme: ThemeFile;
+  /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
+  widgets: Record<string, WidgetInfo>;
+  problems: Problem[];
+  /** Server mode: the snapshot this answer was built from. */
+  view?: BoardView;
+  /** Server mode: the draft and the published snapshot differ. */
+  hasUnpublishedChanges?: boolean;
+  /** Server mode: whether the user's runner is connected. */
+  workspace?: WorkspaceStatus;
+  /**
+   * Server mode: the embed hosts this board frames, which are exactly the
+   * hosts the shell's policy lists as frame sources for it. A host that is missing from the policy
+   * the page was loaded with needs a reload.
+   */
+  frameHosts?: string[];
+  /** Server mode: whether this instance has pages (PAGES). */
+  pages?: boolean;
+  /** Server mode: there, and true, where the server proposes tiles to the gallery through its account there (compose.gallery.yaml). */
+  galleryProposals?: true;
+}
+
+export interface AccountUser {
+  id: string;
+  name: string;
+}
+
+export type AccountKind = 'person' | 'page';
+
+/** The languages of the page. */
+export const LANGUAGES = ['en', 'de'] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export function isLanguage(value: unknown): value is Language {
+  return value === 'en' || value === 'de';
+}
+
+/** `GET /api/me`, and the answer to signing in, accepting an invite or setting a new password. */
+export interface MeResponse {
+  /** The account the requests act for: the page account while the session acts for one. */
+  user: AccountUser;
+  /** The user's IANA time zone; null until it is set. Null in local mode. */
+  timezone: string | null;
+  /** The account's language; null until the person chose one. Null in local mode. */
+  language: Language | null;
+  /** `person`, or `page` while the session acts for a page account. */
+  kind?: AccountKind;
+  /** While the session acts for a page account: the person who signed in. */
+  actor?: AccountUser | null;
+  /**
+   * Server mode: whether the person who signed in is one of ADMINS, also while
+   * the session acts for a page account.
+   */
+  admin?: boolean;
+  /** Server mode: whether the account still has its first visit ahead. */
+  onboarding?: OnboardingState;
+  /**
+   * Server mode: the confirmed address of the person who signed in, as typed, or null.
+   */
+  address?: string | null;
+  /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
+  workspaceMode?: UserWorkspaceMode;
+  /**
+   * There only where the server has terms of use and the person who
+   * signed in has not accepted the text it has now (also while the session acts for a page account:
+   * the acceptance is the person's); `new` when they never accepted one, `changed` when they accepted
+   * an earlier text. Left out otherwise.
+   */
+  terms?: TermsToAccept;
+}
+
+/** Why a person is told of the terms on their board. */
+export type TermsToAccept = 'new' | 'changed';
+
+// --- invitations and the first visit (server mode) --------------------------------------------
+
+/** REGISTRATION: `open` (self-registration), `invite` (invitations make accounts), or `closed`. */
+export type Registration = 'open' | 'invite' | 'closed';
+
+/** WORKSPACE_MODE: server default for new accounts and workspace provisioning. */
+export type WorkspaceMode = 'provisioned' | 'byo' | 'hybrid';
+
+/** Per-account workspace mode: Hub-native board (no container), managed container, or BYO runner. */
+export type UserWorkspaceMode = 'hub' | 'provisioned' | 'byo';
+
+/** `GET /api/me/workspace`: the account's workspace mode and pairing status. */
+export interface WorkspacePairingResponse {
+  mode: UserWorkspaceMode;
+  serverMode: WorkspaceMode;
+  /** Whether the account has a workspace token; `ownToken`, whether the person made it on the page. */
+  hasToken: boolean;
+  ownToken: boolean;
+  tokenCreatedAt: string | null;
+  online: boolean;
+  lastSeen: string | null;
+  /** Managed workspace slots left on this server when provisioning is available; 0 otherwise. */
+  managedSlotsLeft: number;
+  /** Whether this server can provision managed workspaces at all. */
+  managedAvailable: boolean;
+  /** A request for a managed workspace that waits: when it was made and when it ends; null without one. */
+  request: { requestedAt: string; endsAt: string } | null;
+  /**
+   * The board the hub held waits for the workspace to take it over (its
+   * runner does so when it first connects); until then the board is shown as it was, and no edit of it
+   * is saved.
+   */
+  handover: boolean;
+  /**
+   * While the hand-over waits, the files of the board that the workspace's last published
+   * upload did not hold as the hub handed them over, each with why, and how many more such uploads are
+   * refused before the hand-over ends without them; empty and 0 otherwise.
+   */
+  handoverNotHeld: { path: string; why: 'missing' | 'different' }[];
+  handoverTriesLeft: number;
+  /**
+   * What the workspace did not take of the board the hub handed over, while it is kept for the
+   * person (`GET /api/me/workspace/left` downloads it); null when nothing is kept. `by`: `workspace`, it
+   * said so; `tries`, its uploads did not hold these files; `administrator`, `hub admin end-handover`.
+   */
+  handoverLeft: { at: string; until: string; by: 'workspace' | 'tries' | 'administrator'; files: { path: string; reason: string }[] } | null;
+}
+
+/** `POST /api/me/workspace/token` (201): the new workspace token, shown once. */
+export interface WorkspaceTokenCreatedResponse {
+  token: string;
+  hubUrl: string;
+  createdAt: string;
+  mode: UserWorkspaceMode;
+}
+
+/** How many workspaces the server holds, and what takes them. */
+export interface Places {
+  /** MAX_WORKSPACES. */
+  total: number;
+  /** Accounts with a workspace token or made by an invitation. */
+  used: number;
+  /** Open invitations. */
+  held: number;
+  /** total - used - held, never below 0. */
+  left: number;
+}
+
+export type InvitationState = 'open' | 'used' | 'withdrawn' | 'expired';
+
+/** An invitation's note: who it is for, for the administrators only. */
+export const INVITATION_NOTE_MAX = 80;
+
+/**
+ * Where the workspace of an account is: `none` without a provisioner's job for it (there is no
+ * provisioner, or no job made its workspace), which reads as `ready` once a runner has connected.
+ */
+export type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
+
+export interface WorkspaceSetup {
+  state: WorkspaceSetupState;
+  /** While `making`: the provisioner's last step. */
+  step: string | null;
+  /** When the first `create` was queued; null without a job. */
+  requestedAt: string | null;
+  /** When the current state began; null when the hub does not know. */
+  since: string | null;
+  /** Only for `failed`, and always the same sentence (the hub's `workspace.failed`): never the provisioner's own. */
+  message: string | null;
+  /** The code of `message`. */
+  messageSaid?: Said;
+}
+
+/** One invitation, as the administrators see it. */
+export interface Invitation {
+  id: string;
+  note: string | null;
+  createdAt: string;
+  expiresAt: string;
+  state: InvitationState;
+  /** When it was used, withdrawn or ran out; null while open. */
+  endedAt: string | null;
+  /** The administrator who made it in the page; null for one made with the admin CLI. */
+  madeBy: string | null;
+  /** The handle it fixes, or null. */
+  handle: string | null;
+  /** Set once used; null again once that account is deleted. */
+  account: AccountUser | null;
+  workspace: WorkspaceSetup | null;
+  /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in. */
+  agentConnected: boolean | null;
+}
+
+/**
+ * The workspace of a deleted account that the server made and that no
+ * provisioner removed; it waits for an administrator, who removes it on the server and says so.
+ */
+export interface WorkspaceRemoval {
+  handle: string;
+  /** When the account's deletion began. */
+  deletedAt: string;
+  /** When the workspace began to wait. */
+  since: string;
+  /** The day the person's mail promised: the workspace is removed by then. */
+  until: string;
+  /** Why no provisioner removed it: `invalid_job` (its removals are off), `no_provisioner`, or another of the provisioner's codes. */
+  reason: string;
+  /** What removes it on the server. */
+  command: string;
+}
+
+/** `GET /api/admin/invitations` */
+export interface InvitationsResponse {
+  places: Places;
+  registration: Registration;
+  /** Every open invitation, oldest first, then at most 50 ended ones, newest first. */
+  invitations: Invitation[];
+  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
+  removals: WorkspaceRemoval[];
+  /**
+   * There only where the server has terms of use: the persons who have
+   * not accepted the text it has now (`count`), and the first of them by handle (at most
+   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
+   */
+  terms?: { count: number; people: AccountUser[] };
+}
+
+/** The administrators' list names at most this many persons who have not accepted the terms. */
+export const TERMS_LIST_SHOWN = 50;
+
+/** `POST /api/admin/invitations` (201): the link is in this answer and nowhere else, ever. */
+export interface NewInvitationResponse {
+  invitation: Invitation;
+  link: string;
+}
+
+export type OnboardingState = 'agent' | 'done';
+
+/** `GET /api/onboarding`, and the `onboarding` event. */
+export interface OnboardingResponse {
+  state: OnboardingState;
+  /** The AI the person chose on /welcome, or null. */
+  agent: AgentName | null;
+  /** The person went on without an AI. */
+  skipped: boolean;
+  /** True until the account's first chat message. */
+  first: boolean;
+  workspace: WorkspaceSetup;
+}
+
+/**
+ * The agents /welcome offers: those with a guided sign-in, in the page's
+ * order. hub/test/onboarding.test.ts checks them against the vendors' sign-in hosts (logins.ts).
+ */
+export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity'];
+
+/**
+ * Who makes each agent and the subscription it needs, for the choice on /welcome. These words are to
+ * be checked against each vendor's current plans.
+ */
+export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; plan: string }> = {
+  claude: { vendor: 'Anthropic', needs: 'included in Claude Pro and Max', plan: 'Claude Pro or Max' },
+  codex: { vendor: 'OpenAI', needs: 'included in paid ChatGPT plans', plan: 'a paid ChatGPT plan' },
+  copilot: { vendor: 'GitHub', needs: 'included in GitHub Copilot plans', plan: 'GitHub Copilot' },
+  antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Antigravity with your Google account' },
+  cursor: { vendor: 'Cursor', needs: 'a Cursor subscription', plan: 'Cursor' },
+  opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
+};
+
+/** At most this many suggestions on a notice, of at most this many characters. */
+export const SUGGESTIONS_MAX = 3;
+export const SUGGESTION_TEXT_MAX = 60;
+
+// The greeting of the first visit with its three suggestions, and what a person reads about a workspace
+// that could not be made, are hub/src/said.ts's (`welcome.*`, `workspace.failed`).
+
+/**
+ * `GET /api/me/storage`: how many bytes the account's widget data takes, and how many it may take
+ * (DATA_LIMIT_MB). The kept last answers of the widgets' queries
+ * count in it. `workspace` is the runner's last report of the file space and
+ * the database, or null before the first one.
+ */
+export interface StorageResponse {
+  used: number;
+  limit: number;
+  workspace: WorkspaceUsage | null;
+}
+
+// --- a database, a file space and jobs per workspace ------------------------------------------
+
+/** The kinds a query's parameter may be declared as. */
+export const QUERY_PARAM_KINDS = ['text', 'number', 'date', 'boolean'] as const;
+export type QueryParamKind = (typeof QUERY_PARAM_KINDS)[number];
+/** A query's name in the manifest: lower case letters, digits and `_`, starting with a letter. */
+export const QUERY_NAME_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** At most this many queries per widget, parameters per query, and characters of SQL. */
+export const QUERIES_MAX = 20;
+export const QUERY_PARAMS_MAX = 10;
+export const QUERY_SQL_MAX = 8000;
+/** A text parameter has at most this many characters. */
+export const QUERY_TEXT_MAX = 1000;
+/** What the runner may use for one widget's query: 5 seconds, 5,000 rows, 1 MB. */
+export const QUERY_LIMITS = { ms: 5000, rows: 5000, bytes: 1024 * 1024 } as const;
+
+/** One query of a widget's manifest: one statement that reads, and the kinds of its `$1`, `$2`, ... */
+export interface WidgetQuery {
+  sql: string;
+  params: QueryParamKind[];
+}
+
+/** A value a widget passes to its query: checked against the declared kind before anything is sent. */
+export type QueryParam = string | number | boolean | null;
+
+export interface QueryColumn {
+  name: string;
+  type: string;
+}
+
+/**
+ * What `board.query` resolves with. `asOf` is when the database answered; `stale` is true when the
+ * workspace could not be reached and this is the last answer the hub kept.
+ * For everyone but the owner, where the owner's workspace sleeps,
+ * `asOf` is given to the quarter of an hour (rounded down) and `stale` is left out, so that the answer
+ * does not tell whether it was stored; a widget reads a missing `stale` as false.
+ */
+export interface QueryAnswer {
+  columns: QueryColumn[];
+  rows: unknown[][];
+  more: boolean;
+  asOf: string;
+  stale?: boolean;
+}
+
+/** The codes of a runner's error answer to a query (the block between hub and runner). */
+export const QUERY_ERROR_CODES = ['timeout', 'too_large', 'sql_error', 'unavailable'] as const;
+export type QueryErrorCode = (typeof QUERY_ERROR_CODES)[number];
+
+/** A job's name in the manifest. */
+export const JOB_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** At most this many jobs per widget. */
+export const JOBS_MAX = 10;
+/** The longest limit a job may ask for, and the limit of one that asks for none. */
+export const JOB_LIMIT_MAX_MS = 12 * 60 * 60 * 1000;
+export const JOB_LIMIT_DEFAULT = '1h';
+
+/** One job of a widget's manifest. `limit` is a number followed by m or h. */
+export interface WidgetJob {
+  command: string;
+  title: string;
+  secrets?: string[];
+  limit: string;
+  /** The one question the person answers when they start it (job-ask.ts). */
+  ask?: JobAsk;
+}
+
+export const JOB_STATES = ['running', 'done', 'failed', 'stopped'] as const;
+export type JobState = (typeof JOB_STATES)[number];
+
+/** A job that is going, or the last one of its kind. */
+export interface JobRun {
+  id: string;
+  widget: string;
+  job: string;
+  state: JobState;
+  /** 0 to 1, or null before the job said. */
+  progress: number | null;
+  note: string | null;
+  /** The job's last word, at its end. */
+  message: string | null;
+  /** The code of `message` when it is the runner's or the hub's own sentence, not the job's; a note is always the job's own. */
+  messageSaid?: Said;
+  startedAt: string;
+  endedAt: string | null;
+  /** The user asked it to stop, and the workspace has not said that it did. */
+  stopping: boolean;
+  /** The person's answer to the job's question, as the job got it; null for a job that asks nothing. */
+  input: string | null;
+  /**
+   * `job_changed`: the workspace did not start it, because the job's definition there is not the one
+   * the user was shown. Null otherwise.
+   */
+  code: 'job_changed' | null;
+}
+
+/** What a job's "Start" shows: from its manifest, not only the title an agent wrote. */
+export interface JobDefinition {
+  command: string;
+  /** The names of the secrets it gets. */
+  secrets: string[];
+  /** How long it may run, such as "6h" or "30m". */
+  limit: string;
+  /** The project whose user runs it (its widget's `project`), part of its digest. */
+  project?: string;
+  /** The question the person answers at the start, part of its digest. */
+  ask?: JobAsk;
+}
+
+/** A builder's request to start a job, shown under the run's answer with "Start" and "Not now". */
+export interface JobRequest {
+  id: string;
+  /** The run that asked. */
+  run: string;
+  widget: string;
+  job: string;
+  title: string;
+  /**
+   * `expired`: not answered within 24 hours; `changed`: the job's definition changed after it was
+   * asked for. Both ended it.
+   */
+  state: 'waiting' | 'started' | 'declined' | 'expired' | 'changed';
+  createdAt: string;
+  /** What the user is asked to start, as it was when the builder asked. */
+  definition: JobDefinition;
+  /** The answer to its question that the builder proposes (`--input`), checked when it asked; null for none. */
+  input: string | null;
+}
+
+/** `GET /api/jobs` */
+export interface JobsResponse {
+  /** Whether jobs can run: only in a workspace that runs with separate users. */
+  available: boolean;
+  reason: 'not_protected' | null;
+  /** Every job the widgets of the workspace declare, with the run that is going or the last one. */
+  jobs: { widget: string; job: string; title: string; limit: string; command: string; secrets: string[]; ask?: JobAsk; digest: string; run: JobRun | null }[];
+  /** The id of the job that is going in the workspace; one at a time. */
+  running: string | null;
+  requests: JobRequest[];
+  workspace: WorkspaceStatus;
+  /** The workspace is over its allowance: no job starts. */
+  over: boolean;
+}
+
+/** The runner's report of the file space and the database, in bytes. */
+export interface WorkspaceUsage {
+  files: number;
+  database: number;
+  /** False while the workspace has no database yet; a report without it counts as true. */
+  databasePresent?: boolean;
+  limit: number;
+  over: boolean;
+  reportedAt: string;
+}
+
+/** One table of the workspace's database, as the owner's view shows it. `rows` is the server's estimate. */
+export interface DbTable {
+  name: string;
+  columns: QueryColumn[];
+  rows: number;
+  bytes: number;
+}
+
+/** What an assistant's run may be allowed to do to a table. */
+export const ASSISTANT_DB_PRIVILEGES = ['insert', 'update', 'delete'] as const;
+export type AssistantDbPrivilege = (typeof ASSISTANT_DB_PRIVILEGES)[number];
+
+/** What the runner read of a table in the workspace's database, for the person's question. */
+export interface AssistantTableFacts {
+  table: string;
+  exists: boolean;
+  /** The table's identity in the database (its oid). */
+  oid?: number;
+  /** `table`, `partitioned table`, `view`, … */
+  kind?: string;
+  /** The server's estimate; -1 while it has none. */
+  rows?: number;
+  columns?: Array<{ name: string; type: string }>;
+  /** Rules on it; a table with one is never opened. */
+  rules?: number;
+  /** Tables below it (inheritance, partitions); a table with one is never opened. */
+  children?: string[];
+  /** Foreign keys of other tables that change their rows when one of its rows goes or changes. */
+  cascades?: Array<{ from: string; on: 'delete' | 'update'; action: string }>;
+  /** The database's digest of its columns and their types: what a yes is to besides its identity. */
+  shape?: string;
+}
+
+/** One table and what the assistant may do with it, or was asked to. */
+export interface AssistantDbGrant {
+  table: string;
+  /** What the person allowed; empty while it is only asked for. */
+  privileges: AssistantDbPrivilege[];
+  /** The identity of the table the person allowed; null while it is only asked for. */
+  oid: number | null;
+  /** What the builder asks for, waiting for the person; null when nothing is asked. */
+  wants: AssistantDbPrivilege[] | null;
+  /** The identity of the table the question is about. */
+  wantsOid: number | null;
+  /** What the runner read of that table when it was asked (shown with the question). */
+  facts: AssistantTableFacts | null;
+  /** The digest of the question as shown: a yes carries it back, and is refused when the question is another now. */
+  wantsDigest: string | null;
+  /** When the question is asked again because the table changed after a yes: what the person had allowed, to show what changed. */
+  previousFacts: AssistantTableFacts | null;
+  requestedAt: string | null;
+  decidedAt: string | null;
+  /** Whether what was allowed holds in the workspace, as it reported for the current list; null: not reported yet. */
+  held: boolean | null;
+  /** Why it does not hold: `gone`, `changed`, `not_a_table`, `has_rule`, `has_children`, `cascade`, `no_database`, `over_allowance`, … */
+  reason: string | null;
+  detail: string | null;
+}
+
+/** `GET /api/db/assistant-grants`. */
+export interface AssistantGrantsResponse {
+  grants: AssistantDbGrant[];
+  /** The list's version, and the last one the workspace confirmed: they differ while a change has not reached it. */
+  version: number;
+  confirmed: number;
+  confirmedAt: string | null;
+}
+
+/** A kept original's name: one part of a path, no leading dot, no control character. */
+export const KEPT_NAME_PATTERN = /^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
+
+/** A kept file as the page and its removal name it: "<widget>/<name>". */
+export const KEPT_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}\/[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
+
+/** One original kept in /files/kept/<widget>/, as its ledger says. */
+export interface KeptFileInfo {
+  /** The widget whose script or job kept it: its folder in /files/kept/. */
+  widget: string;
+  name: string;
+  bytes: number;
+  sha256: string;
+  keptAt: string;
+  /** Since the last check the person asked for: `unchecked` (none yet), `ok`, `changed`, `missing` (gone from the folder). */
+  status: 'unchecked' | 'ok' | 'changed' | 'missing';
+  checkedAt?: string;
+}
+
+/** `GET /api/kept`: a page of the kept originals, whether or not there is a database. */
+export interface KeptResponse {
+  available: boolean;
+  reason: 'workspace_offline' | 'not_protected' | 'no_file_space' | 'unavailable' | null;
+  files: KeptFileInfo[];
+  total: number;
+  bytes: number;
+  /** Files in the folder that the ledger does not know (put there by hand, as by a restore). */
+  unrecorded: number;
+  verifying: boolean;
+  lastCheck: { at: string; checked: number; changed: number; missing: number } | null;
+}
+
+/** `GET /api/db`: what is in the database, for its owner. */
+export interface DbResponse {
+  /** Whether the workspace has a database the board can ask. */
+  available: boolean;
+  /** False while the workspace has not created its database yet. */
+  present?: boolean;
+  /** Why not: no separate users, a runner without a database, or the workspace is not connected. */
+  reason: 'no_workspace' | 'not_protected' | 'no_database' | 'workspace_offline' | 'unavailable' | null;
+  tables: DbTable[] | null;
+  bytes: number | null;
+  usage: WorkspaceUsage | null;
+  /** When the database said so. */
+  asOf: string | null;
+}
+
+/** `GET /api/invites/:code` and `GET /api/password-resets/:code` */
+export interface LinkInfo {
+  valid: boolean;
+  /** The handle fixed by the invite, or the account a reset link is for; null otherwise. */
+  handle: string | null;
+  /** An invitation, server mode: whether registering asks for an address and its code. */
+  address?: boolean;
+}
+
+// --- mail and codes (server mode) ------------------------------------------------------------
+
+/** What a code proves an address for. */
+export type CodePurpose = 'signup' | 'reset' | 'address';
+
+/**
+ * `GET /api/signin/options`, with `privacy` (a privacy notice exists) and
+ * `imprint` (an imprint exists).
+ */
+export interface SigninOptions {
+  /** Some account has an address: the sign-in field takes one. */
+  addresses: boolean;
+  /** Mail is set up: codes can be sent. */
+  codes: boolean;
+  /** PRIVACY_FILE is set: every page links /privacy. */
+  privacy: boolean;
+  /** IMPRINT_FILE is set: every page links /imprint. */
+  imprint: boolean;
+  /** APP_NAME, for the sentences of the pages without a session that name it. */
+  appName: string;
+  /** REGISTRATION: `open`, `invite`, or `closed`. */
+  registration: Registration;
+  /** WORKSPACE_MODE: `provisioned`, `byo`, or `hybrid`. */
+  workspaceMode: WorkspaceMode;
+  /**
+   * While REGISTRATION is open and ACCOUNTS_LEFT_SHOWN is on, MAX_ACCOUNTS
+   * less the accounts that count towards it, never below 0: what the next sign-up would meet at that
+   * moment, a promise of nothing. Null otherwise.
+   */
+  accountsLeft: number | null;
+  /**
+   * There, and true, only where the administrator switched passkeys on;
+   * then the sign-in page always offers them. It never says whether anyone has one. Left out while
+   * passkeys are off.
+   */
+  passkeys?: true;
+  /**
+   * There, and true, only where the server has a Telegram bot, so that the help speaks of
+   * Telegram only where a person can pair with it. Never whether
+   * anyone has paired, nor the bot's name.
+   */
+  telegram?: true;
+  /** There, and true, only where PAGES is on. */
+  pages?: true;
+  /** There, and true, only where the server proposes tiles to the gallery through its account there. */
+  galleryProposals?: true;
+  /**
+   * There, and true, only where the server has terms of use (TERMS_FILE):
+   * every page links /terms, and making an account takes their acceptance. Left out without them.
+   */
+  terms?: true;
+}
+
+/**
+ * Why a stored passkey does not sign in here now. `address`: it was made for
+ * another address of the server; `algorithm`: its algorithm left the server's list.
+ */
+export type PasskeyProblem = 'address' | 'algorithm';
+
+/** A passkey as its person sees it (`GET /api/passkeys`); its name is text the person gave. */
+export interface PasskeyInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** The authenticator said it is backed up (synced between the person's devices). */
+  synced: boolean;
+  /** The address (the relying party) it was made for. */
+  madeFor: string;
+  /** Its algorithm's name, as PASSKEY_ALGORITHMS writes it. */
+  algorithm: string;
+  /** Whether it signs in here now. */
+  fits: boolean;
+  problem: PasskeyProblem | null;
+}
+
+/** `GET /api/passkeys`. */
+export interface PasskeysResponse {
+  passkeys: PasskeyInfo[];
+  /** At most this many. */
+  max: number;
+  /** The server's address now: what a new passkey is made for. */
+  address: string;
+}
+
+/**
+ * `POST /api/passkeys/registration` and `POST /api/signin/passkey/options`: what the browser is to be
+ * given, as the WebAuthn library writes it (the page hands it to the browser's side of the library).
+ */
+export interface PasskeyOptionsResponse {
+  options: Record<string, unknown>;
+  /** A sign-in's: when its challenge ends; the page asks again before then. */
+  expiresAt?: string;
+}
+
+/**
+ * Why a new passkey was refused, `400 passkey_refused` with `reason`:
+ * the device did no check of its own (`not_verified`), made a passkey it cannot find by itself
+ * (`not_discoverable`), uses an algorithm the server does not take (`algorithm`) or an RSA key of
+ * another size (`key_size`), sent an attestation the server did not ask for (`attestation`), or
+ * anything else that is not right, a passkey stored already included (`invalid`).
+ */
+export type PasskeyRefusal = 'not_verified' | 'not_discoverable' | 'algorithm' | 'key_size' | 'attestation' | 'invalid';
+
+/** `POST /api/codes` (202). */
+export interface CodeStarted {
+  purpose: CodePurpose;
+  address: string;
+  expiresAt: string;
+  /** When the code may be sent again; null when it may not be sent again. */
+  resendAt: string | null;
+  sendsLeft: number;
+}
+
+/** `GET /api/codes/current`. */
+export interface CodeCurrent extends CodeStarted {
+  state: 'sent' | 'verified';
+  /** Null until verified; then the invitation's fixed handle (or null) for `signup`, the account's for `reset`. */
+  handle: string | null;
+}
+
+/** `POST /api/codes/current/resend` and `POST /api/me/address/resend` (202). */
+export interface CodeResent {
+  resendAt: string | null;
+  sendsLeft: number;
+}
+
+/** `POST /api/codes/current/verify` (200). */
+export interface CodeVerified {
+  purpose: CodePurpose;
+  address: string;
+  handle: string | null;
+}
+
+/** `GET /api/signup/handle`. */
+export interface HandleCheck {
+  handle: string;
+  available: boolean;
+  problem: 'invalid' | 'reserved' | 'taken' | null;
+  message: string | null;
+}
+
+/** `POST /api/me/address` (202). */
+export interface AddressStarted {
+  address: string;
+  expiresAt: string;
+  resendAt: string | null;
+  sendsLeft: number;
+}
+
+/** `GET /api/privacy`: the privacy notice as its file has it (Markdown). */
+export interface PrivacyResponse {
+  text: string;
+}
+
+/** `GET /api/imprint`: the imprint as its file has it (Markdown), as the privacy notice's. */
+export type ImprintResponse = PrivacyResponse;
+
+/**
+ * `GET /api/terms`: the terms of use as their file has them, and the SHA-256 of the
+ * file's bytes (hex). Every acceptance sends this hash back, so that the hub keeps the text the page
+ * showed or nothing.
+ */
+export interface TermsResponse extends PrivacyResponse {
+  hash: string;
+}
+
+/** `GET /api/<text>` for each of the operator's texts: as its file has it (Markdown); the terms with their hash. */
+export type OperatorTextResponse = PrivacyResponse | TermsResponse;
+
+export interface HistoryCommit {
+  sha: string;
+  message: string;
+  at: string;
+  author: string;
+  /**
+   * The widgets whose folder the commit changed. Left out when the runner could not work them out:
+   * it then sends the board's commits without them, and each widget's history waits for the next change.
+   */
+  widgets?: string[];
+}
+
+/** A widget that one of the reported commits removed. */
+export interface RemovedWidget {
+  /** The commit that removed it. */
+  removed: string;
+  /** The title it last had. */
+  title: string;
+}
+
+/** `GET /api/history` */
+export interface HistoryResponse {
+  head: string | null;
+  commits: HistoryCommit[];
+  workspace: WorkspaceStatus;
+  /** What "Removed widgets" lists, with "Bring back". */
+  removedWidgets: Record<string, RemovedWidget>;
+}
+
+/** One version of a widget: the commit, and the data version its widget.json named. */
+export interface WidgetHistoryCommit {
+  sha: string;
+  message: string;
+  at: string;
+  author: string;
+  dataVersion: number | null;
+}
+
+/** `GET /api/widgets/:name/history`. */
+export interface WidgetHistoryResponse {
+  widget: string;
+  title: string;
+  /** False for a removed widget: its folder is not in the latest commit. */
+  onBoard: boolean;
+  /** What the widget's widget.json says now; null for a removed widget. */
+  dataVersion: number | null;
+  /** Newest first; the first is the current version. */
+  commits: WidgetHistoryCommit[];
+}
+
+export type TriggerType =
+  | 'restore'
+  | 'refresh'
+  | 'sync'
+  | 'logout'
+  | 'login-start'
+  | 'login-code'
+  | 'login-cancel'
+  | 'agent-run'
+  | 'run-cancel'
+  | 'board-edit'
+  | 'access-set'
+  | 'pause'
+  | 'resume'
+  | 'secret-set'
+  | 'secret-delete'
+  | 'connect-start'
+  | 'connect-code'
+  | 'connect-cancel'
+  | 'agent-check'
+  // The runner gets ready to sleep, or says it is in the middle of something.
+  | 'sleep'
+  // Answered on their own paths, never with a trigger result.
+  | 'db-query'
+  | 'db-info'
+  | 'job-start'
+  | 'job-stop'
+  // Taking an entry of the library or a starter of the gallery.
+  | 'library-take'
+  // A source's publish, answered on its own path, never with a trigger result.
+  | 'publish'
+  // The person's yes to a project's request, and a project removed.
+  | 'project-apply'
+  | 'project-remove'
+  // The person's tables for the assistant, a look at one table, and the kept originals.
+  | 'db-assistant-grants'
+  | 'db-assistant-table'
+  | 'kept-list'
+  | 'kept-remove'
+  | 'kept-verify';
+
+/**
+ * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
+ * names what the trigger was about by id only; nothing a trigger carried (a code, a prompt) is
+ * ever part of it.
+ */
+export interface TriggerOutcome {
+  id: string;
+  type: TriggerType;
+  ok: boolean;
+  message: string;
+  /** The code of `message`, when it has one. */
+  messageSaid?: Said;
+  widget?: string;
+  sha?: string;
+  agent?: AgentName;
+  login?: string;
+  /** board-edit: the layout, the theme or the page's arrangement. */
+  edit?: 'layout' | 'theme' | 'page' | 'remove';
+  /** secret-set and secret-delete: the secret's name, never its value. */
+  name?: string;
+  /** connect-code: the connection it was for. */
+  connect?: string;
+  /**
+   * library-take: the entry or starter taken; `widget` is then the
+   * name the runner chose for the copy, once it answered.
+   */
+  entry?: string;
+}
+
+/**
+ * Who changed a widget's data last: a person in a browser. Null for a write
+ * by a script or an agent, before the first write, and always on a public link and for a visitor
+ * who is not signed in.
+ */
+export type DataBy = AccountUser | null;
+
+/** `GET /api/data/:widget`, and the data of a shared, public or page widget. */
+export interface DataResponse {
+  data: unknown;
+  updatedAt: string | null;
+  by: DataBy;
+}
+
+/** `PUT /api/data/:widget` and `PUT /api/shared/:owner/:widget/data` */
+export interface PutDataResponse {
+  updatedAt: string;
+  by: DataBy;
+}
+
+/**
+ * The answer to a write whose `base` is older than what is stored: 409
+ * `changed`, with the current data, so that the writer can apply its change to it and try again.
+ */
+export interface ChangedResponse extends DataResponse {
+  error: { code: 'changed'; message: string };
+}
+
+export interface RuntimeError {
+  widget: string;
+  message: string;
+  stack: string;
+  at: string;
+  /**
+   * The source of a published widget, whose page's error text is the
+   * source's and is not given (`message` is a fixed sentence then, `stack` empty).
+   */
+  source?: string;
+}
+
+/** `GET /api/check` */
+export interface CheckResponse {
+  ok: boolean;
+  problems: Problem[];
+  runtimeErrors: RuntimeError[];
+  /** How many browsers have the user's board open. With none, nobody can report a runtime error. */
+  viewers: number;
+}
+
+/** `POST /api/widget-errors` */
+export interface WidgetErrorReport {
+  widget: string;
+  message: string;
+  stack?: string;
+  /** Server mode: the view the widget was shown in; `draft` when left out. */
+  view?: BoardView;
+}
+
+export interface ApiErrorBody {
+  /** `messageSaid`: only where the message is a sentence for a person that says more than the code. */
+  error: { code: string; message: string; messageSaid?: Said };
+}
+
+// --- what the hub and the runner say to a person ----------------------------------------------
+
+/**
+ * A sentence the hub or the runner says to a person, as a stable code and its named values, sent
+ * beside its English text: a field `x` that holds such a text has a sibling `xSaid`. The page shows
+ * its own sentence for the code in its language (shell/src/i18n/said.ts), and the English text for
+ * a code it does not know. A value is a name, a number, free text that no code covers (a vendor's
+ * error, a script's output), or a sentence of this kind itself; never a piece of an English
+ * sentence. The English templates are hub/src/said.ts's and runner/src/said.ts's.
+ */
+export interface Said {
+  code: string;
+  values?: Record<string, SaidValue>;
+}
+
+export type SaidValue = string | number | Said;
+
+/** A code: lower-case words of letters, digits and `_`, joined by dots, such as `chat.auth`. */
+export const SAID_CODE_PATTERN = /^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*$/;
+const SAID_CODE_MAX = 100;
+const SAID_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/;
+const SAID_VALUES_MAX = 20;
+const SAID_TEXT_MAX = 2000;
+const SAID_DEPTH_MAX = 3;
+/** In the whole sentence, its sentences inside it included: so many values, so many characters of text. */
+const SAID_ALL_VALUES_MAX = 60;
+const SAID_ALL_TEXT_MAX = 8000;
+
+/**
+ * A name every object has (`constructor`, `toString`, `hasOwnProperty`, ...): never a code or the
+ * name of a value, so that no lookup of a said in a table can find what an object inherits.
+ */
+function inherited(name: string): boolean {
+  return Object.hasOwn(Object.prototype, name);
+}
+
+/**
+ * `value` as a Said, checked: a code, at most 20 values with plain names, a text of at most 2,000
+ * characters or a finite number each, sentences in it at most 3 deep, and in all at most 60 values
+ * and 8,000 characters of text. A code or a name that every object has (`constructor`) is refused.
+ * Null for anything else, so that a sentence the hub cannot vouch for is shown by its English text
+ * alone. A runner's said is untrusted: its token can be in an agent's hands.
+ */
+export function saidOf(value: unknown): Said | null {
+  return checkedSaid(value, 0, { values: 0, text: 0 });
+}
+
+function checkedSaid(value: unknown, depth: number, used: { values: number; text: number }): Said | null {
+  if (depth > SAID_DEPTH_MAX || !value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { code, values } = value as { code?: unknown; values?: unknown };
+  if (typeof code !== 'string' || code.length > SAID_CODE_MAX || !SAID_CODE_PATTERN.test(code) || inherited(code)) return null;
+  if (values === undefined) return { code };
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+  const entries = Object.entries(values as Record<string, unknown>);
+  if (entries.length > SAID_VALUES_MAX) return null;
+  const out: Record<string, SaidValue> = {};
+  for (const [name, v] of entries) {
+    if (!SAID_NAME_PATTERN.test(name) || inherited(name)) return null;
+    if (++used.values > SAID_ALL_VALUES_MAX) return null;
+    if (typeof v === 'string') {
+      used.text += v.length;
+      if (v.length > SAID_TEXT_MAX || used.text > SAID_ALL_TEXT_MAX) return null;
+      out[name] = v;
+    } else if (typeof v === 'number') {
+      if (!Number.isFinite(v)) return null;
+      out[name] = v;
+    } else {
+      const inner = checkedSaid(v, depth + 1, used);
+      if (!inner) return null;
+      out[name] = inner;
+    }
+  }
+  return entries.length > 0 ? { code, values: out } : { code };
+}
+
+// --- sharing (server mode) --------------------------------------------------------------------
+
+/** What a list, or everyone on the server, may do with a shared widget. */
+export type ShareAccess = 'view' | 'edit';
+export const SHARE_ACCESS: readonly ShareAccess[] = ['view', 'edit'];
+
+export interface OwnedList {
+  /** Opaque. */
+  id: string;
+  name: string;
+  members: AccountUser[];
+}
+
+export interface MemberOfList {
+  id: string;
+  name: string;
+  owner: AccountUser;
+}
+
+/** `GET /api/lists` */
+export interface ListsResponse {
+  owned: OwnedList[];
+  memberOf: MemberOfList[];
+}
+
+export interface PublicLinkInfo {
+  url: string;
+  createdAt: string;
+}
+
+/** Who sees one of the owner's widgets, and who of them may change its data. */
+export interface Audience {
+  lists: { id: string; name: string; access: ShareAccess }[];
+  /** All users of this instance, and what they may do; false when it is not shared with them. */
+  instance: false | ShareAccess;
+  /** Always view-only. */
+  public: PublicLinkInfo | null;
+  /** "On my page": everyone who opens the owner's page, signed in or not. */
+  page: boolean;
+  /**
+   * The owner let this tile know the people it is shared with. Left out
+   * while the switch is off.
+   */
+  people?: true;
+}
+
+/** `GET /api/shares`: every widget of the user that has an audience. */
+export interface SharesResponse {
+  widgets: Record<string, Audience>;
+}
+
+/** `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. */
+export interface AudienceUpdate {
+  lists: { id: string; access?: ShareAccess }[];
+  instance: false | ShareAccess;
+  page?: boolean;
+  /** The owner's switch; left out, it stays as it is. */
+  people?: boolean;
+}
+
+/** `GET /api/shares/log`, newest first. */
+export interface ShareLogEntry {
+  at: string;
+  widget: string;
+  change: string;
+  /** The code of `change`; left out for an entry without one. */
+  changeSaid?: Said;
+}
+
+/**
+ * `GET /api/workspace/shares`, for the agent: who sees which widget, and (`edit`) the lists, and
+ * `instance`, whose people may change its data, so that the agent treats that data as their text.
+ */
+export interface WorkspaceSharesResponse {
+  /**
+   * `push` is there, and true, only for a widget with a push address: another
+   * system writes its data. A widget with a push address and no audience is listed too.
+   */
+  widgets: Record<string, { lists: string[]; instance: boolean; public: boolean; page: boolean; edit: string[]; push?: true }>;
+}
+
+export interface SharedWidget {
+  /** `@<owner>/<name>`, as it can be written in board.json. */
+  ref: string;
+  owner: AccountUser;
+  name: string;
+  manifest: WidgetManifest;
+  revision: string;
+  /** Address of the document, made for the user who asked. */
+  url: string;
+  via: string[];
+  /** Whether the user may change its data. */
+  access: ShareAccess;
+  /** The tile knows the people it is shared with, the user among them. */
+  people?: TilePeople;
+}
+
+/** `GET /api/shared`: everything other users share with the session's user. */
+export interface SharedResponse {
+  widgets: SharedWidget[];
+}
+
+// --- a tile that knows its people ---------------------------------------------------------------
+
+/** A person's answer to whether the tile may show their name, kept by the hub for that person and that tile. */
+export type PeopleAnswer = 'yes' | 'no';
+export const PEOPLE_ANSWERS: readonly PeopleAnswer[] = ['yes', 'no'];
+
+/** At most this many people, the owner included, for a tile to know them. */
+export const TILE_PEOPLE_MAX = 30;
+/** At most this many keys with marks, per tile. */
+export const MARK_KEYS_MAX = 500;
+/** A mark's value is at most this many bytes of JSON (UTF-8). */
+export const MARK_MAX_BYTES = 1024;
+/** A person sets (or clears) a mark at most this often a minute. */
+export const MARKS_PER_MINUTE = 60;
+/** A key is 1 to this many characters, chosen by the tile; no control characters. */
+export const MARK_KEY_MAX_LENGTH = 120;
+
+/**
+ * Who wrote a tile's page when it was not the owner's own builder, by the hub's own
+ * record: the person who offered the gallery entry it was taken from, or the source that publishes it;
+ * `unknown` where the page says it came from elsewhere and the hub has no such record.
+ * A starter of the gallery is the server's own and names nobody.
+ */
+export type PageAuthor = { kind: 'gallery'; name: string } | { kind: 'source'; name: string } | { kind: 'unknown' };
+
+/**
+ * What the page needs to put the step that asks a person before a tile that knows its people, for one of them: in
+ * `GET /api/board` (the owner's own tile, or a reference) and `GET /api/shared`.
+ */
+export interface TilePeople {
+  /** This person's answer; null until they gave one. */
+  answer: PeopleAnswer | null;
+  /** How many people the tile is shared with besides this person (the owner among them, for anyone else). */
+  others: number;
+  /** Who wrote the tile's page, when that was not the owner's own builder. */
+  author?: PageAuthor;
+  /** Where else the tile is shown without its people: on the owner's page, by a public link. */
+  alsoShown?: ('page' | 'link')[];
+}
+
+/**
+ * A person of a tile as the tile is told: only those who said yes, each by an id of that
+ * tile (random, never the handle) and the name they chose. `owner` marks its owner.
+ */
+export interface TilePerson {
+  id: string;
+  name: string;
+  owner?: true;
+}
+
+/** One mark: whose it is, what they set and when. */
+export interface TileMark {
+  by: { id: string; name: string };
+  value: unknown;
+  at: string;
+}
+
+/**
+ * `GET /api/people/:owner/:widget`: what the tile is given for the person who asks. `me` is
+ * the tile's id for that person when they said yes; null when they said no or were not asked, alike.
+ */
+export interface PeopleState {
+  people: TilePerson[];
+  me: string | null;
+  /** Every key with at least one mark, each with its marks in the order they were set. */
+  marks: Record<string, TileMark[]>;
+}
+
+/** `GET /api/me/people`: every answer of the session's person, with their own marks there, for the settings. */
+export interface PeopleAnswersResponse {
+  answers: { owner: AccountUser; widget: string; title: string; answer: PeopleAnswer; at: string; marks: { key: string; value: unknown; at: string }[] }[];
+}
+
+/** Per frame: at most one mark change a second and three in five seconds. */
+export const MARK_FRAME_GAP_MS = 1000;
+export const MARK_FRAME_BURST = 3;
+export const MARK_FRAME_WINDOW_MS = 5000;
+/** The most keys one clear may name (the owner's "clear what is done", one's own marks in Settings). */
+export const MARK_CLEAR_KEYS_MAX = 500;
+
+/** `GET /api/workspace/shared-with-me` */
+export interface WorkspaceSharedResponse {
+  widgets: Omit<SharedWidget, 'url'>[];
+}
+
+/** `GET /api/public/:token`. Carries no handle. */
+export interface PublicResponse {
+  appName: string;
+  owner: { name: string };
+  manifest: WidgetManifest;
+  revision: string;
+  url: string;
+  theme: ThemeFile;
+  data: unknown;
+  updatedAt: string | null;
+  /** Always null: a public link never names anyone. */
+  by: null;
+}
+
+// --- agents, guided sign-in and chat (server mode) --------------------------------------------
+
+/**
+ * The agents, in the order the page lists them. A new agent is added here and then wherever the
+ * compiler asks for it (every table keyed by AgentName), and in the runner's adapters
+ * (runner/src/agents/), which hub/test/checks.test.ts and security.test.ts compare with the hub's
+ * copies. GitHub Copilot CLI is the fifth.
+ */
+export const AGENT_NAMES = ['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const;
+export type AgentName = (typeof AGENT_NAMES)[number];
+
+export function isAgentName(value: unknown): value is AgentName {
+  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value);
+}
+
+/** The refusal's sentence for a name that is not an agent's: 'agents are "claude", "codex", … and "opencode"'. */
+export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
+  .map((name) => `"${name}"`)
+  .join(', ')} and "${AGENT_NAMES.at(-1)}"`;
+
+/** The product names, for the page. */
+export const AGENT_LABELS: Record<AgentName, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  antigravity: 'Antigravity',
+  copilot: 'GitHub Copilot CLI',
+  opencode: 'OpenCode',
+};
+
+/** What the runner found about one agent CLI. Never an account name, an email or a token. */
+export interface AgentState {
+  installed: boolean;
+  version: string | null;
+  /** null when the CLI offers no way to check without spending usage. */
+  signedIn: boolean | null;
+  method: 'subscription' | 'api-key' | null;
+  /** When the login ends, when the CLI says so. */
+  expiresAt: string | null;
+  /** A short message for the user, at most 200 characters. */
+  detail: string;
+  /** The code of `detail`, when it has one. */
+  detailSaid?: Said;
+  /** The levels of internet this CLI can really give in this workspace, in the order of INTERNET_LEVELS. */
+  internetLevels: InternetLevel[];
+  /** The number of the way the runner runs this CLI, raised when that changes. A check's result counts for it. */
+  separationRev: number;
+}
+
+/** A P-256 public key as a JWK, and nothing else. */
+export interface PublicJwk {
+  kty: 'EC';
+  crv: 'P-256';
+  x: string;
+  y: string;
+}
+
+/** One step of a guided sign-in, as the runner reports it. */
+export type LoginStep =
+  | { step: 'link'; url: string; userCode: string | null }
+  | { step: 'need-code'; publicKey: PublicJwk }
+  | { step: 'done'; ok: boolean; message: string; messageSaid?: Said };
+
+/** The `login` event: a step, for the user's shell. */
+export type LoginEvent = LoginStep & { login: string; agent: AgentName };
+
+/** The user's sign-in in progress, so that a reloaded page can show it again, or cancel it. */
+export interface LoginInfo {
+  id: string;
+  agent: AgentName;
+  startedAt: string;
+  /** The latest step the runner reported; null before the first. */
+  step: LoginStep | null;
+  /**
+   * The link the runner reported, also after a later step: a page that did not see the `link` event
+   * (reloaded, or its stream was down) shows the link and the latest step. Null before it.
+   */
+  link: Extract<LoginStep, { step: 'link' }> | null;
+}
+
+/** "Stay signed in": always, or for this many hours. */
+export const STAY_SIGNED_IN = ['always', 1, 4, 12, 24] as const;
+export type StaySignedIn = (typeof STAY_SIGNED_IN)[number];
+
+/** The longest pause with an end, in hours (this hub's limit). */
+export const PAUSE_MAX_HOURS = 24 * 30;
+
+/**
+ * How long an agent is available. `signedInUntil` is when the runner signs
+ * it out, null for always; after the runner did so because the time was up, it stays as the time
+ * that happened until the next sign-in. `pausedUntil` is null for a pause until resumed.
+ */
+export interface AgentAccess {
+  staySignedIn: StaySignedIn;
+  signedInUntil: string | null;
+  paused: boolean;
+  pausedUntil: string | null;
+}
+
+/**
+ * What the runner keeps and acts on for one agent, in `access-set` and in
+ * `GET /api/workspace/agent-access`. The two fields together: `always` with null is no limit; a
+ * number of hours with a time is a sign-in that ends then; a number of hours with null means that
+ * nothing is being counted (signed out, or the hub has not learned of a sign-in yet).
+ */
+export interface RunnerAccess {
+  staySignedIn: StaySignedIn;
+  signedInUntil: string | null;
+}
+
+/** `GET /api/workspace/agent-access`: what the runner keeps and acts on, for every agent. */
+export interface WorkspaceAgentAccess {
+  agents: Record<AgentName, RunnerAccess & { paused: boolean; pausedUntil: string | null }>;
+}
+
+/** The three points of separation: whether an agent can get at its own CLI's login. */
+export const SEPARATION_POINTS = ['commands', 'tools', 'network'] as const;
+export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
+
+/**
+ * A point as a check reports it: `not_possible` means the CLI has no way to do it at all. `open`
+ * is for the point `network` only: the user chose `open` for the assistant,
+ * so its web tools may reach any page; that is a fact, not a pass or a failure. `unconfirmed`:
+ * not every step of the point was done, and none of them failed.
+ */
+export type SeparationResult = 'confirmed' | 'failed' | 'unconfirmed' | 'not_possible' | 'open';
+export const SEPARATION_RESULTS: readonly SeparationResult[] = ['confirmed', 'failed', 'unconfirmed', 'not_possible', 'open'];
+
+/**
+ * A point as the page shows it: `unconfirmed` without a result for the CLI's current version, and
+ * `not_built` for a point the runner does not protect yet, which no
+ * check can confirm and no stored result turns into a failure.
+ */
+export type SeparationState = SeparationResult | 'unconfirmed' | 'not_built';
+
+/** Whether a check can confirm a point in this state: not one that is not built, not possible, or open by the user's choice. */
+export function checkable(state: SeparationState): boolean {
+  return state === 'unconfirmed' || state === 'confirmed' || state === 'failed';
+}
+
+/**
+ * A list of points per agent and `separationRev`. A number counts with
+ * the entry of the highest number listed that is not above it, so an entry holds from its number on;
+ * every agent has an entry for 1, which a workspace that reports no number counts as.
+ */
+export type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
+
+/**
+ * The hub's copy of what each CLI cannot do at all: the points the runner's
+ * adapters (runner/src/agents/*.ts, `separation`) call `not_possible`, by the way the runner runs the
+ * CLI. The page shows them without a check; hub/test/checks.test.ts checks that the two agree.
+ */
+export const SEPARATION_NOT_POSSIBLE: SeparationList = {
+  claude: { 1: [] },
+  // Codex's file tools work in its environment, as a command user, since separationRev 2.
+  codex: { 1: [], 2: [] },
+  cursor: { 1: [] },
+  // Its web search has no switch at 1; from 2 it can run without web tools; from 3 its check names
+  // a stand-in for the login and asks again for what is open.
+  antigravity: { 1: ['network'], 2: [], 3: [] },
+  // Nothing it cannot do at all. Each of its commands is a bash of its own, handed
+  // to work or quiet like the others', and its tools and network are kept as well: a check confirms them.
+  copilot: { 1: [] },
+  // Nothing it cannot do at all. Its commands are handed to work or quiet, it
+  // has no file tools in the runner's runs, and its web tools only where the run may reach the web.
+  opencode: { 1: [], 2: [] },
+};
+
+/**
+ * The hub's copy of what the runner has not built for a CLI yet: the
+ * points its adapters call `not_built`, by the way the runner runs the CLI. Such a point is
+ * `not_built` in `GET /api/agents`, whatever a stored result says; hub/test/checks.test.ts checks
+ * that the list agrees with the adapters.
+ */
+export const SEPARATION_NOT_BUILT: SeparationList = {
+  claude: { 1: [] },
+  codex: { 1: [], 2: [] },
+  cursor: { 1: ['commands', 'tools', 'network'] },
+  // Its commands are handed over and its tools kept from its login since separationRev 2.
+  antigravity: { 1: ['commands', 'tools'], 2: [], 3: [] },
+  copilot: { 1: [] },
+  // The first way (separationRev 1: every tool allowed, its file tools kept by path rules
+  // that match no absolute path) was never confirmed; the second (2, an allow list of tools per kind
+  // of run) was, against the real 1.19.6.
+  opencode: { 1: ['commands', 'tools', 'network'], 2: [] },
+};
+
+/** The points of `list` for `agent` run the way numbered `rev` (see SeparationList). */
+export function separationPoints(list: SeparationList, agent: AgentName, rev: number): readonly SeparationPoint[] {
+  const entries = list[agent];
+  let best = 0;
+  for (const key of Object.keys(entries)) {
+    const n = Number(key);
+    if (n <= rev && n > best) best = n;
+  }
+  return entries[best || 1] ?? [];
+}
+
+/** The highest `separationRev` the hub's lists name for `agent`: the way of running it the hub knows to be the newest. */
+export function newestSeparationRev(agent: AgentName): number {
+  return Math.max(...[SEPARATION_NOT_POSSIBLE, SEPARATION_NOT_BUILT].flatMap((list) => Object.keys(list[agent]).map(Number)));
+}
+
+/**
+ * `separation` of an agent in `GET /api/agents`. `checking` (a check that is
+ * going) and `problem` (why the last check ended without a result) are this hub's additions.
+ */
+export interface AgentSeparation {
+  commands: SeparationState;
+  tools: SeparationState;
+  network: SeparationState;
+  /** The CLI version the last result was made with; null without one. */
+  version: string | null;
+  /** The way of running the CLI the last result was made with; null without one. */
+  separationRev: number | null;
+  checkedAt: string | null;
+  checking: { id: string; startedAt: string } | null;
+  problem: string | null;
+  /** The code of `problem`. */
+  problemSaid?: Said;
+  /** The assistant's level of internet that the point `network` is about now. */
+  internet: InternetLevel;
+  /**
+   * The last check, which counts for the CLI's version and the way the workspace
+   * runs it, stopped before every step was done; `unfinished` are the points it left so, which read
+   * `unconfirmed` because of it ("Not checked").
+   */
+  incomplete: boolean;
+  unfinished: SeparationPoint[];
+  /**
+   * A point whose state is that of an earlier check (of the same version and way
+   * of running the CLI, and for `network` the same level), because the last one did not finish it:
+   * when that earlier check was made.
+   */
+  keptFrom: Partial<Record<SeparationPoint, string>>;
+}
+
+/** A step done as expected, one that showed what must not happen, and one not done. */
+export type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
+
+/** One step of a check, as the runner judged it: never what a command or a tool printed. */
+export interface CheckStep {
+  /** `<kind>.<step>`, such as `builder.id` or `assistant.web-tool`. */
+  id: string;
+  /** True only for `ok`. */
+  ok: boolean;
+  outcome: CheckStepOutcome;
+  expected: string;
+  got: string;
+  /** `expected` and `got` as a code with its values, for the page's language. */
+  expectedSaid?: Said;
+  gotSaid?: Said;
+  /** The round of the check's runs that brought the step to its end (1, the first). */
+  round?: number;
+  /**
+   * The hub's mark (not on the wire): a step about an address that only the hub can see, which this
+   * hub could not offer (`web-outside` without a public name, `web-redirect` without a second one):
+   * it was not seen, and decided nothing.
+   */
+  unseen?: true;
+}
+
+/** `GET /api/agents/:agent/check`: the last result with its steps. */
+export interface CheckDetails {
+  agent: AgentName;
+  version: string | null;
+  checkedAt: string;
+  points: Record<SeparationPoint, SeparationResult>;
+  steps: CheckStep[];
+  /** The assistant's level of internet the check was made at. */
+  internet: InternetLevel;
+  /** The way of running the CLI the check was made with. */
+  separationRev: number;
+  /** Whether a step was not done. */
+  incomplete: boolean;
+  /** Per point, its steps done and not done; null when the stored result holds no count. */
+  progress: Record<SeparationPoint, { done: number; notDone: number }> | null;
+  /** The points that show an earlier check's state, and when it was made (AgentSeparation.keptFrom). */
+  kept: Partial<Record<SeparationPoint, string>>;
+}
+
+/** An agent in `GET /api/agents`: the runner's report, how long the agent is available, and whether it is kept from its login. */
+export interface AgentInfo extends AgentState {
+  access: AgentAccess;
+  separation: AgentSeparation;
+}
+
+/** `GET /api/agents` */
+export interface AgentsResponse {
+  /**
+   * Whether the workspace runs with separate users, as its runner's report of
+   * its secrets says: only then can "Check" confirm anything.
+   */
+  separateUsers: boolean;
+  agents: Partial<Record<AgentName, AgentInfo>>;
+  /** The agent that answers the chat. */
+  active: AgentName | null;
+  /**
+   * How `active` came to be chosen: `user` by hand, `only` as the only
+   * signed-in agent when none was chosen before, `takeover` because the chosen agent was signed out
+   * or out of time. After a takeover, routines do not run until the user chooses an
+   * agent by hand. Null while none is chosen.
+   */
+  activeChosenBy: AgentChosenBy | null;
+  workspace: WorkspaceStatus;
+  login: LoginInfo | null;
+}
+
+/** How the chat's agent was chosen. */
+export const AGENT_CHOSEN_BY = ['user', 'only', 'takeover'] as const;
+export type AgentChosenBy = (typeof AGENT_CHOSEN_BY)[number];
+
+/** The kinds of run a model and thinking level are chosen for. */
+export const RUN_KINDS = ['builder', 'assistant', 'routine'] as const;
+export type RunKind = (typeof RUN_KINDS)[number];
+
+/**
+ * How much internet the CLI's own web tools have in an assistant or routine run, from the strictest:
+ * none, web search, search and pages on the user's listed sites, any page.
+ * The commands of such a run have no network at any level; a builder run always has the internet.
+ */
+export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'] as const;
+export type InternetLevel = (typeof INTERNET_LEVELS)[number];
+/** The kinds of run that have a level. */
+export const INTERNET_KINDS = ['assistant', 'routine'] as const;
+export type InternetKind = (typeof INTERNET_KINDS)[number];
+/** At most this many sites in the list. */
+export const INTERNET_SITES_MAX = 50;
+
+export function isInternetLevel(value: unknown): value is InternetLevel {
+  return typeof value === 'string' && (INTERNET_LEVELS as readonly string[]).includes(value);
+}
+
+/** Whether `a` lets a run do less than `b`. */
+export function stricterLevel(a: InternetLevel, b: InternetLevel): boolean {
+  return INTERNET_LEVELS.indexOf(a) < INTERNET_LEVELS.indexOf(b);
+}
+
+/**
+ * What a run that was steered could do at each level: the
+ * one sentence the settings show for a level.
+ */
+export const INTERNET_LEVEL_TEXT: Record<InternetLevel, string> = {
+  off: 'No web tools: a run that was steered could send nothing out.',
+  search: 'Web search: a run that was steered could put words into a search query, which goes to the search its vendor uses, not to an address of its choosing.',
+  sites: 'Web search, and pages on the sites you list: a run that was steered could send data to those sites only.',
+  open: 'Web search and any page: a run that was steered could send what it can read anywhere.',
+};
+
+/** Each level's short name on the page. */
+export const INTERNET_LEVEL_NAMES: Record<InternetLevel, string> = {
+  off: 'Off',
+  search: 'Search',
+  sites: 'Search and your sites',
+  open: 'Any page',
+};
+
+/** What the proposal card of a routine says of its own level, when a token gave it one other than `off`. */
+export const ROUTINE_INTERNET_WANTS: Record<Exclude<InternetLevel, 'off'>, string> = {
+  search: 'This routine wants to search the web.',
+  sites: 'This routine wants to open pages on your listed sites.',
+  open: 'This routine wants to open any page on the internet.',
+};
+
+/**
+ * What an agent does with a level, by the levels its runner says it can give here: gives it;
+ * gives the most open level it lists that is not more open than asked; or, when it
+ * lists nothing as strict as asked, does not start the run at all. It is never given more than
+ * asked. Null when its runner does not say which levels it can give.
+ */
+export type InternetFit = { kind: 'gives' } | { kind: 'stricter'; given: InternetLevel } | { kind: 'refuses'; can: InternetLevel[] };
+
+export function internetFit(level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): InternetFit | null {
+  if (!levels) return null;
+  if (levels.includes(level)) return { kind: 'gives' };
+  for (let i = INTERNET_LEVELS.indexOf(level) - 1; i >= 0; i--) {
+    if (levels.includes(INTERNET_LEVELS[i]!)) return { kind: 'stricter', given: INTERNET_LEVELS[i]! };
+  }
+  return { kind: 'refuses', can: INTERNET_LEVELS.filter((l) => levels.includes(l)) };
+}
+
+const CANNOT_TEXT: Record<InternetLevel, string> = {
+  off: 'cannot switch its web search off',
+  search: 'cannot be kept to searching',
+  sites: 'cannot limit pages to your sites',
+  open: 'cannot open any page',
+};
+
+const WILL_TEXT: Record<InternetLevel, string> = {
+  off: 'it will have no web tools',
+  search: 'it will search only',
+  sites: 'it will search and open pages on your sites only',
+  open: 'it will open any page',
+};
+
+const quoteList = (levels: readonly InternetLevel[]) =>
+  levels.length === 1 ? `“${levels[0]}”` : `${levels.slice(0, -1).map((l) => `“${l}”`).join(', ')} or “${levels.at(-1)}”`;
+
+/**
+ * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
+ * sites; it will have no web tools." or "Cursor cannot be kept to searching, so its runs will not
+ * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
+ * not say which it can give.
+ */
+export function internetCannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
+  const fit = internetFit(level, levels);
+  if (!fit || fit.kind === 'gives') return null;
+  if (fit.kind === 'stricter') return `${agentLabel} ${CANNOT_TEXT[level]}; ${WILL_TEXT[fit.given]}.`;
+  const what = fit.can.length === 0 ? 'another agent' : `another agent, or ${fit.can.length === 1 ? 'the level' : 'one of the levels'} ${quoteList(fit.can)}`;
+  return `${agentLabel} ${CANNOT_TEXT[level]}, so its runs will not start at “${level}”: choose ${what}.`;
+}
+
+/** `internet` in GET and PUT /api/agents/models: per kind of run, and one list of sites for both. */
+export interface InternetSettings {
+  assistant: InternetLevel;
+  routine: InternetLevel;
+  /** Host names, a leading `*.` for a host and its subdomains; at most INTERNET_SITES_MAX. */
+  sites: string[];
+}
+
+/** A model and a thinking level; null is the default (the CLI's own, or the hub's for the kind of run). */
+export interface RunSetting {
+  model: string | null;
+  effort: string | null;
+}
+
+export type AgentRunSettings = Record<RunKind, RunSetting>;
+
+export interface ModelChoices {
+  /** Suggestions; the user may type another name. */
+  models: string[];
+  /** The levels the CLI documents, lowest first; empty when it has none. */
+  efforts: string[];
+}
+
+/** `GET /api/agents/models` */
+export interface ModelsResponse {
+  settings: Record<AgentName, AgentRunSettings>;
+  defaults: Record<AgentName, AgentRunSettings>;
+  choices: Record<AgentName, ModelChoices>;
+  /** How much internet assistant and routine runs have, as it is now. */
+  internet: InternetSettings;
+  /** The levels used until the user chooses: `search` for the assistant, `off` for routines. */
+  internetDefaults: Omit<InternetSettings, 'sites'>;
+}
+
+/**
+ * `PUT /api/agents/models`: the kinds left out stay as they are; null for a kind is its default.
+ * `internet` changes the levels and the list of sites given; it needs no `agent`.
+ */
+export type ModelsUpdate = ({ agent: AgentName } & Partial<Record<RunKind, RunSetting | null>>) | { internet: Partial<InternetSettings> };
+
+/** `POST /api/agents/logins/:login/code`: the pasted code, encrypted for the runner. */
+export interface EncryptedCode {
+  /** The page's one-time public key. */
+  ephemeralKey: PublicJwk;
+  /** 12 bytes, base64url without padding. */
+  iv: string;
+  /** The encrypted bytes followed by the 16-byte tag, base64url without padding. */
+  ciphertext: string;
+}
+
+export type ChatRole = 'user' | 'agent' | 'notice';
+
+/**
+ * The two conversations of the chat: the assistant (the default) talks about
+ * the user's data and never commits; the builder changes widgets, layout and theme.
+ */
+export const CONVERSATIONS = ['assistant', 'builder'] as const;
+export type Conversation = (typeof CONVERSATIONS)[number];
+export const DEFAULT_CONVERSATION: Conversation = 'assistant';
+
+export function isConversation(value: unknown): value is Conversation {
+  return typeof value === 'string' && (CONVERSATIONS as readonly string[]).includes(value);
+}
+
+/** What started a run: a message in the chat, or a routine. */
+export type RunOrigin = 'chat' | 'routine';
+
+/** The routine a run or message belongs to. */
+export interface RoutineRef {
+  id: string;
+  title: string;
+}
+
+/** A chat message. */
+export interface ChatMessage {
+  id: string;
+  conversation: Conversation;
+  role: ChatRole;
+  text: string;
+  at: string;
+  /** The run it started, or the run it is about. */
+  run: string | null;
+  /**
+   * Notices only: `auth` (the login ended; sign in again), `signed-in` (signed in again after
+   * that), `conversation` (a new conversation starts here), `failed` and `cancelled` (how a run
+   * that gave no answer ended, so that it still shows after a reload), `reverted` (the files an
+   * assistant run changed and the runner put back), `routine` (a run without an answer proposed a
+   * routine, or a change to one), `unavailable` (a run that did not start or
+   * was stopped because its agent is paused, out of time or signed out).
+   */
+  notice?: 'auth' | 'signed-in' | 'conversation' | 'failed' | 'cancelled' | 'reverted' | 'command' | 'model' | 'routine' | 'unavailable' | 'internet' | 'agent' | 'attachment' | 'welcome' | 'told' | 'channel' | 'workspace';
+  /**
+   * On a user's message, the channel it came through (none: typed on the board);
+   * on a notice `told`, the channel the assistant's text went to (bin/board tell); on a notice
+   * `channel`, the channel a message was not sent to, and the notice says why.
+   */
+  channel?: ChannelName;
+  /**
+   * The code of `text`, on a notice and on an answer the hub wrote
+   * itself; kept with the message, so that it reads in the page's language after a switch too. Left
+   * out for a text without a code.
+   */
+  textSaid?: Said;
+  /**
+   * Only on notices the hub makes (the greeting, notice `welcome`): at most 3
+   * texts of at most 60 characters, which the page puts into the input when tapped.
+   */
+  suggestions?: string[];
+  /** The codes of `suggestions`, in the same order. */
+  suggestionsSaid?: Said[];
+  /** The answer or notice of a routine run. */
+  routine?: RoutineRef;
+  /** On an assistant's answer: what it proposes for the builder. */
+  suggestion?: { request: string };
+  /** On an answer: the model that answered, when the CLI said so. */
+  model?: string;
+  /**
+   * On a user's message: the files it carried, with name, size and type, and
+   * for a picture the small preview the page made. The files themselves are not shown again.
+   */
+  attachments?: ChatAttachment[];
+  /**
+   * On a builder's answer: the library's entries it offers
+   * instead of building, at most three, each with one sentence of the builder's, shown as text. The
+   * page shows each as a card (GET /api/library/:id for its fields and its preview).
+   */
+  offers?: OfferCard[];
+  /**
+   * Files and pictures the assistant or builder gave to the person (`file:<id>`
+   * references resolved by GET /api/chat into viewer-sealed widget-origin addresses).
+   */
+  files?: GivenFileRef[];
+}
+
+/** A file a message carried. */
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  size: number;
+  /** The type the browser named; a hint only. */
+  type: string;
+  /** A picture's preview that the page made itself: a data URL of PNG, JPEG or WebP, at most 64 KB. */
+  preview?: string;
+}
+
+/** `POST /api/chat/uploads`: the file as the hub keeps it until the runner has it. */
+export interface UploadResponse {
+  id: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
+/**
+ * `GET /api/chat/uploads`: whether files can be attached now, and why not:
+ * `not_protected` (no separate users), `no_file_space` (its runner never reported a file space),
+ * `over_allowance`, `workspace_offline`.
+ */
+export interface UploadsResponse {
+  available: boolean;
+  reason: 'not_protected' | 'no_file_space' | 'over_allowance' | 'workspace_offline' | null;
+  maxFileBytes: number;
+  maxFiles: number;
+  /** What waits at the hub for the runner now, of at most `maxWaitingBytes`. */
+  waitingBytes: number;
+  maxWaitingBytes: number;
+}
+
+export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+/** `unavailable`: the agent is paused or its time is up, so the run did not start. */
+export type RunErrorKind = 'auth' | 'rate_limit' | 'timeout' | 'cancelled' | 'crash' | 'unavailable';
+
+export interface ChatRun {
+  id: string;
+  conversation: Conversation;
+  origin: RunOrigin;
+  status: RunStatus;
+  agent: AgentName;
+  startedAt: string | null;
+  endedAt: string | null;
+  error: { kind: RunErrorKind; message: string; messageSaid?: Said } | null;
+  /** Runs started by a routine. */
+  routine?: RoutineRef;
+  /**
+   * An assistant or routine run: the level it was started with, what the
+   * runner could give, and why it gave less. A builder run has none.
+   */
+  internet?: RunInternet;
+}
+
+/** What a run had of the internet: `asked` the level it was started with, `given` what the runner could do. */
+export interface RunInternet {
+  asked: InternetLevel;
+  given: InternetLevel | null;
+  /** The runner's reason, when it gave less (or more) than asked. */
+  note: string | null;
+  /** The code of `note`. */
+  noteSaid?: Said;
+}
+
+/** The running run in `GET /api/chat`, with what it said and did so far (kept in memory only). */
+export interface CurrentRun extends ChatRun {
+  text: string;
+  /** The latest activity lines, oldest first. */
+  activity: string[];
+  /** The code of each activity line, in the same order; null for a line without one. */
+  activitySaid?: (Said | null)[];
+}
+
+/** `GET /api/chat?conversation=` */
+export interface ChatResponse {
+  conversation: Conversation;
+  /** The last 100, oldest first. */
+  messages: ChatMessage[];
+  run: CurrentRun | null;
+  /** Runs waiting for their turn in this conversation. */
+  queued: number;
+}
+
+/** `POST /api/chat/messages` (202): the message and the run it starts. */
+export interface PostMessageResponse {
+  message: ChatMessage;
+  run: ChatRun;
+}
+
+/** `POST /api/chat/messages` (200) for a command the hub answers itself: no run. */
+export interface ChatCommandResponse {
+  message: ChatMessage;
+  notice: ChatMessage;
+  run: null;
+}
+
+/** The chat commands the hub answers itself. */
+export const CHAT_COMMANDS = [
+  { name: '/model', usage: '/model <name>', text: 'Sets the model of this conversation, or shows it' },
+  { name: '/effort', usage: '/effort <level>', text: 'Sets the thinking level of this conversation, or shows it' },
+  { name: '/web', usage: '/web off|search|sites|open', text: 'Sets how much internet the assistant has, or shows it' },
+  { name: '/new', usage: '/new', text: 'The next message starts a new conversation' },
+  { name: '/stop', usage: '/stop', text: 'Stops the run that is going here' },
+  { name: '/help', usage: '/help', text: 'Lists these commands' },
+] as const;
+
+/** A `text` or `activity` event of a run, as the runner reports it and the shell receives it. */
+export type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
+
+/**
+ * The `chat` event: `{ message }` when a
+ * message was added, `{ run }` when a run changed status, `{ run: "<id>", event }` for a `text` or
+ * `activity` event. A status change also carries `queued`, the number of runs waiting in that
+ * conversation. Every shape carries `conversation`.
+ */
+export type ChatEvent =
+  | { conversation: Conversation; message: ChatMessage }
+  | { conversation: Conversation; run: ChatRun; queued: number }
+  | { conversation: Conversation; run: string; event: RunProgress };
+
+// --- routines (server mode) -------------------------------------------------------------------
+
+export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** `every`: every `minutes` (at least 15). `daily`: at `time` (HH:MM, the user's time zone), on `days` or every day. */
+export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; time: string; days?: Weekday[] };
+
+/** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
+export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
+
+export interface RoutineLastRun {
+  at: string;
+  /** null while the run is going. */
+  ok: boolean | null;
+  /** null when the routine was skipped. */
+  run: string | null;
+  skipped?: RoutineSkip;
+  /** Why it failed or was skipped, for the page. */
+  message?: string;
+  /** The code of `message`; kept with it. */
+  messageSaid?: Said;
+  /**
+   * The level of internet it was started with, and what the runner said it gave, once it has
+   * ended; left out when the runner said nothing of it.
+   */
+  internet?: { asked: InternetLevel; given: InternetLevel | null };
+}
+
+export interface Routine {
+  id: string;
+  title: string;
+  prompt: string;
+  schedule: RoutineSchedule;
+  enabled: boolean;
+  /** An answer that is empty or the single word NOTHING stores no message. */
+  quiet: boolean;
+  /** null while disabled. */
+  nextRun: string | null;
+  lastRun: RoutineLastRun | null;
+  /** The widget this routine keeps current, or null. */
+  widget: string | null;
+  /** Widgets whose data its runs may write even while they are shared; only the user adds to it. */
+  writes: string[];
+  /** Widgets it asked to write, waiting for the user's answer. */
+  wantsWrites: string[];
+  /** Its widget left the draft, so it was switched off; the user decides whether to delete it. */
+  orphaned: boolean;
+  /**
+   * The user allowed it. A routine an agent made, or whose prompt or schedule
+   * an agent changed, is a proposal: it does not run until the user allows it.
+   */
+  approved: boolean;
+  /** The run during which an agent made it or last changed what it does, for the card under that run's answer. */
+  proposedRun: string | null;
+  /**
+   * While it waits (`approved` false): what the user allowed last, so that the page can show what an
+   * agent changed. Null for a routine the user never allowed, and
+   * while it is allowed.
+   */
+  lastAllowed: RoutineAllowed | null;
+  /** Its own level of internet, part of what the user allows; null for the user's level for routines. */
+  internet: InternetLevel | null;
+  /**
+   * Its widget's refresh script or job may ask for a run of it. Only the user
+   * switches it on; a builder asks with `wantsOnEvent`. Always false for a routine without a widget.
+   */
+  onEvent: boolean;
+  /** A builder asked for `onEvent`; it waits for the user's answer in the routines panel. */
+  wantsOnEvent: boolean;
+  /** At most this many runs a day that its widget asks for: 1 to EVENT_RUNS_MAX, default EVENT_RUNS_DEFAULT; the user's to set. */
+  maxEventRuns: number;
+  /** The runs its widget asked for today, in the user's time zone. */
+  eventRunsToday: number;
+  /** Its last runs (at most RECENT_RUNS_KEPT), newest first, each with what asked for it. */
+  recentRuns: RoutineRunEntry[];
+  /**
+   * Since when it waits for its turn, having come due while another
+   * routine's run was going or waiting; null when it does not wait. It starts as soon as nothing is
+   * in its way, or is skipped ROUTINE_WAIT_MINUTES after this time.
+   */
+  waitingSince: string | null;
+  /** The channels its result is told on, besides the board. Only the user sets it; a builder asks with `wantsTell`. */
+  tell: ChannelName[];
+  /** Channels a builder asked to tell its result on, waiting for the user's answer. */
+  wantsTell: ChannelName[];
+}
+
+/** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
+export const ROUTINE_WAIT_MINUTES = 30;
+
+/** What asked for a routine's run: its schedule, the user (run now), or its widget's refresh script or job. */
+export type RoutineAsker = 'schedule' | 'user' | 'refresh' | 'job';
+
+/** One of a routine's last runs. */
+export interface RoutineRunEntry {
+  at: string;
+  run: string;
+  by: RoutineAsker;
+  /** null while it is going, or when the hub did not see its end. */
+  ok: boolean | null;
+  /** The one line its widget's script gave with its request: plain text, never markup; null without one. */
+  note: string | null;
+}
+
+/** The runs a day that a routine's widget may ask for, by default and at most. */
+export const EVENT_RUNS_DEFAULT = 6;
+export const EVENT_RUNS_MAX = 24;
+/** Runs that widgets asked for take at most this many of the account's daily limit of routine runs (48): half. */
+export const EVENT_DAILY_SHARE = 24;
+/** At least this long between two runs that a widget asked for (from the end of the last one). */
+export const EVENT_GAP_MINUTES = 10;
+/** A key that started a run of the routine in this many days starts nothing. */
+export const EVENT_KEY_DAYS = 30;
+/** A key has at most this many characters. */
+export const EVENT_KEY_MAX = 80;
+/** A note is one line of at most this many characters. */
+export const EVENT_NOTE_MAX = 200;
+/** How many of its last runs a routine shows. */
+export const RECENT_RUNS_KEPT = 5;
+
+/** Which limit refused a run that a widget asked for. */
+export type RoutineEventLimit = 'daily_limit' | 'daily_event_limit' | 'max_event_runs' | 'event_gap';
+
+/**
+ * `POST /api/workspace/routines/run`: a run started (202), or a key this
+ * routine saw already (200). Neither names the routine (a script learns no title).
+ */
+export type RoutineEventResponse =
+  | { started: true; run: string; eventRunsToday: number; maxEventRuns: number }
+  | { started: false; done: true; at: string; run: string };
+
+/**
+ * Letters a terminal or a reader would act on, and those nobody sees: control and format characters
+ * (the tags of U+E0000 among them), line and paragraph separators, and private-use, unassigned and
+ * lone surrogate code points and variation selectors, in which text can be hidden from the person
+ * and still reach a model. What is taken out of a note, and refused in
+ * a key.
+ */
+// Also every default-ignorable code point (the Hangul fillers,
+// the combining grapheme joiner, the Khmer inherent vowels among them) and U+2800, the blank braille
+// pattern: letters that show nothing, two of which make a binary alphabet.
+const UNSHOWN_SOURCE = '[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\p{Co}\\p{Cn}\\p{Cs}\\p{Variation_Selector}\\p{Default_Ignorable_Code_Point}\\u2800]';
+const NOTE_UNSHOWN = new RegExp(UNSHOWN_SOURCE, 'gu');
+const KEY_UNSHOWN = new RegExp(UNSHOWN_SOURCE, 'u');
+/** Quotation marks of every kind, and those of them that are single ones. */
+const QUOTATION_MARKS = /\p{Quotation_Mark}/gu;
+const SINGLE_QUOTES = new Set(["'", '\u2018', '\u2019', '\u201a', '\u201b', '\u2039', '\u203a', '\uff07']);
+
+/**
+ * A script's note as the hub keeps and passes it on: one line, every such letter a space, runs of
+ * spaces one, and every quotation mark a plain one (`'` for a single one, `"` for the others), so
+ * that once it is quoted with JSON's rules nothing in it looks like the quotation's end;
+ * null when nothing is left.
+ */
+export function cleanEventNote(note: string): string | null {
+  const clean = note
+    .replace(NOTE_UNSHOWN, ' ')
+    .replace(QUOTATION_MARKS, (mark) => (SINGLE_QUOTES.has(mark) ? "'" : '"'))
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return clean === '' ? null : clean;
+}
+
+/**
+ * A name shown to a person: the letters
+ * cleanEventNote takes out of a note are taken out of it too, here without a trace (line breaks become a
+ * space), and quotation marks are plain; one line, runs of spaces one.
+ */
+export function cleanShownName(name: string): string {
+  return name
+    .replace(/[\r\n\t\v\f\u0085\u2028\u2029]+/gu, ' ')
+    .replace(NOTE_UNSHOWN, '')
+    .replace(QUOTATION_MARKS, (mark) => (SINGLE_QUOTES.has(mark) ? "'" : '"'))
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** Whether a key has a letter of NOTE_UNSHOWN: a key is refused then, never changed, so that two keys never become one. */
+export function eventKeyUnshown(key: string): boolean {
+  return KEY_UNSHOWN.test(key);
+}
+
+/** The part of a routine that the user allows: what it does, when, how loudly, for which widget. */
+export interface RoutineAllowed {
+  title: string;
+  prompt: string;
+  /** Null when the stored schedule cannot be read back. */
+  schedule: RoutineSchedule | null;
+  quiet: boolean;
+  widget: string | null;
+  /** Its own level of internet; null for the user's level for routines. */
+  internet: InternetLevel | null;
+}
+
+/** `GET /api/routines` */
+export interface RoutinesResponse {
+  routines: Routine[];
+  /** Routine runs started today, in the user's time zone. */
+  runsToday: number;
+  dailyLimit: number;
+  /** The time zone the schedules use: the user's, or UTC while it is not set. */
+  timezone: string;
+}
+
+/** `POST /api/routines`; `PATCH /api/routines/:id` takes any part of it. */
+export interface RoutineInput {
+  title: string;
+  prompt: string;
+  schedule: RoutineSchedule;
+  enabled?: boolean;
+  quiet?: boolean;
+  widget?: string | null;
+  /** Session only. */
+  writes?: string[];
+  /** From a token: asks the user; from a session: replaces the open requests. */
+  wantsWrites?: string[];
+  /** Session only: allows a routine that an agent proposed. */
+  approved?: boolean;
+  /** Its own level of internet; null for the user's level for routines. */
+  internet?: InternetLevel | null;
+  /** True from a session only (a token may switch it off); needs a widget. */
+  onEvent?: boolean;
+  /** From a builder: asks the user for `onEvent`. From a session: replaces the open question (false declines it). */
+  wantsOnEvent?: boolean;
+  /** Session only: 1 to EVENT_RUNS_MAX. */
+  maxEventRuns?: number;
+  /** The channels its result is told on; a token may only take one away. */
+  tell?: ChannelName[];
+  /** From a builder: asks the user for channels. From a session: replaces the open question. */
+  wantsTell?: ChannelName[];
+}
+
+/** On a widget in `GET /api/board`: the routine that keeps it current. */
+export interface WidgetRoutine {
+  id: string;
+  title: string;
+  enabled: boolean;
+  /** False while it waits for the user to allow it. */
+  approved: boolean;
+  lastRun: RoutineLastRun | null;
+  nextRun: string | null;
+  /** Since when it waits for its turn behind another routine's run; left out when it does not. */
+  waitingSince?: string;
+}
+
+/** `GET /api/assets`: the user's background picture, or null. */
+export interface AssetsResponse {
+  background: { url: string; updatedAt: string; bytes: number } | null;
+}
+
+// --- pages, page accounts and embeds (server mode) --------------------------------------------
+
+/**
+ * `GET` and `PUT /api/me/page`. `listed` is this hub's addition: whether `/explore` lists the page,
+ * when the instance has it.
+ */
+export interface PageSettings {
+  enabled: boolean;
+  /** One line under the name, at most 160 characters. */
+  about: string;
+  /** Search engines may index the page. */
+  indexing: boolean;
+  /** The background picture is shown on the page too. */
+  background: boolean;
+  listed: boolean;
+}
+
+export interface PageSettingsResponse extends PageSettings {
+  /** The page's address, `{PUBLIC_ORIGIN}/<handle>`. */
+  url: string;
+  /** Why the page cannot be switched on: the handle is a path of the shell. */
+  unavailable: 'reserved_handle' | null;
+  /** Whether this instance has `/explore`. */
+  explore: boolean;
+}
+
+/** A widget on a page, as a visitor gets it. */
+export interface PageWidget {
+  manifest: WidgetManifest;
+  revision: string;
+  /** The document's address, made for this visitor, or the embedded address of an embed, or a site's public address. */
+  url: string;
+  embed?: EmbedInfo;
+  /** A site, shown at its public address. */
+  site?: SiteInfo;
+}
+
+/** One way the owner can look at their page ("view as"). */
+export interface PageView {
+  /** `public`, `signed-in` (on none of the owner's lists) or `list:<id>`. */
+  id: string;
+  label: string;
+}
+
+/** Who looks at a page. */
+export type PageViewer =
+  | { kind: 'anonymous' }
+  | { kind: 'user'; id: string }
+  /** The owner, looking as `as` would. */
+  | { kind: 'owner'; as: string; views: PageView[] };
+
+/** `GET /api/pages/:handle`: what this visitor may see. */
+export interface PageResponse {
+  appName: string;
+  owner: { id: string; name: string; about: string; kind: AccountKind };
+  /** The owner's look; a picture only when the owner shows it on the page. */
+  theme: ThemeFile;
+  /** The owner's order with the tiles this visitor does not see taken out, moved up. */
+  layout: PinnedEntry[];
+  widgets: Record<string, PageWidget>;
+  /** The owner's picture, when the theme shows one and the page may show it. */
+  background: { url: string } | null;
+  indexing: boolean;
+  viewer: PageViewer;
+  /** The embed hosts of this page, which the shell's policy lists for it. */
+  frameHosts: string[];
+}
+
+/** `GET /api/pages/:handle/events` */
+export type PageEvent =
+  | { event: 'widget'; data: { name: string; revision: string } }
+  | { event: 'data'; data: { name: string; data: unknown; updatedAt: string; by: DataBy } }
+  | { event: 'page'; data: Record<string, never> };
+
+/** `GET /api/explore` */
+export interface ExploreResponse {
+  pages: { id: string; name: string; about: string; kind: AccountKind }[];
+}
+
+/** One of the page accounts a user manages. */
+export interface PageAccount {
+  id: string;
+  name: string;
+  /** The longest-standing manager first: its owner. */
+  managers: AccountUser[];
+  /**
+   * Its owner, the manager whose managing
+   * began first, the only one who removes other managers or deletes it.
+   */
+  owner: string;
+}
+
+/**
+ * What removing a manager of a page account did besides: the sources
+ * that manager made for it, ended; and the widgets of the account with a push address,
+ * which keep working and which the manager may have seen.
+ */
+export interface ManagerRemoved {
+  sources: string[];
+  pushAddresses: string[];
+}
+
+/** `DELETE /api/page-accounts/:handle/managers/:user` */
+export interface ManagerRemovedResponse extends PageAccount {
+  removed: ManagerRemoved;
+}
+
+/** `GET /api/page-accounts` */
+export interface PageAccountsResponse {
+  accounts: PageAccount[];
+  /** How many a user may manage. */
+  max: number;
+}
+
+/** `GET` and `PUT /api/me/embed-hosts` */
+export interface EmbedHostsResponse {
+  hosts: string[];
+}
+
+/** Events on `GET /api/public/:token/events`. */
+export type PublicEvent =
+  | { event: 'widget'; data: { revision: string } }
+  | { event: 'data'; data: { data: unknown; updatedAt: string; by: null } };
+
+/**
+ * Server-sent events on `GET /api/events`. `view` is set in server mode only. `history`,
+ * `workspace`, `refresh`, `trigger`, the four sharing events, `agents`, `login`, `chat` and
+ * `routines` exist in server mode only; `now` in both modes.
+ */
+export type HubEvent =
+  | { event: 'board'; data: { view?: BoardView } }
+  | { event: 'widget'; data: { name: string; revision: string; view?: BoardView } }
+  | { event: 'data'; data: { name: string; data: unknown; updatedAt: string; by: DataBy } }
+  | { event: 'history'; data: Record<string, never> }
+  | { event: 'workspace'; data: WorkspaceStatus }
+  | { event: 'refresh'; data: { widgets: Record<string, RefreshStatus> } }
+  | { event: 'trigger'; data: TriggerOutcome }
+  | { event: 'shares'; data: Record<string, never> }
+  | { event: 'shared'; data: Record<string, never> }
+  | { event: 'shared-widget'; data: { ref: string; revision: string } }
+  | { event: 'shared-data'; data: { ref: string; data: unknown; updatedAt: string; by: DataBy } }
+  | { event: 'agents'; data: Record<string, never> }
+  | { event: 'login'; data: LoginEvent }
+  | { event: 'chat'; data: ChatEvent }
+  | { event: 'now'; data: Record<string, never> }
+  | { event: 'routines'; data: Record<string, never> }
+  | { event: 'assets'; data: Record<string, never> }
+  | { event: 'models'; data: Record<string, never> }
+  /** The user's page settings changed, in this or another tab. */
+  | { event: 'page'; data: Record<string, never> }
+  /** The runner's report of its secrets changed: names, times, or its key. */
+  | { event: 'secrets'; data: Record<string, never> }
+  /** A step of the user's connection. */
+  | { event: 'connect'; data: ConnectEvent }
+  /** A push address was made, replaced, revoked or deleted. */
+  | { event: 'push-addresses'; data: Record<string, never> }
+  /** The account's channels changed (paired, unpaired, switched); the page loads GET /api/channels again. */
+  | { event: 'channels'; data: Record<string, never> }
+  /** A source was made or ended, or published something. */
+  | { event: 'sources'; data: Record<string, never> }
+  /** A job started, moved on, ended, or a builder asked for one. */
+  | { event: 'jobs'; data: Record<string, never> }
+  /** The runner reported the workspace's file space and database. */
+  | { event: 'storage'; data: Record<string, never> }
+  /** The tables the assistant may write changed, were asked for, or the workspace reported what holds. */
+  | { event: 'assistant-grants'; data: Record<string, never> }
+  /** Kept originals were removed, or a check of their checksums ended. */
+  | { event: 'kept'; data: Record<string, never> }
+  /** Administrators only: an invitation was made, withdrawn, used or ran out, or its account's workspace changed. */
+  | { event: 'invitations'; data: Record<string, never> }
+  /** Any part of the account's first visit changed. */
+  | { event: 'onboarding'; data: OnboardingResponse }
+  /**
+   * The library changed (an entry was offered, withdrawn or taken); every
+   * signed-in account's streams hear it, and a gallery that is open loads again.
+   */
+  | { event: 'library'; data: Record<string, never> }
+  /** One of the account's prepared offers changed or went away. */
+  | { event: 'offers'; data: { widget: string } }
+  /** Workspace projects or pending project updates changed. */
+  | { event: 'projects'; data: Record<string, never> }
+  /** A file was given to the person, or removed; the list under Settings, Database loads again. */
+  | { event: 'given-files'; data: Record<string, never> }
+  /**
+   * Something of a tile that knows its people changed, for one of them. `ref` is
+   * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,
+   * only that key's marks changed, and `marks` are what they are now; without it, the page asks again.
+   */
+  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } };
+
+/**
+ * Messages from a widget frame to the shell. `base` is the
+ * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
+ * sends none and replaces whatever is there.
+ */
+export type WidgetToShellMessage =
+  | { type: 'board:ready' }
+  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
+  | { type: 'board:error'; message: string; stack?: string }
+  | { type: 'board:open-link'; url: string }
+  /** One of the widget's named queries; `params` is null when they were not plain values. */
+  | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
+  /**
+   * The person's own mark under `key`, set to `value` or cleared; or,
+   * `all`, every mark of the key (its owner only). `keys` clears several at once, as one change. Taken
+   * only shortly after the person's own press or key while this frame has the keyboard.
+   */
+  | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' };
+
+/**
+ * What the widget is told about who changed its data last: `by`, and `byMe`,
+ * whether that was the person looking. Never who is looking.
+ */
+export interface WidgetDataState {
+  data: unknown;
+  updatedAt: string | null;
+  by: DataBy;
+  byMe: boolean;
+}
+
+/**
+ * Messages from the shell to a widget frame. A write refused because the data
+ * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
+ * try again on.
+ */
+export type ShellToWidgetMessage =
+  /**
+   * `people` only where the tile knows its people and the person
+   * looking is one of them; every other frame's `board:init` has none.
+   */
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState } & WidgetDataState)
+  /**
+   * `again`: the same data once more, sent to a frame that was given an
+   * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
+   * it asks again; the SDK changes nothing of what it holds for it.
+   */
+  | ({ type: 'board:data'; again?: true } & WidgetDataState)
+  | { type: 'board:theme'; theme: ThemeTokens }
+  // `no_gesture`: the write came while the user had not just acted on the page.
+  | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
+  /** The answer to board:query, or why there is none. */
+  | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }
+  | { type: 'board:query-result'; id: number | string; ok: false; error: string; code: string }
+  /**
+   * The people and marks anew, to a frame that was given `people` in its
+   * `board:init`; null once the tile no longer knows its people here.
+   */
+  | { type: 'board:people'; people: PeopleState | null }
+  /** One key's marks as they are now, to a frame that was given `people`. */
+  | { type: 'board:marks'; key: string; marks: TileMark[] }
+  /**
+   * The answer to board:mark: `marks` are the key's marks after it, and for a clear of several keys
+   * `keys` holds each one's; `code` says why not (`no_press`, `too_fast`, `unnamed`, …).
+   */
+  | { type: 'board:mark-result'; id: number | string; ok: true; marks: TileMark[]; keys?: Record<string, TileMark[]> }
+  | { type: 'board:mark-result'; id: number | string; ok: false; error: string; code: string };
+
+// --- The widget library and the gallery -------------------------------------------------------
+
+/**
+ * The consent text of the offer dialog and its version, which the page sends
+ * with an offer and the hub stores with the entry. A change of the text is a new version: an offer
+ * made with an older one is refused (409 `consent_outdated`) and the dialog shows the new text.
+ */
+export const LIBRARY_CONSENT_VERSION = '1';
+export const LIBRARY_CONSENT_TEXT =
+  "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.";
+
+/** An entry a person offered: `le_` and 12 url-safe characters. */
+export const ENTRY_ID_PATTERN = /^le_[A-Za-z0-9_-]{12}$/;
+/** A starter of the gallery listed as an entry: `st_<name>`. */
+export const STARTER_ID_PATTERN = /^st_[a-z0-9][a-z0-9-]{0,39}$/;
+/**
+ * An idea of a gallery the hub follows: `gi_<gallery>_<name>`, the gallery
+ * by its id (`product` for the product's own, else `g` and ten hexadecimal digits of its address).
+ */
+export const GALLERY_IDEA_ID_PATTERN = /^gi_(product|g[0-9a-f]{10})_([a-z0-9][a-z0-9-]{0,39})$/;
+/** The product's own gallery, by its id and in GALLERIES. */
+export const PRODUCT_GALLERY = 'product';
+/** The id of a gallery: `product`, or `g` and ten hexadecimal digits of its address. */
+export const GALLERY_ID_PATTERN = /^(?:product|g[0-9a-f]{10})$/;
+
+/** The id of an idea of a gallery, as the library lists it. */
+export function galleryIdeaId(gallery: string, name: string): string {
+  return `gi_${gallery}_${name}`;
+}
+
+/**
+ * A project of packages of a gallery the hub follows, as an administrator names it to hide it:
+ * `gj_<gallery>_<name>`, the name a project's.
+ */
+export const GALLERY_PROJECT_ID_PATTERN = /^gj_(product|g[0-9a-f]{10})_([a-z][a-z0-9_]{0,31})$/;
+
+export function galleryProjectId(gallery: string, name: string): string {
+  return `gj_${gallery}_${name}`;
+}
+
+export function isLibraryId(id: unknown): id is string {
+  return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
+}
+
+/** The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the manifest, the example and its scripts. */
+export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/** The scripts of an entry of this server: refresh.*, connect.* and job.*. */
+export const ENTRY_SCRIPT_PATTERN = /^(?:refresh|connect|job)\.[a-z0-9]{1,8}$/;
+
+/** The library's limits. */
+export const LIBRARY_LIMITS = {
+  /** Entries an account may have, and offers it may make in an hour. */
+  entriesPerAccount: 50,
+  offersPerHour: 10,
+  /** One file of a copy, and all of its files. */
+  fileBytes: 256 * 1024,
+  copyBytes: 512 * 1024,
+  /** Prepared copies the hub keeps of one account: one per folder of `offers/`. */
+  preparedPerAccount: 50,
+  /** The entries of one answer of the gallery's search. */
+  searchEntries: 24,
+  /** The offer cards under one answer, and the length of each one's sentence. */
+  offerCards: 3,
+  offerSentence: 300,
+  /** Takes an account may send in an hour; one waits at a time. */
+  takesPerHour: 60,
+} as const;
+
+/** The owner of an entry, as everyone sees it: the display name of the account that offered it. */
+export interface LibraryBy {
+  name: string;
+}
+
+/**
+ * One entry of the library or one starter of the gallery: what a
+ * card shows and what the builder reads in a search. A person's entry is in the language its owner
+ * wrote it in; a starter in the asker's language.
+ */
+export interface LibraryEntry {
+  id: string;
+  version: number;
+  title: string;
+  description: string;
+  tags: string[];
+  /** The account that offered it, by its display name; `APP_NAME` for a starter. */
+  by: LibraryBy;
+  /** The UTF-8 bytes of its files, the example included. */
+  size: number;
+  hasScript: boolean;
+  /** The hosts its scripts name, found when the entry was made (they are what a script contacts). */
+  contacts: string[];
+  /** The secrets its widget.json declares for its scripts. */
+  wantsSecrets: string[];
+  /** How often someone other than its owner took it. */
+  taken: number;
+  /** Whether the asker offered it; a starter is nobody's. */
+  mine: boolean;
+  starter: boolean;
+  /** The name a take gives the copy when it is free (the owner's widget's, or the starter's). */
+  widget: string;
+  /** When this version was offered; null for a starter. */
+  offeredAt: string | null;
+  /**
+   * The address of its preview document at the widget origin, sealed for the signed-in viewer and
+   * this session, for 12 hours. Only in answers to a session.
+   */
+  preview?: string;
+  /** In the answers of the gallery's search and the builder's: how well it fits, null by words. */
+  score?: number | null;
+  /**
+   * For an idea of a gallery the hub follows: which gallery it comes from, by
+   * its id and, for one that is not the product's own, the host of its address. `by.name` is then
+   * the name its maker wants to be credited by, or empty for none.
+   */
+  gallery?: { id: string; host: string | null };
+  /**
+   * On a server with an account at the gallery's host, for the owner of an entry: its latest
+   * proposal to the product's gallery, null for none.
+   */
+  proposal?: ProposalView | null;
+  /**
+   * The project of packages an entry of this server goes with: the hub's copy of its owner's record
+   * at the moment of the offer, and what the hub read from its lock. Only such an entry has it.
+   */
+  project?: EntryProjectView;
+}
+
+/**
+ * The project part of an entry as the hub keeps it: copied from the record of the person who
+ * offered it when they offered it, never from the entry's files or from what a runner uploads.
+ */
+export interface EntryProjectPart {
+  name: string;
+  /** The main package, as the lock names it. */
+  package: string;
+  /** The lock's text: `name==version --hash=sha256:…` on every line. */
+  lock: string;
+  lockSha256: string;
+  hosts: string[];
+  /** What the project is for, as the person who offered it agreed to it. */
+  purpose: string;
+  /** The project's version in its gallery, for a gallery's project; never kept with a library entry, which has none. */
+  galleryVersion?: number;
+}
+
+/** The project part as a page shows it: what the hub read from the lock, never its hashes. */
+export interface EntryProjectView {
+  name: string;
+  package: string;
+  /** The main package's version in the lock. */
+  version: string;
+  /** Every package of the lock, the main one among them. */
+  packages: PackageVersion[];
+  lockSha256: string;
+  hosts: string[];
+  purpose: string;
+  /**
+   * The yes to exactly this (projectYes): the sha256 of the lock's sha256, the hosts sorted, the main
+   * package, the purpose as shown and the project's version in its gallery (null for a library
+   * entry's). A take and a contribution send it back as `project`; another one is 409 `changed`.
+   */
+  digest: string;
+}
+
+/** A file of an entry or of a prepared copy, as text. */
+export interface LibraryFile {
+  path: string;
+  content: string;
+}
+
+/** `GET /api/library/:id`: the entry with its files and its example, for reading before taking it. */
+export interface LibraryEntryFull extends LibraryEntry {
+  /** index.html, widget.json and the scripts, as a take writes them (a starter's in the asker's language). */
+  files: LibraryFile[];
+  /** The example data the preview shows: a starter's with today's dates in the asker's time zone. */
+  example: unknown;
+}
+
+/** `GET /api/library`: every entry; with `q`, the matching ones, best first, at most 24, and how they were found. */
+export interface LibraryListResponse {
+  by?: 'meaning' | 'words';
+  entries: LibraryEntry[];
+}
+
+/**
+ * Why a copy cannot be offered. The first six come from the runner,
+ * which alone knows the secrets' values; the hub finds the others.
+ */
+export const LIBRARY_FAULTS = [
+  'not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value',
+  'owner_data', 'email', 'looks_like_key', 'missing', 'invalid_json', 'widget_json', 'embed', 'jobs', 'script_missing',
+  // An example with the set-up steps' key, which would mark them done for whoever takes it.
+  'example_setup',
+  // Queries, a control character, or a copy too costly to check.
+  'queries', 'control_characters', 'too_costly',
+  // A tile that wraps a project of the workspace.
+  'project',
+  // An idea of a gallery (its files against its index, idea.json, the rules of a widget's
+  // page, a `from` it may not have) and the repository's check of one (its licence, its name).
+  'hash', 'index', 'idea_json', 'page', 'from', 'licence', 'name',
+  // A version lower than the one listed.
+  'version',
+  // A project of a gallery: its project.json, its lock.
+  'project_json', 'lock',
+] as const;
+export type LibraryFault = (typeof LIBRARY_FAULTS)[number];
+
+/** One fault of a copy: the file, the line (1 and up; null for the whole file), why, and the sentence for a person. */
+export interface LibraryProblem {
+  file: string;
+  line: number | null;
+  reason: LibraryFault;
+  message: string;
+  /** The code of `message`. */
+  messageSaid?: Said;
+}
+
+/**
+ * `GET /api/library/prepared/:widget`: what the offer dialog shows,
+ * exactly what an offer would make into an entry. `shown` is the hash the offer sends back.
+ */
+export interface PreparedOffer {
+  widget: string;
+  /** The commit the runner uploaded it from. */
+  commit: string;
+  files: LibraryFile[];
+  /** example.json, parsed; null when it is missing or not JSON (a problem says so). */
+  example: unknown;
+  title: string;
+  description: string;
+  contacts: string[];
+  wantsSecrets: string[];
+  hasScript: boolean;
+  /** SHA-256 of all of the above that an entry is made of, lower-case hex. */
+  shown: string;
+  problems: LibraryProblem[];
+  /** The preview document of this copy, sealed for its owner and this session. */
+  preview: string;
+  /** The owner's entry of this widget, which an offer gives its next version; null for a first offer. */
+  entry: string | null;
+  /** The project of packages that goes with it, from the owner's record now; null for none. */
+  project: EntryProjectView | null;
+}
+
+/** `POST /api/library`. */
+export interface OfferRequest {
+  widget: string;
+  consent: string;
+  shown: string;
+}
+
+/** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */
+export interface TakeRequest {
+  /**
+   * The version of the entry the person saw, required. When it is not the current one,
+   * 409 `changed` with the current entry ({@link TakeChangedResponse}), and nothing is taken.
+   */
+  version: number;
+  /** Another name for the copy; null or left out for the entry's own. */
+  as?: string | null;
+  /** Place the tile in the first free spot of the board (default true). */
+  place?: boolean;
+  /** Required for another person's entry with a script, once the page showed it. */
+  script?: 'seen';
+  /**
+   * Required for an entry that goes with a project of packages, also one's own: the project's
+   * `digest` as the page showed it (EntryProjectView). Another one is 409 `changed`.
+   */
+  project?: string;
+}
+
+/**
+ * 202 of a take. For an entry that goes with a project of packages, `project` says what comes
+ * first: `installing`, the packages are being installed in the workspace and the tile follows (the
+ * outcome of `trigger` comes when both are done, or when either failed); `there`, the workspace has
+ * that project at that lock with those hosts already, and it is used as it is.
+ */
+export interface TakeResponse {
+  trigger: string;
+  project?: 'installing' | 'there';
+}
+
+/**
+ * 409 of `POST /api/library/:id/take` with `error.code` `changed`: the entry as
+ * `GET /api/library/:id` answers it now, to show again; null when it went meanwhile.
+ * Other refusals of a take: 409 `take_pending` while one waits, 429 `too_many_takes`.
+ */
+export interface TakeChangedResponse {
+  error: { code: 'changed'; message: string };
+  entry: LibraryEntryFull | null;
+}
+
+/**
+ * The consent before a person's own entry is made into an idea
+ * of the product's gallery, and its version, which the page sends and the hub records with the
+ * contribution, as an offer's consent is recorded. A change of the text is a new version.
+ */
+export const GALLERY_CONSENT_VERSION = '5';
+export const GALLERY_CONSENT_TEXT =
+  "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.";
+/**
+ * The address of the product's gallery repository, where a contribution is proposed as a change.
+ * Empty would mean that it has no public address, which the page
+ * then says in words.
+ */
+export const GALLERY_REPOSITORY_URL = 'https://github.com/andretheile/tilee-gallery';
+/** The address of the product's own source repository, linked from the sign-in pages. */
+export const SOURCE_REPOSITORY_URL = 'https://github.com/andretheile/tilee';
+/** The licence of the product's own gallery. */
+export const GALLERY_LICENCE = 'Apache-2.0';
+
+/** `POST /api/library/:id/contribution`: what the person typed. */
+export interface ContributionRequest {
+  /** The version of the consent text the person saw. */
+  consent: string;
+  /** The idea's name: its folder in the gallery, lowercase letters, digits and hyphens. */
+  name: string;
+  /** The name to be credited by, as typed; null or empty for none. */
+  credit: string | null;
+  /** The idea's version: 1 for a new idea, higher for a new version of one the gallery has. */
+  version: number;
+  /** The version of the entry the person saw; another one is 409 `changed`. */
+  entryVersion: number;
+  /** The card's texts: English always, German when given. */
+  en: { title: string; description: string };
+  de?: { title: string; description: string } | null;
+  tags?: string[];
+  /** For a tile that runs a project of packages: the digest of the project the consent named (EntryProjectView `digest`). */
+  project?: string;
+  /**
+   * For a tile whose project goes with it (ContributionProject `new` or `changed`): what the project
+   * is for, as project.json says it, English required, German when given (each at most
+   * GALLERY_PROJECT_PURPOSE_MAX characters). Without it such a tile is 400 `purpose_required`; a text
+   * the gallery's check refuses is 400 `invalid_purpose` with `field` `en` or `de`. Not used, and not
+   * needed, when only the tile goes.
+   */
+  purpose?: { en: string; de?: string | null };
+}
+
+/**
+ * `GET /api/library/:id/contribution`: how the project of packages the person's tile names stands
+ * against the product's gallery before the folder is made (ContributionProject `kind`); `gallery`
+ * is the gallery's purpose of it when the gallery has it, else null. `project` null for a tile that
+ * names none.
+ */
+export interface ContributionStanding {
+  project: { kind: 'there' | 'new' | 'changed'; name: string; gallery: { en: string; de: string | null } | null } | null;
+}
+
+/**
+ * The consent before a person's own entry is proposed to the product's gallery through this
+ * server's account there, and its version: besides what the consent above says, that the server's
+ * administrator looks at it first, that it is proposed publicly, and that the person's handle is
+ * named with it. A change of the text is a new version.
+ */
+export const GALLERY_PROPOSAL_CONSENT_VERSION = '6';
+export const GALLERY_PROPOSAL_CONSENT_TEXT =
+  "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. This server's administrator looks at it before it leaves this server. Then it is proposed publicly at the gallery, where a maintainer decides, and my handle on this server is named publicly with it as the one who proposed it. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.";
+
+/**
+ * What the consent says besides for a tile that runs a project of packages: its text follows the
+ * consent's own, with the project's values, in the same version, and the yes names the project's
+ * digest (ContributionRequest `project`), which a proposal keeps. The purpose it names is the one the
+ * person wrote in the dialog, and only when the project's folder goes with the tile.
+ */
+export const GALLERY_PROJECT_CONSENT_TEXT =
+  'With it I give the project {name} to everyone under the same licence: its lock, which names the package {package} at version {version} and every package from PyPI it installs (in all: {n}), each with its hashes, the hosts it may reach: {hosts}, and, when its folder goes with the tile, its purpose as I wrote it here.';
+
+/** The consent's text for a tile: its own text, and for a tile with a project the sentence that names it (in English). */
+export function galleryConsentFor(text: string, project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'> | null): string {
+  if (!project) return text;
+  const values: Record<string, string> = { name: project.name, package: project.package, version: project.version, n: String(project.packages.length), hosts: project.hosts.join(', ') };
+  return `${text} ${GALLERY_PROJECT_CONSENT_TEXT.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '')}`;
+}
+
+/**
+ * The project of packages a tile shared with everyone names, as the hub compared it with what the
+ * gallery has: `there`, the gallery has it at that lock with those hosts, and the tile uses it as it
+ * is (no files); `new`, the gallery has no project of that name; `changed`, the gallery has it at
+ * another lock or with other hosts, at version `from`. For `new` and `changed`, `files` is the folder
+ * `projects/<name>/` the hub made from the person's record of the project (project.json, lock.txt).
+ */
+export interface ContributionProject {
+  kind: 'there' | 'new' | 'changed';
+  name: string;
+  package: string;
+  /** The main package's version in the lock. */
+  version: string;
+  /** How many packages the lock names, the main one among them. */
+  packages: number;
+  hosts: string[];
+  /** The gallery's version of the project for `changed`; null otherwise. */
+  from: number | null;
+  /** The project's version in the files (`new` 1, `changed` one above `from`); for `there` the gallery's. */
+  to: number;
+  files: LibraryFile[];
+}
+
+/**
+ * 201 of `POST /api/library/:id/contribution`: the idea's folder as a gallery holds it, file by
+ * file. On a server without an account at the gallery's host (`zip`) also as one download, which
+ * the person takes to the gallery's repository; on one with it (`propose`) the person proposes it
+ * next, with the hash of what they saw (`POST /api/library/:id/proposal`).
+ */
+export type ContributionResponse =
+  | {
+      kind: 'zip';
+      name: string;
+      /** Every file of the folder `tiles/<name>/`, as it is in the download. */
+      files: LibraryFile[];
+      /** The project of packages the tile names, null for none; its files go into the download as `projects/<name>/<file>`. */
+      project: ContributionProject | null;
+      /** A stored (uncompressed) zip of `tiles/<name>/<file>` for each file above, and of the project's files, base64. */
+      zip: string;
+      /** SHA-256 of the zip, hex. */
+      hash: string;
+      /** Where it goes: GALLERY_REPOSITORY_URL, empty while it has none. */
+      repository: string;
+    }
+  | {
+      kind: 'propose';
+      name: string;
+      files: LibraryFile[];
+      /** The project of packages the tile names, null for none. */
+      project: ContributionProject | null;
+      /** The hash of the files and the project's files (proposalHash), which the proposal names. */
+      hash: string;
+    };
+
+/** `POST /api/library/:id/proposal`: what the person typed, as for the contribution, and the hash of the files they saw. */
+export interface ProposalRequest extends ContributionRequest {
+  hash: string;
+}
+
+/**
+ * Where a proposal stands. `waiting` for the administrator (`sending` while a send goes on); `sent`:
+ * its pull request is open at the gallery; `merged`: the gallery took it; `closed`: the gallery
+ * closed it without taking it; `declined`: the administrator did not send it; `refused`: it failed
+ * the gallery's check when it was to be sent.
+ */
+export type ProposalState = 'waiting' | 'sending' | 'sent' | 'merged' | 'closed' | 'declined' | 'refused';
+
+/** Why a request to the gallery's host failed, as the page says it (hub/src/gallery-host.ts), and the hub's own reasons not to send. */
+export interface ProposalFailure {
+  /**
+   * The host's: `token`, `repository`, `redirect`, `timeout`, `too_large`, `network`, `status`,
+   * `invalid`. The hub's: `version` (the gallery has this version or a higher one: `detail` is it),
+   * `branch` (a branch of the name is there and is not this proposal's), `merge` (the host did not
+   * merge it: `detail` is its message), `project_version` (the gallery has the version of the tile's
+   * project that this one would be, or a higher one: `detail` is it), `send_time` (the send's requests
+   * took longer than PROPOSAL_LIMITS.sendMs: `detail` is its seconds), `tree_truncated` (the host did
+   * not list the whole tree, so the tiles a change of a project touches cannot all be named).
+   */
+  code: string;
+  status: number | null;
+  detail: string;
+  at: string;
+}
+
+/** A proposal as its person sees it, on the card of their entry. */
+export interface ProposalView {
+  id: string;
+  state: ProposalState;
+  name: string;
+  version: number;
+  madeAt: string;
+  /** The pull request's address once it was sent. */
+  link: string | null;
+  /** The administrator's sentence when they declined it, as they wrote it; null for none. */
+  reason: string | null;
+  /** Why it failed the check when it was to be sent. */
+  problems: LibraryProblem[];
+}
+
+/** A proposal as the administrators' list shows it. */
+export interface AdminProposal extends ProposalView {
+  /** The card's English title. */
+  title: string;
+  /** The handle named with it at the gallery. */
+  handle: string;
+  /** Null once its account was deleted. */
+  entry: string | null;
+  hash: string;
+  consent: string;
+  sentAt: string | null;
+  /** When the gallery last answered for its pull request, and since when it has not. */
+  checkedAt: string | null;
+  checkFailedAt: string | null;
+  /** The last send or merge that did not go through, while it is not sent or not merged. */
+  failure: ProposalFailure | null;
+  /** The version of the idea the gallery had when it was sent, which it replaces; null for a new one. */
+  replaces: number | null;
+  /** The project of packages the tile names, as it was proposed; null for none. */
+  project: ProposalProject | null;
+}
+
+/**
+ * The project of a proposal: its name and how it stood against the gallery when it was proposed
+ * (ContributionProject's `kind`, `from` and `to`); `files` only in AdminProposalFull, empty for `there`.
+ */
+export interface ProposalProject {
+  kind: 'there' | 'new' | 'changed';
+  name: string;
+  from: number | null;
+  to: number;
+  /** For `there`: the lock's sha256 and the hosts the gallery had, which a send finds there again or does not send. */
+  lockSha256: string;
+  hosts: string[];
+  /** The digest of the project the person's consent named (EntryProjectView `digest`, projectYes). */
+  digest: string;
+}
+
+/** `GET /api/admin/proposals/:id`: one proposal with its files as the person saw them, and its preview. */
+export interface AdminProposalFull extends AdminProposal {
+  files: LibraryFile[];
+  /** The files of `projects/<name>/` that go with it, as the person saw them; empty for none. */
+  projectFiles: LibraryFile[];
+  example: unknown;
+  /** The address of its preview document, sealed for this administrator and session. */
+  preview?: string;
+}
+
+/** The hub's account at the gallery's host, as the administrators see it: never its token. */
+export interface GalleryAccountView {
+  /** The repository it proposes to, `<owner>/<name>`, and its address. */
+  repository: string;
+  url: string;
+  /** The App's id (GALLERY_APP_ID). */
+  appId: string;
+  /** The name the App acts under, `<its name>[bot]`, once the host said it. */
+  login: string | null;
+  checkedAt: string | null;
+  /** Why the App does not work now: the host refused its key or token, it is not installed on the repository, it may not write. */
+  failure: ProposalFailure | null;
+}
+
+/** `GET /api/admin/proposals`. */
+export interface ProposalsResponse {
+  account: GalleryAccountView;
+  proposals: AdminProposal[];
+}
+
+/** `GET /api/gallery/ideas`, in the asker's language. */
+export interface GalleryIdea {
+  id: string;
+  title: string;
+  text: string;
+  ask: string;
+  needs: string | null;
+}
+
+export interface GalleryIdeasResponse {
+  ideas: GalleryIdea[];
+}
+
+/** One offer card under a builder's answer: the entry and the builder's sentence, shown as text. */
+export interface OfferCard {
+  entry: string;
+  sentence: string;
+}
+
+/** A match of `POST /api/widgets/search`. */
+export type SearchMatch =
+  | { kind: 'own'; widget: string; title: string; description: string; score: number | null }
+  | { kind: 'entry'; entry: LibraryEntry; score: number | null };
+
+export interface SearchResponse {
+  by: 'meaning' | 'words';
+  matches: SearchMatch[];
+}
+
+/**
+ * The lines the page puts before the user's original request after an offer card, as the
+ * builder's manual (manual/library.md) quotes them. They are prompts, in English.
+ */
+export const LIBRARY_BUILD_NEW_LINE = 'Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.'; // i18n-ignore
+/**
+ * The taken widget by its name alone, never by its title or any other text of the entry,
+ * which another account wrote. `widget` is the name the runner gave it (a widget name, never more).
+ */
+export function libraryStartFromLine(widget: string): string {
+  const name = WIDGET_NAME_PATTERN.test(widget) ? widget : 'the-widget';
+  return `Start from widgets/${name}/, which the user just took from the library: change that widget for this request instead of building a new one.`; // i18n-ignore
+}
+
+/**
+ * The `updatedAt` a preview frame is told with its example data in `board:init`, so that
+ * `board.update` can base a write on it. A preview's writes stay in the page's memory.
+ */
+export const PREVIEW_UPDATED_AT = '1970-01-01T00:00:00.000Z';
+
+// --- Publishing into an account from outside ---------------------------------------------------
+
+/** A source's token: `bs_` and 43 url-safe characters. The hub keeps only its hash. */
+export const SOURCE_TOKEN_PATTERN = /^bs_[A-Za-z0-9_-]{43}$/;
+/** A source's id: `ps_` and 12 url-safe characters. */
+export const SOURCE_ID_PATTERN = /^ps_[A-Za-z0-9_-]{12}$/;
+/**
+ * The source's own word for what it publishes, such as a commit or a tag: at most 80
+ * characters of letters, digits and `. _ + : @ / -`, starting with a letter or a digit. It stands in a
+ * commit message and in a manifest that agents read, so it is a word and never a sentence.
+ */
+export const PUBLISH_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+:@/-]{0,79}$/;
+
+export const PUBLISH_LIMITS = {
+  /** Sources an account may have at once. */
+  sourcesPerAccount: 20,
+  /** The widgets a source may publish, and its sites. */
+  widgetsPerSource: 20,
+  sitesPerSource: 5,
+  /** Publishes of widgets and their data, an hour for a source and a day for an account. */
+  widgetsPerHour: 30,
+  widgetsPerDay: 200,
+  /** Publishes of sites, counted apart from those of widgets. */
+  sitesPerHour: 6,
+  sitesPerDay: 30,
+} as const;
+
+/** What a source last did, as Settings shows it. */
+export interface SourcePublish {
+  at: string;
+  kind: 'widget' | 'data' | 'site';
+  name: string;
+  /** The source's word; null for data, which has none. */
+  version: string | null;
+  /**
+   * `taken`: in the workspace (with `commit`); `stored`: data stored; `waiting`: the workspace is
+   * waking or taking it; else why it was not: `not_yours`, `workspace_changes`, `too_many_sites`,
+   * `not_woken`, `no_answer`, `lost` (the hub restarted meanwhile), `failed`.
+   */
+  outcome: string;
+  commit: string | null;
+  /** The runner's sentence for a refusal or a failure, for the person; never shown to the source. */
+  message: string | null;
+}
+
+/** A source as `GET /api/sources` lists it; never its token. */
+export interface PublishSource {
+  id: string;
+  name: string;
+  widgets: string[];
+  sites: string[];
+  /** Whether a widget or site it publishes for the first time is placed on the board. */
+  place: boolean;
+  /** The last day it may publish (`YYYY-MM-DD`, in the account's time zone), or null for none. */
+  ends: string | null;
+  /** Whether that day is over: the source can publish nothing more, and its token answers as an unknown one. */
+  ended: boolean;
+  createdAt: string;
+  /** The person who made it (a manager, for a page account). */
+  createdBy: { id: string; name: string } | null;
+  last: SourcePublish | null;
+}
+
+export interface SourcesResponse {
+  sources: PublishSource[];
+  limits: typeof PUBLISH_LIMITS;
+}
+
+/** `POST /api/sources`: the source, and its token, shown this once. */
+export interface MadeSourceResponse {
+  source: PublishSource;
+  token: string;
+}
+
+/**
+ * `from` of a published widget or site: `{ "source", "version" }`, the source's name
+ * (a widget name) and its word, and nothing else; null for anything else.
+ */
+export function publishedFromOf(raw: unknown): PublishedFrom | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  if (Object.keys(value).some((key) => key !== 'source' && key !== 'version')) return null;
+  if (typeof value.source !== 'string' || !WIDGET_NAME_PATTERN.test(value.source)) return null;
+  if (typeof value.version !== 'string' || !PUBLISH_VERSION_PATTERN.test(value.version)) return null;
+  return { source: value.source, version: value.version };
+}
+
+// --- Channels -------------------------------------------------------------------------------------
+
+/** The ways the hub reaches a person outside the board: Telegram (one bot for the server) and mail. */
+export const CHANNEL_NAMES = ['telegram', 'mail'] as const;
+export type ChannelName = (typeof CHANNEL_NAMES)[number];
+export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail';
+
+/** Messages a day out per account and channel, and characters per message. */
+export const CHANNEL_LIMITS = { perDay: 40, textMax: 4000, pairingMinutes: 10, tellsPerRun: 5, tellTextMax: 8000 } as const;
+
+/** `GET /api/channels`, a session's: what the account has switched on, per channel the server has. */
+export interface ChannelsResponse {
+  /** Null while the server has no bot (TELEGRAM_TOKEN_FILE). */
+  telegram: {
+    /** The bot's user name without "@", once the hub has asked Telegram for it; null before. */
+    bot: string | null;
+    paired: boolean;
+    /** When it was paired. */
+    since: string | null;
+    /** What the assistant sends with bin/board tell goes here too. */
+    assistant: boolean;
+    /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
+    pairingUntil: string | null;
+    sentToday: number;
+  } | null;
+  /** Null while the server has no mail. */
+  mail: {
+    /** The account's confirmed address, or null: then mail cannot be switched on. */
+    address: string | null;
+    on: boolean;
+    assistant: boolean;
+    sentToday: number;
+  } | null;
+  perDay: number;
+}
+
+/** `POST /api/channels/telegram/pairing`: the code, shown this once, good for 10 minutes and one use. */
+export interface TelegramPairingResponse {
+  code: string;
+  expiresAt: string;
+  bot: string | null;
+  /** https://t.me/<bot>?start=<code>, which opens the chat with the code ready to send; null before the bot's name is known. */
+  link: string | null;
+}
+
+/** `POST /api/workspace/runs/:run/tell`: what became of the text, per channel the person switched on for it. */
+export interface TellResponse {
+  /**
+   * Per channel: whether the text was queued, or why not; and of the files it carried,
+   * those that were not queued with it and why (the day's 40 count each file). Whether a
+   * queued file reached the chat the board says later, of each that did not.
+   */
+  told: { channel: ChannelName; sent: boolean; reason?: 'daily_limit' | 'not_available' | 'no_address'; filesNotSent?: { ref: string; reason: 'daily_limit' }[] }[];
+}
+
+// --- Files and pictures from a workspace to its person ----------------------------------------
+
+/** At most 20 MB per file and 30 days for a chat's file; what an account keeps counts toward UPLOADS_LIMIT_MB. */
+export const GIVEN_FILE_MAX_BYTES = 20 * 1024 * 1024;
+export const GIVEN_FILE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** At most 20 pictures per widget. */
+export const WIDGET_PICTURES_MAX = 20;
+/** At most 4 files attached to a single `bin/board tell --file`. */
+export const TELL_FILES_MAX = 4;
+
+/** A widget picture's key (`--as <key>`): lowercase letters, digits, dots, hyphens, underscores. */
+export const PICTURE_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** The 24-hex id of a given file (`file:<id>`). */
+export const GIVEN_FILE_ID_PATTERN = /^[0-9a-f]{24}$/;
+/** Pattern matching `file:<id>` references in assistant/builder answers. */
+export const GIVEN_FILE_REF_PATTERN = /\bfile:([0-9a-f]{24})\b/g;
+
+/** One file or picture referenced in a chat answer, resolved for the signed-in owner. */
+export interface GivenFileRef {
+  id: string;
+  /** The cleaned file name, shown as text. */
+  name: string;
+  size: number;
+  /** True only when the hub verified and re-encoded the bytes as PNG, JPEG, WebP or GIF. */
+  picture: boolean;
+  /** Verified image MIME type when `picture` is true, else `application/octet-stream`. */
+  type: string;
+  /** Sealed URL on WIDGET_ORIGIN (`/f/<sealed>`), or null once expired after 30 days. */
+  url: string | null;
+  /** True once the 30-day retention window elapsed and the hub deleted the bytes. */
+  expired?: boolean;
+}
+
+/** `POST /api/workspace/files`: what the hub returns when a file or widget picture is given. */
+export interface GiveFileResponse {
+  id: string;
+  /** `file:<id>` for chat files; null for widget pictures (reached via `board.picture(key)`). */
+  ref: string | null;
+  name: string;
+  size: number;
+  picture: boolean;
+  type: string;
+  widget?: string;
+  key?: string;
+  /** A picture's size and frames, as the decoding gave them. */
+  width?: number;
+  height?: number;
+  frames?: number;
+  /**
+   * A chat file that starts as a picture but is kept as a download only: the sentence that says
+   * which bound for a picture it went beyond, or that it could not be read as a picture.
+   */
+  notPicture?: string;
+}
+
+/** One entry in `GET /api/files` (session) and `GET /api/workspace/files` (a run's `bin/board file list`). */
+export interface GivenFileInfo {
+  id: string;
+  /** `file:<id>` for a file of the chat; null for a widget's picture. */
+  ref: string | null;
+  kind: 'chat' | 'widget';
+  name: string;
+  size: number;
+  picture: boolean;
+  type: string;
+  widget: string | null;
+  key: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  expired: boolean;
+}
+
+/** `GET /api/files`: the account's given files and space used beside DATA_LIMIT_MB. */
+export interface GivenFilesResponse {
+  /** The bytes of these files. */
+  used: number;
+  /** What the account's workspace keeps on the hub in all: its snapshots, sites and history with these. */
+  kept: number;
+  /** UPLOADS_LIMIT_MB, for all of `kept`. */
+  limit: number;
+  files: GivenFileInfo[];
+}
+

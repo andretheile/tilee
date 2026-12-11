@@ -1,0 +1,418 @@
+#!/usr/bin/env bash
+# Puts a dump of a workspace's database back into the running workspace, in place of what is there
+# now.
+#
+#   scripts/restore-database <handle> <dump>           says what it replaces, asks for the handle
+#   scripts/restore-database <handle> <dump> --yes     without asking (for scripts)
+#   ... --max-bytes <n>          the database may grow to this while the dump is put back (default:
+#                                the workspace's allowance, BOARD_ALLOWANCE of its container)
+#   ... --max-seconds <n>        and the putting back may take this long (default 21600)
+#
+# Bounded: what a dump makes run while it is put back
+# (a materialized view's refresh, a function behind a check or an index) is bounded two ways. Its
+# temporary files, by PostgreSQL itself: the role backup gets temp_file_limit for the database board,
+# what --max-bytes leaves beside the database (a superuser's setting, which the dump cannot change),
+# and an entry that goes beyond it fails with PostgreSQL's error. Everything else, by a watch inside
+# the container, as the database's own role db, ten times a second (BOARD_RESTORE_WATCH_SECONDS): a
+# statement of the role backup that has run longer than BOARD_RESTORE_STATEMENT_SECONDS (default
+# 1800), a database and its temporary files beyond --max-bytes, or a putting back longer than
+# --max-seconds ends every session of backup in the database and the pg_restore process itself, by
+# its id; the script says what happened, "ended" only when it was, and exits with 1. The restore's
+# session is found by its role, never by a name it could change (application_name is anyone's to
+# set). (A time limit given to pg_restore's own session would not hold: it sets statement_timeout to
+# 0 itself.)
+#
+# "In place of" means: everything the workspace made in its database (all that is in the schema
+# public: tables with their rows, views, sequences, functions, types and the rest; and its large
+# objects) is removed first, all of it or, when something cannot be removed, nothing; then the
+# dump's is made again. Afterwards the database holds what the dump holds and nothing of what was
+# there before. What the workspace's own set-up made stays as it is: the roles and their rights,
+# the extensions, the schema board with its guard. Before anything is removed, the database as it
+# is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you.
+#
+# The dump is put back as the role backup, which acts as the workspace's own role board_rw, never as
+# db, the server's own role: a dump is the workspace's own content, and whatever is in it (a function
+# behind a check, an index on an expression, a default, a generated column, a trigger) runs while it
+# is put back, so it must run with no more rights than the workspace has anyway. Only the schema
+# public and the large objects are taken from the dump, also from a dump of the whole database,
+# without its owners and rights (--no-owner --no-privileges): the rights come
+# from the workspace's own set-up, as for anything it makes.
+#
+# What does not come back is said object by object, with the database's own message, and the script
+# then exits with 1; everything else of the dump is back all the same. Needs the workspace running
+# and its database ready.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+usage() {
+  sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+handle=""
+dump=""
+yes=0
+max_bytes=""
+max_seconds=21600
+statement_seconds="${BOARD_RESTORE_STATEMENT_SECONDS:-1800}"
+next=""
+for arg in "$@"; do
+  if [[ -n "$next" ]]; then
+    [[ "$arg" =~ ^[1-9][0-9]*$ ]] || die "$next takes a whole number"
+    if [[ "$next" == --max-bytes ]]; then max_bytes="$arg"; else max_seconds="$arg"; fi
+    next=""
+    continue
+  fi
+  case "$arg" in
+    --yes) yes=1 ;;
+    --max-bytes | --max-seconds) next="$arg" ;;
+    -h | --help) usage ;;
+    -*) die "unknown option $arg" ;;
+    *)
+      if [[ -z "$handle" ]]; then handle="$arg"
+      elif [[ -z "$dump" ]]; then dump="$arg"
+      else die "one handle and one dump, please"
+      fi ;;
+  esac
+done
+[[ -z "$next" ]] || die "$next takes a whole number"
+[[ -n "$handle" && -n "$dump" ]] || usage
+check_handle "$handle"
+set_names "$handle"
+hold_check "$handle"
+[[ -f "$dump" && -r "$dump" ]] || die "$dump is not a file you can read"
+[[ "$(head -c 5 "$dump")" == PGDMP ]] || die "$dump is not a dump in pg_dump's custom format (scripts/backup and scripts/remove-workspace write those)"
+container_running "$CONTAINER" || die "$CONTAINER is not running; start it first (scripts/add-workspace $handle)"
+if [[ -z "$max_bytes" ]]; then
+  max_bytes="$(docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" | sed -n 's/^BOARD_ALLOWANCE=\([0-9][0-9]*\)$/\1/p' | head -n 1)"
+  [[ -n "$max_bytes" ]] || max_bytes="$(allowance_bytes "${BOARD_WS_ALLOWANCE:-8g}")"
+fi
+
+work="$(mktemp -d)"
+list_in=""
+temp_limited=0
+cleanup() {
+  if [[ -n "$list_in" ]]; then docker exec --user db "$CONTAINER" rm -f -- "$list_in" "$list_in.pid" "$list_in.pid.end" >/dev/null 2>&1 || true; fi
+  if [[ "$temp_limited" == 1 ]]; then unlimit_temp >/dev/null 2>&1 || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Everything below goes through the workspace's own server, as backup (the Unix user db may log in
+# as it, nobody else may), with nothing but pg_catalog on the search path. Standard input is passed on.
+in_container() { docker exec -i --user db "$CONTAINER" "$@"; }
+as_backup() {
+  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
+    psql -X -At -q -v ON_ERROR_STOP=1 --username=backup --dbname=board "$@"
+}
+
+# A restore is a first need. Only a volume that was looked at and is empty is
+# taken for one without a database; otherwise the next step says whether the database is ready.
+if [[ "$(database_presence "$DB_VOLUME" "$WORKSPACE_IMAGE" || true)" == absent ]]; then
+  echo "Workspace $handle has no database yet; creating and starting it before restore..."
+  ensure_out="$(docker exec --user db "$CONTAINER" /opt/board/runner/exec/board-db ensure 2>&1)" \
+    || die "could not create the database of $handle before restore: $(printf '%s' "$ensure_out" | head -c 300)"
+fi
+
+# The database is ready, and backup is what it must be: logged in as itself, acting as board_rw.
+who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
+  || die "the database of $handle is not ready: $(printf '%s' "$who" | head -c 300 | terminal_safe)"
+[[ "$who" == "backup board_rw" ]] \
+  || die "the database of $handle is not ready for this: the role backup is \"$who\", not backup acting as board_rw (scripts/add-workspace $handle --recreate sets it up)"
+
+# The dump's table of contents: the schema public, and the large objects (which belong to no
+# schema). Everything else (the schemas themselves, the schema board and its guard, the event
+# trigger, the extensions, the rights) is left out.
+in_container pg_restore --list <"$dump" >"$work/all" 2>"$work/err" \
+  || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
+in_container pg_restore --list --schema=public --no-owner --no-privileges <"$dump" >"$work/public" 2>"$work/err" \
+  || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
+awk 'NR == FNR { if ($0 !~ /^;/ && $0 != "") keep[$0] = 1; next }
+     /^;/ || $0 == "" { next }
+     ($0 in keep) || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
+  "$work/public" "$work/all" >"$work/list"
+total="$(grep -c . "$work/list" || true)"
+[[ "$total" -gt 0 ]] || die "$dump holds nothing of a workspace (no schema public, no large objects); nothing was replaced"
+
+# What it puts back, and what it removes.
+kind() { grep -cE "^[0-9]+; [0-9]+ [0-9]+ $1 public " "$work/list" || true; }
+lobs="$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA) - ' "$work/list" || true)"
+created="$(sed -n 's/^; Archive created at //p' "$work/all" | head -n 1)"
+from_dump="$(kind TABLE) tables, $(($(kind VIEW) + $(kind 'MATERIALIZED VIEW'))) views, $(kind SEQUENCE) sequences, $(($(kind FUNCTION) + $(kind PROCEDURE) + $(kind AGGREGATE))) functions, $(($(kind TYPE) + $(kind DOMAIN))) types"
+if [[ "$lobs" -gt 0 ]]; then from_dump="$from_dump and large objects"; fi
+now="$(as_backup <<'SQL' 2>&1
+SELECT (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind IN ('r', 'p', 'f'))
+  || ' tables, '
+  || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind IN ('v', 'm')) || ' views, '
+  || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind = 'S') || ' sequences, '
+  || (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = r.oid) || ' functions, '
+  || (SELECT count(*) FROM pg_type t WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = r.oid AND t.typtype IN ('c', 'd', 'e', 'r')
+        AND (t.typrelid = 0 OR (SELECT c.relkind FROM pg_class c WHERE c.oid = t.typrelid) = 'c')) || ' types, '
+  || (SELECT count(*) FROM pg_largeobject_metadata l WHERE l.lomowner = r.oid) || ' large objects; '
+  || pg_size_pretty(pg_database_size('board')) || ' in all'
+FROM pg_roles r WHERE r.rolname = 'board_rw';
+SQL
+)" || die "the database of $handle could not be read: $(printf '%s' "$now" | head -c 300 | terminal_safe)"
+others="$(as_backup -c "select count(*) || coalesce(' (' || string_agg(distinct usename, ', ') || ')', '') from pg_stat_activity where datname = 'board' and backend_type = 'client backend' and pid <> pg_backend_pid()" 2>&1)" || others="?"
+
+echo "This puts $dump${created:+ (dumped $created)} into the database of the workspace $handle ($CONTAINER), in place of what is there:"
+echo "  removed:  $now"
+echo "  put back: $from_dump, $total entries of the dump in all"
+echo "  kept:     the roles and their rights, the extensions, the schema board and its guard"
+echo "  open sessions in the database besides this one: $others; they are not ended, and the removal waits up to 30 s for what they hold"
+if [[ "$yes" != 1 ]]; then
+  [[ -t 0 ]] || die "this asks for confirmation; without a terminal, add --yes"
+  read -r -p "Type the handle to confirm: " answer
+  [[ "$answer" == "$handle" ]] || die "not confirmed; nothing was replaced"
+fi
+
+# The database as it is, before anything is removed.
+removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
+mkdir -p -m 700 "$removed_dir"
+chmod 700 "$removed_dir" || die "cannot make $removed_dir readable only by you"
+before="$removed_dir/$DB_VOLUME-$(date -u +%Y-%m-%dT%H%M%SZ)-before-restore.dump"
+if ! dump_database >"$before" 2>"$work/err"; then
+  rm -f "$before"
+  die "the database as it is could not be dumped, so nothing was replaced: $(head -c 300 "$work/err" | terminal_safe)"
+fi
+chmod 600 "$before"
+echo "Dumped the database as it was to $before"
+
+# Everything of the workspace's in the schema public, and its large objects: removed in one
+# transaction, so that either all of it goes or, when something cannot, nothing. What belongs to an
+# extension is left to the extension.
+if ! as_backup --single-transaction --file=- >"$work/out" 2>"$work/err" <<'SQL'; then
+SET search_path = pg_catalog, pg_temp;
+SET lock_timeout = '30s';
+DO $$
+DECLARE
+  me oid := (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'board_rw');
+  ns oid := 'public'::regnamespace;
+  o record;
+  left_over text;
+BEGIN
+  FOR o IN SELECT c.oid, c.relkind FROM pg_class c
+           WHERE c.relnamespace = ns AND c.relowner = me
+             AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+           ORDER BY c.oid LOOP
+    -- Gone already when it went with one before it (CASCADE).
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = o.oid);
+    EXECUTE format('DROP %s %s CASCADE',
+      CASE o.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'f' THEN 'FOREIGN TABLE' WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END,
+      o.oid::regclass);
+  END LOOP;
+  FOR o IN SELECT p.oid FROM pg_proc p
+           WHERE p.pronamespace = ns AND p.proowner = me
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+           ORDER BY p.oid LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid = o.oid);
+    EXECUTE format('DROP ROUTINE %s CASCADE', o.oid::regprocedure);
+  END LOOP;
+  -- Types of their own: composite, domain, enum, range, and shells (not the row type of a table,
+  -- not an array or a multirange type, which go with the type they belong to).
+  FOR o IN SELECT t.oid, t.typtype FROM pg_type t
+           WHERE t.typnamespace = ns AND t.typowner = me
+             AND t.typtype IN ('b', 'c', 'd', 'e', 'r', 'p')
+             AND (t.typrelid = 0 OR EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c'))
+             AND NOT EXISTS (SELECT 1 FROM pg_type e WHERE e.typarray = t.oid)
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e')
+           ORDER BY t.oid LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_type t WHERE t.oid = o.oid);
+    EXECUTE format('DROP %s %s CASCADE', CASE o.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, o.oid::regtype);
+  END LOOP;
+  FOR o IN SELECT x.oid FROM pg_operator x
+           WHERE x.oprnamespace = ns AND x.oprowner = me ORDER BY x.oid LOOP
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_operator x WHERE x.oid = o.oid);
+    EXECUTE format('DROP OPERATOR %s CASCADE', o.oid::regoperator);
+  END LOOP;
+  FOR o IN SELECT x.collname AS name FROM pg_collation x WHERE x.collnamespace = ns AND x.collowner = me LOOP
+    EXECUTE format('DROP COLLATION IF EXISTS public.%I CASCADE', o.name);
+  END LOOP;
+  FOR o IN SELECT x.conname AS name FROM pg_conversion x WHERE x.connamespace = ns AND x.conowner = me LOOP
+    EXECUTE format('DROP CONVERSION IF EXISTS public.%I CASCADE', o.name);
+  END LOOP;
+  FOR o IN SELECT x.cfgname AS name FROM pg_ts_config x WHERE x.cfgnamespace = ns AND x.cfgowner = me LOOP
+    EXECUTE format('DROP TEXT SEARCH CONFIGURATION IF EXISTS public.%I CASCADE', o.name);
+  END LOOP;
+  FOR o IN SELECT x.dictname AS name FROM pg_ts_dict x WHERE x.dictnamespace = ns AND x.dictowner = me LOOP
+    EXECUTE format('DROP TEXT SEARCH DICTIONARY IF EXISTS public.%I CASCADE', o.name);
+  END LOOP;
+  FOR o IN SELECT x.stxname AS name FROM pg_statistic_ext x WHERE x.stxnamespace = ns AND x.stxowner = me LOOP
+    EXECUTE format('DROP STATISTICS IF EXISTS public.%I', o.name);
+  END LOOP;
+  PERFORM lo_unlink(l.oid) FROM pg_largeobject_metadata l WHERE l.lomowner = me;
+  -- Whatever of the workspace's is still in the schema public (an operator class, say): then
+  -- nothing is removed, and the restore does not start.
+  SELECT string_agg(pg_describe_object(s.classid, s.objid, 0), ', ') INTO left_over
+  FROM pg_shdepend s
+  WHERE s.dbid = (SELECT d.oid FROM pg_database d WHERE d.datname = current_database())
+    AND s.refclassid = 'pg_authid'::regclass AND s.refobjid = me AND s.deptype = 'o'
+    AND s.classid <> 'pg_default_acl'::regclass
+    AND (pg_identify_object(s.classid, s.objid, 0)).schema = 'public';
+  IF left_over IS NOT NULL THEN
+    RAISE EXCEPTION 'these could not be removed: %', left_over;
+  END IF;
+END
+$$;
+SQL
+  die "what is in the database could not be removed, so nothing was (and nothing was put back): $(grep -v '^$' "$work/err" | head -n 5 | terminal_safe)"
+fi
+echo "Removed what was in the database"
+
+# The bound of --max-bytes, made hard where PostgreSQL can bound it itself: the temporary files of every
+# session of backup in this database are limited to what --max-bytes leaves beside the database as
+# it is now, less a sixteenth for the rows the dump writes before its temporary files, so that the
+# watch does not end at the same moment what PostgreSQL refuses by itself (temp_file_limit, for the
+# role backup in the database board, at most the server's own).
+# temp_file_limit is a superuser's setting: the dump, which runs as backup acting as board_rw, can
+# neither raise nor reset it in its session (SET and RESET are refused), nor change the role. A sort,
+# a hash or a temporary table of the dump's that goes beyond it fails with PostgreSQL's own error, as
+# that entry; the watch below stays for what has no such limit (tables, a materialized view's data).
+# The setting is taken back when the restore ends, however it ends; one a killed run left behind only
+# limits backup's temporary files to that bound, and the next restore sets its own.
+as_db_now() {
+  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
+    psql -X -At -q -v ON_ERROR_STOP=1 --username=db --dbname=board "$@"
+}
+unlimit_temp() { as_db_now -c "ALTER ROLE backup IN DATABASE board RESET temp_file_limit"; }
+limits="$(as_db_now -c "select pg_database_size('board') || ' ' || setting from pg_settings where name = 'temp_file_limit'" 2>&1)" \
+  || die "the database's size could not be read, so the restore was not begun; the database is now empty, and $before holds what was in it: $(printf '%s' "$limits" | head -c 300 | terminal_safe)"
+read -r size_now server_temp_kb <<<"$limits"
+[[ "$size_now" =~ ^[0-9]+$ && "$server_temp_kb" =~ ^-?[0-9]+$ ]] || die "the database's size could not be read ($(printf '%s' "$limits" | head -c 100 | terminal_safe)); the database is now empty, and $before holds what was in it"
+temp_kb=$(( (max_bytes - size_now) / 16 * 15 / 1024 ))
+(( temp_kb > 0 )) || temp_kb=0
+if (( server_temp_kb >= 0 && server_temp_kb < temp_kb )); then temp_kb=$server_temp_kb; fi
+temp_limited=1
+as_db_now -c "ALTER ROLE backup IN DATABASE board SET temp_file_limit = '${temp_kb}kB'" >/dev/null 2>"$work/err" \
+  || die "the temporary files of the restore could not be limited, so it was not begun; the database is now empty, and $before holds what was in it: $(head -c 300 "$work/err" | terminal_safe)"
+echo "Temporary files of the restore are limited to $temp_kb kB (temp_file_limit of the role backup: what the bound of $max_bytes bytes leaves beside the database's $size_now, less a sixteenth; the dump cannot change it)"
+
+# The dump, as backup, without owners and rights. Without --exit-on-error: every entry is tried, and
+# each one that fails is said below with the database's message.
+list_in="$(in_container sh -c 'umask 077 && f="$(mktemp)" && cat >"$f" && printf "%s\n" "$f"' <"$work/list")" \
+  || die "could not hand the list of what to put back to $CONTAINER; the database is now empty, and $before holds what was in it"
+# What the dump makes run, under limits:
+# one program inside the container, as db, looks ten times a second (BOARD_RESTORE_WATCH_SECONDS, 0.1)
+# at the sessions of backup (the only role that puts the dump back; no function of the dump can change
+# the role its session logged in as), at the database's size with its temporary files, and at the
+# time; each look is a psql of its own on the server's socket, not a docker exec. When one is beyond
+# its bound, that program ends pg_restore by its process id (written by the shell that becomes it)
+# and every session of backup in the database at once, then says which; this script then makes sure
+# that none is left. What passes the bound before it is ended is what the database writes between two
+# looks: for a table or a materialized view, which one session fills, 22 to 98 MB on the two test
+# machines. Temporary files, which a disk at memory speed wrote faster than
+# that, are bounded by temp_file_limit above, not by this watch.
+pid_in="$list_in.pid"
+watch_every="${BOARD_RESTORE_WATCH_SECONDS:-0.1}"
+[[ "$watch_every" =~ ^([0-9]+)?(\.[0-9]+)?$ && "$watch_every" != "" && "$watch_every" != "." ]] || die "BOARD_RESTORE_WATCH_SECONDS is a number of seconds, such as 0.1"
+as_db() {
+  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" \
+    psql -X -At -q -v ON_ERROR_STOP=1 --username=db --dbname=board "$@"
+}
+backup_sessions="from pg_stat_activity where datname = 'board' and usename = 'backup'"
+look_sql="select pg_database_size('board') + coalesce((select sum(size) from pg_ls_tmpdir()), 0) || ' ' || coalesce(max(extract(epoch from now() - query_start))::bigint, 0) $backup_sessions and state = 'active'"
+end_sql="select count(pg_terminate_backend(pid)) $backup_sessions"
+end_restore() {
+  in_container sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac; true' sh "$pid_in" >/dev/null 2>&1 || true
+  as_db -c "$end_sql" >/dev/null 2>&1 || true
+  local left="" _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    left="$(as_db -c "select count(*) $backup_sessions" 2>/dev/null || echo '?')"
+    [[ "$left" == 0 ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+# The watcher inside the container. It ends by itself once pg_restore is gone (its process, or the
+# mark this script leaves when pg_restore has returned), so that nothing of it outlives the restore.
+watch_restore() {
+  docker exec -i --user db -e PGOPTIONS='-c search_path=pg_catalog,pg_temp' "$CONTAINER" sh -c '
+max=$1 stmt=$2 total=$3 every=$4 pidfile=$5 look=$6 stop=$7
+start=$(date +%s) seen=""
+while :; do
+  [ -e "$pidfile.end" ] && exit 0
+  p=$(cat "$pidfile" 2>/dev/null)
+  if [ -n "$p" ]; then seen=1; kill -0 "$p" 2>/dev/null || exit 0; elif [ -n "$seen" ]; then exit 0; fi
+  now=$(date +%s)
+  why=""
+  set -- $(psql -X -At -q --username=db --dbname=board -c "$look" 2>/dev/null)
+  case "${1:-}" in ""|*[!0-9]*) ;; *) [ "$1" -gt "$max" ] && why="size $1" ;; esac
+  if [ -z "$why" ]; then case "${2:-}" in ""|*[!0-9]*) ;; *) [ "$2" -gt "$stmt" ] && why=statement ;; esac; fi
+  if [ -z "$why" ] && [ $((now - start)) -gt "$total" ]; then why=time; fi
+  if [ -n "$why" ]; then
+    case "$p" in ""|*[!0-9]*) ;; *) kill -KILL "$p" 2>/dev/null ;; esac
+    psql -X -At -q --username=db --dbname=board -c "$stop" >/dev/null 2>&1
+    echo "$why"
+    exit 0
+  fi
+  sleep "$every"
+done' sh "$max_bytes" "$statement_seconds" "$max_seconds" "$watch_every" "$pid_in" "$look_sql" "$end_sql"
+}
+watch_restore </dev/null >"$work/why" 2>/dev/null &
+watcher=$!
+set +e
+docker exec -i --user db -e PGAPPNAME=board-restore "$CONTAINER" \
+  sh -c 'echo $$ >"$2" && exec pg_restore --username=backup --dbname=board --no-owner --no-privileges --verbose --use-list="$1"' sh "$list_in" "$pid_in" \
+  <"$dump" >"$work/out" 2>"$work/restore"
+status=$?
+if unlimit_temp >/dev/null 2>&1; then temp_limited=0; fi
+# pg_restore has returned: the watcher ends at its next look, having said whether it ended it.
+in_container sh -c ': >"$1"' sh "$pid_in.end" >/dev/null 2>&1
+for _ in $(seq 1 100); do
+  kill -0 "$watcher" 2>/dev/null || break
+  sleep 0.1
+done
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
+if [[ -s "$work/why" ]]; then
+  if end_restore; then echo "ended $(head -n 1 "$work/why")" >"$work/stopped"; else echo "not-ended $(head -n 1 "$work/why")" >"$work/stopped"; fi
+fi
+set -e
+if [[ -s "$work/stopped" ]]; then
+  read -r outcome kind bytes <"$work/stopped"
+  case "$kind" in
+    size) what="the database and its temporary files grew to $bytes bytes, beyond the $max_bytes it may take (the dump makes the database build that much while it is put back, a materialized view or a function in it)" ;;
+    statement) what="one of its statements ran longer than $statement_seconds seconds (BOARD_RESTORE_STATEMENT_SECONDS)" ;;
+    *) what="it took longer than $max_seconds seconds" ;;
+  esac
+  if [[ "$outcome" == ended && "$status" != 0 ]]; then
+    echo "The putting back was ended: $what. What was in the database before is in $before." >&2
+  elif [[ "$outcome" == ended ]]; then
+    echo "The putting back went beyond its bound ($what) and came to its end before it could be ended, so the database holds the whole dump; it counts as failed all the same. What was in the database before is in $before." >&2
+  else
+    echo "The putting back went beyond its bound ($what), and not all of its sessions could be ended within 10 seconds; one may still run in the database (scripts/remove-workspace or a restart of $CONTAINER ends it). What was in the database before is in $before." >&2
+  fi
+  exit 1
+fi
+
+# pg_restore says "from TOC entry <id>; <oid> <oid> <kind> <schema> <name> <owner>" for the entry it
+# was at, then the error with the database's own message, its detail and context, and the statement
+# it ran (left out here). Its warnings (but the count of errors) are passed on as they are.
+awk -v notes="$work/notes" '
+  /^pg_restore: from TOC entry / { entry = $0; sub(/^pg_restore: from TOC entry [0-9]+; [0-9]+ [0-9]+ /, "", entry); next }
+  /^pg_restore: error: / {
+    line = $0; sub(/^pg_restore: error: /, "", line)
+    if (entry != "") printf "  did not come back: %s\n    %s\n", entry, line
+    else printf "  %s\n", line
+    entry = ""; more = 1; next
+  }
+  /^pg_restore: warning: / && !/^pg_restore: warning: errors ignored on restore/ { print > notes; more = 0; next }
+  /^pg_restore: / || /^Command was:/ { more = 0; next }
+  more && /^(ERROR|DETAIL|HINT|CONTEXT): / { printf "    %s\n", $0 }
+' "$work/restore" >"$work/report"
+# What the database says names what the dump holds, which may come from anyone (an archive): it is
+# shown without what a terminal would act on.
+if [[ -s "$work/notes" ]]; then terminal_safe <"$work/notes"; fi
+
+if [[ "$status" != 0 || -s "$work/report" ]]; then
+  echo "Put back the dump, but not all of it. What did not come back, with the database's messages:" >&2
+  if [[ -s "$work/report" ]]; then terminal_safe <"$work/report" >&2; else tail -n 20 "$work/restore" | terminal_safe >&2; fi
+  echo "Everything else of the dump is back. What was in the database before is in $before." >&2
+  exit 1
+fi
+echo "Put back all $total entries of the dump, as backup acting as board_rw. What was in the database before is in $before."

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 5, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["meter", "electricity", "gas", "water", "energy", "chart"],
+  "en": {
+    "title": "Meter readings",
+    "description": "Electricity, gas and water from the readings you type in: use per month against the year before, and a projection for the billing year against your plan, with what you may have to pay or get back."
+  },
+  "de": {
+    "title": "Zählerstände",
+    "description": "Strom, Gas und Wasser aus den Ständen, die du einträgst: Verbrauch pro Monat im Vergleich zum Vorjahr und eine Hochrechnung fürs Abrechnungsjahr gegen deinen Abschlag, mit Nachzahlung oder Erstattung."
+  }
+}

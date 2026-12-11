@@ -1,0 +1,1231 @@
+#!/usr/bin/python3 -I
+# A workspace's own database server, as the user `db`. The start program (board-start) starts this
+# before it gives up its rights, with one end of a socket pair whose other end the runner holds, and
+# does not wait for it: a slow first set-up holds up nothing.
+#
+#   board-db serve <fd>      set up, start and watch the server; talk to the runner on <fd>
+#   board-db cluster         say, as one line of JSON, whether the volume holds a cluster this image
+#                            starts (scripts/export-workspace asks this, so that where
+#                            the cluster lies is known here only)
+#   board-db dump            start the server on the volume without a runner, dump the database as
+#                            scripts/backup does (pg_dump as backup: the schema public and the large
+#                            objects, custom format) to standard output, and stop it again; exit code
+#                            3 when the volume holds no cluster yet (the export of a workspace
+#                            that is stopped runs it, in a short-lived container without network)
+#   board-db ensure          (as db) make the database now, if there is none
+#                            (scripts/restore-database's first need)
+#   board-db drop-empty      (as db) remove a database that holds nothing of its own
+#
+# What it does, in order:
+#
+#   1. The volume board-ws-<handle>-db must be mounted at /var/lib/board/db, belong to db and be
+#      closed to everybody else (scripts/add-workspace prepares it). The cluster is in a folder per
+#      major version (17/), so that a later major version can be set up beside it.
+#   2. A volume without a cluster stays so (state "absent", no server) until the
+#      first need: the runner's {"ensure": true}, or `board-db ensure` on the control socket. Then it
+#      gets its first set-up: initdb into a folder of its own, renamed when done, so that a set-up
+#      that stopped half-way is made again and never taken for a cluster.
+#   3. The server starts (postgres, with the image's own configuration in /etc/board/db) alone first:
+#      it listens only in /run/board/db/.alone, a folder of db's (mode 700), while roles.sql and
+#      board.sql are applied and the extensions that /etc/board/db/extensions names are created. Then
+#      it stops and starts again on /run/board/db/.s.PGSQL.5432, so that nothing of the workspace
+#      ever connects before the roles and the guard are in place, also when the database is made
+#      while the workspace runs.
+#   4. While it runs, a watchdog looks at every session once a second: a statement of board_ro that
+#      runs longer than 30 seconds, or of board_rw longer than 10 minutes, is cancelled and then
+#      ended, whatever the session set for itself; so is a session that holds a transaction open,
+#      idle, for as long; and an assistant's transaction that holds more than a reading lock for
+#      longer than its 30 seconds.
+#
+# To the runner it says, in lines of JSON: {"state": "absent" | "starting" | "ready" | "failed" |
+# "ended", "message"}. "absent" means that the workspace has no database yet; "failed" means that
+# there is no database now (the workspace runs without it, and the message says why; the next first
+# need tries again); "ended" means that the server stopped after it was ready, and the runner then
+# exits so that the container restarts. The same state is in /run/board/db/state.json, which
+# everyone who may connect can read (bin/board db shows it).
+#
+# The runner asks, also in lines of JSON: {"id", "end": "<user>"} ends every session of that login
+# role (after a run, a script or a job) and applies roles.sql again, so that what a session changed
+# in its role's defaults does not reach the next run; {"id", "stop": true} stops the server (fast
+# shutdown) before the container stops; {"id", "assistant_grants": [...]} applies the person's
+# tables for the assistant, and {"id", "assistant_table": "<name>"} says what a table is (both by
+# board.sql's functions); {"id", "schema": "<name>"} makes a project's schema (nobody but db may
+# make one); {"id", "ensure": true} makes the database and {"id", "drop_empty": true} removes an
+# empty one, and these two the control socket /run/board/db/.control.sock (db's, mode 600) takes
+# too, and nothing else.
+
+import collections
+import fcntl
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+VOLUME = '/var/lib/board/db'
+MAJOR = '17'
+CLUSTER = os.path.join(VOLUME, MAJOR)
+BIN = f'/usr/lib/postgresql/{MAJOR}/bin'
+CONF = '/etc/board/db'
+SOCKET_DIR = '/run/board/db'
+SOCKET = os.path.join(SOCKET_DIR, '.s.PGSQL.5432')
+CONTROL_SOCKET = os.path.join(SOCKET_DIR, '.control.sock')
+STATE_FILE = os.path.join(SOCKET_DIR, 'state.json')
+# Where the server listens while it is set up, and while --drop-empty-database looks into it: a
+# folder of db's alone (mode 700), so that nothing of the workspace can connect before the roles and
+# the guard are in place, or between the look and the removal. Only db can make anything in
+# SOCKET_DIR.
+ALONE_DIR = os.path.join(SOCKET_DIR, '.alone')
+NO_DATABASE_YET = 'no database yet'
+# A making or a start that failed is tried again at most this often, whoever asks; a need in between
+# gets the last failure's reason at once.
+RETRY_SECONDS = 60
+# The login roles and the time a statement of each may take (seconds).
+LIMITS = {'work': 600, 'script': 600, 'job': 600, 'quiet': 30, 'runner': 30, 'project1': 600, 'project2': 600, 'project3': 600, 'project4': 600}
+# How long a cancelled statement may take to go before its session is ended.
+CANCEL_GRACE = 10
+READY_SECONDS = 300
+LOG_KEEP = 40
+
+
+def say(event, **fields):
+    extra = ' '.join(f'{k}={json.dumps(v) if isinstance(v, str) and (" " in v or not v) else v}' for k, v in fields.items())
+    print(f'{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} info  db.{event} {extra}'.rstrip(), file=sys.stderr, flush=True)
+
+
+# --------------------------------------------------------------------------- a small client
+
+class PgError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+class Pg:
+    """The simple query protocol over the server's socket, as db (peer: no password)."""
+
+    def __init__(self, database='postgres', timeout=10, path=None):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(timeout)
+        # While the server is set up or looked into, it listens only in db's own folder (ALONE_DIR),
+        # and the caller names that socket.
+        self.sock.connect(path or SOCKET)
+        # A session of db finds no function, operator or table a workspace made.
+        options = (b'user', b'db'), (b'database', database.encode()), (b'application_name', b'board-db'), (b'options', b'-c search_path=pg_catalog,pg_temp')
+        params = b''.join(k + b'\0' + v + b'\0' for k, v in options) + b'\0'
+        self.sock.sendall(struct.pack('!ii', 8 + len(params), 196608) + params)
+        self.buf = b''
+        # What the server said beside the answers (NOTICE and the like), in order: board.sql names
+        # with one what it closed.
+        self.notices = []
+        self.result()
+
+    def close(self):
+        try:
+            self.sock.sendall(b'X\0\0\0\4')
+        except OSError:
+            pass
+        self.sock.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def message(self):
+        while len(self.buf) < 5:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise PgError('08006', 'the server closed the connection')
+            self.buf += chunk
+        kind, length = self.buf[0:1], struct.unpack('!i', self.buf[1:5])[0]
+        while len(self.buf) < 1 + length:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise PgError('08006', 'the server closed the connection')
+            self.buf += chunk
+        body, self.buf = self.buf[5:1 + length], self.buf[1 + length:]
+        return kind, body
+
+    def result(self):
+        """Reads until the server is ready again; returns the rows (lists of str or None), raises its error."""
+        rows, error = [], None
+        while True:
+            kind, body = self.message()
+            if kind == b'R':
+                code = struct.unpack('!i', body[:4])[0]
+                if code != 0:
+                    raise PgError('28000', f'the server asks for a kind of sign-in ({code}) that it never should')
+            elif kind == b'D':
+                n = struct.unpack('!h', body[:2])[0]
+                at, row = 2, []
+                for _ in range(n):
+                    size = struct.unpack('!i', body[at:at + 4])[0]
+                    at += 4
+                    if size < 0:
+                        row.append(None)
+                    else:
+                        row.append(body[at:at + size].decode('utf-8', 'replace'))
+                        at += size
+                rows.append(row)
+            elif kind == b'E':
+                fields = {}
+                for part in body.split(b'\0'):
+                    if part:
+                        fields[part[:1]] = part[1:].decode('utf-8', 'replace')
+                error = PgError(fields.get(b'C', ''), fields.get(b'M', 'error'))
+            elif kind == b'N':
+                fields = {}
+                for part in body.split(b'\0'):
+                    if part:
+                        fields[part[:1]] = part[1:].decode('utf-8', 'replace')
+                if len(self.notices) < 100:
+                    self.notices.append(fields.get(b'M', ''))
+            elif kind == b'Z':
+                if error:
+                    raise error
+                return rows
+
+    def query(self, sql):
+        data = sql.encode() + b'\0'
+        self.sock.sendall(b'Q' + struct.pack('!i', 4 + len(data)) + data)
+        return self.result()
+
+
+def report_notices(notices):
+    """Writes into the log what board.sql says it did once, and nothing else."""
+    for notice in notices:
+        if not notice.startswith('board-functions-closed '):
+            continue
+        count, _, names = notice[len('board-functions-closed '):].partition('|')
+        say('functions-closed', count=int(count) if count.isdigit() else count, functions=names,
+            note="closed to widgets' queries (board_ro) once; a widget whose query calls one fails until the builder opens it with GRANT EXECUTE ON FUNCTION ... TO board_ro")
+
+
+def ident(name):
+    return '"' + name.replace('"', '""') + '"'
+
+
+# --------------------------------------------------------------------------- state
+
+class Channel:
+    def __init__(self, fd):
+        self.sock = socket.socket(fileno=fd) if fd is not None else None
+        if self.sock:
+            self.sock.set_inheritable(False)
+        self.buf = b''
+        self.state = None
+        self.message = ''
+        # When the state was last set (time.monotonic()): a making that failed is tried again only a
+        # while after it (RETRY_SECONDS).
+        self.since = 0.0
+
+    def send(self, obj):
+        if not self.sock:
+            return
+        try:
+            self.sock.sendall((json.dumps(obj) + '\n').encode())
+        except OSError:
+            pass
+
+    def set_state(self, state, message=''):
+        self.state = state
+        self.message = message
+        self.since = time.monotonic()
+        self.send({'state': state, 'message': message})
+        write_state(state, message)
+        say('state', state=state, message=message[:300])
+
+    def requests(self, timeout):
+        """The runner's requests that arrived within `timeout` seconds."""
+        if not self.sock:
+            time.sleep(timeout)
+            return []
+        ready, _, _ = select.select([self.sock], [], [], timeout)
+        if not ready:
+            return []
+        try:
+            data = self.sock.recv(65536)
+        except OSError:
+            data = b''
+        if not data:
+            # The runner's end is still held by the init process, so this is rare; nothing to do.
+            time.sleep(timeout)
+            return []
+        self.buf += data
+        out = []
+        while b'\n' in self.buf:
+            line, self.buf = self.buf.split(b'\n', 1)
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(msg, dict):
+                out.append(msg)
+        return out
+
+
+def write_state(state, message):
+    tmp = os.path.join(SOCKET_DIR, f'.state.{os.getpid()}.tmp')
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o640)
+        with os.fdopen(fd, 'w') as f:
+            json.dump({'state': state, 'message': message, 'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}, f)
+        os.chmod(tmp, 0o640)
+        os.rename(tmp, STATE_FILE)
+    except OSError as e:
+        say('state-file-failed', error=str(e))
+
+
+# --------------------------------------------------------------------------- the server
+
+def mounted(path):
+    try:
+        with open('/proc/self/mountinfo') as f:
+            return any(line.split()[4] == path for line in f if len(line.split()) > 4)
+    except OSError:
+        return False
+
+
+def check_volume():
+    """None when the volume can hold the cluster, else what is wrong with it."""
+    if not mounted(VOLUME):
+        return (f'there is no database volume at {VOLUME}; '
+                'scripts/add-workspace <handle> --recreate adds it')
+    try:
+        st = os.lstat(VOLUME)
+    except OSError as e:
+        return f'{VOLUME} cannot be looked at ({e.strerror})'
+    if st.st_uid != os.getuid() or st.st_mode & 0o077:
+        return f'{VOLUME} is not prepared for this image (it must belong to db, mode 700); scripts/add-workspace <handle> --recreate prepares it'
+    return None
+
+
+# In the cluster's own folder, not beside it: a volume that never had a database stays empty, which is
+# how the scripts' look (scripts/lib.sh, database_presence) knows it has none. Its path is taken from
+# CLUSTER when the lock is taken.
+LOCK_NAME = '.board-db.lock'
+
+
+def lock_volume():
+    """One server on the volume at a time. The workspace's own start and the dump of an
+    archive (board-db dump, in a container of its own) each take this lock for as long as their server
+    runs; PostgreSQL's own lock file cannot see a server in another container's process space. Taken
+    once the cluster is there; the open file is kept while its server runs (for the life of this
+    program, or until drop-empty removes the cluster); None when another holds it."""
+    fd = os.open(os.path.join(CLUSTER, LOCK_NAME), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def first_setup(log):
+    """initdb into a folder of its own, renamed to the cluster's name only when it is complete."""
+    for name in os.listdir(VOLUME):
+        if name.startswith(f'.{MAJOR}.init-'):
+            subprocess.run(['rm', '-rf', '--', os.path.join(VOLUME, name)], check=False)
+    tmp = os.path.join(VOLUME, f'.{MAJOR}.init-{os.getpid()}')
+    say('first-setup', cluster=CLUSTER)
+    started = time.monotonic()
+    done = subprocess.run([f'{BIN}/initdb', '-D', tmp, '-U', 'db', '--auth-local=peer', '--auth-host=reject', '--encoding=UTF8',
+                           '--locale=C.UTF-8', '--no-instructions'], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if done.returncode != 0:
+        lines = (done.stderr or done.stdout).strip().splitlines()
+        subprocess.run(['rm', '-rf', '--', tmp], check=False)
+        return 'the first set-up of the database failed: ' + ' | '.join(lines[-4:])[:600]
+    os.rename(tmp, CLUSTER)
+    say('first-setup-done', seconds=round(time.monotonic() - started, 1))
+    return None
+
+
+def check_cluster():
+    """None when the cluster can be started by this server, else what is wrong with it."""
+    try:
+        with open(os.path.join(CLUSTER, 'PG_VERSION')) as f:
+            version = f.read().strip()
+    except FileNotFoundError:
+        if os.listdir(CLUSTER):
+            return f'{CLUSTER} holds files but no PG_VERSION: it is damaged; see docker/README.md, "When the database does not start"'
+        return 'empty'
+    except OSError as e:
+        return f'{CLUSTER}/PG_VERSION cannot be read ({e.strerror}): the volume is damaged; see docker/README.md'
+    if version != MAJOR:
+        return f'{CLUSTER} was made by PostgreSQL {version[:20]}, this image has {MAJOR}; see docker/README.md, "A major upgrade"'
+    return None
+
+
+class Server:
+    def __init__(self):
+        self.proc = None
+        self.lines = collections.deque(maxlen=LOG_KEEP)
+        self.socket = SOCKET
+
+    def start(self, alone=False):
+        """
+        Starts the server on the workspace's socket, or with `alone` only in ALONE_DIR, with its
+        socket closed to everybody but db: the command line's settings come before the file's.
+        """
+        folder = ALONE_DIR if alone else SOCKET_DIR
+        for name in ('.s.PGSQL.5432', '.s.PGSQL.5432.lock'):
+            try:
+                os.unlink(os.path.join(folder, name))
+            except FileNotFoundError:
+                pass
+        extra = ['-c', f'unix_socket_directories={ALONE_DIR}', '-c', 'unix_socket_permissions=0700'] if alone else []
+        self.socket = os.path.join(folder, '.s.PGSQL.5432')
+        self.proc = subprocess.Popen([f'{BIN}/postgres', '-D', CLUSTER, '-c', f'config_file={CONF}/postgresql.conf', *extra],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, close_fds=True,
+                                     start_new_session=True)
+        threading.Thread(target=self.forward, daemon=True).start()
+
+    def forward(self):
+        for raw in self.proc.stdout:
+            line = raw.decode('utf-8', 'replace').rstrip('\n')
+            self.lines.append(line)
+            print(line, file=sys.stderr, flush=True)
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def last(self, n=4):
+        wanted = [line for line in self.lines if any(w in line for w in ('FATAL', 'PANIC', 'ERROR', 'could not', 'No space'))] or list(self.lines)
+        return ' | '.join(wanted[-n:])[:600]
+
+    def wait_ready(self):
+        deadline = time.monotonic() + READY_SECONDS
+        while time.monotonic() < deadline:
+            if not self.alive():
+                time.sleep(0.2)
+                return f'the database server did not start: {self.last()}'
+            try:
+                with Pg('postgres', timeout=5, path=self.socket) as pg:
+                    pg.query('select 1')
+                return None
+            except (OSError, PgError):
+                time.sleep(0.25)
+        return f'the database server did not answer within {READY_SECONDS} seconds: {self.last()}'
+
+    def stop(self, seconds=15):
+        if not self.alive():
+            return
+        self.proc.send_signal(signal.SIGINT)  # fast shutdown: sessions end, the files are left clean
+        try:
+            self.proc.wait(seconds)
+        except subprocess.TimeoutExpired:
+            self.proc.send_signal(signal.SIGQUIT)
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+
+def setup(path=None):
+    """The roles, the database, the guard and the extensions; `path` is the server's socket (ALONE_DIR's)."""
+    with open(os.path.join(CONF, 'roles.sql')) as f:
+        roles = f.read()
+    with open(os.path.join(CONF, 'board.sql')) as f:
+        board = f.read()
+    with Pg('postgres', timeout=60, path=path) as pg:
+        pg.query(roles)
+        if not pg.query("select 1 from pg_catalog.pg_database where datname = 'board'"):
+            pg.query("create database board owner db template template0 encoding 'UTF8' locale 'C.UTF-8'")
+            say('database-made', name='board')
+    with Pg('board', timeout=60, path=path) as pg:
+        pg.query(board)
+        report_notices(pg.notices)
+        made = False
+        for name in extensions():
+            if pg.query("select 1 from pg_catalog.pg_extension where extname = '" + name.replace("'", "''") + "'"):
+                continue
+            # An extension's script runs as db with the schema public on its search path, where a
+            # function of the workspace could take the place of one it calls: an extension is made
+            # only while the schema public holds nothing of the workspace.
+            if pg.query(WORKSPACE_OBJECTS):
+                say('extension-skipped', name=name, reason='the schema public holds objects of the workspace; add it in a fresh workspace')
+                continue
+            pg.query(f'create extension {ident(name)} schema public')
+            say('extension', name=name)
+            made = True
+        # The rights board.sql takes from board_ro hold for an extension's functions too
+        # (tablefunc's crosstab, for one): once more, now that they are there.
+        if made:
+            pg.query(board)
+
+
+# The tables an assistant's run may write.
+# board.sql holds the rules (board.apply_assistant_grants, board.assistant_table) and empties what
+# was applied at every start; the runner hands over the hub's list whenever it has one, and asks what
+# a table is for the person's question. Nothing else here decides what the assistant may write.
+ASSISTANT_TABLE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,62}$')
+ASSISTANT_RIGHTS = ('insert', 'update', 'delete')
+SHAPE = re.compile(r'^[0-9a-f]{64}$')
+
+
+def assistant_list(raw):
+    """The hub's list as board.apply_assistant_grants takes it: [{table, oid, privileges, shape}], at most 200."""
+    if not isinstance(raw, list) or len(raw) > 200:
+        raise ValueError('the list of tables for the assistant must be a list of at most 200')
+    out = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError('each entry is {"table", "oid", "privileges"}')
+        table, oid, rights, shape = entry.get('table'), entry.get('oid'), entry.get('privileges'), entry.get('shape')
+        if not isinstance(table, str) or not ASSISTANT_TABLE.match(table):
+            raise ValueError(f'not a table name: {str(table)[:40]!r}')
+        if type(oid) is not int or not 0 < oid < 2 ** 32:
+            raise ValueError(f'not an identity of a table: {str(oid)[:20]!r}')
+        if not isinstance(rights, list) or not rights or any(r not in ASSISTANT_RIGHTS for r in rights):
+            raise ValueError(f'the rights for {table} must be insert, update or delete')
+        if not isinstance(shape, str) or not SHAPE.match(shape):
+            raise ValueError(f'no columns named for {table}')
+        out.append({'table': table, 'oid': oid, 'privileges': [r for r in ASSISTANT_RIGHTS if r in rights], 'shape': shape})
+    return out
+
+
+def literal(text):
+    """A string constant for the simple query protocol (standard_conforming_strings is on)."""
+    return "'" + text.replace("'", "''") + "'"
+
+
+# Whether the schema public holds anything of board_rw: a relation, a function, a type, an operator.
+WORKSPACE_OBJECTS = (
+    "select 1 from pg_catalog.pg_roles r where r.rolname = 'board_rw' and ("
+    "exists (select 1 from pg_catalog.pg_class c where c.relnamespace = 'public'::pg_catalog.regnamespace and c.relowner = r.oid) or "
+    "exists (select 1 from pg_catalog.pg_proc p where p.pronamespace = 'public'::pg_catalog.regnamespace and p.proowner = r.oid) or "
+    "exists (select 1 from pg_catalog.pg_type t where t.typnamespace = 'public'::pg_catalog.regnamespace and t.typowner = r.oid) or "
+    "exists (select 1 from pg_catalog.pg_operator o where o.oprnamespace = 'public'::pg_catalog.regnamespace and o.oprowner = r.oid))")
+
+
+def extensions():
+    try:
+        with open(os.path.join(CONF, 'extensions')) as f:
+            return [line.split('#', 1)[0].strip() for line in f if line.split('#', 1)[0].strip()]
+    except FileNotFoundError:
+        return []
+
+
+# --------------------------------------------------------------------------- while it runs
+
+WATCH = ("select pid, usename, state, coalesce(extract(epoch from now() - query_start), 0)::float8, "
+         "coalesce(extract(epoch from now() - state_change), 0)::float8 from pg_catalog.pg_stat_activity "
+         "where backend_type = 'client backend' and pid <> pg_backend_pid() and usename = any(array["
+         + ', '.join(f"'{u}'" for u in LIMITS) + "])")
+
+# A transaction of the assistant's that holds more than a reading lock (it wrote, or locked a table
+# or a row) is ended once it is older than the assistant's limit, whatever it does meanwhile, so
+# that a table opened to it is never held from scripts and viewers for longer.
+HOLDING = ("select a.pid, extract(epoch from now() - a.xact_start)::float8 from pg_catalog.pg_stat_activity a "
+           "where a.usename = 'quiet' and a.backend_type = 'client backend' and a.pid <> pg_backend_pid() "
+           f"and a.xact_start < now() - interval '{LIMITS['quiet'] + 1} seconds' "
+           "and exists (select 1 from pg_catalog.pg_locks l where l.pid = a.pid and l.granted "
+           "and l.locktype <> 'virtualxid' and l.mode <> 'AccessShareLock')")
+
+
+class Watchdog:
+    def __init__(self):
+        self.pg = None
+        self.cancelled = {}
+
+    def connection(self):
+        if self.pg is None:
+            self.pg = Pg('postgres', timeout=5)
+        return self.pg
+
+    def drop(self):
+        if self.pg:
+            try:
+                self.pg.close()
+            except OSError:
+                pass
+        self.pg = None
+
+    def look(self):
+        try:
+            pg = self.connection()
+            rows = pg.query(WATCH)
+            now = time.monotonic()
+            seen = set()
+            for pid, user, state, running, idle in rows:
+                pid = int(pid)
+                seen.add(pid)
+                limit = LIMITS.get(user, 30)
+                state = state or ''
+                if state in ('active', 'fastpath function call') and float(running) > limit + 1:
+                    first = self.cancelled.setdefault(pid, now)
+                    if now - first > CANCEL_GRACE:
+                        pg.query(f'select pg_terminate_backend({pid})')
+                        say('watchdog-ended', pid=pid, user=user, seconds=round(float(running)), limit=limit)
+                    elif first == now:
+                        pg.query(f'select pg_cancel_backend({pid})')
+                        say('watchdog-cancelled', pid=pid, user=user, seconds=round(float(running)), limit=limit)
+                elif state.startswith('idle in transaction') and float(idle) > limit + 1:
+                    pg.query(f'select pg_terminate_backend({pid})')
+                    say('watchdog-ended', pid=pid, user=user, idle=round(float(idle)), limit=limit)
+                else:
+                    self.cancelled.pop(pid, None)
+            for pid in list(self.cancelled):
+                if pid not in seen:
+                    del self.cancelled[pid]
+            for pid, held in pg.query(HOLDING):
+                pg.query(f'select pg_terminate_backend({int(pid)})')
+                say('watchdog-ended', pid=int(pid), user='quiet', holding=round(float(held)), limit=LIMITS['quiet'])
+        except (OSError, PgError) as e:
+            say('watchdog-failed', error=str(e)[:200])
+            self.drop()
+
+    def end_sessions(self, user):
+        if user not in LIMITS:
+            return {'refused': f'{str(user)[:40]} is not a role of the workspace'}
+        try:
+            pg = self.connection()
+            rows = pg.query(f"select count(pg_terminate_backend(pid)) from pg_catalog.pg_stat_activity where usename = '{user}' and backend_type = 'client backend'")
+            ended = int(rows[0][0]) if rows else 0
+            left = ended
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                left = int(pg.query(f"select count(*) from pg_catalog.pg_stat_activity where usename = '{user}' and backend_type = 'client backend'")[0][0])
+                if not left:
+                    break
+                time.sleep(0.05)
+            with open(os.path.join(CONF, 'roles.sql')) as f:
+                pg.query(f.read())
+            if ended:
+                say('sessions-ended', user=user, sessions=ended, left=left)
+            return {'ended': ended, 'left': left}
+        except (OSError, PgError) as e:
+            self.drop()
+            return {'error': str(e)[:200]}
+
+    def assistant(self, request):
+        """{"assistant_grants": [...]} applies the hub's list; {"assistant_table": name} says what a table is."""
+        try:
+            if 'assistant_table' in request:
+                name = request.get('assistant_table')
+                if not isinstance(name, str) or not ASSISTANT_TABLE.match(name):
+                    return {'refused': 'not a table name'}
+                with Pg('board', timeout=15) as pg:
+                    rows = pg.query(f'select board.assistant_table({literal(name)})::text')
+                return {'table': json.loads(rows[0][0])}
+            grants = assistant_list(request.get('assistant_grants'))
+            with Pg('board', timeout=15) as pg:
+                rows = pg.query(f'select board.apply_assistant_grants({literal(json.dumps(grants))}::jsonb)::text')
+            answer = json.loads(rows[0][0])
+        except ValueError as e:
+            return {'refused': str(e)[:200]}
+        except (OSError, PgError) as e:
+            return {'error': str(e)[:200]}
+        results = answer.get('results') if isinstance(answer, dict) else None
+        # A right taken back is gone for a session only at its next statement: the assistant's are ended.
+        if isinstance(answer, dict) and answer.get('tookBack'):
+            self.end_sessions('quiet')
+        held = sum(1 for r in results or [] if isinstance(r, dict) and r.get('held'))
+        say('assistant-tables', asked=len(grants), held=held, tookBack=bool(answer.get('tookBack')))
+        return {'results': results if isinstance(results, list) else []}
+
+
+# Objects made in the workspace's database since its set-up. Anything found means the database is
+# not empty and must not be dropped.
+WORKSPACE_OWNED_SQL = (
+    "select pg_catalog.pg_describe_object(s.classid, s.objid, 0) "
+    "from pg_catalog.pg_shdepend s "
+    "join pg_catalog.pg_roles r on r.oid = s.refobjid "
+    "where s.dbid = (select d.oid from pg_catalog.pg_database d where d.datname = 'board') "
+    "and s.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass "
+    "and r.rolname in ('board_rw', 'board_ro', 'work', 'script', 'job', 'quiet', 'runner', 'backup') "
+    "and s.deptype = 'o' "
+    "and s.classid <> 'pg_catalog.pg_default_acl'::pg_catalog.regclass "
+    "limit 10"
+)
+
+PUBLIC_NON_EXTENSION_SQL = (
+    "select kind || ' public.' || name from ("
+    "  select 'relation' as kind, c.relname as name from pg_catalog.pg_class c "
+    "  where c.relnamespace = 'public'::pg_catalog.regnamespace "
+    "    and not exists (select 1 from pg_catalog.pg_depend d where d.classid = 'pg_catalog.pg_class'::pg_catalog.regclass and d.objid = c.oid and d.deptype = 'e') "
+    "  union all "
+    "  select 'function' as kind, p.proname as name from pg_catalog.pg_proc p "
+    "  where p.pronamespace = 'public'::pg_catalog.regnamespace "
+    "    and not exists (select 1 from pg_catalog.pg_depend d where d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass and d.objid = p.oid and d.deptype = 'e') "
+    "  union all "
+    "  select 'type' as kind, t.typname as name from pg_catalog.pg_type t "
+    "  where t.typnamespace = 'public'::pg_catalog.regnamespace "
+    "    and t.typtype in ('b', 'c', 'd', 'e', 'r', 'p') "
+    "    and not exists (select 1 from pg_catalog.pg_depend d where d.classid = 'pg_catalog.pg_type'::pg_catalog.regclass and d.objid = t.oid and d.deptype = 'e') "
+    "  union all "
+    "  select 'operator' as kind, o.oprname as name from pg_catalog.pg_operator o "
+    "  where o.oprnamespace = 'public'::pg_catalog.regnamespace "
+    "    and not exists (select 1 from pg_catalog.pg_depend d where d.classid = 'pg_catalog.pg_operator'::pg_catalog.regclass and d.objid = o.oid and d.deptype = 'e') "
+    ") t limit 10"
+)
+
+EXTRA_SCHEMAS_SQL = (
+    "select 'schema ' || nspname from pg_catalog.pg_namespace "
+    "where nspname not in ('public', 'board', 'pg_catalog', 'information_schema', 'pg_toast') "
+    "and nspname not like 'pg_temp_%' and nspname not like 'pg_toast_temp_%' "
+    "limit 10"
+)
+
+LARGE_OBJECTS_SQL = "select 'large object ' || oid::text from pg_catalog.pg_largeobject_metadata limit 5"
+
+EXTRA_DATABASES_SQL = (
+    "select 'database ' || datname from pg_catalog.pg_database "
+    "where datname not in ('postgres', 'template0', 'template1', 'board') limit 5"
+)
+
+
+def workspace_database_objects(path=None):
+    """Returns descriptions of any objects made in the workspace's database since set-up, or [] if empty."""
+    found = []
+    with Pg('postgres', timeout=15, path=path) as pg:
+        for row in pg.query(EXTRA_DATABASES_SQL):
+            if row and row[0]:
+                found.append(row[0])
+    with Pg('board', timeout=15, path=path) as pg:
+        for sql in (WORKSPACE_OWNED_SQL, PUBLIC_NON_EXTENSION_SQL, EXTRA_SCHEMAS_SQL, LARGE_OBJECTS_SQL):
+            for row in pg.query(sql):
+                if row and row[0] and row[0] not in found:
+                    found.append(row[0])
+    return found
+
+
+def clean_temp_inits():
+    try:
+        for name in os.listdir(VOLUME):
+            if name.startswith(f'.{MAJOR}.init-'):
+                subprocess.run(['rm', '-rf', '--', os.path.join(VOLUME, name)], check=False)
+    except OSError:
+        pass
+
+
+def cluster_exists():
+    """True when a cluster directory (with files) is already on the volume, False when empty/absent."""
+    clean_temp_inits()
+    if not os.path.lexists(CLUSTER):
+        return False
+    try:
+        if os.path.isdir(CLUSTER) and not os.path.islink(CLUSTER) and not os.listdir(CLUSTER):
+            os.rmdir(CLUSTER)
+            return False
+    except OSError:
+        pass
+    return True
+
+
+def prepare_alone_dir():
+    """ALONE_DIR as a folder of db's alone, with no socket of an earlier start in it; None, or what is wrong."""
+    try:
+        try:
+            os.mkdir(ALONE_DIR, 0o700)
+        except FileExistsError:
+            st = os.lstat(ALONE_DIR)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+                return f'{ALONE_DIR} is not a folder of db; the image is not built right'
+        os.chmod(ALONE_DIR, 0o700)
+        for name in ('.s.PGSQL.5432', '.s.PGSQL.5432.lock'):
+            try:
+                os.unlink(os.path.join(ALONE_DIR, name))
+            except FileNotFoundError:
+                pass
+    except OSError as e:
+        return f'{ALONE_DIR} cannot be prepared ({e.strerror})'
+    return None
+
+
+def set_up_alone(server):
+    """
+    The roles, the database, the guard and the extensions are applied while the server listens in
+    ALONE_DIR only, where nothing of the workspace can connect; then the server stops. None, or what
+    went wrong.
+    """
+    problem = prepare_alone_dir()
+    if not problem:
+        server.start(alone=True)
+        problem = server.wait_ready()
+    if not problem:
+        try:
+            setup(server.socket)
+        except (OSError, PgError) as e:
+            problem = f'the database could not be set up: {e}'
+    server.stop()
+    return problem
+
+
+def open_to_workspace(server):
+    """The server on the workspace's socket, once its roles and guard are in place. None, or what went wrong."""
+    server.start()
+    return server.wait_ready()
+
+
+def open_control_socket():
+    """Creates the db-only control socket (mode 0600) used by `board-db ensure` and `board-db drop-empty`."""
+    try:
+        os.unlink(CONTROL_SOCKET)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return None
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old = os.umask(0o177)
+        try:
+            sock.bind(CONTROL_SOCKET)
+            os.chmod(CONTROL_SOCKET, 0o600)
+        finally:
+            os.umask(old)
+        sock.listen(16)
+        sock.setblocking(False)
+        return sock
+    except OSError as e:
+        say('control-socket-failed', error=str(e))
+        return None
+
+
+def next_requests(channel, control, timeout):
+    """Waits up to `timeout` seconds for requests on either the runner channel or the db-only control socket."""
+    socks = []
+    if channel.sock is not None:
+        socks.append(channel.sock)
+    if control is not None:
+        socks.append(control)
+    if not socks:
+        time.sleep(timeout)
+        return []
+    ready, _, _ = select.select(socks, [], [], timeout)
+    if not ready:
+        return []
+    out = []
+    if channel.sock in ready:
+        try:
+            data = channel.sock.recv(65536)
+        except OSError:
+            data = b''
+        if not data:
+            time.sleep(min(timeout, 0.2))
+        else:
+            channel.buf += data
+            while b'\n' in channel.buf:
+                line, channel.buf = channel.buf.split(b'\n', 1)
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(msg, dict):
+                    req_id = msg.get('id')
+                    out.append((msg, lambda resp, rid=req_id: channel.send({'id': rid, **resp})))
+    if control is not None and control in ready:
+        while True:
+            try:
+                conn, _ = control.accept()
+            except BlockingIOError:
+                break
+            except OSError:
+                break
+            conn.settimeout(5.0)
+            try:
+                buf = b''
+                while b'\n' not in buf and len(buf) < 65536:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                line = buf.split(b'\n', 1)[0]
+                msg = json.loads(line) if line else None
+            except (OSError, ValueError):
+                msg = None
+            if not isinstance(msg, dict):
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                continue
+
+            def send_control(resp, c=conn):
+                try:
+                    c.sendall((json.dumps(resp) + '\n').encode())
+                except OSError:
+                    pass
+                finally:
+                    try:
+                        c.close()
+                    except OSError:
+                        pass
+
+            # The administrator's socket asks only for a first need (a restore's) and the drop of an
+            # empty database; nothing of the runner's (ending sessions, stopping).
+            if msg.get('ensure') or msg.get('drop_empty'):
+                out.append(({k: msg[k] for k in ('ensure', 'drop_empty') if k in msg}, send_control))
+            else:
+                send_control({'ok': False, 'error': 'this socket takes "ensure" and "drop_empty" only'})
+    return out
+
+
+PROJECT_SCHEMA = __import__('re').compile(r'^[a-z][a-z0-9_]{0,31}$')
+
+
+def project_schema(name):
+    """
+    A project's schema, named as the project, the writing role's (its
+    migrations run there as board_rw), which the reading role reads, also tables made later.
+    """
+    if not isinstance(name, str) or not PROJECT_SCHEMA.match(name) or name.startswith('pg_') or name in ('public', 'board', 'information_schema'):
+        return {'error': 'not a project\'s name'}
+    try:
+        with Pg('board') as pg:
+            pg.query('set search_path = pg_catalog, pg_temp')
+            i = ident(name)
+            pg.query(f'create schema if not exists {i} authorization board_rw')
+            pg.query(f'grant usage on schema {i} to board_ro')
+            pg.query(f'alter default privileges for role board_rw in schema {i} grant select on tables to board_ro')
+            pg.query(f'alter default privileges for role board_rw in schema {i} grant select on sequences to board_ro')
+            pg.query(f'grant select on all tables in schema {i} to board_ro')
+        say('schema', name=name)
+        return {'schema': name}
+    except (OSError, PgError) as e:
+        return {'error': str(e)[:200]}
+
+
+def serve(fd):
+    channel = Channel(fd)
+    server = Server()
+    watchdog = Watchdog()
+    control = None
+
+    def cleanup_control():
+        if control is not None:
+            try:
+                control.close()
+            except OSError:
+                pass
+        try:
+            os.unlink(CONTROL_SOCKET)
+        except OSError:
+            pass
+
+    def on_term(_signum, _frame):
+        watchdog.drop()
+        server.stop()
+        cleanup_control()
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, on_term)
+    try:
+        if os.path.isdir(SOCKET_DIR):
+            os.chmod(SOCKET_DIR, 0o2750)
+    except OSError:
+        pass
+    control = open_control_socket()
+    lock = None
+
+    def start_database(create):
+        """
+        The database for this start: set up alone, then opened to the workspace. With `create` (a
+        first need) a volume without a cluster gets
+        its first set-up; without it, it stays without one. None when ready, else what is wrong.
+        """
+        nonlocal lock
+        problem = check_volume()
+        if not problem and not cluster_exists():
+            if not create:
+                channel.set_state('absent', NO_DATABASE_YET)
+                return NO_DATABASE_YET
+            channel.set_state('starting')
+            problem = first_setup(say)
+        else:
+            channel.set_state('starting')
+        if not problem:
+            problem = check_cluster()
+            if problem == 'empty':
+                problem = f'{CLUSTER} is empty'
+        # One server on the volume at a time.
+        if not problem and lock is None:
+            try:
+                lock = lock_volume()
+            except OSError as e:
+                problem = f'the lock of the database volume cannot be taken ({e.strerror})'
+            if not problem and lock is None:
+                problem = ('another program runs a server on this database volume (an archive of the workspace being '
+                           'written); the workspace runs without its database until it is restarted')
+        if not problem:
+            problem = set_up_alone(server)
+        if not problem:
+            problem = open_to_workspace(server)
+        if problem:
+            server.stop()
+            channel.set_state('failed', problem)
+            return problem
+        channel.set_state('ready')
+        return None
+
+    def ensure():
+        """
+        A first need. After a failed try it is tried again, at most once in RETRY_SECONDS. Returns
+        the answer, and whether this made the database; the caller sends the answer (see the loop
+        below for when).
+        """
+        if channel.state == 'ready':
+            return {'ok': True, 'state': 'ready', 'created': False}, False
+        if channel.state == 'failed' and time.monotonic() - channel.since < RETRY_SECONDS:
+            wait = max(1, int(RETRY_SECONDS - (time.monotonic() - channel.since) + 0.999))
+            return {'ok': False, 'state': 'failed', 'error': f'{channel.message} (tried again in {wait} s at the earliest)'}, False
+        if channel.state not in ('absent', 'failed'):
+            return {'ok': False, 'state': channel.state, 'error': f'the database is not available ({channel.state})'}, False
+        made = not cluster_exists()
+        problem = start_database(create=True)
+        if problem:
+            return {'ok': False, 'state': channel.state, 'error': str(problem)}, False
+        return {'ok': True, 'state': 'ready', 'created': made}, made
+
+    def refuse_objects(respond, objects):
+        listed = ', '.join(objects[:5]) + (' ...' if len(objects) > 5 else '')
+        return respond({'ok': False, 'error': f'refused: the database is not empty (holds: {listed})'})
+
+    def drop_empty(respond):
+        """
+        The look that decides and the removal are one step in which nothing else can connect. First
+        a look while the database is open: when it holds anything, the drop is refused at once and
+        no session is touched. Only when that look found nothing does the server stop (every session
+        ends; what was committed is on disk), start alone, get looked into again, and stop; only
+        when it held nothing then are its files removed. Otherwise it is opened to the workspace
+        again and nothing is removed.
+        """
+        if channel.state == 'absent':
+            return respond({'ok': True, 'dropped': False, 'message': 'this workspace has no database yet'})
+        if channel.state != 'ready':
+            return respond({'ok': False, 'error': f'the database is {channel.state}, so it cannot be checked'})
+        try:
+            objects = workspace_database_objects(server.socket)
+        except (OSError, PgError) as e:
+            return respond({'ok': False, 'error': f'could not look into the database: {e}'})
+        if objects:
+            return refuse_objects(respond, objects)
+        channel.set_state('starting', 'closed for a moment: looking whether it holds anything of its own')
+        watchdog.drop()
+        server.stop()
+        objects = None
+        problem = prepare_alone_dir()
+        if not problem:
+            server.start(alone=True)
+            problem = server.wait_ready()
+        if not problem:
+            try:
+                objects = workspace_database_objects(server.socket)
+            except (OSError, PgError) as e:
+                problem = f'could not look into the database: {e}'
+        server.stop()
+        if problem or objects or server.alive():
+            reopened = open_to_workspace(server)
+            if reopened:
+                server.stop()
+                channel.set_state('failed', reopened)
+            else:
+                channel.set_state('ready')
+            if objects:
+                return refuse_objects(respond, objects)
+            return respond({'ok': False, 'error': problem or 'the database server did not stop; nothing was removed'})
+        # The lock goes with the cluster; a database made later is locked anew.
+        nonlocal lock
+        if lock is not None:
+            os.close(lock)
+            lock = None
+        try:
+            shutil.rmtree(CLUSTER)
+            clean_temp_inits()
+        except OSError as e:
+            channel.set_state('failed', f'removing {CLUSTER} failed: {e}')
+            return respond({'ok': False, 'error': f'the database server stopped, but removing {CLUSTER} failed: {e}'})
+        say('dropped-empty', cluster=CLUSTER)
+        channel.set_state('absent', NO_DATABASE_YET)
+        return respond({'ok': True, 'dropped': True, 'message': 'removed empty database'})
+
+    # A workspace starts without a database when its volume has none yet; one that has a cluster
+    # starts it at once.
+    start_database(create=False)
+
+    while True:
+        batch = next_requests(channel, control, 1.0 if channel.state == 'ready' else 60.0)
+        made = False
+        while batch:
+            request, respond = batch.pop(0)
+            # The first need and the drop of an empty database; then the runner's other requests.
+            if request.get('ensure'):
+                answer, made_now = ensure()
+                if made_now:
+                    # What waited behind a making is taken now, and a drop among it does not remove
+                    # the database that a need has just been told exists. It is taken before the
+                    # answer goes out, so that it holds only what arrived while the database was
+                    # being made: a drop that its caller sent after it had the answer comes in a
+                    # batch of its own and is judged as any drop.
+                    made = True
+                    batch.extend(next_requests(channel, control, 0))
+                respond(answer)
+            elif request.get('drop_empty'):
+                if made:
+                    respond({'ok': False, 'error': 'refused: the database was made just now for something that needs it, while this drop waited; it is in use'})
+                else:
+                    drop_empty(respond)
+            elif 'end' in request:
+                if channel.state == 'ready':
+                    respond(watchdog.end_sessions(request.get('end')))
+                elif channel.state == 'absent':
+                    respond({'ended': 0, 'left': 0})
+                else:
+                    respond({'error': 'there is no database in this start'})
+            elif 'assistant_grants' in request or 'assistant_table' in request:
+                # The person's tables for the assistant, and what a table is.
+                if channel.state == 'ready':
+                    respond(watchdog.assistant(request))
+                else:
+                    respond({'error': 'there is no database in this start'})
+            elif 'schema' in request:
+                # A project's schema (the runner made sure of a database first).
+                if channel.state == 'ready':
+                    respond(project_schema(request.get('schema')))
+                else:
+                    respond({'error': 'there is no database in this start'})
+            elif request.get('stop'):
+                watchdog.drop()
+                server.stop()
+                cleanup_control()
+                channel.set_state('ended', 'stopped with the workspace')
+                respond({'stopped': True})
+                os._exit(0)
+            else:
+                respond({'error': 'unknown request'})
+        if channel.state == 'ready':
+            if not server.alive():
+                cleanup_control()
+                channel.set_state('ended', f'the database server ended: {server.last()}')
+                os._exit(1)
+            watchdog.look()
+
+
+def control_call(payload, timeout=300):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        sock.connect(CONTROL_SOCKET)
+        sock.sendall((json.dumps(payload) + '\n').encode())
+        buf = b''
+        while b'\n' not in buf and len(buf) < 65536:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        return json.loads(buf.decode('utf-8', 'replace').split('\n', 1)[0])
+    finally:
+        sock.close()
+
+
+def cluster_state():
+    """Whether there is a database to take, from this program's own idea of the volume."""
+    problem = check_volume()
+    if problem:
+        return {'state': 'problem', 'cluster': CLUSTER, 'major': MAJOR, 'message': problem}
+    if not os.path.lexists(CLUSTER):
+        # A first set-up that stopped half-way left only a .<major>.init- folder: no cluster yet.
+        return {'state': 'none', 'cluster': CLUSTER, 'major': MAJOR, 'message': 'no database yet'}
+    problem = check_cluster()
+    if problem == 'empty':
+        return {'state': 'none', 'cluster': CLUSTER, 'major': MAJOR, 'message': 'no database yet'}
+    if problem:
+        return {'state': 'problem', 'cluster': CLUSTER, 'major': MAJOR, 'message': problem}
+    return {'state': 'cluster', 'cluster': CLUSTER, 'major': MAJOR, 'message': ''}
+
+
+def dump():
+    """The dump of a stopped workspace's database, by its own server and nothing else."""
+    state = cluster_state()
+    if state['state'] == 'none':
+        print('board-db: the volume holds no database yet', file=sys.stderr)
+        return 3
+    if state['state'] != 'cluster':
+        print(f'board-db: {state["message"]}', file=sys.stderr)
+        return 2
+    try:
+        lock = lock_volume()
+    except OSError as e:
+        print(f'board-db: the lock of the database volume cannot be taken ({e.strerror})', file=sys.stderr)
+        return 2
+    if lock is None:
+        print('board-db: the workspace\'s own database server runs on this volume; it is not dumped from beside it', file=sys.stderr)
+        return 2
+    server = Server()
+    server.start()
+    try:
+        problem = server.wait_ready()
+        if not problem:
+            try:
+                # What a start does: the roles and the database board exist (a set-up cut off after
+                # initdb made neither yet).
+                setup()
+            except (OSError, PgError) as e:
+                problem = f'the database could not be set up: {e}'
+        if problem:
+            print(f'board-db: {problem}', file=sys.stderr)
+            return 2
+        with Pg('board', timeout=60) as pg:
+            size = pg.query("select pg_catalog.pg_database_size('board')")[0][0]
+        done = subprocess.run([f'{BIN}/pg_dump', '--host', SOCKET_DIR, '--username=backup', '--dbname=board', '--schema=public',
+                               '--large-objects', '--format=custom', '--compress=6'], stdin=subprocess.DEVNULL, stdout=sys.stdout.buffer,
+                              stderr=subprocess.PIPE)
+        if done.returncode != 0:
+            print(f'board-db: pg_dump failed: {done.stderr.decode("utf-8", "replace")[-600:]}', file=sys.stderr)
+            return 2
+        sys.stdout.flush()
+        print(f'board-db: database-bytes {size}', file=sys.stderr, flush=True)
+        return 0
+    finally:
+        server.stop()
+
+
+def main(argv):
+    if argv == ['cluster']:
+        print(json.dumps(cluster_state()))
+        return 0
+    if argv == ['dump']:
+        if os.getuid() == 0:
+            print('board-db: runs as db, never as root', file=sys.stderr)
+            return 2
+        return dump()
+    if len(argv) == 2 and argv[0] == 'serve':
+        if os.getuid() == 0:
+            print('board-db: runs as db, never as root', file=sys.stderr)
+            return 2
+        serve(int(argv[1]) if argv[1] != '-' else None)
+        return 0
+    if len(argv) == 1 and argv[0] in ('ensure', 'drop-empty'):
+        if os.getuid() == 0:
+            print('board-db: runs as db, never as root', file=sys.stderr)
+            return 2
+        payload = {'ensure': True} if argv[0] == 'ensure' else {'drop_empty': True}
+        try:
+            ans = control_call(payload)
+        except (OSError, ValueError) as e:
+            print(f'board-db: cannot reach the database supervisor: {e}', file=sys.stderr)
+            return 1
+        if ans.get('ok'):
+            if ans.get('message'):
+                print(ans['message'])
+            elif argv[0] == 'ensure':
+                print('created and started database' if ans.get('created') else 'database already ready')
+            return 0
+        print(ans.get('error') or 'database request failed', file=sys.stderr)
+        return 1
+    print('usage: board-db serve <fd> | ensure | drop-empty | cluster | dump', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

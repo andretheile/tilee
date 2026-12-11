@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 14px/1.4 var(--board-font);
+  }
+  .status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .status b { font-size: clamp(20px, 8vmin, 30px); font-weight: 650; }
+  .status span { color: var(--board-muted); font-size: 12px; }
+  .missed {
+    padding: 6px 10px; font-size: 12px; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    color: var(--board-fg); background: color-mix(in srgb, var(--board-warning) 16%, var(--board-surface));
+    border-left: 3px solid var(--board-warning);
+  }
+  ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--board-border); }
+  li:last-child { border-bottom: 0; }
+  .time { width: 44px; flex: none; font-variant-numeric: tabular-nums; color: var(--board-muted); }
+  .what { flex: 1; min-width: 0; }
+  .what small { display: block; color: var(--board-muted); font-size: 12px; }
+  li.late .time { color: var(--board-warning); font-weight: 600; }
+  li.done .what { color: var(--board-muted); text-decoration: line-through; }
+  .check {
+    flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none; color: var(--board-accent-fg);
+  }
+  .check svg { width: 13px; height: 13px; visibility: hidden; }
+  li.done .check { background: var(--board-success); border-color: var(--board-success); }
+  li.done .check svg { visibility: visible; }
+  .check:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  [hidden] { display: none !important; }
+  @media (max-height: 160px) { .status span, .what small { display: none; } li { padding: 3px 0; } }
+</style>
+</head>
+<body>
+<div class="status" id="status" hidden><b id="count"></b><span id="next"></span></div>
+<div class="missed" id="missed" role="alert" hidden></div>
+<ul id="list" aria-label="Heutige Einnahmen"></ul>
+<div class="empty" id="empty" hidden><strong>Keine Tabletten eingetragen</strong><span>Hier stehen deine Einnahmen für morgens und abends.</span></div>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "meds": [ { "id": string, "name": string, "dose"?: string, "times": ["HH:MM", ...] } ],
+  //   "taken": { "YYYY-MM-DD": ["<medId>@<HH:MM>", ...] } }   // ticks per day; only the last 14 days are kept
+  const $ = (id) => document.getElementById(id);
+  const LATE_MIN = 60;   // a dose is shown as late one hour after its time
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ymd = (d) => d.toLocaleDateString('en-CA');
+  const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); };
+
+  let stored = null, pending = [], loaded = false, errorTimer;
+
+  const view = () => pending.reduce((d, fn) => fn(d), stored);
+  const meds = (d) => (d && Array.isArray(d.meds) ? d.meds : []).filter((m) => m && m.name && Array.isArray(m.times));
+  const takenOn = (d, day) => new Set((d && d.taken && Array.isArray(d.taken[day]) ? d.taken[day] : []));
+
+  function doses(d) {
+    return meds(d).flatMap((m) => m.times.map((t) => ({ key: `${m.id}@${t}`, time: t, name: m.name, dose: m.dose || '' })))
+      .sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
+  }
+
+  // Toggle one dose for a day; drops days older than two weeks while at it.
+  const toggle = (day, key, on) => (d) => {
+    const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 14);
+    const taken = Object.fromEntries(Object.entries((d && d.taken) || {}).filter(([k]) => k >= ymd(cutoff)));
+    const set = new Set(taken[day] || []);
+    if (on) set.add(key); else set.delete(key);
+    return { ...(d || {}), taken: { ...taken, [day]: [...set] } };
+  };
+
+  function change(fn) {
+    if (board.readOnly) return;
+    const write = typeof board.update === 'function' ? board.update(fn) : board.setData(fn(view()));
+    pending.push(fn);
+    render();
+    write.catch((err) => {
+      $('error').textContent = `Nicht gespeichert: ${err && err.message ? err.message : err}`;
+      $('error').hidden = false;
+      clearTimeout(errorTimer);
+      errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+    }).finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function render() {
+    const d = view();
+    const today = ymd(new Date());
+    const list = doses(d);
+    const taken = takenOn(d, today);
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+
+    $('empty').hidden = list.length > 0 || !loaded;
+    $('status').hidden = list.length === 0;
+    const done = list.filter((x) => taken.has(x.key)).length;
+    $('count').textContent = done === list.length ? 'Alles genommen' : `${done} von ${list.length}`;
+    const next = list.find((x) => !taken.has(x.key));
+    $('next').textContent = next ? `Nächste: ${next.time} ${next.name}` : '';
+
+    // Yesterday's doses that were never ticked, once the list has been in use for a day.
+    const prev = takenOn(d, yesterday());
+    const inUse = Object.keys((d && d.taken) || {}).some((day) => day <= yesterday());
+    const missed = inUse ? list.filter((x) => !prev.has(x.key)) : [];
+    $('missed').hidden = missed.length === 0;
+    $('missed').textContent = missed.length ? `Gestern nicht abgehakt: ${missed.map((x) => `${x.name} (${x.time})`).join(', ')}` : '';
+
+    $('list').replaceChildren(...list.map((x) => {
+      const li = document.createElement('li');
+      const isDone = taken.has(x.key);
+      li.className = isDone ? 'done' : (nowMin - toMin(x.time) > LATE_MIN ? 'late' : '');
+      const time = document.createElement('span'); time.className = 'time'; time.textContent = x.time;
+      const what = document.createElement('span'); what.className = 'what'; what.textContent = x.name;
+      if (x.dose) { const s = document.createElement('small'); s.textContent = x.dose; what.append(s); }
+      const check = document.createElement('button');
+      check.type = 'button'; check.className = 'check'; check.innerHTML = CHECK;
+      check.setAttribute('role', 'checkbox');
+      check.setAttribute('aria-checked', String(isDone));
+      check.setAttribute('aria-label', `${x.name} um ${x.time}`);
+      check.disabled = board.readOnly === true;
+      check.addEventListener('click', () => change(toggle(today, x.key, !isDone)));
+      li.append(time, what, check);
+      return li;
+    }));
+  }
+
+  board.onData((data) => { stored = data; loaded = true; render(); });
+  setInterval(render, 60 * 1000);   // late doses and the day change
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "strictPluginOnlyCustomization": true,
+  "allowedMcpServers": [],
+  "allowManagedMcpServersOnly": true,
+  "allowManagedHooksOnly": true,
+  "strictKnownMarketplaces": [],
+  "features": { "computerUse": false, "browserUse": false },
+  "remoteControl": { "mode": "disabled" }
+}

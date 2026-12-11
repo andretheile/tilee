@@ -1,0 +1,427 @@
+// The settings window: every entry this session is offered, always listed on the left under its
+// heading, with a search over them; the chosen entry on the right. Each entry has an address,
+// `/settings/<entry>` (settings-entries.ts); the board opens the window at the entry its address
+// names, choosing an entry changes the address in place, and the browser's back closes it. At a
+// phone's width the window fills the screen: the list first, and an entry over it with a way back.
+
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { loadPage, type BoardClient, type ClientState } from '../client.ts';
+import { navigate } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
+import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import { AttentionMark, StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
+import { AgentsPanel } from './Agents.tsx';
+import { ChannelsSettings } from './Channels.tsx';
+import { DatabaseSettings } from './Database.tsx';
+import { AccountSettings } from './DeleteAccount.tsx';
+import { ExportSettings } from './Export.tsx';
+import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
+import { InvitationsSettings } from './Invitations.tsx';
+import { AddressNudge, AddressPanel } from './Mail.tsx';
+import { PageAccountsPanel } from './PageAccounts.tsx';
+import { PasskeysSettings } from './Passkeys.tsx';
+import { PeopleSettings } from './People.tsx';
+import { ProjectsSettings } from './Projects.tsx';
+import { ProposalsSettings } from './Proposals.tsx';
+import { RoutinesPanel } from './Routines.tsx';
+import { SecretsSettings } from './Secrets.tsx';
+import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
+import {
+  entryHeading,
+  entryIcon,
+  entryLead,
+  entryMatches,
+  HEADING_NAMES,
+  HEADING_ORDER,
+  offeredEntries,
+  searchWords,
+} from './settings-entries.ts';
+import { SourcesSettings } from './Sources.tsx';
+import { WorkspaceSettings } from './WorkspaceSettings.tsx';
+
+/** The width at which the window fills the screen and shows the list or an entry, not both. */
+const PHONE = '(max-width: 720px)';
+
+function subscribePhone(callback: () => void): () => void {
+  const query = window.matchMedia(PHONE);
+  query.addEventListener('change', callback);
+  return () => query.removeEventListener('change', callback);
+}
+
+function usePhone(): boolean {
+  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE).matches);
+}
+
+/** Whether a key press goes into something that takes text, where `/` is a character. */
+function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  return target instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(target.type);
+}
+
+/** A click that the browser should handle itself: a new tab or window, or a download. */
+function modified(event: React.MouseEvent): boolean {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+interface SettingsWindowProps {
+  state: ClientState;
+  client: BoardClient;
+  /** The handle of the board shown, for "Your page". */
+  user: string;
+  /** The entry the address names, or null for none in particular. */
+  asked: ShownEntry | null;
+  /** A part of an entry to show first: the internet levels of Models and internet. */
+  focus: 'internet' | null;
+  /** Changes the address to another entry, or to none (the list, at a phone's width). */
+  onChoose: (entry: ShownEntry | null) => void;
+  onClose: () => void;
+  /** Shows the First steps card, from Agent sign-in without a workspace. */
+  onFirstSteps: () => void;
+  /** The hint to add an e-mail address, while it waits: shown at E-mail address and marked. */
+  nudge: { handle: string; onDismiss: () => void } | null;
+}
+
+export function SettingsWindow({ state, client, user, asked, focus, onChoose, onClose, onFirstSteps, nudge }: SettingsWindowProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const ids = { side: useId(), title: useId(), nav: useId() };
+  const phone = usePhone();
+  const storage = useStorage(client);
+  const [query, setQuery] = useState('');
+  // The title of Routines while a routine is made or changed.
+  const [override, setOverride] = useState<string | null>(null);
+  // The entry the list's one tab stop is on, once the arrow keys moved it.
+  const [roving, setRoving] = useState<SettingsEntry | null>(null);
+  // After an entry is chosen with the keyboard (or at a phone's width), the focus goes to its content;
+  // back at the list, to the entry it came from.
+  const focusNext = useRef<'content' | SettingsEntry | null>(null);
+
+  const offered = offeredEntries(state);
+  const shown = offered.filter((entry): entry is ShownEntry => !isLeaving(entry));
+  // Some entries depend on what the server offers, which comes a moment after the board: until then
+  // an entry the address names waits for them, on an empty right side.
+  const waiting = asked !== null && !shown.includes(asked) && state.mailOptions === null;
+  const current: ShownEntry | null = asked !== null && shown.includes(asked) ? asked : null;
+  const entry: ShownEntry | null = current ?? (phone || waiting ? null : (shown[0] ?? null));
+  const view = phone && current === null ? 'list' : 'entry';
+
+  // An address that names an entry this session is not offered opens the window at none.
+  useEffect(() => {
+    if (asked !== null && !shown.includes(asked) && state.mailOptions !== null) onChoose(null);
+  });
+
+  const words = searchWords(query);
+  const found = offered.filter((each) => entryMatches(each, words, state));
+  const tabStop = roving !== null && found.includes(roving) ? roving : entry !== null && found.includes(entry) ? entry : (found[0] ?? null);
+
+  const focusEntry = (each: SettingsEntry | null) => {
+    if (each) navRef.current?.querySelector<HTMLElement>(`[data-entry="${each}"]`)?.focus();
+  };
+
+  // The focus on opening: the list's entry, or the content where the list is not shown; for an entry
+  // the address names, once the list has it.
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    if (focused.current || waiting) return;
+    focused.current = true;
+    if (view === 'entry' && phone) contentRef.current?.focus();
+    else focusEntry(tabStop);
+  });
+  useEffect(() => {
+    const next = focusNext.current;
+    if (next === null) return;
+    focusNext.current = null;
+    if (next === 'content') contentRef.current?.focus();
+    else focusEntry(next);
+  });
+
+  const choose = (each: ShownEntry, keyboard: boolean) => {
+    setRoving(null);
+    if (keyboard || phone) focusNext.current = 'content';
+    if (each !== current) onChoose(each);
+  };
+  /** Back to the list at a phone's width, the focus on the entry it came from. */
+  const back = () => {
+    focusNext.current = current;
+    onChoose(null);
+  };
+  const leave = (each: 'your-page' | 'lists') => {
+    if (each === 'lists') {
+      navigate('/lists', { replace: true });
+      return;
+    }
+    // A page has a policy of its own: it opens with a full load, and the browser's back leads to the board.
+    window.history.replaceState(null, '', '/');
+    loadPage(`/${user}`);
+  };
+  const open = (each: SettingsEntry, keyboard: boolean) => {
+    if (isLeaving(each)) leave(each);
+    else choose(each, keyboard);
+  };
+
+  const onNavKey = (event: React.KeyboardEvent<HTMLElement>) => {
+    const links = [...(navRef.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
+    const at = document.activeElement instanceof HTMLElement ? links.indexOf(document.activeElement) : -1;
+    const to = event.key === 'ArrowDown' ? Math.min(at + 1, links.length - 1) : event.key === 'ArrowUp' ? Math.max(at - 1, 0) : event.key === 'Home' ? 0 : event.key === 'End' ? links.length - 1 : null;
+    if (to === null || links.length === 0) return;
+    event.preventDefault();
+    links[to]?.focus();
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog settings-dialog"
+      aria-labelledby={view === 'entry' && entry ? ids.title : ids.side}
+      data-view={view}
+      onClose={onClose}
+      onCancel={(event) => {
+        // Escape: a search with text in it is cleared first; at a phone's width an entry goes back to the list.
+        event.preventDefault();
+        if (document.activeElement === searchRef.current && query) setQuery('');
+        else if (phone && current !== null) back();
+        else onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === ref.current) onClose();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !typing(event.target)) {
+          event.preventDefault();
+          searchRef.current?.focus();
+        }
+      }}
+    >
+      <div className="dialog-body settings-shell">
+        <div className="settings-side">
+          <header className="settings-side-head">
+            <h2 id={ids.side}>{t('Settings')}</h2>
+            <button type="button" className="icon-button settings-side-close" aria-label={t('Close')} onClick={onClose}>
+              <CloseIcon size={14} />
+            </button>
+          </header>
+          <label className="settings-search">
+            <SearchIcon size={14} />
+            <input
+              ref={searchRef}
+              className="input"
+              type="text"
+              role="searchbox"
+              aria-label={t('Search the settings')}
+              aria-controls={ids.nav}
+              placeholder={t('Search')}
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setRoving(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (found[0]) open(found[0], true);
+                } else if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  focusEntry(tabStop);
+                }
+              }}
+            />
+          </label>
+          <nav className="settings-nav" id={ids.nav} aria-label={t('Settings')} ref={navRef} onKeyDown={onNavKey}>
+            {HEADING_ORDER.map((heading) => {
+              const under = found.filter((each) => entryHeading(each) === heading);
+              if (under.length === 0) return null;
+              const headingId = `${ids.nav}-${heading}`;
+              return (
+                <section key={heading} className="settings-group" aria-labelledby={headingId}>
+                  <h3 className="settings-group-name" id={headingId}>
+                    {HEADING_NAMES[heading]()}
+                  </h3>
+                  <ul className="settings-entries" role="list">
+                    {under.map((each) => (
+                      <li key={each}>
+                        <EntryLink
+                          entry={each}
+                          state={state}
+                          user={user}
+                          current={each === entry && view === 'entry'}
+                          tabStop={each === tabStop}
+                          mark={(each === 'address' && nudge !== null) || (each === 'database' && storage?.workspace?.over === true)}
+                          onFocus={() => setRoving(each)}
+                          onOpen={(keyboard) => open(each, keyboard)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                  {heading === 'data' && storage && words.length === 0 && <StorageNote storage={storage} />}
+                </section>
+              );
+            })}
+          </nav>
+          {found.length === 0 && (
+            <p className="settings-none" role="status">
+              {t('No setting matches “{text}”.', { text: query.trim() })}
+            </p>
+          )}
+        </div>
+        <div className="settings-main">
+          <header className="dialog-head">
+            {phone && (
+              <button type="button" className="icon-button settings-back" aria-label={t('Back to the settings')} onClick={back}>
+                <BackIcon size={14} />
+              </button>
+            )}
+            <div>
+              <h2 id={ids.title}>{entry ? (entry === 'routines' && override ? override : entryName(entry, state)) : ''}</h2>
+              {entry && <p className="dialog-lead">{entryLead(entry, state)}</p>}
+            </div>
+            <button type="button" className="icon-button" aria-label={t('Close')} onClick={onClose}>
+              <CloseIcon size={14} />
+            </button>
+          </header>
+          <div className="settings-content" ref={contentRef} tabIndex={-1}>
+            {entry && (
+              <EntryContent
+                key={entry}
+                entry={entry}
+                state={state}
+                client={client}
+                focus={focus}
+                onModels={() => choose('agent', false)}
+                onFirstSteps={onFirstSteps}
+                onTitle={setOverride}
+                nudge={nudge}
+              />
+            )}
+          </div>
+          <footer className="dialog-foot">
+            <button type="button" className="button button-primary" onClick={onClose}>
+              {t('Done')}
+            </button>
+          </footer>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+interface EntryLinkProps {
+  entry: SettingsEntry;
+  state: ClientState;
+  user: string;
+  current: boolean;
+  tabStop: boolean;
+  mark: boolean;
+  onFocus: () => void;
+  onOpen: (keyboard: boolean) => void;
+}
+
+/** An entry of the list: its icon and name, a value for two of them, a mark, an arrow for one that leads out. */
+function EntryLink({ entry, state, user, current, tabStop, mark, onFocus, onOpen }: EntryLinkProps) {
+  const Icon = entryIcon(entry);
+  const leaving = isLeaving(entry);
+  const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
+  const value = entry === 'address' ? (state.address ?? t('Not set')) : entry === 'timezone' ? (state.timezone ? zoneLabel(state.timezone) : t('Not set')) : null;
+  return (
+    <a
+      className="settings-entry"
+      href={href}
+      data-entry={entry}
+      aria-current={current ? 'page' : undefined}
+      tabIndex={tabStop ? 0 : -1}
+      title={entry === 'timezone' ? t('The time zone your routines run in') : undefined}
+      onFocus={onFocus}
+      onClick={(event) => {
+        if (modified(event)) return;
+        event.preventDefault();
+        // A click from the keyboard (Enter) has no pointer behind it.
+        onOpen(event.detail === 0);
+      }}
+    >
+      <Icon size={15} />
+      <span className="settings-entry-name">{entryName(entry, state)}</span>
+      {value !== null && <span className="settings-entry-value">{value}</span>}
+      {mark && <AttentionMark testId={`mark-${entry}`} />}
+      {leaving && (
+        <span className="settings-entry-leaves" title={t('Leaves the settings')}>
+          <LeaveIcon size={13} />
+          <span className="sr-only">{t('Leaves the settings')}</span>
+        </span>
+      )}
+    </a>
+  );
+}
+
+interface EntryContentProps {
+  entry: ShownEntry;
+  state: ClientState;
+  client: BoardClient;
+  focus: 'internet' | null;
+  onModels: () => void;
+  onFirstSteps: () => void;
+  onTitle: (title: string | null) => void;
+  nudge: SettingsWindowProps['nudge'];
+}
+
+/** The whole content of an entry, on the right. */
+function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onTitle, nudge }: EntryContentProps) {
+  switch (entry) {
+    case 'look':
+      return <LookEntry state={state} client={client} />;
+    case 'agents':
+      return <AgentsPanel state={state} client={client} onModels={onModels} onFirstSteps={onFirstSteps} />;
+    case 'agent':
+      return <AgentSettings state={state} client={client} focus={focus} />;
+    case 'routines':
+      return <RoutinesPanel state={state} client={client} onTitle={onTitle} />;
+    case 'channels':
+      return <ChannelsSettings state={state} client={client} />;
+    case 'secrets':
+      return <SecretsSettings state={state} client={client} />;
+    case 'database':
+      return <DatabaseSettings state={state} client={client} />;
+    case 'projects':
+      return <ProjectsSettings state={state} client={client} />;
+    case 'sources':
+      return <SourcesSettings state={state} client={client} />;
+    case 'workspace':
+      return <WorkspaceSettings state={state} client={client} />;
+    case 'page':
+      return <PageSettingsPanel state={state} client={client} />;
+    case 'page-accounts':
+      return <PageAccountsPanel state={state} client={client} />;
+    case 'people':
+      return <PeopleSettings state={state} client={client} />;
+    case 'invitations':
+      return <InvitationsSettings state={state} client={client} />;
+    case 'proposals':
+      return <ProposalsSettings state={state} client={client} />;
+    case 'address':
+      return (
+        <AddressPanel
+          address={state.address}
+          appName={state.board?.appName ?? ''}
+          client={client}
+          nudge={nudge && <AddressNudge handle={nudge.handle} onDismiss={nudge.onDismiss} />}
+        />
+      );
+    case 'timezone':
+      return <TimezonePanel timezone={state.timezone} client={client} />;
+    case 'passkeys':
+      return <PasskeysSettings state={state} client={client} />;
+    case 'account':
+      return (
+        <div className="settings-body account-tab">
+          <ExportSettings state={state} client={client} />
+          {offersAccountSettings(state) && <AccountSettings state={state} client={client} />}
+        </div>
+      );
+  }
+}

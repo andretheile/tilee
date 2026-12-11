@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Connects the hub to every workspace network again. Needed after the hub container was
+# recreated (for example by `docker compose up -d` with a new image), because a new container
+# starts without the networks that scripts/add-workspace attached to the old one.
+#
+# scripts/up runs this after every start, so use scripts/up for every hub update; run this by
+# hand only when the hub was started some other way.
+#
+#   scripts/connect-hub
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+
+count=0
+while IFS= read -r network; do
+  [[ -n "$network" ]] || continue
+  connect_hub "$network"
+  echo "Connected $HUB_CONTAINER to $network"
+  count=$((count + 1))
+done < <(docker network ls --filter "label=$WORKSPACE_LABEL" --format '{{.Name}}')
+echo "$count workspace network(s)."

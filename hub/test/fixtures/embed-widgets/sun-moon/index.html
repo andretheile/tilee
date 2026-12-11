@@ -1,0 +1,332 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .next { font-size: clamp(26px, 10vmin, 42px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .until { color: var(--board-muted); }
+  .facts { display: grid; grid-template-columns: auto auto; gap: 1px 10px; font-size: 12px; text-align: right; }
+  .facts dt { color: var(--board-muted); }
+  .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .facts .delta { font-weight: 400; color: var(--board-muted); }
+
+  .arc { position: relative; flex: 1; min-height: 0; }
+  .arc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .horizon { stroke: var(--board-border); stroke-width: 1; }
+  .sky { fill: var(--board-accent); fill-opacity: 0.14; }
+  .path-day { fill: none; stroke: var(--board-accent); stroke-width: 2; stroke-linecap: round; }
+  .path-night { fill: none; stroke: var(--board-muted); stroke-width: 1.2; stroke-dasharray: 2 3; }
+  .sun-dot { fill: var(--board-accent); stroke: var(--board-surface); stroke-width: 2; filter: var(--board-glow); }
+  .sun-dot.below { fill: var(--board-muted); }
+  .now-line { stroke: var(--board-muted); stroke-width: 1; stroke-dasharray: 2 3; }
+  .tick { fill: var(--board-muted); font-size: 10px; }
+  .label { fill: var(--board-fg); font-size: 11px; font-weight: 600; }
+
+  .moon { display: flex; align-items: center; gap: 12px; }
+  .moon svg { width: 44px; height: 44px; flex: none; }
+  .moon-dark { fill: var(--board-muted); fill-opacity: 0.22; }
+  .moon-lit { fill: color-mix(in srgb, var(--board-fg) 82%, var(--board-surface)); }
+  .moon-rim { fill: none; stroke: var(--board-border); stroke-width: 1; }
+  .moon-text { min-width: 0; }
+  .moon-text b { display: block; font-weight: 600; }
+  .moon-text span { color: var(--board-muted); font-size: 12px; }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  body.is-empty > :not(.empty) { display: none; }
+  body:not(.is-empty) > .empty { display: none; }
+
+  @media (max-width: 340px) { .facts { display: none; } }
+  @media (max-height: 300px) { .moon { display: none; } }
+  @media (max-height: 180px) { .arc { display: none; } body { justify-content: center; } }
+</style>
+</head>
+<body class="is-empty">
+<section class="top">
+  <div>
+    <div class="kicker" id="next-label">Sunset</div>
+    <div class="next" id="next">–</div>
+    <div class="until" id="until"></div>
+  </div>
+  <dl class="facts" id="facts"></dl>
+</section>
+<section class="arc" id="arc"><svg id="svg" role="img" aria-label="Height of the sun over today"></svg></section>
+<section class="moon">
+  <svg viewBox="0 0 44 44" id="moon" aria-hidden="true"></svg>
+  <div class="moon-text"><b id="moon-name"></b><span id="moon-sub"></span></div>
+</section>
+<div class="empty"><strong>No place set yet</strong><span>Sunrise, sunset and the moon appear once a location is stored.</span></div>
+<script>
+  // Data (dataVersion 1): { "place": string, "lat": number, "lon": number, "timeZone": IANA name }
+  // Everything else is computed here from the coordinates; no API.
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const LOCALE = 'en-GB';
+
+  // ---- Astronomy -------------------------------------------------------------------------------
+  // Low-precision formulas after Astronomy Answers / "SunCalc" (about a minute for sun times,
+  // a few hours for moon phases), which is plenty for a tile.
+  const RAD = Math.PI / 180;
+  const DAY_MS = 864e5, J1970 = 2440588, J2000 = 2451545;
+  const OBLIQUITY = RAD * 23.4397;                     // tilt of the Earth's axis
+  const toJulian = (date) => date.valueOf() / DAY_MS - 0.5 + J1970;
+  const fromJulian = (j) => new Date((j + 0.5 - J1970) * DAY_MS);
+  const toDays = (date) => toJulian(date) - J2000;     // days since J2000.0
+
+  const rightAscension = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBLIQUITY) - Math.tan(b) * Math.sin(OBLIQUITY), Math.cos(l));
+  const declination = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBLIQUITY) + Math.cos(b) * Math.sin(OBLIQUITY) * Math.sin(l));
+  const altitude = (H, phi, dec) => Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+  const siderealTime = (d, lw) => RAD * (280.16 + 360.9856235 * d) - lw;
+
+  const solarMeanAnomaly = (d) => RAD * (357.5291 + 0.98560028 * d);
+  function eclipticLongitude(M) {
+    const C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));   // equation of centre
+    const P = RAD * 102.9372;                                                                   // perihelion of the Earth
+    return M + C + P + Math.PI;
+  }
+  function sunCoords(d) {
+    const L = eclipticLongitude(solarMeanAnomaly(d));
+    return { dec: declination(L, 0), ra: rightAscension(L, 0) };
+  }
+  function sunAltitude(date, lat, lon) {
+    const lw = RAD * -lon, phi = RAD * lat, d = toDays(date);
+    const c = sunCoords(d);
+    return altitude(siderealTime(d, lw) - c.ra, phi, c.dec);
+  }
+
+  // Sun times for the solar day around `date`: transit, then the hour angle at which the sun's
+  // centre reaches a given altitude, mirrored around noon.
+  const J0 = 0.0009;
+  const julianCycle = (d, lw) => Math.round(d - J0 - lw / (2 * Math.PI));
+  const approxTransit = (Ht, lw, n) => J0 + (Ht + lw) / (2 * Math.PI) + n;
+  const solarTransitJ = (ds, M, L) => J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const hourAngle = (h, phi, dec) => Math.acos((Math.sin(h) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec)));
+
+  function sunTimes(date, lat, lon) {
+    const lw = RAD * -lon, phi = RAD * lat;
+    const n = julianCycle(toDays(date), lw);
+    const ds = approxTransit(0, lw, n);
+    const M = solarMeanAnomaly(ds);
+    const L = eclipticLongitude(M);
+    const dec = declination(L, 0);
+    const Jnoon = solarTransitJ(ds, M, L);
+    const at = (deg) => {
+      const w = hourAngle(deg * RAD, phi, dec);
+      if (Number.isNaN(w)) return [null, null];                 // polar day or polar night
+      const Jset = solarTransitJ(approxTransit(w, lw, n), M, L);
+      return [fromJulian(Jnoon - (Jset - Jnoon)), fromJulian(Jset)];
+    };
+    const [sunrise, sunset] = at(-0.833);                       // refraction and the sun's radius
+    const [dawn, dusk] = at(-6);                                // civil twilight
+    return { noon: fromJulian(Jnoon), sunrise, sunset, dawn, dusk };
+  }
+
+  // Moon position (geocentric), enough for the illuminated fraction and the phase.
+  function moonCoords(d) {
+    const L = RAD * (218.316 + 13.176396 * d);    // ecliptic longitude
+    const M = RAD * (134.963 + 13.064993 * d);    // mean anomaly
+    const F = RAD * (93.272 + 13.229350 * d);     // mean distance
+    const l = L + RAD * 6.289 * Math.sin(M);
+    const b = RAD * 5.128 * Math.sin(F);
+    return { ra: rightAscension(l, b), dec: declination(l, b), dist: 385001 - 20905 * Math.cos(M) };
+  }
+  function moonIllumination(date) {
+    const d = toDays(date);
+    const s = sunCoords(d), m = moonCoords(d);
+    const SUN_DIST = 149598000;   // km
+    const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+    const inc = Math.atan2(SUN_DIST * Math.sin(phi), m.dist - SUN_DIST * Math.cos(phi));
+    const angle = Math.atan2(Math.cos(s.dec) * Math.sin(s.ra - m.ra),
+      Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra));
+    // phase: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
+    return { fraction: (1 + Math.cos(inc)) / 2, phase: 0.5 + (0.5 * inc * (angle < 0 ? -1 : 1)) / Math.PI };
+  }
+  // Next full and new moon: step forward hour by hour until the phase crosses 0.5 or wraps.
+  function nextPhases(from) {
+    let prev = moonIllumination(from).phase, full = null, fresh = null;
+    for (let h = 1; h <= 24 * 31 && !(full && fresh); h++) {
+      const t = new Date(from.getTime() + h * 3600e3);
+      const p = moonIllumination(t).phase;
+      if (!full && prev < 0.5 && p >= 0.5) full = t;
+      if (!fresh && prev > 0.8 && p < 0.2) fresh = t;
+      prev = p;
+    }
+    return { full, fresh };
+  }
+  function phaseName(p) {
+    if (p < 0.03 || p > 0.97) return 'New moon';
+    if (p < 0.22) return 'Waxing crescent';
+    if (p < 0.28) return 'First quarter';
+    if (p < 0.47) return 'Waxing gibbous';
+    if (p < 0.53) return 'Full moon';
+    if (p < 0.72) return 'Waning gibbous';
+    if (p < 0.78) return 'Last quarter';
+    return 'Waning crescent';
+  }
+
+  // ---- Time zone helpers ------------------------------------------------------------------------
+  let place = null;
+  const fmt = (opts) => new Intl.DateTimeFormat(LOCALE, { ...opts, timeZone: place.timeZone });
+  function zoned(date) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: place.timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+    }).formatToParts(date).map((x) => [x.type, Number(x.value)]));
+    return { ...p, offset: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(date.getTime() / 60000) * 60000 };
+  }
+  const hm = (date) => (date ? fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date) : '–');
+  const dur = (ms) => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+  function untilText(ms) {
+    const m = Math.round(ms / 60000);
+    if (m < 60) return `in ${m} min`;
+    return `in ${Math.floor(m / 60)} h ${m % 60} min`;
+  }
+
+  // ---- Rendering --------------------------------------------------------------------------------
+  function el(name, attrs, text) {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function render() {
+    const ok = place && typeof place.lat === 'number' && typeof place.lon === 'number';
+    document.body.classList.toggle('is-empty', !ok);
+    if (!ok) return;
+    const now = new Date();
+    const z = zoned(now);
+    // Solar noon of the place's calendar day, roughly: 12:00 UTC shifted by the longitude.
+    const dayAt = (offsetDays) => new Date(Date.UTC(z.year, z.month - 1, z.day + offsetDays, 12) - (place.lon / 15) * 3600e3);
+    const today = sunTimes(dayAt(0), place.lat, place.lon);
+    const yesterday = sunTimes(dayAt(-1), place.lat, place.lon);
+    const tomorrow = sunTimes(dayAt(1), place.lat, place.lon);
+
+    // The next event, large.
+    let label, at;
+    if (today.sunrise && now < today.sunrise) { label = 'Sunrise'; at = today.sunrise; }
+    else if (today.sunset && now < today.sunset) { label = 'Sunset'; at = today.sunset; }
+    else { label = 'Sunrise tomorrow'; at = tomorrow.sunrise; }
+    $('next-label').textContent = `${label} · ${place.place || ''}`.replace(/ · $/, '');
+    $('next').textContent = hm(at);
+    $('until').textContent = at ? untilText(at - now) : (sunAltitude(now, place.lat, place.lon) > 0 ? 'The sun does not set today' : 'The sun does not rise today');
+
+    // Day length and how it changes.
+    const length = today.sunrise && today.sunset ? today.sunset - today.sunrise : null;
+    const lengthBefore = yesterday.sunrise && yesterday.sunset ? yesterday.sunset - yesterday.sunrise : null;
+    const facts = [
+      ['Day', length ? dur(length) : '–', length && lengthBefore ? `${length >= lengthBefore ? '+' : '−'}${Math.round(Math.abs(length - lengthBefore) / 60000)}m` : ''],
+      ['Sunrise', hm(today.sunrise), ''],
+      ['Sunset', hm(today.sunset), ''],
+      ['Twilight', `${hm(today.dawn)}–${hm(today.dusk)}`, ''],
+    ];
+    $('facts').replaceChildren(...facts.flatMap(([k, v, delta]) => {
+      const dt = document.createElement('dt');
+      dt.textContent = k;
+      const dd = document.createElement('dd');
+      dd.textContent = v;
+      if (delta) { const s = document.createElement('span'); s.className = 'delta'; s.textContent = ` ${delta}`; dd.append(s); }
+      return [dt, dd];
+    }));
+
+    drawArc(now, z, today);
+    drawMoon(now);
+  }
+
+  // The sun's altitude over the place's day, 00:00 to 24:00, above and below the horizon.
+  function drawArc(now, z, times) {
+    const svg = $('svg');
+    const { width: W, height: H } = $('arc').getBoundingClientRect();
+    svg.replaceChildren();
+    if (W < 100 || H < 50) return;
+    const midnight = Date.UTC(z.year, z.month - 1, z.day) - z.offset;
+    const samples = [];
+    for (let m = 0; m <= 1440; m += 10) {
+      const t = new Date(midnight + m * 60000);
+      samples.push({ m, alt: sunAltitude(t, place.lat, place.lon) / RAD });
+    }
+    const maxAlt = Math.max(10, ...samples.map((s) => s.alt));
+    const minAlt = Math.min(-10, ...samples.map((s) => s.alt));
+    const top = 16, bottom = H - 14;
+    const horizon = top + (maxAlt / (maxAlt - minAlt * 0.35)) * (bottom - top);
+    const x = (m) => (m / 1440) * W;
+    // Above the horizon on its own scale, below it squeezed into the strip under the line.
+    const y = (alt) => (alt >= 0 ? horizon - (alt / maxAlt) * (horizon - top) : horizon + (alt / minAlt) * (bottom - horizon));
+    const pts = samples.map((s) => `${x(s.m).toFixed(1)},${y(s.alt).toFixed(1)}`);
+
+    const defs = el('defs', {});
+    const above = el('clipPath', { id: 'above' });
+    above.append(el('rect', { x: 0, y: 0, width: W, height: horizon }));
+    const below = el('clipPath', { id: 'below' });
+    below.append(el('rect', { x: 0, y: horizon, width: W, height: H - horizon }));
+    defs.append(above, below);
+    svg.append(defs);
+    svg.append(el('path', { class: 'sky', d: `M0,${horizon}L${pts.join('L')}L${W},${horizon}Z`, 'clip-path': 'url(#above)' }));
+    svg.append(el('path', { class: 'path-night', d: `M${pts.join('L')}`, 'clip-path': 'url(#below)' }));
+    svg.append(el('path', { class: 'path-day', d: `M${pts.join('L')}`, 'clip-path': 'url(#above)' }));
+    svg.append(el('line', { class: 'horizon', x1: 0, x2: W, y1: horizon, y2: horizon }));
+
+    // Sunrise and sunset under the horizon, the noon altitude over the peak.
+    const minuteOf = (date) => (date.getTime() - midnight) / 60000;
+    for (const [date, anchor] of [[times.sunrise, 'start'], [times.sunset, 'end']]) {
+      if (!date) continue;
+      const mx = x(minuteOf(date));
+      svg.append(el('text', { class: 'tick', x: mx + (anchor === 'start' ? -2 : 2), y: horizon + 13, 'text-anchor': anchor }, hm(date)));
+    }
+    const peak = samples.reduce((a, b) => (b.alt > a.alt ? b : a));
+    if (peak.alt > 0) svg.append(el('text', { class: 'label', x: x(peak.m), y: y(peak.alt) - 6, 'text-anchor': 'middle' }, `${Math.round(peak.alt)}°`));
+
+    const nm = minuteOf(now);
+    const alt = sunAltitude(now, place.lat, place.lon) / RAD;
+    svg.append(el('line', { class: 'now-line', x1: x(nm), x2: x(nm), y1: top - 6, y2: bottom }));
+    svg.append(el('circle', { class: alt >= 0 ? 'sun-dot' : 'sun-dot below', cx: x(nm), cy: y(alt), r: 5 }));
+    svg.append(el('text', { class: 'tick', x: 0, y: H - 1, 'text-anchor': 'start' }, '00'));
+    svg.append(el('text', { class: 'tick', x: W / 2, y: H - 1, 'text-anchor': 'middle' }, '12'));
+    svg.append(el('text', { class: 'tick', x: W, y: H - 1, 'text-anchor': 'end' }, '24'));
+  }
+
+  // The moon: a dark disc and the lit part, bounded by a half circle and the terminator ellipse.
+  function drawMoon(now) {
+    const { fraction, phase } = moonIllumination(now);
+    const svg = $('moon');
+    const c = 22, r = 19;
+    const k = Math.cos(2 * Math.PI * phase);           // 1 at new moon, -1 at full moon
+    const waxing = phase < 0.5;
+    const crescent = k > 0;
+    const rx = Math.abs(k) * r;
+    const outer = waxing ? 1 : 0;                      // lit limb: right while waxing (northern sky)
+    const inner = waxing === crescent ? 0 : 1;
+    const d = `M${c},${c - r} A${r},${r} 0 0 ${outer} ${c},${c + r} A${rx.toFixed(2)},${r} 0 0 ${inner} ${c},${c - r}Z`;
+    svg.replaceChildren(
+      el('circle', { class: 'moon-dark', cx: c, cy: c, r }),
+      el('path', { class: 'moon-lit', d, transform: place.lat < 0 ? `scale(-1 1) translate(${-2 * c} 0)` : '' }),
+      el('circle', { class: 'moon-rim', cx: c, cy: c, r }),
+    );
+    $('moon-name').textContent = `${phaseName(phase)} · ${Math.round(fraction * 100)}%`;
+    const { full, fresh } = nextPhases(now);
+    const day = (t) => (t ? fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(t) : '–');
+    const order = full && fresh && fresh < full ? [['New', fresh], ['Full', full]] : [['Full', full], ['New', fresh]];
+    $('moon-sub').textContent = order.map(([n, t]) => `${n} ${day(t)}`).join(' · ');
+  }
+
+  board.onData((data) => {
+    place = data && typeof data === 'object' ? { timeZone: undefined, ...data } : null;
+    if (place) {
+      try { new Intl.DateTimeFormat(LOCALE, { timeZone: place.timeZone }); } catch { place.timeZone = undefined; }
+    }
+    render();
+  });
+  let frame;
+  window.addEventListener('resize', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(render); });
+  setInterval(render, 60 * 1000);
+</script>
+</body>
+</html>

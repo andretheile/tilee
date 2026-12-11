@@ -1,0 +1,12 @@
+#!/usr/bin/python3 -IB
+# `git` for a CLI whose commands are handed over (Claude Code). It comes first on that CLI's search
+# path (/opt/board/shim/git), so that the CLI's own git, which would run as the CLI's user and could
+# accept a repository that user's file tools made, never runs. It answers as git does outside a
+# repository, so that the CLI treats the folder as "not a repository" and goes on.
+# The agent's own git commands are unaffected: they run as work or quiet (board-sh), whose search
+# path has no shim folder.
+import sys
+
+sys.stderr.write('fatal: not a git repository (or any of the parent directories): .git\n'
+                 "board-git: the CLI's own git does not run in this workspace; the agent's git commands run as work\n")
+sys.exit(128)

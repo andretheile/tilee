@@ -1,0 +1,236 @@
+// hub.sqlite across starts of the hub: a new database is made at this hub's schema version with
+// the schema kept in fixtures/hub-schema.sql, a database older than this hub reads or newer than
+// this hub is refused and left as it was, a step is taken once and whole, opening again changes
+// nothing, and a run that was going and one that was waiting when the hub stopped go on after it
+// starts again.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { LOWEST_SCHEMA_VERSION, migrate, MIGRATIONS, openHubDb, SCHEMA_VERSION } from '../src/accounts.ts';
+import { runAdmin } from '../src/admin-commands.ts';
+import { createHub, type Hub } from '../src/hub.ts';
+import type { PostMessageResponse } from '../src/shared/types.ts';
+import { readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { BASE, createWorld, REPORT, type World } from './world.ts';
+
+let hub: Hub | null = null;
+const worlds: World[] = [];
+afterEach(async () => {
+  await hub?.close();
+  hub = null;
+  for (const world of worlds.splice(0)) await world.close();
+});
+afterAll(removeTempDirs);
+
+function rows<T>(dataDir: string, sql: string): T[] {
+  const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'), { readOnly: true });
+  try {
+    return db.prepare(sql).all() as T[];
+  } finally {
+    db.close();
+  }
+}
+
+function snapshotOf(dataDir: string): string {
+  const tables = rows<{ name: string }>(dataDir, "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").map((t) => t.name);
+  return JSON.stringify([rows(dataDir, 'PRAGMA user_version'), rows(dataDir, 'SELECT type, name, sql FROM sqlite_schema ORDER BY name'), tables.map((name) => [name, rows(dataDir, `SELECT * FROM "${name}"`)])]);
+}
+
+describe('the schema version', () => {
+  /** A database file at `version`, with one table and one row in it. */
+  async function databaseAt(version: number): Promise<string> {
+    const dataDir = await tempDir('hub-version-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT; INSERT INTO users VALUES ('alice', 'Alice'); PRAGMA user_version = ${version};`);
+    db.close();
+    return dataDir;
+  }
+  const contentOf = (dataDir: string) => ({
+    version: rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version,
+    objects: rows(dataDir, 'SELECT type, name, sql FROM sqlite_schema ORDER BY name'),
+    users: rows(dataDir, 'SELECT * FROM users'),
+  });
+
+  const olderMessage = (version: number) =>
+    `hub.sqlite has schema version ${version}, older than this hub reads (47 and later); nothing in it was changed. No version of Tilee reads it: move it out of the data folder, and the hub starts with a new one`;
+
+  it('a database older than this hub reads (versions 1 to 46) is refused, saying what it found, what it reads and what to do, and stays as it was', async () => {
+    expect(LOWEST_SCHEMA_VERSION).toBe(47);
+    for (const version of [1, 41, LOWEST_SCHEMA_VERSION - 1]) {
+      const dataDir = await databaseAt(version);
+      const before = contentOf(dataDir);
+      const message = olderMessage(version);
+      expect(() => openHubDb(dataDir)).toThrow(message);
+      expect(() => createHub(serverConfig(dataDir), { routineTickMs: 0 })).toThrow(message);
+      const errors: string[] = [];
+      expect(runAdmin(['users'], serverConfig(dataDir), { out: () => {}, err: (line) => errors.push(line) })).toBe(1);
+      expect(errors).toEqual([`Cannot open the account database in ${dataDir}: ${message}`]);
+      expect(contentOf(dataDir)).toEqual(before);
+    }
+  });
+
+  it('a database at version 0 with tables in it is refused the same way, and stays as it was', async () => {
+    const dataDir = await databaseAt(0);
+    const before = contentOf(dataDir);
+    expect(() => openHubDb(dataDir)).toThrow(olderMessage(0));
+    expect(contentOf(dataDir)).toEqual(before);
+  });
+
+  it('a database from newer code is refused, and stays as it was', async () => {
+    const dataDir = await databaseAt(SCHEMA_VERSION + 1);
+    const before = contentOf(dataDir);
+    expect(() => openHubDb(dataDir)).toThrow(`hub.sqlite has schema version ${SCHEMA_VERSION + 1}, newer than this hub (${SCHEMA_VERSION}); update the hub`);
+    expect(contentOf(dataDir)).toEqual(before);
+  });
+
+  it('no step is empty: a database that ran an empty step as its number would never run the real one', () => {
+    for (const [i, step] of MIGRATIONS.entries()) expect(step.trim().length, `step ${LOWEST_SCHEMA_VERSION + i + 1}`).toBeGreaterThan(0);
+    expect(SCHEMA_VERSION).toBe(LOWEST_SCHEMA_VERSION + MIGRATIONS.length);
+  });
+
+  it('a new database has exactly the schema kept in fixtures/hub-schema.sql: a change to SCHEMA without a step fails here', async () => {
+    const dataDir = await tempDir('hub-version-kept-');
+    openHubDb(dataDir).close();
+    const version = rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version;
+    const objects = rows<{ type: string; name: string; tbl_name: string; sql: string | null }>(dataDir, 'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name');
+    const text = [`-- user_version ${version}\n`, ...objects.map((o) => `-- ${o.type} ${o.name} on ${o.tbl_name}\n${o.sql === null ? '' : `${o.sql};\n`}`)].join('\n');
+    await expect(text).toMatchFileSnapshot('./fixtures/hub-schema.sql');
+  });
+
+  it('a step is taken once, in order, with its version, and a step that fails leaves the database as it was', async () => {
+    const steps = ['ALTER TABLE users ADD COLUMN made_up_one TEXT;', "UPDATE users SET made_up_one = 'two';"];
+    const dataDir = await tempDir('hub-version-steps-');
+    openHubDb(dataDir).close();
+    let db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    migrate(db, steps);
+    migrate(db, steps);
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: LOWEST_SCHEMA_VERSION + 2 });
+    expect(db.prepare('SELECT id, made_up_one FROM users').all().map((r) => ({ ...r }))).toEqual([{ id: 'alice', made_up_one: 'two' }]);
+    expect(() => migrate(db, steps.slice(0, 1))).toThrow(`hub.sqlite has schema version ${LOWEST_SCHEMA_VERSION + 2}, newer than this hub (${LOWEST_SCHEMA_VERSION + 1}); update the hub`);
+    db.close();
+
+    const failing = await tempDir('hub-version-failing-');
+    openHubDb(failing).close();
+    const before = snapshotOf(failing);
+    db = new DatabaseSync(path.join(failing, 'hub.sqlite'));
+    expect(() => migrate(db, [steps[0]!, 'ALTER TABLE no_such_table ADD COLUMN x TEXT;'])).toThrow(/no_such_table/);
+    db.close();
+    expect(snapshotOf(failing)).toBe(before);
+  });
+
+  it('a new folder, and an empty database file, are made at this hub\'s version, 47', async () => {
+    expect(SCHEMA_VERSION).toBe(47);
+    const fresh = await tempDir('hub-version-new-');
+    openHubDb(fresh).close();
+    const empty = await tempDir('hub-version-empty-');
+    fs.writeFileSync(path.join(empty, 'hub.sqlite'), '');
+    openHubDb(empty).close();
+    for (const dataDir of [fresh, empty]) {
+      expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
+      expect(rows(dataDir, 'SELECT * FROM telegram_offset')).toEqual([{ id: 1, next: 0 }]);
+    }
+    expect(rows(empty, "SELECT type, name, sql FROM sqlite_schema ORDER BY name")).toEqual(rows(fresh, "SELECT type, name, sql FROM sqlite_schema ORDER BY name"));
+  });
+
+  it('opening a database with accounts in it again, by the hub and by the admin CLI\'s path, changes nothing', async () => {
+    const dataDir = await tempDir('hub-version-again-');
+    hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
+    const accounts = hub.context.server!.accounts;
+    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice Example', password: 'a made-up password' }).ok).toBe(true);
+    accounts.createSession('alice');
+    accounts.createWorkspaceToken('alice');
+    await hub.close();
+    hub = null;
+    const after = snapshotOf(dataDir);
+    hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
+    await hub.close();
+    hub = null;
+    const db = openHubDb(dataDir);
+    migrate(db);
+    db.close();
+    expect(snapshotOf(dataDir)).toBe(after);
+  });
+});
+
+describe('a project is a repository or packages from PyPI', () => {
+  it('a project or a request is one kind or the other, never with the other\'s columns or without its own', async () => {
+    const dataDir = await tempDir('hub-step-42-check-');
+    const db = openHubDb(dataDir);
+    try {
+      db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+      const project = (source: string, url: string | null, commit: string | null, lock: string | null) =>
+        db
+          .prepare("INSERT INTO workspace_projects (user_id, name, source, url, commit_id, package, lock, lock_sha256, hosts, purpose, agreed_at) VALUES ('alice', ?, ?, ?, ?, ?, ?, ?, '[]', 'x', 1)")
+          .run(`p${Math.random().toString(36).slice(2, 8)}`, source, url, commit, lock ? 'tool' : null, lock, lock ? 'a'.repeat(64) : null);
+      expect(() => project('repository', 'https://githost.test/a/b', '1'.repeat(40), null)).not.toThrow();
+      expect(() => project('packages', null, null, 'tool==1.0 --hash=sha256:' + 'a'.repeat(64))).not.toThrow();
+      expect(() => project('packages', 'https://githost.test/a/b', null, 'tool==1.0')).toThrow(/CHECK/);
+      expect(() => project('repository', 'https://githost.test/a/b', '1'.repeat(40), 'tool==1.0')).toThrow(/CHECK/);
+      expect(() => project('repository', null, '1'.repeat(40), null)).toThrow(/CHECK/);
+      expect(() => project('other', null, null, null)).toThrow(/CHECK/);
+      const request = (source: string, commit: string | null, lock: string | null) =>
+        db
+          .prepare("INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, lock_sha256, body, status, requested_at) VALUES (?, 'alice', 'add', 'x', ?, ?, ?, '{}', 'pending', 1)")
+          .run(Math.random().toString(36), source, commit, lock);
+      expect(() => request('repository', '1'.repeat(40), null)).not.toThrow();
+      expect(() => request('packages', null, 'a'.repeat(64))).not.toThrow();
+      expect(() => request('packages', '1'.repeat(40), 'a'.repeat(64))).toThrow(/CHECK/);
+      expect(() => request('repository', null, null)).toThrow(/CHECK/);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('a run going and one waiting when the hub stops', () => {
+  it('go on when it starts again: the runner ends the first with its token, and the waiting one starts next in the same agent session', async () => {
+    const first = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0 });
+    worlds.push(first);
+    first.addUser('alice');
+    expect((await first.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
+    expect((await first.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
+    const token = first.tokenFor('alice');
+    const runner = await first.runner('alice');
+    const send = (world: World, text: string) =>
+      world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation: 'builder' } });
+    const going = (await send(first, 'Move the todo list to the top')).body.run;
+    const started = await runner.waitFor((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'agent-run');
+    const session = (started.data as { conversation: string }).conversation;
+    const waiting = (await send(first, 'And add a clock')).body.run;
+    expect([going.status, waiting.status]).toEqual(['running', 'queued']);
+    worlds.splice(0);
+    await first.close();
+
+    const second = await createWorld({ dataDir: first.dataDir, triggerTimeoutMs: 60_000, routineTickMs: 0 });
+    worlds.push(second);
+    second.session('alice');
+    const chat = (await second.api('GET', '/api/chat?conversation=builder', { as: 'alice' })).body;
+    expect(chat.run).toMatchObject({ id: going.id, status: 'running' });
+    expect(chat.queued).toBe(1);
+    const controller = new AbortController();
+    const again = await readEvents(
+      await second.hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }),
+      controller,
+    );
+    const end = await second.request('POST', `/api/workspace/runs/${going.id}/events`, {
+      headers: { authorization: `Bearer ${token}` },
+      body: { events: [{ type: 'end', ok: true, text: 'Moved it.', error: null, commit: null }] },
+    });
+    expect(end.status).toBe(200);
+    const next = await again.waitFor((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'agent-run');
+    expect(next.data).toMatchObject({
+      run: waiting.id,
+      prompt: 'And add a clock',
+      conversation: session,
+      newConversation: false,
+      mode: 'builder',
+      origin: 'chat',
+      runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/),
+    });
+    again.close();
+    await waitFor(() => (second.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+  });
+});

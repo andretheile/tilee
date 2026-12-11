@@ -1,0 +1,40 @@
+name: Something does not work
+description: Tilee did something it should not, or did not do what it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do not paste keys, tokens, passwords, sign-in codes, mail addresses, or other people's data, also not inside a log. Replace them with something like `<token>`.
+        A security weakness does not belong here: report it privately, as SECURITY.md says.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, step by step, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: 0.1.0, or a commit such as 9f2c1e7
+    validations:
+      required: true
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How it runs
+      options:
+        - On my own computer (pnpm dev, local mode)
+        - On a server (Docker)
+        - A workspace on my own computer, connected to a server
+        - Something else
+    validations:
+      required: true

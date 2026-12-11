@@ -1,0 +1,75 @@
+// The account menu (the button with the initials at the top of the board) and the settings window it
+// opens. The menu holds "Settings", "First steps", the help links and "Sign out"; the window lists
+// every setting. The tests reach an entry as a person does: open the menu, press "Settings", press
+// the entry in the window's list. This is the one place that knows how.
+
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** The open account menu; opened first when it is closed. */
+export async function accountMenu(page: Page): Promise<Locator> {
+  const button = page.locator('.account-button');
+  const menu = page.locator('.account .menu');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The settings window, in any language. */
+export function settingsWindow(page: Page): Locator {
+  return page.locator('dialog.settings-dialog');
+}
+
+/** The window's list of entries. */
+export function settingsList(page: Page): Locator {
+  return settingsWindow(page).locator('nav.settings-nav');
+}
+
+/** The open settings window; opened from the account menu first when it is closed. */
+export async function openSettings(page: Page): Promise<Locator> {
+  const window = settingsWindow(page);
+  // A page loaded at a settings address opens the window by itself (a reload with the window open):
+  // wait for that window, where a look this early would find none yet and reach for the menu under it.
+  if (/^\/settings(\/|$)/.test(new URL(page.url()).pathname)) await expect(window).toBeVisible();
+  if (!(await window.isVisible())) {
+    const menu = await accountMenu(page);
+    await menu.locator('.menu-item', { has: page.locator('.menu-item-name') }).first().click();
+    await expect(window).toBeVisible();
+    // Measured after the window's opening has played, at its own size.
+    await window.evaluate((dialog) => Promise.all(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  }
+  return window;
+}
+
+/**
+ * An entry of the settings window's list, `name` as `getByRole` takes it, the window opened first
+ * (and, at a phone's width, back at its list).
+ * An entry the window does not have is returned as it is, so that `toHaveCount(0)` says so.
+ */
+export async function settingsEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
+  const window = await openSettings(page);
+  // At a phone's width an entry fills the window: back to the list first.
+  const back = window.locator('.settings-back');
+  if (await back.isVisible()) {
+    await back.click();
+    await expect(window).toHaveAttribute('data-view', 'list');
+  }
+  return settingsList(page).getByRole('link', { name, exact: options.exact });
+}
+
+/** Opens the settings window at the entry `name`, as a person does through the account menu. */
+export async function openSetting(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
+  await (await settingsEntry(page, name, options)).click();
+  return settingsWindow(page);
+}
+
+/** Opens the account menu and presses its entry `name`: "Settings", "First steps", a help link, "Sign out". */
+export async function chooseInMenu(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
+  const menu = await accountMenu(page);
+  await menu.getByRole('menuitem', { name, exact: options.exact }).click();
+}
+
+/** An entry of the account menu, the menu opened first. */
+export async function menuEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
+  const menu = await accountMenu(page);
+  return menu.getByRole('menuitem', { name, exact: options.exact });
+}

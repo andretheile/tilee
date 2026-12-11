@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -IB
+# A program of the image that refuses whatever it is asked to run. The Antigravity CLI is told to
+# use it:
+#
+#   - as the interpreter of its workflow tool (ANTIGRAVITY_PYTHON, set for every start of agy by the
+#     runner and in the image's environment): agy 1.5.17 asks it for its version first, gets this
+#     refusal, and then refuses the workflow itself, without falling back to the Python it carries
+#     (seen: "run_workflow needs Python 3.8 or later and couldn't find it; tried the configured
+#     interpreter");
+#   - as the command of the one MCP server root's /etc/antigravity/admin_settings.json allows
+#     (mcpControls.mcpAllowlist): with a list that is not empty, agy starts no MCP server that is
+#     not on it, and a server of the same name that a repo names does not run its own command (seen).
+#
+# It reads nothing and starts nothing, and ends with 126.
+
+import sys
+
+sys.stderr.write('This workspace runs no workflow scripts and no MCP servers of the Antigravity CLI.\n')
+sys.exit(126)

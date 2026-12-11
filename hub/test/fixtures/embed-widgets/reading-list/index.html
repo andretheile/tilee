@@ -1,0 +1,313 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .year { display: flex; align-items: center; gap: 14px; }
+  .num { font-size: clamp(26px, 10vmin, 44px); font-weight: 650; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .num small { font-size: 0.45em; font-weight: 500; color: var(--board-muted); letter-spacing: 0; }
+  .goal { flex: 1; min-width: 0; }
+  .goal-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--board-muted); }
+  .bar { height: 6px; border-radius: 3px; background: var(--board-border); overflow: hidden; margin-top: 4px; }
+  .bar span { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); transition: width 0.3s; }
+  .pace.ahead { color: var(--board-success); }
+  .pace.behind { color: var(--board-warning); }
+  .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .section-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--board-accent); }
+
+  .reading { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; align-content: start; overflow-y: auto; min-height: 0; flex: 1; }
+  .book { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; }
+  .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .author { color: var(--board-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pct { font-size: 12px; color: var(--board-muted); font-variant-numeric: tabular-nums; align-self: end; }
+  .progress { grid-column: 1 / -1; height: 5px; margin-top: 4px; border-radius: 3px; background: var(--board-border); overflow: hidden; }
+  .progress span { display: block; height: 100%; background: var(--board-accent); }
+  .pages { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; color: var(--board-muted); font-variant-numeric: tabular-nums; }
+  .pages form { display: flex; align-items: center; gap: 4px; }
+  input {
+    min-width: 0; padding: 5px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); outline: none;
+  }
+  input:focus { border-color: var(--board-accent); }
+  input::placeholder { color: var(--board-muted); }
+  .pages input { width: 70px; }
+  .btn {
+    padding: 5px 10px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5); cursor: pointer;
+    font: inherit; font-size: 12px; background: var(--board-accent); color: var(--board-accent-fg);
+  }
+  .btn.quiet { background: none; color: var(--board-muted); }
+
+  .shelf-box { display: grid; gap: 6px; }
+  .shelf { display: flex; align-items: flex-end; gap: 3px; height: 44px; padding-bottom: 2px; border-bottom: 2px solid var(--board-border); overflow: hidden; }
+  .spine { flex: none; width: 9px; border-radius: 2px 2px 0 0; cursor: default; }
+  .spine:nth-child(4n+1) { background: color-mix(in srgb, var(--board-accent) 85%, var(--board-surface)); }
+  .spine:nth-child(4n+2) { background: color-mix(in srgb, var(--board-accent) 55%, var(--board-surface)); }
+  .spine:nth-child(4n+3) { background: color-mix(in srgb, var(--board-accent) 35%, var(--board-surface)); }
+  .spine:nth-child(4n) { background: color-mix(in srgb, var(--board-accent) 70%, var(--board-surface)); }
+  .slot { flex: none; width: 9px; height: 60%; border: 1px dashed var(--board-border); border-bottom: 0; border-radius: 2px 2px 0 0; }
+  .last { font-size: 12px; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 64px auto; gap: 6px; }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  [hidden] { display: none !important; }
+  body.read-only .add, body.read-only .link, body.read-only .pages button { display: none !important; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  @media (max-width: 360px) { .add { grid-template-columns: 1fr 64px; } .add .author-in { display: none; } }
+  @media (max-height: 340px) { .shelf { height: 28px; } .last { display: none; } }
+  @media (max-height: 260px) { .shelf-box, .section-head { display: none; } }
+  @media (max-height: 150px) { .reading, .add, .empty { display: none !important; } body { justify-content: center; } }
+</style>
+</head>
+<body>
+<section class="year">
+  <div class="num" id="count">0<small id="goal-of"></small></div>
+  <div class="goal">
+    <div class="goal-label"><span id="year-label"></span><span class="pace" id="pace"></span></div>
+    <div class="bar"><span id="goal-bar" style="width: 0"></span></div>
+  </div>
+</section>
+<div class="section-head">
+  <span class="kicker">Reading now</span>
+  <button class="link" id="toggle-add" type="button">Add a book</button>
+</div>
+<ul class="reading" id="reading" aria-label="Books I am reading"></ul>
+<div class="empty" id="empty" hidden><strong>No books yet</strong><span id="empty-hint">Add the book you are reading now.</span></div>
+<form class="add" id="add" autocomplete="off" hidden>
+  <input id="add-title" maxlength="160" placeholder="Title" aria-label="Title" required>
+  <input id="add-author" class="author-in" maxlength="120" placeholder="Author" aria-label="Author">
+  <input id="add-pages" type="number" min="1" max="5000" placeholder="Pages" aria-label="Pages" required>
+  <button class="btn" type="submit">Add</button>
+</form>
+<section class="shelf-box" id="shelf-box">
+  <div class="section-head"><span class="kicker" id="shelf-label">Finished</span></div>
+  <div class="shelf" id="shelf" aria-label="Books finished this year"></div>
+  <div class="last" id="last"></div>
+</section>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "goal": number,                                   // books to finish this year, 0 = no goal
+  //   "books": [ { "id": string, "title": string, "author"?: string,
+  //                "pages": number, "page": number,     // total pages, current page
+  //                "status": "reading" | "finished" | "paused",
+  //                "started"?: "YYYY-MM-DD", "finished"?: "YYYY-MM-DD" } ] }
+  // Finished books stay in the list; the shelf shows the ones finished in the current year.
+  const $ = (id) => document.getElementById(id);
+  const LOCALE = 'en-GB';
+  const MAX_SPINES = 40;
+
+  let stored = null;     // as the board last delivered it
+  let loaded = false;
+  let pending = [];      // own changes still on their way
+  let editing = null;    // id of the book whose page form is open
+  let errorTimer;
+
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const num = (v, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const shortDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+
+  // Never changes `data`.
+  function normalize(data) {
+    const books = Array.isArray(data?.books) ? data.books : [];
+    return {
+      goal: Math.max(0, Math.round(num(data?.goal))),
+      books: books
+        .filter((b) => b && typeof b.title === 'string')
+        .map((b, i) => ({
+          ...b,
+          id: String(b.id ?? `book-${i}`),
+          pages: Math.max(0, Math.round(num(b.pages))),
+          page: Math.max(0, Math.round(num(b.page))),
+          status: ['reading', 'finished', 'paused'].includes(b.status) ? b.status : 'reading',
+        })),
+    };
+  }
+
+  // Changes are functions of the current value; board.update may call them more than once.
+  const setPage = (id, page, day) => (d) => ({
+    ...d,
+    books: d.books.map((b) => {
+      if (b.id !== id) return b;
+      const p = b.pages ? Math.min(b.pages, page) : page;
+      const done = b.pages > 0 && p >= b.pages;
+      const next = { ...b, page: p, status: done ? 'finished' : 'reading' };
+      if (done) next.finished = b.finished || day; else delete next.finished;
+      return next;
+    }),
+  });
+  const addBook = (book) => (d) => (d.books.some((b) => b.id === book.id) ? d : { ...d, books: [...d.books, book] });
+
+  const view = () => pending.reduce((d, own) => own.fn(d), normalize(stored));
+
+  // Optimistic: show at once, then store. On failure the stored data shows again, with a message.
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn };
+    pending.push(own);
+    render();
+    const write = typeof board.update === 'function'
+      ? board.update((data) => fn(normalize(data)))
+      : board.setData(fn(normalize(stored)));
+    write
+      .then((value) => { if (value !== undefined) stored = value; })
+      .catch((err) => showError(`Could not save: ${err?.message || err}`))
+      .finally(() => { pending = pending.filter((p) => p !== own); render(); });
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function bookRow(b) {
+    const li = el('li', 'book');
+    const pct = b.pages ? Math.round((b.page / b.pages) * 100) : 0;
+    const title = el('div', 'title', b.title);
+    title.title = b.title;
+    const progress = el('div', 'progress');
+    const fill = el('span');
+    fill.style.width = `${pct}%`;
+    progress.append(fill);
+    const pages = el('div', 'pages');
+    if (editing === b.id) {
+      const form = el('form');
+      const input = el('input');
+      input.type = 'number';
+      input.min = '0';
+      if (b.pages) input.max = String(b.pages);
+      input.value = String(b.page);
+      input.setAttribute('aria-label', `Current page of ${b.title}`);
+      const ok = el('button', 'btn', 'Save');
+      ok.type = 'submit';
+      const cancel = el('button', 'btn quiet', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => { editing = null; render(); });
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const page = Math.round(Number(input.value));
+        editing = null;
+        if (Number.isFinite(page) && page >= 0 && page !== b.page) change(setPage(b.id, page, today()));
+        else render();
+      });
+      form.append(input, el('span', '', `/ ${b.pages || '?'}`), ok, cancel);
+      pages.append(form);
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+    } else {
+      const left = b.pages ? b.pages - b.page : 0;
+      pages.append(el('span', '', b.pages ? `p. ${b.page} of ${b.pages} · ${left} to go` : `p. ${b.page}`));
+      const upd = el('button', 'link', 'Update');
+      upd.type = 'button';
+      upd.addEventListener('click', () => { editing = b.id; render(); });
+      pages.append(upd);
+    }
+    li.append(title, el('div', 'pct', `${pct}%`), el('div', 'author', b.author || ''), progress, pages);
+    return li;
+  }
+
+  function render() {
+    const ro = board.readOnly === true;
+    document.body.classList.toggle('read-only', ro);
+    const d = view();
+    const year = today().slice(0, 4);
+    const reading = d.books.filter((b) => b.status === 'reading');
+    const finished = d.books
+      .filter((b) => b.status === 'finished' && String(b.finished || '').startsWith(year))
+      .sort((a, b) => String(a.finished).localeCompare(String(b.finished)));
+
+    // The year at a glance: count, goal and pace.
+    $('count').firstChild.textContent = String(finished.length);
+    $('goal-of').textContent = d.goal ? ` / ${d.goal}` : '';
+    $('year-label').textContent = d.goal ? `Finished in ${year}` : `Finished in ${year} · no goal set`;
+    $('goal-bar').style.width = d.goal ? `${Math.min(100, (finished.length / d.goal) * 100)}%` : '0';
+    const start = new Date(Number(year), 0, 1);
+    const end = new Date(Number(year) + 1, 0, 1);
+    const expected = d.goal * ((Date.now() - start) / (end - start));
+    const diff = Math.round(finished.length - expected);
+    const pace = $('pace');
+    pace.className = 'pace';
+    if (!d.goal) pace.textContent = '';
+    else if (finished.length >= d.goal) { pace.textContent = 'Goal reached'; pace.classList.add('ahead'); }
+    else if (diff > 0) { pace.textContent = `${diff} ahead of pace`; pace.classList.add('ahead'); }
+    else if (diff < 0) { pace.textContent = `${-diff} behind pace`; pace.classList.add('behind'); }
+    else pace.textContent = 'On pace';
+
+    // Books in progress, the one closest to the end first.
+    reading.sort((a, b) => (b.pages ? b.page / b.pages : 0) - (a.pages ? a.page / a.pages : 0));
+    $('reading').replaceChildren(...reading.map(bookRow));
+    $('reading').hidden = reading.length === 0;
+    $('empty').hidden = !loaded || reading.length > 0;
+    $('empty').querySelector('strong').textContent = d.books.length ? 'Nothing in progress' : 'No books yet';
+    $('empty-hint').textContent = ro ? 'Nothing is being read right now.' : 'Add the book you are reading now.';
+
+    // The shelf: one spine per finished book, height by page count, empty slots up to the goal.
+    const shelf = $('shelf');
+    const longest = Math.max(300, ...finished.map((b) => b.pages));
+    const spines = finished.slice(-MAX_SPINES).map((b) => {
+      const s = el('span', 'spine');
+      s.style.height = `${Math.round(45 + 55 * Math.min(1, (b.pages || 250) / longest))}%`;
+      s.title = `${b.title}${b.author ? ` – ${b.author}` : ''} · ${shortDate(b.finished)}`;
+      return s;
+    });
+    const slots = Math.max(0, Math.min(MAX_SPINES - spines.length, d.goal - finished.length));
+    for (let i = 0; i < slots; i++) spines.push(el('span', 'slot'));
+    shelf.replaceChildren(...spines);
+    $('shelf-label').textContent = `Finished ${year}`;
+    const last = finished[finished.length - 1];
+    const pagesRead = finished.reduce((sum, b) => sum + b.pages, 0);
+    $('last').textContent = last
+      ? `Last: ${last.title} (${shortDate(last.finished)}) · ${pagesRead.toLocaleString(LOCALE)} pages this year`
+      : 'Finished books line up here.';
+  }
+
+  $('toggle-add').addEventListener('click', () => {
+    $('add').hidden = !$('add').hidden;
+    $('toggle-add').textContent = $('add').hidden ? 'Add a book' : 'Close';
+    if (!$('add').hidden) $('add-title').focus();
+  });
+
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = $('add-title').value.trim();
+    const pages = Math.round(Number($('add-pages').value));
+    if (!title || !(pages > 0)) return;
+    const book = { id: newId(), title, pages, page: 0, status: 'reading', started: today() };
+    const author = $('add-author').value.trim();
+    if (author) book.author = author;
+    $('add').reset();
+    $('add').hidden = true;
+    $('toggle-add').textContent = 'Add a book';
+    change(addBook(book));
+  });
+
+  board.onData((data) => {
+    stored = data;
+    loaded = true;
+    render();
+  });
+  // The pace moves with the calendar even when nothing is read.
+  setInterval(() => { if (!editing) render(); }, 60 * 60 * 1000);
+</script>
+</body>
+</html>

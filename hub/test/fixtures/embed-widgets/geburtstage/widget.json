@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Geburtstage",
+  "description": "Nächste Geburtstage von Familie und Freunden, sortiert, mit Alter. Data: { people: [{ name, date: \"YYYY-MM-DD\" | \"--MM-DD\", note? }] }",
+  "size": { "w": 3, "h": 4 },
+  "dataVersion": 1
+}

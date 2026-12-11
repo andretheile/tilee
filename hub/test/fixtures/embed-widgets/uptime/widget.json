@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Uptime",
+  "description": "Is the website up, is Nextcloud up",
+  "size": { "w": 3, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "5m" }
+}

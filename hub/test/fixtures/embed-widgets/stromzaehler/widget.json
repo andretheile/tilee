@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Stromzähler",
+  "description": "Monthly meter readings, kWh per month as bars, cost from the tariff and a yearly forecast against the Abschlag",
+  "size": { "w": 5, "h": 5 },
+  "dataVersion": 1
+}

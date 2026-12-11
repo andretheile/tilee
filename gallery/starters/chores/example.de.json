@@ -1,0 +1,19 @@
+{
+  "people": [
+    { "id": "lena", "name": "Lena" },
+    { "id": "jonas", "name": "Jonas" },
+    { "id": "mia", "name": "Mia" }
+  ],
+  "chores": [
+    { "id": "c1", "name": "Bad putzen", "every": { "n": 1, "unit": "weeks" }, "start": "@week-6w", "order": ["lena", "jonas", "mia"],
+      "done": [{ "period": "@week-1w", "by": "mia", "at": "@week-2d" }] },
+    { "id": "c2", "name": "Küche wischen", "every": { "n": 1, "unit": "weeks" }, "start": "@week-4w", "order": ["jonas", "mia", "lena"],
+      "done": [{ "period": "@week", "by": "mia", "at": "@today" }, { "period": "@week-1w", "by": "jonas", "at": "@week-1d" }] },
+    { "id": "c3", "name": "Müll und Altglas", "every": { "n": 1, "unit": "weeks" }, "start": "@week-9w", "order": ["mia", "lena", "jonas"],
+      "done": [{ "period": "@week-2w", "by": "lena", "at": "@week-9d" }] },
+    { "id": "c4", "name": "Pflanzen gießen", "every": { "n": 3, "unit": "days" }, "start": "@today-10d", "order": ["jonas", "lena"],
+      "done": [{ "period": "@today-1d", "by": "lena", "at": "@today" }, { "period": "@today-4d", "by": "jonas", "at": "@today-3d" }] },
+    { "id": "c5", "name": "Kühlschrank ausmisten", "every": { "n": 1, "unit": "months" }, "start": "@month-3m", "order": ["lena", "jonas", "mia"],
+      "done": [{ "period": "@month-1m", "by": "mia", "at": "@month-1m+20d" }] }
+  ]
+}

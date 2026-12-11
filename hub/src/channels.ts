@@ -1,0 +1,1367 @@
+// Channels: the ways the hub reaches a person outside the board, and through
+// which they write back. They belong to the hub, never to a workspace: nothing that runs in a
+// workspace holds what a channel needs to send.
+//
+// - Telegram: one bot for the server (telegram.ts). An account pairs with it by sending the
+//   bot a code that Settings showed it, good for 10 minutes and one use; the hub keeps the chat's
+//   number and nothing else of Telegram. A chat it does not know gets one fixed sentence, within a
+//   budget for the whole server, and nothing of it is kept but, for 10 minutes and in memory only,
+//   how many wrong codes it sent, under a keyed hash of its number. Only private chats: a group or a
+//   channel is answered not at all.
+// - Mail: an account with a confirmed address switches it on; it goes through the mail
+//   queue (mail.ts) and its limits. Nothing comes in by mail.
+// - What comes in is a message to the assistant's conversation, through the same function
+//   as one typed on the board (chat-api.ts, submitMessage): the same limits, queue and waking. Where a
+//   chat is mapped to a conversation is one function, `conversationFor`.
+// - What goes out is only: the answer to a message that came in through that channel; a
+//   routine's result when the routine's `tell` names the channel (the person's to set); and what an
+//   assistant's run sends with `bin/board tell`, for the channels the person switched on for it. Cut
+//   at 4,000 characters, at most 40 a day per account and channel; beyond that the board says that
+//   it was not sent, and why. These texts are Markdown, read by markdown-text.ts when they go out:
+//   to Telegram as the text a person reads with its formatting as message entities (never a parse
+//   mode), by mail as that text alone. The hub's own sentences to a chat go out as they are.
+// - One process sends and polls: the hub holds the duty `telegram` for
+//   `start()`; the offset is moved on only by a compare-and-set in the same transaction that takes the
+//   update, so a second process could never take one twice.
+
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { transaction, type AccountStore } from './accounts.ts';
+import type { EndedRun } from './chat.ts';
+import { CHAT_TEXT_MAX } from './chat.ts';
+import { submitMessage } from './chat-api.ts';
+import type { TelegramSettings } from './config.ts';
+import type { ServerParts } from './context.ts';
+import { extractFileRefs } from './given-files.ts';
+import { FailureLimiter, RateLimiter } from './limiter.ts';
+import type { MailHub } from './mail.ts';
+import { markdownAsPlainText } from './markdown-text.ts';
+import { say, type HubCode } from './said.ts';
+import { localDate } from './timezones.ts';
+import { cleanUploadName, UPLOAD_NAME_MAX, type UploadInfo } from './uploads.ts';
+import { uploadRefusal } from './uploads-api.ts';
+import { delay, markdownMessage, plainMessage, TELEGRAM_TIMES, TelegramApi, TelegramError, UPDATES_MAX_BYTES, waitAfter, type TelegramTimes } from './telegram.ts';
+import { TELL_FILES_MAX, CHANNEL_LIMITS, CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Conversation, type Language, type TelegramPairingResponse, type TellResponse } from './shared/types.ts';
+
+/** The letters of a pairing code: no 0, O, 1 or I, so that it is read and typed without doubt. */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** 12 letters, 60 bits. */
+const CODE_LENGTH = 12;
+const PAIRING_MS = CHANNEL_LIMITS.pairingMinutes * 60_000;
+/** Wrong codes: 5 per chat and 5,000 for all chats together, in 10 minutes; beyond either, a code is not even compared. */
+const TRIES_PER_CHAT = 5;
+const TRIES_IN_ALL = 5000;
+/** The fixed sentence to chats the hub does not know: at most 30 a minute for the whole server. */
+const STRANGER_ANSWERS_PER_MINUTE = 30;
+/** A message that reached the hub this long after it was written is not passed on (the server was away). */
+export const LATE_MS = 15 * 60_000;
+/** Messages of one account that may wait in the inbox; one beyond is answered as a full queue. */
+const INBOX_PER_ACCOUNT = 10;
+/** When a send that failed is tried again, counted from when it was queued; and when it is given up. */
+const SEND_TRIES = [0, 10_000, 60_000, 5 * 60_000];
+const SEND_DROP_MS = 60 * 60_000;
+/** A message that finds the workspace offline (not asleep) waits this long for its runner, as after a restart of the hub, then is refused. */
+const OFFLINE_WAIT_MS = 2 * 60_000;
+/** The time a file of the bot has to arrive. */
+const DOWNLOAD_MS = 2 * 60_000;
+
+/** What an account switched on for a channel (a row of channel_links). */
+interface ChannelLink {
+  channel: ChannelName;
+  /** Telegram's chat number; null for mail. */
+  chatId: string | null;
+  assistant: boolean;
+  since: string;
+}
+
+/**
+ * The one place where a chat is mapped to a conversation: the account's assistant, always.
+ * The builder is reached on the board only. A later section that lets a chat talk to another
+ * conversation of the account changes this function.
+ */
+function conversationFor(_link: ChannelLink): Conversation {
+  return 'assistant';
+}
+
+/** The commands of the chat that change a setting: on the board only, never from a channel. */
+const BOARD_ONLY_COMMANDS = new Set(['/model', '/effort', '/web']);
+
+/** What the bot says, in the account's language. `{app}` is APP_NAME, `{handle}` the account's handle. */
+const BOT_TEXT: Record<Language, Record<string, string>> = {
+  en: {
+    paired:
+      'This chat is now paired with {handle} on {app}. What you write here goes to the assistant of {handle}, as if typed on that board, and its answers come back here. It all passes through Telegram’s servers. If this is not your account, send /unpair. To end it later, send /unpair, or unpair in Settings, Messages outside the board.',
+    start: 'This chat is paired with {handle} on {app}. Write to your assistant here. If this is not your account, send /unpair.',
+    occupied:
+      'This chat is paired with {handle} on {app}, so that code was not used. If this is not your account, send /unpair; then this chat can be paired with yours. Otherwise unpair it first on the board of {handle}, in Settings, Messages outside the board.',
+    unpaired: 'This chat is no longer paired with {handle} on {app}: nothing more goes from here to that board, and nothing comes back here.',
+    tries: 'That looks like a code, but this chat has sent too many codes in the last 10 minutes, so it was not looked at and not passed on. Try again later.',
+    late: 'Not passed on: your message from {time} UTC reached {app} only now, too late to act on. Send it again if it still matters.',
+    unsupported: 'Only text, pictures and files reach your assistant from here.',
+    board_only: '{command} changes a setting, and settings are changed on the board only.',
+    too_long: 'Not passed on: a message may have at most {max} characters.',
+    refused: 'Not passed on to your assistant: {reason}',
+    rest: '[…] The rest is on the board.',
+  },
+  de: {
+    paired:
+      'Dieser Chat ist jetzt mit {handle} auf {app} verbunden. Was du hier schreibst, geht an den Assistenten von {handle}, als wäre es auf diesem Board getippt, und seine Antworten kommen hierher zurück. Alles läuft über die Server von Telegram. Wenn das nicht dein Konto ist, schick /unpair. Beenden kannst du es später mit /unpair oder unter Einstellungen, Nachrichten außerhalb des Boards.',
+    start: 'Dieser Chat ist mit {handle} auf {app} verbunden. Schreib hier deinem Assistenten. Wenn das nicht dein Konto ist, schick /unpair.',
+    occupied:
+      'Dieser Chat ist mit {handle} auf {app} verbunden, deshalb wurde der Code nicht verwendet. Wenn das nicht dein Konto ist, schick /unpair; dann kann dieser Chat mit deinem verbunden werden. Sonst trenne ihn zuerst auf dem Board von {handle}, unter Einstellungen, Nachrichten außerhalb des Boards.',
+    unpaired: 'Dieser Chat ist nicht mehr mit {handle} auf {app} verbunden: von hier geht nichts mehr an dieses Board, und nichts kommt mehr hierher.',
+    tries: 'Das sieht aus wie ein Code, aber dieser Chat hat in den letzten 10 Minuten zu viele Codes geschickt, deshalb wurde er nicht angesehen und nicht weitergegeben. Versuch es später noch einmal.',
+    late: 'Nicht weitergegeben: deine Nachricht von {time} UTC ist erst jetzt bei {app} angekommen, zu spät, um sie auszuführen. Schick sie noch einmal, wenn sie noch wichtig ist.',
+    unsupported: 'Von hier erreichen deinen Assistenten nur Text, Bilder und Dateien.',
+    board_only: '{command} ändert eine Einstellung, und Einstellungen änderst du nur auf dem Board.',
+    too_long: 'Nicht weitergegeben: eine Nachricht hat höchstens {max} Zeichen.',
+    refused: 'Nicht an deinen Assistenten weitergegeben: {reason}',
+    rest: '[…] Der Rest steht auf dem Board.',
+  },
+};
+
+/** Why a message from a chat was not passed on, by the code of the refusal. */
+const REASONS: Record<Language, Record<string, string>> = {
+  en: {
+    workspace_offline: 'your workspace is not running. Start it on the board, then send it again.',
+    no_active_agent: 'no agent is chosen for the chat yet. Choose one on the board.',
+    not_signed_in: 'the agent has to be signed in again, on the board.',
+    agent_unavailable: 'the agent is paused, or its time is up; the board says more.',
+    queue_full: 'several messages are waiting already. Send this one when your assistant has caught up.',
+    command_with_attachments: 'a command takes no files. Send the file in a message of its own.',
+    no_files: 'files cannot reach your workspace now; the board says why when you attach one there.',
+    too_large: 'the file is larger than {max} MB.',
+    uploads_full: 'too many files wait for your workspace already.',
+    file_failed: 'the file could not be fetched from Telegram. Send it again.',
+    other: 'it could not be passed on now. Try again later, or write on the board.',
+  },
+  de: {
+    workspace_offline: 'dein Arbeitsbereich läuft nicht. Starte ihn auf dem Board und schick die Nachricht dann noch einmal.',
+    no_active_agent: 'für den Chat ist noch kein Agent gewählt. Wähle einen auf dem Board.',
+    not_signed_in: 'der Agent muss auf dem Board neu angemeldet werden.',
+    agent_unavailable: 'der Agent ist pausiert, oder seine Zeit ist um; mehr steht auf dem Board.',
+    queue_full: 'es warten schon mehrere Nachrichten. Schick diese, wenn dein Assistent aufgeholt hat.',
+    command_with_attachments: 'ein Befehl nimmt keine Dateien. Schick die Datei in einer eigenen Nachricht.',
+    no_files: 'Dateien können deinen Arbeitsbereich gerade nicht erreichen; warum, sagt das Board, wenn du dort eine anhängst.',
+    too_large: 'die Datei ist größer als {max} MB.',
+    uploads_full: 'es warten schon zu viele Dateien auf deinen Arbeitsbereich.',
+    file_failed: 'die Datei konnte nicht von Telegram geholt werden. Schick sie noch einmal.',
+    other: 'sie konnte gerade nicht weitergegeben werden. Versuch es später noch einmal oder schreib auf dem Board.',
+  },
+};
+
+/** The one sentence a chat the hub does not know gets, in both languages, whatever it sent. */
+function strangerText(app: string): string {
+  return (
+    `${app}: this bot answers only people who paired it with their account, in Settings, Messages outside the board.\n` +
+    `${app}: Dieser Bot antwortet nur Menschen, die ihn unter Einstellungen, Nachrichten außerhalb des Boards, mit ihrem Konto verbunden haben.`
+  );
+}
+
+/** The one sentence to a chat whose message was too large to take, in both languages. */
+export function tooLargeText(app: string): string {
+  return (
+    `${app}: this message was too large to take, so it was passed over. Send it again in smaller parts.\n` +
+    `${app}: Diese Nachricht war zu groß, um sie anzunehmen, deshalb wurde sie übergangen. Schick sie in kleineren Teilen noch einmal.`
+  );
+}
+
+function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+}
+
+/** `text` cut to at most `max` UTF-16 units, never inside a surrogate pair. */
+function cutUnits(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let end = Math.max(0, max);
+  // A high surrogate at the end would be half of a pair.
+  if (end > 0 && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
+}
+
+/**
+ * A text for a channel: at most 4,000 characters, counted as Telegram counts them (UTF-16
+ * units), a longer one cut, never inside a pair, with a line that says the rest is on the board.
+ */
+export function cutForChannel(text: string, language: Language): string {
+  if (text.length <= CHANNEL_LIMITS.textMax) return text;
+  const line = BOT_TEXT[language].rest!;
+  return `${cutUnits(text, CHANNEL_LIMITS.textMax - line.length - 2).trimEnd()}\n\n${line}`;
+}
+
+/** The type of a file by its first bytes (never the name or the type Telegram gives): a few known ones, text, or octet-stream. */
+export function typeByBytes(bytes: Buffer): string {
+  const head = (n: number) => bytes.subarray(0, n).toString('latin1');
+  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (head(4) === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  if (head(6) === 'GIF87a' || head(6) === 'GIF89a') return 'image/gif';
+  if (head(5) === '%PDF-') return 'application/pdf';
+  if (head(4) === 'PK\u0003\u0004') return 'application/zip';
+  const sample = bytes.subarray(0, 64 * 1024);
+  if (sample.length > 0 && !sample.includes(0)) {
+    try {
+      new TextDecoder('utf-8', { fatal: true }).decode(sample.length < bytes.length ? sample.subarray(0, sample.length - 4) : sample);
+      return 'text/plain';
+    } catch {
+      // Not text.
+    }
+  }
+  return 'application/octet-stream';
+}
+
+/**
+ * A file's name as Telegram gives it, as a label: a lone half of a surrogate pair is taken
+ * out, it is cut at UPLOAD_NAME_MAX characters, never inside a pair, and cleaned as an uploaded
+ * file's name is; null when nothing is left, and then the hub names the file itself. It never throws, so no
+ * message is dropped because of its name.
+ */
+export function safeName(raw: string): string | null {
+  const whole = [...raw.slice(0, 4 * UPLOAD_NAME_MAX)].filter((ch) => !/^[\uD800-\uDFFF]$/.test(ch));
+  try {
+    return cleanUploadName(encodeURIComponent(whole.slice(0, UPLOAD_NAME_MAX).join('')));
+  } catch {
+    return null;
+  }
+}
+
+/** The file a message of the bot carries, as Telegram describes it: only its id and the size it declares are used. */
+interface InFile {
+  id: string;
+  size: number | null;
+  /** The name Telegram gives, cleaned; a label, never trusted. */
+  name: string | null;
+  kind: string;
+}
+
+/** What waits in telegram_inbox for a paired chat's message. */
+interface InPayload {
+  text: string;
+  file: InFile | null;
+  /** When Telegram says it was written, in seconds. */
+  date: number;
+  unsupported: boolean;
+}
+
+interface InboxRow {
+  update_id: number;
+  user_id: string;
+  chat_id: string;
+  message: string;
+  received_at: number;
+}
+
+interface OutboxRow {
+  id: number;
+  user_id: string;
+  chat_id: string;
+  body: string;
+  queued_at: number;
+  tries: number;
+  due_at: number;
+  sending: number;
+  /**
+   * 1 for an assistant's text (an answer, a run's failure, a routine's result, a tell) and its files:
+   * the board is told when it does not go, and a text is Markdown. 0 for the hub's own sentences,
+   * which go out as they are.
+   */
+  notify: number;
+  /** The given file this row sends (null for a text). */
+  file: string | null;
+  /** The text row this file belongs to; it goes first. */
+  follows: number | null;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Whether Telegram takes a picture as a photo: a still PNG, JPEG or WebP of at
+ * most 10 MB, its width and height together at most 10,000 and neither more than 20 times the other.
+ * Any other picture (a GIF, an animation, one beyond those) goes as a document, as other files do.
+ */
+export function photoFits(file: { picture: boolean; type: string; size: number; width: number | null; height: number | null; frames: number | null }): boolean {
+  if (!file.picture || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || (file.frames ?? 1) > 1) return false;
+  if (file.size > 10 * 1024 * 1024 || !file.width || !file.height) return false;
+  return file.width + file.height <= 10_000 && Math.max(file.width, file.height) <= 20 * Math.min(file.width, file.height);
+}
+
+/** The file of a message: a document, a photo (its largest size that fits), a video, an audio, a voice or an animation. */
+function fileOf(message: Record<string, unknown>, maxBytes: number): InFile | null {
+  const described = (value: unknown, kind: string): InFile | null => {
+    if (!isObject(value) || typeof value.file_id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(value.file_id)) return null;
+    const size = typeof value.file_size === 'number' && Number.isSafeInteger(value.file_size) && value.file_size >= 0 ? value.file_size : null;
+    return { id: value.file_id, size, name: typeof value.file_name === 'string' ? safeName(value.file_name) : null, kind };
+  };
+  if (Array.isArray(message.photo)) {
+    const sizes = message.photo.map((p) => described(p, 'photo')).filter((p): p is InFile => p !== null);
+    const fitting = sizes.filter((p) => p.size !== null && p.size <= maxBytes);
+    return fitting.at(-1) ?? sizes.at(-1) ?? null;
+  }
+  for (const kind of ['document', 'video', 'audio', 'voice', 'animation']) if (message[kind] !== undefined) return described(message[kind], kind);
+  return null;
+}
+
+interface ChannelHubOptions {
+  db: DatabaseSync;
+  accounts: AccountStore;
+  /** The hub's secret: the keys of the codes' hashes and of the chats' limits come from it. */
+  secret: Buffer;
+  appName: string;
+  telegram: TelegramSettings | null;
+  mail: MailHub | null;
+  /** The rest of the hub: the chat, the uploads, the routines' time zones. */
+  server: () => ServerParts;
+  /** Tells the account's open pages that its channels changed (the `channels` event). */
+  publish: (user: string) => void;
+  log: (line: string) => void;
+  now?: () => number;
+  times?: Partial<TelegramTimes>;
+  /** OFFLINE_WAIT_MS unless the tests shorten it. */
+  offlineWaitMs?: number;
+  fetch?: typeof fetch;
+}
+
+export class ChannelHub {
+  readonly #db: DatabaseSync;
+  readonly #options: ChannelHubOptions;
+  readonly #now: () => number;
+  readonly #times: TelegramTimes;
+  readonly #api: TelegramApi | null;
+  readonly #offlineWaitMs: number;
+  readonly #codeKey: Buffer;
+  readonly #chatKey: Buffer;
+  readonly #triesPerChat: FailureLimiter;
+  readonly #triesInAll: FailureLimiter;
+  readonly #strangerAnswers: RateLimiter;
+  /** The bot's user name, once Telegram said it. */
+  #bot: string | null = null;
+  /** While this process holds the duty: the loop's controller. */
+  #running: AbortController | null = null;
+  #polling: Promise<void> | null = null;
+  #pumping = false;
+  /** Files go in a lane of their own, one at a time, taking turns by account. */
+  #pumpingFiles = false;
+  /** When each account's last file went (in memory: a restart only begins the turns anew). */
+  readonly #fileTurns = new Map<string, number>();
+  #outboxTimer: NodeJS.Timeout | null = null;
+  #outboxNext: NodeJS.Timeout | null = null;
+  readonly #draining = new Set<string>();
+  /** One download from Telegram at a time, so that at most one file is held in memory. */
+  #downloads: Promise<unknown> = Promise.resolve();
+  #closed = false;
+
+  /** A deleted account's turn for files is forgotten; its rows went with it. */
+  forget(user: string): void {
+    this.#fileTurns.delete(user);
+  }
+
+  constructor(options: ChannelHubOptions) {
+    this.#db = options.db;
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+    this.#times = { ...TELEGRAM_TIMES, ...options.times };
+    this.#offlineWaitMs = options.offlineWaitMs ?? OFFLINE_WAIT_MS;
+    this.#api = options.telegram ? new TelegramApi({ tokenFile: options.telegram.tokenFile, apiUrl: options.telegram.apiUrl, fetch: options.fetch }) : null;
+    this.#codeKey = createHmac('sha256', options.secret).update('telegram pairing codes v1').digest();
+    this.#chatKey = createHmac('sha256', options.secret).update('telegram chat limits v1').digest();
+    // In memory only, bounded: a chat's count goes after its 10 minutes, and when 10,000 chats are
+    // counted at once, a new one's code is not compared (refused, never forgotten: limiter.ts).
+    this.#triesPerChat = new FailureLimiter(TRIES_PER_CHAT, PAIRING_MS, this.#now, 10_000, 'refuse');
+    this.#triesInAll = new FailureLimiter(TRIES_IN_ALL, PAIRING_MS, this.#now, 1, 'refuse');
+    this.#strangerAnswers = new RateLimiter(STRANGER_ANSWERS_PER_MINUTE, 60_000, this.#now, 1);
+  }
+
+  /** Whether the server has a bot. */
+  get telegramSetUp(): boolean {
+    return this.#api !== null;
+  }
+
+  #iso(ms = this.#now()): string {
+    return new Date(ms).toISOString();
+  }
+
+  #language(user: string): Language {
+    return this.#options.accounts.language(user) ?? 'en';
+  }
+
+  #link(user: string, channel: ChannelName): ChannelLink | null {
+    const row = this.#db.prepare('SELECT channel, chat_id, assistant, since FROM channel_links WHERE user_id = ? AND channel = ?').get(user, channel) as
+      | { channel: ChannelName; chat_id: string | null; assistant: number; since: string }
+      | undefined;
+    return row ? { channel: row.channel, chatId: row.chat_id, assistant: row.assistant === 1, since: row.since } : null;
+  }
+
+  /** The account's day, in its time zone, for the count of 40 messages a day. */
+  #day(user: string): string {
+    return localDate(this.#now(), this.#options.server().routines.timezone(user));
+  }
+
+  #sentToday(user: string, channel: ChannelName): number {
+    const row = this.#db.prepare('SELECT day, sent FROM channel_days WHERE user_id = ? AND channel = ?').get(user, channel) as { day: string; sent: number } | undefined;
+    return row && row.day === this.#day(user) ? row.sent : 0;
+  }
+
+  /** Counts one message out; false when the day's 40 are used up. */
+  #takeDay(user: string, channel: ChannelName): boolean {
+    const day = this.#day(user);
+    const sent = this.#sentToday(user, channel);
+    if (sent >= CHANNEL_LIMITS.perDay) return false;
+    this.#db
+      .prepare('INSERT INTO channel_days (user_id, channel, day, sent) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, channel) DO UPDATE SET day = excluded.day, sent = excluded.sent')
+      .run(user, channel, day, sent + 1);
+    return true;
+  }
+
+  // --- Settings, Messages outside the board ---------------------------------------------------
+
+  state(user: string): ChannelsResponse {
+    const telegram = this.#link(user, 'telegram');
+    const mail = this.#link(user, 'mail');
+    const pairing = this.#db.prepare('SELECT expires_at FROM channel_pairings WHERE user_id = ? AND expires_at > ?').get(user, this.#now()) as { expires_at: number } | undefined;
+    return {
+      telegram: this.#api
+        ? {
+            bot: this.#bot,
+            paired: telegram?.chatId != null,
+            since: telegram?.since ?? null,
+            assistant: telegram?.assistant ?? false,
+            pairingUntil: pairing ? this.#iso(pairing.expires_at) : null,
+            sentToday: this.#sentToday(user, 'telegram'),
+          }
+        : null,
+      mail: this.#options.mail
+        ? { address: this.#options.accounts.address(user)?.display ?? null, on: mail !== null, assistant: mail?.assistant ?? false, sentToday: this.#sentToday(user, 'mail') }
+        : null,
+      perDay: CHANNEL_LIMITS.perDay,
+    };
+  }
+
+  #codeHash(code: string): Buffer {
+    return createHmac('sha256', this.#codeKey).update(code).digest();
+  }
+
+  /**
+   * A new code for the account, replacing one it had: shown in this answer once, kept only
+   * as a keyed hash, good for 10 minutes and one use. Null without a bot.
+   */
+  pair(user: string): TelegramPairingResponse | null {
+    if (!this.#api) return null;
+    let code = '';
+    for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+    const expires = this.#now() + PAIRING_MS;
+    this.#db
+      .prepare('INSERT INTO channel_pairings (user_id, code_hash, expires_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at')
+      .run(user, this.#codeHash(code), expires);
+    this.#options.log(`telegram.pairing @${user}`);
+    const shown = `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`;
+    return { code: shown, expiresAt: this.#iso(expires), bot: this.#bot, link: this.#bot ? `https://t.me/${this.#bot}?start=${code}` : null };
+  }
+
+  /** Unpairing forgets the chat's number, an open code, and what waited from or for that chat. */
+  unpair(user: string): void {
+    const had = this.#link(user, 'telegram')?.chatId != null;
+    transaction(this.#db, () => {
+      this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'telegram'").run(user);
+      this.#db.prepare('DELETE FROM channel_pairings WHERE user_id = ?').run(user);
+      this.#db.prepare('DELETE FROM telegram_inbox WHERE user_id = ?').run(user);
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ?').run(user);
+    });
+    this.#options.log(`telegram.unpaired @${user}`);
+    if (had) this.#left(user, 'unpaired');
+    this.#options.publish(user);
+  }
+
+  /** Whether `bin/board tell` goes to Telegram too; false when the account has no chat. */
+  setTelegram(user: string, assistant: boolean): boolean {
+    const changed = this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'telegram' AND chat_id IS NOT NULL").run(assistant ? 1 : 0, user).changes;
+    if (changed > 0) this.#options.publish(user);
+    return changed > 0;
+  }
+
+  /** Mail switched on or off, and whether `bin/board tell` goes there; on needs mail and a confirmed address. */
+  setMail(user: string, patch: { on?: boolean; assistant?: boolean }): 'ok' | 'no_mail' | 'no_address' {
+    if (!this.#options.mail) return 'no_mail';
+    const current = this.#link(user, 'mail');
+    const on = patch.on ?? current !== null;
+    if (!on) {
+      this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'mail'").run(user);
+    } else {
+      if (!this.#options.accounts.address(user)) return 'no_address';
+      const assistant = patch.assistant ?? current?.assistant ?? false;
+      this.#db
+        .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES (?, 'mail', NULL, ?, ?) ON CONFLICT (user_id, channel) DO UPDATE SET assistant = excluded.assistant")
+        .run(user, assistant ? 1 : 0, this.#iso());
+    }
+    this.#options.publish(user);
+    return 'ok';
+  }
+
+  // --- The loop (one process: the duty `telegram`) --------------------------------------------
+
+  /** Starts polling and sending until `signal` aborts or stop(); nothing without a bot. */
+  start(signal?: AbortSignal): void {
+    if (!this.#api || this.#closed || this.#running) return;
+    const controller = new AbortController();
+    signal?.addEventListener('abort', () => controller.abort(), { once: true });
+    this.#running = controller;
+    // A send that was going when the last holder ended may have reached Telegram: not sent again.
+    try {
+      for (const row of this.#db.prepare('SELECT * FROM telegram_outbox WHERE sending = 1').all() as unknown as OutboxRow[]) {
+        this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+        this.#options.log(`telegram.send-unknown @${row.user_id}: the hub ended while sending; not sent again`);
+        if (row.file !== null) this.#fileNotSent(row, 'file_perhaps');
+        else {
+          // Its files go with it: whether the text arrived is not known.
+          this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(row.id);
+          if (row.notify === 1) this.#notSent(row.user_id, 'telegram', 'perhaps');
+        }
+      }
+    } catch (error) {
+      this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    }
+    this.#polling = this.#poll(controller.signal);
+    this.#outboxTimer = setInterval(() => {
+      void this.#pumpOutbox();
+      void this.#pumpFiles();
+      // What waits for a runner is looked at again: it goes on, or is refused once it waited long enough.
+      this.#drainAll();
+    }, this.#times.outboxEveryMs);
+    this.#outboxTimer.unref();
+    void this.#pumpOutbox();
+    void this.#pumpFiles();
+    this.#drainAll();
+  }
+
+  /** Every account with messages in the inbox; a failure is logged, never thrown. */
+  #drainAll(): void {
+    try {
+      for (const { user_id } of this.#db.prepare('SELECT DISTINCT user_id FROM telegram_inbox').all() as { user_id: string }[]) this.#drain(user_id);
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`telegram.drain-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    }
+  }
+
+  /** Stops the loop; resolves once its poll has ended. */
+  async stop(): Promise<void> {
+    const running = this.#running;
+    this.#running = null;
+    running?.abort();
+    if (this.#outboxTimer) clearInterval(this.#outboxTimer);
+    if (this.#outboxNext) clearTimeout(this.#outboxNext);
+    this.#outboxTimer = null;
+    this.#outboxNext = null;
+    await this.#polling;
+    this.#polling = null;
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    await this.stop();
+  }
+
+  /** The bot's name, asked once; then the long poll, with a wait after every failure and after an empty answer that came at once. */
+  async #poll(signal: AbortSignal): Promise<void> {
+    const api = this.#api!;
+    let failures = 0;
+    let lastFailure = '';
+    // After an answer that was too large, one update at a time until one is taken.
+    let single = false;
+    while (!signal.aborted && !this.#closed) {
+      const began = Date.now();
+      try {
+        if (this.#bot === null) {
+          const me = await api.call<{ username?: unknown }>('getMe', {}, { timeoutMs: this.#times.requestMs, signal });
+          if (!isObject(me) || typeof me.username !== 'string' || !/^[A-Za-z0-9_]{3,64}$/.test(me.username)) throw new TelegramError('invalid', { detail: 'getMe' });
+          this.#bot = me.username;
+          this.#options.log(`telegram.ready @${this.#bot}`);
+        }
+        const offset = this.#offset();
+        const updates = await api.call<unknown>(
+          'getUpdates',
+          { offset, timeout: this.#times.pollSeconds, limit: single ? 1 : 100, allowed_updates: ['message'] },
+          { timeoutMs: this.#times.pollSeconds * 1000 + this.#times.requestMs, maxBytes: UPDATES_MAX_BYTES, signal },
+        );
+        if (!Array.isArray(updates)) throw new TelegramError('invalid', { detail: 'getUpdates' });
+        if (failures > 0) this.#options.log('telegram.polling again');
+        failures = 0;
+        lastFailure = '';
+        if (signal.aborted || this.#closed) break;
+        single = false;
+        const took = this.take(updates, offset);
+        if (took === 0 && Date.now() - began < this.#times.emptyMinMs) await delay(this.#times.emptyMinMs - (Date.now() - began), signal);
+      } catch (error) {
+        if (signal.aborted || this.#closed) break;
+        if (error instanceof TelegramError && error.kind === 'too_large' && error.status === 200) {
+          if (!single) {
+            // Too large together: asked again one update at a time, at once.
+            single = true;
+            this.#options.log('telegram.answer-too-large: asking for one update at a time');
+            continue;
+          }
+          // One update alone is too large: passed over, said in the log and to its chat, and the loop goes on.
+          if (this.#passOver(error.head)) continue;
+        }
+        failures += 1;
+        const wait = waitAfter(error, failures, this.#times);
+        // One line when a failure is not the one before, and at every tenth in a row; never a URL: TelegramError's short form.
+        const what = error instanceof TelegramError ? error.short : 'error';
+        if (what !== lastFailure || failures % 10 === 0) {
+          this.#options.log(`telegram.poll-failed ${what} (${failures} in a row); next try in ${Math.round(wait / 1000)} s`);
+        }
+        lastFailure = what;
+        await delay(wait, signal);
+      }
+    }
+  }
+
+  /**
+   * A single update too large to take, named by the beginning of the answer (its update_id,
+   * and its chat when that came before the cut). The offset moves past it by the same compare-and-set,
+   * the log has a line, and a private chat gets one fixed sentence. False when the beginning names no
+   * update (the loop then waits as after any failure).
+   */
+  #passOver(head: Buffer | null): boolean {
+    const text = head?.toString('latin1') ?? '';
+    const id = /^\s*\{\s*"ok"\s*:\s*true\s*,\s*"result"\s*:\s*\[\s*\{\s*"update_id"\s*:\s*(\d{1,15})\b/.exec(text)?.[1];
+    if (id === undefined) return false;
+    const update = Number(id);
+    const offset = this.#offset();
+    if (update < offset) return false;
+    if (this.#db.prepare('UPDATE telegram_offset SET next = ? WHERE id = 1 AND next = ?').run(update + 1, offset).changes !== 1) return true;
+    this.#options.log(`telegram.update-too-large ${update}: passed over`);
+    // The first chat object, whatever the order of its fields (Telegram writes id, the names, then type); it
+    // holds no object of its own, and a brace or a quotation mark inside a name is inside a JSON string.
+    const fields = /"chat"\s*:\s*\{((?:[^{}"]|"(?:[^"\\]|\\.)*")*)\}/.exec(text)?.[1] ?? '';
+    const chat = /"type"\s*:\s*"private"/.test(fields) ? /(?:^|,)\s*"id"\s*:\s*(-?\d{1,20})\s*(?:,|$)/.exec(fields)?.[1] : undefined;
+    if (chat !== undefined && Number.isSafeInteger(Number(chat)) && this.#strangerAnswers.take('all')) this.#direct(chat, tooLargeText(this.#options.appName));
+    return true;
+  }
+
+  #offset(): number {
+    return (this.#db.prepare('SELECT next FROM telegram_offset WHERE id = 1').get() as { next: number } | undefined)?.next ?? 0;
+  }
+
+  /**
+   * What getUpdates gave (from `offset` on), taken in one transaction: it moves the offset past the
+   * last update only if the offset is still `offset` there, and keeps what each update is (a pairing,
+   * a paired chat's message for the inbox, an answer to queue). An update older than the offset, or
+   * one given twice (Telegram sent it again), is passed over. One write for a whole answer of up to
+   * 100 updates, whatever they are, so that a flood of strangers costs the hub little. Returns how
+   * many were taken.
+   */
+  take(updates: readonly unknown[], offset: number): number {
+    const seen = new Set<number>();
+    const fresh = updates
+      .filter((u): u is Record<string, unknown> & { update_id: number } => isObject(u) && Number.isSafeInteger(u.update_id) && (u.update_id as number) >= offset)
+      .sort((a, b) => a.update_id - b.update_id)
+      .filter((u) => !seen.has(u.update_id) && seen.add(u.update_id) !== undefined);
+    const last = fresh.at(-1);
+    if (!last) return 0;
+    const after: (() => void)[] = [];
+    const moved = transaction(this.#db, () => {
+      if (this.#db.prepare('UPDATE telegram_offset SET next = ? WHERE id = 1 AND next = ?').run(last.update_id + 1, offset).changes !== 1) return false;
+      for (const update of fresh) {
+        try {
+          this.#decide(update, after);
+        } catch (error) {
+          // One update the hub cannot take does not hold up the others: it is passed over, and said so.
+          this.#options.log(`telegram.update-skipped ${update.update_id}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+        }
+      }
+      return true;
+    });
+    if (!moved) {
+      // Another process moved the offset on: what it took is its own; this one reads the offset again.
+      this.#options.log('telegram.offset-moved: another holder took these updates');
+      return 0;
+    }
+    for (const step of after) step();
+    return fresh.length;
+  }
+
+  /** What an update is, inside take()'s transaction; what must happen after it goes into `after`. */
+  #decide(update: Record<string, unknown>, after: (() => void)[]): void {
+    const message = update.message;
+    if (!isObject(message) || !isObject(message.chat)) return;
+    // Only private chats; a group or a channel is answered not at all, and nothing of it is kept.
+    if (message.chat.type !== 'private') return;
+    if (isObject(message.from) && message.from.is_bot === true) return;
+    const id = message.chat.id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id)) return;
+    const chatId = String(id);
+    const text = typeof message.text === 'string' ? message.text : typeof message.caption === 'string' ? message.caption : '';
+    const linked = this.#db.prepare("SELECT user_id FROM channel_links WHERE channel = 'telegram' AND chat_id = ?").get(chatId) as { user_id: string } | undefined;
+    if (!linked) {
+      this.#stranger(chatId, text, after);
+      return;
+    }
+    // A paired chat stays its account's. A code of another account is refused in words; the
+    // account's own code pairs it again. A code that is no open one goes on as a message (and counts).
+    const user = linked.user_id;
+    // A chat can always leave. Only the chat itself sends it (its number is Telegram's), and it only takes away.
+    // So also from a suspended account.
+    if (/^\/unpair(?:@[A-Za-z0-9_]{1,64})?$/i.test(text.trim())) {
+      this.#unpairFromChat(user, chatId, after);
+      return;
+    }
+    // Otherwise a suspended account's channels are silent: nothing of the
+    // chat is taken, and nothing is answered.
+    if (this.#options.accounts.suspended(user)) return;
+    const code = this.#codeIn(text);
+    if (code !== null) {
+      const matched = this.#matchCode(chatId, code, user, after);
+      if (matched === 'paired' || matched === 'other') return;
+      // The tries are used up; the chat is told so rather than left without an answer.
+      if (matched === 'limited') {
+        this.#queueTelegram(user, chatId, BOT_TEXT[this.#language(user)].tries!, false);
+        return;
+      }
+    }
+    const waiting = (this.#db.prepare('SELECT COUNT(*) AS n FROM telegram_inbox WHERE user_id = ?').get(user) as { n: number }).n;
+    if (waiting >= INBOX_PER_ACCOUNT) {
+      this.#queueTelegram(user, chatId, this.#refusalText(user, 'queue_full'), false);
+      return;
+    }
+    const file = fileOf(message, this.#options.server().uploads.maxBytes);
+    const known = typeof message.text === 'string' || file !== null;
+    const payload: InPayload = {
+      // At most one character more than a message may have, so that the length is still refused.
+      text: [...text].slice(0, CHAT_TEXT_MAX + 1).join(''),
+      file,
+      date: typeof message.date === 'number' && Number.isFinite(message.date) ? message.date : Math.floor(this.#now() / 1000),
+      unsupported: !known,
+    };
+    this.#db.prepare('INSERT INTO telegram_inbox (update_id, user_id, chat_id, message, received_at) VALUES (?, ?, ?, ?, ?)').run(update.update_id as number, user, chatId, JSON.stringify(payload), this.#now());
+    after.push(() => this.#drain(user));
+  }
+
+  /**
+   * A code in a message: only a message that is exactly a code's form, alone or after
+   * /start: its 12 letters, or the three groups of 4 with their dashes, in either case. Anything else,
+   * an ordinary word among them, is no try.
+   */
+  #codeIn(text: string): string | null {
+    const match = /^(?:\/start(?:@[A-Za-z0-9_]{1,64})?\s+)?([A-Za-z0-9]{12}|[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4})$/.exec(text.trim());
+    if (!match) return null;
+    const bare = match[1]!.replace(/-/g, '').toUpperCase();
+    return bare.length === CODE_LENGTH && [...bare].every((ch) => CODE_ALPHABET.includes(ch)) ? bare : null;
+  }
+
+  /**
+   * A chat the hub does not know: a code pairs it (#matchCode); everything else gets the
+   * fixed sentence, within the budget for the whole server, and leaves nothing behind.
+   */
+  #stranger(chatId: string, text: string, after: (() => void)[]): void {
+    const code = this.#codeIn(text);
+    if (code !== null && this.#matchCode(chatId, code, null, after) === 'paired') return;
+    if (this.#strangerAnswers.take('all')) after.push(() => this.#direct(chatId, strangerText(this.#options.appName)));
+  }
+
+  /**
+   * Compares a code, in constant time, with every open code that has not expired, unless this chat
+   * or all chats together sent too many wrong ones in the last 10 minutes (`limited`: not compared). A
+   * wrong one counts (`none`). The right one pairs a chat that has no account (`paired`), and pairs the
+   * account's own chat again; a chat paired with another account is refused in words that name that
+   * account and where to unpair, and stays as it is (`other`).
+   */
+  #matchCode(chatId: string, code: string, linkedUser: string | null, after: (() => void)[]): 'paired' | 'other' | 'none' | 'limited' {
+    const chatKey = createHmac('sha256', this.#chatKey).update(chatId).digest('base64url');
+    if (this.#triesPerChat.blocked(chatKey) || this.#triesInAll.blocked('all')) return 'limited';
+    this.#db.prepare('DELETE FROM channel_pairings WHERE expires_at <= ?').run(this.#now());
+    const hash = this.#codeHash(code);
+    let match: string | null = null;
+    for (const row of this.#db.prepare('SELECT user_id, code_hash FROM channel_pairings').all() as { user_id: string; code_hash: Uint8Array }[]) {
+      const stored = Buffer.from(row.code_hash);
+      if (stored.length === hash.length && timingSafeEqual(stored, hash)) match = row.user_id;
+    }
+    if (match === null) {
+      this.#triesPerChat.fail(chatKey);
+      this.#triesInAll.fail('all');
+      return 'none';
+    }
+    if (linkedUser !== null && match !== linkedUser) {
+      // The code stays open for its account; this chat is not moved.
+      const words = BOT_TEXT[this.#language(linkedUser)];
+      this.#queueTelegram(linkedUser, chatId, fill(words.occupied!, { handle: `@${linkedUser}`, app: this.#options.appName }), false);
+      after.push(() => this.#options.log(`telegram.pairing-refused @${match}: the chat is paired with another account`));
+      return 'other';
+    }
+    this.#paired(match, chatId, after);
+    return 'paired';
+  }
+
+  /**
+   * The code was right: the chat is the account's now (it had none, or was this account's already). An
+   * account has one chat: one it had before leaves it, and its board says so.
+   */
+  #paired(user: string, chatId: string, after: (() => void)[]): void {
+    const previous = this.#link(user, 'telegram');
+    // A chat with another account never gets here (#matchCode); should one, it leaves that account with a notice too.
+    const before = this.#db.prepare("SELECT user_id FROM channel_links WHERE channel = 'telegram' AND chat_id = ? AND user_id != ?").get(chatId, user) as { user_id: string } | undefined;
+    this.#db.prepare('DELETE FROM channel_pairings WHERE user_id = ?').run(user);
+    this.#db.prepare("DELETE FROM channel_links WHERE channel = 'telegram' AND (chat_id = ? OR user_id = ?)").run(chatId, user);
+    this.#db.prepare('DELETE FROM telegram_outbox WHERE chat_id = ? OR user_id = ?').run(chatId, user);
+    this.#db
+      .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES (?, 'telegram', ?, ?, ?)")
+      .run(user, chatId, previous?.assistant ? 1 : 0, this.#iso());
+    this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: `@${user}`, app: this.#options.appName }), false);
+    const replaced = previous?.chatId != null && previous.chatId !== chatId;
+    if (replaced) this.#left(user, 'replaced');
+    if (before) this.#left(before.user_id, 'replaced');
+    after.push(() => {
+      this.#options.log(`telegram.paired @${user}${replaced ? ' (in place of its chat before)' : ''}`);
+      this.#options.publish(user);
+      if (before) this.#options.publish(before.user_id);
+    });
+  }
+
+  /**
+   * `/unpair` from a chat unpairs it from the account that holds it, as unpairing in Settings
+   * does (the chat's number, what waited from or for it), and that account's board says so. The chat
+   * is told, straight and not through the outbox, since nothing of it is kept any more.
+   */
+  #unpairFromChat(user: string, chatId: string, after: (() => void)[]): void {
+    this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'telegram' AND chat_id = ?").run(user, chatId);
+    this.#db.prepare('DELETE FROM telegram_inbox WHERE user_id = ? AND chat_id = ?').run(user, chatId);
+    this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND chat_id = ?').run(user, chatId);
+    this.#left(user, 'unpaired_by_chat');
+    const text = fill(BOT_TEXT[this.#language(user)].unpaired!, { handle: `@${user}`, app: this.#options.appName });
+    after.push(() => {
+      this.#options.log(`telegram.unpaired @${user}: by the chat itself`);
+      this.#options.publish(user);
+      this.#direct(chatId, text);
+    });
+  }
+
+  /** Whenever a chat leaves an account, by whatever way, that account's board says so. */
+  #left(user: string, how: 'replaced' | 'unpaired' | 'unpaired_by_chat'): void {
+    this.#options.server().chat.channelNotice(user, 'channel', 'telegram', say(`channel.telegram.${how}`));
+  }
+
+  /** A message straight to a chat the hub does not know, outside the outbox: nothing of it is stored. */
+  #direct(chatId: string, text: string): void {
+    const signal = this.#running?.signal;
+    if (!this.#api || !signal) return;
+    this.#api.call('sendMessage', plainMessage(chatId, text), { timeoutMs: this.#times.requestMs, signal }).catch(() => {});
+  }
+
+  // --- What comes in ------------------------------------------------------------------
+
+  /** Takes the account's waiting messages one after another, oldest first. */
+  #drain(user: string): void {
+    if (this.#draining.has(user) || this.#closed || !this.#running) return;
+    this.#draining.add(user);
+    void (async () => {
+      try {
+        for (;;) {
+          if (this.#closed || !this.#running) break;
+          const row = this.#db.prepare('SELECT * FROM telegram_inbox WHERE user_id = ? ORDER BY update_id LIMIT 1').get(user) as InboxRow | undefined;
+          if (!row) break;
+          try {
+            // The workspace is offline: the message waits for its runner (runnerBack, or the next look).
+            if ((await this.#handle(row)) === 'wait') break;
+          } catch (error) {
+            if (this.#closed) break;
+            this.#options.log(`telegram.message-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+            this.#forgetIn(row);
+            this.#reply(user, row.chat_id, this.#refusalText(user, 'other'));
+          }
+        }
+      } catch (error) {
+        // Nothing that goes wrong here ends the hub (the database away, a row it cannot read):
+        // it is logged, and the next look takes the account's messages again.
+        if (!this.#closed) this.#options.log(`telegram.drain-failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+      } finally {
+        this.#draining.delete(user);
+      }
+    })();
+  }
+
+  /** A runner connected: what waited for it goes on (hub.ts, onPresence). */
+  runnerBack(user: string): void {
+    this.#drain(user);
+  }
+
+  #forgetIn(row: InboxRow): void {
+    this.#db.prepare('DELETE FROM telegram_inbox WHERE update_id = ?').run(row.update_id);
+  }
+
+  /** The hub's own short reply to a paired chat: counted, never told on the board when it does not go. */
+  #reply(user: string, chatId: string, text: string): void {
+    this.#queueTelegram(user, chatId, text, false);
+  }
+
+  #refusalText(user: string, code: string, values: Record<string, string | number> = {}): string {
+    const language = this.#language(user);
+    const reason = REASONS[language][code] ?? REASONS[language].other!;
+    return fill(BOT_TEXT[language].refused!, { reason: fill(reason, values) });
+  }
+
+  /**
+   * One message of a paired chat, as if typed on the board. It is stored and run once: its key is the
+   * update's, so a restart in the middle finds it done (the chat's own `byKey`), and its inbox row
+   * goes only after that. While the hub closes, the row stays for the next one.
+   */
+  async #handle(row: InboxRow): Promise<void | 'wait'> {
+    const server = this.#options.server();
+    const user = row.user_id;
+    const language = this.#language(user);
+    const words = BOT_TEXT[language];
+    const reply = (text: string) => this.#reply(user, row.chat_id, text);
+    const done = () => this.#forgetIn(row);
+    const link = this.#link(user, 'telegram');
+    // Unpaired, or paired with another chat, since it came: nothing of it goes on.
+    if (!link || link.chatId !== row.chat_id) return done();
+    const payload = JSON.parse(row.message) as InPayload;
+    const key = `telegram_${row.update_id}`;
+    if (server.chat.byKey(user, key)) return done();
+    if (row.received_at - payload.date * 1000 > LATE_MS) {
+      const time = new Date(payload.date * 1000).toISOString().slice(11, 16);
+      reply(fill(words.late!, { time, app: this.#options.appName }));
+      return done();
+    }
+    if (payload.unsupported) {
+      reply(words.unsupported!);
+      return done();
+    }
+    const text = payload.text.trim();
+    const command = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/i.exec(text)?.[1]?.toLowerCase();
+    if (command === 'start') {
+      reply(fill(words.start!, { handle: `@${user}`, app: this.#options.appName }));
+      return done();
+    }
+    if (command && BOARD_ONLY_COMMANDS.has(`/${command}`)) {
+      reply(fill(words.board_only!, { command: `/${command}` }));
+      return done();
+    }
+    if (!text && !payload.file) return done();
+    if ([...text].length > CHAT_TEXT_MAX) {
+      reply(fill(words.too_long!, { max: CHAT_TEXT_MAX }));
+      return done();
+    }
+    // A runner that is not connected and not asleep (the hub or the workspace has just restarted) is waited for a while.
+    if (!server.triggers.isOnline(user) && !server.sleep.sleeps(user) && this.#now() - row.received_at < this.#offlineWaitMs) return 'wait';
+    const attachments: UploadInfo[] = [];
+    if (payload.file) {
+      if (server.chat.isCommand(text)) {
+        reply(this.#refusalText(user, 'command_with_attachments'));
+        return done();
+      }
+      // As on the board, but a workspace that is offline and not asleep is told at once, before anything is fetched.
+      const refusal = uploadRefusal(server, user);
+      if (refusal) {
+        reply(this.#refusalText(user, refusal === 'workspace_offline' ? 'workspace_offline' : 'no_files'));
+        return done();
+      }
+      const fetched = await this.#fetchFile(user, payload.file);
+      if (this.#closed) {
+        if (fetched.ok) server.uploads.delete(user, fetched.upload.id);
+        return;
+      }
+      if (!fetched.ok) {
+        reply(this.#refusalText(user, fetched.reason, { max: Math.round(server.uploads.maxBytes / (1024 * 1024)) }));
+        return done();
+      }
+      attachments.push(fetched.upload);
+    }
+    const submitted = await submitMessage(server, user, { conversation: conversationFor(link), text, attachments, key, channel: 'telegram' });
+    done();
+    if (!submitted.ok) {
+      for (const upload of attachments) server.uploads.delete(user, upload.id);
+      reply(this.#refusalText(user, submitted.code));
+      return;
+    }
+    // A command of the hub's (help, new, stop) was answered at once: the answer goes back as well, as
+    // one of the hub's own sentences, so its Markdown is read into plain text here.
+    if (submitted.body.run === null && 'notice' in submitted.body) reply(cutForChannel(markdownAsPlainText(submitted.body.notice.text), language));
+  }
+
+  /** A file of the bot's, fetched (one at a time) with its size checked before and while it is read, and kept as an upload as a file attached on the board is. */
+  async #fetchFile(user: string, file: InFile): Promise<{ ok: true; upload: UploadInfo } | { ok: false; reason: 'too_large' | 'uploads_full' | 'file_failed' }> {
+    const uploads = this.#options.server().uploads;
+    const max = uploads.maxBytes;
+    if (file.size !== null && file.size > max) return { ok: false, reason: 'too_large' };
+    const turn = this.#downloads.then(async () => {
+      const signal = this.#running?.signal;
+      const api = this.#api!;
+      const info = await api.call<{ file_path?: unknown; file_size?: unknown }>('getFile', { file_id: file.id }, { timeoutMs: this.#times.requestMs, signal });
+      if (!isObject(info) || typeof info.file_path !== 'string') throw new TelegramError('invalid', { detail: 'getFile' });
+      if (typeof info.file_size === 'number' && info.file_size > max) throw new TelegramError('too_large');
+      return api.download(info.file_path, { maxBytes: max, timeoutMs: DOWNLOAD_MS, signal });
+    });
+    this.#downloads = turn.catch(() => {});
+    let bytes: Buffer;
+    try {
+      bytes = await turn;
+    } catch (error) {
+      if (error instanceof TelegramError && error.kind === 'too_large') return { ok: false, reason: 'too_large' };
+      this.#options.log(`telegram.file-failed @${user}: ${error instanceof TelegramError ? error.short : 'error'}`);
+      return { ok: false, reason: 'file_failed' };
+    }
+    const type = typeByBytes(bytes);
+    const extension = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'application/pdf': '.pdf', 'application/zip': '.zip', 'text/plain': '.txt' }[type] ?? '';
+    const name = file.name ?? `telegram-${file.kind}-${new Date(this.#now()).toISOString().slice(0, 10)}${extension}`;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(bytes));
+        controller.close();
+      },
+    });
+    const received = await uploads.receive(user, name, type, body, bytes.length);
+    if (received.ok) return { ok: true, upload: received.upload };
+    return { ok: false, reason: received.reason === 'too_large' ? 'too_large' : received.reason === 'uploads_full' ? 'uploads_full' : 'file_failed' };
+  }
+
+  // --- What goes out -----------------------------------------------------------
+
+  /**
+   * A run ended. The answer to a message that came through a channel goes back there (or, when it left
+   * no answer, the sentence of its failure); a routine's result goes to the channels its `tell` names.
+   */
+  runEnded(user: string, run: EndedRun): void {
+    if (run.via) {
+      const text = run.answer ?? run.failure;
+      // The files the answer names go with it, in the channel's own way.
+      if (text) this.#deliver(user, run.via, text, null, run.id, run.answer ? this.#chatFiles(user, run.answer) : []);
+    }
+    if (run.routine && run.answer) {
+      const routine = this.#options.server().routines.get(user, run.routine.id);
+      for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id);
+    }
+  }
+
+  /**
+   * `bin/board tell` from an assistant's run: to every channel the person switched on
+   * for it, at most 5 times a run. Null when there is none; the board shows each text that went, as a
+   * notice `told` with the files it carried under it, and each that did not,
+   * with why. On Telegram each file is a message of its own after the text, counted toward the day's
+   * 40; by mail the files are named, with where they are on the board.
+   */
+  tell(user: string, run: string, text: string, fileIds: readonly string[] = []): TellResponse | 'no_channel' | 'tell_limit' {
+    const channels = CHANNEL_NAMES.filter((channel) => {
+      const link = this.#link(user, channel);
+      return link?.assistant === true && (channel === 'telegram' ? this.#api !== null && link.chatId !== null : this.#options.mail !== null);
+    });
+    if (channels.length === 0) return 'no_channel';
+    const told = (this.#db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND run = ? AND notice = 'told'").get(user, run) as { n: number }).n;
+    if (told >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
+    // The told notice names its files as an answer does, so that the board shows them under it.
+    const suffix = fileIds.length > 0 ? `\n\n${fileIds.map((id) => `file:${id}`).join(' ')}` : '';
+    return {
+      told: channels.map((channel) => {
+        const outcome = this.#deliver(user, channel, text, null, run, fileIds);
+        if (outcome.queued) {
+          this.#options.server().chat.channelNotice(user, 'told', channel, cutForChannel(text, this.#language(user)) + suffix, run);
+          return { channel, sent: true, ...(outcome.filesNotSent.length > 0 ? { filesNotSent: outcome.filesNotSent.map((id) => ({ ref: `file:${id}`, reason: 'daily_limit' as const })) } : {}) };
+        }
+        return { channel, sent: false, reason: outcome.why === 'off' ? 'not_available' : outcome.why };
+      }),
+    };
+  }
+
+  /** A text (and the given files of a tell) to one channel of the account, or why not; a limit or a channel that cannot send is told on the board. */
+  #deliver(
+    user: string,
+    channel: ChannelName,
+    text: string,
+    about: string | null,
+    run: string | null,
+    fileIds: readonly string[] = [],
+  ): { queued: true; filesNotSent: string[] } | { queued: false; why: 'daily_limit' | 'not_available' | 'no_address' | 'off' } {
+    const language = this.#language(user);
+    const link = this.#link(user, channel);
+    // Nothing goes out for a suspended account, nor any of its files.
+    if (!link || this.#options.accounts.suspended(user)) return { queued: false, why: 'off' };
+    text = this.#namedRefs(user, text);
+    let why: 'daily_limit' | 'not_available' | 'no_address' | 'off' | null = null;
+    const filesNotSent: string[] = [];
+    if (channel === 'telegram') {
+      if (!this.#api || !link.chatId) return { queued: false, why: 'off' };
+      const body = cutForChannel(about ? `${about}\n\n${text}` : text, language);
+      const textRow = this.#queueTelegram(user, link.chatId, body, true);
+      if (textRow === null) why = 'daily_limit';
+      else {
+        // Each file is a message of its own after the text, and counts as one.
+        for (const id of fileIds) {
+          if (this.#queueTelegram(user, link.chatId, '', true, { file: id, follows: textRow }) !== null) continue;
+          filesNotSent.push(id);
+          this.#fileNotSent({ user_id: user, file: id }, 'file_daily_limit', run);
+        }
+      }
+    } else {
+      const mail = this.#options.mail;
+      const address = this.#options.accounts.address(user);
+      if (!mail) return { queued: false, why: 'off' };
+      if (!address) why = 'no_address';
+      else if (!mail.available('told')) why = 'not_available';
+      else if (!this.#takeDay(user, 'mail')) why = 'daily_limit';
+      else mail.queueTold(address, language, about, cutForChannel(this.#withFileNames(user, markdownAsPlainText(text), fileIds, language), language));
+    }
+    if (why !== null) {
+      this.#notSent(user, channel, why, run);
+      return { queued: false, why };
+    }
+    return { queued: true, filesNotSent };
+  }
+
+  /** The account's own files of the chat, not expired, that a text names (at most 4, as a tell's). */
+  #chatFiles(user: string, text: string): string[] {
+    const files = this.#options.server().givenFiles;
+    return extractFileRefs(text)
+      .filter((id) => {
+        const file = files.get(user, id);
+        return file !== null && file.kind === 'chat' && !file.expired;
+      })
+      .slice(0, TELL_FILES_MAX);
+  }
+
+  /** In a channel's text, a reference to one of the account's files reads as the file's name. */
+  #namedRefs(user: string, text: string): string {
+    const files = this.#options.server().givenFiles;
+    return text.replace(/\bfile:([0-9a-f]{24})\b/g, (whole, id: string) => {
+      const name = files.get(user, id)?.name;
+      return name ? `[${name}]` : whole;
+    });
+  }
+
+  /**
+   * By mail, a file is not attached but named, with where the person finds it, so that a mail
+   * carries nothing a workspace made but text.
+   */
+  #withFileNames(user: string, text: string, fileIds: readonly string[], language: Language): string {
+    if (fileIds.length === 0) return text;
+    const files = this.#options.server().givenFiles;
+    const names = fileIds.map((id) => files.get(user, id)?.name).filter((n): n is string => Boolean(n));
+    if (names.length === 0) return text;
+    const where =
+      language === 'de'
+        ? `Dateien dazu, auf deinem Board im Chat des Assistenten unter dieser Nachricht: ${names.join(', ')}`
+        : `Files with it, on your board in the assistant's chat under this message: ${names.join(', ')}`;
+    return `${text}\n\n${where}`;
+  }
+
+  /** The board says that a message was not sent, and why. */
+  #notSent(user: string, channel: ChannelName, why: 'daily_limit' | 'not_available' | 'no_address' | 'refused' | 'gave_up' | 'perhaps', run: string | null = null): void {
+    this.#options.server().chat.channelNotice(user, 'channel', channel, say(`channel.${channel}.${why}` as HubCode, { n: CHANNEL_LIMITS.perDay }), run);
+  }
+
+  /** The board says which file of a message did not go to Telegram, and why. */
+  #fileNotSent(
+    row: { user_id: string; file: string | null },
+    why: 'file_daily_limit' | 'file_refused' | 'file_gave_up' | 'file_perhaps' | 'file_gone',
+    run: string | null = null,
+    reason = '',
+  ): void {
+    const name = (row.file && this.#options.server().givenFiles.get(row.user_id, row.file)?.name) || 'file';
+    this.#options.server().chat.channelNotice(row.user_id, 'channel', 'telegram', say(`channel.telegram.${why}` as HubCode, { name, n: CHANNEL_LIMITS.perDay, reason: reason || 'no reason given' }), run);
+  }
+
+  /**
+   * Into the outbox, counted toward the day's 40: a text, or one given file that follows
+   * a text. The row's id, or null when the day's 40 are used up; `notify`: an assistant's text, which
+   * is Markdown and of which the board is told if it cannot be sent (OutboxRow.notify).
+   */
+  #queueTelegram(user: string, chatId: string, text: string, notify: boolean, file: { file: string; follows: number } | null = null): number | null {
+    if (!this.#takeDay(user, 'telegram')) return null;
+    const now = this.#now();
+    const id = Number(
+      this.#db
+        .prepare('INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, file, follows) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(user, chatId, text, now, now, notify ? 1 : 0, file?.file ?? null, file?.follows ?? null).lastInsertRowid,
+    );
+    queueMicrotask(() => void (file ? this.#pumpFiles() : this.#pumpOutbox()));
+    return id;
+  }
+
+  /**
+   * Sends what is due, one message after another, while this process holds the duty. A message
+   * Telegram may have got is never sent again (`sending` is set before the request): after an answer
+   * that it did not take one is tried again (a 429 after its retry_after, a network failure before
+   * it arrived after 10 s, 1 and 5 minutes), one it refused or that may have arrived is given up, and
+   * one not sent within an hour is dropped; the board is told of each but the hub's own replies.
+   */
+  async #pumpOutbox(): Promise<void> {
+    const running = this.#running;
+    if (this.#pumping || !running || !this.#api || this.#closed) return;
+    this.#pumping = true;
+    try {
+      await this.#pumpRows(running);
+    } catch (error) {
+      // Nothing that goes wrong here ends the hub; the next look tries again.
+      if (!this.#closed) this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    } finally {
+      this.#pumping = false;
+      this.#scheduleOutbox();
+    }
+  }
+
+  async #pumpRows(running: AbortController): Promise<void> {
+    const api = this.#api!;
+    for (;;) {
+      if (this.#running !== running || this.#closed) return;
+      this.#dropOld();
+      const row = this.#db.prepare('SELECT * FROM telegram_outbox WHERE sending = 0 AND due_at <= ? AND file IS NULL ORDER BY id LIMIT 1').get(this.#now()) as OutboxRow | undefined;
+      if (!row) break;
+      // Claimed by a compare-and-set: a row another process claimed meanwhile is its own.
+      if (this.#db.prepare('UPDATE telegram_outbox SET sending = 1 WHERE id = ? AND sending = 0').run(row.id).changes !== 1) continue;
+      if (this.#dropSuspended(row)) continue;
+      try {
+        const message = row.notify === 1 ? markdownMessage(row.chat_id, row.body) : plainMessage(row.chat_id, row.body);
+        try {
+          await api.call('sendMessage', message, { timeoutMs: this.#times.requestMs, signal: running.signal });
+        } catch (error) {
+          // Telegram refused the request itself (400) of a message with entities, so it did not arrive:
+          // the same text once more at once without them, rather than nothing. Every other failure,
+          // and a refusal of that second send, is handled below as for any message.
+          if (!('entities' in message) || !(error instanceof TelegramError) || error.kind !== 'refused' || error.status !== 400) throw error;
+          this.#options.log(`telegram.entities-refused @${row.user_id}: ${error.short}`);
+          await api.call('sendMessage', plainMessage(row.chat_id, String(message.text)), { timeoutMs: this.#times.requestMs, signal: running.signal });
+        }
+        this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+      } catch (error) {
+        // Stopped in the middle (the hub ends, or the duty went): it may have arrived, so its row says so for the next holder.
+        if (running.signal.aborted || this.#closed) return;
+        this.#sendFailed(row, error instanceof TelegramError ? error : new TelegramError('network', { mayHaveArrived: true }));
+      }
+      // A text that went (or was given up) lets its files go.
+      void this.#pumpFiles();
+    }
+  }
+
+  /** Rows not sent within an hour are dropped and told; a text's files go with it. */
+  #dropOld(): void {
+    for (const old of this.#db.prepare('SELECT * FROM telegram_outbox WHERE sending = 0 AND queued_at <= ? ORDER BY id').all(this.#now() - SEND_DROP_MS) as unknown as OutboxRow[]) {
+      if (this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ? AND sending = 0').run(old.id).changes !== 1) continue;
+      this.#options.log(`telegram.dropped @${old.user_id}: not sent within an hour`);
+      if (old.file !== null) {
+        if (old.notify === 1) this.#fileNotSent(old, 'file_gave_up');
+        continue;
+      }
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(old.id);
+      if (old.notify === 1) this.#notSent(old.user_id, 'telegram', 'gave_up');
+    }
+  }
+
+  /**
+   * The files, in a lane of their own beside the texts, so that a large file
+   * never holds up anyone's text: one upload at a time for the whole server, the account whose last
+   * file went longest ago first, and a file only after its text has left the outbox (sent; a text
+   * not sent takes its files with it). A picture goes as a photo where Telegram takes it as one, else
+   * as a document. A file that fails is told on the board by its name; it is never sent again, and
+   * its text is never sent again for it.
+   */
+  async #pumpFiles(): Promise<void> {
+    const running = this.#running;
+    if (this.#pumpingFiles || !running || !this.#api || this.#closed) return;
+    this.#pumpingFiles = true;
+    try {
+      for (;;) {
+        if (this.#running !== running || this.#closed) return;
+        this.#dropOld();
+        const due = this.#db
+          .prepare(
+            `SELECT * FROM telegram_outbox f WHERE f.sending = 0 AND f.file IS NOT NULL AND f.due_at <= ?
+               AND NOT EXISTS (SELECT 1 FROM telegram_outbox t WHERE t.id = f.follows) ORDER BY f.id`,
+          )
+          .all(this.#now()) as unknown as OutboxRow[];
+        if (due.length === 0) break;
+        // Turns by account: the one served longest ago (or never) first, its oldest file.
+        const row = due.reduce((best, r) => ((this.#fileTurns.get(r.user_id) ?? 0) < (this.#fileTurns.get(best.user_id) ?? 0) ? r : best));
+        if (this.#db.prepare('UPDATE telegram_outbox SET sending = 1 WHERE id = ? AND sending = 0').run(row.id).changes !== 1) continue;
+        this.#fileTurns.set(row.user_id, this.#now());
+        await this.#sendFile(row, running);
+        if (this.#fileTurns.size > 10_000) this.#fileTurns.clear();
+      }
+    } catch (error) {
+      if (!this.#closed) this.#options.log(`telegram.files-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+    } finally {
+      this.#pumpingFiles = false;
+      this.#scheduleOutbox();
+    }
+  }
+
+  /**
+   * What an account queued before it was suspended does not go out either, a text with its files
+   * and a file on its own; nobody is told (its board is shown to nobody), and nothing is kept to send after an `unsuspend`.
+   */
+  #dropSuspended(row: OutboxRow): boolean {
+    if (!this.#options.accounts.suspended(row.user_id)) return false;
+    this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ? OR follows = ?').run(row.id, row.id);
+    this.#options.log(`telegram.dropped @${row.user_id}: the account is suspended`);
+    return true;
+  }
+
+  async #sendFile(row: OutboxRow, running: AbortController): Promise<void> {
+    const api = this.#api!;
+    if (this.#dropSuspended(row)) return;
+    const loaded = await this.#options.server().givenFiles.read(row.user_id, row.file!);
+    if (!loaded) {
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+      if (row.notify === 1) this.#fileNotSent(row, 'file_gone');
+      return;
+    }
+    const { file, bytes } = loaded;
+    const options = { timeoutMs: Math.max(this.#times.requestMs, DOWNLOAD_MS), signal: running.signal };
+    const asDocument = () => api.sendFile('sendDocument', 'document', row.chat_id, file.name, file.type, bytes, null, options);
+    try {
+      if (photoFits(file)) {
+        try {
+          await api.sendFile('sendPhoto', 'photo', row.chat_id, file.name, file.type, bytes, null, options);
+        } catch (error) {
+          // Telegram would not make a photo of it (its own measure of a picture): it goes as a document.
+          if (!(error instanceof TelegramError && error.kind === 'refused' && error.status === 400)) throw error;
+          await asDocument();
+        }
+      } else await asDocument();
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+    } catch (error) {
+      if (running.signal.aborted || this.#closed) return;
+      this.#sendFailed(row, error instanceof TelegramError ? error : new TelegramError('network', { mayHaveArrived: true }));
+    }
+  }
+
+  #sendFailed(row: OutboxRow, error: TelegramError): void {
+    const now = this.#now();
+    const tell = (why: 'refused' | 'gave_up' | 'perhaps') => {
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ?').run(row.id);
+      this.#options.log(`telegram.not-sent @${row.user_id}: ${error.short}`);
+      if (row.file !== null) {
+        // Only this file; its text went (it is no longer in the outbox), and goes never again.
+        if (row.notify === 1) this.#fileNotSent(row, `file_${why}`, null, error.status ? `${error.status}${error.detail ? `, ${error.detail}` : ''}` : error.detail);
+        return;
+      }
+      // A text not sent takes its files with it; the notice says the message stays on the board.
+      this.#db.prepare('DELETE FROM telegram_outbox WHERE follows = ?').run(row.id);
+      if (row.notify === 1) this.#notSent(row.user_id, 'telegram', why);
+    };
+    if (error.kind === 'refused' && error.status === 429) {
+      const wait = Math.min((error.retryAfter ?? 5) * 1000, SEND_DROP_MS);
+      this.#db.prepare('UPDATE telegram_outbox SET sending = 0, due_at = ? WHERE id = ?').run(now + wait, row.id);
+      return;
+    }
+    if (error.kind === 'refused' && (error.status ?? 0) < 500) return tell('refused');
+    if (error.mayHaveArrived) return tell('perhaps');
+    const tries = row.tries + 1;
+    if (tries >= SEND_TRIES.length) return tell('gave_up');
+    this.#db.prepare('UPDATE telegram_outbox SET sending = 0, tries = ?, due_at = ? WHERE id = ?').run(tries, row.queued_at + SEND_TRIES[tries]!, row.id);
+  }
+
+  /** The next look at the outbox: when its next row falls due (the timer every few seconds is there besides). */
+  #scheduleOutbox(): void {
+    if (this.#outboxNext) clearTimeout(this.#outboxNext);
+    this.#outboxNext = null;
+    if (!this.#running || this.#closed) return;
+    let next: { at: number | null };
+    try {
+      next = this.#db.prepare('SELECT MIN(due_at) AS at FROM telegram_outbox WHERE sending = 0').get() as { at: number | null };
+    } catch {
+      return; // the timer every few seconds looks again
+    }
+    if (next.at === null) return;
+    this.#outboxNext = setTimeout(() => {
+      void this.#pumpOutbox();
+      void this.#pumpFiles();
+    }, Math.max(0, next.at - this.#now()));
+    this.#outboxNext.unref();
+  }
+}

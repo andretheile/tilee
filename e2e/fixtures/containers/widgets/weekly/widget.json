@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "Weekly distance",
+  "description": "Test widget (e2e/tests/containers.spec.ts, the database and jobs): its rows come from the workspace's database through a named query; its refresh script adds a week and touches the widget's data; two jobs report progress.",
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "12h", "database": true },
+  "queries": {
+    "weeks": { "sql": "select week, km from weekly where week >= $1 order by week", "params": ["date"] },
+    "broken": { "sql": "select nope from weekly" }
+  },
+  "jobs": {
+    "count": { "command": "./count.mjs", "title": "Count the weeks", "limit": "10m" },
+    "slow": { "command": "./slow.mjs", "title": "Import everything" }
+  }
+}

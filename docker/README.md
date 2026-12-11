@@ -1,0 +1,998 @@
+# Running a server
+
+For whoever runs a Tilee hub on their own server: setting it up, keeping it running, updating it and backing it up. Run every command from the root of this repository on the server.
+
+This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md) explains what the hub and the workspaces keep apart, what an agent in a workspace can and cannot reach, and what stays open; read it before you let other people onto your server. [`docs/architecture.md`](../docs/architecture.md) describes the parts.
+
+## What runs on a server
+
+| Container | What it is | Its volumes and networks |
+|---|---|---|
+| `board-hub` | The hub: accounts, boards, tile data, the page (port 4400) and the tiles' origin (port 4401) | `board-hub-data` (all its data), `board-provision`; network `board-hub-net`, and every workspace's network |
+| `board-caddy` | Caddy, the TLS proxy (only with `compose.proxy.yaml`) | `board-caddy-data`, `board-caddy-config`; `board-hub-net` |
+| `board-ws-<handle>` | One person's workspace: the runner, the agent CLIs, the database | `board-ws-<handle>-repo` (the board's files and history), `-home` (the agents' sign-ins, the secrets), `-db` (the database), `-files` (the file space); network `board-ws-<handle>` |
+| `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
+| `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
+| `board-redis` | Redis server (optional, [Redis](#redis)) | `board-redis-secret`; network `board-redis` |
+
+A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub node hub/dist/admin.js <command>` ([The admin CLI](#the-admin-cli)).
+
+## Deploying to a server
+
+You need a Linux server with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.24 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of two proxies, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has both lines):
+
+- **Caddy** (`compose.proxy.yaml`), when nothing else on the server uses ports 80 and 443. Caddy binds them and gets its own certificates. See [First start with Caddy](#first-start-with-caddy).
+- **An existing Traefik** (`compose.traefik.yaml`), when Traefik already owns ports 80 and 443. See [Behind an existing Traefik](#behind-an-existing-traefik).
+
+Start and update the hub with `scripts/up`, always. It builds and starts the hub (with Caddy and the optional parts that `COMPOSE_FILE` names), waits until the hub is healthy, connects it to every workspace's network again (`scripts/connect-hub`), and starts or stops the provisioner as `.env` says. A plain `docker compose up` makes a new hub container that no workspace can reach. `scripts/up --no-build` starts the images as they are.
+
+### DNS
+
+- Two host names, each with an A record (and AAAA with IPv6) pointing at the server, or proxied by Cloudflare: `BOARD_HOST` for the board, `WIDGET_HOST` for the tiles.
+- Best put the tiles' host name on a different registrable domain from the board, such as `board.example.org` and `example-widgets.net`: browsers then treat tiles as a different site, not only a different origin. A sibling such as `widgets.example.org` works too, with less separation.
+- Caddy asks for certificates once both names point at the server; until then it keeps trying, and `docker logs board-caddy` says why.
+
+### First start with Caddy
+
+Get this repository onto the server, then:
+
+```sh
+cp .env.example .env        # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+scripts/up                  # the hub and Caddy
+curl https://board.example.org/api/health      # {"ok":true}
+```
+
+`compose.proxy.yaml` puts Caddy on ports 80 and 443 with automatic certificates, gives the hub its two `https://` origins and `TRUSTED_PROXIES`, and publishes no port of the hub.
+
+### Caddy's address
+
+The hub limits sign-in attempts per client address. Behind a proxy it learns the client's address from `X-Forwarded-For`, and it believes that header only from the addresses in `TRUSTED_PROXIES`: workspaces call the hub directly at `hub:4400`, and an agent in one must not be able to choose a new address for every password guess. So the proxy's address is one fixed address, never a range.
+
+`compose.proxy.yaml` gives the hub's network `board-hub-net` a fixed subnet, `HUB_NETWORK_SUBNET` (default `192.168.240.0/24`), and Caddy a fixed address in it, `CADDY_ADDRESS` (default `192.168.240.250`), which is also the hub's `TRUSTED_PROXIES`.
+
+If `scripts/up` stops with `Pool overlaps with other one on this address space`, another network on the server uses part of that subnet. List the subnets in use:
+
+```sh
+docker network inspect -f '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}' $(docker network ls -q)
+```
+
+Pick a free private range that the server's own networks (`ip route`) do not use either, and set both in `.env`, the address inside the subnet and away from its first addresses, which Docker gives out itself:
+
+```sh
+HUB_NETWORK_SUBNET=10.213.240.0/24
+CADDY_ADDRESS=10.213.240.250
+```
+
+A new subnet for an existing installation means making the network anew, which works only while no container is attached to it: `docker compose down`, then `scripts/up`. The volumes stay, and `scripts/up` connects the hub to the workspaces again. A new `CADDY_ADDRESS` alone needs only `scripts/up`.
+
+### Behind an existing Traefik
+
+`compose.traefik.yaml` replaces `compose.proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https.
+
+The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name.
+
+First start:
+
+```sh
+cp .env.example .env
+docker network ls                   # the network Traefik watches, such as proxy
+docker network inspect -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}' proxy
+```
+
+In `.env`, comment out the Caddy `COMPOSE_FILE` line and uncomment a Traefik one. Set `BOARD_HOST`, `WIDGET_HOST`, `TRAEFIK_NETWORK` (such as `proxy`) and `TRAEFIK_ADDRESS`: Traefik's address from the list above, without the prefix length (`172.18.0.5`, not `172.18.0.5/16`); read [Traefik's address](#traefiks-address) first. Set `TRAEFIK_ENTRYPOINT` only when the entry point is not called `websecure`. `ACME_EMAIL`, `HUB_NETWORK_SUBNET` and `CADDY_ADDRESS` are not read in this variant.
+
+```sh
+docker compose config --quiet       # names any setting that is missing
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+scripts/up                          # the hub only; Traefik finds it by its labels
+curl https://board.example.org/api/health      # {"ok":true}
+```
+
+If `curl` gets a 404 from Traefik, its log names the reason (`docker logs <traefik container> 2>&1 | grep board`), such as an unknown entry point or resolver.
+
+Never attach a workspace to Traefik's network: there it would reach every other service on that network. `scripts/add-workspace` gives each workspace a network of its own, which only the hub joins.
+
+#### Traefik's address
+
+The hub believes `X-Forwarded-For` only from `TRUSTED_PROXIES`, which this variant sets to `TRAEFIK_ADDRESS` (the reason is in [Caddy's address](#caddys-address)). It must be Traefik's own address on `TRAEFIK_NETWORK`, never a range that covers a workspace's network.
+
+Docker may give Traefik a new address whenever its container is made again, for example by a Traefik update. A stale `TRAEFIK_ADDRESS` makes nothing forgeable, but the hub then counts every visitor under Traefik's address: all of them together get 30 sign-in attempts in 15 minutes, and five wrong passwords for a handle lock that handle for everyone for 15 minutes. After any change to Traefik's container, run the `docker network inspect` above again. Two ways to make the address stable:
+
+1. **A fixed address for Traefik** (preferred). In Traefik's own Compose file, give it an `ipv4_address` on that network, near the top of the subnet, and set `TRAEFIK_ADDRESS` to it. Docker takes a fixed address only on a network made with an explicit subnet (`docker network create --subnet ...`); making the network again detaches every service on it for a moment.
+2. **Trust the network's subnet**: `TRAEFIK_ADDRESS` set to what `docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' proxy` prints, such as `172.18.0.0/16`. Only when every container on that network is a service you trust, because each of them could then choose the address it is counted under. Workspaces never join it.
+
+After a change, `scripts/up` makes the hub again with the new value.
+
+#### Behind Cloudflare
+
+With Cloudflare's proxy in front of Traefik, Traefik puts the Cloudflare edge it talked to into `X-Forwarded-For`, so the hub would count all visitors under a few edge addresses, and anyone's 30 attempts would block sign-in for everybody. Set two things in `.env`:
+
+- `CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the hub counts a request from Traefik under the visitor's address that Cloudflare puts in that header (when it holds exactly one address).
+- `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare.
+
+Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose.traefik.yaml`. The hub counts an IPv6 visitor by its /64.
+
+**Cloudflare's compression.** Cloudflare compresses text on its way to the browser, including the answers of `/api/` and the page's HTML, which the hub never compresses: an answer that holds a secret beside text someone else chose can give the secret away by its compressed size. Switch it off for the board's host with a Compression Rule (Rules, Compression Rules): when `http.host eq "<BOARD_HOST>" and not starts_with(http.request.uri.path, "/assets/")`, then "Disable compression". The tiles' host may stay as it is.
+
+### Without the buildx plugin
+
+`scripts/up` builds the hub with `docker compose up --build`. On a server without the buildx plugin (`docker buildx version` fails), build the images with Docker's classic builder and start without building, for the first start and every update:
+
+```sh
+docker build -f docker/hub.Dockerfile -t board-hub:latest .
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml only
+scripts/up --no-build
+```
+
+The classic builder ignores the ignore files beside each Dockerfile in `docker/` and reads only the root `.dockerignore`, which lists the same paths: keep them in step. No Dockerfile here needs BuildKit, and `runner/test/dockerfiles.test.ts` fails when one starts to.
+
+### Warning: workspaces can reach the host
+
+Allow only SSH, 80 and 443 inbound on the server's firewall. That does not cover the workspaces: a workspace reaches the internet through its Docker network, and with it every address the host answers on, including the host's address on that network (its gateway, such as `172.21.0.1`). Any service on the host that listens on all addresses (`0.0.0.0`), such as a database, an admin panel or a metrics endpoint, is reachable from every workspace, and so from any agent that a web page or a mail has talked into trying.
+
+What to do, in order of preference:
+
+1. Bind host services to `127.0.0.1`: a workspace cannot reach the host's loopback address. The hub's own ports, when published at all, are published on `127.0.0.1` (`BIND_ADDRESS`).
+2. Add firewall rules. Docker's `DOCKER-USER` chain sees only traffic forwarded through the host (to the LAN, other servers, the cloud's metadata address). Traffic to the host itself goes through `INPUT`.
+
+An example for the workspaces' range, which every workspace's network lies in (`10.84.0.0/16` unless `BOARD_WS_SUBNETS` says otherwise; [The workspaces' networks](#the-workspaces-networks)). Check it on your server, and watch for DNS problems in the workspaces afterwards:
+
+```sh
+RANGE=10.84.0.0/16
+SUBNET=$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' board-ws-ann)
+
+# The host itself: drop everything from the workspaces.
+iptables -I INPUT -s "$RANGE" -j DROP
+
+# Private networks and the metadata address, but keep each workspace's own network (the hub).
+iptables -I DOCKER-USER -s "$RANGE" -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16 -j DROP
+iptables -I DOCKER-USER -s "$SUBNET" -d "$SUBNET" -j ACCEPT      # once per workspace
+```
+
+`-I` inserts at the top, so an `ACCEPT` added after the `DROP` is checked first. The `ACCEPT` rule is one per workspace, with that workspace's own subnet on both sides: with the range on both sides it would let one workspace reach another. The rules are lost on reboot unless you save them (`iptables-save`, or your distribution's firewall service).
+
+On Docker Desktop (a Mac or Windows machine), `host.docker.internal` also reaches the machine's own `127.0.0.1`: do not run workspaces there next to anything sensitive.
+
+### The first account and its workspace
+
+```sh
+docker exec board-hub node hub/dist/admin.js invite --handle ann   # send Ann the printed link
+scripts/add-workspace ann                                          # once Ann has set her password
+```
+
+Ann then connects her agent in the page (Settings, Agent sign-in) or you open a terminal for her ([Signing in to an agent](#signing-in-to-an-agent)). With the provisioner switched on, the workspace of every accepted invitation is made without you ([The provisioner](#the-provisioner)).
+
+## The hub's settings
+
+Each of these goes in `.env`, is optional, and reaches the hub through `compose.yaml`; left out or empty, the hub uses its default. After a change, `scripts/up` makes the hub again with it. A wrong value stops the hub's start with a message that names the setting.
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `APP_NAME` | The product's name on the pages | `Tilee` |
+| `REGISTRATION` | How new accounts come about. `invite`: by invitations. `open`: anyone can sign up with a mail address and its code; the hub starts with it only when mail and a privacy notice are set up ([Mail](#mail)) and `WORKSPACE_MODE` is not `provisioned`; without an imprint ([The imprint](#the-imprint)) or terms of use ([The terms of use](#the-terms-of-use)) it starts and says so in its log. `closed`: nobody can make or accept an invitation; existing accounts still sign in. An open server still lacks a cost for asking for a code, a fair share between accounts of the room for workspace uploads on their way, and an end for managed workspaces and accounts that nobody uses. On a server that strangers can reach, these are for its administrator to watch; `MAX_PEOPLE`, `MAX_WORKSPACES` and `MAX_SIGNUPS_PER_DAY` below bound what an open server takes on | `invite` |
+| `WORKSPACE_MODE` | How workspaces come about. `provisioned`: the server makes them, with the provisioner or by your hand. `byo`: a new account starts with a board kept by the hub, and its person may connect a workspace of their own ([A workspace on your own computer](#a-workspace-on-your-own-computer)). `hybrid`: as `byo`, and a person may also ask for a workspace on the server while `MAX_WORKSPACES` has room; invitations make accounts with a workspace on the server | `provisioned` |
+| `ADMINS` | Handles of administrators, separated by commas: they make, list and withdraw invitations in the page (Settings, Invitations), and see there the workspaces of deleted accounts that wait to be removed ([Deleting an account](#deleting-an-account)). The page cannot change this list, and does not delete an account named in it | nobody: invitations come from the admin CLI only |
+| `MAX_WORKSPACES` | How many workspaces this server runs. A workspace on the server, an account made by an invitation and an open invitation each take a place; with none left, no invitation and no such workspace can be made | `8` |
+| `MAX_ACCOUNTS` | How many accounts the server holds, persons and page accounts together (1 to 100000) | `1000` |
+| `MAX_PEOPLE` | How many people the server holds: persons' accounts, page accounts not counted (1 to 100000, at most `MAX_ACCOUNTS`, which still counts every account). A new person needs room under both | no such limit: `MAX_ACCOUNTS` alone |
+| `MAX_SIGNUPS_PER_DAY` | How many codes open sign-ups may ask for in 24 hours, from everyone together (0 to 1000); besides, at most 5 a day from one client address (an IPv6 /64), and no second code to one address within 10 minutes | `100` |
+| `ACCOUNTS_LEFT_SHOWN` | `on`: with `REGISTRATION=open`, the sign-in page and the first screen of the sign-up say how many people's accounts are left (of `MAX_PEOPLE`, and of `MAX_ACCOUNTS`; "99 boards are left on this server"), and with none left, that none is. This tells anyone how many accounts the server has. `off`: no number. Without open registration it does nothing | `on` |
+| `MAX_PAGE_ACCOUNTS` | How many page accounts (an account for a thing, such as a club) one person may manage | `5` |
+| `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
+| `EXPLORE` | `on`: `/explore` lists the pages whose owners chose to be listed; needs `PAGES=on` | `off` |
+| `PASSKEYS` | `on`: every person may add passkeys beside the password and sign in with one. A passkey belongs to the address it was made for: switch this on once `BOARD_HOST` is final (the hub refuses to start with it on an IP address or on plain http other than `localhost`). A password reset removes an account's passkeys | `off` |
+| `PASSKEY_ALGORITHMS` | The signature algorithms a passkey may use, in order of preference: `ES256`, `EdDSA`, `RS256` (for old security keys), `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`. An algorithm taken out stops the passkeys that use it; their people are told at their next password sign-in | `ES256,EdDSA` |
+| `DATA_LIMIT_MB` | How much tile data each account may keep on the hub, in MB. A write beyond it is refused with a message that says how to make room | `200` |
+| `UPLOADS_LIMIT_MB` | What one account's workspace may keep on the hub of its board files, sites and history and the files and pictures it gave its person, in MB | `100` |
+| `GIVEN_FILES_ARRIVING_MB` | How many MB of files from workspaces to their persons may be on their way into the hub at once, from all accounts together | `64` |
+| `GIVEN_FILES_MB_PER_DAY` | How many MB of such files one account may give in a day | `1024` |
+| `PUBLISH_ARRIVING_MB` | How many MB of publishes from other repositories ([`docs/publishing.md`](../docs/publishing.md)) may be on their way into the hub at once, from all accounts together; one account's at most a quarter | `64` |
+| `PUBLISH_MB_PER_DAY` | How many MB of published tiles and sites one account takes in a day | `100` |
+| `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none | `product` |
+| `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
+| `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)). A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
+| `HUB_WORKERS` | How many worker threads the hub keeps for its heavy work beside its main loop, 1 to 16. `load` in the admin CLI shows whether they keep up | `2` |
+| `SNAPSHOT_CACHE_MB` | How much memory the boards the hub holds may take; a board that does not fit is read from disk again when asked for | `128` |
+| `SLEEP_AFTER` | Minutes a workspace has nothing to do before its container stops; it starts again when something needs it ([Workspaces that sleep](#workspaces-that-sleep)). Needs the provisioner with `PROVISION_SLEEP=on`. `0` switches sleeping off and wakes what sleeps | `30` |
+| `SLEEP_REFRESH_EVERY` | A refresh script with `"whileAsleep": true` wakes a sleeping workspace at most this often, in minutes | `60` |
+| `PROVISIONER_SOCKET` | Switches the provisioner on: the hub also listens on this socket for it ([The provisioner](#the-provisioner)). On a server exactly `/run/board-provision/hub.sock` | none: workspaces are made with `scripts/add-workspace` |
+| `METRICS_PORT`, `METRICS_HOST` | The hub's listener for Prometheus, its port and its IP address ([Metrics for Prometheus](#metrics-for-prometheus)). Any address but a loopback one needs the token file, or the hub does not start | none; `127.0.0.1` |
+| `PUBLIC_ORIGIN`, `WIDGET_ORIGIN` | Where browsers reach the board and the tiles, only without a proxy variant; with one, always `https://BOARD_HOST` and `https://WIDGET_HOST` | `http://localhost:4400`, `http://localhost:4401` |
+| `BIND_ADDRESS` | The host address the hub's ports are published on, only without a proxy variant | `127.0.0.1` |
+| `TRUSTED_PROXIES` | Your own reverse proxy's address, only without a proxy variant (Caddy and Traefik set it themselves): the only address whose `X-Forwarded-For` the hub believes. Never a range that covers a workspace's network | none: believed from nobody |
+| `CLIENT_ADDRESS_HEADER` | Behind a CDN, the header with the visitor's own address (`CF-Connecting-IP`), believed from `TRUSTED_PROXIES` only; with Traefik only together with `TRAEFIK_SOURCE_RANGE` ([Behind Cloudflare](#behind-cloudflare)); never read with Caddy | none |
+
+Fixed for the container and not in `.env`: `MODE=server`, `HOST=0.0.0.0`, `DATA_DIR=/data`, `ALLOWED_HOSTS=hub:4400` (in `compose.yaml`), and `PORT=4400`, `WIDGET_PORT=4401` (in the image). The settings of the optional parts are in their sections below; the settings for workspaces made by hand (`BOARD_WS_…`) are in [Workspaces](#workspaces). `hub/test/environment.test.ts` fails when the hub reads a setting that the compose files do not pass, or the other way round.
+
+### Tiles' libraries
+
+With `TILE_LIBRARIES=hub` the widget host answers `/npm/`, `/gh/` and `/ajax/libs/` with the scripts the hub keeps for tiles. Each answer there is one exact version that never changes, sent as `public, max-age=31536000, immutable`, and every refusal there is `no-store`: a proxy or CDN in front may keep these three prefixes of `WIDGET_HOST`, which spares the hub. Cloudflare keeps by default only files whose extension it knows (not `/npm/d3@7.9.0/+esm`); a Cache Rule that makes the three prefixes eligible for cache keeps them all.
+
+**A notice about a mirrored file.** When you are told that a script the hub serves there is unlawful or harmful, take it down with `docker exec board-hub node hub/dist/admin.js mirror block <path>`, the path as it stands after the widget host (`/npm/<package>@<version>/<file>`, `/gh/…`, `/ajax/libs/…`). This is the immediate tool: its bytes leave the disk at once, the widget host answers 404 for it from the next request, the hub never fetches it again while it is blocked, and keeps the same bytes under no other path either (one that has them is blocked with it, and one fetched later with them is not kept), and every tile that names it says on its board that the server's operator took it down. A proxy in front that kept it serves it on until you purge it there, and a browser that has it keeps it. `mirror list` shows what is blocked, what the hub keeps and fetched today against its bounds, and the accounts that hold the most (their tiles and their previews) and fetched the most; `mirror unblock <path>` lifts a block, with the paths blocked for having its bytes. The widget host serves any file the hub keeps and has not blocked, whoever names it. Suspending an account (`suspend <handle>`), or the start of its deletion, makes the hub drop what only that account names within seconds, at the round of its collector that the suspension starts; until then such a file is still served.
+
+## Optional parts
+
+Each part is switched on by adding its compose file to `COMPOSE_FILE` in `.env` (`.env.example` has an example line for each) and running `scripts/up`, and switched off by taking it out again; each section says what else to do.
+
+### Mail
+
+With mail, the hub sends codes that prove a mail address, and a few mails about an account: a new account can register with its address, people sign in with their address or their handle, a forgotten password is set again with a code, and an account without an address can add one. A code only proves that an address is the person's; it never signs anyone in. Every mail is plain text from `MAIL_FROM`, without a reply address and without a link that signs anyone in. Without mail, an invitation asks for a handle and a password, everyone signs in with a handle, and a new password comes from `reset-password`.
+
+**What you need.** A relay that takes SMTP submission with a login (a transactional mail service, or the SMTP server of a mail host): its host name, its port (587 with STARTTLS or 465 with TLS), a login, and a sender address on a domain you control, such as `no-reply@example.org`. The hub never sends in plain text and checks the relay's certificate against the authorities Node knows; a self-signed one is refused.
+
+**The DNS records of the sending domain.** The relay names them when you add the domain there; at Cloudflare, add each as "DNS only":
+
+- its proof that the domain is yours (a TXT record);
+- DKIM: the relay's keys, as CNAME or TXT records under `_domainkey`;
+- SPF: one TXT record on the domain that starts `v=spf1` and has the relay's `include:` (or a return-path CNAME, if the relay uses its own bounce domain). If the domain has an SPF record already, add the `include:` to it: there must never be two;
+- DMARC: a TXT record `_dmarc` with `v=DMARC1; p=none`; raise it to `p=quarantine` after a few weeks without trouble.
+
+No MX record is needed for a sender that receives nothing. Wait until the relay shows the domain as verified.
+
+**The password file.** The relay's password is never in `.env` or in an environment. Put it into the file `smtp-password` next to `compose.yaml` yourself, over SSH, so that it never shows on a screen:
+
+```sh
+( umask 077; read -rsp 'SMTP password: ' p; echo; printf '%s' "$p" > smtp-password )
+sudo chown 1000 smtp-password      # the hub's user in its container; skip if `id -u` prints 1000
+ls -l smtp-password                # -rw------- 1 1000 …
+```
+
+It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASSWORD_FILE`, set by `compose.mail.yaml`). The hub reads it at its start and at every connection to the relay, so a new password needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, the hub refuses to start and its log names the file. `.gitignore` and the `.dockerignore` files keep it out of git and out of every image.
+
+**The privacy notice.** Put it into `privacy.md` next to `compose.yaml` (Markdown, at most 256 KB) and add `compose.privacy.yaml` to `COMPOSE_FILE`, which sets `PRIVACY_FILE`. The hub shows it at `/privacy`, linked at the foot of every page and in the account's menu on the board, beside the imprint ([The imprint](#the-imprint)), and from every page that asks for an address. It reads it at its start: after a change, `scripts/up --no-build`. Without it there is no link, and the hub's log says so at every start while mail is set up. `REGISTRATION=open` needs it. A file the hub's user cannot read, or one of more than 256 KB, stops the start, and the log names the file.
+
+**Switching it on.** Add the settings to `.env` and the files to `COMPOSE_FILE`, then make the hub again:
+
+```sh
+# .env:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml:compose.privacy.yaml
+#   MAIL_FROM="Tilee <no-reply@example.org>"
+#   SMTP_HOST=smtp.example.org
+#   SMTP_USER=…
+#   ADMIN_MAIL=you@example.org
+scripts/up --no-build
+```
+
+| Setting (read only with `compose.mail.yaml`) | What it does | When not set |
+|---|---|---|
+| `MAIL_FROM` | The sender, as `Name <address>`: `Tilee <no-reply@example.org>` | required |
+| `SMTP_HOST` | The relay's host name | required |
+| `SMTP_USER` | The relay's login | required |
+| `SMTP_TLS` | `starttls` or `tls`; plain connections are never used | `starttls` |
+| `SMTP_PORT` | The relay's port | `587` with `starttls`, `465` with `tls` |
+| `MAIL_PER_HOUR` | Mails per hour in all, codes and notices together. Codes for a new password, which anyone can ask for, take at most half of it; open sign-ups and the channels' mails at most a quarter each | `60` |
+| `ADMIN_MAIL` | Where reports to the administrators go, such as a workspace that could not be made | none: no reports |
+
+Mail is set up when `MAIL_FROM`, `SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD_FILE` are all set; with only some of them the hub refuses to start.
+
+**Trying it**, before anyone registers:
+
+```sh
+docker exec board-hub node hub/dist/admin.js mail-test you@example.org
+docker exec board-hub node hub/dist/admin.js mail-status
+```
+
+`mail-test` sends one mail straight from the command and prints the relay's whole answer, or the step that failed and what the relay said; it registers nobody. `mail-status` shows the hub's last check of the relay, whether mail counts as down, and its last 20 sends with their kind, outcome and the relay's reply code, never an address. Then open an invitation link in a private window and register once yourself.
+
+**What the log shows.** `docker logs board-hub 2>&1 | grep -E '^(mail|codes)\.'`:
+
+- at every start `mail.ready <host>:<port> <tls>` or `mail.unreachable … : <step> <code>`, and `mail.no-privacy-notice` while there is none. Mail counts as down only while the relay cannot be reached or refuses the hub's login (`mail.down …`); the hub checks again when a send fails before its message, and every 5 minutes while mail is down. A relay that refuses one message or one recipient takes nothing down;
+- `codes.started <purpose> ref=<8 hex>`, `codes.resent`, `codes.wrong … left=<n>`, `codes.verified`, `codes.expired … by=time|tries`;
+- `mail.code ref=… ok`, or `mail.code ref=… failed: <step> <code> try=<n>`; `mail.refused code reply=<step> <code> try=<n>` when the relay refused the message itself. A code asked for an address without an account sends no mail but takes its turn at the relay all the same and is logged alike, so that the log does not tell which addresses have an account;
+- `mail.sent <kind> ref=… reply=250 …`, `mail.failed <kind> ref=… reply=<step and code> try=<n>`, and `mail.dropped` for a mail not sent within 5 minutes.
+
+`ref` is the start of a keyed hash of the address: the same address always has the same one, and nobody can read the address from it without the hub's secret. The log never holds an address, a code, a mail's text or the relay's password.
+
+**An account's address.** The page cannot remove an address; `remove-address <handle>` in the admin CLI does, and the account then signs in with its handle and gets a new password from `reset-password`.
+
+**Switching it off.** Take `compose.mail.yaml` (and `compose.privacy.yaml`) out of `COMPOSE_FILE` and run `scripts/up --no-build`. Invitations ask for a handle and a password again; stored addresses stay, and their accounts still sign in with them.
+
+### The imprint
+
+In some countries the law asks whoever offers a service on the web to say who they are, within reach of every page (in Germany: the "Impressum"). The hub can show such a text of yours, the imprint, beside the privacy notice. It needs no mail. The product carries no imprint of its own: what the law of your country asks an imprint to hold, and whether your server needs one, is yours to check.
+
+**Switching it on.** Put the text into `imprint.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose.imprint.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/imprint.md` and sets `IMPRINT_FILE` to it:
+
+```sh
+# .env:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml:compose.privacy.yaml:compose.imprint.yaml
+scripts/up --no-build
+```
+
+A short example, with placeholders to replace:
+
+```markdown
+# Imprint
+
+Your name
+Street and number
+Postcode and town
+Country
+
+E-mail: you@example.org
+```
+
+Each line of the file stays a line. The hub shows the text as written at `/imprint` and `/impressum` (the same page), through the page's renderer for text it does not trust: markup in it is shown as text, a link opens in a tab of its own. Anyone can read it, signed in or not. Every page links it by its name in the page's language ("Imprint", "Impressum"), at its foot, and the board in the account's menu; so does the privacy notice where there is one. A tile and a site get no link from the hub: what must stand on an account's site is its person's to put there.
+
+| Setting (read only with `compose.imprint.yaml`) | What it does | When not set |
+|---|---|---|
+| `IMPRINT_FILE` | The imprint's file, set by `compose.imprint.yaml` to `/run/board/imprint.md`; never set it in `.env` | none: no imprint and no link |
+
+**What the hub says at its start.** The hub reads the file once, when it starts: after a change, `scripts/up --no-build`. Its start lists `Imprint    /run/board/imprint.md`. While the file is missing, Compose refuses to start the hub; a file the hub's user cannot read (`IMPRINT_FILE … cannot be read by the hub's user (EACCES)`) or one of more than 256 KB (`IMPRINT_FILE … has more than 256 KB`) stops the start, and the log names the file. A server on which anyone may register (`REGISTRATION=open`) and that has no imprint starts, and logs `imprint.none` at every start. The addresses `/imprint` and `/impressum` are the imprint's: no new account can take either as its handle, and an account made before that keeps its handle, has no page there, gets no workspace from the provisioner (as with the other reserved handles, [Its settings](#its-settings): make that one with `scripts/add-workspace`), and is named at every start by `imprint.handle: the account "<handle>" …`.
+
+**Switching it off.** Take `compose.imprint.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`; `/imprint` then says that this server has no imprint, and no page links one.
+
+### The terms of use
+
+The hub can show terms of use of yours, which whoever makes an account here accepts. The product ships no text of its own: what your terms say, and whether your server needs them, is yours to write and to check.
+
+**Switching them on.** Put the text into `terms.md` next to `compose.yaml` (Markdown, at most 256 KB, in your words and in one language) and add `compose.terms.yaml` to `COMPOSE_FILE`, which mounts it read-only at `/run/board/terms.md` and sets `TERMS_FILE` to it; then `scripts/up --no-build`. The hub shows it as written at `/terms` and `/nutzungsbedingungen`, as it shows the imprint, and every page links it beside the imprint and the privacy notice ("Terms of use", "Nutzungsbedingungen"). Every way a person makes an account in the page (an open sign-up, an invitation with or without mail) then has a box, not ticked, beside "I accept the terms of use"; without it the hub makes no account. Your own ways (the admin CLI) and page accounts ask for nothing.
+
+**What is kept.** With each account, when its person accepted and which text: the SHA-256 of the file's bytes as they were then. It goes when the account goes, and is in no log.
+
+**When the text changes.** The hub reads the file once, when it starts: after a change, `scripts/up --no-build`. From then on everyone who has not accepted the new text (and everyone whose account is older than the terms) is told on their board, with the link and "Accept", until they accept; nothing of their board waits for it. Settings, "Invitations", lists who has not accepted the current text; what you do about them is yours to decide.
+
+| Setting (read only with `compose.terms.yaml`) | What it does | When not set |
+|---|---|---|
+| `TERMS_FILE` | The terms' file, set by `compose.terms.yaml` to `/run/board/terms.md`; never set it in `.env` | none: no terms, no link and no box |
+
+**What the hub says at its start.** It lists `Terms      /run/board/terms.md`. A file the hub's user cannot read, or one of more than 256 KB, stops the start, as for the imprint. A server on which anyone may register (`REGISTRATION=open`) and that has no terms starts, and logs `terms.none` at every start. The addresses `/terms` and `/nutzungsbedingungen` are the terms': no new account can take either as its handle, and an account made before that keeps its handle and is named at every start by `terms.handle: the account "<handle>" …`.
+
+### Telegram
+
+With a Telegram bot, each person can be told things on their phone and write to their assistant from there. In Settings, Messages outside the board, a person pairs a chat with the bot by sending it a code; from then on what they write to the bot goes to their assistant, and the answer comes back to that chat and stands on the board. Mail works the same way for an account with a confirmed address once [Mail](#mail) is set up; it needs nothing more.
+
+The server has one bot, made by you and shared by every account. Everything a person and their assistant write there passes through Telegram's servers, and Settings says so before anyone pairs. The hub asks Telegram for new messages itself (outbound only, to `api.telegram.org`) and never gives Telegram an address of this server.
+
+**Making the bot.** In Telegram, open a chat with `@BotFather`, send `/newbot`, and give it a name and a user name ending in `bot` (such as `example_board_bot`). BotFather answers with the bot's token. Set no webhook; the hub answers private chats only.
+
+**The token file.** The token speaks for the bot, so it is never in `.env`, an environment, a log, the hub's data or its backup. Put it into the file `telegram-token` next to `compose.yaml` yourself, over SSH:
+
+```sh
+( umask 077; read -rsp 'Bot token: ' p; echo; printf '%s' "$p" > telegram-token )
+sudo chown 1000 telegram-token     # the hub's user in its container; skip if `id -u` prints 1000
+ls -l telegram-token               # -rw------- 1 1000 …
+```
+
+It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM_TOKEN_FILE`, set by `compose.telegram.yaml`). The hub reads it at its start and at every request to Telegram, so a new token (BotFather's `/revoke`) needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, or it holds no token, the hub refuses to start and its log names the file, never its content. A token in the environment (`TELEGRAM_TOKEN`, `TELEGRAM_BOT_TOKEN`) also stops the start.
+
+**Switching it on.** Add `compose.telegram.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`.
+
+**What the log shows.** `docker logs board-hub 2>&1 | grep -E '^telegram\.'`: `telegram.ready @<bot>` once the hub reached Telegram; `telegram.poll-failed <kind> <status> …` when Telegram cannot be reached or refuses (`refused 401` is a wrong token, after which the hub waits 5 minutes between tries; `refused 409` means something else polls this bot or a webhook is set: remove it with BotFather or `deleteWebhook`); `telegram.paired @<handle>`, `telegram.unpaired @<handle>`, `telegram.not-sent @<handle>: <reason>`. It never holds a token, a chat's number, a code or what anyone wrote. A message the hub could not send is shown on the person's board, with why.
+
+**Switching it off.** Take `compose.telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. The pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
+
+### Finding widgets by meaning
+
+Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. Nothing leaves the server for this.
+
+**Switching it on.**
+
+```sh
+# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.embed.yaml
+docker build -f docker/embed.Dockerfile -t board-embed:latest .    # once, and after a change of embed/
+scripts/up --no-build
+```
+
+The build downloads the model's files from Hugging Face (about 350 MB, no account), checks each against its SHA-256 in `embed/model.json`, and fails when the model's vectors for a fixed example differ from the reference. The running container fetches nothing. `docker logs board-embed` says `ready` a few seconds after the start; until then, searches are by words. The hub then embeds every published tile of every account in the background (about a second per tile) and every new or changed tile after each commit; an account's searches are by words until all its tiles are embedded. `docker logs board-hub | grep embed` shows retries when the service does not answer; they never delay or break an upload.
+
+**What it costs**, measured on 2 processors of an AMD EPYC with AVX2: the image takes about 615 MB on disk. The service holds about 325 MB of memory once loaded, and up to about 820 MB for a batch of long texts. A search takes about 120 ms, a part of a tile as the hub sends it about 1 second. `docker logs board-embed` shows the time of each request on your server.
+
+| Setting (read only with `compose.embed.yaml`) | What it does | When not set |
+|---|---|---|
+| `EMBED_MEMORY` | The service's memory limit, as Docker writes it | `3g` |
+| `EMBED_CPUS` | How many processors it may use (`2`, `1.5`) | `2` |
+| `EMBED_BACKEND` | `model`, or `hash`: vectors from the words without the model, for trying the parts on a small machine; the hub embeds everything again after a switch | `model` |
+
+The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`) and never written into `.env`; without it the hub searches by words.
+
+**What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds counts and times, never a text. Its network `board-embed` is internal (no way out of the server) and holds only the hub and the service.
+
+**Switching it off.** Take `compose.embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
+
+### Redis
+
+`compose.redis.yaml` adds a Redis server of the hub's own, `board-redis` ([Valkey](https://valkey.io), under the BSD 3-Clause licence, from its official image fixed by its digest; an image of Redis 7.2 or later works too). It prepares the hub to run as several processes that share their state. Today `compose.yaml` starts one hub process; with the server, that process connects to it, holds its once-only duties there (polling Telegram, collecting unused board files, fetching galleries), and keeps the rest of its state in its own memory. While the hub cannot reach the server, `/api/health` answers 503 and the hub's container is unhealthy.
+
+**Switching it on.** Add `compose.redis.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. The first time, `scripts/up` makes the server's password (`Made the Redis server's password in the volume board-redis-secret`) and pulls the image (about 45 MB). `docker logs board-hub 2>&1 | grep '^redis\.'` then shows `redis.ready board-redis:6379`; while the server cannot be reached, `redis.down board-redis:6379 reason=<code>` once per reason, and the hub tries again by itself.
+
+**What it holds is lost, on purpose.** Only what a restart of the hub loses anyway, each key with its end, under the prefix `hub:`; never a password, a session's id, a token, or an address but as the hash the limits use. It keeps nothing on disk: a restart of `board-redis` empties it, and the hub goes on as after a restart of its own. Its memory limit is `REDIS_MEMORY`, of which the server takes three quarters; when that is full it refuses writes and drops nothing.
+
+**Its password** is never in `.env`, an environment or a command line, and never printed: `scripts/up` makes it once inside a short-lived container without network, as the file `redis-password` in the volume `board-redis-secret` (mode 0440, group 4420, which the hub and the server are in). The server keeps only its hash. A new password: `docker rm -f board-hub board-redis && docker volume rm board-redis-secret && scripts/up --no-build`.
+
+**What is reachable.** The server runs as user 4421 with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its network `board-redis` is internal and holds only the hub and the server. Its users are in `docker/redis/users.acl`: `default` is off; `hub` may run only the commands the hub sends, on the keys under `hub:`; `look` may read and never write. `CONFIG`, `FLUSHALL`, `KEYS`, `DEBUG`, `MODULE`, `ACL`, `MONITOR`, `EVAL`, `SHUTDOWN` and every other command are refused to both.
+
+**Looking at it.** `docker/redis/look`, inside the server's container, is `valkey-cli` as the user `look`:
+
+```sh
+docker inspect -f '{{.State.Health.Status}}' board-redis      # healthy
+docker exec board-redis sh /opt/board-redis/look info memory  # used_memory_human, maxmemory_human
+docker exec board-redis sh /opt/board-redis/look dbsize       # how many keys
+docker exec board-redis sh /opt/board-redis/look --scan --pattern 'hub:*' | head
+docker exec board-redis sh /opt/board-redis/look client list  # the hub's connections
+docker exec -it board-redis sh /opt/board-redis/look          # commands one after another
+```
+
+| Setting (read only with `compose.redis.yaml`) | What it does | When not set |
+|---|---|---|
+| `REDIS_IMAGE` | The server's image, best with its digest | the Valkey image named in `compose.redis.yaml` |
+| `REDIS_MEMORY` | The server's container's memory limit, as Docker writes it | `256m` |
+| `REDIS_CPUS` | How many processors it may use | `1` |
+
+The hub's `REDIS_URL` (`redis://hub@board-redis:6379`) and `REDIS_PASSWORD_FILE` (`/run/board-redis/redis-password`) are set by `compose.redis.yaml` and never written into `.env`; with only one of them, or a file the hub cannot read, the hub does not start.
+
+**Switching it off.** Take `compose.redis.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-redis && docker network rm board-redis`, and if you like `docker volume rm board-redis-secret`.
+
+### Metrics for Prometheus
+
+The hub can give a [Prometheus](https://prometheus.io) its numbers: the main loop's delay, open streams, connected runners, waiting triggers, the worker threads' tasks, boards held in memory, answers by status, refusals by a limit, workspaces by sleep state, and the process's memory and age, all named `tilee_…`. Counts and times only: nothing names an account, a person, a tile, a path or an address. They are what `load` in the admin CLI shows, as a time series. Each counter starts at 0 when the hub starts.
+
+They are served on a listener of their own, never on the board's or the tiles' address. **The one supported way** to let a Prometheus container read them is `compose.metrics.yaml`: the hub joins the internal network `board-metrics` with a fixed address (`METRICS_ADDRESS`, `192.168.241.14` in `METRICS_NETWORK_SUBNET`, `192.168.241.0/28`) and listens there alone, on `METRICS_PORT` (`9464`), and every request needs the token. Never set `METRICS_HOST=0.0.0.0`: the hub's container is on every workspace's network, so the listener would be reachable from every workspace. With `METRICS_PORT` alone and without the file, the hub listens on 127.0.0.1 inside its own container, which no other container reaches. No port of it is ever published.
+
+**The token file.** Put a token of 32 to 512 printable characters without spaces into `metrics-token` next to `compose.yaml`; your Prometheus reads the same file:
+
+```sh
+( umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > metrics-token )
+sudo chown 1000 metrics-token     # the hub's user in its container; skip if `id -u` prints 1000
+ls -l metrics-token               # -rw------- 1 1000 …
+```
+
+It is mounted read-only into the hub at `/run/secrets/metrics-token` (`METRICS_TOKEN_FILE`, set by `compose.metrics.yaml`). The hub reads it at its start and keeps only its SHA-256, so a new token needs `scripts/up --no-build`. While the file is missing, Compose refuses to start the hub; an unreadable or empty one stops the hub's start, and a token in the environment (`METRICS_TOKEN`) does too. A request without `Authorization: Bearer <the token>` is answered 401 with no body.
+
+**Switching it on.**
+
+```sh
+# .env: COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.metrics.yaml
+scripts/up --no-build
+docker run --rm --network board-metrics curlimages/curl -s -o /dev/null -w '%{http_code}\n' http://192.168.241.14:9464/metrics   # 401
+```
+
+**Your Prometheus** joins the network from its own Compose project and sends the token from the same file:
+
+```yaml
+# Prometheus's compose file (its own project)
+services:
+  prometheus:
+    networks: [default, board-metrics]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - /path/to/this/repository/metrics-token:/etc/prometheus/metrics-token:ro
+networks:
+  board-metrics:
+    external: true
+
+# prometheus.yml
+scrape_configs:
+  - job_name: tilee-hub
+    scrape_interval: 15s
+    authorization:
+      credentials_file: /etc/prometheus/metrics-token
+    static_configs:
+      - targets: ['192.168.241.14:9464']
+```
+
+Join nothing else to `board-metrics`: whatever is on it can try the listener. Its subnet is not checked against your server's routes: if your own network or a VPN uses `192.168.241.0/28`, set `METRICS_NETWORK_SUBNET` to a free private block (`10.250.250.0/28`) and `METRICS_ADDRESS` to an address near its top (`10.250.250.14`), then `docker compose down` and `scripts/up --no-build`.
+
+A scrape reads only memory. The workspaces' sleep states are read from the database every 10 seconds, so they can be up to 10 seconds old.
+
+**Switching it off.** Take `compose.metrics.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and remove the network once your Prometheus has left it: `docker network rm board-metrics`.
+
+### A site at a host name of its own
+
+A public site of an account (`sites/<name>/` in its workspace, with its tile on the account's page) is at `https://WIDGET_HOST/sites/<handle>/<name>/`. It can also answer at a host name of its own, such as the address of a site that used to be served elsewhere: the hub then answers that host with that site alone, at the root of the host, under the same policy, and only while the site is public; otherwise the host answers 404. Two steps, in this order:
+
+1. **The hub's side**, which says which host shows which site:
+
+   ```sh
+   docker exec board-hub node hub/dist/admin.js site-host ann notes notes.example.org
+   docker exec board-hub node hub/dist/admin.js site-host                        # lists them
+   docker exec board-hub node hub/dist/admin.js site-host --remove notes.example.org
+   ```
+
+   The command writes `site-hosts.json` into the hub's data; the running hub reads it again within a second. The board's and the tiles' host names are refused.
+
+2. **The proxy's side**, which brings the host's requests to the hub's port 4401 with the original `Host` header. Behind Traefik, add `compose.sites.yaml` to `COMPOSE_FILE` and set `SITE_HOSTS_RULE` in `.env` (``Host(`notes.example.org`)``, several joined with `||`), then `scripts/up`; with `compose.traefik.acme.yaml`, uncomment the `certresolver` line in `compose.sites.yaml`. With Caddy, add a block per host to `docker/Caddyfile` and run `scripts/up`:
+
+   ```
+   notes.example.org {
+   	header Strict-Transport-Security "max-age=31536000"
+   	reverse_proxy hub:4401
+   }
+   ```
+
+   The host's DNS record points at this server (or at Cloudflare in front of it). The site is served with `Cache-Control: no-cache`, so Cloudflare keeps no copy.
+
+Check with `curl -sI https://notes.example.org/`: `200`, with a `Content-Security-Policy` that ends in `sandbox allow-scripts …` and names `https://notes.example.org/` as the only source.
+
+### Galleries of tile ideas
+
+The page's gallery shows the starters that come with the product, ideas in words, the tiles people on this server offered, and tile ideas from galleries. A gallery is a folder served over HTTPS: its `index.json`, and its ideas in `tiles/<name>/`. Every build carries a copy of the product's own gallery (`gallery/shared`; [`gallery/README.md`](../gallery/README.md) says where it comes from), so a hub that never reaches the internet has those ideas too.
+
+`GALLERIES` ([The hub's settings](#the-hubs-settings)) names the galleries the hub follows: `product`, and the https addresses of other galleries (the folder where their `index.json` is). An address with a name and password, a query or a fragment, one that is not https, a gallery named twice and more than 8 stop the hub's start. With `PRODUCT_GALLERY_URL` set, `product` also fetches the published product gallery, and a fetched idea of a higher version replaces the build's. The hub fetches each gallery with an address 1 minute after its start and every 6 hours, only from public addresses, following no redirect, within fixed bounds, and judges every idea before it lists it. The hub's container needs to reach the internet for this.
+
+```sh
+docker exec board-hub node hub/dist/admin.js galleries              # each gallery's last fetch, and every idea that failed
+docker exec board-hub node hub/dist/admin.js galleries fetch        # fetch now
+docker exec board-hub node hub/dist/admin.js galleries hide <gallery>    # or show; product, or its id as listed
+docker exec board-hub node hub/dist/admin.js library remove gi_<gallery>_<name>   # hide one idea; library restore brings it back
+```
+
+What is hidden stays hidden across fetches and updates. People share an idea of their own from a tile they offered to the server's library ("Share with everyone" on its card in the gallery): the page makes the folder, and they propose it to the gallery's repository themselves, with an account of their own there; the hub sends nothing anywhere for it. With a GitHub App of the server's own installed on the gallery's repository, they propose it here instead, and an administrator sends it ([Proposing tiles to the gallery](#proposing-tiles-to-the-gallery)).
+
+### Proposing tiles to the gallery
+
+Most people have no account at GitHub, where the product's gallery lives. With a GitHub App of its own, installed on the gallery's repository alone, the server proposes their tiles for them: "Share with everyone" ends in "Propose it", which keeps the tile's folder on the server exactly as the person saw it. Nothing leaves the server then. In Settings, Proposed for everyone, an administrator ([`ADMINS`](#the-hubs-settings)) sees each proposal with its preview and its files, sends it to the gallery or declines it with a sentence for the person, and merges a sent one. Once a pull request is merged, by the administrator or at the gallery, the server removes the branch it made for it. A send judges the tile again with the gallery's rules of now and makes one branch, one commit and one pull request through GitHub's API, as the App (`<its name>[bot]` is author and committer): the commit puts exactly the tile's files at `tiles/<name>/` and touches no other path. The pull request names the person as `Proposed by <handle> on <this server's host>`, their handle as plain text, never with an `@`, and nothing else of them; their consent says so before they propose. At most 5 proposals of an account and 200 on the server wait at once.
+
+**The App.** An App is GitHub's own form of a technical identity; no second user account is needed. Signed in as the gallery's owner, under Settings, Developer settings, GitHub Apps, "New GitHub App":
+
+- a name (it acts as `<name>[bot]`) and any homepage address, for example this server's;
+- "Webhook": not active (untick "Active"); no callback, no setup address;
+- "Repository permissions": "Contents: Read and write" and "Pull requests: Read and write", nothing else ("Metadata: Read-only" comes with them); no organisation or account permissions, no events;
+- "Where can this GitHub App be installed?": "Only on this account".
+
+After "Create GitHub App", note its "App ID" (a number), and under "Private keys" "Generate a private key": the browser downloads a `.pem` file. Then "Install App", on the gallery's owner, "Only select repositories", the gallery's repository alone.
+
+**The key file.** The key speaks for the App, so it, the tokens the hub makes with it and the hour-long tokens GitHub gives for it are never in `.env`, an environment, a log, an answer, the hub's data or its backup, and never reach a workspace or a browser. Copy the downloaded file next to `compose.yaml` as `gallery-app-key.pem`, over SSH, and delete the download:
+
+```sh
+scp ~/Downloads/<name>.*.private-key.pem server:/path/to/this/repository/gallery-app-key.pem   # from your machine
+chmod 600 gallery-app-key.pem      # on the server
+sudo chown 1000 gallery-app-key.pem   # the hub's user in its container; skip if `id -u` prints 1000
+ls -l gallery-app-key.pem          # -rw------- 1 1000 …
+```
+
+It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GALLERY_APP_KEY_FILE`, set by `compose.gallery.yaml`); the App's id goes into `.env` as `GALLERY_APP_ID`. With the key the hub signs a short token (a JWT, ten minutes at most), asks GitHub for the App's installation on the repository and for an installation token limited to that repository, contents and pull requests. That token lives an hour; the hub keeps it in memory only and asks for a new one five minutes before it ends, or when GitHub refuses it. It reads the key when it signs, so a new key needs no restart; it talks to `api.github.com` only, in the `Authorization` header, following no redirect. While the file is missing, Compose refuses to start the hub; without `GALLERY_APP_ID`, or when the hub's user cannot read the file, or it holds no RSA private key, the hub refuses to start and its log says which, never the key. A key or token in the environment (`GALLERY_APP_KEY`, `GALLERY_TOKEN`, `GITHUB_TOKEN`) also stops the start. A key that leaked is deleted under "Private keys" in the App's settings after a new one is in the file.
+
+**The repository.** The product's gallery, unless `GALLERY_PROPOSE_REPOSITORY` in `.env` names another as `<owner>/<name>`, for a server that keeps a gallery of its own.
+
+**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub node hub/dist/admin.js galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Proposed for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.account-failed <kind> <status>`, never a key or token.
+
+**Switching it off.** Take `compose.gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: people get the download again, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
+
+## Workspaces
+
+A workspace is one person's container. On a server you make it with `scripts/add-workspace`, or the provisioner makes it ([The provisioner](#the-provisioner)). A person may also run theirs on their own computer ([A workspace on your own computer](#a-workspace-on-your-own-computer)). What its users can and cannot reach is in [`docs/operator-guide.md`](../docs/operator-guide.md#inside-a-workspace).
+
+### Making, replacing and removing one
+
+| Command | What it does |
+|---|---|
+| `scripts/add-workspace ann` | Makes Ann's workspace: its network, four volumes (repo, homes, database, file space), a workspace token, and the container with its limits. A short-lived container, `board-prep-ann`, prepares the volumes first and puts the token into the runner's own file. Once the workspace has started, the script marks it in the hub as running with separate users ([The mark of separate users](#the-mark-of-separate-users)) |
+| `scripts/add-workspace ann --recreate` | Replaces the container, for example with a new image. It stops the old one first and waits up to 30 seconds, so that its database shuts down cleanly (a job that runs then is cut off and reported as failed); a container that does not stop in time is removed all the same, and its database recovers at the next start. The volumes stay, a missing one is made, the token is renewed, the network stays. For a workspace the provisioner made, add `--managed main`, or the new container loses the provisioner's label. For every workspace at once use `scripts/update-workspaces` ([Updating](#updating)) |
+| `scripts/remove-workspace ann` | Stops the container (its database shuts down cleanly), removes it and its network, and revokes the token. The volumes stay unless you add `--delete-volumes`, which asks first and dumps the database into `~/board-removed/` (`BOARD_REMOVED_DIR`) before its volume goes. The file space is deleted without a copy: run `scripts/backup <folder> --files` first if it holds anything to keep |
+| `scripts/ws ann` | A shell in Ann's workspace as the user `work`, in `/workspace`: the repo and git, no sign-in. `scripts/ws ann git log --oneline` runs one command. `--as <user>` opens it as another user of the workspace ([Signing in to an agent](#signing-in-to-an-agent); `runner`, `quiet`, `script`, `job` to look at what they reach; `--as db psql` is the database as its administrator, for repairs only; `--as root` is root with the container's rights) |
+| `scripts/ws ann --drop-empty-database` | Removes the database's files when it holds nothing the workspace made; refuses otherwise, and while a tile declares the database. Nothing does this by itself |
+| `docker logs board-ws-ann` | The runner's log, one line per event |
+
+Settings of `scripts/add-workspace`, from the environment:
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `BOARD_WS_MEMORY`, `BOARD_WS_CPUS`, `BOARD_WS_PIDS` | The container's memory (and no swap beyond it), processors and processes | `2g`, `2`, `1024` |
+| `BOARD_WS_ALLOWANCE` | The allowance for the file space and the database together (`500m`, `20g`, or bytes). The runner keeps it; it is not a limit of the file system: Docker volumes have no size of their own and share the host's disk with every container's `/tmp`. Give Docker's data folder a file system of its own to keep the host safe | `8g` |
+| `BOARD_WS_SUBNETS`, `BOARD_WS_SUBNET_SIZE` | The range a new workspace's network takes its subnet from, and the size of each ([The workspaces' networks](#the-workspaces-networks)) | `10.84.0.0/16`, `28` |
+| `BOARD_WS_RUNTIME` | The container runtime ([Another runtime](#another-runtime)) | Docker's default, `runc` |
+| `BOARD_WORKSPACE_IMAGE` | The workspace image | `board-workspace:latest` |
+
+Every workspace's container has the host name `workspace`, whoever made it: Docker tells the hub a container's host name, so it must never be a name a person chose. A shell of `scripts/ws` therefore says `work@workspace`; the container's name says whose it is. For the same reason new accounts cannot take the handles `hub`, `embed`, `provisioner`, `workspace`, `board` and `traefik`.
+
+Projects that a person's builder brought into the workspace live in the container itself, not in a volume: a workspace made again fetches them again from the hub's record.
+
+### The workspaces' networks
+
+Every workspace has a Docker network of its own, `board-ws-<handle>`, which the hub joins as `hub`. `scripts/add-workspace` gives a new one the first free subnet of `BOARD_WS_SUBNET_SIZE` (`28`: 14 addresses, of which the network uses three) inside `BOARD_WS_SUBNETS` (`10.84.0.0/16`, room for 4,096 networks); free means that it overlaps no Docker network on the machine. The product's other networks (`board-hub-net`, `board-embed` and the like) come from Docker's own pools.
+
+- **The range must be free on this machine.** Before it makes a network, `scripts/add-workspace` reads the machine's routes (`ip -4 route`) and refuses, with exit code 2 and the routes it found, a range that overlaps one that is not Docker's own: a workspace's network must never shadow the server's own network or a VPN. The provisioner, which has no network, cannot read the routes; `scripts/start-provisioner` (run by `scripts/up`) checks its range on the host at every start and does not start it on an overlapping one, so run `scripts/up` after adding a route or a VPN. On a Mac with Docker Desktop the check is left out, and the scripts say so. When a range is refused, choose another private range and set it both for your own runs (`BOARD_WS_SUBNETS=10.90.0.0/16 scripts/add-workspace ann`) and for the provisioner (`PROVISION_SUBNETS` in `.env`, then `scripts/up`).
+- **A workspace keeps its network** through `--recreate` and `scripts/update-workspaces`. `docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' board-ws-ann` shows where it is.
+- **The number of workspaces** is bounded by memory (`PROVISION_MEMORY_BUDGET`) and by the hub: its container has one network interface per workspace, and `scripts/up` connects them one after another at every start, so a hub update takes a moment longer per workspace.
+
+### Signing in to an agent
+
+Each person signs in to their own agent through the vendor's own sign-in: the CLI prints a link or a code, and the person finishes on the vendor's site. Each CLI runs as a Unix user of its own and keeps its sign-in in that user's home, in the volume `board-ws-<handle>-home`, which survives image updates and is not in the backups `scripts/backup` makes. Two ways:
+
+- **In the page** (Settings, Agent sign-in, "Connect"): the runner starts the CLI's own sign-in and the page shows the link, with its host written large; for some CLIs the person pastes back the code the vendor's page shows, which the browser encrypts for the workspace so that the hub cannot read it. A link to a host that is not the vendor's is never shown. A sign-in ends by itself after 10 minutes.
+- **In a terminal**, as that CLI's user, with none of the product's software between the CLI and the vendor: `scripts/ws <handle> --as <user> <command>`. Use it for CLIs without a page sign-in, for anything the page cannot do (an API key, `claude setup-token`), and when the page's sign-in fails. Always sign in as the CLI's own user: a sign-in made as another user lands in that user's home, where the CLI does not find it.
+
+| CLI (user) | In the page | In a terminal | Notes |
+|---|---|---|---|
+| Claude Code (`claude`) | Link, then the pasted code | `scripts/ws ann --as claude claude auth login`; for unattended runs `claude setup-token` | The connectors of the person's Claude account (calendar, mail and the like) reach Claude Code only with the normal sign-in, not with `setup-token` or an API key; connect them, and set their tools to "always allow" for routines, at claude.ai. The person's own MCP servers do not load in a workspace |
+| Codex (`codex`) | Link and a one-time code to enter at OpenAI | `scripts/ws ann --as codex codex login --device-auth` | Sign-in by device code must first be turned on in the ChatGPT account's security settings |
+| GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
+| Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token` |
+| Cursor CLI (`cursor`, command `agent`) | None: use a terminal | `scripts/ws ann --as cursor`, then `NO_OPEN_BROWSER=1 agent login` | It keeps its sign-in in a system keyring, which the image does not have, so the sign-in may not be kept |
+| OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model` |
+
+The users of Claude Code, Codex, GitHub Copilot CLI, the Antigravity CLI and OpenCode have no shell: name the command on the same line, as above. The runner checks each CLI's version and sign-in state at its start, after every sign-in or sign-out, and every hour, without using any of the person's allowance, and reports it to the hub; `docker exec board-hub node hub/dist/admin.js agents ann` prints the last report.
+
+In the page a person can also limit how long an agent stays signed in, and pause it. A sign-out removes the sign-in from the workspace but does not end the session at the vendor: [`docs/operator-guide.md`, "Sign-ins and secrets"](../docs/operator-guide.md#sign-ins-and-secrets) says what that means when a sign-in may have leaked.
+
+### The mark of separate users
+
+Secrets, Connect, "Check", the database, jobs and uploads are offered for a workspace on the server only when two things say it runs with separate users: your mark in the hub's database, and its runner's last report. The report alone counts for nothing, since in a workspace without separate users an agent could send it itself. `scripts/add-workspace` sets the mark once the workspace has started; `separate-users ann off` takes it away.
+
+```sh
+docker exec board-hub node hub/dist/admin.js separate-users            # the marked workspaces
+docker exec board-hub node hub/dist/admin.js separate-users ann on     # or off; an open page follows within seconds
+```
+
+Mark by hand only a workspace you know runs with separate users: `docker exec board-ws-ann ps -eo user,args` shows `runner` as the first process and each CLI under its own user. A workspace on its person's own computer needs no mark: there its runner's own report counts, once made since the account's newest workspace token.
+
+### A workspace on your own computer
+
+A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` can run their workspace on their own computer instead of the server: the same container, with the same users kept apart, started by Docker Compose from `compose.workspace.yaml`, connected to the hub by outgoing HTTPS only. Nothing else runs a workspace: the runner refuses to start outside the image, because everything it starts (an agent, a tile's script, a tile someone else made) would run as the person, with their files, keys and sign-ins in reach. It needs Docker 26 or later with a Compose of 2024 or later.
+
+1. **Get the token** in the page: Settings, Workspace, "Connect your own workspace". It is shown once.
+2. **Get this repository**, and in its folder save the token in the file `workspace-token`, readable only by you. Never put it on a command line, where the shell's history and other users' `ps` would see it:
+
+   ```sh
+   umask 077; cat > workspace-token      # paste the token, Enter, then Ctrl-D
+   ```
+
+3. **Build and start**, with your hub's address (`https://`; plain `http://` only to a hub on this computer, such as `http://host.docker.internal:4400`):
+
+   ```sh
+   BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
+   ```
+
+   This builds the image here from `docker/workspace.Dockerfile` as `tilee-workspace:local` (`TILEE_WORKSPACE_IMAGE` names another); it is never pulled from a registry. Every agent CLI is built in, OpenCode too; `WITH_<CLI>=0` leaves one out. The settings can live in `.env.workspace` (start with `--env-file .env.workspace`; `.env.workspace.example` lists them); it holds no secret.
+4. **Stop** with `docker compose -f compose.workspace.yaml stop`, start again with `… up -d`. `down` removes the containers and keeps the four volumes (the repository, the agents' homes and sign-ins, the database, the file space); `down -v` deletes them.
+5. **Sign in an agent** in the page, or in a terminal, always in that CLI's home: `docker compose -f compose.workspace.yaml exec --user <the CLI's user> --workdir /home/<the CLI's user> workspace <its command>` (the users and commands are in [Signing in to an agent](#signing-in-to-an-agent)), for OpenCode `docker compose -f compose.workspace.yaml exec --user opencode --workdir /home/opencode workspace opencode auth login`. Never in `/workspace`: a CLI started there may take files of the repository for its own settings, and any builder's run can write them. A terminal without `--workdir` starts in `/`.
+6. **A new token** (Settings, Workspace): write it into `workspace-token` and run `up -d` again; the preparing container puts it in place before the workspace starts.
+7. **Updating**: `git pull`, then `up -d --build`. The runner and the hub need not be of one release: a newer runner's agent that the hub does not know is left out, and a request an older runner does not know is refused with a sentence in the page.
+
+How it compares with a workspace on the server (`runner/test/own-machine.test.ts` compares the two):
+
+| | Server (`scripts/add-workspace`) | Own computer (`compose.workspace.yaml`) |
+|---|---|---|
+| Preparing the volumes | `board-prep-<handle>`: no network, root with four capabilities, the token on standard input | `workspace-prep`: the same, the token from the file `workspace-token`, never in an environment |
+| Rights, limits, stop | Three capabilities, given up at once; `no-new-privileges`; `BOARD_WS_*` limits; 30 seconds to stop | The same |
+| Token | Only in the runner's own file in the home volume | The same |
+| Ports, folders | None published; named volumes only; no Docker socket | The same |
+| Network | Its own: reaches the hub and the internet, no other workspace | Its own, apart from the computer's other containers; it reaches what the computer reaches, the home network included |
+| Mark of separate users | Yours ([above](#the-mark-of-separate-users)) | The runner's own report |
+| Sleeping | When the provisioner made it and sleeping is on | Never: the page says it is offline while it does not run |
+
+`tools/own-machine-check [image]`, run from the repository's root on a machine with Docker, builds the image as the compose file does, starts the project once with a made-up token and a hub address nobody answers, and prints what it made: no token in any environment, the token in the runner's file, the limits, rights, network and working folder. It refuses to run while a `workspace-token` file is there, and removes what it made.
+
+A model on a server of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes.
+
+### Moving a workspace to another server
+
+`scripts/export-workspace` writes one workspace as one archive file, and `scripts/import-workspace` puts such an archive down as an account's workspace. Only you run them; nothing in the page does.
+
+```sh
+scripts/export-workspace ann ann.archive                      # repo, file space, database, the account's rows of the hub
+scripts/export-workspace ann ann.archive --encrypt            # the homes too, encrypted with a passphrase it asks for
+scripts/export-workspace ann ann.archive --encrypt --with-logins   # the agents' sign-ins too
+scripts/import-workspace ann.archive --as ann --check-only    # every check, no change
+scripts/import-workspace ann.archive --as ann [--replace]     # shows what it is, asks for the handle, then imports
+scripts/import-workspace --aside                              # what earlier imports kept aside
+```
+
+- **The export** stops the workspace while it reads (a sleeping one is taken as it lies) and starts it again; `--live` lets it run on, and the archive says so. Meanwhile the hub keeps the workspace from being started, stopped or updated. Without `--encrypt` the archive holds no home at all: no secret value, no token, no sign-in. With it, the archive is encrypted with `age` (`age -d` opens it without these scripts); the passphrase is asked for at the terminal, never taken from an argument, the environment or a file. Parts are put together in `~/.board-archive` (`BOARD_ARCHIVE_STAGING`).
+- **The import** checks the whole archive as hostile before anything changes, shows what it is and what the target is, and asks for the target's handle every time. An archive this server made of this very account is a restore: everything comes back. Any other is a move or a copy: nothing that names other people or opens the account to others comes along, and the script lists each. What `--replace` replaces is kept aside in volumes `board-aside-<handle>-*` until the new workspace runs, and put back when it does not. For a workspace of the provisioner's add `--managed main`.
+- Neither works for an account whose board the hub keeps, or whose workspace is on its person's own computer.
+
+### Another runtime
+
+A workspace's container runs under Docker's own runtime, `runc`, the only runtime known to keep what the image keeps apart: the start program's checks of its own rights, the separate users, and the packet filter by which the assistant's commands reach no network.
+
+- `BOARD_WS_RUNTIME=<name> scripts/add-workspace <handle>` starts a workspace under another runtime that Docker has (`docker info` lists them). Do that only with a runtime you have checked yourself: that the workspace starts under it, and that the container tests pass under it, above all the one in which the assistant's user reaches no network (`BOARD_CONTAINER_TEST=1 BOARD_TEST_RUNTIME=<name> pnpm --filter @tilee/runner exec vitest run test/containers.test.ts`, on a machine for tests).
+- `--recreate`, `scripts/update-workspaces` and `scripts/import-workspace --replace` keep the runtime of the container they replace; `BOARD_WS_RUNTIME` names another, and `BOARD_WS_RUNTIME=runc` puts it back on Docker's default. `BOARD_WS_RUNTIME=<name> scripts/update-workspaces` moves every workspace it updates.
+- A runtime Docker does not have stops each of these scripts before anything changes. Nothing falls back to Docker's default by itself.
+- The provisioner takes only `runc` (`PROVISION_RUNTIME`); a workspace of the provisioner's that you moved by hand keeps its runtime when the provisioner makes its container again, and `board-provisioner status` names it.
+
+**gVisor (`runsc`) does not work with this image.** gVisor's network stack has no netfilter socket, so the start program cannot set the packet filter for the assistant's user and refuses to start, as it must (`board-start: could not set the packet filter rule for quiet`); the container then restarts again and again.
+
+### When the database does not start
+
+`docker logs board-ws-ann | grep -E '^db |db\.'` shows the database server's own lines and the reason. The workspace starts without its database then: tiles' queries answer `unavailable` with the reason, and `bin/board db` tells the agent. Common causes:
+
+- `No space left on device`: the host's disk is full (volumes have no size of their own). Make room, then `docker restart board-ws-ann`.
+- `there is no database volume`: the container was started without its volume. `scripts/add-workspace ann --recreate` makes and prepares it.
+- `holds files but no PG_VERSION`, `invalid checkpoint record`, `could not read` a file: the volume is damaged. Keep a copy (`docker run --rm --user 0 -v board-ws-ann-db:/v:ro -v /srv/rescue:/out board-workspace:latest tar -czf /out/db.tar.gz -C /v .`), then put back the last dump ([Restoring](#restoring)).
+- `was made by PostgreSQL <n>, this image has <m>`: see [A major upgrade](#a-major-upgrade).
+
+A workspace has no database until something first needs one (a tile that declares it, the builder's `bin/board db`, or `scripts/restore-database`); until then its log says `db.state state=absent`, which is no fault.
+
+## The provisioner
+
+With the provisioner, the workspace of a person who accepts an invitation is made without you: the hub asks the provisioner, a small program in its own container `board-provisioner`, which runs `scripts/add-workspace` for it. It also stops and starts workspaces that sleep. Without it you make each workspace with `scripts/add-workspace`.
+
+It holds the Docker socket, so whoever controls it is root on this server. It is built narrow for that reason: it takes only a job's kind, a handle and a token from the hub, everything else comes from its settings and the scripts, and it has no network. Its removals stay off unless you switch them on (`PROVISION_REMOVE=on`). The hub asks for one when an account whose workspace the server made is deleted ([Deleting an account](#deleting-an-account)); while they are off, that workspace waits for you in the administrators' list instead.
+
+### Switching it on
+
+It needs a workspace image built from the same commit as its own, because it starts workspaces with its own copy of `scripts/`.
+
+```sh
+git pull
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+# in .env: PROVISIONER_SOCKET=/run/board-provision/hub.sock, and any of the settings below
+scripts/up
+docker exec board-provisioner board-provisioner status
+```
+
+`scripts/up` starts the hub with the setting (it then also listens on that socket, in the volume `board-provision`) and then `scripts/start-provisioner`, which builds `board-provisioner:latest` from `docker/provisioner.Dockerfile`, makes the provisioner's token once, starts the container, and waits until it says `The provisioner is connected to the hub.` Without the buildx plugin, build it with `docker build -f docker/provisioner.Dockerfile -t board-provisioner .` and run `scripts/up --no-build`.
+
+Workspaces you made by hand stay as they are: the provisioner counts them toward its ceiling and its memory budget, and never replaces or removes them. An account whose handle is one of the reserved names (`hub`, `embed`, `provisioner`, `workspace`, `board`, `traefik`) gets no workspace from the provisioner (`invalid_job`): make that one with `scripts/add-workspace`.
+
+### How it runs
+
+- The container `board-provisioner` (image `board-provisioner:latest`) restarts unless stopped and has 120 seconds to stop, so that a job that runs can end; while it stops, no job starts.
+- No network. It reaches the hub only through the hub's socket `/run/board-provision/hub.sock` in the volume `board-provision`, which only the hub and the provisioner mount.
+- The Docker socket, through its group. Every capability is dropped, `no-new-privileges` is on, the root file system is read-only; at most 512 MB of memory, 256 processes and one processor. It never pulls an image: a missing image fails the job (`image_missing`).
+- Its state is in the volume `board-provisioner-state` (the day's counts, the jobs, pending deletions of volumes, adopted workspaces, the last 200 removals); never a token. When its state cannot be written (a full disk), it gives no job a place and deletes no volume until it can.
+- Its token is the file `provisioner-token` in the volume `board-provisioner-token`, mounted read-only; never in an environment, an argument, a log or the state.
+- Its log is at most 3 files of 10 MB; of the lines a hub can cause as often as it likes, at most 60 a minute are written.
+
+### Its commands
+
+All as `docker exec board-provisioner board-provisioner <command>`:
+
+| Command | What it does |
+|---|---|
+| `status` | The connection to the hub; the jobs that run, wait or are held, and what each waits for; the day's counts; every workspace container, managed, made by hand or adopted; pending deletions of volumes; the last jobs, removals and deletions. When the provisioner does not answer, its stored state |
+| `adopt <handle>` | Treats a workspace made by hand as managed, so that a removal may take it away. Rarely needed; it is of that container, and ends once the container is gone or replaced (adopt again after `--recreate`) |
+| `release-ownership <handle>` | The other way: that workspace counts as made by hand again, and its pending deletion is cancelled |
+| `keep <handle>` | Cancels the pending deletion of a removed workspace's volumes, also one under way; they stay until you delete them by hand |
+| `release <job>` | Gives a held job a place as soon as one is free, past the day's limit and a pause, for that one place; never a removal while removals are off |
+| `cancel <job>` | Ends a job that waits or is held, without running it; the hub is told it failed |
+| `pause`, `resume` | Gives no job a place (waiting jobs are held; running ones go on), and gives places again |
+| `allow-sleep <handle>`, `forbid-sleep <handle>` | Lets a workspace made by hand sleep, or keeps any workspace from sleeping ([Workspaces that sleep](#workspaces-that-sleep)) |
+
+### Its settings
+
+In `.env`, each optional; `scripts/start-provisioner` hands them to the container, and `scripts/up` applies a change. The provisioner checks every one at its start and does not run with a wrong one.
+
+| Setting | What it does | When not set |
+|---|---|---|
+| `PROVISIONER_SOCKET` | Switches it on, for the hub and the provisioner both | off |
+| `PROVISION_MACHINE` | This machine's name: the label `board.provisioned=<machine>` on what it makes, and the name of its token in the hub | `main` |
+| `PROVISION_IMAGE` | The workspace image it starts; never pulled | `board-workspace:latest` |
+| `PROVISION_RUNTIME` | The runtime of the workspaces it makes. Only `runc` is taken, which is the same as not setting it ([Another runtime](#another-runtime)) | Docker's default, `runc` |
+| `PROVISION_MEMORY`, `PROVISION_CPUS`, `PROVISION_PIDS` | The limits of each workspace it makes (by hand, `scripts/add-workspace` defaults to `2g`) | `1536m`, `2`, `1024` |
+| `PROVISION_ALLOWANCE` | The allowance for each workspace's file space and database | `8g` |
+| `PROVISION_MAX_WORKSPACES` | How many workspace containers this machine holds, those made by hand included | `8` |
+| `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included | `12g` |
+| `PROVISION_CREATES_PER_DAY`, `PROVISION_REMOVES_PER_DAY` | No more creates or removals start within 24 hours; one beyond is held until the window allows it or you `release` it | `10`, `2` |
+| `PROVISION_GRACE_DAYS` | How long the volumes of a removed workspace are kept before they are deleted | `7` |
+| `PROVISION_SLEEP` | `on`: it stops and starts workspaces that sleep. Wake what sleeps (`wake` in the admin CLI) before you switch it off | `off` |
+| `PROVISION_REMOVE` | `on`: it takes removals. `off`: every removal is refused, and volumes waiting to be deleted wait | `off` |
+| `PROVISION_SUBNETS`, `PROVISION_SUBNET_SIZE` | The range for new workspaces' networks, and the size of each ([The workspaces' networks](#the-workspaces-networks)); set the same as `BOARD_WS_SUBNETS` for your own runs of the script | `10.84.0.0/16`, `28` |
+
+### What it can and cannot do
+
+- A create runs `scripts/add-workspace <handle> --token-stdin --managed <machine> --no-mark --no-wait --progress` with the limits above; everything it makes carries `board.provisioned=<machine>` (`PROVISION_MACHINE`). The hub sets the mark of separate users once the job ends well. A removal (only with removals on) runs `scripts/remove-workspace` on a workspace it made or you adopted: container and network go, and the four volumes are deleted `PROVISION_GRACE_DAYS` later unless you `keep` them.
+- It never removes, replaces or reuses a container, network or volume that lacks its label, unless you adopted that workspace. It runs at most two jobs at once, one per handle and at most one of them a create.
+- **What a compromised hub could make it do:** make workspaces up to the ceiling, at most `PROVISION_CREATES_PER_DAY` creates within any 24 hours; restart a managed workspace by a create for its handle; with sleeping on, stop and start workspaces it may ([below](#workspaces-that-sleep)); with removals on, remove at most `PROVISION_REMOVES_PER_DAY` workspaces within any 24 hours, whose volumes go after the grace days unless you `keep` them: look at `status` now and then. It cannot choose an image, a mount, a capability, a limit, a network or a command.
+
+### Workspaces that sleep
+
+With `PROVISION_SLEEP=on` and `SLEEP_AFTER` above 0, a workspace's container stops while nothing needs it and starts again when something does. The hub decides: after `SLEEP_AFTER` minutes with no page of the account open, nothing running and nothing due, it asks the runner to get ready and then has the provisioner stop the container; a page of the account, a message, a job, a sign-in, a routine due, a refresh with `whileAsleep` or a viewer's question the hub cannot answer from what it holds starts it again.
+
+- A stop is `docker stop` with the container's own time to stop, so that its database shuts down cleanly; container, network and volumes stay. It is refused for a container that started less than 2 minutes ago and beyond 6 stops of one workspace an hour.
+- A start is `docker start` of that container as it is. It is refused when the memory limits of the running workspaces would pass `PROVISION_MEMORY_BUDGET`; the hub then stops the workspace that has been without an open page the longest, and starts the other after it.
+- Both act only on a workspace the provisioner made, or one you allowed with `board-provisioner allow-sleep <handle>`; `forbid-sleep <handle>` keeps a workspace running. The allowance belongs to the handle and holds across `--recreate`.
+- A workspace on its person's own computer never sleeps.
+
+```sh
+docker exec board-hub node hub/dist/admin.js workspaces          # each workspace's state, since when, why it last woke
+docker exec board-hub node hub/dist/admin.js sleep ann           # now, when nothing runs; --anyway for an account that switched sleeping off
+docker exec board-hub node hub/dist/admin.js wake ann            # waits up to 90 seconds for the runner
+```
+
+`status` of the provisioner says whether sleeping is on, which workspaces may sleep, and the last starts and stops; its log says `workspace.stopped` and `workspace.started`.
+
+### Its log
+
+`docker logs board-provisioner`, one line per event: `job.received`, `job.held`, `job.accepted`, `job.started`, `job.step`, `job.done` (with the code and the message the hub gets), `volumes.pending`, `volumes.deleted`, `volumes.kept`, `workspace.adoption-ended`, `workspace.not-looked-at` (Docker did not answer), `hub.connected`, `hub.disconnected`, `hub.token-refused`, `inventory.sent`, `state.save-failed`, `state.saved-again`, `log.limited`, `report.failed`, `report.dropped`, and `command` for each of yours. It names every job by its id, type and handle, and never a token.
+
+### A new token, updating, switching it off
+
+- **A new token**, for example after the hub's data came back from a backup or when its log says `hub.token-refused`: `scripts/start-provisioner --new-token`.
+- **Updating**: `scripts/up` replaces its container with the image of the new commit. Build the workspace image of the same commit too and update the workspaces with `scripts/update-workspaces` ([Updating](#updating)), which keeps the provisioner's workspaces its own. A job cut off by the update is reported to the hub at the next start, and the hub tries it again.
+- **Switching it off**: take `PROVISIONER_SOCKET` out of `.env` and run `scripts/up`. It removes `board-provisioner`, the hub no longer listens on the socket, and you make workspaces by hand again. The volumes `board-provisioner-state` and `board-provisioner-token` stay, and with them any pending deletion, which nothing carries out while it is off; `docker volume rm board-provisioner-state board-provisioner-token` removes them.
+
+## Day to day
+
+### The admin CLI
+
+`docker exec board-hub node hub/dist/admin.js <command>` works on the hub's database directly, also while the hub is stopped. What a script needs (a link or a token) is the only thing on standard output; explanations go to standard error. Exit codes: 0 ok, 1 failed, 2 wrong use; `busy` and `sleep` say 3 for "in use".
+
+| Command | What it does |
+|---|---|
+| `invite [--handle <handle> [--take-listed]] [--note <text>]` | Prints a one-time invitation link, valid for 7 days; with `--handle` the person gets exactly that handle (`--take-listed`: see [Restoring](#restoring)). Needs a place left (`MAX_WORKSPACES`); refused while `REGISTRATION=closed` |
+| `users` | Lists accounts, whether a workspace token exists, and when their runner was last seen; an account being deleted is marked `[being deleted]` until the hub has finished |
+| `reset-password <handle>` | Prints a one-time link to set a new password, valid for 24 hours. Setting it signs the person out everywhere, removes their passkeys, and ends a workspace token the person made themselves (their board is then kept by the hub again) |
+| `passkeys [<handle>]`, `remove-passkeys <handle> [<id>]` | Lists an account's passkeys (or how many each account has), and removes them all or one; with mail, the person is told |
+| `remove-address <handle>` | Removes an account's mail address |
+| `suspend <handle>`, `unsuspend <handle>` | A suspended account cannot sign in, its sessions end, its page, public links and sites answer as if they did not exist, and its runner is refused. Nothing is deleted; `unsuspend` brings everything back |
+| `delete-account <handle> [--with-page-accounts]` | Deletes an account and everything in it, for good: a person or a page account, a suspended one too ([Deleting an account](#deleting-an-account)). Run it with `docker exec -it`: it asks for the handle again. It refuses a handle named in `ADMINS`, and a person who is the last manager of page accounts unless `--with-page-accounts` is given (it names them; they go too) |
+| `page-account <handle> --manager <user> [--name <name>] [--take-listed]` | Makes a page account managed by that person, or adds a manager to one |
+| `workspace-token <handle>` | Makes a new workspace token and prints it once; the earlier one, and a runner connected with it, stop at once. The account's workspace then counts as one the server runs (`scripts/add-workspace` does this for you) |
+| `revoke-token <handle>` | Revokes the workspace token without making a new one |
+| `end-handover <handle>` | Ends the wait for a workspace to take over the board the hub held, when it cannot end by itself; the hub's board is kept for the person for 30 days |
+| `separate-users [<handle> on\|off]` | Lists, sets or removes the mark of separate users ([above](#the-mark-of-separate-users)) |
+| `busy [<handle>]` | Whether a workspace is in use (an agent run, a job, a sign-in or connection in progress, a take that waits, a routine due within 2 minutes) |
+| `agents <handle>` | What the runner last reported of its agents |
+| `provision <handle>` | With the provisioner: makes an account's workspace again after its last try failed for good, as "Try again" in the page does |
+| `provisioner-token [<machine>]` | Makes the provisioner's token (`scripts/start-provisioner` does this) |
+| `jobs` | The provisioner's open jobs and the last 20 that ended |
+| `forget-inventory <machine>` | Forgets the last report of a machine whose provisioner is gone for good ([Deleting an account](#deleting-an-account)); refused while it counts as connected (a report within the last 15 minutes). Its token stays |
+| `workspaces`, `sleep <handle>`, `wake <handle>` | Workspaces that sleep ([above](#workspaces-that-sleep)) |
+| `mail-test <address>`, `mail-status` | [Mail](#mail) |
+| `library list`, `library remove <id>`, `library restore <id>` | The library: entries people offered (`le_…`), starters (`st_<name>`) and gallery ideas (`gi_<gallery>_<name>`). `remove` withdraws an entry or hides a starter or idea for everyone; copies already taken stay |
+| `mirror [list]`, `mirror block <path>`, `mirror unblock <path>` | The scripts the hub keeps for tiles: what it keeps and fetched today against its bounds, the accounts that hold and fetched the most, what is blocked; taking one file down ([Tiles' libraries](#tiles-libraries)) |
+| `galleries`, `galleries fetch`, `galleries hide\|show <gallery>` | [Galleries of tile ideas](#galleries-of-tile-ideas) |
+| `site-host [<handle> <name> <host> \| --remove <host>]` | [A site at a host name of its own](#a-site-at-a-host-name-of-its-own) |
+| `load` | What the running hub wrote of its load in the last 10 seconds: its main loop's delay, open streams, connected runners, waiting triggers, the index's and the mail's waiting work, its worker threads' tasks. Exit code 1 when the hub has not written it for 30 seconds. The hub's log has the same every hour (`load.hour`) and after a minute with a pause over 200 ms (`load.slow`) |
+| `gc-snapshots` | Removes the board files no board uses any more (the hub does this itself every hour; safe while it runs) and says whether boards can share files on this disk |
+| `export-account`, `import-account`, `archive-target`, `hold` | Used by `scripts/export-workspace` and `scripts/import-workspace` |
+
+There is no command for sharing: only the people themselves change who sees their tiles.
+
+### Deleting an account
+
+People delete their own account in the page (Settings, Download and delete), with their password and their handle typed again; a page account whose only manager they are goes with them, and they can delete one alone where page accounts are made. A page account's owner is its longest-standing manager, at first whoever made it: only the owner removes other managers or deletes it, any manager can leave it but the last, and when the owner leaves or is deleted the next longest-standing manager is the owner. A person's own deletion takes them off the page accounts they manage with others at once; nothing is handed to anyone and nobody is mailed of it. A person makes at most 5 page accounts in 24 hours. The admin CLI is bound by none of this: its `delete-account` deletes a page account whoever manages it, and `page-account … --manager` adds a manager. A passkey does not replace the password: a person who forgot it sets a new one first ("Forgot your password?" with mail, or `reset-password`). An account named in `ADMINS` is not deleted from the page: take it out of `ADMINS` and restart the hub first, or use the admin CLI:
+
+```sh
+docker exec -it board-hub node hub/dist/admin.js delete-account ann                        # asks for the handle again
+docker exec -it board-hub node hub/dist/admin.js delete-account ann --with-page-accounts   # and the page accounts only ann manages
+```
+
+- **At once** the account is marked as being deleted: nobody signs in to it, its page, links and sites answer as if they did not exist, and its place in `MAX_ACCOUNTS` is free; a workspace the server made keeps its place in `MAX_WORKSPACES` until it is removed. The running hub then ends its agents' sign-ins in a workspace the server made (a `logout`, at most 30 seconds; nothing reaches into a workspace of the person's own computer), its tokens and its runner, asks the provisioner to remove a workspace the server made, deletes it from its database, its disk and the search index, and sends one mail to a confirmed address. Its log says `account.deleting`, an `account.step` for each step, and `account.deleted`. A hub stopped in between finishes at its next start.
+- **Its handle** cannot be taken for 12 months, also not with `invite --handle` or `page-account`. The hub keeps it as a hash in its database and in `/data/retired-handles`; an address is not kept, and its person may come back with it.
+- **A workspace the server made** is removed by the provisioner, and its volumes go `PROVISION_GRACE_DAYS` later. Where the provisioner does not remove it (none is connected, `PROVISION_REMOVE` is off, the workspace is not one it made or adopted, or it has not taken the removal within an hour), the workspace waits for you: the administrators' list (Settings, Invitations) shows it under "Workspaces to remove" with its command, the log says `account.workspace-waits`, and `ADMIN_MAIL` gets one mail. The person's mail said its files are removed within 7 days, so by the day the entry names: run the command it shows, `scripts/remove-workspace <handle> --delete-volumes --no-dump` (no dump of a deleted person's database is kept), then press "Removed" in the entry, which is the last place that names the handle. Press it only once the workspace and its volumes are gone: when the handle is free again, a new account of it would get the old volumes, since a workspace is made on the volumes of its name that it finds. The hub refuses "Removed" while a provisioner's last report of its machine still names the workspace, and no account takes a handle that such a report or an entry names; without a provisioner it has only your word. The refusal names the machine and when it last reported. A provisioner reports every 5 minutes while it is connected; when one is gone for good (switched off, its machine renamed or replaced) its last report would refuse "Removed" for ever: once its workspaces are gone, forget that report with `docker exec board-hub node hub/dist/admin.js forget-inventory <machine>`, which the refusal names then. It is refused while the machine reported within the last 15 minutes, and if the provisioner comes back, its next report names its workspaces again. A workspace of the person's own computer is only disconnected; a board on the hub has no workspace.
+- **What stays:** the invitation's row, marked "Account deleted" for whoever made it; the retired handle's hash; counters that name nobody; the entry until "Removed". The copy of its file space that `scripts/backup --files` keeps (`<folder>/files/board-ws-<handle>-files/`) is never replaced: delete it once the workspace is removed. In the hub's database file what the deletion deleted is overwritten, and its write-ahead log is emptied once the person's mail went (`account.checkpoint` in the log). In other people's data files the deleted person's name as a writer goes, and a file up to 8 MB is written anew without it; a larger one is not (it would hold its owner's writes too long), and what it freed before this version of the hub ran may still hold the name (`account.scrub-large` in the log). Backups and the containers' logs keep what they hold of it until they are replaced: your privacy notice ([Mail](#mail)) should say how long a deleted account stays in them, which is how long you keep the backup folders ([Backups](#backups)) and Docker keeps a container's log.
+
+### Logs
+
+- `docker logs board-hub`: one line per event; `docker logs board-ws-<handle>`: the runner's. Neither holds a password, a token, a code or what people wrote.
+- **Never edit a file under `/data/users/*/snapshots/` in place.** Board files with the same content are one file on disk (hard links into `/data/snapshots/blobs/`), so an editor that writes into one changes it for every board that has it. A file found damaged is named in the log (`snapshots.damaged @<handle> <view>`) and written again by that board's next upload.
+
+## Updating
+
+Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup.
+
+```sh
+git pull
+scripts/up                                                        # the hub (and Caddy, and the provisioner)
+docker tag board-workspace:latest board-workspace:before          # keep the image that runs now, to go back to
+docker build -f docker/workspace.Dockerfile -t board-workspace .  # when the workspace image changed
+scripts/update-workspaces --dry-run                               # what it will do for each workspace
+scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
+docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
+```
+
+Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
+
+`scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits, allowance and runtime its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
+
+- **It stops** (exit code 5) at the first workspace that does not come back within 3 minutes, or that lost a sign-in it had, and touches no further one. Look at that workspace (`docker logs board-ws-<handle>`), then either let its person sign in again, or put it back: `scripts/update-workspaces --image board-workspace:before --only <handle>`. Then run `scripts/update-workspaces` again for the rest. An agent whose time ran out meanwhile is not a lost sign-in.
+- **Busy workspaces** are tried again when the others are done, every 30 seconds for 10 minutes (`--wait <minutes>`); those still busy are named (exit code 4). Run it again later, or with `--only <handle>`.
+- A workspace you adopted for the provisioner is a new container afterwards: adopt it again.
+
+A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSISTANT.md`, `CLAUDE.md`, `examples/connect/`, `examples/package-tile/`) up to date at its start: a file that is missing or still the version the runner wrote (recorded in `.board/tooling.json`) is replaced and committed as "Update the board tooling"; a file someone changed is left alone and named in the log (`tooling.kept`; delete it and restart to get the current one). `docker logs board-ws-ann | grep tooling` shows what happened. Tiles, `board.json` and `theme.json` are never touched.
+
+### Raising a version
+
+The images are built from fixed versions: the base images by digest, pnpm, and in the workspace image every agent CLI. `git pull` and a rebuild bring the same versions until someone changes one here, in a commit of its own that says what was raised and why. After a change, build the image (which fails when a CLI does not report the version it should), run the runner's tests, and make one workspace again to try it before the others. `docker run --rm --entrypoint cat board-workspace /opt/board/agent-clis.txt` lists the versions and checksums of the installed programs.
+
+| What | Where | How to find the new value |
+|---|---|---|
+| Base image | `NODE_IMAGE` in `hub.Dockerfile`, `workspace.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it |
+| pnpm | `PNPM_VERSION` in the same three Dockerfiles, and `packageManager` in `package.json` | `npm view pnpm version` |
+| The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` | `docker buildx imagetools inspect docker:<version>-cli`, as for the base image |
+| sharp, with its own libvips (the hub's pictures) | `sharp` in `hub/package.json`, an exact version, and `pnpm-lock.yaml` (`pnpm --filter @tilee/hub add sharp@<version> --save-exact`) | `npm view sharp version`, and the release's list of libvips and its libraries (`gh release view v<version> -R lovell/sharp`). The hub opens only the PNG, JPEG, WebP and GIF loaders of libvips (`OPEN_LOADERS` in `hub/src/picture-rules.ts`): the hub's tests fail when a newer libvips names them otherwise |
+| Claude Code | `CLAUDE_CODE_VERSION` | `curl -fsS https://downloads.claude.ai/claude-code/apt/stable/dists/stable/main/binary-amd64/Packages \| grep '^Version'`: the package version with its `-1` |
+| Codex | `CODEX_VERSION` | `npm view @openai/codex version` |
+| Cursor CLI | `CURSOR_VERSION`, `CURSOR_SHA256_AMD64`, `CURSOR_SHA256_ARM64` | Download the installer without running it (`curl -fsS https://cursor.com/install -o cursor-install.sh`) and read the version in its `DOWNLOAD_URL`; then `sha256sum` of `https://downloads.cursor.com/lab/<version>/linux/x64/agent-cli-package.tar.gz` and of the `arm64` one |
+| Antigravity CLI | `ANTIGRAVITY_RELEASE`, `ANTIGRAVITY_SHA512_AMD64`, `ANTIGRAVITY_SHA512_ARM64` | `curl -fsSL <base>/manifests/linux_amd64.json` and `linux_arm64.json`, with `<base>` the `DOWNLOAD_BASE_URL` of `https://antigravity.google/cli/install.sh`: the release is the folder in `url` (such as `1.5.17-4823843970351104`), the checksum is `sha512` |
+| OpenCode | `OPENCODE_VERSION`, `OPENCODE_SHA256_AMD64`, `OPENCODE_SHA256_ARM64` | `gh api repos/anomalyco/opencode/releases/latest --jq .tag_name` (and `npm view opencode-ai dist-tags.latest`, which should agree); the checksums are the `digest` of `opencode-linux-x64-baseline.tar.gz` and `opencode-linux-arm64.tar.gz` in `gh api repos/anomalyco/opencode/releases/tags/v<version>`. Then run `runner/test/opencode-container.test.ts`: its flags, its event lines and the configuration it takes are what the adapter relies on |
+| GitHub Copilot CLI | `COPILOT_VERSION`, `COPILOT_SHA256_AMD64`, `COPILOT_SHA256_ARM64`, `COPILOT_TREE_SHA256_AMD64`, `COPILOT_TREE_SHA256_ARM64` | `gh release view --repo github/copilot-cli` for the version; the package checksums are the lines of `copilot-linux-x64.tar.gz` and `copilot-linux-arm64.tar.gz` in that release's `SHA256SUMS.txt`. The tree checksums are of the code the package unpacks: build once per architecture with the old values, and the build stops with the new one ("its tree's SHA-256 is …"); for an architecture you cannot build, unpack it in a container of that platform without network (`docker run --rm --platform linux/amd64 --network none`, with the package and `docker/copilot/build-check.mjs` mounted: `COPILOT_PKG_CACHE_HOME=/opt/copilot copilot --version`, remove the lock files, `chmod -R a-w,a+rX /opt/copilot`, `node build-check.mjs tree /opt/copilot`, as the Dockerfile does). Read `copilot help config`, `copilot help environment` and `copilot help permissions` of the new version against `runner/exec/board-copilot-home` and `runner/src/agents/copilot.ts` |
+| Python environments | `PYTHON_VENV_VERSION`, `PYTHON313_VENV_VERSION` (the same as the image's `python3.13`), `PIP_WHL_VERSION`, `SETUPTOOLS_WHL_VERSION`, `PSYCOPG_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy python3-venv python3.13-venv python3.13 python3-pip-whl python3-setuptools-whl python3-psycopg'`. When Debian updates `python3.13`, the build fails until `PYTHON313_VENV_VERSION` follows it |
+| PostgreSQL | `POSTGRES_VERSION` (server, client and `libpq5`) and `POSTGRES_COMMON_VERSION` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy postgresql-17 postgresql-common'`. A minor version (17.x) reads the same files: raise it, rebuild, make the workspaces again. A new major version: [A major upgrade](#a-major-upgrade) |
+| nftables | `NFTABLES_VERSION`, for `nftables` and `libnftables1` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy nftables'`. A Debian security update removes the old version from the archive; the build then fails until this is raised |
+| age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
+| The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base image. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `hub/src/embed.ts` that decides a match was measured for the current model and must be measured again |
+| Redis | `REDIS_IMAGE`'s default in `compose.redis.yaml`: Valkey's version and digest | `docker pull valkey/valkey:<version>-trixie` prints its `Digest`; keep the exact tag in front of it. Then run `BOARD_REDIS_TEST=1 pnpm --filter @tilee/hub exec vitest run test/redis-server.test.ts` |
+
+The Cursor and Antigravity installers cannot be told a version, so the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates.
+
+### A major upgrade
+
+A new major version of PostgreSQL cannot read the files of the one before, and the image refuses them (`was made by PostgreSQL 17, this image has 18`); the workspace then runs without its database. The image has no upgrade step of its own, so a major version goes by dump and restore:
+
+1. While the workspaces still run the old image: `scripts/backup /srv/backups/board` (each database is dumped by its own server, and a dump is readable by any later version).
+2. Build the new image. Then for each workspace: `scripts/remove-workspace ann`, `docker volume rm board-ws-ann-db`, `scripts/add-workspace ann` (which makes an empty database volume), and `scripts/restore-database ann <its dump>` ([Restoring](#restoring)).
+
+## Backups
+
+### What a backup holds
+
+```sh
+scripts/backup /srv/backups/board            # the hub's data, every workspace's repo, a dump of every database
+scripts/backup /srv/backups/board --files    # also the file spaces
+scripts/backup /srv/backups/board ann bob    # only these workspaces (and the hub's data)
+```
+
+It writes a folder named after the UTC time with:
+
+- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`);
+- one `board-ws-<handle>-repo.tar.gz` per workspace: the board's files and their git history, and the assistant's notes in `memory/`;
+- one `board-ws-<handle>-db.dump` per workspace: its database, dumped by its own server (`pg_dump` of what the workspace made, consistent without a pause); for a workspace that is not running, `board-ws-<handle>-db.tar.gz` with the stopped server's files, readable only by the same major version; nothing for a workspace without a database;
+- `SHA256SUMS`.
+
+With `--files` it also brings a copy of every file space up to date in `/srv/backups/board/files/board-ws-<handle>-files/`: what is new or changed is copied, and what was deleted stays in the copy (delete the copy now and then to drop it).
+
+- Each container is paused for the few seconds its volume is read.
+- The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
+- The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
+- The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem` and `metrics-token` with them: the backup does not hold these.
+- `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
+
+### Restoring
+
+The archives are unpacked as root inside a container, so the files keep their owners; the next `scripts/add-workspace` puts a workspace's owners right again.
+
+```sh
+B=/srv/backups/board/2026-11-25T030000Z
+
+# The hub's data.
+docker compose stop hub
+docker volume rm board-hub-data && docker volume create board-hub-data
+docker run --rm --network none --user 0 --entrypoint tar -v board-hub-data:/target -v "$B":/backup:ro \
+  board-hub:latest -xzf /backup/board-hub-data.tar.gz -C /target
+scripts/up
+
+# One workspace's repo. remove-workspace keeps the volumes; add-workspace starts it again.
+scripts/remove-workspace ann
+docker volume rm board-ws-ann-repo && docker volume create --label board.workspace=ann board-ws-ann-repo
+docker run --rm --network none --user 0 --entrypoint tar -v board-ws-ann-repo:/target -v "$B":/backup:ro \
+  board-hub:latest -xzf /backup/board-ws-ann-repo.tar.gz -C /target
+scripts/add-workspace ann
+```
+
+Restored hub data carries the workspace tokens of the day of the backup, so a runner with a newer token is refused: after restoring the hub, run `scripts/add-workspace <handle> --recreate` for every workspace, and `scripts/start-provisioner --new-token` when the provisioner is on. A runner uploads its board by itself when it starts.
+
+**Accounts deleted since the backup** come back with the hub's data unless the hub knows their handles: at its start it deletes again every account whose handle is retired ([Deleting an account](#deleting-an-account)), from its database and from `/data/retired-handles`, when the account was made before its handle was retired within the last 12 months. A backup taken while an account was being deleted sends its person's mail once more. Unpacking the whole of `/data` puts the backup's older file in place, so keep the current one and put it back before `scripts/up`:
+
+```sh
+K="$(mktemp -d)"
+# Before docker volume rm board-hub-data:
+docker run --rm --network none --user 0 --entrypoint sh -v board-hub-data:/data:ro -v "$K":/keep board-hub:latest \
+  -c 'if [ -f /data/retired-handles ]; then cp /data/retired-handles /keep/; fi'
+# After unpacking, before scripts/up:
+docker run --rm --network none --user 0 --entrypoint sh -v board-hub-data:/target -v "$K":/keep:ro board-hub:latest \
+  -c 'if [ -f /keep/retired-handles ]; then cp /keep/retired-handles /target/ && chown node:node /target/retired-handles && chmod 600 /target/retired-handles; fi'
+```
+
+Such an account is deleted as the first time, without a second mail, and a workspace the server made for it is removed again or waits in the administrators' list as above. Leave it out when you make the workspaces again with `--recreate`: `users` no longer lists it.
+
+**Accounts made since the backup** are not in it, but the provisioner's next report still names their workspaces, and a handle that such a report names is taken for every new account ([Deleting an account](#deleting-an-account)): its person cannot sign up for it again, and the page tells them only that the handle is taken (which machine lists it is said to you alone, by the admin CLI). When the workspace is that person's, invite them for it with `docker exec board-hub node hub/dist/admin.js invite --handle <handle> --take-listed` (`page-account <handle> --manager <user> --take-listed` for a page account): their new account takes the handle, and with it the workspace and its volumes as the machine has them. Without `--take-listed` the command refuses and names the machine. A handle that is retired, or whose workspace waits in the administrators' list, stays taken all the same. When the workspace is nobody's any more, remove it (`scripts/remove-workspace <handle> --delete-volumes`), or, when its machine is gone for good, forget that machine's report with `forget-inventory <machine>`.
+
+**A workspace's database** comes back from its dump into the running workspace:
+
+```sh
+scripts/restore-database ann "$B/board-ws-ann-db.dump"        # says what it replaces, asks for the handle (--yes for scripts)
+```
+
+It puts the dump *in place of* what is there: everything the workspace made in its database is removed first (all of it, or nothing when something cannot be removed), then the dump's is made again. The roles, their rights and the guard stay as the workspace's own set-up made them. Before anything is removed, the database as it is is dumped to `~/board-removed/` (`BOARD_REMOVED_DIR`). The dump is put back with the rights of the workspace itself, never as the database's administrator `db`, because whatever is in a dump (a function behind a check, a trigger) runs while it is put back; never restore one with `pg_restore` as `db` by hand. What does not come back is listed object by object with the database's own message, and the script then fails; the rest is back all the same. `--max-bytes` and `--max-seconds` bound how large and how long the restore may grow (by default the workspace's allowance and 6 hours).
+
+**A file space** comes back from its copy. Files go to `job` and the group `files`, but the kept originals (`/files/kept`, with their ledger `.kept.jsonl`) go back to the runner, read-only:
+
+```sh
+docker run --rm --network none --user 0 --entrypoint sh -v board-ws-ann-files:/files \
+  -v /srv/backups/board/files/board-ws-ann-files:/copy:ro board-workspace:latest \
+  -c 'cp -a --no-preserve=ownership /copy/. /files/ && chown -R -h job:files /files && chmod -R u+rwX,g+rwX,o+rX /files \
+      && if [ -d /files/kept ] && [ ! -L /files/kept ] && [ -f /files/kept/.kept.jsonl ]; then chown -R -h runner:files /files/kept \
+         && find /files/kept -type d -exec chmod 2755 {} + && find /files/kept -type f -exec chmod 444 {} + \
+         && chmod 644 /files/kept/.kept.jsonl && { [ ! -d /files/kept/.incoming ] || chmod 700 /files/kept/.incoming; }; fi; true'
+scripts/add-workspace ann --recreate     # puts the top folder right again, and makes /files/kept when the copy had none
+```
+
+A whole workspace, with its sign-ins if you like, can also be kept as one archive with `scripts/export-workspace` ([Moving a workspace to another server](#moving-a-workspace-to-another-server)).

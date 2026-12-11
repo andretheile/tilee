@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# Writes one workspace as one archive file: its repository (without
+# .board/venvs), its file space, its database (dumped by its own server), the account's rows of the
+# hub, and, encrypted only, its users' homes; with a manifest that says what it holds and what it does
+# not, a checksum of each part, and this server's MAC of the manifest. Only the administrator runs it;
+# nothing on a page and no provisioner job does.
+#
+#   scripts/export-workspace <handle> <file>
+#   scripts/export-workspace <handle> <file> --encrypt                  the homes too, encrypted
+#   scripts/export-workspace <handle> <file> --encrypt --with-logins    the agents' logins too
+#   scripts/export-workspace <handle> <file> --live                     without stopping the workspace
+#
+# One moment: the workspace is stopped before anything is read, and started again afterwards when it
+# was running; one that sleeps is taken as it lies, without being started. Meanwhile the hub holds it
+# (the hold is renewed every minute while this runs and released at its end): nothing starts, stops,
+# recreates, updates or removes it. With --live it runs on; the archive says so, and a file that
+# changes while it is read is named, not a reason to stop.
+#
+# Without --encrypt the archive holds no home at all (homes are where tools keep their credentials,
+# and no list of paths knows them all), no value of a secret, no token, no sign-in: it holds the
+# repository, the file space, the database and the hub's rows, and says what it lacks and that the
+# person's own files may still hold secrets of theirs. With --encrypt the script asks for a passphrase
+# (twice at a terminal, without echo, taken as typed; the first line of standard input when that is no
+# terminal), never takes one as an argument, from the environment or from a file, and the archive is
+# encrypted with age (scrypt, ChaCha20-Poly1305 in pieces), run in a container of the workspace image;
+# `age -d` opens it without these scripts. --with-logins needs --encrypt; a login whose time is up
+# is left out all the same, and one with a time limit keeps its end.
+#
+# What it writes, scripts/import-workspace takes: the export checks its own archive with the import's
+# checker before it says it is done. It refuses, naming the file, what an import refuses: a symbolic
+# link that leaves its part (or, in a home, its user's home), a hard link, a device, a FIFO, more than
+# the allowance in a part. The parts are put together in a folder of the administrator's alone
+# (BOARD_ARCHIVE_STAGING, default ~/.board-archive) and removed however the script ends; the folder of
+# a run that was killed is removed by the next export or import (scripts/import-workspace --aside lists
+# them). Starting the workspace again at the end is not cut off by another Ctrl-C. An account whose
+# board is on the hub itself, or whose workspace is on the person's own machine, is not exported.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+# The terminal's error output as it was at the start: what an interruption is answered with goes there,
+# also while the step it interrupts writes its own errors elsewhere.
+exec 7>&2
+
+ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
+# The longest one step may take (seconds): packing or checking an archive of the allowance's size.
+STEP_SECONDS="${BOARD_ARCHIVE_STEP_SECONDS:-21600}"
+
+usage() {
+  sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+handle=""
+output=""
+live=0
+encrypt=0
+with_logins=0
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --live) live=1 ;;
+    --encrypt) encrypt=1 ;;
+    --with-logins) with_logins=1 ;;
+    --passphrase-file) die "a passphrase is never given as a file or an argument; give --encrypt, and the script asks for it" ;;
+    -h | --help) usage ;;
+    -*) die "unknown option $arg" ;;
+    *)
+      if [[ -z "$handle" ]]; then handle="$arg"
+      elif [[ -z "$output" ]]; then output="$arg"
+      else die "one handle and one file, please"
+      fi ;;
+  esac
+done
+[[ -n "$handle" && -n "$output" ]] || usage
+check_handle "$handle"
+set_names "$handle"
+[[ "$with_logins" == 0 || "$encrypt" == 1 ]] || die "--with-logins needs --encrypt: the agents' logins go only into an encrypted archive; nothing was changed"
+command -v python3 >/dev/null 2>&1 || die "python3 is needed"
+allowance="$(allowance_bytes "$ALLOWANCE")" || die "BOARD_WS_ALLOWANCE=\"$ALLOWANCE\" is not a size such as 8g, 500m or a number of bytes"
+
+out_dir="$(cd "$(dirname "$output")" 2>/dev/null && pwd)" || die "the folder of $output does not exist"
+out_abs="$out_dir/$(basename "$output")"
+[[ ! -e "$out_abs" && ! -L "$out_abs" ]] || die "$out_abs exists already; choose another name"
+
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; build it or set BOARD_WORKSPACE_IMAGE"
+
+stage=""
+restart=0
+partial=""
+passphrase=""
+# What cleanup does is not cut off half-way by another Ctrl-C (steady), and an
+# interruption is answered with a line instead.
+cleanup() {
+  local code=$?
+  trap - EXIT
+  trap 'echo "export-workspace: not stopped: it is starting the workspace again and clearing its folder; its last line comes when it is done" >&7' INT TERM HUP
+  PUTTING_BACK=1
+  unset passphrase
+  if [[ -n "$partial" ]]; then rm -f "$partial"; fi
+  if [[ "$restart" == 1 ]]; then
+    echo "Starting $CONTAINER again"
+    steady docker start "$CONTAINER" </dev/null >/dev/null 2>&1 || echo "Warning: $CONTAINER could not be started again; start it with: docker start $CONTAINER" >&2
+  fi
+  hold_end "$handle"
+  if [[ -n "$stage" ]]; then steady rm -rf -- "$stage" </dev/null || true; fi
+  exit "$code"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+# The account: one with a workspace on this server (the other kinds are not built).
+stage_leftovers sweep
+stage="$(private_stage export)"
+hub_admin archive-target "$handle" >"$stage/target.json" 2>"$stage/err" || die "the hub could not say what \"$handle\" is: $(head -c 300 "$stage/err" | terminal_safe)"
+[[ "$(json_value "$stage/target.json" exists)" == true ]] || die "there is no account \"$handle\" on this server"
+case "$(json_value "$stage/target.json" workspaceMode)" in
+  hub) die "\"$handle\" has no workspace to export: its board lives on the hub, and an archive is of a workspace; nothing was changed" ;;
+  byo) die "\"$handle\" has no workspace on this server to export: it runs on the person's own machine, whose volumes are not here, and an archive of it is not built; nothing was changed" ;;
+esac
+# While the hub's board waits to be handed over to the workspace, it is in neither place whole.
+[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$handle\" waits to be handed over from the hub to its workspace: an archive now would leave that board out. Export once the workspace has taken it, or end the wait with: docker exec $HUB_CONTAINER node hub/dist/admin.js end-handover $handle (the hub's board is then kept for the person); nothing was changed"
+volume_exists "$REPO_VOLUME" || die "\"$handle\" has no workspace on this server (no volume $REPO_VOLUME); nothing was changed"
+hub_max="$(json_value "$stage/target.json" hubJsonMaxBytes)"
+
+# The passphrase, before anything else changes.
+if [[ "$encrypt" == 1 ]]; then
+  volume_exists "$HOME_VOLUME" || die "\"$handle\" has no home volume ($HOME_VOLUME); nothing was changed"
+  passphrase="$(read_given "Passphrase for the archive: " secret)"
+  [[ ${#passphrase} -ge 12 ]] || die "a passphrase has at least 12 characters; nothing was changed"
+  if [[ -t 0 ]]; then
+    again="$(read_given "The same passphrase again: " secret)"
+    [[ "$again" == "$passphrase" ]] || die "the two passphrases differ; nothing was changed"
+    unset again
+  fi
+fi
+
+# Room: the parts take at most what the volumes hold, in the staging folder; the archive
+# as much again beside <file>.
+volumes=("$REPO_VOLUME")
+if [[ "$encrypt" == 1 ]]; then volumes+=("$HOME_VOLUME"); fi
+if volume_exists "$FILES_VOLUME"; then volumes+=("$FILES_VOLUME"); fi
+if volume_exists "$DB_VOLUME"; then volumes+=("$DB_VOLUME"); fi
+mounts=()
+paths=()
+for v in "${volumes[@]}"; do mounts+=(--mount "type=volume,source=$v,target=/v/$v,readonly"); paths+=("/v/$v"); done
+used="$(docker run --rm --network none --user 0 --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges:true "${mounts[@]}" \
+  --entrypoint du "$WORKSPACE_IMAGE" -s -b "${paths[@]}" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')"
+need=$(( used + 256 * 1024 * 1024 ))
+free_stage="$(folder_free_bytes "$stage")"
+free_out="$(folder_free_bytes "$out_dir")"
+[[ -n "$free_stage" && "$free_stage" -ge "$need" ]] || die "the staging folder has $(human_bytes "${free_stage:-0}") free; the parts of \"$handle\" need up to $(human_bytes "$need") (BOARD_ARCHIVE_STAGING); nothing was changed"
+[[ -n "$free_out" && "$free_out" -ge "$need" ]] || die "$out_dir has $(human_bytes "${free_out:-0}") free; the archive of \"$handle\" needs up to $(human_bytes "$need") there; nothing was changed"
+
+# One moment: held, then stopped unless --live; one that sleeps is taken as it lies.
+hold_begin "$handle" export
+running=0
+if container_running "$CONTAINER"; then running=1; fi
+started_at="$(docker container inspect -f '{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null || true)"
+notes=()
+if [[ "$live" == 0 && "$running" == 1 ]]; then
+  # Marked before the step, so that an interruption during it still starts it again.
+  stage_note "$stage" "the export of $handle had stopped $CONTAINER; if it is still stopped, start it with docker start $CONTAINER"
+  restart=1
+  stop_container || die "$CONTAINER did not stop cleanly; nothing was taken (give --live to take it while it runs)"
+elif [[ "$live" == 0 ]]; then
+  echo "$CONTAINER is not running (asleep or stopped): taken as it lies, without starting it"
+elif [[ "$running" == 1 ]]; then
+  notes+=("Taken while the workspace ran (--live): the database, the files and the hub's rows were read one after another and may differ by moments.")
+else
+  live=0
+fi
+created_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# The database: whether there is one, and where, is board-db's own knowledge; a stopped
+# workspace's is dumped by its own server alone, which holds the volume's lock against a start.
+db_state=none
+db_bytes=0
+db_mode="$([[ "$live" == 1 ]] && echo running || echo stopped)"
+if volume_exists "$DB_VOLUME"; then
+  if [[ "$db_mode" == running ]]; then
+    docker exec --user db "$CONTAINER" /usr/bin/python3 -I /opt/board/runner/exec/board-db cluster >"$stage/db.json" 2>"$stage/err" \
+      || die "the workspace could not say whether it has a database: $(head -c 300 "$stage/err" | terminal_safe)"
+  else
+    docker run --rm --network none --user db --cap-drop ALL --security-opt no-new-privileges:true \
+      --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db,readonly" \
+      --entrypoint /usr/bin/python3 "$WORKSPACE_IMAGE" -I /opt/board/runner/exec/board-db cluster >"$stage/db.json" 2>"$stage/err" \
+      || die "the database's volume could not be looked at: $(head -c 300 "$stage/err" | terminal_safe)"
+  fi
+  db_state="$(json_value "$stage/db.json" state)"
+  [[ "$db_state" != problem ]] || die "the database of \"$handle\" cannot be taken: $(json_value "$stage/db.json" message | terminal_safe); nothing was taken"
+fi
+if [[ "$db_state" == cluster ]]; then
+  if [[ "$db_mode" == running ]]; then
+    dump_database >"$stage/database.dump" 2>"$stage/err" || die "the database could not be dumped: $(head -c 300 "$stage/err" | terminal_safe)"
+  else
+    docker run --rm --network none --user db --memory 2g --memory-swap 2g --pids-limit 256 --cap-drop ALL --security-opt no-new-privileges:true \
+      --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db" \
+      --entrypoint /usr/bin/timeout "$WORKSPACE_IMAGE" -s KILL "$STEP_SECONDS" /usr/bin/python3 -I /opt/board/runner/exec/board-db dump \
+      >"$stage/database.dump" 2>"$stage/err" || die "the database could not be dumped: $(grep 'board-db:' "$stage/err" | tail -n 3 | terminal_safe)"
+    db_bytes="$(sed -n 's/^board-db: database-bytes \([0-9][0-9]*\)$/\1/p' "$stage/err" | tail -n 1)"
+  fi
+  [[ "$(head -c 5 "$stage/database.dump")" == PGDMP ]] || die "the database's dump is not one"
+  echo "  database.dump ($(human_bytes "$(wc -c <"$stage/database.dump")"), by the workspace's own server)"
+else
+  notes+=("The workspace had no database yet.")
+  echo "  no database yet"
+fi
+
+# The hub's rows, after the stop: one moment.
+hub_flags=()
+if [[ "$encrypt" == 1 ]]; then hub_flags+=(--with-tokens); fi
+if [[ "$with_logins" == 1 ]]; then hub_flags+=(--with-logins); fi
+docker exec "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js export-account "$handle" ${hub_flags[@]+"${hub_flags[@]}"} \
+  >"$stage/hub.json" 2>"$stage/hub.err" || die "the hub's rows of \"$handle\" could not be exported: $(grep -v '^{"summary"' "$stage/hub.err" | head -c 400 | terminal_safe)"
+grep '^{"summary"' "$stage/hub.err" | tail -n 1 >"$stage/summary.json"
+echo "  hub.json ($(human_bytes "$(wc -c <"$stage/hub.json")"))"
+
+# The volumes, each a part, by the tool in a container that reads the volume and writes the part.
+owner="$(id -u):$(id -g)"
+pack_part() {
+  local part="$1" volume="$2"
+  shift 2
+  local live_flag=()
+  if [[ "$live" == 1 ]]; then live_flag=(--live); fi
+  archive_tool_box 1g "$STEP_SECONDS" --user 0 --cap-drop ALL --cap-add DAC_OVERRIDE --cap-add CHOWN \
+    --mount "type=volume,source=$volume,target=/source,readonly" --mount "type=bind,source=$stage,target=/out" -- \
+    pack-part --part "$part" --source /source --output "/out/$part.tar.gz" --allowance "$allowance" --owner "$owner" \
+    ${live_flag[@]+"${live_flag[@]}"} "$@" >"$stage/$part.json" 2>"$stage/err" \
+    || die "the $part could not be taken: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+  echo "  $part.tar.gz ($(human_bytes "$(json_value "$stage/$part.json" bytes)") in $(json_value "$stage/$part.json" entries) entries)"
+}
+pack_part repo "$REPO_VOLUME" --exclude .board/venvs
+if volume_exists "$FILES_VOLUME"; then pack_part files "$FILES_VOLUME"; fi
+missing=()
+if [[ "$encrypt" == 1 ]]; then
+  home_excludes=(--exclude runner/.board/workspace-token --exclude '*/.cache')
+  if [[ "$with_logins" == 0 ]]; then
+    for l in claude codex cursor agy copilot opencode; do home_excludes+=(--exclude "$l"); done
+    missing+=("the agents' logins: sign in again after an import (--encrypt --with-logins takes them)")
+  else
+    while IFS= read -r ended; do
+      [[ -n "$ended" ]] || continue
+      home_excludes+=(--exclude "$ended")
+      missing+=("the login of $ended: its sign-in had run out")
+    done < <(json_lines "$stage/summary.json" summary.loginsEnded)
+  fi
+  pack_part home "$HOME_VOLUME" "${home_excludes[@]}"
+else
+  # No home at all without encryption.
+  secrets="$(json_value "$stage/summary.json" summary.secrets | python3 -I -c 'import json, sys; print(", ".join(json.load(sys.stdin) or []))')"
+  missing+=("the homes of the workspace's users: the agents' settings and logins, the values of the secrets${secrets:+ ($secrets)}, and whatever other tools keep in a home (an archive without --encrypt holds no home)")
+  links="$(json_value "$stage/summary.json" summary.counts.publicLinks)"
+  pushes="$(json_value "$stage/summary.json" summary.counts.pushAddresses)"
+  if [[ "${links:-0}" != 0 || "${pushes:-0}" != 0 ]]; then missing+=("the tokens of $links public link(s) and $pushes push address(es): made anew on import"); fi
+  notes+=("The repository, the file space and the database are the person's own and travel as they are: they may still hold secrets of the person's own.")
+fi
+# What stays with the account on this server and is in no archive (passkeys never are): a restore
+# here finds it where it was, a move brings none of it.
+given="$(json_value "$stage/summary.json" summary.kept.givenFiles)"
+people="$(json_value "$stage/summary.json" summary.kept.tilePeople)"
+projects="$(json_value "$stage/summary.json" summary.kept.projects)"
+if [[ "${given:-0}" != 0 ]]; then missing+=("$given file(s) and picture(s) the workspace gave its person: they stay with the account on this server, where a restore finds them; a move brings none, and a widget gives its pictures again at its next refresh"); fi
+if [[ "${people:-0}" != 0 ]]; then missing+=("the people of $people tile(s), with their answers and marks: they name other accounts and stay with the account on this server, where a restore finds them; a move brings none"); fi
+if [[ "${projects:-0}" != 0 ]]; then missing+=("$projects project(s) of the workspace, the person's yes to each and its code: the yes stays with the account on this server, where a restore finds it and the workspace fetches each again at its commit; a move brings none, and the person adds them again"); fi
+for part in repo home files; do
+  [[ -f "$stage/$part.json" ]] || continue
+  while IFS= read -r line; do notes+=("$line"); done < <(python3 -I -c 'import json, sys
+s = json.load(open(sys.argv[1]))
+part = s["part"]
+if s.get("leftOut"): print("Left out of the " + part + " (sockets, and what is no home of a user of the workspace): " + ", ".join(s["leftOut"][:20]))
+if s.get("changed"): print("Changed while the " + part + " was read (--live): " + ", ".join(s["changed"][:20]))' "$stage/$part.json")
+done
+
+# Nothing started it while it was read (a start the provisioner had taken before the hold).
+if [[ "$live" == 0 ]] && { container_running "$CONTAINER" || [[ "$(docker container inspect -f '{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null || true)" != "$started_at" ]]; }; then
+  die "$CONTAINER was started while it was read, so this is not one moment; nothing was written. Try again"
+fi
+
+# The manifest, this server's MAC of it, then the archive.
+python3 -I - "$stage" "$handle" "$created_at" "$live" "$encrypt" "$with_logins" "${db_bytes:-0}" >"$stage/manifest.in" \
+  4< <(printf '%s\n' ${notes[@]+"${notes[@]}"}) 5< <(printf '%s\n' ${missing[@]+"${missing[@]}"}) <<'PY'
+import json, os, sys
+stage, handle, created, live, encrypt, logins, db_bytes = sys.argv[1:8]
+def lines(fd):
+    with os.fdopen(fd, encoding='utf-8') as f:
+        return [l.rstrip('\n')[:500] for l in f if l.strip()]
+notes, missing = lines(4), lines(5)
+summary = json.load(open(os.path.join(stage, 'summary.json')))['summary']
+c = summary['counts']
+sizes, contents = {}, []
+for part in ('repo', 'home', 'files'):
+    p = os.path.join(stage, part + '.json')
+    if os.path.exists(p):
+        s = json.load(open(p))
+        sizes[part] = {'bytes': s['bytes'], 'entries': s['entries']}
+        contents.append(f"the {part}: {s['entries']} entries, {s['bytes']} bytes")
+if os.path.exists(os.path.join(stage, 'database.dump')):
+    sizes['database'] = {'bytes': int(db_bytes or 0), 'entries': 0}
+    contents.append('the database, dumped by its own server')
+contents.append(f"{c['widgetData']} widget(s) with stored data, {c['routines']} routine(s), {c['chatMessages']} chat message(s)")
+contents.append(f"{c['lists']} list(s) with {c['listMembers']} member(s), {c['shares']} share(s), {c['publicLinks']} public link(s), {c['pushAddresses']} push address(es), the page {c['page']}")
+if logins == '1':
+    contents.append('the agents\' logins')
+if encrypt == '1' and summary['secrets']:
+    contents.append(f"the values of {len(summary['secrets'])} secret(s)")
+print(json.dumps({'handle': handle, 'accountCreatedAt': summary['accountCreatedAt'], 'server': summary['server'], 'createdAt': created, 'live': live == '1',
+                  'withLogins': logins == '1', 'contents': contents, 'missing': missing, 'notes': notes, 'sizes': sizes}))
+PY
+python3 -I "$here/archive-tool.py" pack-manifest --parts-dir "$stage" --manifest "$stage/manifest.in" --output "$stage/manifest.json" \
+  || die "the manifest could not be written"
+docker exec -i "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js archive-mac <"$stage/manifest.json" >"$stage/manifest.mac" 2>"$stage/err" \
+  || die "the hub could not sign the archive: $(head -c 300 "$stage/err" | terminal_safe)"
+
+partial="$out_dir/.$(basename "$out_abs").partial-$$"
+# Named in the staging folder, so that a run killed while it writes leaves nothing behind for long
+# (stage_leftovers removes it with the folder).
+printf '%s\n' "$partial" >"$stage/.partial"
+pack() { python3 -I "$here/archive-tool.py" pack --parts-dir "$stage" --manifest-file "$stage/manifest.json" --mac "$stage/manifest.mac" --output -; }
+if [[ "$encrypt" == 1 ]]; then
+  { printf '%s\n' "$passphrase"; pack; } | archive_tool_box 640m "$STEP_SECONDS" -i --read-only --cap-drop ALL --user "$owner" -- seal >"$partial" \
+    || die "the archive could not be written"
+else
+  pack >"$partial" || die "the archive could not be written"
+fi
+chmod 600 "$partial"
+# The parts are no longer needed: what remains is the archive.
+rm -f "$stage"/*.tar.gz "$stage/database.dump" "$stage/hub.json"
+
+# What the export writes, the import takes: the import's own checker, in its container.
+check_archive() {
+  archive_tool_box 256m "$STEP_SECONDS" -i --read-only --cap-drop ALL --user "$owner" -- check --archive - --allowance "$allowance" --hub-json-max "${hub_max:-524288000}" "$@"
+}
+if [[ "$encrypt" == 1 ]]; then
+  { printf '%s\n' "$passphrase"; cat "$partial"; } | archive_tool_box 640m "$STEP_SECONDS" -i --read-only --cap-drop ALL --user "$owner" -- unseal --output - \
+    | check_archive >/dev/null 2>"$stage/err" || die "the import would not take this archive, so it was not kept: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+else
+  check_archive --clear <"$partial" >/dev/null 2>"$stage/err" || die "the import would not take this archive, so it was not kept: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+fi
+unset passphrase
+mv -n "$partial" "$out_abs"
+[[ ! -e "$partial" ]] || die "$out_abs appeared meanwhile; nothing was kept"
+partial=""
+chmod 600 "$out_abs"
+
+echo
+echo "Wrote $out_abs ($(human_bytes "$(wc -c <"$out_abs")"), readable only by you), the workspace of \"$handle\" at $created_at$([[ "$live" == 1 ]] && echo ", taken while it ran"), signed by this server."
+echo "It holds:"
+json_lines "$stage/manifest.in" contents "  "
+if [[ ${#missing[@]} -gt 0 ]]; then
+  echo "It does not hold:"
+  printf '  %s\n' "${missing[@]}"
+fi
+json_lines "$stage/manifest.in" notes "Note: "
+if [[ "$encrypt" == 1 ]]; then
+  echo "It is encrypted with age. To open it without these scripts (age asks for the passphrase):"
+  echo "  age --decrypt --output $out_abs.tar $out_abs"
+fi

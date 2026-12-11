@@ -1,0 +1,11 @@
+{
+  "about": "What docker/embed.Dockerfile puts into the image, checked by these SHA-256 sums (embed/fetch_model.py), and the name the service reports. The model is Google's EmbeddingGemma 2, Apache 2.0, at the revision in name; its text part runs as the 8-bit ONNX build from onnx-community, whose vectors equal those of Google's checkpoint (reference.json, server.py --self-test). The tokenizer is Google's own file. A change of any file here is a change of name, so that the hub embeds every widget again.",
+  "name": "google/embeddinggemma-2@f9972ac22e696a105c482202646979e33e4b5a1e",
+  "licence": "Apache-2.0",
+  "onnx": "model_quantized.onnx",
+  "files": [
+    { "repo": "google/embeddinggemma-2", "revision": "f9972ac22e696a105c482202646979e33e4b5a1e", "path": "tokenizer.json", "save": "tokenizer.json", "size": 32170510, "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4" },
+    { "repo": "onnx-community/embeddinggemma-2-ONNX", "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0", "path": "onnx/model_quantized.onnx", "save": "model_quantized.onnx", "size": 495165, "sha256": "d06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953" },
+    { "repo": "onnx-community/embeddinggemma-2-ONNX", "revision": "daa72c51243991dfcaf9f9137d2c573d8f7790c0", "path": "onnx/model_quantized.onnx_data", "save": "model_quantized.onnx_data", "size": 313724928, "sha256": "278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b" }
+  ]
+}

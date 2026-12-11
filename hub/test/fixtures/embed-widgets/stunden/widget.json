@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Zeiterfassung",
+  "description": "Freelance time tracking per client and project: start/stop timer, manual entries, hours and euros per client for the month, invoice table with VAT. Data: { clients: [{ id, name, rate, projects }], entries: [{ id, clientId, project, date, minutes, note }], running, settings: { vat, roundTo } }",
+  "size": { "w": 6, "h": 7 },
+  "dataVersion": 1
+}

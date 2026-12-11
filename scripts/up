@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Builds and starts the hub with Compose, waits until it is healthy, and attaches it to every
+# workspace network again (scripts/connect-hub). Use this for every hub update: recreating the
+# hub container detaches it from the workspace networks, and plain `docker compose up` does not
+# attach it again.
+#
+#   scripts/up                 build and start (or update) the hub
+#   scripts/up <compose args>  extra arguments for `docker compose up`, such as --no-build
+#
+# When .env sets PROVISIONER_SOCKET, it then builds and starts the provisioner too
+# (scripts/start-provisioner); without it, no provisioner runs, and one
+# that scripts/start-provisioner started before is stopped and removed.
+#
+# When COMPOSE_FILE names compose.redis.yaml, it first makes the Redis
+# server's password once, if there is none, in the volume board-redis-secret (scripts/redis-password):
+# never printed, never in .env or an environment (docker/README.md, "Redis").
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+fi
+
+cd "$here/.."
+# --build unless the caller said --no-build; Compose refuses the two together.
+build=(--build)
+for arg in "$@"; do
+  if [[ "$arg" == "--no-build" ]]; then build=(); fi
+done
+
+# The Redis server's password, once (scripts/redis-password), before Compose starts the
+# server and the hub that read it.
+redis_on() {
+  local files
+  files="$(env_setting COMPOSE_FILE)"
+  [[ ":$files:" == *":compose.redis.yaml:"* ]]
+}
+if redis_on; then "$here/redis-password"; fi
+
+docker compose up --detach ${build[@]+"${build[@]}"} --wait "$@"
+"$here/connect-hub"
+
+# The provisioner, after the hub, only when .env switches it on.
+if [[ -n "$(env_setting PROVISIONER_SOCKET)" ]]; then
+  if [[ ${#build[@]} -eq 0 ]]; then "$here/start-provisioner" --no-build; else "$here/start-provisioner"; fi
+elif container_exists "${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"; then
+  "$here/start-provisioner" --stop
+fi

@@ -1,0 +1,13 @@
+{
+  "contracts": [
+    { "id": "c1", "name": "Kfz-Versicherung", "provider": "Hansekiel Versicherung", "price": 460.8, "per": "year", "end": "@year+1y-1d", "notice": { "n": 1, "unit": "months" }, "renews": { "n": 12, "unit": "months" }, "note": "Wechsel lohnt sich: Vergleich bis Ende November" },
+    { "id": "c2", "name": "Handyvertrag", "provider": "Taschenfunk Mobil", "price": 24.99, "per": "month", "end": "@today+1m+19d", "notice": { "n": 1, "unit": "months" }, "renews": null },
+    { "id": "c3", "name": "Fitnessstudio", "provider": "Hantelhaus", "price": 29.9, "per": "month", "end": "@today+3m+9d", "notice": { "n": 3, "unit": "months" }, "renews": { "n": 12, "unit": "months" } },
+    { "id": "c4", "name": "Streaming", "provider": "Kinoabend+", "price": 13.99, "per": "month", "end": "@month+1m-1d", "notice": { "n": 0, "unit": "days" }, "renews": { "n": 1, "unit": "months" } },
+    { "id": "c5", "name": "Strom", "provider": "Stadtwerke Elmshagen", "price": 84, "per": "month", "end": "@today+4m+10d", "notice": { "n": 6, "unit": "weeks" }, "renews": { "n": 12, "unit": "months" }, "note": "Abschlag, Zählernummer 1ESY 4412 0193" },
+    { "id": "c6", "name": "Internet (Glasfaser)", "provider": "Glasfaser Elmshagen", "price": 39.9, "per": "month", "end": "@today+7m", "notice": { "n": 1, "unit": "months" }, "renews": null },
+    { "id": "c7", "name": "Hausratversicherung", "provider": "Hansekiel Versicherung", "price": 89.4, "per": "year", "end": "@year+1y+5m-1d", "notice": { "n": 3, "unit": "months" }, "renews": { "n": 12, "unit": "months" } },
+    { "id": "c8", "name": "Zeitschrift", "provider": "Grünzeug Magazin", "price": 19.5, "per": "quarter", "end": "@today+5m", "notice": { "n": 6, "unit": "weeks" }, "renews": { "n": 12, "unit": "months" } },
+    { "id": "c9", "name": "Zeitung digital", "provider": "Elmshagener Tageblatt", "price": 9.99, "per": "month", "end": "@today+12d", "notice": { "n": 1, "unit": "months" }, "renews": null, "cancelled": true }
+  ]
+}

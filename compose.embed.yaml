@@ -1,0 +1,55 @@
+# The embedding service: finding widgets by meaning. It is used
+# together with compose.yaml (and a proxy variant), by naming it in COMPOSE_FILE in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.embed.yaml
+#
+# Without this file nothing of it is active and the hub searches by words. With it, the hub
+# joins the network board-embed and gets EMBED_URL; the service is on that network and on no other.
+# The network is internal: it has no way out of the server, and nothing else is on it, no workspace
+# ever (scripts/connect-hub joins the hub to the workspaces' networks, never this one to anything).
+# The service publishes no port. Another project on this server could use the service only if its
+# administrator joined a container of it to board-embed, which nothing here does.
+#
+# The image is built on the server (docker compose build embed, or scripts/up); its build downloads
+# the model's files once and checks them (docker/embed.Dockerfile). docker/README.md says what it
+# costs and how to switch it off.
+
+services:
+  hub:
+    environment:
+      EMBED_URL: http://board-embed:8080
+    networks:
+      - embed
+
+  embed:
+    image: board-embed:latest
+    build:
+      context: .
+      dockerfile: docker/embed.Dockerfile
+    container_name: board-embed
+    restart: unless-stopped
+    init: true
+    environment:
+      # `model` (the default), or `hash` for vectors made from the words, without the model: for
+      # trying the plumbing on a small machine; the hub then embeds everything again.
+      EMBED_BACKEND: ${EMBED_BACKEND:-model}
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # About 0.8 GB at work (docker/README.md); the limit leaves room for a batch of long texts.
+    mem_limit: ${EMBED_MEMORY:-3g}
+    memswap_limit: ${EMBED_MEMORY:-3g}
+    cpus: ${EMBED_CPUS:-2}
+    pids_limit: 256
+    networks:
+      - embed
+
+networks:
+  embed:
+    name: board-embed
+    internal: true

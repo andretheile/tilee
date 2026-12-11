@@ -1,0 +1,434 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* The one big date. */
+  .event { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .big { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .count { font-size: clamp(34px, 17vmin, 72px); font-weight: 700; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; }
+  .unit { color: var(--board-muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .when { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .weeks { display: none; }
+  .bar { height: 6px; border-radius: 3px; background: var(--board-border); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--board-accent); box-shadow: var(--board-glow); }
+  body.today .count { color: var(--board-accent); }
+
+  /* Milestones in date order; the next one stands out, overdue ones are marked. */
+  ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  li + li { margin-top: 1px; }
+  li.next { background: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface)); }
+  .check {
+    flex: none; width: 18px; height: 18px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid var(--board-muted); border-radius: 5px; background: none; color: var(--board-accent-fg);
+  }
+  .check svg { width: 11px; height: 11px; visibility: hidden; }
+  li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
+  li.done .check svg { visibility: visible; }
+  .check:disabled { cursor: default; }
+  .text {
+    flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  span.text { cursor: default; }
+  li.done .text { color: var(--board-muted); text-decoration: line-through; }
+  li.next .text { font-weight: 600; }
+  .date { flex: none; color: var(--board-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  li.late .date { color: var(--board-danger); font-weight: 600; }
+
+  .foot { display: flex; flex-wrap: wrap; gap: 8px; }
+  .foot button { padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; background: var(--board-surface); font-weight: 600; }
+  .foot button:hover { border-color: var(--board-accent); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+  input { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  input:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+
+  body.read-only .foot { display: none; }
+  body.is-empty .main, body.is-empty ul { display: none; }
+  body:not(.is-empty) .empty { display: none; }
+
+  @media (min-width: 460px) { .weeks { display: inline; } }
+  @media (max-height: 260px) { .bar { display: none; } }
+  @media (max-height: 170px) {
+    ul, .when, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    .count { font-size: clamp(26px, 24vmin, 44px); }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; gap: 0; }
+    .event, .foot { display: none !important; }
+    .count { font-size: 24px; }
+    .unit { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<section class="main">
+  <div class="event" id="event"></div>
+  <div class="big"><span class="count" id="count"></span><span class="unit" id="unit"></span></div>
+  <div class="when" id="when"></div>
+</section>
+<div class="bar" id="bar" role="progressbar" aria-label="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
+<ul id="list" aria-label="{{t.milestones}}"></ul>
+<div class="empty" id="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+<div class="foot">
+  <button type="button" id="edit">{{t.setDate}}</button>
+  <button type="button" id="add">{{t.addMilestone}}</button>
+</div>
+
+<form class="sheet" id="event-sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.eventTitle}}</h2>
+  <label class="field"><span>{{t.fieldTitle}}</span><input id="e-title" maxlength="60" placeholder="{{t.fieldTitleExample}}"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldDate}}</span><input id="e-date" type="date"></label>
+    <label class="field"><span>{{t.fieldTime}}</span><input id="e-time" type="time"></label>
+  </div>
+  <div class="error" id="event-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+  </div>
+</form>
+
+<form class="sheet" id="ms-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="ms-title"></h2>
+  <label class="field"><span>{{t.fieldMilestone}}</span><input id="m-text" maxlength="80" placeholder="{{t.fieldMilestoneExample}}"></label>
+  <label class="field"><span>{{t.fieldMilestoneDate}}</span><input id="m-date" type="date"></label>
+  <div class="error" id="ms-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="m-delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "title": string, "date": "YYYY-MM-DD", "time"?: "HH:MM",
+  //   "since"?: "YYYY-MM-DD",                       when the countdown started, for the progress bar
+  //   "milestones": [ { "id": string, "text": string, "date"?: "YYYY-MM-DD", "done": boolean } ] }
+  //
+  // Days to go are calendar days from the viewer's today to "date" (so the night the clocks change
+  // counts as one day). Milestones are shown by date, those without one last; the first one not
+  // done is the next, and one not done whose date has passed is overdue.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  // ------------------------------------------------------------ dates
+  // "YYYY-MM-DD", counted as whole days in UTC, so that summer time never moves a day.
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+
+  /** Calendar days from `day` to `date`: 0 on the day, negative afterwards. */
+  const daysLeft = (date, day) => toDays(date) - toDays(day);
+  /** How far from `since` to `date` it is on `day`, from 0 to 1, or null without a start. */
+  function progress(since, date, day) {
+    if (!isDate(since) || !isDate(date) || toDays(date) <= toDays(since)) return null;
+    return Math.min(1, Math.max(0, (toDays(day) - toDays(since)) / (toDays(date) - toDays(since))));
+  }
+  /** Milestones by date, those without one after them in their own order. */
+  function ordered(list) {
+    return list
+      .map((m, i) => ({ m, i }))
+      .sort((a, b) => (isDate(a.m.date) ? 0 : 1) - (isDate(b.m.date) ? 0 : 1) || (isDate(a.m.date) && isDate(b.m.date) ? a.m.date.localeCompare(b.m.date) : 0) || a.i - b.i)
+      .map(({ m }) => m);
+  }
+
+  // ------------------------------------------------------------ data
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function shapeOf(data) {
+    const d = asObject(data);
+    const list = Array.isArray(d.milestones) ? d.milestones : [];
+    return {
+      title: typeof d.title === 'string' ? d.title : '',
+      date: isDate(d.date) ? d.date : null,
+      time: isTime(d.time) ? d.time : null,
+      since: isDate(d.since) ? d.since : null,
+      milestones: list.filter((m) => m && typeof m.text === 'string').map((m, i) => ({ ...m, id: String(m.id ?? `m-${i}`), done: m.done === true })),
+    };
+  }
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  /** Stores what `change` makes of the countdown; fields it does not know are kept. */
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), ...change(shapeOf(data)) });
+    return inTurn(() => board.update(next));
+  }
+
+  // A tick shows at once and is stored behind it (as in the to-do starter).
+  let stored = shapeOf(null);
+  let pending = [];
+  let loaded = false;
+  let errorTimer;
+  const current = () => pending.reduce((s, own) => ({ ...s, ...own.change(s) }), stored);
+
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const own = { change: fn, seen: [], stored: false };
+    pending.push(own);
+    render();
+    return save(fn)
+      .then((value) => {
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        if (!own.seen.includes(own.json)) return;
+        pending = pending.filter((p) => p !== own);
+        render();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        render();
+        showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+        throw err;
+      });
+  }
+  const setDone = (id, done) => (s) => ({ milestones: s.milestones.map((m) => (m.id === id ? { ...m, done } : m)) });
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const at = (s) => new Date(`${s}T00:00:00Z`);
+  const longDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
+  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
+
+  function rowFor(m, day, next) {
+    const li = document.createElement('li');
+    const late = !m.done && isDate(m.date) && m.date < day;
+    li.className = [m.done ? 'done' : '', m === next ? 'next' : '', late ? 'late' : ''].filter(Boolean).join(' ');
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'check';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', String(m.done));
+    check.setAttribute('aria-label', m.text);
+    check.dataset.id = m.id;
+    check.innerHTML = CHECK;
+    check.disabled = board.readOnly === true;
+    check.addEventListener('click', () => change(setDone(m.id, !m.done)).catch(() => {}));
+    const text = document.createElement(board.readOnly ? 'span' : 'button');
+    text.className = 'text';
+    text.textContent = m.text;
+    if (!board.readOnly) {
+      text.type = 'button';
+      text.title = T.change;
+      text.addEventListener('click', () => openMilestone(m));
+    }
+    const date = document.createElement('span');
+    date.className = 'date';
+    date.textContent = late ? fill(T.overdue, { date: shortDate(m.date) }) : isDate(m.date) ? shortDate(m.date) : '';
+    li.append(check, text, date);
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    const s = current();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const empty = loaded && !s.date;
+    document.body.classList.toggle('is-empty', empty);
+    $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
+    $('add').hidden = !s.date;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (!s.date) {
+      $('list').replaceChildren();
+      $('bar').hidden = true;
+      return;
+    }
+    const left = daysLeft(s.date, day);
+    document.body.classList.toggle('today', left === 0);
+    $('event').textContent = s.title || T.untitled;
+    $('unit').replaceChildren();
+    if (left > 0) {
+      $('count').textContent = new Intl.NumberFormat(T.locale).format(left);
+      const weeks = document.createElement('span');
+      weeks.className = 'weeks';
+      const w = Math.floor(left / 7);
+      const d = left % 7;
+      if (left >= 14) weeks.textContent = ` · ${d ? fill(T.weeksAndDays, { weeks: plural(T.weeks, w), days: plural(T.days, d) }) : plural(T.weeks, w)}`;
+      $('unit').append(plural(T.daysToGo, left), weeks);
+    } else if (left === 0) {
+      $('count').textContent = T.todayBig;
+      $('unit').append(s.time ? fill(T.atTime, { time: s.time }) : '');
+    } else {
+      $('count').textContent = new Intl.NumberFormat(T.locale).format(-left);
+      $('unit').append(plural(T.daysAgo, -left));
+    }
+    const date = s.time ? fill(T.dateAndTime, { date: longDate(s.date), time: s.time }) : longDate(s.date);
+    $('when').textContent = left < 0 ? T.setNew : fill(T.until, { date });
+    const p = progress(s.since, s.date, day);
+    $('bar').hidden = p === null;
+    if (p !== null) {
+      $('fill').style.width = `${Math.round(p * 100)}%`;
+      $('bar').setAttribute('aria-valuenow', String(Math.round(p * 100)));
+    }
+    const list = ordered(s.milestones);
+    const next = list.find((m) => !m.done);
+    const focusedId = document.activeElement?.dataset?.id;
+    $('list').replaceChildren(...list.map((m) => rowFor(m, day, next)));
+    if (focusedId) $('list').querySelector(`.check[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+
+  // ------------------------------------------------------------ the forms
+  let opener = null;     // what had the focus before a form opened
+  let editing = null;    // the milestone being changed, or null for a new one
+  let armed = false;
+
+  function open(sheet, first) {
+    opener = document.activeElement;
+    $(sheet).hidden = false;
+    $(first).focus();
+  }
+  function close(sheet) {
+    $(sheet).hidden = true;
+    (opener && document.contains(opener) ? opener : $('edit')).focus();
+  }
+  function sheetError(id, message) {
+    $(id).textContent = message;
+    $(id).hidden = false;
+  }
+  function submit(sheet, errorId, fn) {
+    const buttons = [...$(sheet).querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    change(fn)
+      .then(() => close(sheet))
+      .catch((err) => sheetError(errorId, fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  function openEvent() {
+    if (board.readOnly) return;
+    const s = current();
+    $('e-title').value = s.title;
+    $('e-date').value = s.date ?? '';
+    $('e-time').value = s.time ?? '';
+    $('event-error').hidden = true;
+    open('event-sheet', 'e-title');
+  }
+  $('event-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = $('e-title').value.trim();
+    const date = $('e-date').value;
+    if (!title) return sheetError('event-error', T.needTitle);
+    if (!isDate(date)) return sheetError('event-error', T.needDate);
+    const time = isTime($('e-time').value) ? $('e-time').value : null;
+    const day = today();
+    // A new date starts the progress bar again from today; the same date keeps its start.
+    submit('event-sheet', 'event-error', (s) => ({ title, date, time, since: s.date === date && s.since ? s.since : day }));
+  });
+
+  function openMilestone(m) {
+    if (board.readOnly) return;
+    editing = m;
+    armed = false;
+    $('ms-title').textContent = m ? T.editMilestone : T.newMilestone;
+    $('m-text').value = m ? m.text : '';
+    $('m-date').value = m && isDate(m.date) ? m.date : '';
+    $('m-delete').hidden = !m;
+    $('m-delete').classList.remove('armed');
+    $('m-delete').textContent = T.delete;
+    $('ms-error').hidden = true;
+    open('ms-sheet', 'm-text');
+  }
+  $('ms-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('m-text').value.trim();
+    if (!text) return sheetError('ms-error', T.needMilestone);
+    const date = isDate($('m-date').value) ? $('m-date').value : null;
+    if (editing) {
+      const id = editing.id;
+      submit('ms-sheet', 'ms-error', (s) => ({ milestones: s.milestones.map((m) => (m.id === id ? { ...m, text, date } : m)) }));
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      opener = $('add');
+      submit('ms-sheet', 'ms-error', (s) => ({ milestones: [...s.milestones, { id, text, date, done: false }] }));
+    }
+  });
+  $('m-delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('m-delete').classList.add('armed');
+      $('m-delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    opener = $('add');
+    submit('ms-sheet', 'ms-error', (s) => ({ milestones: s.milestones.filter((m) => m.id !== id) }));
+  });
+  for (const sheet of ['event-sheet', 'ms-sheet']) {
+    $(sheet).querySelector('.cancel').addEventListener('click', () => close(sheet));
+    $(sheet).addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close(sheet);
+    });
+  }
+  $('edit').addEventListener('click', openEvent);
+  $('add').addEventListener('click', () => openMilestone(null));
+
+  board.onData((data) => {
+    stored = shapeOf(data);
+    loaded = true;
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);
+    render();
+  });
+  setInterval(render, 30 * 60 * 1000);   // a new day takes one off
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// Fake opencode (OpenCode 1.19.6) for tests: see fake-cli.mjs next to this file. A Node program and
+// not a shell script, because the user opencode may run no real shell.
+process.argv.splice(2, 0, 'opencode');
+import('file://' + encodeURI(process.argv[1].replace(/[^/]*$/, '') + 'fake-cli.mjs'));

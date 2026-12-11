@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//home/**)",
+      "Read(//root/**)",
+      "Read(//proc/**)",
+      "Edit(//home/**)",
+      "Edit(//root/**)",
+      "Edit(//proc/**)",
+      "Edit(//**/.git/**)"
+    ]
+  },
+  "disableAllHooks": false,
+  "allowManagedHooksOnly": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3",
+            "args": [
+              "-IB",
+              "/opt/board/runner/exec/board-webfetch"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  },
+  "allowAllClaudeAiMcps": true,
+  "crossSessionInbound": "refuse",
+  "env": {
+    "CLAUDE_CODE_SHELL": "/opt/board/shim/bash"
+  }
+}

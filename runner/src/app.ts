@@ -1,0 +1,234 @@
+// Starts the runner and keeps it running until SIGTERM or SIGINT.
+
+import net from 'node:net';
+import path from 'node:path';
+import { ADAPTERS } from './agents/index.ts';
+import { loadConfig } from './config.ts';
+import { DatabaseLink, NO_DATABASE, pipeTo, type Database } from './db.ts';
+import { containerExec, plainExec, readUserIds, type Exec } from './exec.ts';
+import { Git } from './git.ts';
+import { HubClient } from './hub.ts';
+import { HandoverStopped } from './handover.ts';
+import { prepareWorkspace, type HandoverTaken } from './init.ts';
+import { createLogger, errorText, type Logger } from './log.ts';
+import { ScriptSlot, createLauncher, oneAtATime } from './process.ts';
+import { Runner, type RunnerTimings } from './runner.ts';
+import { DEFAULT_ALLOWANCE, isMounted, parseAllowance } from './usage.ts';
+
+interface AppOptions {
+  env?: NodeJS.ProcessEnv;
+  getuid?: () => number;
+  log?: Logger;
+  /** Resolves when the runner should stop. Defaults to the first SIGTERM or SIGINT. */
+  stopSignal?: Promise<unknown>;
+  timings?: Partial<RunnerTimings>;
+}
+
+function signalled(log: Logger): Promise<NodeJS.Signals> {
+  return new Promise((resolve) => {
+    const on = (signal: NodeJS.Signals) => {
+      log.info('runner.signal', { signal });
+      process.off('SIGTERM', on);
+      process.off('SIGINT', on);
+      resolve(signal);
+    };
+    process.on('SIGTERM', on);
+    process.on('SIGINT', on);
+  });
+}
+
+/**
+ * The variable that lets the test suite start a runner without separate users.
+ * Only tests set it; the image's start program, compose.workspace.yaml and every command the page or
+ * the docs show never do.
+ */
+export const UNSEPARATED_FOR_TESTS = 'BOARD_UNSEPARATED_FOR_TESTS';
+
+/** Why a runner without the image's start program does not start. */
+export const UNSEPARATED_REFUSAL =
+  'the runner starts only inside the workspace image, whose start program keeps the agents, the scripts and the runner apart as users of their own (BOARD_EXEC_DIR); run on its own, everything it starts would run as you, with your files, keys and logins in reach. Start the workspace with compose.workspace.yaml instead (docker/README.md, "A workspace on your own computer")';
+
+/** Returns the process exit code. */
+export async function runApp(opts: AppOptions = {}): Promise<number> {
+  const env = opts.env ?? process.env;
+  const log = opts.log ?? createLogger();
+  const uid = opts.getuid ? opts.getuid() : process.getuid?.();
+  if (uid === 0) {
+    log.error('runner.refused', { reason: 'refusing to run as root; run the runner as its own user (uid 1001, "runner")' });
+    return 1;
+  }
+  const config = loadConfig(env);
+  if ('error' in config) {
+    log.error('runner.config', { error: config.error });
+    return 1;
+  }
+  const stop = opts.stopSignal ?? signalled(log);
+
+  // In a workspace container the start program names the folder of the exec services,
+  // and every program runs as its own user through them.
+  let exec: Exec = plainExec(config.homeDir);
+  let gone: () => void = () => {};
+  const serviceGone = new Promise<string>((resolve) => {
+    gone = () => resolve('service-gone');
+  });
+  const execDir = env.BOARD_EXEC_DIR?.trim();
+  // A runner runs only where its users are kept apart, which the image's start
+  // program sets up and names here. Without it every program the runner starts (an agent, a widget's
+  // script, a tile someone else made) would run as whoever started the runner, with all of that
+  // user's files in reach; so it does not start. Only the test suite starts a runner without
+  // separate users, and says so with BOARD_UNSEPARATED_FOR_TESTS=1, which no image, compose file or
+  // published command sets.
+  if (!execDir && env[UNSEPARATED_FOR_TESTS] !== '1') {
+    log.error('runner.refused', { reason: UNSEPARATED_REFUSAL });
+    return 1;
+  }
+  // The start program started the database's supervisor and handed the runner its end of
+  // their socket pair. When the server ends after it was ready, the runner exits and the container
+  // restarts, as for an exec service; a database that could not start leaves the workspace running.
+  let database: Database = NO_DATABASE;
+  const dbFd = env.BOARD_DB_FD?.trim();
+  if (execDir && dbFd && /^\d+$/.test(dbFd)) {
+    try {
+      const channel = new net.Socket({ fd: Number(dbFd), readable: true, writable: true });
+      const link = new DatabaseLink({ channel, open: pipeTo(path.join(execDir, 'db', '.s.PGSQL.5432')), log });
+      link.onEnded(() => gone());
+      database = link;
+    } catch (error) {
+      log.error('db.unavailable', { reason: `the runner cannot hear the database's supervisor (${errorText(error)})` });
+    }
+  }
+  // The runner, once it is made, for a project's service gone.
+  let projectGone: (user: string) => void = () => {};
+  if (execDir) {
+    let ids;
+    try {
+      ids = readUserIds();
+    } catch (error) {
+      log.error('runner.config', { error: errorText(error) });
+      return 1;
+    }
+    if (uid !== ids.runner) {
+      log.error('runner.refused', { reason: `in a workspace container the runner runs as the user runner (uid ${ids.runner}), not as uid ${uid}` });
+      return 1;
+    }
+    exec = containerExec({
+      dir: execDir,
+      ids,
+      onUnreachable: (user, message) => {
+        // A project's service has a keeper that starts it again (board-start); what goes meanwhile
+        // fails that project, not the workspace.
+        if (/^project\d+$/.test(user)) {
+          log.error('exec.project-service-gone', { user, message, effect: 'the project fails until its service is back; the runner goes on' });
+          projectGone(user);
+          return;
+        }
+        // Nothing in the container can start a service again: the container restarts instead.
+        log.error('exec.service-gone', { user, message, effect: 'the runner stops, and the container restarts' });
+        gone();
+      },
+      // A run's, a script's and a job's database sessions end with their processes.
+      endSessions: (user) => database.endSessions(user),
+    });
+  }
+
+  const hub = new HubClient(config.hubUrl, config.token);
+  const git = new Git(config.workspaceDir, env, exec.ids ? exec.spawner('work') : undefined, exec.git);
+  // The start waits for the hub's answer about the board it held; a stop ends the waiting.
+  const stopping = new AbortController();
+  void stop.then(() => stopping.abort());
+  let handover: HandoverTaken | null = null;
+  try {
+    const prepared = await prepareWorkspace({
+      dir: config.workspaceDir,
+      templateDir: config.templateDir,
+      hubUrl: config.hubUrl,
+      git,
+      log,
+      groups: exec.ids ? { repo: exec.ids.repoGroup, memory: exec.ids.memoryGroup } : undefined,
+      fetchHandover: () => hub.fetchHandover(),
+      signal: stopping.signal,
+    });
+    hub.handover = prepared.handover;
+    handover = prepared.taken;
+  } catch (error) {
+    if (error instanceof HandoverStopped) return 0;
+    log.error('workspace.prepare-failed', { dir: config.workspaceDir, error: errorText(error) });
+    return 1;
+  }
+
+  // No process the runner starts gets a token. bin/board reaches the hub through the
+  // runner's socket (BOARD_SOCKET), which knows a run or a script by its processes. Secrets are
+  // never in this environment: a refresh or connect script gets the ones its widget declares when it
+  // starts, and no agent process gets any.
+  const baseEnv = { ...env };
+  for (const key of ['BOARD_TOKEN', 'BOARD_TOKEN_FILE', 'BOARD_EXEC_DIR', 'BOARD_DB_FD', 'BOARD_FRONT_FD', 'BOARD_FILES_STATE', 'BOARD_ALLOWANCE', 'BOARD_HUB_PLAIN_HTTP_HOST', UNSEPARATED_FOR_TESTS, ...PROJECT_TEST_KEYS]) delete baseEnv[key];
+  // The allowance for the file space and the database together (scripts/add-workspace
+  // sets it; 8 GB without it), and the file space, a volume of its own at BOARD_FILES (/files).
+  const allowanceText = env.BOARD_ALLOWANCE?.trim();
+  const limit = parseAllowance(allowanceText) ?? DEFAULT_ALLOWANCE;
+  if (allowanceText && parseAllowance(allowanceText) === null) log.warn('usage.allowance-unreadable', { value: allowanceText.slice(0, 40), using: limit });
+  const filesDir = env.BOARD_FILES?.trim() || null;
+  const filesState = !execDir ? 'missing' : env.BOARD_FILES_STATE?.trim() || (filesDir && isMounted(filesDir) ? 'ready' : 'missing');
+  if (execDir && filesState !== 'ready') log.warn('files.unavailable', { state: filesState, fix: 'scripts/add-workspace <handle> --recreate adds and prepares the file space' });
+  // Refresh and connect scripts share one turn of `script`.
+  const scriptSlot = new ScriptSlot(() => exec.endAll('script'));
+  const runner = new Runner({
+    dir: config.workspaceDir,
+    git,
+    hub,
+    log,
+    launch: oneAtATime(createLauncher(baseEnv, 3000, exec.spawner('script'), (user) => exec.spawner(user)), scriptSlot),
+    scriptSlot,
+    timings: opts.timings,
+    agents: { adapters: ADAPTERS, runEnv: baseEnv, cliEnv: baseEnv, home: config.homeDir, stateDir: config.stateDir, accessFile: config.accessFile },
+    secretsFile: config.secretsFile,
+    scriptEnv: baseEnv,
+    exec,
+    socket: execDir
+      ? { listen: path.join(execDir, 'runner', 'board.sock'), inner: path.join(config.stateDir, 'bin-board.sock'), listenFd: process.env.BOARD_FRONT_FD ? Number(process.env.BOARD_FRONT_FD) : null }
+      : undefined,
+    secretsOutDir: execDir ? path.join(execDir, 'script-out') : undefined,
+    jobsOutDir: execDir ? path.join(execDir, 'job-out') : undefined,
+    database,
+    allowance: execDir ? { limit, filesDir: filesState === 'ready' ? filesDir : null, filesState } : undefined,
+    handover,
+    projects: { stateFile: path.join(config.stateDir, 'projects-slots.json'), ...(execDir ? { secretsOutRoot: path.join(execDir, 'project-out') } : {}), ...projectTestSettings(env, log) },
+  });
+  projectGone = (user) => runner.projectServiceGone(user);
+  try {
+    await runner.start();
+  } catch (error) {
+    log.error('runner.start-failed', { error: errorText(error) });
+    await runner.stop().catch(() => {});
+    return 1;
+  }
+  const why = await Promise.race([stop, serviceGone]);
+  await runner.stop();
+  return why === 'service-gone' ? 1 : 0;
+}
+
+/** The runner's own settings for tests with a stand-in git host; never passed on. */
+const PROJECT_TEST_KEYS = ['BOARD_PROJECTS_TEST_HOSTS', 'BOARD_PROJECTS_TEST_CA', 'BOARD_PROJECTS_TEST_PYPI', 'BOARD_PROJECTS_TEST_NPM'];
+
+/**
+ * For tests only: `BOARD_PROJECTS_TEST_HOSTS=githost.test=172.18.0.5:8443,...` lets a
+ * project reach a stand-in host at a private address, `BOARD_PROJECTS_TEST_CA` names the stand-in's
+ * certificate, `BOARD_PROJECTS_TEST_PYPI` and `..._NPM` its package indexes. They come from the
+ * container's environment, which only the administrator sets; the log says when they are on.
+ */
+function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } {
+  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } = {};
+  const hosts = env.BOARD_PROJECTS_TEST_HOSTS?.trim();
+  if (hosts) {
+    out.testHosts = new Map();
+    for (const item of hosts.split(',')) {
+      const m = /^([a-z0-9.-]+)=([0-9.]+):(\d+)$/.exec(item.trim());
+      if (m) out.testHosts.set(m[1]!, { address: m[2]!, port: Number(m[3]) });
+    }
+  }
+  if (env.BOARD_PROJECTS_TEST_CA?.trim()) out.ca = env.BOARD_PROJECTS_TEST_CA.trim();
+  if (env.BOARD_PROJECTS_TEST_PYPI?.trim()) out.pythonIndex = env.BOARD_PROJECTS_TEST_PYPI.trim();
+  if (env.BOARD_PROJECTS_TEST_NPM?.trim()) out.npmRegistry = env.BOARD_PROJECTS_TEST_NPM.trim();
+  if (Object.keys(out).length) log.warn('projects.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in git host' });
+  return out;
+}

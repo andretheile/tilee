@@ -1,0 +1,324 @@
+// Server mode: a tile's menu, and in it "Push address": an address
+// with which another system puts data into this one widget. The dialog makes the address, copies
+// it, revokes it, and says when it was last used. Anyone who has the address can replace the
+// widget's data, also what the people it is shared with see; the dialog says so before it makes one.
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import type { PublishedFrom } from '@tilee/hub/shared';
+import { errorSentence, HubError, type BoardClient } from '../client.ts';
+import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
+import { t, tx } from '../i18n/index.ts';
+import { CheckIcon, CloseIcon, CopyIcon, HistoryIcon, MoreIcon, OfferIcon, PushIcon, RefreshIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+
+/**
+ * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
+ * which clips what is outside it; it closes on a scroll or a resize, which would move the button.
+ */
+/**
+ * `onHistory`: the widget's own history; `onPush`: its push address, which an embed has not;
+ * `onSetup`: brings the tile's set-up card back, while one of its steps is open.
+ */
+export function TileMenu({
+  title,
+  onPush,
+  onHistory,
+  onOffer,
+  onSetup,
+  published,
+}: {
+  title: string;
+  onPush?: () => void;
+  onHistory?: () => void;
+  onOffer?: () => void;
+  onSetup?: () => void;
+  published?: PublishedFrom | null;
+}) {
+  const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setAt(null), []);
+  const toggle = () => {
+    if (at) return close();
+    const rect = button.current?.getBoundingClientRect();
+    if (rect) setAt({ top: rect.bottom + 6, above: rect.top, right: Math.max(8, window.innerWidth - rect.right) });
+  };
+  return (
+    <div className="tile-menu" data-open={at ? '' : undefined}>
+      <button
+        ref={button}
+        type="button"
+        className="tile-action tile-menu-button"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        aria-label={t('More for {title}', { title })}
+        title={t('More')}
+        onClick={toggle}
+      >
+        <MoreIcon size={14} />
+      </button>
+      {at &&
+        createPortal(
+          <TileMenuPopover
+            ref={ref}
+            at={at}
+            title={title}
+            onClose={close}
+            onPush={onPush}
+            // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
+            onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
+            onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
+            onSetup={onSetup}
+            published={published ?? null}
+          />,
+          document.body,
+        )}
+    </div>
+  );
+}
+
+interface PopoverProps {
+  ref: React.RefObject<HTMLDivElement | null>;
+  at: { top: number; above: number; right: number };
+  title: string;
+  onClose: () => void;
+  onPush?: () => void;
+  onHistory?: () => void;
+  onOffer?: () => void;
+  onSetup?: () => void;
+  /** The source that published this widget or site, and its word. */
+  published: PublishedFrom | null;
+}
+
+function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, onSetup, published }: PopoverProps) {
+  useDismiss(ref, onClose, '.tile-menu-button');
+  useOnScreen(ref, at);
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), [ref]);
+  useEffect(() => {
+    window.addEventListener('scroll', onClose, true);
+    window.addEventListener('resize', onClose);
+    return () => {
+      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [onClose]);
+  return (
+    <div className="menu tile-menu-popover" role="menu" aria-label={t('More for {title}', { title })} ref={ref} style={{ top: at.top, right: at.right }}>
+      {published && (
+        // A line, not an item: it says where this comes from, and the history holds each publish.
+        <p className="menu-note" role="none" data-testid="tile-published">
+          {t('Published by {source}, {version}', { source: published.source, version: published.version })}
+        </p>
+      )}
+      {onSetup && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onSetup();
+          }}
+        >
+          <WrenchIcon size={14} />
+          {t('Set-up')}
+        </button>
+      )}
+      {onHistory && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onHistory();
+          }}
+        >
+          <HistoryIcon size={14} />
+          {t('History')}
+        </button>
+      )}
+      {onPush && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onPush();
+          }}
+        >
+          <PushIcon size={14} />
+          {t('Push address')}
+        </button>
+      )}
+      {onOffer && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onOffer();
+          }}
+        >
+          <OfferIcon size={14} />
+          {t('Offer to the gallery')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What a push is not. */
+function dataNote(): string {
+  return t('What arrives is data and nothing else: it never starts your agent, and your agent reads it as text from outside, never as instructions.');
+}
+
+export function PushAddressDialog({ name, title, client, onClose }: { name: string; title: string; client: BoardClient; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [busy, setBusy] = useState<'create' | 'replace' | 'revoke' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const now = useNow(30_000);
+  const loaded = state.pushAddresses;
+  const address = loaded?.widgets[name] ?? null;
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    void client.loadPushAddresses();
+  }, [client]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const run = async (key: 'create' | 'replace' | 'revoke', action: () => Promise<unknown>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      await action();
+      setConfirmRevoke(false);
+    } catch (failure) {
+      setError(
+        failure instanceof HubError && failure.code === 'not_published'
+          ? t('“{title}” is not in your published board yet. A push address can be made once your agent has committed the tile.', { title })
+          : errorSentence(failure),
+      );
+    } finally {
+      setBusy(null);
+    }
+  };
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      ref.current?.querySelector<HTMLInputElement>('.share-link input')?.select();
+    }
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog push-dialog"
+      aria-labelledby="push-title"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === ref.current) ref.current?.close();
+      }}
+    >
+      <div className="dialog-body">
+        <header className="dialog-head">
+          <div>
+            <h2 id="push-title">{t('Push address of “{title}”', { title })}</h2>
+            <p className="dialog-lead">
+              {t('Another system, such as a server that makes your training plan, can send this tile its data: it posts JSON to the address, and the tile shows it at once.')}
+            </p>
+          </div>
+          <button type="button" className="icon-button" aria-label={t('Close')} onClick={() => ref.current?.close()}>
+            <CloseIcon size={14} />
+          </button>
+        </header>
+
+        {!loaded ? (
+          <p className="share-hint">{t('Loading…')}</p>
+        ) : address ? (
+          <section className="share-section" aria-labelledby="push-address">
+            <h3 id="push-address" className="share-heading">
+              {t('Address')}
+            </h3>
+            <div className="share-link">
+              <input className="input" readOnly value={address.url} aria-label={t('Push address')} onFocus={(event) => event.currentTarget.select()} />
+              <div className="share-link-actions">
+                <button type="button" className="button" onClick={() => void copy(address.url)}>
+                  {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+                  {copied ? t('Copied') : t('Copy')}
+                </button>
+              </div>
+            </div>
+            <p className="push-used" data-testid="push-used">
+              {address.lastUsed
+                ? tx('Last used {when}.', { when: <span title={fullTime(address.lastUsed)}>{relativeTime(address.lastUsed, now)}</span> })
+                : t('Not used yet.')}{' '}
+              {tx('Made {when}.', { when: <span title={fullTime(address.createdAt)}>{relativeTime(address.createdAt, now)}</span> })}
+            </p>
+            {/* i18n-ignore: a command */}
+            <code className="push-example">curl -X POST -H "Content-Type: application/json" --data @data.json {t('<address>')}</code>
+            {confirmRevoke ? (
+              <div className="secret-confirm" role="group" aria-label={t('Revoke the push address?')}>
+                <p>{t('Revoke it? Whatever sends to it gets an error from then on.')}</p>
+                <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run('revoke', () => client.revokePushAddress(name))}>
+                  {busy === 'revoke' && <SpinnerIcon size={12} />} {t('Revoke')}
+                </button>
+                <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirmRevoke(false)}>
+                  {t('Keep it')}
+                </button>
+              </div>
+            ) : (
+              <div className="push-actions">
+                <button type="button" className="button" disabled={busy !== null} onClick={() => void run('replace', () => client.createPushAddress(name))}>
+                  {busy === 'replace' ? <SpinnerIcon size={13} /> : <RefreshIcon size={13} />}
+                  {t('New address')}
+                </button>
+                <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => setConfirmRevoke(true)}>
+                  {t('Revoke')}
+                </button>
+              </div>
+            )}
+            <p className="share-hint">
+              {t('Anyone who has the address can replace this tile’s data, also what the people you share it with see: keep it like a password. A new address stops the old one at once. At most 60 pushes a minute, 1 MB each.')}
+            </p>
+            <p className="share-hint">{dataNote()}</p>
+          </section>
+        ) : (
+          <section className="share-section">
+            <p className="share-hint">
+              {t('This tile has no push address. Anyone who has one can replace the tile’s data, also what the people you share it with see, so make one only for a system you trust.')}
+            </p>
+            <p className="share-hint">{dataNote()}</p>
+            <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void run('create', () => client.createPushAddress(name))}>
+              {busy === 'create' ? <SpinnerIcon size={13} /> : <PushIcon size={13} />}
+              {t('Make a push address')}
+            </button>
+          </section>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <footer className="dialog-foot">
+          <span />
+          <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
+            {t('Done')}
+          </button>
+        </footer>
+      </div>
+    </dialog>
+  );
+}

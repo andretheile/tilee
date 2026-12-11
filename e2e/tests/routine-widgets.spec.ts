@@ -1,0 +1,115 @@
+// Routines and widgets, end to end: a routine the agent made for a shared
+// widget waits for the user, asks to write it, the user agrees in the routines panel,
+// and the routine's run may then write it; the tile says which routine keeps it current and runs it. And a narrow tile keeps its title.
+
+import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { apiCall, expect, frame, pinned, test } from '../support/server.ts';
+import { openSetting } from '../support/menu.ts';
+
+const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+
+test('a routine asks to write a shared widget, the user agrees, and its write then succeeds', async ({ world, server }) => {
+  const writes: number[] = [];
+  let made: number | undefined;
+  const { page, runner } = await world.user('rw', {
+    name: 'Ada Example',
+    onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
+      if (run.mode === 'builder') {
+        // The builder makes a routine for the widget and asks to write it: `bin/board routine add`,
+        // which the runner answers with the builder run's own token.
+        const routine = { title: 'Echo keeper', prompt: 'Keep the echo current.', schedule: { kind: 'every', minutes: 60 }, widget: 'echo', wantsWrites: ['echo'] };
+        made = (await r.asAgent(run, 'POST', '/api/routines', routine)).status;
+        await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'Echo keeper waits for you.', error: null, commit: null }]);
+        return;
+      }
+      // The routine's agent writes the widget it keeps current, with its own run token.
+      const res = await r.asAgent(run, 'PUT', '/api/data/echo', { text: `kept current ${writes.length + 1}` });
+      writes.push(res.status);
+      await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'NOTHING', error: null, commit: null }]);
+    },
+  });
+  await runner.connect();
+  await runner.reportAgents({ claude: agent });
+  await page.goto('/');
+  expect(await apiCall(page, server, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
+  expect(await apiCall(page, server, 'PUT', '/api/shares/echo', { lists: [], instance: 'view' })).toBe(200);
+  await page.reload();
+  await expect(page.locator(`${pinned('echo')} .share-badge`)).toBeVisible();
+
+  expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Keep the echo current with a routine', conversation: 'builder' })).toBe(202);
+  await expect.poll(() => made).toBe(201);
+
+  // An agent's routine is a proposal: the tile says it waits, and cannot run it.
+  const tile = page.locator(pinned('echo'));
+  await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Echo keeper waits for you');
+  await expect(tile.getByRole('button', { name: 'Run Echo keeper for Echo now' })).toBeDisabled();
+
+  // The routines panel shows it in full; the user allows it.
+  await openSetting(page, 'Routines');
+  const dialog = page.locator('dialog.settings-dialog');
+  const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
+  await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
+  await expect(proposal).toContainText('Every hour');
+  await expect(dialog.locator('.routine-waiting')).toHaveText('· waiting for you');
+  await proposal.getByRole('button', { name: 'Allow' }).click();
+  await expect(proposal).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // The tile says which routine keeps it current; its refresh action runs the routine.
+  await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Kept current by Echo keeper');
+  await tile.hover();
+  await tile.getByRole('button', { name: 'Run Echo keeper for Echo now' }).click();
+  await expect.poll(() => writes).toEqual([403]);
+
+  // The routines panel asks the user, naming the widget and who sees it.
+  await openSetting(page, 'Routines');
+  const question = dialog.getByRole('group', { name: 'Echo keeper asks to write Echo' });
+  await expect(question).toContainText('Shared with everyone on this server.');
+  await expect(dialog.locator('.routine-widget')).toHaveText('Keeps Echo current');
+  await question.getByRole('button', { name: 'Allow' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(dialog.locator('.routine-writes')).toContainText('May write Echo while it is shared.');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // Now the routine's run may write it, and the widget shows it.
+  await expect(tile.locator('.tile-refresh-label')).toHaveText(/^Kept current by Echo keeper, /);
+  await tile.hover();
+  await tile.getByRole('button', { name: 'Run Echo keeper for Echo now' }).click();
+  await expect.poll(() => writes).toEqual([403, 200]);
+  await expect(frame(page, 'echo').locator('#value')).toHaveText('kept current 2');
+
+  // The widget leaves the draft: the routine is switched off, and the panel offers to delete it.
+  const files = { ...runner.draft };
+  delete files['widgets/echo/index.html'];
+  delete files['widgets/echo/widget.json'];
+  const board = JSON.parse(files['board.json'] ?? '{}') as { pinned: { widget: string }[] };
+  board.pinned = board.pinned.filter((e) => e.widget !== 'echo');
+  files['board.json'] = JSON.stringify(board);
+  await runner.edit(files);
+  await openSetting(page, 'Routines');
+  const orphan = dialog.locator('.routine-orphan');
+  await expect(orphan).toContainText('is gone, so it is off');
+  await expect(dialog.getByRole('switch', { name: 'Echo keeper runs on its schedule' })).not.toBeChecked();
+  await orphan.getByRole('button', { name: 'Delete it' }).click();
+  await expect(dialog.getByText('No routines yet')).toBeVisible();
+});
+
+test('in a narrow tile the title keeps its room, and the refresh status shortens first', async ({ world }) => {
+  const { page, runner } = await world.user('ttl', { viewport: { width: 1280, height: 860 } });
+  await runner.connect();
+  await runner.uploadRefreshStatus({ weather: { ok: null, lastRun: null, lastSuccess: null, nextRun: null, message: '' } });
+  await page.goto('/');
+  const title = page.locator(`${pinned('weather')} .tile-title`);
+  await expect(title).toHaveText('Weather');
+  const truncated = () => title.evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(await truncated()).toBe(false);
+  // The chat makes the board, and the tile, narrower.
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+  const width = await page.locator(pinned('weather')).evaluate((el) => el.getBoundingClientRect().width);
+  expect(width).toBeLessThan(300);
+  expect(await truncated()).toBe(false);
+  // The status is down to its icon; its words are in the tooltip.
+  await expect(page.locator(`${pinned('weather')} .tile-refresh-label`)).toBeHidden();
+  await expect(page.locator(`${pinned('weather')} .tile-refresh`)).toHaveAttribute('data-state', 'never');
+});

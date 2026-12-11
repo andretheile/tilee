@@ -1,0 +1,488 @@
+// The First steps card on a person's own board: what a person who registered on a server that makes
+// workspaces on request and takes them on people's own computers (WORKSPACE_MODE=hybrid) sees on an
+// empty board, how the card follows the workspace from the request to ready, the AI and the first
+// message, what the chat and the agents panel say before there is a workspace, Hide and the account
+// menu's entry, German, a phone, an account with everything done, one past the first steps whose AI
+// is signed out, and a page account acted for. The workspace's step also on a server without a place
+// left, after a request that ended without a workspace, with a token of one's own before and after its
+// workspace connects, and on a server that takes only people's own computers.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { BrowserContext, Page } from '@playwright/test';
+import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
+import { firstStepsKey } from '../../shell/src/first-steps.ts';
+import { de } from '../../shell/src/i18n/de.ts';
+import { FakeRunner } from '../support/fake-runner.ts';
+import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
+import { apiCall, boardFiles, createAccount, expect, PASSWORD, signIn, test as base, uniqueHandle } from '../support/server.ts';
+import { chooseInMenu, menuEntry, openSetting } from '../support/menu.ts';
+
+const G = (key: keyof typeof de): string => de[key];
+
+interface Hybrid {
+  mail: MailHub;
+  stand: StandInProvisioner;
+}
+
+const test = base.extend<object, { hybrid: Hybrid }>({
+  hybrid: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-first-steps-'));
+      const socket = path.join(folder, 'hub.sock');
+      const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'hybrid', PROVISIONER_SOCKET: socket, MAX_WORKSPACES: '8' } });
+      const stand = new StandInProvisioner(socket, mail.server.admin('provisioner-token'));
+      expect(await stand.connect()).toBe(200);
+      // A new board starts empty: the gallery's starter is not put on it.
+      mail.server.admin('library', 'remove', 'st_todo');
+      await use({ mail, stand });
+      await stand.disconnect();
+      await mail.stop();
+      fs.rmSync(folder, { recursive: true, force: true });
+    },
+    { scope: 'worker' },
+  ],
+});
+
+/** An account opened with a mail address on the hub, signed in in `context`. */
+async function register(context: BrowserContext, mail: MailHub, handle: string): Promise<void> {
+  const address = `${handle}@example.org`;
+  const send = async (url: string, data: unknown) => {
+    const res = await context.request.post(`${mail.server.url}${url}`, { data, headers: { origin: mail.server.url } });
+    return { status: res.status(), body: await res.json().catch(() => null) };
+  };
+  expect((await send('/api/codes', { purpose: 'signup', address, language: 'en' })).status).toBe(202);
+  const code = codeOf(await nthMail(mail.relay, address, 1));
+  expect((await send('/api/codes/current/verify', { code })).status).toBe(200);
+  for (let attempt = 0; ; attempt++) {
+    const made = await send('/api/signup', { handle, name: 'Ada Example', password: PASSWORD, language: 'en' });
+    if (made.status === 201) break;
+    // At most two passwords are hashed at once: wait for a turn.
+    if (made.status !== 429 || attempt > 20) throw new Error(`could not open ${handle}: ${made.status} ${JSON.stringify(made.body)}`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+/** A hub of its own for one test, open to anyone, with `env`; `socket` is a path for a provisioner's socket. */
+async function ownHub(env: (socket: string) => Record<string, string>, use: (mail: MailHub) => Promise<void>): Promise<void> {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-first-steps-'));
+  const mail = await startMailHub({ env: { REGISTRATION: 'open', ...env(path.join(folder, 'hub.sock')) } });
+  try {
+    mail.server.admin('library', 'remove', 'st_todo');
+    await use(mail);
+  } finally {
+    await mail.stop();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+const card = (page: Page) => page.getByRole('region', { name: 'First steps' });
+const steps = (page: Page) => card(page).getByRole('list', { name: 'Steps' }).getByRole('listitem');
+const stored = (page: Page, handle: string) => page.evaluate((key) => window.localStorage.getItem(key), firstStepsKey(handle));
+
+test('a registered person: the card on the empty board, a workspace asked for and made, the AI, and the first message', async ({ browser, hybrid }) => {
+  const { mail, stand } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  const runners: FakeRunner[] = [];
+  try {
+    const handle = uniqueHandle('ada');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+
+    // The card stands in place of "Nothing here yet"; the first step is the next one.
+    await expect(card(page)).toBeVisible();
+    await expect(card(page)).toContainText('Your board is made of tiles');
+    await expect(page.getByText('Nothing here yet.')).toHaveCount(0);
+    await expect(page.getByText(/Tell the builder/)).toHaveCount(0);
+    await expect(steps(page)).toHaveCount(4);
+    await expect(steps(page).nth(0)).toHaveAttribute('data-next', '');
+    await expect(steps(page).nth(0)).toContainText('Next step');
+    await expect(steps(page).nth(0).getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/gallery');
+    const workspace = steps(page).nth(1);
+    await expect(workspace).toHaveAttribute('data-state', 'open');
+    await expect(workspace).toContainText('To do');
+    await expect(workspace).toContainText('Example makes one for you on its server.');
+    await expect(workspace.getByRole('button', { name: 'Or use your own computer' })).toBeVisible();
+    const ai = steps(page).nth(2);
+    await expect(ai).toHaveAttribute('data-state', 'blocked');
+    await expect(ai).toContainText('Not possible yet');
+    await expect(ai).toContainText('Possible once your workspace is ready.');
+    await expect(ai.getByRole('button')).toHaveCount(0);
+    await expect(steps(page).nth(3)).toContainText('Possible once your AI is connected.');
+
+    // Nothing says that a workspace is offline: there is none.
+    await expect(page.getByText('Workspace offline')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'No workspace yet' })).toBeVisible();
+
+    // The chat says what is true, and leads to the workspace's step.
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    const chat = page.getByRole('complementary', { name: 'Chat' });
+    await expect(chat.getByTestId('chat-no-workspace')).toHaveText(/You don't have a workspace yet\. The chat starts once you have one and your AI is connected\./);
+    await expect(chat).not.toContainText('offline');
+    await expect(chat).not.toContainText('Ask the builder');
+    await expect(chat.getByText('What the assistant does')).toBeVisible();
+    await chat.getByRole('tab', { name: 'Builder' }).click();
+    await expect(chat.getByText('What the builder does')).toBeVisible();
+    const input = chat.getByRole('textbox', { name: 'Message to the builder' });
+    await expect(input).toBeDisabled();
+    await expect(input).toHaveAttribute('placeholder', 'No workspace yet');
+    await chat.getByRole('button', { name: 'First steps' }).click();
+    await expect(chat).toHaveCount(0);
+    await expect(workspace.getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+
+    // So does the agents panel.
+    await openSetting(page, 'Agent sign-in');
+    const agents = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await expect(agents.getByTestId('agents-no-workspace')).toContainText("You don't have a workspace yet. Your AI signs in there, so a workspace comes first.");
+    await expect(agents).not.toContainText('offline');
+    await expect(agents).not.toContainText('has not reported its agents');
+    await agents.getByRole('button', { name: 'Done' }).click();
+
+    // The first step: a ready-made tile from the gallery, which a board on the hub takes by itself.
+    await steps(page).nth(0).getByRole('link', { name: 'Open the gallery' }).click();
+    await expect(page).toHaveURL(/\/gallery$/);
+    const countdown = page.locator('article.gallery-card[data-entry="st_countdown"]');
+    await countdown.getByRole('button', { name: 'Add to my board' }).click();
+    await expect(countdown.locator('.gallery-added')).toBeVisible();
+    await page.goto('/');
+    await expect(steps(page).nth(0)).toHaveAttribute('data-state', 'done');
+    await expect(workspace).toHaveAttribute('data-next', '');
+
+    // Asked for: being made, with the words of /welcome; nothing is offline meanwhile.
+    await workspace.getByRole('button', { name: 'Get a workspace on this server' }).click();
+    const job = await stand.waitForJob((j) => j.handle === handle && j.type === 'create');
+    await expect(workspace).toHaveAttribute('data-state', 'going');
+    await expect(workspace).toContainText('In progress');
+    await expect(workspace.getByTestId('workspace-strip')).toContainText('Setting up your workspace');
+    await expect(ai).toHaveAttribute('data-state', 'blocked');
+    // The head says so too, never that the workspace is offline; pressed, it leads to the workspace's step.
+    const making = page.getByRole('button', { name: 'Setting up your workspace' });
+    await expect(making).toBeVisible();
+    await expect(making).toHaveAttribute('title', /usually takes less than a minute/);
+    await expect(page.getByText('Workspace offline')).toHaveCount(0);
+    await making.click();
+    await expect(workspace.getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+    await stand.steps(job.id);
+    expect((await stand.done(job.id, true)).status).toBe(200);
+    const runner = new FakeRunner(mail.server.url, job.token!);
+    runners.push(runner);
+    await runner.connect();
+
+    // Ready: the check mark, and where it runs; the head has nothing to say; the AI is the next step now.
+    await expect(workspace).toHaveAttribute('data-state', 'done');
+    await expect(making).toHaveCount(0);
+    await expect(page.locator('.topbar .ws-offline')).toHaveCount(0);
+    await expect(workspace).toContainText('Done');
+    await expect(workspace).toContainText('It is ready, and runs on the server of Example.');
+    await expect(ai).toHaveAttribute('data-state', 'open');
+    await expect(ai).toHaveAttribute('data-next', '');
+    await expect(ai).toContainText('Example works with an AI subscription you already have.');
+    await ai.getByRole('button', { name: 'Choose your AI' }).click();
+    await expect(page.getByRole('dialog', { name: 'Agent sign-in' }).getByTestId('agents-no-workspace')).toHaveCount(0);
+    await page.getByRole('dialog', { name: 'Agent sign-in' }).getByRole('button', { name: 'Done' }).click();
+
+    // The workspace reports an agent signed in: the AI's step is done, and the builder's is next.
+    await runner.setAgent('claude', { signedIn: true, method: 'subscription' });
+    await expect(ai).toHaveAttribute('data-state', 'done');
+    await expect(ai).toContainText('Claude Code is connected');
+    const ask = steps(page).nth(3);
+    await expect(ask).toHaveAttribute('data-next', '');
+    // An example fills the builder's input; nothing is sent.
+    await ask.getByRole('group', { name: 'Examples' }).getByRole('button', { name: 'Make the colours warmer' }).click();
+    const builderInput = page.getByRole('complementary', { name: 'Chat' }).getByRole('textbox', { name: 'Message to the builder' });
+    await expect(builderInput).toHaveValue('Make the colours warmer');
+    await page.waitForTimeout(300);
+    expect(runner.received.filter((trigger) => trigger.type === 'agent-run')).toEqual([]);
+    await expect(ask).toHaveAttribute('data-state', 'open');
+
+    // Sent: every step is done, and the browser keeps that for the next load.
+    await page.getByRole('complementary', { name: 'Chat' }).getByRole('button', { name: 'Send' }).click();
+    await expect(ask).toHaveAttribute('data-state', 'done');
+    await expect(card(page)).toContainText('Everything is set up.');
+    await expect.poll(() => stored(page, handle)).toBe('done');
+    await page.reload();
+    await expect(page.locator('.board-title')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(card(page)).toHaveCount(0);
+  } finally {
+    for (const runner of runners) await runner.disconnect();
+    await context.close();
+  }
+});
+
+test('Hide puts the card away, also after a reload; the board and the account menu bring it back; in German', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    const handle = uniqueHandle('bea');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(card(page)).toBeVisible();
+
+    await card(page).getByRole('button', { name: 'Hide' }).click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.locator('.account-button')).toBeFocused();
+    const empty = page.locator('.empty');
+    await expect(empty).toContainText('Nothing here yet.');
+    await expect(empty).toContainText('Take a ready-made tile from the gallery. For tiles of your own you need a workspace: First steps shows how to get one.');
+    await page.reload();
+    await expect(empty).toContainText('Take a ready-made tile from the gallery.');
+    await page.waitForTimeout(300);
+    await expect(card(page)).toHaveCount(0);
+    expect(await stored(page, handle)).toBe('hidden');
+    // What the browser keeps names nobody.
+    expect(await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))).not.toContain(handle);
+
+    // The empty board's sentence leads to the workspace's step.
+    await empty.getByRole('button', { name: 'First steps' }).click();
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).getByRole('heading', { name: 'Get your workspace' })).toBeFocused();
+    expect(await stored(page, handle)).toBeNull();
+
+    // The account menu's entry: the card again, its heading focused; a later load shows it by itself.
+    await card(page).getByRole('button', { name: 'Hide' }).click();
+    await page.getByRole('button', { name: 'Account: Ada Example' }).click();
+    await chooseInMenu(page, 'First steps');
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).getByRole('heading', { name: 'First steps', exact: true })).toBeFocused();
+    await page.reload();
+    await expect(card(page)).toBeVisible();
+
+    // German.
+    expect(await apiCall(page, mail.server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+    await page.reload();
+    const german = page.getByRole('region', { name: G('First steps') });
+    await expect(german).toBeVisible();
+    await expect(german.getByRole('heading', { name: G('Get your workspace') })).toBeVisible();
+    await expect(german.getByRole('button', { name: G('Get a workspace on this server') })).toBeVisible();
+    await expect(german.getByRole('heading', { name: G('How it works') })).toBeVisible();
+    await expect(german.getByRole('list', { name: G('Steps') }).getByRole('listitem').nth(2)).toContainText(G('Possible once your workspace is ready.'));
+    await expect(page.getByRole('button', { name: G('No workspace yet') })).toBeVisible();
+    await german.getByRole('button', { name: G('Hide') }).click();
+    await expect(page.locator('.empty')).toContainText(G('Nothing here yet.'));
+    await expect(page.locator('.empty').getByRole('button', { name: G('First steps') })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('on a phone the card reads in one column, nothing wider than the screen', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { isMobile: true, hasTouch: true });
+  try {
+    const handle = uniqueHandle('cleo');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(card(page)).toBeVisible();
+    await expect(steps(page)).toHaveCount(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const target of await card(page).locator('button, a').all()) {
+      const box = await target.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+    }
+    // One below the other.
+    const first = (await steps(page).nth(0).boundingBox())!;
+    const second = (await steps(page).nth(1).boundingBox())!;
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
+    expect(Math.abs(second.x - first.x)).toBeLessThan(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a page account acted for never shows the card, nor the menu entry', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    const handle = uniqueHandle('dora');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(card(page)).toBeVisible();
+    const club = uniqueHandle('club');
+    const headers = { origin: mail.server.url, 'content-type': 'application/json' };
+    expect((await page.request.post('/api/page-accounts', { headers, data: { handle: club, name: 'Field Club' } })).status()).toBe(201);
+    expect((await page.request.post('/api/session/act-as', { headers, data: { handle: club } })).status()).toBe(200);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /Account: Field Club, a page account/ })).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(card(page)).toHaveCount(0);
+    await page.getByRole('button', { name: /Account: Field Club, a page account/ }).click();
+    await expect(await menuEntry(page, 'Back to your own board')).toBeVisible();
+    await expect(await menuEntry(page, 'First steps')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an account with every step done never sees the card by itself; the menu shows it with every check', async ({ browser, server, world }) => {
+  const handle = uniqueHandle('eve');
+  await createAccount(server, handle, 'Eve Example');
+  const runner = world.runner(handle);
+  await runner.commit('Initial board', boardFiles(1));
+  await runner.connect();
+  await runner.setAgent('claude', { signedIn: true, method: 'subscription' });
+  // A context of its own: the world's pages keep the card hidden.
+  const context = await browser.newContext({ baseURL: server.url, viewport: { width: 1280, height: 900 } });
+  try {
+    await signIn(context, server, handle);
+    const page = await context.newPage();
+    expect(await apiCall(page, server, 'POST', '/api/chat/messages', { conversation: 'builder', text: 'A list of things to do this week' })).toBe(202);
+    await page.goto('/');
+    await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
+    await expect.poll(() => stored(page, handle)).toBe('done');
+    await expect(card(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Account: Eve Example' }).click();
+    await chooseInMenu(page, 'First steps');
+    await expect(card(page)).toBeVisible();
+    for (let i = 0; i < 4; i++) await expect(steps(page).nth(i)).toHaveAttribute('data-state', 'done');
+    await expect(card(page)).toContainText('Everything is set up.');
+    await expect(card(page)).toContainText('Claude Code is connected');
+  } finally {
+    await context.close();
+  }
+});
+
+test('past the first steps, with the AI signed out: no card by itself; the menu shows the AI step open with its button', async ({ browser, server, world }) => {
+  const handle = uniqueHandle('fay');
+  await createAccount(server, handle, 'Fay Example');
+  const runner = world.runner(handle);
+  await runner.commit('Initial board', boardFiles(1));
+  await runner.connect();
+  await runner.setAgent('claude', { signedIn: true, method: 'subscription' });
+  // A context of its own: the world's pages keep the card hidden.
+  const context = await browser.newContext({ baseURL: server.url, viewport: { width: 1280, height: 900 } });
+  try {
+    await signIn(context, server, handle);
+    const page = await context.newPage();
+    expect(await apiCall(page, server, 'POST', '/api/chat/messages', { conversation: 'builder', text: 'A list of things to do this week' })).toBe(202);
+    // The AI's sign-in ends afterwards.
+    await runner.setAgent('claude', { signedIn: false, method: null, expiresAt: null });
+    await page.goto('/');
+    await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
+    await expect.poll(() => stored(page, handle)).toBe('done');
+    await expect(card(page)).toHaveCount(0);
+
+    // The steps say what is the case now.
+    await page.getByRole('button', { name: 'Account: Fay Example' }).click();
+    await chooseInMenu(page, 'First steps');
+    await expect(card(page)).toBeVisible();
+    await expect(steps(page).nth(0)).toHaveAttribute('data-state', 'done');
+    await expect(steps(page).nth(1)).toHaveAttribute('data-state', 'done');
+    const ai = steps(page).nth(2);
+    await expect(ai).toHaveAttribute('data-state', 'open');
+    await expect(ai).toHaveAttribute('data-next', '');
+    await expect(ai).toContainText('Next step');
+    await expect(ai.getByRole('button', { name: 'Choose your AI' })).toBeVisible();
+    await expect(steps(page).nth(3)).toHaveAttribute('data-state', 'done');
+    await expect(card(page)).not.toContainText('Everything is set up.');
+  } finally {
+    await context.close();
+  }
+});
+
+test('the workspace step after a request that ended without a workspace: it says so, and asks again', async ({ browser, hybrid }) => {
+  const { mail, stand } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  try {
+    const handle = uniqueHandle('gil');
+    await register(context, mail, handle);
+    const page = await context.newPage();
+    await page.goto('/');
+    const workspace = steps(page).nth(1);
+    await workspace.getByRole('button', { name: 'Get a workspace on this server' }).click();
+    const job = await stand.waitForJob((j) => j.handle === handle && j.type === 'create');
+    await expect(workspace).toHaveAttribute('data-state', 'going');
+    await stand.step(job.id, 'accepted');
+    expect((await stand.done(job.id, false, 'image_missing', 'the image is not on this machine', null)).status).toBe(200);
+
+    await expect(workspace).toContainText("The workspace you asked for couldn't be made.");
+    await expect(workspace).toContainText('You can ask for one again.');
+    await expect(workspace).toHaveAttribute('data-state', 'open');
+    await expect(workspace).not.toContainText('not on this machine');
+    await expect(steps(page).nth(2)).toHaveAttribute('data-state', 'blocked');
+    await workspace.getByRole('button', { name: 'Get a workspace on this server' }).click();
+    await stand.waitForJob((j) => j.handle === handle && j.type === 'create' && j.id !== job.id);
+    await expect(workspace).toHaveAttribute('data-state', 'going');
+  } finally {
+    await context.close();
+  }
+});
+
+test('the workspace step with a token of one\'s own: it waits for the workspace, then is ready on the person\'s own computer', async ({ browser, hybrid }) => {
+  const { mail } = hybrid;
+  const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+  let runner: FakeRunner | null = null;
+  try {
+    const handle = uniqueHandle('hal');
+    await register(context, mail, handle);
+    const url = mail.server.url;
+    const made = await context.request.post(`${url}/api/me/workspace/token`, { data: { password: PASSWORD }, headers: { origin: url } });
+    expect(made.status()).toBe(201);
+    const token = ((await made.json()) as { token: string }).token;
+    const page = await context.newPage();
+    await page.goto('/');
+    const workspace = steps(page).nth(1);
+    await expect(workspace).toHaveAttribute('data-state', 'going');
+    await expect(workspace).toContainText('In progress');
+    await expect(workspace).toContainText('Your board waits for the workspace on your own computer to connect.');
+    await expect(workspace.getByRole('button', { name: 'Open the workspace settings' })).toBeVisible();
+    await expect(steps(page).nth(2)).toHaveAttribute('data-state', 'blocked');
+
+    runner = new FakeRunner(url, token);
+    await runner.connect();
+    await expect(workspace).toHaveAttribute('data-state', 'done');
+    await expect(workspace).toContainText('It is ready, and runs on your own computer.');
+    await expect(steps(page).nth(2)).toHaveAttribute('data-state', 'open');
+  } finally {
+    await runner?.disconnect();
+    await context.close();
+  }
+});
+
+test('the workspace step on a server without a place left: it says so, and leads to one\'s own computer', async ({ browser }) => {
+  await ownHub(
+    (socket) => ({ WORKSPACE_MODE: 'hybrid', PROVISIONER_SOCKET: socket, MAX_WORKSPACES: '0' }),
+    async (mail) => {
+      const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+      try {
+        await register(context, mail, uniqueHandle('ida'));
+        const page = await context.newPage();
+        await page.goto('/');
+        const workspace = steps(page).nth(1);
+        await expect(workspace).toContainText('Example has no place left for a new workspace right now. You can run one on your own computer instead.');
+        await expect(workspace.getByRole('button', { name: 'Get a workspace on this server' })).toHaveCount(0);
+        await workspace.getByRole('button', { name: 'Use your own computer' }).click();
+        await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute('aria-current', 'page');
+      } finally {
+        await context.close();
+      }
+    },
+  );
+});
+
+test('the workspace step on a server that takes only people\'s own computers: the way is the workspace settings', async ({ browser }) => {
+  await ownHub(
+    () => ({ WORKSPACE_MODE: 'byo' }),
+    async (mail) => {
+      const context = await newBrowserContext(browser, mail.server, { viewport: { width: 1280, height: 900 } });
+      try {
+        await register(context, mail, uniqueHandle('jo'));
+        const page = await context.newPage();
+        await page.goto('/');
+        const workspace = steps(page).nth(1);
+        await expect(workspace).toContainText('On Example, it runs on your own computer, which needs Docker there. Settings, Workspace shows each step.');
+        await expect(workspace.getByRole('button', { name: 'Get a workspace on this server' })).toHaveCount(0);
+        await workspace.getByRole('button', { name: 'Open the workspace settings' }).click();
+        await expect(page.getByRole('dialog').locator('nav.settings-nav').getByRole('link', { name: 'Workspace', exact: true })).toHaveAttribute('aria-current', 'page');
+      } finally {
+        await context.close();
+      }
+    },
+  );
+});

@@ -1,0 +1,46 @@
+#!/usr/bin/python3 -IB
+# `opencode` in the workspace image. Every start of OpenCode by its name goes through this program:
+# the runner's runs and status calls, a terminal of the server (scripts/ws --as opencode), Docker
+# Compose's `exec` on one's own computer, and a start by hand in any folder, the repository
+# included. It sets OpenCode's switches, whatever the caller's environment says, and then becomes
+# the real program, /opt/opencode/opencode (root's, on no search path), keeping its process id and
+# the name `opencode`.
+#
+# The switches are what keeps the repository out (OpenCode 1.19.6's source: config/paths.ts,
+# config/config.ts, plugin/index.ts, session/instruction.ts): no project configuration (opencode.json,
+# opencode.jsonc, the .opencode folders with their plugins, tools, agents and commands, the project's
+# instruction files), no plugin that is not built in and none of the built-in ones, no CLAUDE.md and
+# no skills of .claude or .agents, no downloads of language servers or of the list of models, no
+# update; and its configuration folder is the image's, root's, which nothing in the workspace can
+# change and where OpenCode installs nothing. Without them, `opencode auth login` started in
+# /workspace would load the repository's configuration and plugins as `opencode`, beside its keys,
+# while a person types one. runner/src/agents/opencode.ts gives every start the same switches
+# (OPENCODE_ENV); a test compares the two lists.
+#
+# A start that names the real program by its path gets none of this: that is a person's own
+# deliberate choice in their own terminal; nothing of the workspace starts OpenCode so.
+
+import os
+import sys
+
+REAL = '/opt/opencode/opencode'
+SWITCHES = {
+    'OPENCODE_DISABLE_PROJECT_CONFIG': 'true',
+    'OPENCODE_DISABLE_CLAUDE_CODE': 'true',
+    'OPENCODE_DISABLE_EXTERNAL_SKILLS': 'true',
+    'OPENCODE_PURE': 'true',
+    'OPENCODE_DISABLE_DEFAULT_PLUGINS': 'true',
+    'OPENCODE_DISABLE_LSP_DOWNLOAD': 'true',
+    'OPENCODE_DISABLE_MODELS_FETCH': 'true',
+    'OPENCODE_DISABLE_AUTOUPDATE': 'true',
+    'OPENCODE_DISABLE_TERMINAL_TITLE': 'true',
+    'XDG_CONFIG_HOME': '/opt/board/opencode/xdg',
+}
+
+if __name__ == '__main__':
+    os.environ.update(SWITCHES)
+    try:
+        os.execv(REAL, ['opencode', *sys.argv[1:]])
+    except OSError as e:
+        print(f'opencode: {REAL}: {e.strerror} (this image has no OpenCode: build it with WITH_OPENCODE=1)', file=sys.stderr)
+        sys.exit(127)

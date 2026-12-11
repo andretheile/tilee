@@ -1,0 +1,234 @@
+{
+  "format": 1,
+  "ideas": [
+    {
+      "name": "family-board",
+      "version": 1,
+      "en": {
+        "title": "Notes for the whole family",
+        "description": "A shared pinboard: notes anyone in the family can add, with the newest on top."
+      },
+      "de": {
+        "title": "Notizen für die ganze Familie",
+        "description": "Eine gemeinsame Pinnwand: Notizen, die alle in der Familie anpinnen können, die neueste oben."
+      },
+      "files": [
+        {
+          "path": "tiles/family-board/idea.json",
+          "sha256": "b094c2841aa677f0a7f5f51cbed86df44a93e45f725c122faa5af355ec21ae84",
+          "size": 465
+        },
+        {
+          "path": "tiles/family-board/index.html",
+          "sha256": "9309e43ab6159d1109439314cb4d38d259b99a8576ec2becd3fd1a2931d9df69",
+          "size": 9647
+        },
+        {
+          "path": "tiles/family-board/widget.json",
+          "sha256": "d78c3091de2fbd95c4c356d4375c1146c06e73161a5d920f84ad3780ac635041",
+          "size": 195
+        },
+        {
+          "path": "tiles/family-board/example.json",
+          "sha256": "fb5ae249386702d6a6aa962bf81c3627986b9746b466ba5538dcdf2aee3772fd",
+          "size": 410
+        }
+      ]
+    },
+    {
+      "name": "garmin-coach",
+      "version": 1,
+      "en": {
+        "title": "Garmin Coach",
+        "description": "Sync your Garmin data and display it in dashboards. If you have ai, you can chat with your data"
+      },
+      "de": {
+        "title": "Garmin Lauf-Coach",
+        "description": "Garmin-Sync und Lauf-Cockpit über Thresy: Übersicht, letzte Nacht, letzte Läufe, Trends (Umfang, HRV, Schlaf), Laufschuhe und Jahresvergleich."
+      },
+      "files": [
+        {
+          "path": "tiles/garmin-coach/idea.json",
+          "sha256": "62786673f21a7919ca7d184742e9d1880d07d050c57872451f5d38d283ddedc6",
+          "size": 477
+        },
+        {
+          "path": "tiles/garmin-coach/index.html",
+          "sha256": "9d4cbad1065ee141ef097e3f1595df52463ca309e7d5af63bbb6eba9019438df",
+          "size": 42791
+        },
+        {
+          "path": "tiles/garmin-coach/widget.json",
+          "sha256": "9c9de8488a6790a33f0918bab775ae4580334d0b51ae555aa75c256e606018f1",
+          "size": 1610
+        },
+        {
+          "path": "tiles/garmin-coach/example.json",
+          "sha256": "760b55fe16afb8a912eda816ed6f71ae2aea4828c32733786b873577d70029c0",
+          "size": 5260
+        },
+        {
+          "path": "tiles/garmin-coach/connect.py",
+          "sha256": "7b2316b8beec6bf6bb551265b33cc138485eafe24ff72dd78a46356c36c06ad5",
+          "size": 2951
+        },
+        {
+          "path": "tiles/garmin-coach/job.py",
+          "sha256": "9c1f8fa9ddf01718d73a8c25bb2df1527b3936ba1be145045787b65f64cced75",
+          "size": 4092
+        },
+        {
+          "path": "tiles/garmin-coach/refresh.py",
+          "sha256": "869b7dab645ab65e3bbe04f2b2f60affd75012bdda52b4fb55e69d507ed4b2a9",
+          "size": 18135
+        }
+      ]
+    },
+    {
+      "name": "kaffee-dialin",
+      "version": 1,
+      "en": {
+        "title": "Coffee Dial-In",
+        "description": "Dial in coffee beans across Espresso, AeroPress, Filter/V60 and French Press with grinder range calibration, variable RPM guidance, 1–5 roast levels, bean composition, sensory scales and a coffee compass (English default, auto-switches to German)."
+      },
+      "files": [
+        {
+          "path": "tiles/kaffee-dialin/idea.json",
+          "sha256": "1e48cf80b9813d5aa03673de1c1bc3ff1ee0df3e0cd0dcf2aae87742c1d0c457",
+          "size": 417
+        },
+        {
+          "path": "tiles/kaffee-dialin/index.html",
+          "sha256": "49ccd2b008a451aab894b6c4adcaaa31ef4b8f3faedccf3307444ce7231edb52",
+          "size": 134975
+        },
+        {
+          "path": "tiles/kaffee-dialin/widget.json",
+          "sha256": "9b1cb4d040494ace634a2fe3bc2a988716873ec737f25fcaf69bbb1f1a9b5384",
+          "size": 378
+        },
+        {
+          "path": "tiles/kaffee-dialin/example.json",
+          "sha256": "b6e6388860194e640ecdd51daafb3d5a9ecc497c6b08b849e34b3e6f2d7f1634",
+          "size": 3439
+        }
+      ]
+    },
+    {
+      "name": "packing-list",
+      "version": 1,
+      "en": {
+        "title": "Packing list",
+        "description": "A list you reuse for every trip, ticked off while packing and reset for the next one."
+      },
+      "de": {
+        "title": "Packliste",
+        "description": "Eine Liste für jede Reise: beim Packen abhaken und für die nächste Reise mit einem Mal zurücksetzen."
+      },
+      "files": [
+        {
+          "path": "tiles/packing-list/idea.json",
+          "sha256": "a0f660b6ae9e5568fd02e642ce29278ed3be91fd04345f69ef662bd14382d4b0",
+          "size": 448
+        },
+        {
+          "path": "tiles/packing-list/index.html",
+          "sha256": "777e0837365a43d3f64d3b798d92efc8d8c7e66bbe90880baa67537bd5f1cc70",
+          "size": 10904
+        },
+        {
+          "path": "tiles/packing-list/widget.json",
+          "sha256": "8dfe2b987ad80d474c2e6fa88fbe89216b5eaae5f489bfedb6ccda98e84d68d5",
+          "size": 228
+        },
+        {
+          "path": "tiles/packing-list/example.json",
+          "sha256": "45c4220943340be87f128f0393c4951d2f1886e0991ed05341658da4666db2e6",
+          "size": 482
+        }
+      ]
+    },
+    {
+      "name": "reading-list",
+      "version": 1,
+      "en": {
+        "title": "Books I'm reading",
+        "description": "What you are reading now with the page you are on, and the pile of what comes next."
+      },
+      "de": {
+        "title": "Was ich gerade lese",
+        "description": "Die Bücher, die du gerade liest, mit der Seite, auf der du bist, und der Stapel für danach."
+      },
+      "files": [
+        {
+          "path": "tiles/reading-list/idea.json",
+          "sha256": "b2148ca88d80f5108aefe19465815f3680142f1a558e1492238ec80bf74e2024",
+          "size": 436
+        },
+        {
+          "path": "tiles/reading-list/index.html",
+          "sha256": "6c2e8eccc55564e1fdf9e421ea41b9b08f4481d71bc363890e75c3ac5603190e",
+          "size": 13893
+        },
+        {
+          "path": "tiles/reading-list/widget.json",
+          "sha256": "b957a3ed90c8dd1d0e08446375f2689d83563d0d4578112770e5451949f285d0",
+          "size": 205
+        },
+        {
+          "path": "tiles/reading-list/example.json",
+          "sha256": "a973c7f53898184efa56fe8a904f256d796351f0db05576fe676f15b52b69a95",
+          "size": 680
+        }
+      ]
+    },
+    {
+      "name": "wochen-whiteboard",
+      "version": 1,
+      "en": {
+        "title": "Wochen-Whiteboard",
+        "description": "Gemeinsames Miro-ähnliches Whiteboard für die Wochenplanung mit Sticky Notes, Wochen- und freien Rastern (Grids), Verbindungslinien/Pfeilen, Freihand-Stift, Textfeldern und mehreren Seiten. Nutzt board.update() für gleichzeitiges Bearbeiten."
+      },
+      "files": [
+        {
+          "path": "tiles/wochen-whiteboard/idea.json",
+          "sha256": "0cca6bfb97754acf14686ca931f99936fdb997529dfabba86e51baa7fa891392",
+          "size": 416
+        },
+        {
+          "path": "tiles/wochen-whiteboard/index.html",
+          "sha256": "c6753da14430f1c23fc7d6562db3b27396e2b2bf1fed54e2d30f5dd54e2fa0c9",
+          "size": 63326
+        },
+        {
+          "path": "tiles/wochen-whiteboard/widget.json",
+          "sha256": "dbf2f63a7f2c79fbba5b179aec29f53dc054c04308695f5747c6388b18341512",
+          "size": 377
+        },
+        {
+          "path": "tiles/wochen-whiteboard/example.json",
+          "sha256": "782ceefc849758f0b1a2d4b68a3daa877c526655620aee34fd0b9a5346a20d62",
+          "size": 2569
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "thresy",
+      "version": 1,
+      "files": [
+        {
+          "path": "projects/thresy/project.json",
+          "sha256": "48a19c8f12261ab96323139a216639996d73186aea0ad4cf56e9dd128a6ebf49",
+          "size": 448
+        },
+        {
+          "path": "projects/thresy/lock.txt",
+          "sha256": "65a4443aff57b2113fc3e74954be75e7f460e6d362358ee7679a4946f4faa012",
+          "size": 42240
+        }
+      ]
+    }
+  ]
+}

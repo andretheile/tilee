@@ -1,0 +1,1034 @@
+/*
+ * DESIGN.md says what holds for every style.
+ * The look of the style `atelier` (every rule under :root[data-style='atelier']), and the parts of
+ * the page that every style shares: the board mark in the header, the dock, the colour
+ * plate picker, the sign-in pages and the view transitions. A board that names another style keeps
+ * that style's look: nothing here changes clean, paper, contrast, soft or neon.
+ */
+
+:root {
+  /* What shows before the script applies a theme, and while a board loads: the standard look's
+   * tokens (DEFAULT_THEME in the system's light or dark), pinned to them by hub/test/theme.test.ts. */
+  --board-bg: #ffffff;
+  --board-surface: #ffffff;
+  --board-fg: #000000;
+  --board-muted: #333333;
+  --board-border: #6b6b6b;
+  --board-accent: #57534e;
+  --board-accent-fg: #ffffff;
+  --board-radius: 8px;
+  --board-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --board-danger: #a3001b;
+  --board-warning: #5e3c00;
+  --board-success: #00592c;
+  /* Atelier's display serif, read only under :root[data-style='atelier']. */
+  --board-display: 'Newsreader', ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --tile-rim: inset 0 1px 0 rgb(255 255 255 / 0.78);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --board-bg: #000000;
+    --board-surface: #000000;
+    --board-fg: #ffffff;
+    --board-muted: #d4d4d4;
+    --board-border: #a3a3a3;
+    --board-accent: #9e9a93;
+    --board-accent-fg: #0b0b10;
+    --board-danger: #ff9aa8;
+    --board-warning: #ffd27a;
+    --board-success: #6ff0ae;
+    --tile-rim: inset 0 1px 0 rgb(255 248 236 / 0.06);
+  }
+}
+
+:root[data-mode='dark'] {
+  --tile-rim: inset 0 1px 0 rgb(255 248 236 / 0.06);
+}
+
+/* Tabular numerals across numbers, dates, temperatures and counts */
+:root[data-style='atelier'] body {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- View Transitions API sweep */
+
+@keyframes atelier-theme-reveal {
+  from {
+    clip-path: circle(0% at 88% 8%);
+  }
+  to {
+    clip-path: circle(150% at 88% 8%);
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: atelier-theme-reveal 440ms var(--ease-spring);
+}
+
+/* ---------------------------------------------------------------- Atelier Ceramic surface craft */
+
+:root[data-style='atelier'] {
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --tile-shadow: var(--tile-rim), var(--board-shadow);
+}
+
+/*
+ * A lower tile bar for a mouse. On a touch screen the bar keeps the 44 pixels of the touch rule
+ * (styles.css), which its buttons have too, so that none of them reaches over the widget's frame.
+ */
+@media not all and (pointer: coarse) {
+  :root[data-style='atelier'] {
+    --bar: 32px;
+  }
+}
+
+/*
+ * Architectural micro-grout dot grid on canvas, hidden over custom backgrounds; and while the board's
+ * own theme is not known yet (data-look="pending", hooks.ts), when the page shows only its plain
+ * background in the system's light or dark.
+ */
+:root[data-style='atelier']:not([data-backdrop]):not([data-look='pending']) body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--board-fg) 14%, transparent) 0.75px, transparent 0.75px);
+  background-size: 24px 24px;
+  opacity: 0.45;
+}
+
+:root[data-style='atelier'] .board-title {
+  font-family: var(--board-display);
+  font-size: clamp(23px, 1.9vw + 13px, 30px);
+  font-weight: 480;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+:root[data-style='atelier'] .board-date {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+/*
+ * Under the pointer a tile shows a deeper shadow and a darker border; it never moves (nothing of the
+ * page moves a widget's frame, and the ring of the keyboard moves nothing).
+ */
+:root[data-style='atelier'] .tile {
+  transition:
+    border-color 180ms ease,
+    box-shadow 240ms var(--ease-spring);
+}
+
+:root[data-style='atelier'] .tile:hover {
+  border-color: color-mix(in srgb, var(--board-fg) 20%, var(--board-border));
+  box-shadow: var(--tile-rim), 0 10px 26px -12px rgb(27 25 23 / 0.16);
+}
+
+:root[data-style='atelier'][data-mode='dark'] .tile:hover {
+  box-shadow: var(--tile-rim), 0 12px 28px -10px rgb(0 0 0 / 0.62);
+}
+
+:root[data-style='atelier'] .tile-bar {
+  padding: 0 8px 0 14px;
+}
+
+:root[data-style='atelier'] .tile-title {
+  color: var(--board-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+/* atelier: the notch on Now tiles */
+:root[data-style='atelier'] .now-item > .tile {
+  border-color: color-mix(in srgb, var(--board-accent) 26%, var(--board-border));
+}
+
+:root[data-style='atelier'] .now-item > .tile::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  z-index: 3;
+  width: 28px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--board-accent);
+  pointer-events: none;
+}
+
+:root[data-style='atelier'] .zone-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+}
+
+:root[data-style='atelier'] .zone-label::before {
+  display: none;
+}
+
+:root[data-style='atelier'] .now-by {
+  border-radius: calc(min(var(--board-radius), 10px) * 0.5);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+}
+
+/* A focused field: an ink ring, as the terracotta accent reads like an error on a field. */
+:root[data-style='atelier'] .input:focus,
+:root[data-style='atelier'] .chat-composer:focus-within {
+  border-color: color-mix(in srgb, var(--board-fg) 62%, var(--board-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-fg) 12%, transparent);
+}
+
+:root[data-style='atelier'] .button,
+:root[data-style='atelier'] .problems-button {
+  border-radius: calc(min(var(--board-radius), 12px) * 0.75);
+}
+
+/* Tactile press feedback across controls (a button, never a tile) */
+:root[data-style='atelier'] .button:active:not(:disabled),
+:root[data-style='atelier'] .problems-button:active:not(:disabled),
+:root[data-style='atelier'] .icon-button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* ---------------------------------------------------------------- status dots without glowing halos */
+
+:root[data-style='atelier'] .conn-dot,
+:root[data-style='atelier'] .zone-label::before,
+:root[data-style='atelier'] .chat-agent-dot[data-ok],
+:root[data-style='atelier'] .chat-tab-dot {
+  box-shadow: none;
+}
+
+/*
+ * Calm when healthy: a smaller dot and smaller text, never fainter text. "Live" keeps the muted
+ * colour at full strength, which each style keeps at AA (contrast: AAA) on the page and on a plate;
+ * hub/test/status-contrast.test.ts checks that no rule here fades it.
+ */
+:root[data-style='atelier'] .conn[data-connection='live'] {
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+:root[data-style='atelier'] .conn[data-connection='live'] .conn-dot {
+  width: 6px;
+  height: 6px;
+}
+
+/* ---------------------------------------------------------------- minimal topbar + brand monogram */
+
+.topbar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.topbar-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--board-fg);
+}
+
+.topbar-heading .board-date {
+  margin-left: 33px;
+}
+
+/* De-cluttered secondary topbar actions: ghost controls instead of bordered pill chips */
+:root[data-style='atelier'] .topbar-actions {
+  gap: 8px;
+}
+
+:root[data-style='atelier'] .topbar-actions .gallery-link,
+:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--board-muted);
+}
+
+:root[data-style='atelier'] .topbar-actions .gallery-link:hover,
+:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']):hover {
+  border-color: var(--board-border);
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+:root[data-style='atelier'][data-backdrop] .topbar-actions .gallery-link,
+:root[data-style='atelier'][data-backdrop] .topbar-actions .arrange-button:not([aria-pressed='true']) {
+  background: var(--tile-fill, var(--board-surface));
+  color: var(--board-fg);
+}
+
+/* ---------------------------------------------------------------- main tiles and sub-tiles */
+
+/* "Collapse all" is a quiet control of the header, as Gallery and Arrange are; pressed, it keeps dev's tint. */
+:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--board-muted);
+}
+
+:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']):hover {
+  border-color: var(--board-border);
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+:root[data-style='atelier'][data-backdrop] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
+  background: var(--tile-fill, var(--board-surface));
+  color: var(--board-fg);
+}
+
+/* Collapsed, the board's title stays the display serif, smaller. */
+:root[data-style='atelier'] .page[data-collapsed-all] .board-title {
+  font-size: 1.4rem;
+}
+
+/* The tab strip of a main tile shown as tabs: atelier's rounded keys, the chosen one with the tile's rim. */
+:root[data-style='atelier'] .tile-bundle-tab,
+:root[data-style='atelier'] .tile-bundle-open-icon {
+  border-radius: calc(min(var(--board-radius), 12px) * 0.75);
+}
+
+:root[data-style='atelier'] .tile-bundle-tab[data-active] {
+  box-shadow: var(--tile-rim);
+}
+
+/*
+ * Arrange mode's "Bundle into…" select: its hidden name for screen readers takes the select's small
+ * text size, so that in a wider font (atelier's) the German "In Thema bündeln" does not reach past the
+ * select's box (language.spec.ts at desktop width). Nothing that shows changes.
+ */
+.arrange-bundle-select-wrap {
+  font-size: 11.5px;
+}
+
+/* A topic opened as a board of its own: its bar sits as a tile does, its title in the board title's serif. */
+:root[data-style='atelier'] .subboard-bar {
+  box-shadow: var(--tile-shadow);
+}
+
+:root[data-style='atelier'] .subboard-title {
+  font-family: var(--board-display);
+  font-size: 1.4rem;
+  font-weight: 480;
+  letter-spacing: -0.015em;
+}
+
+/* ---------------------------------------------------------------- parts of the page drawn in styles.css */
+
+/* The step in a tile's place carries the people mark in the accent, as the share badge does. */
+:root[data-style='atelier'] .people-step-heading svg {
+  flex: none;
+  color: var(--board-accent);
+}
+
+/* The notice of marks floats as the dock does, a glass of the board's surface. */
+:root[data-style='atelier'] .mark-notice {
+  border-color: color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: calc(min(var(--board-radius), 14px) + 4px);
+  background: color-mix(in srgb, var(--board-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    var(--tile-rim),
+    0 12px 32px -10px rgb(20 18 16 / 0.22),
+    0 2px 6px rgb(20 18 16 / 0.06);
+}
+
+:root[data-style='atelier'][data-mode='dark'] .mark-notice {
+  box-shadow:
+    var(--tile-rim),
+    0 16px 38px -10px rgb(0 0 0 / 0.65),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+
+/* A passkey is a row of the settings, in the type of the other rows there. */
+:root[data-style='atelier'] .passkey-item {
+  border-radius: 12px;
+  background: var(--board-surface);
+  box-shadow: var(--tile-rim);
+  font-size: 13px;
+}
+
+:root[data-style='atelier'] .passkey-name {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+:root[data-style='atelier'] .passkey-meta {
+  font-size: 12px;
+}
+
+:root[data-style='atelier'] .passkey-confirm p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* A file given to the person reads as a database row does: its name set, its place quiet. */
+:root[data-style='atelier'] .given-file {
+  background: var(--board-surface);
+  box-shadow: var(--tile-rim);
+}
+
+:root[data-style='atelier'] .given-file-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root[data-style='atelier'] .given-file-where {
+  font-size: 12px;
+}
+
+/* A kept original's box takes the accent when chosen. */
+:root[data-style='atelier'] .database-kept-file input[type='checkbox'] {
+  accent-color: var(--board-accent);
+}
+
+/*
+ * A project, and what waits for the person's answer about one, are cards of the board:
+ * the surface with its rim; what waits carries the kiln-notch of what wants the person now (red when
+ * it took another's place); what code will reach is set apart, its cautions in the warning ink.
+ */
+:root[data-style='atelier'] :is(.project-update-card, .project-item) {
+  position: relative;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--board-surface);
+  box-shadow: var(--tile-rim), 0 1px 2px rgb(27 25 23 / 0.05);
+}
+
+:root[data-style='atelier'] :is(.project-update-header, .project-item-head) {
+  margin-bottom: 4px;
+}
+
+:root[data-style='atelier'] :is(.project-update-header, .project-item-head) strong {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+:root[data-style='atelier'] .project-update-card[data-status='pending']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  width: 28px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--board-accent);
+  pointer-events: none;
+}
+
+:root[data-style='atelier'] .project-update-card[data-replaced] {
+  border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));
+}
+
+:root[data-style='atelier'] .project-update-card[data-replaced]::before {
+  background: var(--board-danger);
+}
+
+:root[data-style='atelier'] .project-reach {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+}
+
+:root[data-style='atelier'] .project-caution {
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+:root[data-style='atelier'] :is(.project-update-card, .project-item) summary {
+  margin-top: 6px;
+  color: var(--board-fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:root[data-style='atelier'] :is(.project-update-card, .project-item) summary::marker {
+  color: var(--board-muted);
+}
+
+:root[data-style='atelier'] .project-lock-diff pre {
+  border: 1px solid var(--board-border);
+  background: var(--board-bg);
+}
+
+/* Why a hand-over waits, and what a workspace did not take, are notes of their own. */
+:root[data-style='atelier'] .workspace-handover-note {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--subtle);
+}
+
+:root[data-style='atelier'] .workspace-handover-note p {
+  margin: 0;
+}
+
+:root[data-style='atelier'] .workspace-handover-note[data-tone='warning'] {
+  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+:root[data-style='atelier'] .workspace-handover-note a {
+  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------- floating bottom command dock */
+
+/*
+ * The dock floats over the board at the bottom of the screen. The page's end has room for it, so the
+ * last row scrolls clear; the keyboard's focus is scrolled clear of it too. It lies under every menu,
+ * panel and popover of the page (z-index 20 and up), so the account menu's entries are never under
+ * it, also on a short screen. It never lies over "Press to use" on another account's tile: that label
+ * moves up while it shows, and where its tile has no room, the dock fades while the pointer is not on
+ * it; it keeps taking the pointer, so that a press in its area is never a tile's (float-clear.ts).
+ */
+.page[data-has-dock] {
+  padding-bottom: calc(var(--pad) + 84px);
+}
+
+:root:has(.page[data-has-dock]) {
+  scroll-padding-bottom: 104px;
+}
+
+.board-dock-wrap {
+  position: fixed;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 15;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+  transition: padding-right 260ms var(--ease-spring);
+}
+
+@media (min-width: 1180px) {
+  .page[data-chat-open] .board-dock-wrap {
+    padding-right: 444px;
+  }
+}
+
+.board-dock {
+  pointer-events: auto;
+  transition: opacity 120ms ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: calc(min(var(--board-radius), 14px) + 4px);
+  background: color-mix(in srgb, var(--board-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    var(--tile-rim),
+    0 12px 32px -10px rgb(20 18 16 / 0.22),
+    0 2px 6px rgb(20 18 16 / 0.06);
+}
+
+/* Giving way, the dock fades but keeps its area: a press there is the dock's, never a tile's. */
+.board-dock[data-give-way] {
+  opacity: 0;
+}
+
+:root[data-mode='dark'] .board-dock {
+  box-shadow:
+    var(--tile-rim),
+    0 16px 38px -10px rgb(0 0 0 / 0.65),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+
+.board-dock-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--board-border);
+}
+
+/* Primary Chat trigger inside the dock: the ONE earned accent button */
+.board-dock .chat-button {
+  height: 34px;
+  padding: 0 13px;
+  border-color: transparent;
+  border-radius: calc(min(var(--board-radius), 12px) * 0.85);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-weight: 600;
+}
+
+.board-dock .chat-button svg {
+  color: currentColor;
+}
+
+.board-dock .chat-button:hover {
+  background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
+}
+
+.board-dock .chat-button[aria-expanded='true'] {
+  background: var(--board-fg);
+  color: var(--board-surface);
+  border-color: transparent;
+}
+
+.chat-button-kbd {
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.16);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.88;
+}
+
+.board-dock .chat-button-dot {
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--board-surface);
+  background: var(--board-success);
+  animation: none;
+}
+
+/* Secondary dock buttons: quiet ghost surfaces */
+.board-dock .history-button,
+.board-dock .shared-link {
+  height: 34px;
+  padding: 0 11px;
+  border-color: transparent;
+  border-radius: calc(min(var(--board-radius), 12px) * 0.85);
+  background: transparent;
+  color: var(--board-muted);
+  text-decoration: none;
+}
+
+.board-dock .history-button:hover,
+.board-dock .shared-link:hover,
+.board-dock .history-button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+/* History popover opens cleanly upward above the floating dock */
+.board-dock-wrap .history-panel {
+  pointer-events: auto;
+  top: auto;
+  right: auto;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  animation: dock-panel-in 200ms var(--ease-spring);
+}
+
+@keyframes dock-panel-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+/*
+ * The notice of what the person's tiles marked stands above the dock, not on it:
+ * the dock's buttons stay in reach while it shows (on a phone, as the History panel does).
+ */
+.page[data-has-dock] .mark-notice {
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+}
+
+/* Spring drawer entrance for ChatPanel; on a phone the chat stays the sheet it is (styles.css). */
+@media (min-width: 721px) {
+  :root[data-style='atelier'] .chat-panel {
+    border-radius: calc(min(var(--board-radius), 16px) + 2px);
+    animation: chat-in 240ms var(--ease-spring);
+  }
+}
+
+/* ---------------------------------------------------------------- Settings: Color Plate picker */
+
+.style-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.palette-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+}
+
+.palette-option {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 7px 6px;
+  border: 1px solid var(--board-border);
+  border-radius: 10px;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.palette-option:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+}
+
+.palette-option[aria-checked='true'] {
+  border-color: var(--board-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--board-accent) 26%, transparent);
+}
+
+.palette-swatch {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 30px;
+  border: 1px solid var(--plate-border);
+  border-radius: 6px;
+  background: var(--plate-bg);
+  overflow: hidden;
+}
+
+.palette-swatch::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 56%;
+  height: 15px;
+  border: 1px solid var(--plate-border);
+  border-radius: 4px;
+  background: var(--plate-surface);
+}
+
+/* ---------------------------------------------------------------- Split architectural Sign-In */
+
+.auth-shell {
+  display: grid;
+  width: min(840px, 100%);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: calc(min(var(--board-radius), 16px) + 4px);
+  background: var(--board-surface);
+  box-shadow: var(--tile-rim), var(--shadow-raised);
+}
+
+.auth-shell-wide {
+  width: min(920px, 100%);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr);
+}
+
+.auth-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 36px 34px;
+  border-right: 1px solid var(--board-border);
+  background: color-mix(in srgb, var(--board-bg) 68%, var(--board-surface));
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--board-fg);
+}
+
+.auth-brand-name {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+/* The way to the help, on the brand's line opposite the mark and the name. */
+.auth-help {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  place-items: center;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  color: var(--board-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.auth-help:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  color: var(--board-accent);
+}
+
+/* The texts and the list, between the brand and the links. */
+.auth-about {
+  display: grid;
+  gap: 24px;
+}
+
+.auth-specimen {
+  display: grid;
+  gap: 12px;
+}
+
+.auth-kicker {
+  color: var(--board-accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The panel's sentence under the kicker; a quieter one under it takes .auth-note. */
+.auth-text {
+  color: var(--board-fg);
+  font-size: 19px;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+
+.auth-aside .auth-note {
+  margin-top: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* What sets the product apart: a plain list, each line after a small square of the accent. */
+.auth-points {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--board-fg);
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.auth-points li {
+  position: relative;
+  padding-left: 17px;
+}
+
+.auth-points li::before {
+  content: '';
+  position: absolute;
+  top: calc(0.725em - 3px);
+  left: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: color-mix(in srgb, var(--board-accent) 72%, transparent);
+}
+
+/* The product's source and gallery: at the foot of the panel, and under the card where the panel is not shown. */
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 12px;
+}
+
+.auth-aside .auth-links {
+  padding-top: 16px;
+  border-top: 1px solid var(--board-border);
+}
+
+.auth-links a {
+  border-radius: 4px;
+  color: var(--board-muted);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.auth-links a:hover {
+  color: var(--board-fg);
+}
+
+.auth-links-below {
+  display: none;
+}
+
+/* The column of the shell and the links under it, as wide as the page allows. */
+.auth-column {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+}
+
+.auth-shell > .auth-card {
+  width: 100%;
+  padding: 36px 34px 32px;
+  border: 0;
+  border-radius: 0;
+  background: var(--board-surface);
+  box-shadow: none;
+  align-self: center;
+}
+
+.auth-shell .auth-mark {
+  display: none;
+}
+
+.auth-shell .auth-title {
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* The display serif is atelier's; every other style sets these in its own font. */
+:root[data-style='atelier'] :is(.auth-text, .auth-shell .auth-title) {
+  font-family: var(--board-display);
+}
+
+.auth-shell .button-block {
+  border-radius: calc(min(var(--board-radius), 12px) * 0.8);
+}
+
+/* ---------------------------------------------------------------- responsive & phone ergonomics */
+
+@media (max-width: 780px) {
+  .auth-shell,
+  .auth-shell-wide {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(400px, 100%);
+  }
+
+  .auth-aside {
+    display: none;
+  }
+
+  .auth-links-below {
+    display: flex;
+    justify-content: center;
+    margin-top: 14px;
+  }
+
+  .auth-shell .auth-mark {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    margin-bottom: 16px;
+    background: transparent;
+    color: var(--board-fg);
+    place-items: start;
+  }
+
+  .auth-shell > .auth-card {
+    padding: 28px 24px 24px;
+  }
+}
+
+/*
+ * A phone's header with the dock: the title and the account on the first line; what stays of the
+ * rest (the states, the gallery) is a few small things, which sit at the end of the line below,
+ * under the account, rather than strewn along it.
+ */
+@media (max-width: 720px) {
+  .page[data-has-dock] .topbar {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 1024px) {
+  /* Keep primary Chat label visible in the spacious floating dock; hide keyboard hint */
+  .board-dock .chat-button span:not(.chat-button-dot) {
+    display: inline;
+  }
+
+  .chat-button-kbd {
+    display: none;
+  }
+}
+
+@media (hover: none), (max-width: 640px) {
+  .chat-button-kbd {
+    display: none;
+  }
+
+  .topbar-heading .board-date {
+    margin-left: 0;
+  }
+
+  .topbar-mark {
+    display: none;
+  }
+
+  /* Ensure >= 44x44 tap targets inside the dock on phones (phone.spec.ts) */
+  .board-dock {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+
+  .board-dock .chat-button,
+  .board-dock .history-button,
+  .board-dock .shared-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .board-dock-wrap .history-panel {
+    position: fixed;
+    right: 12px;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+    left: 12px;
+    width: auto;
+    transform: none;
+  }
+
+  .style-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root),
+  .board-dock-wrap,
+  .tile,
+  .chat-panel,
+  .board-dock-wrap .history-panel {
+    animation: none !important;
+    transition: none !important;
+  }
+}

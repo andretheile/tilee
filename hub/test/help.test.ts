@@ -1,0 +1,209 @@
+// The help: both languages hold the same parts in the same order, on every kind of server; the list
+// at the top names every part; what a server does not offer is left out, and what the page could not
+// ask about says "if your server offers it"; and every label the help takes from the page is a
+// sentence the page itself uses, with its German, and named in both languages alike.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { SigninOptions } from '../src/shared/types.ts';
+import { contents, HELP_DEPENDS, HELP_PARTS, helpFacts, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
+import { de } from '../../shell/src/i18n/de.ts';
+import { helpDe } from '../../shell/src/i18n/help/de.ts';
+import { helpEn } from '../../shell/src/i18n/help/en.ts';
+import { setLanguage } from '../../shell/src/i18n/index.ts';
+import { scanFile, scanShell, SHELL_SRC, type Scan } from './i18n-scan.ts';
+
+const WRITERS: [string, 'en' | 'de', HelpWriter][] = [
+  ['English', 'en', helpEn],
+  ['German', 'de', helpDe],
+];
+
+/** Every kind of server the sign-in options can describe. */
+function servers(): SigninOptions[] {
+  const out: SigninOptions[] = [];
+  for (const codes of [true, false])
+    for (const telegram of [true, false])
+      for (const registration of ['open', 'invite', 'closed'] as const)
+        for (const workspaceMode of ['provisioned', 'byo', 'hybrid'] as const)
+          for (const passkeys of [true, false])
+            for (const pages of [true, false])
+              for (const privacy of [true, false])
+                for (const imprint of [true, false])
+                  for (const proposals of [true, false])
+                  out.push({
+                    addresses: codes,
+                    codes,
+                    privacy,
+                    imprint,
+                    appName: 'Example',
+                    registration,
+                    workspaceMode,
+                    // The help says nothing of how many are left.
+                    accountsLeft: registration === 'open' ? 12 : null,
+                    ...(passkeys ? { passkeys: true as const } : {}),
+                    ...(telegram ? { telegram: true as const } : {}),
+                    ...(pages ? { pages: true as const } : {}),
+                    ...(proposals ? { galleryProposals: true as const } : {}),
+                  });
+  return out;
+}
+
+/** The whole text of the help, as one string. */
+const whole = (text: HelpText) => [text.lead, ...HELP_PARTS.flatMap((id) => [text.parts[id].title, text.parts[id].body])].join('\n');
+
+/** The help in `language`, its labels in that language, as the page renders it. */
+function write(language: 'en' | 'de', writer: HelpWriter, facts: HelpFacts): HelpText {
+  setLanguage(language);
+  return writer(facts);
+}
+
+afterEach(() => setLanguage('en'));
+
+describe('the parts', () => {
+  it('sharing with everyone: a server with the gallery’s App proposes after its administrator looked, one without gives a download, in both languages', () => {
+    const base = servers()[0]!;
+    const withApp = helpFacts({ ...base, galleryProposals: true });
+    const without = helpFacts({ ...base, galleryProposals: undefined });
+    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Propose it\*\*.*administrator.*handle/s);
+    expect(write('en', helpEn, without).parts.gallery.body).toMatch(/You download the folder and propose it to that gallery yourself/);
+    expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Vorschlagen\*\*.*Admin.*Benutzernamen/s);
+    expect(write('de', helpDe, without).parts.gallery.body).toMatch(/Du lädst den Ordner herunter/);
+  });
+
+  it('are the same in both languages, in the same order, on every kind of server and on one the page could not ask', () => {
+    const titles: Record<string, string[]> = {};
+    for (const facts of [UNKNOWN_FACTS, ...servers().map(helpFacts)]) {
+      for (const [name, language, writer] of WRITERS) {
+        const text = write(language, writer, facts);
+        expect(Object.keys(text.parts), name).toEqual([...HELP_PARTS]);
+        const shown = HELP_PARTS.map((id) => text.parts[id].title);
+        // A heading never changes with the server: the part's address and its name stay together.
+        titles[name] ??= shown;
+        expect(shown, name).toEqual(titles[name]);
+        expect(new Set(shown).size, `${name}: two parts with one heading`).toBe(HELP_PARTS.length);
+        for (const id of HELP_PARTS) {
+          const part = text.parts[id];
+          expect(part.title.trim(), `${name} ${id}`).not.toBe('');
+          expect(part.body.trim().length, `${name} ${id}`).toBeGreaterThan(40);
+          for (const other of part.see ?? []) {
+            expect(HELP_PARTS, `${name} ${id} points to ${other}`).toContain(other);
+            expect(other, `${name} ${id} points to itself`).not.toBe(id);
+          }
+        }
+        // The text the page renders: no place left unfilled, no "undefined", no empty item.
+        expect(whole(text), name).not.toMatch(/undefined|null|\{[a-z]+\}|\n- *\n|\n- *$/);
+      }
+    }
+    // German is German: no heading is left in English.
+    titles.English!.forEach((english, index) => expect(titles.German![index], english).not.toBe(english));
+  });
+
+  it('the list at the top names every part, in the page’s order, by its heading', () => {
+    for (const [name, language, writer] of WRITERS) {
+      const text = write(language, writer, UNKNOWN_FACTS);
+      expect(contents(text), name).toEqual(HELP_PARTS.map((id) => ({ id, title: text.parts[id].title })));
+    }
+  });
+
+  it('names for each part the facts of the server its text depends on', () => {
+    expect(Object.keys(HELP_DEPENDS)).toEqual([...HELP_PARTS]);
+    for (const facts of Object.values(HELP_DEPENDS)) for (const fact of facts) expect(Object.keys(UNKNOWN_FACTS)).toContain(fact);
+  });
+});
+
+describe('true for this server', () => {
+  const words = {
+    en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
+    de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
+  };
+
+  it('leaves out what the server does not offer, and never says "if your server offers it" where the page knows', () => {
+    for (const options of servers()) {
+      const facts = helpFacts(options);
+      for (const [name, language, writer] of WRITERS) {
+        const text = write(language, writer, facts);
+        const all = whole(text);
+        const said = `${name} on ${JSON.stringify(options)}`;
+        expect(all, said).not.toMatch(words[language].unknown);
+        if (!options.telegram) expect(all, said).not.toMatch(words[language].telegram);
+        if (!options.codes) expect(all, said).not.toMatch(words[language].mail);
+        if (!options.passkeys) expect(all, said).not.toMatch(words[language].passkey);
+        // Where help ends, it points to the operator through the imprint, where there is one.
+        expect(words[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);
+        expect(words[language].imprint.test(text.parts['more-help'].body), `${said}: the imprint`).toBe(options.imprint);
+        expect(words[language].privacy.test(all), `${said}: the privacy notice`).toBe(options.privacy);
+        const pageLabels = ['Show my page', 'On my page', 'Page settings'];
+        setLanguage(language);
+        for (const label of pageLabels) {
+          const shown = language === 'de' ? de[label as keyof typeof de] : label;
+          if (!options.pages) expect(all, `${said}: ${label}`).not.toContain(shown);
+          else expect(text.parts.sharing.body, `${said}: ${label}`).toContain(shown);
+        }
+        const own = language === 'de' ? de['Connect your own workspace'] : 'Connect your own workspace';
+        if (options.workspaceMode === 'provisioned') expect(text.parts['own-computer'].body, said).not.toContain(own);
+        else expect(text.parts['own-computer'].body, said).toContain(own);
+        const managed = language === 'de' ? de['Request managed workspace'] : 'Request managed workspace';
+        expect(text.parts['own-computer'].body.includes(managed), said).toBe(options.workspaceMode === 'hybrid');
+        const signup = language === 'de' ? de['Create a board'] : 'Create a board';
+        expect(text.parts.account.body.includes(signup), said).toBe(options.registration === 'open' && options.codes);
+      }
+    }
+  });
+
+  it('says "if your server offers it" where the page could not ask', () => {
+    for (const [name, language, writer] of WRITERS) {
+      const text = write(language, writer, UNKNOWN_FACTS);
+      expect(whole(text), name).toMatch(words[language].unknown);
+      for (const id of ['own-computer', 'account'] as const) expect(text.parts[id].body, `${name} ${id}`).toMatch(words[language].unknown);
+    }
+  });
+
+  it('names the server by its name, and without one says "your server"', () => {
+    setLanguage('en');
+    expect(helpEn(helpFacts(servers()[0]!)).lead).toContain('Example');
+    expect(helpEn(UNKNOWN_FACTS).parts['more-help'].body).toContain('your server');
+    setLanguage('de');
+    expect(helpDe(UNKNOWN_FACTS).parts['more-help'].body).toContain('deinen Server');
+  });
+
+  it('a server that is open to anyone but sends no mail is not one anyone can join', () => {
+    const facts = helpFacts({ addresses: false, codes: false, privacy: false, imprint: false, appName: 'Example', registration: 'open', workspaceMode: 'byo', accountsLeft: 12 });
+    expect(facts.registration).toBe('invite');
+    expect(facts.ownComputer).toBe(true);
+    expect(facts.managedOnRequest).toBe(false);
+  });
+});
+
+describe('the page’s own labels', () => {
+  const page = scanShell();
+  const used = new Set(page.keys.map((found) => found.text));
+  const labelsOf = (file: string): string[] => {
+    const scan: Scan = { keys: [], dynamic: [], untranslated: [], strings: new Set() };
+    const full = path.join(SHELL_SRC, 'i18n', 'help', file);
+    scanFile(full, fs.readFileSync(full, 'utf8'), scan);
+    expect(scan.dynamic, file).toEqual([]);
+    return [...new Set(scan.keys.map((found) => found.text))].sort();
+  };
+
+  it('are sentences the page uses elsewhere, each with its German, and both languages name the same ones', () => {
+    const english = labelsOf('en.ts');
+    const german = labelsOf('de.ts');
+    expect(english.length).toBeGreaterThan(80);
+    expect(german).toEqual(english);
+    const catalog: Record<string, string> = de;
+    for (const key of english) {
+      expect(catalog[key], `no German for "${key}"`).toBeTruthy();
+      expect(used.has(key), `"${key}" is named by the help but shown nowhere on the page`).toBe(true);
+    }
+  });
+
+  it('are shown in the page’s language: the German help names the German labels', () => {
+    setLanguage('de');
+    const text = whole(helpDe(UNKNOWN_FACTS));
+    expect(text).toContain(`**${de.Arrange}**`);
+    expect(text).not.toContain('**Arrange**');
+    setLanguage('en');
+    expect(whole(helpEn(UNKNOWN_FACTS))).toContain('**Arrange**');
+  });
+});

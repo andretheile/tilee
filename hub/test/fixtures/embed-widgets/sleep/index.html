@@ -1,0 +1,268 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .last-night { min-width: 0; }
+  .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .hours { font-size: clamp(28px, 11vmin, 48px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .hours small { font-size: 0.5em; font-weight: 550; }
+  .when { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stats { display: flex; gap: 16px; text-align: right; }
+  .stat b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--board-muted); white-space: nowrap; }
+  .stat.warn b { color: var(--board-warning); }
+
+  .chart { position: relative; flex: 1; min-height: 0; }
+  .chart canvas { position: absolute; inset: 0; }
+  .chart .msg { position: absolute; inset: 0; display: grid; place-content: center; color: var(--board-muted); font-size: 12px; }
+
+  .split { display: grid; gap: 5px; }
+  .stack { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--board-border); }
+  .stack span { height: 100%; }
+  .seg-deep { background: var(--board-accent); }
+  .seg-rem { background: color-mix(in srgb, var(--board-accent) 60%, var(--board-surface)); }
+  .seg-light { background: color-mix(in srgb, var(--board-accent) 28%, var(--board-surface)); }
+  .seg-awake { background: var(--board-warning); opacity: 0.7; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--board-muted); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+  .legend b { color: var(--board-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty svg { width: 36px; height: 36px; fill: none; stroke: var(--board-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  body.is-empty > :not(.empty) { display: none; }
+  body:not(.is-empty) > .empty { display: none; }
+
+  @media (max-width: 380px) { .stat:nth-child(3) { display: none; } }
+  @media (max-width: 300px) { .stats { display: none; } }
+  @media (max-height: 330px) { .split { display: none; } }
+  @media (max-height: 200px) { .chart { display: none; } body { justify-content: center; } }
+  @media (max-height: 120px) { .when, .kicker { display: none; } }
+</style>
+</head>
+<body class="is-empty">
+<section class="top">
+  <div class="last-night">
+    <div class="kicker">Last night</div>
+    <div class="hours" id="hours">–</div>
+    <div class="when" id="when"></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="avg">–</b><span>14-night avg</span></div>
+    <div class="stat" id="spread-box"><b id="spread">–</b><span>Bedtime spread</span></div>
+    <div class="stat"><b id="goal-hit">–</b><span id="goal-label">At goal</span></div>
+  </div>
+</section>
+<section class="chart" id="chart-box">
+  <canvas id="chart" aria-label="Hours asleep per night, last two weeks" role="img"></canvas>
+</section>
+<section class="split" id="split">
+  <div class="stack" id="stack"></div>
+  <div class="legend" id="legend"></div>
+</section>
+<div class="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+  <strong id="empty-title">No sleep data yet</strong>
+  <span id="empty-text">Nights from the watch appear after the first sync.</span>
+</div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs from the Withings sleep summary:
+  // { "fetchedAt": ISO time, "timezone": IANA name, "goalMinutes"?: number,
+  //   "nights": [ { "date": "YYYY-MM-DD",                  // the morning the night ended
+  //                 "start": ISO time, "end": ISO time,      // fell asleep / woke up
+  //                 "asleep": minutes, "deep": minutes, "rem": minutes, "light": minutes, "awake": minutes,
+  //                 "score"?: number } ] }                  // oldest first, up to 14 nights
+  const $ = (id) => document.getElementById(id);
+  const LOCALE = 'en-GB';
+  const DEFAULT_GOAL = 450;   // minutes, when the data names none
+
+  let data = null;
+  let chart = null;
+
+  const dur = (min) => {
+    if (typeof min !== 'number' || !Number.isFinite(min)) return '–';
+    const h = Math.floor(min / 60), m = Math.round(min % 60);
+    return m === 60 ? `${h + 1}h 0m` : `${h}h ${m}m`;
+  };
+  const fmt = (opts) => {
+    try { return new Intl.DateTimeFormat(LOCALE, { ...opts, timeZone: data?.timezone }); }
+    catch { return new Intl.DateTimeFormat(LOCALE, opts); }
+  };
+
+  // Bedtime as minutes after 12:00 in the data's time zone, so 23:30 and 00:30 are an hour apart, not 23.
+  function bedMinutes(iso) {
+    const parts = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso));
+    const h = Number(parts.find((p) => p.type === 'hour').value);
+    const m = Number(parts.find((p) => p.type === 'minute').value);
+    return (h * 60 + m - 720 + 1440) % 1440;
+  }
+  function stdDev(values) {
+    if (values.length < 2) return null;
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    return Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / (values.length - 1));
+  }
+
+  // Chart.js draws on a canvas and needs real colour values: read them from the theme variables.
+  const probe = document.createElement('span');
+  probe.style.display = 'none';
+  document.body.append(probe);
+  function rgbOf(name) {
+    probe.style.color = `var(${name})`;
+    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || ['0', '0', '0'];
+    return m.slice(0, 3).map(Number);
+  }
+  const rgb = (c) => `rgb(${c.map(Math.round).join(', ')})`;
+  const mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
+
+  function valid(d) {
+    return d && Array.isArray(d.nights) && d.nights.some((n) => n && typeof n.asleep === 'number');
+  }
+
+  function render() {
+    const ok = valid(data);
+    document.body.classList.toggle('is-empty', !ok);
+    if (!ok) {
+      if (chart) { chart.destroy(); chart = null; }
+      $('empty-title').textContent = data == null ? 'No sleep data yet' : 'Nothing to show';
+      $('empty-text').textContent = data == null ? 'Nights from the watch appear after the first sync.' : 'The last sync brought no nights.';
+      return;
+    }
+    const nights = data.nights.filter((n) => n && typeof n.asleep === 'number').slice(-14);
+    const goal = typeof data.goalMinutes === 'number' ? data.goalMinutes : DEFAULT_GOAL;
+    const last = nights[nights.length - 1];
+
+    // Last night, large.
+    $('hours').textContent = '';
+    const h = Math.floor(last.asleep / 60), m = Math.round(last.asleep % 60);
+    $('hours').append(String(h), Object.assign(document.createElement('small'), { textContent: 'h ' }),
+      String(m).padStart(2, '0'), Object.assign(document.createElement('small'), { textContent: 'm' }));
+    const time = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const day = new Date(`${last.date}T12:00:00Z`).toLocaleDateString(LOCALE, { weekday: 'short', timeZone: 'UTC' });
+    const parts = [day];
+    if (last.start && last.end) parts.push(`${time.format(new Date(last.start))} → ${time.format(new Date(last.end))}`);
+    if (typeof last.score === 'number') parts.push(`score ${last.score}`);
+    const ageDays = (Date.now() - Date.parse(`${last.date}T12:00:00Z`)) / 864e5;
+    if (ageDays > 2) parts.push(`${Math.floor(ageDays)} days ago`);
+    $('when').textContent = parts.join(' · ');
+
+    // Averages and consistency over the window.
+    const avg = nights.reduce((s, n) => s + n.asleep, 0) / nights.length;
+    $('avg').textContent = dur(avg);
+    const beds = nights.filter((n) => n.start).map((n) => bedMinutes(n.start));
+    const spread = stdDev(beds);
+    $('spread').textContent = spread == null ? '–' : `±${Math.round(spread)} min`;
+    $('spread-box').classList.toggle('warn', spread != null && spread > 45);
+    if (beds.length) {
+      const mean = beds.reduce((a, b) => a + b, 0) / beds.length;
+      const t = (Math.round(mean) + 720) % 1440;
+      $('spread-box').title = `Usual bedtime ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    }
+    $('goal-hit').textContent = `${nights.filter((n) => n.asleep >= goal).length}/${nights.length}`;
+    $('goal-label').textContent = `≥ ${goal % 60 ? dur(goal) : `${goal / 60}h`}`;
+
+    drawSplit(last);
+    drawChart(nights, goal);
+  }
+
+  function drawSplit(n) {
+    const parts = [
+      ['deep', 'Deep', n.deep], ['rem', 'REM', n.rem], ['light', 'Light', n.light], ['awake', 'Awake', n.awake],
+    ].filter(([, , v]) => typeof v === 'number' && v > 0);
+    const total = parts.reduce((s, [, , v]) => s + v, 0);
+    $('split').hidden = total === 0;
+    if (!total) return;
+    $('stack').replaceChildren(...parts.map(([key, label, v]) => {
+      const s = document.createElement('span');
+      s.className = `seg-${key}`;
+      s.style.width = `${(v / total) * 100}%`;
+      s.title = `${label} ${dur(v)}`;
+      return s;
+    }));
+    $('legend').replaceChildren(...parts.map(([key, label, v]) => {
+      const item = document.createElement('span');
+      const sw = document.createElement('i');
+      sw.className = `seg-${key}`;
+      const b = document.createElement('b');
+      b.textContent = `${Math.round((v / total) * 100)}%`;
+      item.append(sw, `${label} `, b);
+      item.title = dur(v);
+      return item;
+    }));
+  }
+
+  function drawChart(nights, goal) {
+    const box = $('chart-box');
+    box.querySelector('.msg')?.remove();
+    if (typeof Chart === 'undefined') {
+      const msg = document.createElement('div');
+      msg.className = 'msg';
+      msg.textContent = 'The chart could not load.';
+      box.append(msg);
+      return;
+    }
+    const accent = rgbOf('--board-accent'), surface = rgbOf('--board-surface');
+    const muted = rgb(rgbOf('--board-muted')), border = rgb(rgbOf('--board-border'));
+    const labels = nights.map((n) => {
+      const d = new Date(`${n.date}T12:00:00Z`);
+      return [d.toLocaleDateString(LOCALE, { weekday: 'narrow', timeZone: 'UTC' }), String(d.getUTCDate())];
+    });
+    const hours = nights.map((n) => +(n.asleep / 60).toFixed(2));
+    const colors = nights.map((n, i) => rgb(mix(accent, surface, i === nights.length - 1 ? 1 : n.asleep >= goal ? 0.7 : 0.38)));
+    const time = fmt({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    if (chart) chart.destroy();
+    chart = new Chart($('chart'), {
+      data: {
+        labels,
+        datasets: [
+          { type: 'bar', data: hours, backgroundColor: colors, borderRadius: 3, maxBarThickness: 22, order: 2 },
+          { type: 'line', data: nights.map(() => goal / 60), borderColor: muted, borderWidth: 1, borderDash: [4, 4], pointRadius: 0, pointHitRadius: 0, order: 1 },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        layout: { padding: { top: 4 } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            filter: (item) => item.datasetIndex === 0,
+            displayColors: false,
+            callbacks: {
+              title: (items) => new Date(`${nights[items[0].dataIndex].date}T12:00:00Z`).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }),
+              label: (item) => {
+                const n = nights[item.dataIndex];
+                const span = n.start && n.end ? ` · ${time.format(new Date(n.start))}–${time.format(new Date(n.end))}` : '';
+                return `${dur(n.asleep)}${span}`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: { grid: { display: false }, border: { color: border }, ticks: { color: muted, font: { size: 10 }, maxRotation: 0, autoSkip: true } },
+          y: {
+            beginAtZero: true, suggestedMax: 9, grid: { color: border }, border: { display: false },
+            ticks: { color: muted, font: { size: 10 }, stepSize: 3, callback: (v) => `${v}h` },
+          },
+        },
+      },
+    });
+  }
+
+  board.onData((value) => { data = value; render(); });
+  if (typeof board.onTheme === 'function') board.onTheme(() => { if (valid(data)) render(); });
+</script>
+</body>
+</html>

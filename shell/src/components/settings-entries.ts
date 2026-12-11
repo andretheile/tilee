@@ -1,0 +1,284 @@
+// The entries of the settings window as its list shows them: their headings, icons, leads and
+// search words, who is offered which, and the search. Their names and addresses are in
+// settings-place.ts. The window (SettingsWindow.tsx) lists them.
+
+import type { ReactNode } from 'react';
+import type { ClientState } from '../client.ts';
+import { t } from '../i18n/index.ts';
+import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
+import {
+  AgentIcon,
+  ClockIcon,
+  DatabaseIcon,
+  FlagIcon,
+  GalleryIcon,
+  GlobeIcon,
+  InviteIcon,
+  KeyIcon,
+  LockIcon,
+  MailIcon,
+  PageIcon,
+  PaletteIcon,
+  PlugIcon,
+  PushIcon,
+  SendIcon,
+  UserIcon,
+  UsersIcon,
+} from './icons.tsx';
+import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+
+export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account';
+
+export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
+  board: () => t('Board'),
+  agent: () => t('Agent'),
+  data: () => t('Data'),
+  sharing: () => t('Sharing'),
+  account: () => t('Account'),
+};
+
+interface EntryText {
+  heading: SettingsHeading;
+  icon: (props: { size?: number }) => ReactNode;
+  /** The sentence under the title; the leaving entries have none. */
+  lead: (state: ClientState) => string;
+  /** A few more words the search finds it by, in the page's language. */
+  words: () => string;
+}
+
+const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
+  look: {
+    heading: 'board',
+    icon: PaletteIcon,
+    lead: () => t('How your board looks. Changes show at once and are saved to your board.'),
+    words: () => t('theme dark light colour color background font text size language sleep#search'),
+  },
+  agents: {
+    heading: 'agent',
+    icon: AgentIcon,
+    lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
+    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search'),
+  },
+  agent: {
+    heading: 'agent',
+    icon: AgentIcon,
+    lead: () => t('Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.'),
+    words: () => t('model thinking level effort web sites#search'),
+  },
+  routines: {
+    heading: 'agent',
+    icon: ClockIcon,
+    // The time zone the routines' times are in, once the routines are known.
+    lead: (state) => {
+      const lead = t('Prompts your assistant runs by itself on a schedule. Their answers appear in the assistant’s conversation.');
+      const zone = state.routines?.timezone;
+      return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
+    },
+    words: () => t('schedule daily automatic prompt#search'),
+  },
+  // The channels through which the hub reaches the person outside the board.
+  channels: {
+    heading: 'agent',
+    icon: SendIcon,
+    lead: () => t('Where your assistant can reach you besides the board, and what it may send there.'),
+    words: () => t('Telegram mail notifications#search'),
+  },
+  secrets: {
+    heading: 'data',
+    icon: KeyIcon,
+    lead: () => t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.'),
+    words: () => t('token key API#search'),
+  },
+  database: {
+    heading: 'data',
+    icon: DatabaseIcon,
+    lead: () => t('What your workspace keeps over time, for tiles to ask questions of. Scripts and agents fill it; tiles only read it, through the queries they declare.'),
+    words: () => t('tables SQL storage queries#search'),
+  },
+  // Projects kept in the workspace: repositories and packages from PyPI.
+  projects: {
+    heading: 'data',
+    icon: DatabaseIcon,
+    lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
+    words: () => t('repository packages PyPI Python#search'),
+  },
+  // Sources that publish into the account from outside.
+  sources: {
+    heading: 'data',
+    icon: PushIcon,
+    lead: () => t('Projects that publish tiles and sites into this account from a repository of their own.'),
+    words: () => t('repository sites push deploy#search'),
+  },
+  workspace: {
+    heading: 'data',
+    icon: PlugIcon,
+    lead: () => t('Connect your own workspace or request a hosted one for AI building, scripts, and routines.'),
+    words: () => t('container computer hosted pairing#search'),
+  },
+  'your-page': {
+    heading: 'sharing',
+    icon: PageIcon,
+    lead: () => '',
+    words: () => t('profile public open#search'),
+  },
+  page: {
+    heading: 'sharing',
+    icon: PageIcon,
+    lead: () => t('Your board as other people may see it, at an address of its own.'),
+    words: () => t('profile public address search engines Explore#search'),
+  },
+  'page-accounts': {
+    heading: 'sharing',
+    icon: FlagIcon,
+    lead: () => t('An account for a thing rather than a person, such as a project, with its own board, workspace and page. Nobody signs in to it: the people who manage it switch into it.'),
+    words: () => t('project switch managers#search'),
+  },
+  lists: {
+    heading: 'sharing',
+    icon: UsersIcon,
+    lead: () => '',
+    words: () => t('people groups audience#search'),
+  },
+  // Each answer to a tile that knows its people, to change at any time.
+  people: {
+    heading: 'sharing',
+    icon: UsersIcon,
+    lead: () => t('Tiles shared with you by name may ask whether to show your name. What you answered, and where to change it.'),
+    words: () => t('privacy shown name#search'),
+  },
+  invitations: {
+    heading: 'sharing',
+    icon: InviteIcon,
+    lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
+    words: () => t('invite link new account#search'),
+  },
+  // Where the server has the gallery's App: what people propose for everyone.
+  proposals: {
+    heading: 'sharing',
+    icon: GalleryIcon,
+    lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
+    words: () => t('GitHub gallery pull request#search'),
+  },
+  address: {
+    heading: 'account',
+    icon: MailIcon,
+    lead: (state) => t('Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.', { app: state.board?.appName ?? '' }),
+    words: () => t('mail password forgotten code#search'),
+  },
+  timezone: {
+    heading: 'account',
+    icon: GlobeIcon,
+    lead: () => t('Routines that run at a time of day run at that time here, also across changes to and from summer time.'),
+    words: () => t('clock time summer time#search'),
+  },
+  // Passkeys beside the password, where the server has them on.
+  passkeys: {
+    heading: 'account',
+    icon: LockIcon,
+    lead: () => t('Sign in with your device instead of typing your password.'),
+    words: () => t('password sign in device fingerprint#search'),
+  },
+  // First what a person takes along, then leaving. The download is every account's, deleting the
+  // person's own only, so its name says which.
+  account: {
+    heading: 'account',
+    icon: UserIcon,
+    lead: (state) => (offersAccountSettings(state) ? t('Your account on this server: taking your tiles along, and deleting it.') : t('The code of this account’s tiles, to take along.')),
+    words: () => t('export zip leave#search'),
+  },
+};
+
+/** The entries in the list's order, heading by heading. */
+export const ENTRY_ORDER: readonly SettingsEntry[] = [
+  'look',
+  'agents',
+  'agent',
+  'routines',
+  'channels',
+  'secrets',
+  'database',
+  'projects',
+  'sources',
+  'workspace',
+  'your-page',
+  'page',
+  'page-accounts',
+  'lists',
+  'people',
+  'invitations',
+  'proposals',
+  'address',
+  'timezone',
+  'passkeys',
+  'account',
+];
+
+export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account'];
+
+export function entryHeading(entry: SettingsEntry): SettingsHeading {
+  return ENTRY_TEXT[entry].heading;
+}
+
+export function entryIcon(entry: SettingsEntry): EntryText['icon'] {
+  return ENTRY_TEXT[entry].icon;
+}
+
+export function entryLead(entry: ShownEntry, state: ClientState): string {
+  return ENTRY_TEXT[entry].lead(state);
+}
+
+/**
+ * The entries this session is offered, in the list's order.
+ */
+export function offeredEntries(state: ClientState): SettingsEntry[] {
+  const server = state.board?.mode === 'server';
+  const page = state.board?.pages === true;
+  const shown: Record<SettingsEntry, boolean> = {
+    look: true,
+    agents: true,
+    agent: true,
+    routines: true,
+    channels: true,
+    secrets: true,
+    database: true,
+    // Only for an account whose workspace is a container.
+    projects: state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo',
+    sources: true,
+    // A person's own account, on a server that offers it.
+    workspace: offersOwnWorkspace(state),
+    'your-page': page,
+    page,
+    'page-accounts': true,
+    lists: true,
+    people: server,
+    // Administrators only.
+    invitations: state.admin,
+    proposals: state.admin && state.board?.galleryProposals === true,
+    // Where mail is set up, or the account has an address already.
+    address: state.mailOptions?.codes === true || Boolean(state.address),
+    timezone: true,
+    // The person's own, where the server has passkeys on; not while acting for a page account.
+    passkeys: state.mailOptions?.passkeys === true && !state.actor,
+    // The download for every account, deleting for the person's own.
+    account: server,
+  };
+  return ENTRY_ORDER.filter((entry) => shown[entry]);
+}
+
+/** Letters without their marks, in lower case: "Schlüssel" is found by "schlussel" too. */
+function plain(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** The typed words, each of which an entry must contain. */
+export function searchWords(query: string): string[] {
+  return plain(query).split(/\s+/).filter(Boolean);
+}
+
+/** Whether `entry` has every word in its name, its lead or its search words. */
+export function entryMatches(entry: SettingsEntry, words: readonly string[], state: ClientState): boolean {
+  if (words.length === 0) return true;
+  const text = ENTRY_TEXT[entry];
+  const haystack = plain([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
+  return words.every((word) => haystack.includes(word));
+}

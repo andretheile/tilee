@@ -1,0 +1,18 @@
+#!/usr/bin/python3 -IB
+# What the Antigravity CLI's own file tools wrote, made writable for the group. The runner has the
+# `agy` service start this program by its full path, so it runs as the CLI's own user, which owns
+# what its tools made: for the path a write of the CLI named, as soon as the run's stream shows that
+# write; for everything when an Antigravity run ends, also one that was stopped or failed; and once
+# when the runner starts. What it changes, what it leaves alone, and why: board_share.py.
+#
+#   board-agy-share --path <absolute path> [--path ...]
+#   board-agy-share --all
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_share  # noqa: E402
+
+if __name__ == '__main__':
+    sys.exit(board_share.main('board-agy-share', sys.argv[1:]))

@@ -1,0 +1,35 @@
+{
+  "categories": [
+    {"id": "food", "name": "Lebensmittel", "limit": 450},
+    {"id": "out", "name": "Auswärts essen", "limit": 150},
+    {"id": "move", "name": "Mobilität", "limit": 120},
+    {"id": "fun", "name": "Freizeit", "limit": 120},
+    {"id": "care", "name": "Drogerie", "limit": 60},
+    {"id": "clothes", "name": "Kleidung", "limit": 100}
+  ],
+  "expenses": [
+    {"id": "e1", "date": "@today", "amount": 6.8, "category": "food", "note": "Bäcker"},
+    {"id": "e2", "date": "@today-1d", "amount": 84.35, "category": "food", "note": "Wocheneinkauf"},
+    {"id": "e3", "date": "@today-2d", "amount": 24.0, "category": "fun", "note": "Kino mit Jonas"},
+    {"id": "e4", "date": "@today-3d", "amount": 61.2, "category": "move", "note": "Tanken"},
+    {"id": "e5", "date": "@today-4d", "amount": 38.5, "category": "out", "note": "Pizza mit Lena"},
+    {"id": "e6", "date": "@today-6d", "amount": 17.85, "category": "care", "note": "Drogerie"},
+    {"id": "e7", "date": "@today-7d", "amount": 23.4, "category": "food", "note": "Wochenmarkt"},
+    {"id": "e8", "date": "@today-8d", "amount": 91.1, "category": "food", "note": "Wocheneinkauf"},
+    {"id": "e9", "date": "@today-9d", "amount": 42.0, "category": "out", "note": "Geburtstagsessen"},
+    {"id": "e10", "date": "@today-10d", "amount": 89.0, "category": "clothes", "note": "Winterjacke im Sale"},
+    {"id": "e11", "date": "@today-11d", "amount": 11.6, "category": "out", "note": "Café"},
+    {"id": "e12", "date": "@today-13d", "amount": 39.0, "category": "fun", "note": "Konzertkarte"},
+    {"id": "e13", "date": "@today-14d", "amount": 78.95, "category": "food", "note": "Wocheneinkauf"},
+    {"id": "e14", "date": "@today-16d", "amount": 46.3, "category": "out", "note": "Sushi"},
+    {"id": "e15", "date": "@today-17d", "amount": 29.9, "category": "move", "note": "Zug nach Leipzig"},
+    {"id": "e16", "date": "@today-19d", "amount": 32.7, "category": "food", "note": "Bioladen"},
+    {"id": "e17", "date": "@today-20d", "amount": 18.0, "category": "fun", "note": "Buch"},
+    {"id": "e18", "date": "@today-21d", "amount": 88.4, "category": "food", "note": "Wocheneinkauf"},
+    {"id": "e19", "date": "@today-23d", "amount": 34.8, "category": "out", "note": "Brunch"},
+    {"id": "e20", "date": "@today-25d", "amount": 12.45, "category": "care", "note": "Zahnpasta, Shampoo"},
+    {"id": "e21", "date": "@today-26d", "amount": 19.3, "category": "food", "note": "Bäcker und Markt"},
+    {"id": "e22", "date": "@today-29d", "amount": 82.1, "category": "food", "note": "Wocheneinkauf"},
+    {"id": "e23", "date": "@today-33d", "amount": 58.4, "category": "move", "note": "Tanken"}
+  ]
+}

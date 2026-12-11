@@ -1,0 +1,12 @@
+{
+  "pluginControls": {
+    "pluginsDisabled": true
+  },
+  "mcpControls": {
+    "mcpAllowlist": {
+      "board-none": {
+        "command": "/opt/board/runner/exec/board-agy-refuse"
+      }
+    }
+  }
+}

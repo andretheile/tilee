@@ -1,0 +1,584 @@
+#!/usr/bin/env bash
+# Puts an archive of scripts/export-workspace down on this server as the workspace of an account.
+# Only the administrator runs it; nothing on a page and no provisioner
+# job does.
+#
+#   scripts/import-workspace <file> --as <handle>                     check, show, ask, then import
+#   scripts/import-workspace <file> --as <handle> --replace           in place of what the account has
+#   scripts/import-workspace <file> --as <handle> --check-only        every check and what it shows, no change
+#   scripts/import-workspace <file> --as <handle> --managed <machine> the provisioner's workspace
+#   scripts/import-workspace --aside                                  lists what earlier imports kept aside,
+#                                                                     and staging folders of runs that are gone
+#
+# An archive never chooses where it lands: the target is always named with --as. Before anything
+# changes, the archive is checked whole, as hostile, in short-lived containers with memory and time
+# limits: an encrypted one is opened with age first, whole, and every failure to open it is one and the
+# same sentence; then its manifest, every checksum, every name, link and size of every part, the dump,
+# the hub's rows against what the hub accepts and the account's data limit, the allowance, the free
+# disk for what it unpacks to; --check-only is exactly that. Then the script shows what the archive is
+# (from which server, which account, when, how large, what it holds and lacks) and what the target is,
+# says where they differ, what a restore brings back that the account no longer has, and what a move
+# leaves out, and asks for the target's handle, every time: typed on the terminal, or the next line of
+# standard input when that is no terminal. An encrypted archive's passphrase is asked for the same way.
+#
+# A restore is an archive that this server signed (its MAC, under a key of the hub's secret) of this
+# very account (its handle and the time it was made): everything comes back as it was. Anything else
+# is a move or a copy: nothing that names other people or opens the account to others comes along,
+# and the script lists each. Tokens, secret values and sign-ins come only out of an archive that the
+# import opened encrypted; an archive that is not encrypted carries no home at all.
+#
+# What is replaced (--replace, only when given) is copied aside, into volumes board-aside-<handle>-*,
+# until the new workspace runs with its runner connected and its database restored, and is put back
+# when it does not; only then is it removed. The database is put back before anything of the new
+# workspace runs, by its own server in a container of its own; only then does the workspace start,
+# and its runner is the first the hub hears of it. A failed import leaves the account as it was (its
+# workspace gets a new token), and removes only what it made itself; putting back is not cut off by
+# another Ctrl-C, and its last sentence says what is there. Volumes kept aside by an import that was
+# cut off stop the next one until they are dealt with; the staging folders of runs that were killed
+# are removed by the next export or import, and listed by --aside. The hub's rows are taken last, in
+# one transaction. A workspace that carries the provisioner's label is
+# replaced only as the provisioner's again (--managed); an import into an account whose
+# board is on the hub itself or on the person's own machine is refused: that is not built.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+# The terminal's error output as it was at the start: what an interruption is answered with goes there,
+# also while the step it interrupts writes its own errors elsewhere.
+exec 7>&2
+
+ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
+STEP_SECONDS="${BOARD_ARCHIVE_STEP_SECONDS:-21600}"
+# How long the restored workspace's database may take to be ready (runner/exec/board-db, READY_SECONDS).
+DB_READY_SECONDS="${BOARD_DB_READY_SECONDS:-330}"
+
+usage() {
+  sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+archive_file=""
+target=""
+replace=0
+check_only=0
+managed=""
+list_aside=0
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --as)
+      [[ $# -gt 0 ]] || die "--as needs a handle"
+      target="$1"
+      shift ;;
+    --replace) replace=1 ;;
+    --check-only) check_only=1 ;;
+    --aside) list_aside=1 ;;
+    --managed)
+      [[ $# -gt 0 ]] || die "--managed needs the name of a machine"
+      managed="$1"
+      shift
+      [[ "$managed" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || die "\"$managed\" is not a machine name" ;;
+    --yes) die "the target's handle is always typed (or given as the next line of standard input); --yes is not taken" ;;
+    --passphrase-file) die "a passphrase is never given as a file or an argument; the script asks for it" ;;
+    -h | --help) usage ;;
+    -*) die "unknown option $arg" ;;
+    *) [[ -z "$archive_file" ]] || die "one archive, please"; archive_file="$arg" ;;
+  esac
+done
+
+# What earlier imports kept aside: each volume, whose it was, since when.
+if [[ "$list_aside" == 1 ]]; then
+  found=0
+  while IFS= read -r v; do
+    [[ -n "$v" ]] || continue
+    found=1
+    echo "$v  (of $(volume_label "$v" board.aside), made $(docker volume inspect -f '{{.CreatedAt}}' "$v"))"
+  done < <(docker volume ls -q | grep -E '^board-aside-[a-z0-9][a-z0-9_-]*-(repo|home|db|files)$' | sort || true)
+  if [[ "$found" == 1 ]]; then
+    echo "Each holds a workspace an import replaced and could not put back, with its logins and secrets. Look at one with"
+    echo "  docker run --rm -it -v <volume>:/v:ro $WORKSPACE_IMAGE ls -la /v"
+    echo "and remove it with docker volume rm <volume> once it is not needed; scripts/remove-workspace <handle> --delete-volumes removes them with the workspace."
+  else
+    echo "No volume is kept aside."
+  fi
+  stage_leftovers list
+  exit 0
+fi
+
+[[ -n "$archive_file" ]] || usage
+[[ -n "$target" ]] || die "an import always names its target: scripts/import-workspace $archive_file --as <handle>; nothing was changed"
+check_handle "$target"
+set_names "$target"
+[[ -f "$archive_file" && -r "$archive_file" ]] || die "$archive_file is not a file you can read"
+command -v python3 >/dev/null 2>&1 || die "python3 is needed"
+allowance="$(allowance_bytes "$ALLOWANCE")" || die "BOARD_WS_ALLOWANCE=\"$ALLOWANCE\" is not a size such as 8g, 500m or a number of bytes"
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; build it or set BOARD_WORKSPACE_IMAGE"
+archive_abs="$(cd "$(dirname "$archive_file")" && pwd)/$(basename "$archive_file")"
+owner="$(id -u):$(id -g)"
+
+# ---------------------------------------------------------------- the checks: nothing changes here
+
+stage=""
+changed=0
+passphrase=""
+outcome=""
+# What cleanup does is not cut off half-way by another Ctrl-C: every program it runs is out
+# of the terminal's reach (steady), and an interruption is answered with a line instead.
+cleanup() {
+  local code=$?
+  trap - EXIT
+  trap 'echo "import-workspace: not stopped: it is putting things back as they were and clearing its folder; its last line comes when it is done" >&7' INT TERM HUP
+  PUTTING_BACK=1
+  unset passphrase
+  if [[ "$changed" == 1 && "$code" != 0 ]]; then roll_back || true; fi
+  hold_end "$target"
+  if [[ -n "$stage" ]]; then steady rm -rf -- "$stage" </dev/null || true; fi
+  if [[ -n "$outcome" ]]; then echo "$outcome" >&2; fi
+  exit "$code"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+stage_leftovers sweep
+stage="$(private_stage import)"
+mkdir -m 700 "$stage/x"
+
+# The target, as the hub knows it.
+hub_admin archive-target "$target" >"$stage/target.json" 2>"$stage/err" || die "the hub could not say what \"$target\" is: $(head -c 300 "$stage/err" | terminal_safe)"
+[[ "$(json_value "$stage/target.json" exists)" == true ]] || die "there is no account \"$target\" on this server; it must exist before a workspace is imported into it; nothing was changed"
+case "$(json_value "$stage/target.json" workspaceMode)" in
+  hub) die "\"$target\" has no workspace: its board lives on the hub, and an import into such an account is not built; nothing was changed" ;;
+  byo) die "\"$target\" has its workspace on the person's own machine; an import into such an account is not built, and nothing was overwritten nor its token replaced" ;;
+esac
+# While the hub's board waits to be handed over, the new workspace's runner would put it
+# over the archive's at its start.
+[[ "$(json_value "$stage/target.json" handover)" != true ]] || die "the board of \"$target\" waits to be handed over from the hub to its workspace: an imported workspace's runner would put that board over the archive's. Import once the hand-over has ended, or end the wait with: docker exec $HUB_CONTAINER node hub/dist/admin.js end-handover $target (the hub's board is then kept for the person); nothing was changed"
+hub_content="$(json_value "$stage/target.json" hubContent)"
+hub_max="$(json_value "$stage/target.json" hubJsonMaxBytes)"
+# What an import that was cut off kept aside is dealt with first, by the administrator.
+leftover="$(aside_volumes "$target" | tr '\n' ' ')"
+[[ -z "$leftover" ]] || die "an earlier import of \"$target\" kept volumes aside that are still there: ${leftover% }. They may hold its workspace as it was before that import. Look at them (scripts/import-workspace --aside), put back by hand what is needed, and remove them with docker volume rm; nothing was changed"
+existing=()
+if container_exists "$CONTAINER"; then existing+=("container:$CONTAINER"); fi
+network_before=0
+if network_exists "$NETWORK"; then existing+=("network:$NETWORK"); network_before=1; fi
+for v in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+  if volume_exists "$v"; then existing+=("volume:$v"); fi
+done
+has_workspace=0
+for e in ${existing[@]+"${existing[@]}"}; do [[ "$e" == network:* ]] || has_workspace=1; done
+# What carries the provisioner's label is replaced only as the provisioner's, and all of it alike.
+labels_seen=()
+for e in ${existing[@]+"${existing[@]}"}; do
+  kind="${e%%:*}"; name="${e#*:}"
+  case "$kind" in
+    container) value="$(container_label "$name" "$PROVISIONED_LABEL")" ;;
+    network) value="$(network_label "$name" "$PROVISIONED_LABEL")" ;;
+    volume) value="$(volume_label "$name" "$PROVISIONED_LABEL")" ;;
+  esac
+  labels_seen+=("${value:-none}")
+done
+if [[ ${#labels_seen[@]} -gt 0 ]]; then
+  first="${labels_seen[0]}"
+  for value in "${labels_seen[@]}"; do
+    [[ "$value" == "$first" ]] || die "the workspace of \"$target\" is partly the provisioner's and partly not (labels $PROVISIONED_LABEL: ${labels_seen[*]}); such a one is the administrator's to put right by hand; nothing was changed"
+  done
+  if [[ "$first" != none ]]; then
+    [[ -z "$managed" || "$managed" == "$first" ]] || die "the workspace of \"$target\" is the provisioner's of the machine $first, not $managed; nothing was changed"
+    managed="$first"
+  elif [[ -n "$managed" ]]; then
+    die "the workspace of \"$target\" was made by hand (no label $PROVISIONED_LABEL); --managed $managed would make it the provisioner's; nothing was changed"
+  fi
+fi
+if [[ "$replace" == 0 && ( "$has_workspace" == 1 || "$hub_content" == true ) ]]; then
+  what=""
+  [[ "$has_workspace" == 0 ]] || what="a workspace on this server"
+  [[ "$hub_content" != true ]] || what="${what:+$what and }data on the hub"
+  die "\"$target\" has $what, which an import would replace; give --replace to replace it; nothing was changed"
+fi
+# The new container keeps the runtime of the one it replaces, as on --recreate, unless
+# BOARD_WS_RUNTIME names another; Docker must have it, which is looked at before anything changes. A
+# runtime that cannot be read stops the import. The old runtime is kept for putting the old workspace
+# back, under its own runtime.
+runtime_from=BOARD_WS_RUNTIME
+old_runtime=""
+if container_exists "$CONTAINER"; then
+  old_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$CONTAINER" 2>/dev/null)" \
+    || die "the runtime of $CONTAINER could not be read; nothing was changed"
+  if [[ "$old_runtime" == "<no value>" || "$old_runtime" == runc ]]; then old_runtime=""; fi
+  if [[ -n "$old_runtime" && ! "$old_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+    die "$CONTAINER runs under a runtime whose name scripts/add-workspace does not take; nothing was changed"
+  fi
+  if [[ -z "${BOARD_WS_RUNTIME:-}" && -n "$old_runtime" ]]; then
+    export BOARD_WS_RUNTIME="$old_runtime"
+    runtime_from="the workspace it replaces"
+    echo "The workspace it replaces runs under the runtime $old_runtime; the new one keeps it (BOARD_WS_RUNTIME names another)"
+  fi
+fi
+if [[ -n "${BOARD_WS_RUNTIME:-}" ]]; then
+  [[ "$BOARD_WS_RUNTIME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "BOARD_WS_RUNTIME is not a runtime name such as runc; nothing was changed"
+  docker_has_runtime "$BOARD_WS_RUNTIME" \
+    || die "runtime \"$BOARD_WS_RUNTIME\" ($runtime_from) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
+fi
+# With a runtime the administrator named, a failed import puts the old workspace back under its own.
+rollback_runtime=()
+if [[ "$runtime_from" == BOARD_WS_RUNTIME && -n "${BOARD_WS_RUNTIME:-}" ]]; then
+  rollback_runtime=(env "BOARD_WS_RUNTIME=${old_runtime:-runc}")
+  if [[ -n "$old_runtime" ]]; then
+    docker_has_runtime "$old_runtime" \
+      || die "the workspace it replaces runs under the runtime $old_runtime, which Docker no longer has, so it could not be put back if the import failed; nothing was changed"
+  fi
+fi
+
+# Encrypted or not is what the import sees here, never what the archive says of itself.
+archive_bytes="$(wc -c <"$archive_abs" | tr -d ' ')"
+first_line="$(head -c 22 "$archive_abs" | tr -d '\0' || true)"
+encrypted=0
+if [[ "$first_line" == "age-encryption.org/v1" ]]; then
+  encrypted=1
+fi
+free_stage="$(folder_free_bytes "$stage")"
+[[ -n "$free_stage" && "$free_stage" -ge $(( archive_bytes * (1 + encrypted) + 64 * 1024 * 1024 )) ]] \
+  || die "the staging folder has $(human_bytes "${free_stage:-0}") free; the archive's parts need $(human_bytes "$(( archive_bytes * (1 + encrypted) ))") there (BOARD_ARCHIVE_STAGING); nothing was changed"
+
+# An encrypted archive is opened whole first (decision on the encryption: every piece authenticated,
+# none of it read before all of it is), into the private stage; any failure is one sentence.
+check_from="$archive_abs"
+if [[ "$encrypted" == 1 ]]; then
+  passphrase="$(read_given "Passphrase of the archive: " secret)"
+  [[ -n "$passphrase" ]] || die "no passphrase was given; nothing was changed"
+  { printf '%s\n' "$passphrase"; cat "$archive_abs"; } \
+    | archive_tool_box 640m "$STEP_SECONDS" -i --read-only --cap-drop ALL --user "$owner" --mount "type=bind,source=$stage,target=/stage" -- \
+      unseal --output /stage/archive.tar >/dev/null 2>"$stage/err" \
+    || die "the archive could not be opened: the passphrase is wrong, or the archive was changed, cut off or damaged; nothing was changed"
+  unset passphrase
+  check_from="$stage/archive.tar"
+fi
+
+# The archive, whole, in a container: never as the administrator on the host.
+clear_flag=()
+if [[ "$encrypted" == 0 ]]; then clear_flag=(--clear); fi
+archive_tool_box 256m "$STEP_SECONDS" -i --read-only --cap-drop ALL --user "$owner" --mount "type=bind,source=$stage/x,target=/parts" -- \
+  check --archive - --allowance "$allowance" --hub-json-max "${hub_max:-524288000}" --extract-dir /parts ${clear_flag[@]+"${clear_flag[@]}"} \
+  <"$check_from" >"$stage/check.json" 2>"$stage/err" || die "the archive is refused; nothing was changed: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+rm -f "$stage/archive.tar"
+
+# The hub's rows, by the hub's own rules, with the manifest and this server's MAC of it, so that the
+# hub itself says whether it is a restore, without a change. Read under a memory limit.
+hub_flags=()
+if [[ "$replace" == 1 ]]; then hub_flags+=(--replace); fi
+if [[ "$encrypted" == 1 ]]; then hub_flags+=(--opened-encrypted); fi
+mac="$(json_value "$stage/check.json" mac)"
+framed() {
+  printf 'board-archive-import 1\nmac %s\nmanifest %s\n' "${mac:-none}" "$(wc -c <"$stage/x/manifest.json" | tr -d ' ')"
+  cat "$stage/x/manifest.json"
+  printf '\n'
+  cat "$stage/x/hub.json"
+}
+# With --steady first, out of the terminal's reach (the last step: once the hub has taken the rows, the
+# import is done, whatever interrupts it meanwhile).
+hub_import() {
+  local how=()
+  if [[ "${1:-}" == --steady ]]; then how=(steady); shift; fi
+  framed | ${how[@]+"${how[@]}"} docker exec -i "$HUB_CONTAINER" node --max-old-space-size=2048 --disable-warning=ExperimentalWarning hub/dist/admin.js \
+    import-account "$target" --framed ${hub_flags[@]+"${hub_flags[@]}"} "$@"
+}
+hub_import --check-only >"$stage/plan.json" 2>"$stage/err" || die "the archive's rows for the hub are refused; nothing was changed: $(head -c 400 "$stage/err" | terminal_safe)"
+m_handle="$(json_value "$stage/check.json" manifest.handle)"
+m_server="$(json_value "$stage/check.json" manifest.server)"
+
+# The database: read by this server's pg_restore, and its size unpacked, in a container.
+db_bytes=0
+if [[ -f "$stage/x/database.dump" ]]; then
+  archive_tool_box 512m "$STEP_SECONDS" --read-only --tmpfs /tmp --cap-drop ALL --user "$owner" --mount "type=bind,source=$stage/x,target=/parts,readonly" -- \
+    measure-dump --dump /parts/database.dump --max "$allowance" >"$stage/dump.json" 2>"$stage/err" \
+    || die "the archive's database is refused; nothing was changed: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+  db_bytes="$(json_value "$stage/dump.json" bytes)"
+fi
+repo_bytes="$(json_value "$stage/check.json" measured.repo.bytes)"
+home_bytes="$(json_value "$stage/check.json" measured.home.bytes)"
+files_bytes="$(json_value "$stage/check.json" measured.files.bytes)"
+home_bytes="${home_bytes:-0}"
+files_bytes="${files_bytes:-0}"
+[[ $(( files_bytes + db_bytes )) -le "$allowance" ]] || die "the file space ($(human_bytes "$files_bytes")) and the database ($(human_bytes "$db_bytes") unpacked) together exceed the allowance of this server ($(human_bytes "$allowance"), BOARD_WS_ALLOWANCE); nothing was changed"
+
+# Room where the volumes live: what it unpacks to, and what is kept aside meanwhile.
+aside_bytes=0
+if [[ "$has_workspace" == 1 ]]; then
+  mounts=(); paths=()
+  for v in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    if volume_exists "$v"; then mounts+=(--mount "type=volume,source=$v,target=/v/$v,readonly"); paths+=("/v/$v"); fi
+  done
+  aside_bytes="$(docker run --rm --network none --user 0 --cap-drop ALL --cap-add DAC_OVERRIDE --security-opt no-new-privileges:true "${mounts[@]}" \
+    --entrypoint du "$WORKSPACE_IMAGE" -s -b "${paths[@]}" 2>/dev/null | awk '{ n += $1 } END { print n + 0 }')"
+fi
+need=$(( repo_bytes + home_bytes + files_bytes + 2 * db_bytes + aside_bytes + 512 * 1024 * 1024 ))
+free_docker="$(docker_free_bytes)"
+[[ -n "$free_docker" && "$free_docker" -ge "$need" ]] || die "Docker's disk has $(human_bytes "${free_docker:-0}") free; this import needs about $(human_bytes "$need") (what the archive unpacks to$([[ "$has_workspace" == 1 ]] && echo ", and the workspace it replaces, kept aside until it is done")); nothing was changed"
+
+# ---------------------------------------------------------------- what it is, and what it does
+
+this_server="$(json_value "$stage/target.json" server)"
+restore="$(json_value "$stage/plan.json" restore)"
+echo "The archive $archive_abs ($(human_bytes "$archive_bytes")$([[ "$encrypted" == 1 ]] && echo ", encrypted, opened with its passphrase" || echo ", not encrypted"))"
+if [[ "$(json_value "$stage/plan.json" signed)" == true ]]; then echo "  from:      this server (its MAC holds)"
+elif [[ "$m_server" == "$this_server" ]]; then echo "  from:      it names this server, but this server's MAC of it does not hold"
+else echo "  from:      another server (id $m_server; this one is $this_server)"; fi
+echo "  account:   $m_handle, made $(json_value "$stage/check.json" manifest.accountCreatedAt)"
+echo "  made:      $(json_value "$stage/check.json" manifest.createdAt)$([[ "$(json_value "$stage/check.json" manifest.live)" == true ]] && echo ", while the workspace ran (--live)")"
+echo "  unpacked:  repo $(human_bytes "$repo_bytes"), home $([[ "$home_bytes" == 0 ]] && echo none || human_bytes "$home_bytes"), file space $(human_bytes "$files_bytes"), database $(human_bytes "$db_bytes")"
+echo "  holds:"
+json_lines "$stage/check.json" manifest.contents "    "
+if [[ -n "$(json_lines "$stage/check.json" manifest.missing)" ]]; then
+  echo "  lacks:"
+  json_lines "$stage/check.json" manifest.missing "    "
+fi
+json_lines "$stage/check.json" manifest.notes "  note: "
+echo "The target \"$target\""
+echo "  account:   exists$([[ "$hub_content" == true ]] && echo ", with data on the hub that the import replaces")"
+if [[ "$has_workspace" == 1 ]]; then
+  echo "  workspace: yes ($(printf '%s ' "${existing[@]}" | sed 's/[a-z]*://g; s/ $//')$([[ -n "$managed" ]] && echo "; the provisioner's of $managed")): replaced, and kept aside until the new one runs"
+  # A database of the workspace that is replaced never stays under the account; with an
+  # archive that has none, the account has none until its first need, as a new workspace.
+  if [[ ! -f "$stage/x/database.dump" ]] && volume_exists "$DB_VOLUME"; then
+    echo "  database:  the archive has none: the workspace's database goes with it, and the imported one makes its own at its first need"
+  fi
+else
+  echo "  workspace: none yet$([[ -n "$managed" ]] && echo "; made as the provisioner's of $managed")"
+fi
+if [[ "$m_handle" != "$target" ]]; then echo "Note: the archive is of \"$m_handle\", and it goes into \"$target\"."; fi
+if [[ "$restore" == true ]]; then
+  echo "This is a restore: the account's shares, lists, page, links and routines come back as they were."
+  if [[ -n "$(json_lines "$stage/plan.json" broughtBack)" ]]; then
+    echo "It brings back what $target has taken away since the archive was made:"
+    json_lines "$stage/plan.json" broughtBack "  "
+  fi
+else
+  echo "This is no restore, but a move or a copy ($(json_value "$stage/plan.json" notRestore)): what names other people or opens the account to others does not come along."
+fi
+# What stays with the account on this server and is in no archive.
+kept_given="$(json_value "$stage/target.json" kept.givenFiles)"
+kept_people="$(json_value "$stage/target.json" kept.tilePeople)"
+kept_projects="$(json_value "$stage/target.json" kept.projects)"
+if [[ "${kept_given:-0}" != 0 || "${kept_people:-0}" != 0 || "${kept_projects:-0}" != 0 ]]; then
+  kept_what=""
+  if [[ "${kept_given:-0}" != 0 ]]; then kept_what="$kept_given file(s) and picture(s) its workspace gave"; fi
+  if [[ "${kept_people:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }the people of $kept_people tile(s)"; fi
+  # The person's yes to each project (a restore fetches each again at its commit).
+  if [[ "${kept_projects:-0}" != 0 ]]; then kept_what="${kept_what:+$kept_what and }$kept_projects project(s) it runs"; fi
+  if [[ "$restore" == true ]]; then echo "Kept as they are, with the account (no archive holds them): $kept_what."
+  else echo "Removed with what the import replaces, since they belong to the workspace it replaces: $kept_what of \"$target\"."; fi
+fi
+if [[ -n "$(json_lines "$stage/plan.json" leftOut)" ]]; then
+  echo "Left out, or back switched off, for $target to set again:"
+  json_lines "$stage/plan.json" leftOut "  "
+fi
+if [[ "$check_only" == 1 ]]; then
+  echo "Checked; nothing was changed (--check-only)."
+  exit 0
+fi
+answer="$(read_given "Type \"$target\" to import the archive into it: ")"
+[[ "$answer" == "$target" ]] || die "not confirmed; nothing was changed"
+
+# ---------------------------------------------------------------- the changes
+
+labels=(--label "$WORKSPACE_LABEL=$target")
+managed_flag=()
+if [[ -n "$managed" ]]; then labels+=(--label "$PROVISIONED_LABEL=$managed"); managed_flag=(--managed "$managed"); fi
+# What this run has done, each set before the step it names (an interruption between the
+# step and its mark must not leave the mark out), so that putting back looks at what is really there.
+old_running=0
+stopped_old=0
+aside=()
+aside_made=()
+removed_old=0
+made=()
+db_alone=0
+ran_add=0
+
+# Copies volume $1 into the new volume $2 (with the labels that follow), owners and modes as they are.
+# Only while putting back, and then out of the terminal's reach.
+copy_volume() {
+  local from="$1" to="$2" how=()
+  shift 2
+  if [[ "$PUTTING_BACK" == 1 ]]; then how=(steady); fi
+  ${how[@]+"${how[@]}"} docker volume create "$@" "$to" </dev/null >/dev/null || return 1
+  ${how[@]+"${how[@]}"} docker run --rm --network none --user 0 --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add FSETID \
+    --security-opt no-new-privileges:true --mount "type=volume,source=$from,target=/from,readonly" --mount "type=volume,source=$to,target=/to" \
+    --entrypoint cp "$WORKSPACE_IMAGE" -a /from/. /to/ </dev/null
+}
+
+# Only what this run made is removed; an original is never removed unless its copy aside
+# is whole; the last sentence says what is there. It looks at what is there, not only at
+# what the run believed it had done, and every program it runs is out of the terminal's reach.
+roll_back() {
+  local v ok=1 stuck=() left=() recreate=()
+  echo "The import did not come to its end; putting $target back as it was (another interruption does not stop this)" >&2
+  if [[ "$ran_add" == 1 ]]; then
+    echo "Its runner had started: what it sent the hub meanwhile (its board, data its scripts wrote) may still be there until the workspace's own runner sends again." >&2
+  fi
+  if [[ "$ran_add" == 1 || "$db_alone" == 1 ]]; then steady docker rm --force "$CONTAINER" </dev/null >/dev/null 2>&1 || true; fi
+  for v in ${made[@]+"${made[@]}"}; do
+    steady docker volume rm "$v" </dev/null >/dev/null 2>&1 || { if volume_exists "$v"; then stuck+=("$v"); fi; }
+  done
+  if [[ "$removed_old" == 1 ]]; then
+    for v in "${aside[@]}"; do
+      if [[ " ${stuck[*]-} " == *" $v "* ]]; then ok=0; continue; fi
+      # One that is there and was never made anew is the original, never removed.
+      volume_exists "$v" && continue
+      copy_volume "board-aside-$target-${v##*-}" "$v" "${labels[@]}" || ok=0
+    done
+    # What this run made where the old workspace had nothing, and could not remove.
+    for v in ${stuck[@]+"${stuck[@]}"}; do [[ " ${aside[*]} " == *" $v "* ]] || left+=("$v"); done
+    if [[ "$ok" == 1 ]]; then
+      if container_exists "$CONTAINER"; then recreate=(--recreate); fi
+      if steady ${rollback_runtime[@]+"${rollback_runtime[@]}"} "$here/add-workspace" "$target" ${recreate[@]+"${recreate[@]}"} ${managed_flag[@]+"${managed_flag[@]}"} </dev/null >"$stage/rollback.log" 2>&1; then
+        outcome="The workspace of $target is back as it was, with a new workspace token."
+      else
+        outcome="The volumes of $target's workspace are back as they were, but it did not start: $(tail -n 3 "$stage/rollback.log" | terminal_safe | tr '\n' ' ')Start it with scripts/add-workspace $target."
+      fi
+      for v in "${aside[@]}"; do steady docker volume rm "board-aside-$target-${v##*-}" </dev/null >/dev/null 2>&1 || left+=("board-aside-$target-${v##*-}"); done
+      if [[ ${#left[@]} -gt 0 ]]; then outcome="$outcome ${left[*]} could not be removed: docker volume rm, once looked at (scripts/import-workspace --aside)."; fi
+    else
+      outcome="Putting $target's workspace back failed${stuck[0]:+ (${stuck[*]} could not be removed)}; it is kept in the volumes $(printf 'board-aside-%s-%s ' "$target" "${aside[@]##*-}")(scripts/import-workspace --aside)."
+    fi
+    return 0
+  fi
+  # The originals were never touched: only the copies of this run go.
+  for v in ${aside_made[@]+"${aside_made[@]}"}; do
+    steady docker volume rm "$v" </dev/null >/dev/null 2>&1 || { if volume_exists "$v"; then left+=("$v"); fi; }
+  done
+  if [[ "$has_workspace" == 1 ]]; then
+    if [[ "$stopped_old" == 1 ]]; then
+      if steady docker start "$CONTAINER" </dev/null >/dev/null 2>&1; then outcome="The workspace of $target is as it was; nothing of it was changed, and it runs again."
+      else outcome="The workspace of $target is as it was, but it could not be started again: docker start $CONTAINER."; fi
+    else
+      outcome="The workspace of $target is as it was; nothing of it was changed."
+    fi
+    if [[ ${#left[@]} -gt 0 ]]; then outcome="$outcome The copies ${left[*]} could not be removed (scripts/import-workspace --aside)."; fi
+    return 0
+  fi
+  if [[ "$ran_add" == 1 ]]; then
+    hub_admin revoke-token "$target" >/dev/null 2>&1 || true
+    if [[ "$network_before" == 0 ]] && network_exists "$NETWORK"; then
+      if hub_attached "$NETWORK"; then steady docker network disconnect "$NETWORK" "$HUB_CONTAINER" </dev/null >/dev/null 2>&1 || true; fi
+      steady docker network rm "$NETWORK" </dev/null >/dev/null 2>&1 || true
+    fi
+  fi
+  # What is there now, not what was meant to be removed.
+  if container_exists "$CONTAINER"; then left+=("the container $CONTAINER"); fi
+  for v in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do if volume_exists "$v"; then left+=("the volume $v"); fi; done
+  if [[ "$network_before" == 0 ]] && network_exists "$NETWORK"; then left+=("the network $NETWORK"); fi
+  if [[ ${#left[@]} -eq 0 ]]; then
+    outcome="$target has no workspace, as before."
+  else
+    outcome="$target had no workspace before; putting that back left $(printf '%s, ' "${left[@]}" | sed 's/, $//'): remove them by hand (scripts/remove-workspace $target --delete-volumes)."
+  fi
+}
+
+hold_begin "$target" import
+started_at="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+changed=1
+if [[ "$has_workspace" == 1 ]]; then
+  if container_running "$CONTAINER"; then old_running=1; fi
+  if [[ "$old_running" == 1 ]]; then
+    stage_note "$stage" "the import into $target had stopped $CONTAINER; if it is still stopped, start it with docker start $CONTAINER"
+    stopped_old=1
+    stop_container || true
+  fi
+  # Every volume copied aside, whole, before any original goes.
+  for v in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    volume_exists "$v" || continue
+    to="board-aside-$target-${v##*-}"
+    aside_made+=("$to")
+    copy_volume "$v" "$to" --label "board.aside=$target" ${managed:+--label "$PROVISIONED_LABEL=$managed"} || die "$v could not be copied aside"
+    aside+=("$v")
+    echo "Kept $v aside as $to"
+  done
+  stage_note "$stage" "the import into $target had removed its workspace, which is kept in the volumes board-aside-$target-* (scripts/import-workspace --aside); put back by hand what is needed"
+  removed_old=1
+  docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
+  for v in "${aside[@]}"; do docker volume rm "$v" >/dev/null; done
+else
+  stage_note "$stage" "the import into $target had begun to make its workspace; what is there of it, scripts/remove-workspace $target --delete-volumes removes"
+fi
+for v in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+  made+=("$v")
+  docker volume create "${labels[@]}" "$v" >/dev/null
+done
+
+# Each part into its volume, in a container that has nothing but the part and the volume. The volume
+# is mounted where the image has nothing (/target): Docker copies an image's folder into an empty
+# volume mounted on it, and the image's /home holds its users' empty homes.
+skip=()
+while IFS= read -r home; do [[ -z "$home" ]] || skip+=(--skip-home "$home"); done < <(json_lines "$stage/plan.json" loginsEnded)
+put_down() {
+  local part="$1" volume="$2"
+  shift 2
+  archive_tool_box 512m "$STEP_SECONDS" --user 0 --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add FSETID \
+    --mount "type=bind,source=$stage/x,target=/parts,readonly" --mount "type=volume,source=$volume,target=/target" -- \
+    extract --part "$part" --archive "/parts/$part.tar.gz" --target /target --allowance "$allowance" --with-chown "$@" >/dev/null 2>"$stage/err" \
+    || die "the $part could not be put down: $(sed 's/^archive-tool: //' "$stage/err" | tail -n 3 | terminal_safe)"
+  echo "Put the $part into $volume"
+}
+put_down repo "$REPO_VOLUME"
+if [[ -f "$stage/x/files.tar.gz" ]]; then put_down files "$FILES_VOLUME"; fi
+if [[ -f "$stage/x/home.tar.gz" ]]; then put_down home "$HOME_VOLUME" ${skip[@]+"${skip[@]}"}; fi
+
+# The database is put back before anything of the workspace runs, by its own server in a
+# container of its own (no network, nothing but the database's volume), under the name of the
+# workspace's container so that restore-database finds it; only once it is back does the workspace
+# start, and its runner is the first the hub hears of it. The new volume holds no database
+# ("absent"), and restore-database makes it as its first need (board-db ensure), behind the server's
+# own control socket.
+if [[ -f "$stage/x/database.dump" ]]; then
+  echo "Putting its database back first, before anything of the workspace runs"
+  handle="$target"
+  prepare_volumes >"$stage/prep.log" 2>&1 || die "the volumes could not be prepared for its database: $(tail -n 3 "$stage/prep.log" | terminal_safe)"
+  db_alone=1
+  docker run --detach --name "$CONTAINER" "${labels[@]}" --network none --user db \
+    --memory 2g --memory-swap 2g --pids-limit 256 --cap-drop ALL --security-opt no-new-privileges:true \
+    --mount "type=volume,source=$DB_VOLUME,target=/var/lib/board/db" \
+    --entrypoint /usr/bin/python3 "$WORKSPACE_IMAGE" -I /opt/board/runner/exec/board-db serve - >/dev/null \
+    || die "its database could not be started on its own"
+  ready=""
+  for _ in $(seq 1 "$DB_READY_SECONDS"); do
+    state="$(docker exec --user db "$CONTAINER" cat /run/board/db/state.json 2>/dev/null || true)"
+    case "$state" in
+      *'"state": "ready"'* | *'"state": "absent"'*) ready=1; break ;;
+      *'"state": "failed"'*) die "its database did not start: $(printf '%s' "$state" | terminal_safe)" ;;
+    esac
+    sleep 1
+  done
+  [[ -n "$ready" ]] || die "its database was not ready within $DB_READY_SECONDS seconds"
+  # Within what is left of the allowance, and in its time.
+  "$here/restore-database" "$target" "$stage/x/database.dump" --yes --max-bytes "$(( allowance - files_bytes ))" --max-seconds "$STEP_SECONDS" </dev/null \
+    || die "the database was not restored whole"
+  docker stop --time 60 "$CONTAINER" >/dev/null && docker rm "$CONTAINER" >/dev/null \
+    || die "the container that put its database back could not be stopped"
+fi
+
+# Started as add-workspace starts one, with this server's token, waiting for its runner.
+echo "Starting the workspace of \"$target\" with a new token of this hub"
+ran_add=1
+"$here/add-workspace" "$target" ${managed_flag[@]+"${managed_flag[@]}"} </dev/null || die "the workspace did not come up with its runner connected"
+
+# The hub's rows last, in one transaction; what the new runner wrote since the start is kept. Once the
+# hub has them the import is done: from here on an interruption only says so.
+trap 'echo "import-workspace: not stopped: the hub is taking the rows; the import ends by itself" >&7' INT TERM HUP
+hub_import --steady --keep-since "$started_at" >"$stage/result.json" 2>"$stage/err" || die "the hub's rows could not be taken: $(head -c 400 "$stage/err" | terminal_safe)"
+changed=0
+
+for v in ${aside[@]+"${aside[@]}"}; do docker volume rm "board-aside-$target-${v##*-}" >/dev/null 2>&1 || echo "Warning: board-aside-$target-${v##*-} could not be removed (scripts/import-workspace --aside)" >&2; done
+echo
+if [[ -n "$(json_lines "$stage/result.json" leftOut)" ]]; then
+  echo "For $target to set again:"
+  json_lines "$stage/result.json" leftOut "  "
+fi
+if [[ "$(json_value "$stage/check.json" manifest.withLogins)" != true || "$encrypted" == 0 ]]; then echo "No login of an agent came with the archive: $target signs in again."; fi
+echo "Imported the archive of \"$m_handle\" into \"$target\"$([[ "$restore" == true ]] && echo " (a restore)")."

@@ -1,0 +1,415 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* The next birthday, large, on a card of its own; today's has the accent. */
+  .hero {
+    position: relative; flex: none; padding: 12px 40px 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8);
+    background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface)); box-shadow: var(--board-shadow);
+  }
+  .hero.today { background: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow); }
+  .open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
+  .open:disabled { cursor: default; }
+  .open > span { display: block; }
+  .hero .name { font-size: clamp(17px, 7vmin, 22px); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .hero .when { font-weight: 600; }
+  .hero .more { color: var(--board-muted); }
+  .hero.today .more { color: inherit; opacity: 0.85; }
+  .hero.today button:focus-visible { outline-color: var(--board-accent-fg); }   /* the accent would vanish on the accent */
+  .cake { width: 20px; height: 20px; vertical-align: -3px; margin-right: 6px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .add {
+    position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 50%; background: none;
+  }
+  .add svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .tiny { display: none; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-weight: 650; font-size: 14px; }
+  .tiny .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip {
+    flex: none; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface));
+  }
+
+  .lists { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
+  h3 { margin: 2px 6px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-muted); }
+  ul { list-style: none; margin: 0 0 8px; padding: 0; }
+  .row {
+    display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
+    width: 100%; padding: 5px 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: none; text-align: left; cursor: pointer;
+  }
+  button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  div.row { cursor: default; }
+  /* A calendar leaf: the month small on top, the day large. */
+  .leaf {
+    display: grid; justify-items: center; line-height: 1; padding: 3px 0 4px; overflow: hidden;
+    border: 1px solid var(--board-border); border-radius: 7px;
+  }
+  .leaf .month { font-size: 9.5px; font-weight: 600; text-transform: uppercase; color: var(--board-muted); }
+  .leaf .day { font-size: 16px; font-weight: 650; margin-top: 2px; }
+  li.week .leaf { border-color: var(--board-accent); background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface)); }
+  .who { min-width: 0; }
+  .who .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who .age { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rel { color: var(--board-muted); white-space: nowrap; font-size: 12px; }
+  li.week .rel { color: var(--board-fg); font-weight: 600; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty .pill {
+    justify-self: center; margin-top: 6px; padding: 5px 12px; cursor: pointer; font-weight: 600; color: var(--board-fg);
+    border: 1px solid var(--board-border); border-radius: 999px; background: var(--board-surface);
+  }
+  .empty .pill:hover { border-color: var(--board-accent); }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  input {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); }
+  .check { display: flex; align-items: flex-start; gap: 8px; }
+  .check input { width: auto; margin: 3px 0 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  body.read-only .add, body.read-only .pill { display: none; }
+  body.read-only .hero { padding-right: 14px; }
+  body.is-empty .hero { display: none; }
+
+  @media (max-height: 170px) {
+    .lists, .empty span { display: none; }
+    .hero { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+    .hero .more { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .empty .pill { margin-top: 2px; }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; padding-left: 12px; padding-right: 12px; }
+    .hero, .empty .pill { display: none; }
+    body:not(.is-empty) .tiny { display: flex; }
+  }
+</style>
+</head>
+<body>
+<section class="hero" id="hero">
+  <button class="open" id="hero-open" type="button">
+    <span class="name" id="hero-name"></span>
+    <span class="when" id="hero-when"></span>
+    <span class="more" id="hero-more"></span>
+  </button>
+  <button class="add" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
+</section>
+<p class="tiny" id="tiny"></p>
+<div class="lists" id="lists">
+  <h3 id="h-week">{{t.thisWeek}}</h3>
+  <ul id="week" aria-labelledby="h-week"></ul>
+  <h3 id="h-later">{{t.later}}</h3>
+  <ul id="later" aria-labelledby="h-later"></ul>
+</div>
+<div class="empty" id="empty" hidden>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+  <button class="pill" id="add-empty" type="button">{{t.add}}</button>
+</div>
+
+<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+  <h2 id="sheet-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" required></label>
+  <label class="field"><span>{{t.fieldDate}}</span><input id="f-date" type="date" required></label>
+  <label class="check"><input id="f-noyear" type="checkbox"><span>{{t.fieldNoYear}}</span></label>
+  <label class="field"><span>{{t.fieldNote}}</span><input id="f-note" maxlength="80" placeholder="{{t.fieldNoteExample}}"></label>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "people": [ {
+  //     "id": string,
+  //     "name": string,
+  //     "date": "YYYY-MM-DD",       the birthday; "--MM-DD" when the year is not known
+  //     "noYear"?: true,            the year in "date" is not known: no age is shown
+  //     "note"?: string             "Call her", "Likes books"
+  // } ] }
+  //
+  // The rule (the same for an agent that reads this data): the next birthday is this year's day
+  // when it has not passed yet, else next year's. Someone born on 29 February has it on
+  // 28 February in a common year (LEAP_DAY_IN_COMMON_YEARS). The age is that year less the year of
+  // birth. A birthday within the next 7 days is "this week": time enough to send a card, which is
+  // why it is worth a place in Now.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const WEEK_DAYS = 7;       // "this week": today and the six days after it
+  const LEAP_DAY_IN_COMMON_YEARS = '02-28';   // a custom, not a law; some celebrate on 1 March instead
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+
+  // ------------------------------------------------------------ dates
+  // Dates are "YYYY-MM-DD" and are counted as whole days in UTC, so that summer time never moves a day.
+  const DAY = 86400000;
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+
+  /** Month, day and year (or null) of a birthday as stored; null when it cannot be read. */
+  function partsOf(p) {
+    const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(typeof p.date === 'string' ? p.date : '');
+    if (!m) return null;
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    const year = m[1] === '-' || p.noYear ? null : Number(m[1]);
+    // A real day of the year: 29 February counts, 31 April does not.
+    if (month < 1 || month > 12 || day < 1 || day > new Date(Date.UTC(2000, month, 0)).getUTCDate()) return null;
+    return { month, day, year };
+  }
+
+  /** The birthday in a given year, "YYYY-MM-DD". */
+  function inYear(parts, year) {
+    const md = `${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+    return `${year}-${md === '02-29' && !isLeap(year) ? LEAP_DAY_IN_COMMON_YEARS : md}`;
+  }
+
+  /** The next birthday on or after `day`: { date, days, age } (age null without a year); null when unreadable. */
+  function nextBirthday(p, day) {
+    const parts = partsOf(p);
+    if (!parts) return null;
+    const year = Number(day.slice(0, 4));
+    let date = inYear(parts, year);
+    if (date < day) date = inYear(parts, year + 1);
+    const age = parts.year === null ? null : Number(date.slice(0, 4)) - parts.year;
+    return { date, days: toDays(date) - toDays(day), age: age !== null && age >= 0 ? age : null };
+  }
+
+  // ------------------------------------------------------------ data
+  let people = [];
+  let loaded = false;
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function peopleOf(data) {
+    const list = asObject(data).people;
+    return (Array.isArray(list) ? list : [])
+      .filter((p) => p && typeof p === 'object' && typeof p.name === 'string')
+      .map((p, i) => ({ ...p, id: String(p.id ?? `person-${i}`) }));
+  }
+
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), people: change(peopleOf(data)) });
+    return board.update(next);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const asDate = (s) => new Date(`${s}T00:00:00Z`);
+  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const turns = (n) => (n.age === null ? '' : fill(n.days === 0 ? T.turnsToday : T.turns, { age: n.age }));
+  const CAKE = '<svg class="cake" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 20v-6.5a1.5 1.5 0 0 1 1.5-1.5h11a1.5 1.5 0 0 1 1.5 1.5V20M5 16c2.3 1.3 4.7 1.3 7 0s4.7-1.3 7 0M8 12V9.5M12 12V9.5M16 12V9.5M8 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5zM12 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5zM16 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5z"/></svg>';
+
+  function rowFor(p, n) {
+    const li = el('li', n.days < WEEK_DAYS ? 'week' : '');
+    const row = el(board.readOnly ? 'div' : 'button', 'row');
+    row.dataset.id = p.id;
+    if (!board.readOnly) {
+      row.type = 'button';
+      row.addEventListener('click', () => openSheet(p));
+    }
+    const leaf = el('span', 'leaf');
+    leaf.setAttribute('aria-hidden', 'true');
+    leaf.append(el('span', 'month', fmt({ month: 'short' }).format(asDate(n.date)).replace('.', '')), el('span', 'day', String(Number(n.date.slice(8)))));
+    const who = el('span', 'who');
+    who.append(el('div', 'name', p.name), el('div', 'age', [turns(n), p.note].filter(Boolean).join(' · ')));
+    const rel = el('span', 'rel', relative(n.days));
+    const date = fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(asDate(n.date));
+    row.setAttribute('aria-label', [p.name, date, relative(n.days), turns(n), p.note].filter(Boolean).join(', '));
+    row.append(leaf, who, rel);
+    li.append(row);
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const rows = people.map((p) => ({ p, n: nextBirthday(p, day) }))
+      .filter((r) => r.n)
+      .sort((a, b) => a.n.days - b.n.days || a.p.name.localeCompare(b.p.name));
+    const empty = loaded && people.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+
+    const first = rows[0];
+    heroPerson = first ? first.p : null;
+    $('hero-open').disabled = board.readOnly === true || !first;
+    $('hero').classList.toggle('today', Boolean(first && first.n.days === 0));
+    $('hero-name').replaceChildren();
+    $('hero-when').textContent = '';
+    $('hero-more').textContent = '';
+    $('tiny').replaceChildren();
+    if (first) {
+      if (first.n.days === 0) $('hero-name').insertAdjacentHTML('afterbegin', CAKE);
+      $('hero-name').append(first.p.name);
+      const date = fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(asDate(first.n.date));
+      $('hero-when').textContent = first.n.days === 0 ? T.birthdayToday : fill(T.when, { when: relative(first.n.days), date });
+      // "Birthday today" already says when, so the card says only the age.
+      $('hero-more').textContent = [first.n.age === null ? '' : fill(T.turns, { age: first.n.age }), first.p.note].filter(Boolean).join(' · ');
+      $('tiny').append(el('span', 'chip', relative(first.n.days)), el('span', 'what', first.p.name));
+    } else if (loaded && people.length) {
+      $('hero-name').textContent = T.noDate;
+    }
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    const rest = rows.slice(1);
+    const week = rest.filter((r) => r.n.days < WEEK_DAYS);
+    const later = rest.filter((r) => r.n.days >= WEEK_DAYS);
+    $('week').replaceChildren(...week.map((r) => rowFor(r.p, r.n)));
+    $('later').replaceChildren(...later.map((r) => rowFor(r.p, r.n)));
+    $('h-week').hidden = $('week').hidden = week.length === 0;
+    $('h-later').hidden = $('later').hidden = later.length === 0;
+    $('lists').hidden = rest.length === 0;
+    focusRow(focusNext ?? focused);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+  }
+
+  // ------------------------------------------------------------ the form
+  let editing = null;      // the person being changed, or null for a new one
+  let armed = false;       // the delete button was pressed once and waits for a second press
+  let focusNext = null;    // a row to focus as soon as it is shown
+  let heroPerson = null;   // who is on the large card
+
+  function focusRow(id) {
+    if (!id) return;
+    const row = document.querySelector(`#lists .row[data-id="${CSS.escape(id)}"]`);
+    if (row) row.focus();
+    else if (heroPerson && heroPerson.id === id) $('hero-open').focus();
+    else return;
+    focusNext = null;
+  }
+
+  function openSheet(p) {
+    if (board.readOnly) return;
+    editing = p;
+    armed = false;
+    const parts = p ? partsOf(p) : null;
+    $('sheet-title').textContent = p ? T.editTitle : T.addTitle;
+    $('f-name').value = p ? p.name : '';
+    // A birthday without a year still needs one in a date field: the year 2000 has a 29 February.
+    $('f-date').value = parts ? inYear({ month: parts.month, day: parts.day }, parts.year ?? 2000) : '';
+    $('f-noyear').checked = Boolean(parts && parts.year === null);
+    $('f-note').value = p?.note ?? '';
+    $('delete').hidden = !p;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    $('sheet-error').hidden = true;
+    $('sheet').hidden = false;
+    $('f-name').focus();
+  }
+
+  function closeSheet(id = editing && editing.id) {
+    $('sheet').hidden = true;
+    editing = null;
+    (people.length ? $('add') : $('add-empty')).focus();
+    focusNext = id || null;
+    focusRow(focusNext);
+  }
+
+  function sheetError(message) {
+    $('sheet-error').textContent = message;
+    $('sheet-error').hidden = false;
+  }
+
+  function readSheet() {
+    const name = $('f-name').value.trim();
+    if (!name) return sheetError(T.needName), null;
+    const date = $('f-date').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return sheetError(T.needDate), null;
+    const person = { name, date };
+    if ($('f-noyear').checked) person.noYear = true;
+    const note = $('f-note').value.trim();
+    if (note) person.note = note;
+    return person;
+  }
+
+  function submit(change, id) {
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    save(change)
+      .then(() => closeSheet(id))
+      .catch((err) => sheetError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = readSheet();
+    if (!fields) return;
+    if (editing) {
+      const id = editing.id;
+      // Replace the fields the form shows; keep anything else an agent may have stored on it.
+      const known = ['name', 'date', 'noYear', 'note'];
+      submit((list) => list.map((p) => (p.id === id ? { ...Object.fromEntries(Object.entries(p).filter(([k]) => !known.includes(k))), id, ...fields } : p)), id);
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      submit((list) => [...list, { id, ...fields }], id);
+    }
+  });
+
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    submit((list) => list.filter((p) => p.id !== id), null);
+  });
+
+  $('cancel').addEventListener('click', () => closeSheet());
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('add').addEventListener('click', () => openSheet(null));
+  $('add-empty').addEventListener('click', () => openSheet(null));
+  $('hero-open').addEventListener('click', () => {
+    if (heroPerson) openSheet(heroPerson);
+  });
+
+  board.onData((data) => {
+    people = peopleOf(data);
+    loaded = true;
+    render();
+  });
+  // A new day moves the dates on, also while nobody touches the board.
+  setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>

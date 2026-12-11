@@ -1,0 +1,204 @@
+// Serves the built shell (production mode) with a single-page fallback.
+//
+// The shell is one application, but its policy is made per page load: the
+// frame sources are the widget origin and exactly the embed hosts that the page being opened needs,
+// for the person opening it:
+//
+//   /<handle>        the embeds of that page this visitor may see (the one access check, pageFor)
+//   /p/<token>       the public link's embed, when it is one
+//   everything else  the signed-in account's own allowed embeds and the embeds of others it may see
+//
+// The hosts are also written into the page (`<meta name="board-frame-hosts">`), so the shell knows
+// what its policy allows: a host that becomes needed later (a consent given, a page opened by a
+// link) means a fresh load, which brings a fresh policy. The shell crosses between a page and the
+// board with a full load for the same reason. A host of an account the page does not show is never
+// listed.
+
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { Context } from 'hono';
+import { sessionUser } from './auth.ts';
+import {
+  compressPayload,
+  etagFor,
+  isCompressibleExt,
+  isPrecompressedSidecar,
+  matchesIfNoneMatch,
+  negotiateEncoding,
+  sidecarSuffix,
+  SUPPORTED_ENCODINGS,
+  type ContentEncoding,
+} from './compress.ts';
+import type { HubConfig } from './config.ts';
+import type { HubContext } from './context.ts';
+import { isInside } from './files.ts';
+import { pageBuildOf, withPageBuild } from './page-build.ts';
+import { pageVisitor } from './pages-api.ts';
+import { publicTarget } from './public-api.ts';
+import { boardFrameHosts, embedInfo, pageFor } from './shares.ts';
+import { EMBED_HOST_PATTERN, isReservedHandle } from './shared/types.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const ROBOTS_NONE = 'noindex, nofollow';
+const PAGE_ROUTE = /^\/([a-z0-9][a-z0-9_-]{0,39})\/?$/;
+
+/** Whether a path of the shell is the page of a handle, `/<handle>`. */
+export function isPageRoute(pathname: string): boolean {
+  const page = PAGE_ROUTE.exec(pathname)?.[1];
+  return page !== undefined && !isReservedHandle(page);
+}
+const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
+
+/**
+ * The shell loads nothing from third parties; this policy makes the browser enforce that. `frames`
+ * are the embed hosts this load may frame, each checked again here.
+ */
+export function shellCsp(config: HubConfig, frames: readonly string[] = []): string {
+  const hosts = frames.filter((host) => EMBED_HOST_PATTERN.test(host)).map((host) => `https://${host}`);
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    // The owner's background picture comes from the widget origin.
+    `img-src 'self' data: ${config.widgetOrigin}`,
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    [`frame-src ${config.widgetOrigin}`, ...hosts].join(' '),
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+async function readFileIfExists(file: string): Promise<Buffer | null> {
+  try {
+    const stat = await fs.stat(file);
+    return stat.isFile() ? await fs.readFile(file) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What one load of the shell at `pathname` may frame, and whether search engines may index it. */
+async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise<{ frames: string[]; indexing: boolean }> {
+  const server = ctx.server;
+  if (!server) return { frames: [], indexing: false };
+  const session = sessionUser(ctx, c);
+  const page = PAGE_ROUTE.exec(pathname)?.[1];
+  if (page && !isReservedHandle(page)) {
+    // The same visitor and the same check as GET /api/pages/:handle. An unknown handle and a page
+    // that is off get the same answer: no frames, not indexed.
+    const who = pageVisitor(server, session?.user ?? '', page, new URL(c.req.url).searchParams.get('as') ?? undefined);
+    const built = who ? await pageFor(ctx, who.visitor, page, who.viewer) : null;
+    return { frames: built?.page.frameHosts ?? [], indexing: built?.page.indexing ?? false };
+  }
+  const token = PUBLIC_ROUTE.exec(pathname)?.[1];
+  if (token) {
+    const target = await publicTarget(server, token);
+    const embed = target ? embedInfo(server, target.link.owner, target.manifest) : null;
+    return { frames: embed?.allowed ? [embed.host] : [], indexing: false };
+  }
+  return { frames: session ? await boardFrameHosts(ctx, session.user) : [], indexing: false };
+}
+
+export function serveShell(ctx: HubContext) {
+  const config = ctx.config;
+  const root = config.shellDistDir;
+
+  return async (c: Context): Promise<Response> => {
+    const headers: Record<string, string> = {
+      'Content-Security-Policy': shellCsp(config),
+      // Kept by nobody, but a file of the build (below): a refusal and the page's HTML.
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      // No page of a board is for search engines, unless its owner says so.
+      'X-Robots-Tag': ROBOTS_NONE,
+    };
+
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(new URL(c.req.url).pathname);
+    } catch {
+      return c.text('Bad request', 400, headers);
+    }
+    const file = path.resolve(root, `.${path.posix.normalize(pathname)}`);
+    // A pre-compressed file of the build (.br, .gz, .zst) is never served by its
+    // own address; judged by the file the address leads to, so that a slash after it changes nothing.
+    if (isPrecompressedSidecar(file)) return c.text('Not found', 404, headers);
+    if (isInside(root, file) && file !== root && pathname !== '/index.html') {
+      const content = await readFileIfExists(file);
+      if (content) {
+        const ext = path.extname(file).toLowerCase();
+        // Only /assets/ holds files whose names carry their content's hash (Vite's build): those, and
+        // nothing else, may be kept for a year by anyone.
+        const immutable = pathname.startsWith('/assets/');
+        headers['Content-Type'] = TYPES[ext] ?? 'application/octet-stream';
+        headers['Cache-Control'] = immutable ? 'public, max-age=31536000, immutable' : 'no-cache';
+
+        let body: Uint8Array = new Uint8Array(content);
+        let encoding: ContentEncoding | null = null;
+        if (isCompressibleExt(ext)) {
+          headers['Vary'] = 'Accept-Encoding';
+          const accept = c.req.header('accept-encoding');
+          const preferred = negotiateEncoding(accept, SUPPORTED_ENCODINGS);
+          if (preferred) {
+            const sidecar = await readFileIfExists(`${file}${sidecarSuffix(preferred)}`);
+            if (sidecar && sidecar.byteLength < content.byteLength) {
+              body = new Uint8Array(sidecar);
+              encoding = preferred;
+            } else {
+              // Without its pre-compressed file: compressed here only when small.
+              const compressed = compressPayload(body, accept);
+              body = compressed.body;
+              encoding = compressed.encoding;
+            }
+          }
+        }
+        if (encoding) headers['Content-Encoding'] = encoding;
+
+        const etag = etagFor(content, encoding);
+        headers['ETag'] = etag;
+        if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) {
+          return new Response(null, { status: 304, headers });
+        }
+        return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
+      }
+    }
+    // Missing files with an extension are real 404s; everything else is a shell route.
+    if (path.extname(pathname)) return c.text('Not found', 404, headers);
+
+    const index = await readFileIfExists(path.join(root, 'index.html'));
+    if (!index) {
+      return c.text(`The shell is not built yet (${root}). Run "pnpm build", or use "pnpm dev".`, 503, headers);
+    }
+    const scope = await loadScope(ctx, c, pathname);
+    headers['Content-Security-Policy'] = shellCsp(config, scope.frames);
+    // The id of the build, from the file as it is on disk (page-build.ts).
+    let html = withPageBuild(index.toString('utf8'), pageBuildOf(index));
+    html = html.replace('<head>', `<head>\n    <meta name="board-frame-hosts" content="${scope.frames.join(' ')}" />`);
+    if (scope.indexing) {
+      delete headers['X-Robots-Tag'];
+      html = html.replace(/<meta name="robots" content="[^"]*"\s*\/?>/, '<meta name="robots" content="all" />');
+    }
+    headers['Content-Type'] = TYPES['.html'] ?? 'text/html';
+    // Made for this visitor (its policy's frame sources): kept by nobody, and never compressed.
+    headers['Cache-Control'] = 'no-store';
+    return c.body(html, 200, headers);
+  };
+}

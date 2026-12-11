@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -IB
+# Claude Code's managed PreToolUse hook for its WebFetch tool. The image's managed settings run it,
+# in exec form (no shell) and with "onFailure": "block" (a hook that cannot start, fails, prints no
+# valid answer or times out blocks the call), before every page Claude Code fetches. It decides by
+# what the runner put into the CLI's environment for every run:
+#
+#   BOARD_WEB_LEVEL  open: every page (a builder run, or the level open); sites: only the hosts in
+#                    BOARD_WEB_SITES, and only an address of the plain shape below; off, search,
+#                    missing or anything else: no page at all
+#   BOARD_WEB_SITES  host names, comma-separated; "*.example.com" covers example.com and every
+#                    host below it; an address literal only as written
+#
+# The address is not parsed the way Python or a browser would: only one plain shape is taken, and
+# every other address is refused, so that no difference between parsers leads past the list
+# (http or https, "//", a host of ASCII letters, digits, dots and hyphens, an optional port, then
+# the end, "/", "?" or "#"; no backslash, whitespace or control character anywhere).
+# A refusal is Claude Code's PreToolUse "deny" decision, with a reason the agent can pass on.
+import json
+import os
+import re
+import sys
+
+LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+PLAIN = re.compile(rf'^(?:https?)://({LABEL}(?:\.{LABEL})*)(?::[0-9]{{1,5}})?(?:[/?#]|$)', re.IGNORECASE)
+FORBIDDEN = re.compile(r'[\\\s\x00-\x1f\x7f]')
+NUMBER = re.compile(r'^(?:[0-9]+|0x[0-9a-f]*)$')
+
+
+def plain_host(url):
+    """The host of a plain address, lower-cased; None for any other address."""
+    if not isinstance(url, str) or len(url) > 8192 or FORBIDDEN.search(url) or not url.isascii():
+        return None
+    m = PLAIN.match(url)
+    return m.group(1).lower() if m else None
+
+
+def literal(host):
+    """An address literal as a browser reads one (the last label a number: decimal, octal, hex)."""
+    return bool(NUMBER.match(host.rsplit('.', 1)[-1]))
+
+
+def allowed(sites, host):
+    for site in sites:
+        site = site.strip().lower()
+        if not site:
+            continue
+        if literal(host) or literal(site.removeprefix('*.')):
+            if host == site:
+                return True
+            continue
+        if site.startswith('*.'):
+            base = site[2:]
+            if host == base or host.endswith('.' + base):
+                return True
+        elif host == site:
+            return True
+    return False
+
+
+def deny(reason):
+    sys.stdout.write(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': reason}}) + '\n')
+    return 0
+
+
+def main():
+    level = os.environ.get('BOARD_WEB_LEVEL')
+    if level == 'open':
+        return 0  # every page, as the runner says for a builder run or the level open
+    if level != 'sites':
+        return deny("The user's internet setting for the assistant allows no web pages. Tell the user they can change it in the settings.")
+    try:
+        event = json.loads(sys.stdin.read(1 << 20) or '{}')
+        url = (event.get('tool_input') or {}).get('url')
+    except (ValueError, AttributeError):
+        url = None
+    host = plain_host(url)
+    if host is None:
+        return deny('This address is not in a plain form (http or https, a host name, a path), so it is not opened. Write it plainly.')
+    sites = [s for s in os.environ.get('BOARD_WEB_SITES', '').split(',') if s.strip()]
+    if allowed(sites, host):
+        return 0
+    return deny(f"{host} is not one of the sites the user allows for the assistant. Tell the user they can add it in the settings.")
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except Exception:  # noqa: BLE001
+        sys.exit(2)  # anything unexpected blocks the call

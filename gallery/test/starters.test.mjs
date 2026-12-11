@@ -1,0 +1,131 @@
+// What every starter must do, in both languages: its
+// file follows the rules for a widget's page; in a real browser, with the real SDK and the board's own themes, it
+// shows its example and no data at all, in light and dark, at its own size, at the smallest tile
+// and on a phone, without text cut off and without scrolling sideways, and without writing
+// anything; every control can be reached and seen with the keyboard; the German and the English
+// page have the same shape; and the page's words all come from strings.json.
+//
+//   node --test gallery/test/          (or: pnpm gallery:test)
+
+import assert from 'node:assert/strict';
+import { after, describe, it } from 'node:test';
+import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
+import { fileProblems, keyboardProblems, layoutProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
+import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens } from './harness.mjs';
+
+const LOCALES = { en: 'en-GB', de: 'de-DE' };
+const DATA_CASES = (example) => [
+  ['its example', example],
+  ['no data', null],
+  ['data of another shape', {}],
+];
+
+after(closeBrowser);
+
+const hex = (color) => {
+  const n = parseInt(color.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+};
+
+/** Words of a language that the other one does not use: what would show that a page was not translated. */
+function wordsOnlyIn(lang, starter) {
+  const words = (value) => new Set((JSON.stringify(value).toLowerCase().match(/\p{L}{4,}/gu) ?? []));
+  const other = LANGUAGES.find((l) => l !== lang);
+  const mine = words([starter.strings[lang], starter.examples[lang]]);
+  const theirs = words([starter.strings[other], starter.examples[other]]);
+  return [...mine].filter((w) => !theirs.has(w));
+}
+
+for (const name of listStarters()) {
+  const starter = loadStarter(name);
+  const sizes = sizesFor(starter.manifest.size);
+
+  describe(`starter "${name}"`, { concurrency: 4 }, () => {
+    it('keeps every word of its page in strings.json', () => {
+      assert.deepEqual(unlocalizedText(starter.html), [], 'text in index.html outside {{t.…}}');
+    });
+
+    for (const lang of LANGUAGES) {
+      const html = renderStarter(name, lang, { starter });
+      const example = starterExample(name, lang, { starter, today: TODAY, now: NOW });
+
+      it(`${lang}: follows the rules for a widget's page in its file`, () => {
+        assert.deepEqual(fileProblems(html), []);
+      });
+
+      for (const [dataName, data] of DATA_CASES(example)) {
+        it(`${lang}, ${dataName}: shows it in light and dark at every size, nothing cut off, nothing written`, async (t) => {
+          for (const [sizeName, size] of Object.entries(sizes)) {
+            const board = await openBoard({ w: { html, data, ...size } }, { locale: LOCALES[lang] });
+            if (!board) return t.skip('Playwright has no Chromium here');
+            try {
+              for (const mode of ['light', 'dark']) {
+                await board.setTheme('w', mode);
+                const at = `${sizeName} (${size.width}x${size.height}), ${mode}`;
+                const frame = board.frame('w');
+                const text = await frame.evaluate(() => document.body.innerText.trim());
+                assert.ok(text.length > 0, `${at}: shows no text at all`);
+                const background = await frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
+                assert.equal(background, hex(tokens(mode).surface), `${at}: the body is not painted with the board's surface`);
+                assert.deepEqual(await frame.evaluate(layoutProblemsInPage), [], `${at}: layout`);
+              }
+              assert.deepEqual(await board.problems(), [], `${sizeName}: errors`);
+              assert.deepEqual(await board.writes(), [], `${sizeName}: it wrote without being asked`);
+            } finally {
+              await board.close();
+            }
+          }
+        });
+      }
+
+      it(`${lang}: every control can be reached with the Tab key, has a name and shows its focus`, async (t) => {
+        for (const data of [example, null]) {
+          const board = await openBoard({ w: { html, data, ...sizes.own } }, { locale: LOCALES[lang] });
+          if (!board) return t.skip('Playwright has no Chromium here');
+          try {
+            assert.deepEqual(await keyboardProblems(board, 'w'), [], data ? 'with its example' : 'with no data');
+            assert.deepEqual(await board.problems(), []);
+          } finally {
+            await board.close();
+          }
+        }
+      });
+
+      it(`${lang}: shows no words of the other language`, async (t) => {
+        const foreign = wordsOnlyIn(LANGUAGES.find((l) => l !== lang), starter);
+        for (const data of [example, null]) {
+          const board = await openBoard({ w: { html, data, width: 900, height: 700 } }, { locale: LOCALES[lang] });
+          if (!board) return t.skip('Playwright has no Chromium here');
+          try {
+            const shown = await board.frame('w').evaluate(() => {
+              const names = [...document.querySelectorAll('[aria-label], [title], [placeholder]')].map((e) => `${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''} ${e.getAttribute('placeholder') ?? ''}`);
+              return `${document.body.innerText} ${names.join(' ')}`.toLowerCase();
+            });
+            const words = new Set(shown.match(/\p{L}{4,}/gu) ?? []);
+            assert.deepEqual(foreign.filter((w) => words.has(w)), [], 'words of the other language on the page');
+          } finally {
+            await board.close();
+          }
+        }
+      });
+    }
+
+    it('has the same shape in German and in English', async (t) => {
+      const en = renderStarter(name, 'en', { starter });
+      const de = renderStarter(name, 'de', { starter });
+      for (const data of [starterExample(name, 'en', { starter, today: TODAY, now: NOW }), null]) {
+        const board = await openBoard({ en: { html: en, data, ...sizes.own }, de: { html: de, data, ...sizes.own } });
+        if (!board) return t.skip('Playwright has no Chromium here');
+        try {
+          const [a, b] = [await board.frame('en').evaluate(structureInPage), await board.frame('de').evaluate(structureInPage)];
+          assert.equal(b, a, data ? 'with the English example in both' : 'with no data');
+          // Every control in the page, shown or not: what fits may differ with the length of the words.
+          const count = () => document.querySelectorAll('button, input, select, textarea, a[href], [tabindex]').length;
+          assert.equal(await board.frame('de').evaluate(count), await board.frame('en').evaluate(count), 'the same number of controls');
+        } finally {
+          await board.close();
+        }
+      }
+    });
+  });
+}

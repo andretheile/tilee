@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["budget", "money", "spending", "expenses", "month"],
+  "en": {
+    "title": "Budget of the month",
+    "description": "What is left of this month's budget, how much that is a day, and whether spending keeps pace, with a bar for each category. Expenses are typed in as they happen."
+  },
+  "de": {
+    "title": "Budget des Monats",
+    "description": "Was vom Budget dieses Monats übrig ist, wie viel das pro Tag ist und ob die Ausgaben im Plan liegen, mit einem Balken je Kategorie. Ausgaben trägst du ein, wenn sie anfallen."
+  }
+}

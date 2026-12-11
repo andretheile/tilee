@@ -1,0 +1,15 @@
+# Codex's environments in a workspace. The runner
+# writes this into ~/.codex/environments.toml of the user codex before every run. The bridge is the
+# only environment, and there is no local one: every command and every file tool of Codex acts in the
+# `codex exec-server` that the bridge has the work service (builder run) or the quiet service
+# (assistant or routine run) start (codex-rs exec-server/src/environment_toml.rs at rust-v0.172.0).
+
+default = "board"
+include_local = false
+
+[[environments]]
+id = "board"
+program = "/opt/board/runner/exec/board-codex-env"
+# Codex starts its environment at once, before the runner has named the run's CLI process to the
+# service; the bridge waits for that for up to 15 seconds (board_exec.py, BRIDGE_WAIT_SECONDS).
+initialize_timeout_sec = 30

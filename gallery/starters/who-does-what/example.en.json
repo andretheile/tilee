@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "id": "w1", "text": "Take the bins out", "for": null, "done": false },
+    { "id": "w2", "text": "Water the plants", "for": null, "done": true },
+    { "id": "w3", "text": "Pick up the parcel from next door", "for": null, "done": false },
+    { "id": "w4", "text": "Buy a present for Grandma", "for": null, "done": false },
+    { "id": "w5", "text": "Clean the bathroom", "for": null, "done": false }
+  ]
+}

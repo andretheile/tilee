@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Habits",
+  "description": "Daily habits with the last 14 days as a grid and the current streak per habit; tap a day to tick it, habits are edited in the tile. Data: { habits: [{ id, name, done: [\"YYYY-MM-DD\"] }] }",
+  "size": { "w": 5, "h": 3 },
+  "dataVersion": 1
+}

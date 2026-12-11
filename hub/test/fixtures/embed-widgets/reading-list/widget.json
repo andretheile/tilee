@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Reading",
+  "description": "Books in progress with page progress, and the shelf of books finished this year against a goal. Data: { goal, books: [{ id, title, author, pages, page, status, started, finished }] }",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

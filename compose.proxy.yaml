@@ -1,0 +1,80 @@
+# TLS in front of the hub with Caddy, for a server with a public address. It is used together
+# with compose.yaml; the simplest way is one line in .env (see .env.example):
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+#
+# after which scripts/up and every `docker compose` command use both files. On a server where
+# Traefik already owns ports 80 and 443, use compose.traefik.yaml instead.
+#
+# Caddy gets certificates for BOARD_HOST and WIDGET_HOST by itself: both names must point at
+# this server, and ports 80 and 443 must be reachable from the internet. The hub's own ports are
+# not published on the host at all; only Caddy reaches them, over the Compose network.
+# Workspaces still reach the hub directly as http://hub:4400 on their own networks.
+#
+# Caddy has a fixed address on the hub's network (board-hub-net), and the hub believes
+# X-Forwarded-For from that address only (TRUSTED_PROXIES). Every other
+# connection, a workspace calling hub:4400 included, is counted under its own address for the
+# sign-in limits, whatever header it sends. HUB_NETWORK_SUBNET and CADDY_ADDRESS in .env change the
+# two; docker/README.md says what to do when the subnet is already taken on the server.
+
+# One value for both places that need it: Caddy's address, and the hub's only trusted proxy.
+x-caddy-address: &caddy-address ${CADDY_ADDRESS:-192.168.240.250}
+
+services:
+  hub:
+    ports: !reset []
+    environment:
+      PUBLIC_ORIGIN: https://${BOARD_HOST:?set BOARD_HOST in .env}
+      WIDGET_ORIGIN: https://${WIDGET_HOST:?set WIDGET_HOST in .env}
+      # Sign-in rate limits use the client address in X-Forwarded-For, from Caddy and nobody else.
+      TRUSTED_PROXIES: *caddy-address
+      # Not offered with Caddy: nothing here keeps a caller that reaches ports 80 and 443 directly
+      # from writing a CDN's header itself (compose.traefik.yaml has TRAEFIK_SOURCE_RANGE for that).
+      CLIENT_ADDRESS_HEADER: ""
+
+  caddy:
+    image: caddy:2.11-alpine
+    container_name: board-caddy
+    restart: unless-stopped
+    depends_on:
+      hub:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      BOARD_HOST: ${BOARD_HOST:?set BOARD_HOST in .env}
+      WIDGET_HOST: ${WIDGET_HOST:?set WIDGET_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        ipv4_address: *caddy-address
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # board-hub-net from compose.yaml, with a fixed subnet so that Caddy's address can be fixed.
+  # Docker hands out the other addresses from the bottom (the gateway .1, then the hub), so keep
+  # CADDY_ADDRESS near the top. IPv4 only, so that Caddy always reaches the hub from CADDY_ADDRESS.
+  # Changing the subnet means recreating the network: `docker compose down`, then scripts/up.
+  default:
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${HUB_NETWORK_SUBNET:-192.168.240.0/24}
+
+volumes:
+  # Certificates and the ACME account; losing it only means new certificates are requested.
+  caddy-data:
+    name: board-caddy-data
+  caddy-config:
+    name: board-caddy-config

@@ -1,0 +1,123 @@
+# The hub behind a Traefik that already runs on this server and owns ports 80 and 443, so Caddy
+# (compose.proxy.yaml) could not bind them. It is used together with compose.yaml, instead of
+# compose.proxy.yaml; the simplest way is one line in .env (see .env.example):
+#
+#   COMPOSE_FILE=compose.yaml:compose.traefik.yaml
+#
+# after which scripts/up and every `docker compose` command use both files.
+#
+# There is no proxy container here. The hub joins the external Docker network Traefik watches
+# (TRAEFIK_NETWORK), publishes no host ports, and carries Docker labels for Traefik's Docker
+# provider (Traefik 2.11; for Traefik 3 see "Traefik 3" below): two routers on Traefik's HTTPS entry point (TRAEFIK_ENTRYPOINT),
+# BOARD_HOST to the hub's port 4400 and WIDGET_HOST to port 4401. Both names need DNS records
+# pointing at this server (or at Cloudflare's proxy in front of it), and Traefik is expected to
+# redirect plain http to https itself, as it does for its other sites. Traefik keeps the original
+# Host header (passhostheader) and flushes event streams (text/event-stream) as they are written;
+# add no buffering middleware to these routers. Workspaces still reach the hub directly as
+# http://hub:4400 on their own networks, and are never attached to TRAEFIK_NETWORK.
+#
+# Certificates: the routers have TLS on and no certificate resolver, so Traefik serves its default
+# certificate. That suits a server behind Cloudflare's proxy, where Cloudflare shows visitors the
+# public certificate. Where Traefik gets its own certificates instead, add compose.traefik.acme.yaml,
+# which names the resolver (TRAEFIK_CERTRESOLVER) on both routers.
+#
+# Traefik's address (TRAEFIK_ADDRESS, required). The hub learns a client's address for its sign-in
+# and public-link limits from X-Forwarded-For, and believes that header only from TRUSTED_PROXIES.
+# Any other caller can write whatever it likes into it: a workspace
+# calls hub:4400 directly, and an agent in one must not be able to pick a new address for every
+# password guess. So TRUSTED_PROXIES must be Traefik's own address on TRAEFIK_NETWORK, never a range
+# that covers a workspace network. Find the address with
+#
+#   docker network inspect -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}' <TRAEFIK_NETWORK>
+#
+# and set TRAEFIK_ADDRESS to Traefik's entry without the prefix length (172.18.0.2, not
+# 172.18.0.2/16). Docker can give a container a new address whenever it is recreated. A stale value
+# makes nothing forgeable, but every visitor is then counted under Traefik's address: five wrong
+# passwords for a handle lock it for everyone for 15 minutes. If Traefik's address is not fixed:
+#   - give Traefik a fixed address on that network (ipv4_address in Traefik's own Compose file;
+#     the network needs a subnet of its own, `docker network create --subnet ...`), or
+#   - set TRAEFIK_ADDRESS to the network's subnet (docker network inspect -f
+#     '{{range .IPAM.Config}}{{.Subnet}}{{end}}' <TRAEFIK_NETWORK>), but only when every container
+#     on that network is a service you trust: each of them can then choose the address it is
+#     counted under. Workspaces never join it, so they still cannot.
+# docker/README.md, "Behind an existing Traefik", has the steps.
+#
+# Behind a CDN such as Cloudflare (CLIENT_ADDRESS_HEADER and TRAEFIK_SOURCE_RANGE). Traefik's entry
+# point trusts no forwarded headers, so it replaces X-Forwarded-For with the address it talked to:
+# a Cloudflare edge. The hub would then count every visitor under a handful of edge addresses, and
+# 30 sign-in attempts in 15 minutes by anyone would block sign-in for everybody. Cloudflare sends
+# the visitor's own address in CF-Connecting-IP, and with
+# CLIENT_ADDRESS_HEADER=CF-Connecting-IP the hub counts each visitor under that, when the request
+# comes from Traefik (TRUSTED_PROXIES) and the header holds exactly one address.
+#
+# But anyone who reaches this server's port 443 directly, past Cloudflare, can write any address
+# into that header, and get a fresh sign-in limit for every attempt. So set CLIENT_ADDRESS_HEADER
+# ONLY together with TRAEFIK_SOURCE_RANGE: the CDN's address ranges, comma-separated (for Cloudflare
+# the IPv4 and IPv6 lists at https://www.cloudflare.com/ips/, which change now and then; check them
+# when you update). Traefik then answers 403 to every request to BOARD_HOST and WIDGET_HOST that does
+# not come from those ranges, before it reaches the hub. The other way is a proxy in front that
+# overwrites the header itself on every request. Without a CDN, leave both unset: the source range
+# defaults to everything (0.0.0.0/0,::/0), and the hub reads X-Forwarded-For alone.
+# The range is matched against the address Traefik's connection comes from (Traefik's default
+# for this middleware). Unset or empty, it is everything.
+#
+# Traefik 3: the middleware is called ipAllowList there, and ipWhiteList is gone. On Traefik 3,
+# rename `ipwhitelist` to `ipallowlist` in the board-source-range label below; nothing else changes.
+#
+# Compression: neither router has Traefik's `compress` middleware, and
+# none may be added to the board's: it would compress the answers of /api/ and the page's HTML, which
+# can hold a secret beside text that someone else chose, and which are never compressed. The hub
+# compresses the files of the page's build and widget documents itself (zstd, Brotli, gzip); Traefik
+# passes them as they are. A widget document of more than 64 KB goes out as it is until the hub's
+# worker has compressed it. Behind Cloudflare, see docker/README.md, "Behind Cloudflare", for its own
+# compression.
+
+services:
+  hub:
+    ports: !reset []
+    environment:
+      PUBLIC_ORIGIN: https://${BOARD_HOST:?set BOARD_HOST in .env}
+      WIDGET_ORIGIN: https://${WIDGET_HOST:?set WIDGET_HOST in .env}
+      # Sign-in rate limits use the client address in X-Forwarded-For, from Traefik and nobody else.
+      TRUSTED_PROXIES: ${TRAEFIK_ADDRESS:?set TRAEFIK_ADDRESS in .env to Traefik's own address on TRAEFIK_NETWORK (see compose.traefik.yaml)}
+      # Behind a CDN: the header with the visitor's own address (CF-Connecting-IP for Cloudflare),
+      # believed from Traefik only. Set it ONLY together with TRAEFIK_SOURCE_RANGE (see above).
+      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
+    networks:
+      - default
+      - traefik
+    labels:
+      traefik.enable: "true"
+      # The hub is on several networks (its own, Traefik's, every workspace's); Traefik must use this one.
+      traefik.docker.network: ${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK in .env}
+
+      # The board: the page shell and the API.
+      traefik.http.routers.board-hub.rule: "Host(`${BOARD_HOST:?set BOARD_HOST in .env}`)"
+      traefik.http.routers.board-hub.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.board-hub.tls: "true"
+      traefik.http.routers.board-hub.middlewares: board-source-range,board-hsts
+      traefik.http.routers.board-hub.service: board-hub
+      traefik.http.services.board-hub.loadbalancer.server.port: "4400"
+      traefik.http.services.board-hub.loadbalancer.passhostheader: "true"
+
+      # Widget documents, on their own origin.
+      traefik.http.routers.board-widgets.rule: "Host(`${WIDGET_HOST:?set WIDGET_HOST in .env}`)"
+      traefik.http.routers.board-widgets.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.board-widgets.tls: "true"
+      traefik.http.routers.board-widgets.middlewares: board-source-range,board-hsts
+      traefik.http.routers.board-widgets.service: board-widgets
+      traefik.http.services.board-widgets.loadbalancer.server.port: "4401"
+      traefik.http.services.board-widgets.loadbalancer.passhostheader: "true"
+
+      # Who may reach both routers (TRAEFIK_SOURCE_RANGE): behind a CDN its ranges, otherwise everyone.
+      # Traefik 2.11; on Traefik 3 the key is ...board-source-range.ipallowlist.sourcerange (see above).
+      traefik.http.middlewares.board-source-range.ipwhitelist.sourcerange: ${TRAEFIK_SOURCE_RANGE:-0.0.0.0/0,::/0}
+
+      # The same Strict-Transport-Security header as the Caddy variant (docker/Caddyfile).
+      traefik.http.middlewares.board-hsts.headers.stsseconds: "31536000"
+
+networks:
+  # The network Traefik watches; it exists already and is left alone by `docker compose down`.
+  traefik:
+    name: ${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK in .env}
+    external: true

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 3, "h": 5 },
+  "dataVersion": 1,
+  "tags": ["shopping", "groceries", "list", "shared", "household"],
+  "en": {
+    "title": "Shopping list",
+    "description": "A shopping list that sorts itself by aisle, with what you bought last time one tap away. Shared with edit rights, two people can add and tick at once, even in the shop."
+  },
+  "de": {
+    "title": "Einkaufsliste",
+    "description": "Eine Einkaufsliste, die sich selbst nach Regalen sortiert, und was du zuletzt gekauft hast, ist einen Tipp entfernt. Geteilt mit Bearbeitungsrecht tragen zwei gleichzeitig ein und haken ab, auch im Laden."
+  }
+}

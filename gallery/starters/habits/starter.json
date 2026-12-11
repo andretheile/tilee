@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["habits", "streak", "daily", "tracker", "routine"],
+  "en": {
+    "title": "Habits",
+    "description": "Tap a day when you've done it: reading, running, an early night. Streaks count days in a row, or weeks for habits a few times a week, and today never breaks one before it's over."
+  },
+  "de": {
+    "title": "Gewohnheiten",
+    "description": "Tipp auf den Tag, an dem du es geschafft hast: lesen, laufen, früh schlafen. Serien zählen Tage am Stück, bei Gewohnheiten für ein paar Mal pro Woche ganze Wochen, und der heutige Tag bricht keine, bevor er vorbei ist."
+  }
+}

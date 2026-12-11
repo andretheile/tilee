@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -IB
+# OpenCode's home, set by the runner before every run, as board-codex-home does for Codex. The
+# runner has the `opencode` service start this program by its full path, so it runs as OpenCode's
+# own user. OpenCode's configuration is not here: every start of it has XDG_CONFIG_HOME at the
+# image's /opt/board/opencode/xdg, root's (runner/src/agents/opencode.ts). This program removes what
+# OpenCode 1.19.6 would still read from its home, or run (its source:
+# packages/opencode/src/config/paths.ts, config.ts, packages/core/src/npm.ts):
+#
+#   - ~/.opencode, which it reads as a folder of its configuration in every project (an opencode.json,
+#     plugins, tools, agents, commands, skills);
+#   - ~/.config/opencode, its configuration folder when XDG_CONFIG_HOME is not set (a terminal of the
+#     workspace), so that nothing there outlives the run that wrote it;
+#   - ~/.cache/opencode/packages and node_modules, the npm packages it installs and loads (plugins and
+#     providers' code), and the files of such an install;
+#
+# and never opens its login (~/.local/share/opencode/auth.json), its conversations (opencode.db) or
+# anything else in ~/.local/share/opencode. How it follows no link: board_home.py. A folder on the way
+# that is not a real folder is refused, and the run with it.
+#
+#   board-opencode-home [--home <folder>] [--source <folder>]
+#
+# prints {"written": [], "removed": [...]} and exits 0, or says why not and exits 3 (2 for an argument
+# it does not take). --home and --source are for the tests on one machine; the runner passes neither.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_home  # noqa: E402
+
+SOURCE = '/opt/board/opencode'
+PLAN = (
+    ('', {}, ('.opencode',), False),
+    ('.config', {}, ('opencode',), False),
+    ('.cache/opencode', {}, ('packages', 'node_modules', 'package.json', 'package-lock.json', 'bun.lock'), False),
+)
+
+if __name__ == '__main__':
+    sys.exit(board_home.main_plan('board-opencode-home', sys.argv[1:], SOURCE, PLAN, label='OpenCode'))

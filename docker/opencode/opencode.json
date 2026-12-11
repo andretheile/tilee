@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "shell": "/opt/board/shim/bash",
+  "autoupdate": false,
+  "share": "disabled",
+  "snapshot": false,
+  "plugin": [],
+  "mcp": {},
+  "lsp": false,
+  "formatter": false,
+  "instructions": [],
+  "disabled_providers": ["opencode"]
+}

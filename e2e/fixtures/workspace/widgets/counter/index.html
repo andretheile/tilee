@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}p{margin:0 0 4px}</style></head>
+<body>
+<p id="count">…</p>
+<button id="increment" type="button">Add one</button>
+<p id="status"></p>
+<script>
+  var count = 0;
+  board.onData(function (data) {
+    count = data && typeof data.count === 'number' ? data.count : 0;
+    document.getElementById('count').textContent = String(count);
+  });
+  document.getElementById('increment').addEventListener('click', function () {
+    var status = document.getElementById('status');
+    status.textContent = 'saving';
+    board.setData({ count: count + 1 }).then(
+      function () { status.textContent = 'saved ' + board.data.count; },
+      function (error) { status.textContent = 'failed: ' + error.message; }
+    );
+  });
+</script>
+</body>
+</html>

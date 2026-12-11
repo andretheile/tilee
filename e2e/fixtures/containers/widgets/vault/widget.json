@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Vault",
+  "description": "Test widget: its refresh script declares VAULT_KEY and stores a fingerprint of it, never the value. Data: { fingerprint, names, values, user, at }",
+  "size": { "w": 3, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "12h", "secrets": ["VAULT_KEY"] }
+}

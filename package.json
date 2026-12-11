@@ -1,0 +1,34 @@
+{
+  "name": "tilee",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
+    "dev:init": "node hub/scripts/dev-init.mjs",
+    "build": "pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
+    "start": "node --disable-warning=ExperimentalWarning hub/dist/main.js",
+    "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
+    "test": "pnpm --filter @tilee/hub test",
+    "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
+    "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && pnpm --filter @tilee/provisioner typecheck && tsc -p e2e/tsconfig.json",
+    "runner:build": "pnpm --filter @tilee/runner build",
+    "runner:test": "pnpm --filter @tilee/runner test",
+    "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
+    "provisioner:test": "pnpm --filter @tilee/provisioner test",
+    "gallery:check": "node gallery/render.mjs --check && node --disable-warning=ExperimentalWarning gallery/shared.mjs check",
+    "gallery:index": "node --disable-warning=ExperimentalWarning gallery/shared.mjs index",
+    "gallery:pull": "node --disable-warning=ExperimentalWarning gallery/shared.mjs pull",
+    "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^25.9.12",
+    "typescript": "^7.0.2"
+  }
+}

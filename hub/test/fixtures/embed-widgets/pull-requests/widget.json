@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Pull requests",
+  "description": "GitHub PRs waiting for my review and my own open ones, with checks and review state. Data: { fetchedAt, login, review: [PR], mine: [PR] }, PR = { repo, number, title, url, author, createdAt, updatedAt, draft, checks, review }",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "15m", "secrets": ["GITHUB_TOKEN"] }
+}

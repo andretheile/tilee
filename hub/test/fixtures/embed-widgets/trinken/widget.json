@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Wasser",
+  "description": "Zeigt, wie viel ich heute getrunken habe",
+  "size": { "w": 3, "h": 2 },
+  "dataVersion": 1
+}

@@ -1,0 +1,32 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local runtime state
+data/
+dev-workspace/
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+!.env.workspace.example
+# The workspace token of a workspace on one's own computer (compose.workspace.yaml).
+/workspace-token
+
+# On a server: the relay's password (compose.mail.yaml), the privacy notice (compose.privacy.yaml),
+# the imprint (compose.imprint.yaml) and the terms of use (compose.terms.yaml).
+/smtp-password
+/telegram-token
+/gallery-app-key.pem
+/metrics-token
+/privacy.md
+/imprint.md
+/terms.md

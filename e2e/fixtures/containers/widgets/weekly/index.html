@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; }
+  body { padding: 8px 12px; font: 13px/1.4 var(--board-font); color: var(--board-fg); }
+  #state, #error { margin: 0 0 6px; color: var(--board-muted); font-size: 12px; }
+  #state[data-stale] { color: var(--board-warning); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 2px 4px; border-bottom: 1px solid var(--board-border); }
+  td + td { text-align: right; }
+  button { margin-top: 6px; font: inherit; }
+</style>
+</head>
+<body>
+<p id="state">Asking…</p>
+<table id="rows"></table>
+<button id="again" type="button">Again</button>
+<button id="bad" type="button">Bad date</button>
+<button id="broken" type="button">Broken</button>
+<p id="error"></p>
+<script>
+  // Its rows come only through board.query: the widget knows the query's name, never its SQL.
+  function ask() {
+    board.query('weeks', ['2026-01-01']).then(function (answer) {
+      var state = document.getElementById('state');
+      if (answer.stale) state.setAttribute('data-stale', ''); else state.removeAttribute('data-stale');
+      state.textContent = (answer.stale ? 'Stale since ' + answer.asOf : 'Fresh') + ' · ' + answer.rows.length + ' weeks';
+      var table = document.getElementById('rows');
+      table.innerHTML = '';
+      answer.rows.forEach(function (row) {
+        var tr = document.createElement('tr');
+        [row[0], row[1] + ' km'].forEach(function (value) {
+          var td = document.createElement('td');
+          td.textContent = String(value);
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+    }, function (error) {
+      document.getElementById('state').textContent = 'Error ' + error.code + ': ' + error.message;
+    });
+  }
+  // What a failure looks like to this viewer: a parameter that is not a date, or a query the database refuses.
+  function fail(name, params) {
+    var out = document.getElementById('error');
+    out.textContent = 'Asking…';
+    board.query(name, params).then(function () {
+      out.textContent = 'answered';
+    }, function (error) {
+      out.textContent = error.code + ': ' + error.message;
+    });
+  }
+  // A script that wrote new rows touches the widget's data: the widget asks again.
+  board.onData(ask);
+  document.getElementById('again').addEventListener('click', ask);
+  document.getElementById('bad').addEventListener('click', function () { fail('weeks', ['not a date']); });
+  document.getElementById('broken').addEventListener('click', function () { fail('broken', []); });
+</script>
+</body>
+</html>

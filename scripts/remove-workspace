@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Stops a user's workspace container (its database shuts down cleanly) and removes it and its
+# network. The volumes (the board's repo with its history, the agent logins, the database and the
+# file space) are kept unless --delete-volumes is given, which asks first.
+#
+#   scripts/remove-workspace <handle>
+#   scripts/remove-workspace <handle> --delete-volumes          asks for the handle to confirm
+#   scripts/remove-workspace <handle> --delete-volumes --yes    without asking (for scripts)
+#   ... --delete-volumes --no-dump                              without the dump below
+#
+# Before the database's volume is deleted, its database is dumped
+# into $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you: by the workspace's own
+# server while the container still runs, else as the files of the stopped server. When neither
+# works, nothing is deleted. The file space is deleted without a copy: run scripts/backup <folder>
+# --files first if it holds anything to keep.
+#
+# The workspace token is revoked with the hub's admin CLI (`revoke-token`), unless --no-revoke is
+# given: the provisioner runs it so, because the hub revoked the token
+# itself before it asked for the removal.
+#
+# With --managed <machine>, as the provisioner runs it for a workspace it made, nothing is removed
+# unless the container and the network carry the label board.provisioned=<machine> (and, with
+# --delete-volumes, the volumes too): looked at on each object right before, the script stops with
+# exit code 3, changing nothing, when one of that name does not.
+#
+# With --container-id <id>, as the provisioner runs it for a workspace you adopted, the container
+# is that one: unless the container of that id is there and named
+# board-ws-<handle>, the script stops with exit code 3, changing nothing; it is stopped and removed by
+# its id, so that it is removed only while it is that container.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+usage() {
+  sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+handle=""
+delete_volumes=0
+yes=0
+no_dump=0
+no_revoke=0
+managed=""
+container_id=""
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --delete-volumes) delete_volumes=1 ;;
+    --yes) yes=1 ;;
+    --no-dump) no_dump=1 ;;
+    --no-revoke) no_revoke=1 ;;
+    --managed)
+      [[ $# -gt 0 ]] || die "--managed needs the name of a machine"
+      managed="$1"
+      shift
+      [[ "$managed" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || die "\"$managed\" is not a machine name: lowercase letters, digits, - and _, at most 40 characters, starting with a letter or digit"
+      ;;
+    --container-id)
+      [[ $# -gt 0 ]] || die "--container-id needs a container's id"
+      container_id="$1"
+      shift
+      [[ "$container_id" =~ ^[0-9a-f]{64}$ ]] || die "\"$container_id\" is not a container's id: 64 hexadecimal characters"
+      ;;
+    -h | --help) usage ;;
+    -*) die "unknown option $arg" ;;
+    *) [[ -z "$handle" ]] || die "only one handle, please"; handle="$arg" ;;
+  esac
+done
+[[ -n "$handle" ]] || usage
+check_handle "$handle"
+set_names "$handle"
+# Not while an archive of it is written or read (the provisioner's removals wait at the hub).
+if [[ -z "$managed" ]]; then hold_check "$handle"; fi
+
+# --managed: only what carries the provisioner's label, looked at before anything changes.
+if [[ -n "$managed" ]]; then
+  unmanaged=()
+  if container_exists "$CONTAINER" && [[ "$(container_label "$CONTAINER" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("container $CONTAINER"); fi
+  if network_exists "$NETWORK" && [[ "$(network_label "$NETWORK" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("network $NETWORK"); fi
+  if [[ "$delete_volumes" == 1 ]]; then
+    while IFS= read -r volume; do
+      if [[ -n "$volume" ]] && volume_exists "$volume" && [[ "$(volume_label "$volume" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("volume $volume"); fi
+    done < <(printf '%s\n' "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; aside_volumes "$handle")
+  fi
+  if [[ ${#unmanaged[@]} -gt 0 ]]; then
+    printf '%s: %s\n' "$(basename "$0")" "these exist without the label $PROVISIONED_LABEL=$managed, so nothing was changed: ${unmanaged[*]}" >&2
+    exit 3
+  fi
+fi
+
+# --container-id: that container, and only under the handle's name.
+# From here on it is named by its id, so that one put under the name meanwhile is not the one stopped
+# and removed.
+if [[ -n "$container_id" ]]; then
+  named="$(docker container inspect -f '{{.Name}}' "$container_id" 2>/dev/null || true)"
+  if [[ "$named" != "/$CONTAINER" ]]; then
+    if container_exists "$CONTAINER"; then why="$CONTAINER is another container than $container_id"
+    elif [[ -n "$named" ]]; then why="the container $container_id is named ${named#/}, not $CONTAINER"
+    else why="no container has the id $container_id, and there is no $CONTAINER"; fi
+    printf '%s: %s\n' "$(basename "$0")" "$why, so nothing was changed" >&2
+    exit 3
+  fi
+  CONTAINER="$container_id"
+fi
+
+# Ask before anything is removed, so that a "no" leaves everything as it was.
+if [[ "$delete_volumes" == 1 && "$yes" != 1 ]]; then
+  [[ -t 0 ]] || die "--delete-volumes asks for confirmation; without a terminal, add --yes"
+  echo "This deletes $REPO_VOLUME (the board's files and its whole history),"
+  echo "$HOME_VOLUME (the agent logins and settings), $DB_VOLUME (the database;"
+  echo "a dump of it is kept unless --no-dump) and $FILES_VOLUME (the file space, without a copy). It cannot be undone."
+  aside="$(aside_volumes "$handle" | tr '\n' ' ')"
+  if [[ -n "$aside" ]]; then echo "It also deletes what an import kept aside of this workspace: $aside"; fi
+  read -r -p "Type the handle to confirm: " answer
+  [[ "$answer" == "$handle" ]] || die "not confirmed; nothing was removed"
+fi
+
+# The database is dumped before anything is removed, by the workspace's own server while
+# it still runs, else as the files of the stopped server. A volume that was looked at and
+# is empty holds no database and is not copied; when it cannot be looked at, it is copied as one that
+# holds a database, and nothing is removed when that fails.
+if [[ "$delete_volumes" == 1 && "$no_dump" != 1 ]] && volume_exists "$DB_VOLUME"; then
+  presence="$(database_presence "$DB_VOLUME" "$WORKSPACE_IMAGE" || true)"
+  if [[ "$presence" == absent ]]; then
+    echo "No database yet in $DB_VOLUME: it was looked at and is empty (nothing to dump)"
+  else
+    removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
+    mkdir -p -m 700 "$removed_dir"
+    chmod 700 "$removed_dir" || die "cannot make $removed_dir readable only by you"
+    stamp="$(date -u +%Y-%m-%dT%H%M%SZ)"
+    ( umask 077
+      if container_running "$CONTAINER" && dump_database >"$removed_dir/$DB_VOLUME-$stamp.dump" 2>/dev/null; then
+        echo "Dumped the database to $removed_dir/$DB_VOLUME-$stamp.dump (scripts/restore-database puts it back)"
+      else
+        rm -f "$removed_dir/$DB_VOLUME-$stamp.dump"
+        stop_container || true
+        docker run --rm --network none --user 0 --entrypoint sh \
+          --mount "type=volume,source=$DB_VOLUME,target=/source,readonly" \
+          --mount "type=bind,source=$removed_dir,target=/backup" \
+          "$WORKSPACE_IMAGE" -c 'umask 077 && tar -czf "/backup/$1.tar.gz" -C /source . && chown "$2" "/backup/$1.tar.gz"' sh "$DB_VOLUME-$stamp" "$(id -u):$(id -g)" \
+          || die "the database could not be dumped, nor its volume archived; nothing was removed. Use --no-dump to delete it without a copy."
+        echo "Archived the stopped database's files to $removed_dir/$DB_VOLUME-$stamp.tar.gz"
+      fi
+    ) || exit 1
+  fi
+fi
+
+# After the dump: stopped (its database shuts down cleanly), then removed.
+if container_exists "$CONTAINER"; then
+  remove_container
+  echo "Removed container board-ws-$handle${container_id:+ ($container_id)}"
+fi
+
+# Revoke the token, so that it stops working wherever a copy of it is.
+revoke_token() {
+  local output status=0
+  output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js revoke-token "$handle" 2>&1)" || status=$?
+  if [[ $status -eq 0 ]]; then
+    echo "Revoked the workspace token"
+    return 0
+  fi
+  echo "Could not revoke the workspace token; the old one may still work:" >&2
+  printf '%s\n' "$output" | head -n 3 >&2
+  return 1
+}
+
+# The rest is removed even when the token could not be revoked; the exit code then says so.
+revoked=1
+if [[ "$no_revoke" == 1 ]]; then
+  echo "Left the workspace token alone (--no-revoke)"
+elif container_running "$HUB_CONTAINER"; then
+  revoke_token || revoked=0
+else
+  revoked=0
+  echo "The hub ($HUB_CONTAINER) is not running, so the workspace token was not revoked." >&2
+  echo "Revoke it later with: docker exec $HUB_CONTAINER node hub/dist/admin.js revoke-token $handle" >&2
+fi
+
+if network_exists "$NETWORK"; then
+  if hub_attached "$NETWORK"; then docker network disconnect "$NETWORK" "$HUB_CONTAINER" >/dev/null; fi
+  docker network rm "$NETWORK" >/dev/null
+  echo "Removed network $NETWORK"
+fi
+
+if [[ "$delete_volumes" == 1 ]]; then
+  for volume in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    if volume_exists "$volume"; then
+      docker volume rm "$volume" >/dev/null
+      echo "Deleted volume $volume"
+    fi
+  done
+  # What an import kept aside of this workspace goes with it.
+  while IFS= read -r volume; do
+    [[ -n "$volume" ]] || continue
+    docker volume rm "$volume" >/dev/null
+    echo "Deleted volume $volume (kept aside by an import)"
+  done < <(aside_volumes "$handle")
+else
+  for volume in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    if volume_exists "$volume"; then echo "Kept volume $volume; scripts/add-workspace $handle uses it again."; fi
+  done
+fi
+
+[[ "$revoked" == 1 ]] || exit 1

@@ -1,0 +1,640 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+  .tab, .icon {
+    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+    background: none; color: var(--board-muted); font-weight: 600; white-space: nowrap;
+  }
+  .tab[aria-selected="true"] { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg); }
+  .tab:hover, .icon:hover { color: var(--board-fg); }
+  .icon { flex: none; padding: 3px 8px; }
+  #new-meter { margin-left: auto; }
+  .icon svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  .headline { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .amount { font-size: clamp(22px, 8vmin, 32px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .label { color: var(--board-muted); }
+  .plan { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+  .chip { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); }
+  .chip.above { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
+  .chip.below { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
+  .method { color: var(--board-muted); font-size: 12px; }
+
+  .chart { position: relative; flex: 1; min-height: 0; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .now { fill: var(--board-accent); }
+  .before { stroke: var(--board-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-linecap: round; }
+  .base { stroke: var(--board-border); stroke-width: 1; }
+  .tick { fill: var(--board-muted); font-size: 10px; }
+  .value { fill: var(--board-fg); font-size: 11px; font-weight: 600; }
+  .hit { fill: transparent; }
+  .hit.on { fill: var(--board-fg); fill-opacity: 0.05; }
+  .tip {
+    position: absolute; top: 0; z-index: 1; pointer-events: none; white-space: nowrap; transform: translateX(-50%);
+    padding: 3px 7px; border-radius: 6px; font-size: 11px;
+    background: var(--board-bg); color: var(--board-fg); border: 1px solid var(--board-border);
+  }
+  .legend { display: flex; gap: 14px; color: var(--board-muted); font-size: 11px; }
+  .legend span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 5px; }
+  .legend .l-now::before { width: 9px; height: 9px; border-radius: 2px; background: var(--board-accent); }
+  .legend .l-before::before { width: 12px; height: 2px; border-radius: 1px; background: var(--board-fg); opacity: 0.55; }
+
+  .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .last { flex: 1; min-width: 0; color: var(--board-muted); }
+  .add {
+    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600;
+  }
+  .add:hover { border-color: var(--board-accent); }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty .add { margin-top: 6px; color: var(--board-fg); }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 2; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet p { margin: 0; color: var(--board-muted); }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  input, select {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  body.read-only .add, body.read-only .icon { display: none; }
+
+  @media (max-height: 300px) { .legend, .method { display: none; } }
+  @media (max-height: 230px) { .chart, .tip { display: none; } }
+  @media (max-height: 170px) { .bar, .foot, .empty span, .empty svg { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; gap: 0; }
+    .empty .add { display: none; }
+    .plan { display: none; }
+    .amount { font-size: 20px; }
+  }
+  @media (max-width: 300px) { .label { display: none; } }
+  @media (max-width: 340px) { .last { visibility: hidden; } }
+  @media (max-width: 320px) { .icon { display: none; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="tabs" id="tabs" role="tablist" aria-label="{{t.meters}}"></div>
+  <button class="icon" id="new-meter" type="button" aria-label="{{t.addMeter}}" title="{{t.addMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="icon" id="edit" type="button" aria-label="{{t.editMeter}}" title="{{t.editMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+</div>
+<section id="view" role="tabpanel">
+  <div class="headline"><span class="amount" id="amount">–</span><span class="label" id="label"></span></div>
+  <div class="plan" id="plan"></div>
+  <div class="method" id="method"></div>
+</section>
+<div class="chart" id="chart">
+  <svg id="svg" role="img"></svg>
+  <div class="tip" id="tip" hidden></div>
+</div>
+<div class="legend" id="legend"><span class="l-now">{{t.thisYear}}</span><span class="l-before" id="legend-before">{{t.lastYear}}</span></div>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5 7 3.5M16 5.5l1-2"/></svg>
+  <strong id="empty-title"></strong>
+  <span id="empty-text"></span>
+  <button class="add" id="empty-add" type="button"></button>
+</div>
+<div class="foot" id="foot">
+  <span class="last" id="last"></span>
+  <button class="add" id="add" type="button">{{t.addReading}}</button>
+</div>
+
+<form class="sheet" id="reading-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="reading-title"></h2>
+  <p id="reading-last"></p>
+  <div class="pair">
+    <label class="field"><span id="value-label"></span><input id="r-value" type="number" min="0" step="any" inputmode="decimal" required></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input id="r-date" type="date" required></label>
+  </div>
+  <div class="error" id="reading-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="r-delete">{{t.deleteLast}}</button>
+  </div>
+</form>
+
+<form class="sheet" id="meter-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="meter-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="m-name" maxlength="40" required placeholder="{{t.fieldNameExample}}"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldKind}}</span><select id="m-kind">
+      <option value="power">{{t.kindPower}}</option>
+      <option value="gas">{{t.kindGas}}</option>
+      <option value="water">{{t.kindWater}}</option>
+    </select></label>
+    <label class="field"><span>{{t.fieldUnit}}</span><input id="m-unit" maxlength="8" required></label>
+  </div>
+  <label class="field"><span>{{t.fieldPeriodStart}}</span><input id="m-start" type="date"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldPlanned}}</span><input id="m-planned" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldPrice}}</span><input id="m-price" type="number" min="0" step="any" inputmode="decimal"></label>
+  </div>
+  <div class="error" id="meter-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="m-delete">{{t.deleteMeter}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "meters": [ {
+  //     "id": string,
+  //     "name": string,                         "Electricity", "Gas", "Water"
+  //     "kind": "power" | "gas" | "water",
+  //     "unit": string,                         "kWh" or "m³"
+  //     "readings": [ { "date": "YYYY-MM-DD", "value": number } ],   in any order
+  //     "periodStart"?: "YYYY-MM-DD",           the first day of some billing year; the next ones
+  //                                             follow every 12 months (without it: 1 January)
+  //     "planned"?: number,                     per billing year, in the unit: what the instalment is based on
+  //     "price"?: number                        euros per unit
+  // } ] }
+  //
+  // How it calculates (the same rule for an agent that reads this data):
+  // - A reading counts at the start of its day. Between two readings the meter is taken to run
+  //   evenly, so the value on any day between them is interpolated in a straight line; before
+  //   the first and after the last reading nothing is guessed.
+  // - A month's use is the value on the 1st of the next month minus the value on its own 1st.
+  // - The billing year: from the start of the current billing year to the last reading. When the
+  //   readings of a year ago cover the same stretch, last year's total is scaled by how this year
+  //   compares with last year so far (winter and summer weigh as they did). Otherwise the use per
+  //   day so far is stretched over the year in a straight line. The tile says which it did.
+  // - Against the plan: projection minus "planned"; with a price, that difference in euros.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const UNITS = { power: 'kWh', gas: 'm³', water: 'm³' };
+  const MIN_DAYS = 14;       // a straight line needs at least this many days of readings
+  const ON_PLAN = 3;         // within this many percent of the plan counts as on plan
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // ------------------------------------------------------------ dates, as whole days in UTC
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  function addMonths(s, n) {
+    const [y, m, d] = s.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(d, last));
+    return first.toISOString().slice(0, 10);
+  }
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+
+  // ------------------------------------------------------------ the calculation
+  /** Valid readings by date; of two on one day the later one in the list counts. */
+  function sortedReadings(meter) {
+    const byDate = new Map();
+    for (const r of Array.isArray(meter.readings) ? meter.readings : []) {
+      if (r && isDate(r.date) && Number.isFinite(r.value)) byDate.set(r.date, r.value);
+    }
+    return [...byDate].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  /** The meter's value at the start of `day`, interpolated between readings; null outside them. */
+  function valueAt(readings, day) {
+    const t = toDays(day);
+    for (let i = 0; i < readings.length; i++) {
+      const a = readings[i];
+      const ta = toDays(a.date);
+      if (ta === t) return a.value;
+      const b = readings[i + 1];
+      if (b && ta < t && t < toDays(b.date)) return a.value + ((b.value - a.value) * (t - ta)) / (toDays(b.date) - ta);
+    }
+    return null;
+  }
+
+  /** The billing year that holds `day`: { start, end } (end is the next year's first day). */
+  function periodOf(meter, day) {
+    const anchor = isDate(meter.periodStart) ? meter.periodStart : `${day.slice(0, 4)}-01-01`;
+    // Counted from the anchor each time, so that a year starting on 29 February does not drift.
+    let k = Math.floor((toDays(day) - toDays(anchor)) / 366) - 1;
+    while (addMonths(anchor, 12 * (k + 1)) <= day) k++;
+    return { start: addMonths(anchor, 12 * k), end: addMonths(anchor, 12 * (k + 1)) };
+  }
+
+  /** Use per month for the `count` months that end with `lastMonth` ("YYYY-MM"), and a year before. */
+  function monthlyUse(readings, lastMonth, count) {
+    const months = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const first = addMonths(`${lastMonth}-01`, -i);
+      const use = (from) => {
+        const a = valueAt(readings, from);
+        const b = valueAt(readings, addMonths(from, 1));
+        return a === null || b === null ? null : b - a;
+      };
+      months.push({ month: first.slice(0, 7), use: use(first), before: use(addMonths(first, -12)) });
+    }
+    return months;
+  }
+
+  /** The last month whose use the readings cover completely ("YYYY-MM"), or null. */
+  function lastFullMonth(readings) {
+    if (readings.length < 2) return null;
+    let month = addMonths(`${readings.at(-1).date.slice(0, 7)}-01`, -1);
+    return valueAt(readings, month) === null ? null : month.slice(0, 7);
+  }
+
+  /**
+   * The projection for the billing year that holds `day`: { method: "lastYear" | "straight",
+   * projected, soFar, from, to, period } or { method: null, reason }.
+   */
+  function projection(meter, day) {
+    const readings = sortedReadings(meter);
+    const period = periodOf(meter, day);
+    const inPeriod = readings.filter((r) => r.date >= period.start && r.date < period.end);
+    const last = inPeriod.at(-1);
+    if (!last) return { method: null, reason: 'noReading', period };
+    const atStart = valueAt(readings, period.start);
+    const from = atStart !== null ? { date: period.start, value: atStart } : inPeriod[0];
+    const soFar = last.value - from.value;
+    const days = toDays(last.date) - toDays(from.date);
+    if (atStart !== null && days > 0) {
+      // The same stretch a year earlier: from last year's start to the same day a year before.
+      const before = { start: addMonths(period.start, -12), to: addMonths(last.date, -12) };
+      const a = valueAt(readings, before.start);
+      const b = valueAt(readings, before.to);
+      if (a !== null && b !== null && b - a > 0 && atStart - a > 0) {
+        return { method: 'lastYear', projected: ((atStart - a) * soFar) / (b - a), soFar, from: from.date, to: last.date, period };
+      }
+    }
+    if (days < MIN_DAYS) return { method: null, reason: 'tooFew', period };
+    const length = toDays(period.end) - toDays(period.start);
+    return { method: 'straight', projected: (soFar / days) * length, soFar, from: from.date, to: last.date, period };
+  }
+
+  /**
+   * Projection against the plan: { percent, cents }, the money in whole euros as cents (null
+   * without a price; positive: to pay), or null without a plan.
+   */
+  function againstPlan(projected, planned, price) {
+    if (!(planned > 0)) return null;
+    const difference = projected - planned;
+    const round = (x) => Math.sign(x) * Math.round(Math.abs(x));   // halves away from zero, the same both ways
+    return { percent: round((difference / planned) * 100), cents: price > 0 ? round(difference * price) * 100 : null };
+  }
+
+  // ------------------------------------------------------------ data
+  let meters = [];
+  let selected = null;   // the id of the meter shown; the viewer's own choice, never stored
+  let loaded = false;
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function metersOf(data) {
+    const list = asObject(data).meters;
+    return (Array.isArray(list) ? list : [])
+      .filter((m) => m && typeof m === 'object' && typeof m.name === 'string')
+      .map((m, i) => ({ ...m, id: String(m.id ?? `meter-${i}`) }));
+  }
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), meters: change(metersOf(data)) });
+    return board.update(next);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const unitOf = (m) => (typeof m.unit === 'string' && m.unit ? m.unit : UNITS[m.kind] || '');
+  const number = (x, digits = 0) => new Intl.NumberFormat(T.locale, { maximumFractionDigits: digits }).format(x);
+  /** A projection as people say it: to the ten above 1,000, else whole. */
+  const nice = (x) => (Math.abs(x) >= 1000 ? Math.round(x / 10) * 10 : Math.round(x));
+  const money = (cents) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100);
+  const dateText = (s, opts) => new Intl.DateTimeFormat(T.locale, { ...opts, timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const shortDate = (s) => dateText(s, { day: 'numeric', month: 'short' });
+
+  function renderTabs() {
+    const tabs = meters.map((m) => {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'tab';
+      tab.setAttribute('role', 'tab');
+      tab.dataset.id = m.id;
+      tab.textContent = m.name;
+      const on = m.id === selected;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;   // one stop in the Tab order; the arrow keys move between meters
+      tab.addEventListener('click', () => select(m.id));
+      return tab;
+    });
+    $('tabs').replaceChildren(...tabs);
+  }
+
+  function select(id, focus) {
+    selected = id;
+    render();
+    if (focus) document.querySelector(`.tab[data-id="${CSS.escape(id)}"]`)?.focus();
+  }
+
+  $('tabs').addEventListener('keydown', (event) => {
+    const i = meters.findIndex((m) => m.id === selected);
+    const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: meters.length - 1 }[event.key];
+    if (to === undefined || !meters.length) return;
+    event.preventDefault();
+    select(meters[(to + meters.length) % meters.length].id, true);
+  });
+
+  function render() {
+    const day = today();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    if (!meters.some((m) => m.id === selected)) selected = meters[0]?.id ?? null;
+    const meter = meters.find((m) => m.id === selected);
+    const readings = meter ? sortedReadings(meter) : [];
+    const empty = loaded && (!meter || readings.length === 0);
+    renderTabs();
+    $('tabs').hidden = meters.length === 0;
+    $('edit').hidden = !meter;
+    $('new-meter').hidden = meters.length === 0;
+    for (const id of ['view', 'chart', 'legend', 'foot']) $(id).hidden = empty || !loaded;
+    $('empty').hidden = !empty;
+    if (empty) {
+      $('empty-title').textContent = meter ? T.noReadings : T.noMeters;
+      $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : meter ? T.noReadingsText : T.noMetersText;
+      $('empty-add').textContent = meter ? T.addReading : T.addMeter;
+      $('empty-add').hidden = board.readOnly === true;
+      return;
+    }
+    if (!meter) return;
+    const unit = unitOf(meter);
+    const p = projection(meter, day);
+    $('plan').replaceChildren();
+    if (p.method) {
+      $('amount').textContent = `≈ ${number(nice(p.projected))} ${unit}`;
+      $('label').textContent = T.thisBillingYear;
+      const vs = againstPlan(p.projected, meter.planned, meter.price);
+      if (vs) {
+        const chip = document.createElement('span');
+        const on = Math.abs(vs.percent) < ON_PLAN;
+        chip.className = `chip ${on ? '' : vs.percent > 0 ? 'above' : 'below'}`;
+        chip.textContent = on ? T.onPlan : fill(vs.percent > 0 ? T.abovePlan : T.belowPlan, { n: Math.abs(vs.percent) });
+        $('plan').append(chip);
+        if (!on && vs.cents !== null) $('plan').append(fill(vs.cents > 0 ? T.toPay : T.back, { amount: money(Math.abs(vs.cents)) }));
+      } else {
+        $('plan').append(fill(T.soFar, { amount: `${number(nice(p.soFar))} ${unit}`, date: shortDate(p.from) }));
+      }
+      const lastDay = new Date((toDays(p.period.end) - 1) * DAY).toISOString().slice(0, 10);
+      $('method').textContent = fill(p.method === 'lastYear' ? T.methodLastYear : T.methodStraight, { from: shortDate(p.period.start), to: shortDate(lastDay) });
+    } else {
+      $('amount').textContent = '–';
+      $('label').textContent = '';
+      $('plan').textContent = p.reason === 'noReading' ? fill(T.noReadingThisYear, { date: shortDate(p.period.start) }) : T.tooFew;
+      $('method').textContent = '';
+    }
+    const last = readings.at(-1);
+    $('last').textContent = fill(T.lastReading, { value: `${number(last.value, 3)} ${unit}`, date: shortDate(last.date) });
+    drawChart(readings, unit);
+  }
+
+  // ------------------------------------------------------------ the chart
+  function el(name, attrs, text) {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  /** A column with a 4 px rounded top, square at the baseline. */
+  function column(x, y, w, h) {
+    const r = Math.min(4, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+
+  function drawChart(readings, unit) {
+    const svg = $('svg');
+    svg.replaceChildren();
+    $('tip').hidden = true;
+    const box = $('chart').getBoundingClientRect();
+    const W = box.width, H = box.height;
+    const lastMonth = lastFullMonth(readings);
+    if (W < 80 || H < 40 || !lastMonth) {
+      svg.setAttribute('aria-label', T.chartTooFew);
+      if (W >= 80 && H >= 30) svg.append(el('text', { class: 'tick', x: W / 2, y: H / 2, 'text-anchor': 'middle' }, T.chartTooFew));
+      return;
+    }
+    const months = monthlyUse(readings, lastMonth, 12);
+    $('legend-before').hidden = !months.some((m) => m.before !== null);
+    const top = Math.max(1, ...months.flatMap((m) => [m.use ?? 0, m.before ?? 0]));
+    const tickH = 14, labelH = 16, slot = W / months.length;
+    const barW = Math.min(24, slot - 2);   // at most 24 px, at least a 2 px gap between neighbours
+    const bottom = H - tickH;
+    const y = (v) => bottom - (Math.max(0, v) / top) * (bottom - labelH);
+    const monthFmt = new Intl.DateTimeFormat(T.locale, { month: slot >= 34 ? 'short' : 'narrow', timeZone: 'UTC' });
+    svg.setAttribute('aria-label', fill(T.chartLabel, { unit }));
+    svg.append(el('line', { class: 'base', x1: 0, x2: W, y1: bottom + 0.5, y2: bottom + 0.5 }));
+    months.forEach((m, i) => {
+      const cx = slot * i + slot / 2;
+      if (m.use !== null && m.use > 0) svg.append(el('path', { class: 'now', d: column(cx - barW / 2, y(m.use), barW, bottom - y(m.use)) }));
+      // Last year's month: a short line at its height, so the season shows without a second colour.
+      if (m.before !== null) svg.append(el('line', { class: 'before', x1: cx - barW / 2 - 2, x2: cx + barW / 2 + 2, y1: y(m.before), y2: y(m.before) }));
+      svg.append(el('text', { class: 'tick', x: cx, y: H - 2, 'text-anchor': 'middle' }, monthFmt.format(new Date(`${m.month}-15T00:00:00Z`))));
+      // One value on the chart: the latest month's, on its cap. The rest is in the tooltip.
+      if (i === months.length - 1 && m.use !== null && slot >= 22) {
+        svg.append(el('text', { class: 'value', x: Math.min(cx, W - 2), y: Math.min(y(m.use), y(m.before ?? 0)) - 4, 'text-anchor': cx > W - 16 ? 'end' : 'middle' }, number(m.use)));
+      }
+      const hit = el('rect', { class: 'hit', x: slot * i, y: 0, width: slot, height: bottom });
+      const show = () => {
+        svg.querySelectorAll('.hit.on').forEach((h) => h.classList.remove('on'));
+        hit.classList.add('on');
+        const name = dateText(`${m.month}-01`, { month: 'long', year: 'numeric' });
+        const v = (x) => (x === null ? '–' : `${number(x, unit === 'kWh' ? 0 : 1)} ${unit}`);
+        $('tip').textContent = fill(T.tip, { month: name, now: v(m.use), before: v(m.before) });
+        $('tip').hidden = false;
+        const half = $('tip').offsetWidth / 2;
+        $('tip').style.left = `${Math.max(half, Math.min(W - half, cx))}px`;
+        $('tip').style.top = `${Math.max(0, Math.min(y(m.use ?? 0), y(m.before ?? 0)) - 28)}px`;
+      };
+      hit.addEventListener('pointerenter', show);
+      svg.append(hit);
+    });
+    svg.addEventListener('pointerleave', () => {
+      $('tip').hidden = true;
+      svg.querySelectorAll('.hit.on').forEach((h) => h.classList.remove('on'));
+    });
+  }
+
+  // ------------------------------------------------------------ the forms
+  let armed = null;   // the delete button pressed once, waiting for a second press
+  let opener = null;  // where the focus goes back to
+
+  function openSheet(id, from) {
+    opener = from || document.activeElement;
+    armed = null;
+    for (const b of document.querySelectorAll('.delete')) b.classList.remove('armed');
+    $('r-delete').textContent = T.deleteLast;
+    $('m-delete').textContent = T.deleteMeter;
+    for (const e of document.querySelectorAll('.error')) e.hidden = true;
+    $(id).hidden = false;
+    $(id).querySelector('input').focus();
+  }
+  function closeSheets() {
+    $('reading-sheet').hidden = true;
+    $('meter-sheet').hidden = true;
+    const back = opener && opener.isConnected && !opener.closest('[hidden]') ? opener : $('add').closest('[hidden]') ? $('empty-add') : $('add');
+    back.focus();
+  }
+  function sheetError(id, message) {
+    $(id).textContent = message;
+    $(id).hidden = false;
+  }
+  function submit(form, errorId, change) {
+    const buttons = [...form.querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    return save(change)
+      .then(() => closeSheets())
+      .catch((err) => sheetError(errorId, fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+  /** Two presses delete: the board has no confirm(). Returns true on the second. */
+  function confirmDelete(button, sure) {
+    if (armed === button) return true;
+    armed = button;
+    button.classList.add('armed');
+    button.textContent = sure;
+    return false;
+  }
+
+  function openReading(from) {
+    const meter = meters.find((m) => m.id === selected);
+    if (!meter || board.readOnly) return;
+    const last = sortedReadings(meter).at(-1);
+    $('reading-title').textContent = fill(T.readingTitle, { name: meter.name });
+    $('reading-last').textContent = last ? fill(T.lastReading, { value: `${number(last.value, 3)} ${unitOf(meter)}`, date: shortDate(last.date) }) : '';
+    $('value-label').textContent = fill(T.fieldValue, { unit: unitOf(meter) });
+    $('r-value').value = '';
+    $('r-date').value = today();
+    $('r-delete').hidden = !last;
+    openSheet('reading-sheet', from);
+  }
+
+  /** Why a new reading cannot be right, or null: a meter only counts up. */
+  function readingProblem(readings, date, value) {
+    const before = readings.filter((r) => r.date < date).at(-1);
+    const after = readings.find((r) => r.date > date);
+    const show = (r) => ({ date: shortDate(r.date), value: number(r.value, 3) });
+    if (before && value < before.value) return fill(T.lowerThanBefore, show(before));
+    if (after && value > after.value) return fill(T.higherThanAfter, show(after));
+    return null;
+  }
+
+  $('reading-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const meter = meters.find((m) => m.id === selected);
+    const value = Number($('r-value').value);
+    const date = $('r-date').value;
+    if ($('r-value').value === '' || !Number.isFinite(value) || value < 0) return sheetError('reading-error', T.needValue);
+    if (!isDate(date)) return sheetError('reading-error', T.needDate);
+    const problem = readingProblem(sortedReadings(meter), date, value);
+    if (problem) return sheetError('reading-error', problem);
+    const id = meter.id;
+    // A reading on a day that already has one replaces it.
+    submit($('reading-sheet'), 'reading-error', (list) => list.map((m) => (m.id === id ? { ...m, readings: [...(Array.isArray(m.readings) ? m.readings : []).filter((r) => r && r.date !== date), { date, value }] } : m)));
+  });
+
+  $('r-delete').addEventListener('click', () => {
+    if (!confirmDelete($('r-delete'), T.deleteSure)) return;
+    const id = selected;
+    submit($('reading-sheet'), 'reading-error', (list) => list.map((m) => {
+      if (m.id !== id) return m;
+      const last = sortedReadings(m).at(-1);
+      return { ...m, readings: (m.readings || []).filter((r) => !(r && last && r.date === last.date)) };
+    }));
+  });
+
+  let editingMeter = null;
+  function openMeter(meter, from) {
+    if (board.readOnly) return;
+    editingMeter = meter;
+    $('meter-title').textContent = meter ? T.editMeter : T.addMeter;
+    $('m-name').value = meter ? meter.name : '';
+    $('m-kind').value = meter && UNITS[meter.kind] ? meter.kind : 'power';
+    $('m-unit').value = meter ? unitOf(meter) : UNITS.power;
+    $('m-start').value = meter && isDate(meter.periodStart) ? meter.periodStart : '';
+    $('m-planned').value = meter && meter.planned > 0 ? String(meter.planned) : '';
+    $('m-price').value = meter && meter.price > 0 ? String(meter.price) : '';
+    $('m-delete').hidden = !meter;
+    openSheet('meter-sheet', from);
+  }
+  $('m-kind').addEventListener('change', () => { $('m-unit').value = UNITS[$('m-kind').value]; });
+
+  $('meter-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('m-name').value.trim();
+    if (!name) return sheetError('meter-error', T.needName);
+    const optional = (id) => ($(id).value === '' ? undefined : Number($(id).value));
+    const planned = optional('m-planned');
+    const price = optional('m-price');
+    if ([planned, price].some((x) => x !== undefined && !(Number.isFinite(x) && x >= 0))) return sheetError('meter-error', T.needNumber);
+    const fields = { name, kind: $('m-kind').value, unit: $('m-unit').value.trim() || UNITS[$('m-kind').value] };
+    if (isDate($('m-start').value)) fields.periodStart = $('m-start').value;
+    if (planned) fields.planned = planned;
+    if (price) fields.price = price;
+    const drop = ['periodStart', 'planned', 'price'];
+    if (editingMeter) {
+      const id = editingMeter.id;
+      submit($('meter-sheet'), 'meter-error', (list) => list.map((m) => (m.id === id ? { ...Object.fromEntries(Object.entries(m).filter(([k]) => !drop.includes(k))), ...fields } : m)));
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      selected = id;
+      submit($('meter-sheet'), 'meter-error', (list) => [...list, { id, ...fields, readings: [] }]);
+    }
+  });
+
+  $('m-delete').addEventListener('click', () => {
+    if (!editingMeter || !confirmDelete($('m-delete'), T.deleteSure)) return;
+    const id = editingMeter.id;
+    submit($('meter-sheet'), 'meter-error', (list) => list.filter((m) => m.id !== id));
+  });
+
+  for (const button of document.querySelectorAll('.cancel')) button.addEventListener('click', closeSheets);
+  for (const sheet of document.querySelectorAll('.sheet')) sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSheets(); });
+  $('add').addEventListener('click', () => openReading($('add')));
+  $('edit').addEventListener('click', () => openMeter(meters.find((m) => m.id === selected), $('edit')));
+  $('new-meter').addEventListener('click', () => openMeter(null, $('new-meter')));
+  $('empty-add').addEventListener('click', () => (meters.length ? openReading($('empty-add')) : openMeter(null, $('empty-add'))));
+
+  board.onData((data) => {
+    meters = metersOf(data);
+    loaded = true;
+    render();
+  });
+  let frame;
+  window.addEventListener('resize', () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(render);
+  });
+  setInterval(render, 30 * 60 * 1000);   // a new day moves the billing year on
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Todo",
+  "description": "A to-do list the user edits on the board. Data: { items: [{ id, text, done }] }",
+  "size": { "w": 3, "h": 4 },
+  "dataVersion": 1
+}

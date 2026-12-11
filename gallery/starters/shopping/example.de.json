@@ -1,0 +1,21 @@
+{
+  "items": [
+    { "id": "i1", "qty": "1 kg", "text": "Äpfel", "aisle": "produce", "done": false },
+    { "id": "i2", "text": "Bananen", "aisle": "produce", "done": false },
+    { "id": "i3", "text": "Rucola", "aisle": "produce", "done": false },
+    { "id": "i4", "text": "Vollkornbrot", "aisle": "bakery", "done": false },
+    { "id": "i5", "qty": "2", "text": "Hafermilch", "aisle": "dairy", "done": false },
+    { "id": "i6", "text": "Feta", "aisle": "dairy", "done": false },
+    { "id": "i7", "text": "Hähnchenbrust", "aisle": "meat", "done": false },
+    { "id": "i8", "text": "Spaghetti", "aisle": "pantry", "done": false },
+    { "id": "i9", "qty": "2 Dosen", "text": "Passierte Tomaten", "aisle": "pantry", "done": false },
+    { "id": "i10", "text": "Kaffee", "aisle": "pantry", "done": false },
+    { "id": "i11", "qty": "1 Kasten", "text": "Wasser", "aisle": "drinks", "done": false },
+    { "id": "i12", "text": "Klopapier", "aisle": "household", "done": false },
+    { "id": "i13", "text": "Geburtstagskerzen", "aisle": "other", "done": false },
+    { "id": "i14", "text": "Gurke", "aisle": "produce", "done": true },
+    { "id": "i15", "qty": "6", "text": "Eier", "aisle": "dairy", "done": true },
+    { "id": "i16", "text": "Zahnpasta", "aisle": "household", "done": true }
+  ],
+  "recent": ["Joghurt", "Haferflocken", "Spülmittel", "Brötchen", "Zwiebeln", "Butter", "Käse", "Müllbeutel"]
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Side project",
+  "description": "Kanban for the side project: to do, doing (WIP limit), done. Cards move by drag and drop or arrows; labels are accent tints. Data: { wipLimit, labels: [{ id, name }], cards: [{ id, title, column, order, label, created, since }] }",
+  "size": { "w": 8, "h": 5 },
+  "dataVersion": 1
+}

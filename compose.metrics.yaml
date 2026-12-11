@@ -1,0 +1,53 @@
+# The hub's numbers for Prometheus, read by a Prometheus container of
+# your own. It is used together with compose.yaml (and a proxy variant), by naming it in COMPOSE_FILE
+# in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.metrics.yaml
+#
+# Without this file the hub has no such listener (or, with METRICS_PORT in .env, one on 127.0.0.1 of
+# its own container, which nothing outside that container reaches).
+#
+# With it, the hub joins the network board-metrics with a fixed address (METRICS_ADDRESS) and listens
+# for Prometheus on that address alone, on METRICS_PORT; never on 0.0.0.0, where it would also listen
+# on every workspace's network, since the hub's container has an interface on each of them. The
+# network is internal: it has no way out of the server, nothing of this product but
+# the hub is on it, and scripts/connect-hub never joins a workspace to it. No port is published.
+# Your Prometheus joins it (docker/README.md, "Metrics for Prometheus", shows how) and sends the token.
+#
+# The token is never in .env or in the environment: it is the file ./metrics-token next to this file,
+# mode 600, owned by the user whose id is the hub's user's in its container (1000), mounted read-only;
+# Compose refuses to start the hub while it is missing. The hub reads it at its start and keeps only
+# its hash; every request without it is answered 401 without a body.
+
+# One value for both places that need it: the hub's address on the network, and where it listens.
+x-metrics-address: &metrics-address ${METRICS_ADDRESS:-192.168.241.14}
+
+services:
+  hub:
+    environment:
+      METRICS_PORT: ${METRICS_PORT:-9464}
+      METRICS_HOST: *metrics-address
+      # Fixed: where the file below is mounted.
+      METRICS_TOKEN_FILE: /run/secrets/metrics-token
+    volumes:
+      - type: bind
+        source: ./metrics-token
+        target: /run/secrets/metrics-token
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      metrics:
+        ipv4_address: *metrics-address
+
+networks:
+  # A fixed subnet, so that the hub's address can be fixed. Docker hands out the other addresses from
+  # the bottom (the gateway .1, then your Prometheus), so keep METRICS_ADDRESS near the top. IPv4 only.
+  # Changing the subnet means removing the network: `docker compose down`, then scripts/up.
+  metrics:
+    name: board-metrics
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${METRICS_NETWORK_SUBNET:-192.168.241.0/28}

@@ -1,0 +1,273 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .head { display: flex; align-items: flex-end; gap: 14px; }
+  .score { font-size: clamp(30px, 13vmin, 54px); font-weight: 650; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .head-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .muted { color: var(--board-muted); font-size: 12px; }
+  .time { position: relative; height: 4px; border-radius: 2px; background: var(--board-border); }
+  .time i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--board-muted); }
+  .summary { display: flex; gap: 10px; font-size: 12px; color: var(--board-muted); }
+  .summary b { color: var(--board-fg); font-weight: 600; }
+  .goals { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 0 -2px; padding: 0 2px; }
+  .goal {
+    padding: 9px 10px; border: 1px solid var(--board-border);
+    border-radius: calc(var(--board-radius, 14px) * 0.6); background: var(--board-surface);
+  }
+  .goal-head { display: flex; align-items: center; gap: 8px; cursor: pointer; border: 0; padding: 0; width: 100%; background: none; color: inherit; font: inherit; text-align: left; }
+  .goal-title { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .pct { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+  .badge.on-track { color: var(--board-success); background: color-mix(in srgb, var(--board-success) 14%, var(--board-surface)); }
+  .badge.at-risk { color: var(--board-warning); background: color-mix(in srgb, var(--board-warning) 16%, var(--board-surface)); }
+  .badge.off-track { color: var(--board-danger); background: color-mix(in srgb, var(--board-danger) 14%, var(--board-surface)); }
+  .badge.done { color: var(--board-accent-fg); background: var(--board-accent); }
+  .bar { position: relative; height: 6px; margin-top: 7px; border-radius: 3px; background: var(--board-border); }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--board-accent); }
+  .bar .expected { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--board-fg); opacity: 0.45; }
+  .krs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .goal.collapsed .krs { display: none; }
+  .kr { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+  .kr-title { min-width: 0; color: var(--board-fg); overflow-wrap: anywhere; }
+  .kr-value { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kr-value .num { cursor: text; border: 0; background: none; color: inherit; font: inherit; padding: 0 2px; border-radius: 4px; }
+  .kr-value .num:hover { background: var(--board-bg); }
+  .kr-value input { width: 64px; padding: 1px 4px; font: inherit; color: var(--board-fg); background: var(--board-bg); border: 1px solid var(--board-accent); border-radius: 4px; outline: none; }
+  .step {
+    width: 20px; height: 20px; padding: 0; line-height: 18px; cursor: pointer; font: inherit; font-size: 14px;
+    border: 1px solid var(--board-border); border-radius: 50%; background: none; color: var(--board-muted);
+  }
+  .step:hover { color: var(--board-fg); border-color: var(--board-accent); }
+  .kr-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--board-border); position: relative; }
+  .kr-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--board-accent); opacity: 0.7; }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .step { display: none; }
+  body.read-only .kr-value .num { cursor: default; pointer-events: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 260px) { .goals { display: none; } .head { flex: 1; align-items: center; } }
+  @media (max-height: 420px) { .krs { display: none !important; } .goal { padding: 6px 8px; } }
+</style>
+</head>
+<body>
+<section class="head" id="head" hidden>
+  <div class="score" id="score">–</div>
+  <div class="head-text">
+    <span class="muted" id="when"></span>
+    <span class="time" title="Time elapsed in the quarter"><i id="elapsed"></i></span>
+    <span class="summary" id="summary"></span>
+  </div>
+</section>
+<section class="goals" id="goals"></section>
+<div class="empty" id="empty" hidden><strong>No goals for this quarter yet</strong><span>Goals with their key results and progress will show here.</span></div>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "quarter": "YYYY-Qn",
+  //   "goals": [ { "id": string, "title": string,
+  //                "status"?: "on-track" | "at-risk" | "off-track",      // set by hand; computed when missing
+  //                "keyResults": [ { "id": string, "title": string, "start"?: number,   // default 0
+  //                                  "target": number, "current": number, "unit"?: string } ] } ] }
+  // Score is OKR style: the mean of all goals, each the mean of its key results, 0.0 to 1.0.
+  const $ = (id) => document.getElementById(id);
+  const LABEL = { 'on-track': 'On track', 'at-risk': 'At risk', 'off-track': 'Off track', done: 'Done' };
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const fmt = (v) => new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(v);
+
+  let stored = { quarter: null, goals: [] };
+  let pending = [];
+  let loaded = false;
+  let editing = null;            // "goalId/krId" of the value being typed
+  const collapsed = new Set();   // goal ids the viewer folded (view only, not stored)
+  let errorTimer;
+
+  function normalize(data) {
+    const goals = (data && Array.isArray(data.goals) ? data.goals : [])
+      .filter((g) => g && typeof g.title === 'string')
+      .map((g, n) => ({
+        ...g, id: String(g.id ?? `g${n}`),
+        keyResults: (Array.isArray(g.keyResults) ? g.keyResults : [])
+          .filter((k) => k && typeof k.target === 'number')
+          .map((k, m) => ({ ...k, id: String(k.id ?? `g${n}k${m}`), start: Number(k.start) || 0, current: Number(k.current) || 0 })),
+      }));
+    return { quarter: data && typeof data.quarter === 'string' ? data.quarter : null, goals };
+  }
+
+  // Start and end of the quarter, "2027-Q1" or the current one.
+  function quarterRange(q) {
+    const now = new Date();
+    const m = /^(\d{4})-Q([1-4])$/.exec(q || '');
+    const year = m ? Number(m[1]) : now.getFullYear();
+    const n = m ? Number(m[2]) : Math.floor(now.getMonth() / 3) + 1;
+    const start = new Date(year, (n - 1) * 3, 1);
+    const end = new Date(year, n * 3, 1);
+    return { year, n, start, end };
+  }
+
+  const krProgress = (k) => (k.target === k.start ? (k.current >= k.target ? 1 : 0) : clamp((k.current - k.start) / (k.target - k.start)));
+  const goalProgress = (g) => (g.keyResults.length ? g.keyResults.reduce((s, k) => s + krProgress(k), 0) / g.keyResults.length : 0);
+
+  function statusOf(g, progress, expected) {
+    if (progress >= 1) return 'done';
+    if (LABEL[g.status] && g.status !== 'done') return g.status;
+    if (progress >= expected - 0.1) return 'on-track';
+    if (progress >= expected - 0.25) return 'at-risk';
+    return 'off-track';
+  }
+
+  const setCurrent = (gid, kid, value) => (s) => ({
+    ...s,
+    goals: s.goals.map((g) => (g.id !== gid ? g : { ...g, keyResults: g.keyResults.map((k) => (k.id === kid ? { ...k, current: value } : k)) })),
+  });
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => fn(normalize(data)))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function failed(err) {
+    $('error').textContent = `Could not save: ${err && err.message ? err.message : err}`;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  const stepOf = (k) => { const span = Math.abs(k.target - k.start); return span <= 20 ? 1 : Math.pow(10, Math.floor(Math.log10(span / 10))); };
+
+  function krRow(g, k) {
+    const li = document.createElement('li');
+    li.className = 'kr';
+    const title = document.createElement('span');
+    title.className = 'kr-title';
+    title.textContent = k.title;
+    const value = document.createElement('span');
+    value.className = 'kr-value';
+    const key = `${g.id}/${k.id}`;
+    const minus = document.createElement('button');
+    minus.type = 'button'; minus.className = 'step'; minus.textContent = '−';
+    minus.setAttribute('aria-label', `Decrease ${k.title}`);
+    minus.addEventListener('click', () => change(setCurrent(g.id, k.id, Math.round((k.current - stepOf(k)) * 100) / 100)));
+    const plus = document.createElement('button');
+    plus.type = 'button'; plus.className = 'step'; plus.textContent = '+';
+    plus.setAttribute('aria-label', `Increase ${k.title}`);
+    plus.addEventListener('click', () => change(setCurrent(g.id, k.id, Math.round((k.current + stepOf(k)) * 100) / 100)));
+    let num;
+    if (editing === key) {
+      num = document.createElement('input');
+      num.inputMode = 'decimal';
+      num.value = String(k.current);
+      let committed = false;   // Enter and the blur that follows must not both save
+      const commit = () => {
+        if (committed) return;
+        committed = true;
+        editing = null;
+        const v = Number(num.value.replace(',', '.'));
+        if (Number.isFinite(v) && v !== k.current) change(setCurrent(g.id, k.id, v)); else render();
+      };
+      num.addEventListener('keydown', (e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { committed = true; editing = null; render(); } });
+      num.addEventListener('blur', commit);
+      requestAnimationFrame(() => { num.focus(); num.select(); });
+    } else {
+      num = document.createElement('button');
+      num.type = 'button';
+      num.className = 'num';
+      num.textContent = fmt(k.current);
+      num.title = 'Type a new value';
+      num.addEventListener('click', () => { editing = key; render(); });
+    }
+    const of = document.createElement('span');
+    of.className = 'muted';
+    of.textContent = `/ ${fmt(k.target)}${k.unit ? ` ${k.unit}` : ''}`;
+    value.append(minus, num, of, plus);
+    const bar = document.createElement('span');
+    bar.className = 'kr-bar';
+    const fill = document.createElement('i');
+    fill.style.width = `${krProgress(k) * 100}%`;
+    bar.append(fill);
+    li.append(title, value, bar);
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const s = view();
+    const { year, n, start, end } = quarterRange(s.quarter);
+    const now = Date.now();
+    const expected = clamp((now - start) / (end - start));
+    const week = Math.min(13, Math.max(1, Math.ceil((now - start) / (7 * 864e5))));
+
+    $('empty').hidden = !loaded || s.goals.length > 0;
+    $('head').hidden = s.goals.length === 0;
+    if (!s.goals.length) { $('goals').replaceChildren(); return; }
+
+    const scored = s.goals.map((g) => { const p = goalProgress(g); return { g, p, status: statusOf(g, p, expected) }; });
+    const score = scored.reduce((sum, x) => sum + x.p, 0) / scored.length;
+    $('score').textContent = score.toFixed(2);
+    $('score').title = `${Math.round(score * 100)} % of all key results`;
+    $('when').textContent = now >= end ? `Q${n} ${year} · finished` : now < start ? `Q${n} ${year} · starts ${start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : `Q${n} ${year} · week ${week} of 13`;
+    $('elapsed').style.width = `${expected * 100}%`;
+    const counts = {};
+    for (const x of scored) counts[x.status] = (counts[x.status] || 0) + 1;
+    $('summary').replaceChildren(...['done', 'on-track', 'at-risk', 'off-track'].filter((k) => counts[k]).map((k) => {
+      const span = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = counts[k];
+      span.append(b, ` ${LABEL[k].toLowerCase()}`);
+      return span;
+    }));
+
+    $('goals').replaceChildren(...scored.map(({ g, p, status }) => {
+      const card = document.createElement('article');
+      card.className = `goal${collapsed.has(g.id) ? ' collapsed' : ''}`;
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'goal-head';
+      head.setAttribute('aria-expanded', String(!collapsed.has(g.id)));
+      head.addEventListener('click', () => { collapsed.has(g.id) ? collapsed.delete(g.id) : collapsed.add(g.id); render(); });
+      const title = document.createElement('span'); title.className = 'goal-title'; title.textContent = g.title;
+      const badge = document.createElement('span'); badge.className = `badge ${status}`; badge.textContent = LABEL[status];
+      const pct = document.createElement('span'); pct.className = 'pct'; pct.textContent = `${Math.round(p * 100)}%`;
+      head.append(title, badge, pct);
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      const fill = document.createElement('i'); fill.style.width = `${p * 100}%`;
+      const mark = document.createElement('span'); mark.className = 'expected'; mark.style.left = `${expected * 100}%`;
+      mark.title = `Expected by today: ${Math.round(expected * 100)}%`;
+      bar.append(fill, mark);
+      const krs = document.createElement('ul');
+      krs.className = 'krs';
+      krs.append(...g.keyResults.map((k) => krRow(g, k)));
+      card.append(head, bar, krs);
+      return card;
+    }));
+  }
+
+  board.onData((data) => { stored = normalize(data); loaded = true; if (!editing) render(); });
+  setInterval(() => { if (!editing) render(); }, 60 * 60 * 1000);   // move the "expected" marker along
+</script>
+</body>
+</html>

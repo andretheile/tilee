@@ -1,0 +1,158 @@
+// A project, a repository at a commit or packages from PyPI named by a lock: the hub's paths.
+//
+//   GET    /api/projects                              session: the record, the requests, the state
+//   POST   /api/projects/requests/:id/approve         session: the person's yes
+//   POST   /api/projects/requests/:id/decline         session: the person's no
+//   DELETE /api/projects/:name                        session: the person removes a project
+//   GET    /api/workspace/projects                    runner: the record it follows
+//   POST   /api/workspace/projects/requests           runner: a request, with what it fetched and checked
+//   POST   /api/workspace/projects/requests/:id/done  runner: how an apply ended
+//   PUT    /api/workspace/projects/state              runner: each project's state
+//
+// What a runner sends is checked field by field and bounded: a runner may be a
+// stranger's software.
+
+import type { Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
+import type { Env } from './auth.ts';
+import { workspaceStatus, type HubContext } from './context.ts';
+import { apiError, readBody } from './http.ts';
+import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from './shared/project-request.ts';
+import { PROJECT_COMMIT_PATTERN, PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
+
+const REQUEST_ID = /^[0-9a-f-]{36}$/;
+
+const name = z.string().refine((v) => projectNameProblem(v) === null, { error: 'not a project name' });
+const commit = z.string().regex(PROJECT_COMMIT_PATTERN);
+const text = (max: number) => z.string().max(max).refine((v) => !hiddenCharacterIn(v, true), { error: 'control characters' });
+
+const doneSchema = z.strictObject({
+  ok: z.boolean(),
+  // A long reason is cut, never a reason to refuse the answer.
+  message: z.string().max(64 * 1024).optional(),
+});
+
+const stateSchema = z.strictObject({
+  projects: z
+    .array(
+      z.strictObject({
+        name,
+        state: z.enum(['ready', 'fetching', 'building', 'failed', 'missing']),
+        commit: commit.nullable(),
+        // Packages: the sha256 of the lock the environment is built from.
+        lock: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+        env: z.enum(['python', 'node']).nullable(),
+        message: text(300).nullable(),
+      }),
+    )
+    .max(PROJECT_SLOTS),
+});
+
+export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
+  const server = ctx.server;
+  if (!server) return;
+
+  const runnerOnly = (c: Context<Env>): Response | null =>
+    c.get('auth') === 'token' ? null : apiError(c, 403, 'token_not_allowed', 'Only the workspace\'s runner uses this path.');
+  const sessionOnly = (c: Context<Env>): Response | null =>
+    c.get('auth') === 'session' ? null : apiError(c, 403, 'session_required', 'Only the person, signed in on the page, sees and answers this.');
+
+  app.get('/api/projects', (c) => {
+    const refused = sessionOnly(c);
+    if (refused) return refused;
+    const user = c.get('user');
+    const body: ProjectsResponse = {
+      projects: server.projects.list(user),
+      requests: server.projects.requests(user),
+      slots: PROJECT_SLOTS,
+      workspace: workspaceStatus(server, user),
+    };
+    return c.json(body);
+  });
+
+  app.post('/api/projects/requests/:id/approve', async (c) => {
+    const refused = sessionOnly(c);
+    if (refused) return refused;
+    const id = c.req.param('id') ?? '';
+    if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request.');
+    const user = c.get('user');
+    await server.sleep.awake(user, 'project');
+    const result = server.projects.approve(user, id);
+    if (!result.ok) return apiError(c, result.status, result.code, result.message);
+    return c.json({ ok: true }, 202);
+  });
+
+  app.post('/api/projects/requests/:id/decline', (c) => {
+    const refused = sessionOnly(c);
+    if (refused) return refused;
+    const id = c.req.param('id') ?? '';
+    if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request.');
+    const result = server.projects.decline(c.get('user'), id);
+    if (!result.ok) return apiError(c, result.status, result.code, result.message);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/projects/:name', (c) => {
+    const refused = sessionOnly(c);
+    if (refused) return refused;
+    const project = c.req.param('name') ?? '';
+    if (projectNameProblem(project) !== null || !server.projects.remove(c.get('user'), project)) return apiError(c, 404, 'not_found', 'There is no such project.');
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/workspace/projects', (c) => {
+    const refused = runnerOnly(c);
+    if (refused) return refused;
+    return c.json({ projects: server.projects.recordForRunner(c.get('user')) });
+  });
+
+  app.post(
+    '/api/workspace/projects/requests',
+    bodyLimit({ maxSize: PROJECT_REQUEST_MAX_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'A project request is at most 256 KB.') }),
+    async (c) => {
+      const refused = runnerOnly(c);
+      if (refused) return refused;
+      // One description of the request, shared with the runner (shared/project-request.ts).
+      let raw: unknown;
+      try {
+        raw = await c.req.json();
+      } catch {
+        return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+      }
+      const problem = projectRequestProblem(raw);
+      if (problem) return apiError(c, 400, 'invalid_body', problem);
+      const result = server.projects.request(c.get('user'), raw as ProjectRequestBody);
+      if (!result.ok) return apiError(c, result.status, result.code, result.message);
+      return c.json({ id: result.id }, 201);
+    },
+  );
+
+  app.post(
+    '/api/workspace/projects/requests/:id/done',
+    bodyLimit({ maxSize: 80 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The answer is too large.') }),
+    async (c) => {
+      const refused = runnerOnly(c);
+      if (refused) return refused;
+      const id = c.req.param('id') ?? '';
+      if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
+      const body = await readBody(c, doneSchema);
+      if (body instanceof Response) return body;
+      if (!server.projects.done(c.get('user'), id, body.ok, body.message)) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
+      return c.json({ ok: true });
+    },
+  );
+
+  app.put(
+    '/api/workspace/projects/state',
+    bodyLimit({ maxSize: 16 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'The state of the projects is at most 16 KB.') }),
+    async (c) => {
+      const refused = runnerOnly(c);
+      if (refused) return refused;
+      const body = await readBody(c, stateSchema);
+      if (body instanceof Response) return body;
+      server.projects.report(c.get('user'), body.projects);
+      return c.json({ ok: true });
+    },
+  );
+}

@@ -1,0 +1,345 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RefreshEntry, RefreshSpec } from '../src/manifest.ts';
+import type { Launch, ScriptExit } from '../src/process.ts';
+import { RefreshScheduler } from '../src/scheduler.ts';
+import { memoryLogger } from './helpers.ts';
+
+const T0 = new Date('2026-11-25T10:00:00Z').getTime();
+const MIN = 60_000;
+
+interface FakeRun {
+  widget: string;
+  startedAt: number;
+  killedAt: number | null;
+  finish(exit?: Partial<ScriptExit>): void;
+}
+
+function fakeLauncher() {
+  const runs: FakeRun[] = [];
+  let active = 0;
+  let maxActive = 0;
+  const launch: Launch = (spec) => {
+    let resolve!: (exit: ScriptExit) => void;
+    const done = new Promise<ScriptExit>((r) => (resolve = r));
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    let ended = false;
+    const run: FakeRun = {
+      widget: spec.widget,
+      startedAt: Date.now(),
+      killedAt: null,
+      finish(exit = {}) {
+        if (ended) return;
+        ended = true;
+        active -= 1;
+        resolve({ code: 0, signal: null, stderr: '', ...exit });
+      },
+    };
+    runs.push(run);
+    return {
+      done,
+      kill() {
+        run.killedAt = Date.now();
+        run.finish({ code: null, signal: 'SIGTERM', stderr: 'partial output' });
+      },
+    };
+  };
+  return { launch, runs, active: () => active, maxActive: () => maxActive, of: (w: string) => runs.filter((r) => r.widget === w) };
+}
+
+function spec(widget: string, everyMs: number, command = './refresh.mjs'): RefreshSpec {
+  return { widget, command, everyMs, script: `/w/${widget}/refresh.mjs`, args: [], cwd: `/w/${widget}`, secrets: [] };
+}
+
+function entries(...list: RefreshEntry[]): Map<string, RefreshEntry> {
+  return new Map(list.map((e) => [e.widget, e]));
+}
+
+function setup(timeLimitMs?: number) {
+  const fake = fakeLauncher();
+  const onStatus = vi.fn();
+  const sched = new RefreshScheduler({ launch: fake.launch, log: memoryLogger(), onStatus, timeLimitMs });
+  return { fake, sched, onStatus };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('refresh scheduler (fake time)', () => {
+  it('runs a script right after start, then at its interval', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('weather', 30 * MIN)));
+    // Not run yet: ok and lastRun are null.
+    expect(sched.status().weather).toEqual({ ok: null, lastRun: null, lastSuccess: null, nextRun: new Date(T0).toISOString(), message: '' });
+    sched.start();
+    expect(fake.of('weather')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().weather).toMatchObject({ ok: true, lastRun: new Date(T0).toISOString(), lastSuccess: new Date(T0).toISOString(), nextRun: new Date(T0 + 30 * MIN).toISOString(), message: '' });
+
+    await vi.advanceTimersByTimeAsync(30 * MIN - 5001);
+    expect(fake.of('weather')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.of('weather')).toHaveLength(2);
+    expect(fake.runs[1]!.startedAt).toBe(T0 + 30 * MIN);
+  });
+
+  it('never runs two of the same widget at once, and a manual refresh joins the running one', async () => {
+    // A longer time limit than the interval, so that the run outlasts its slot.
+    const { fake, sched } = setup(5 * MIN);
+    sched.sync(entries(spec('slow', 1 * MIN)));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(55_000);
+    const joined = sched.runNow('slow');
+    expect(fake.of('slow')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(35_000); // 90 s: the next slot (60 s) passed while it ran
+    expect(fake.of('slow')).toHaveLength(1);
+    fake.runs[0]!.finish();
+    await expect(joined).resolves.toEqual({ ok: true, message: '' });
+    // It overran its slot, so it waits a full interval from its end: next at 150 s.
+    expect(sched.status().slow?.nextRun).toBe(new Date(T0 + 150_000).toISOString());
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(fake.of('slow')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.of('slow')).toHaveLength(2);
+  });
+
+  it('runs at most 2 scripts at a time', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', MIN), spec('b', MIN), spec('c', MIN), spec('d', MIN), spec('e', MIN)));
+    sched.start();
+    expect(fake.runs.map((r) => r.widget)).toEqual(['a', 'b']);
+    expect(sched.active).toBe(2);
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.runs.map((r) => r.widget)).toEqual(['a', 'b', 'c']);
+    fake.runs[1]!.finish();
+    fake.runs[2]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.runs.map((r) => r.widget)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(fake.maxActive()).toBe(2);
+  });
+
+  it('stops a script at the 60 second time limit and reports it as failed', async () => {
+    const { fake, sched, onStatus } = setup();
+    sched.sync(entries(spec('hang', 5 * MIN)));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(fake.runs[0]!.killedAt).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.runs[0]!.killedAt).toBe(T0 + 60_000);
+    const status = sched.status().hang!;
+    expect(status.ok).toBe(false);
+    expect(status.lastSuccess).toBeNull();
+    expect(status.message).toContain('partial output');
+    expect(status.message).toContain('60 s time limit');
+    expect(onStatus).toHaveBeenCalled();
+  });
+
+  it('reports the last 500 characters of the error output of a failed run', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('fail', 10 * MIN)));
+    sched.start();
+    const stderr = `${'x'.repeat(1000)}THE END`;
+    fake.runs[0]!.finish({ code: 1, stderr });
+    await vi.advanceTimersByTimeAsync(0);
+    const status = sched.status().fail!;
+    expect(status.ok).toBe(false);
+    expect(status.message).toHaveLength(500);
+    expect(status.message.endsWith('THE END')).toBe(true);
+    expect(status.nextRun).toBe(new Date(T0 + 10 * MIN).toISOString());
+
+    fake.runs.length = 0;
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    fake.runs[0]!.finish({ code: 1, stderr: '' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().fail!.message).toBe('exited with code 1');
+  });
+
+  it('runs a widget that appears later right away, and stops scheduling a removed one', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', 10 * MIN)));
+    sched.start();
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(2 * MIN);
+    sched.sync(entries(spec('a', 10 * MIN), spec('new', 10 * MIN)));
+    expect(fake.of('new')).toHaveLength(1);
+    expect(fake.of('new')[0]!.startedAt).toBe(T0 + 2 * MIN);
+    fake.of('new')[0]!.finish();
+    sched.sync(entries(spec('new', 10 * MIN)));
+    await vi.advanceTimersByTimeAsync(20 * MIN);
+    expect(fake.of('a')).toHaveLength(1);
+    expect(sched.status().a).toBeUndefined();
+  });
+
+  it('keeps the schedule of a widget whose manifest is unreadable for a moment, and does not rerun it early', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', 10 * MIN)));
+    sched.start();
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(MIN);
+    sched.sync(new Map(), new Set(['a'])); // widget.json half-written
+    expect(sched.status().a).toBeDefined();
+    sched.sync(new Map()); // gone
+    sched.sync(entries(spec('a', 10 * MIN))); // back again
+    expect(fake.of('a')).toHaveLength(1);
+    expect(sched.status().a?.nextRun).toBe(new Date(T0 + 10 * MIN).toISOString());
+    // A new command counts as a new script: it runs at once.
+    sched.sync(entries(spec('a', 10 * MIN, './other.mjs')));
+    expect(fake.of('a')).toHaveLength(2);
+  });
+
+  it('reports a script that has not run yet with ok and lastRun null, also after its command changed', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', 10 * MIN)));
+    expect(sched.status().a).toEqual({ ok: null, lastRun: null, lastSuccess: null, nextRun: new Date(T0).toISOString(), message: '' });
+    sched.start();
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().a?.ok).toBe(true);
+    // A new command is a new script: until its first run ends, nothing is known about it.
+    sched.sync(entries(spec('a', 10 * MIN, './other.mjs')));
+    expect(fake.of('a')).toHaveLength(2);
+    expect(sched.status().a).toMatchObject({ ok: null, lastRun: null, lastSuccess: null });
+    fake.runs[1]!.finish({ code: 1, stderr: 'boom' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().a).toMatchObject({ ok: false, lastRun: new Date(T0).toISOString(), lastSuccess: null, message: 'boom' });
+  });
+
+  it('reports a script that cannot run, and never starts it', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries({ widget: 'broken', command: './missing.mjs', error: 'refresh script ./missing.mjs does not exist' }));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(60 * MIN);
+    expect(fake.runs).toHaveLength(0);
+    expect(sched.status().broken).toEqual({ ok: false, lastRun: null, lastSuccess: null, nextRun: null, message: 'refresh script ./missing.mjs does not exist' });
+    await expect(sched.runNow('broken')).resolves.toEqual({ ok: false, message: 'refresh script ./missing.mjs does not exist' });
+    await expect(sched.runNow('nope')).resolves.toMatchObject({ ok: false });
+    // Once the script exists, it runs right away.
+    sched.sync(entries(spec('broken', MIN, './missing.mjs')));
+    expect(fake.runs).toHaveLength(1);
+  });
+
+  it('stop() stops running scripts and answers waiting refreshes', async () => {
+    const { fake, sched } = setup();
+    sched.sync(entries(spec('a', MIN), spec('b', MIN), spec('c', MIN)));
+    sched.start();
+    const waiting = sched.runNow('c'); // queued behind a and b
+    await sched.stop();
+    expect(fake.runs.map((r) => r.killedAt)).toEqual([T0, T0]);
+    await expect(waiting).resolves.toEqual({ ok: false, message: 'the runner is shutting down' });
+    await vi.advanceTimersByTimeAsync(10 * MIN);
+    expect(fake.runs).toHaveLength(2);
+  });
+
+  it('makes a script\'s BOARD_SECRETS_OUT in the folder its widget\'s project says, the store\'s own for any other', async () => {
+    const fake = fakeLauncher();
+    const asked: Array<{ widget: string; outDir: string | null | undefined }> = [];
+    const secrets = {
+      beginRun: async (_declared: readonly string[], what: Record<string, string>, outDir?: string | null) => {
+        asked.push({ widget: what.widget!, outDir });
+        return { env: { BOARD_SECRETS_OUT: `${outDir ?? '/own'}/out-x` }, missing: [], redact: (t: string) => t, collect: async () => {}, finish: async () => [] };
+      },
+      redact: (t: string) => t,
+    };
+    const sched = new RefreshScheduler({
+      launch: fake.launch,
+      log: memoryLogger(),
+      onStatus: () => {},
+      secrets,
+      secretsOutDir: (s) => (s.project === 'coach' ? '/run/board/project-out/project2' : undefined),
+    });
+    sched.sync(entries({ ...spec('coach', MIN), secrets: ['GARMIN_TOKEN'], project: 'coach' }, { ...spec('weather', MIN), secrets: ['WEATHER_KEY'] }));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.sort((a, b) => (a.widget < b.widget ? -1 : 1))).toEqual([
+      { widget: 'coach', outDir: '/run/board/project-out/project2' },
+      { widget: 'weather', outDir: undefined },
+    ]);
+    for (const run of fake.runs) run.finish();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  /** A store that records, per run, whether what the script wrote was applied. */
+  function recordingSecrets() {
+    const finished: Array<{ widget: string; apply: boolean }> = [];
+    const secrets = {
+      beginRun: async (_declared: readonly string[], what: Record<string, string>) => ({
+        env: { BOARD_SECRETS_OUT: '/own/out-x' }, missing: [], redact: (t: string) => t, collect: async () => {},
+        finish: async (apply: boolean) => {
+          finished.push({ widget: what.widget!, apply });
+          return apply ? ['TOKEN'] : [];
+        },
+      }),
+      redact: (t: string) => t,
+    };
+    return { secrets, finished };
+  }
+
+  it('applies what a script wrote to BOARD_SECRETS_OUT after every run that started: one that failed, was stopped at its time or ended by a signal', async () => {
+    const fake = fakeLauncher();
+    const { secrets, finished } = recordingSecrets();
+    const sched = new RefreshScheduler({ launch: fake.launch, log: memoryLogger(), onStatus: () => {}, secrets });
+    const withSecret = (w: string) => ({ ...spec(w, 5 * MIN), secrets: ['TOKEN'] });
+    sched.sync(entries(withSecret('fails'), withSecret('hangs')));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    fake.of('fails')[0]!.finish({ code: 1, stderr: 'the service said no' });
+    await vi.advanceTimersByTimeAsync(60_000); // `hangs` is stopped at its time limit
+    expect(fake.of('hangs')[0]!.killedAt).toBe(T0 + 60_000);
+    expect(sched.status().fails!.ok).toBe(false);
+    expect(sched.status().hangs!.ok).toBe(false);
+    expect(finished.sort((a, b) => (a.widget < b.widget ? -1 : 1))).toEqual([{ widget: 'fails', apply: true }, { widget: 'hangs', apply: true }]);
+    // Ended by a signal from elsewhere.
+    finished.length = 0;
+    const killed = sched.runNow('fails');
+    await vi.advanceTimersByTimeAsync(0);
+    fake.of('fails')[1]!.finish({ code: null, signal: 'SIGKILL' });
+    expect((await killed).ok).toBe(false);
+    expect(finished).toEqual([{ widget: 'fails', apply: true }]);
+    await sched.stop();
+  });
+
+  it('applies nothing for a run that never started: not launched, refused, its database not ready, or stopped before its start', async () => {
+    const fake = fakeLauncher();
+    const { secrets, finished } = recordingSecrets();
+    let database: (r: { ok: boolean; error?: string }) => void = () => {};
+    let refuse = false;
+    const sched = new RefreshScheduler({
+      launch: fake.launch, log: memoryLogger(), onStatus: () => {}, secrets,
+      refusal: () => (refuse ? 'over the allowance' : null),
+      ensureDatabase: () => new Promise((resolve) => (database = resolve)),
+    });
+    sched.sync(entries({ ...spec('a', 5 * MIN), secrets: ['TOKEN'] }));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    // Not launched: the launcher answers that it could not start it.
+    fake.of('a')[0]!.finish({ code: null, error: 'the script is not executable (chmod +x)' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finished).toEqual([{ widget: 'a', apply: false }]);
+    // Refused: no run of the secrets at all.
+    refuse = true;
+    expect((await sched.runNow('a')).ok).toBe(false);
+    expect(finished).toHaveLength(1);
+    refuse = false;
+    // Its database could not be started.
+    sched.sync(entries({ ...spec('a', 5 * MIN), secrets: ['TOKEN'], database: true }));
+    const noDatabase = sched.runNow('a');
+    await vi.advanceTimersByTimeAsync(0);
+    database({ ok: false, error: 'no database' });
+    expect((await noDatabase).ok).toBe(false);
+    expect(finished.at(-1)).toEqual({ widget: 'a', apply: false });
+    // Stopped while it waited for its database.
+    void sched.runNow('a');
+    await vi.advanceTimersByTimeAsync(0);
+    const stopping = sched.stop();
+    database({ ok: true });
+    await stopping;
+    expect(finished).toEqual([{ widget: 'a', apply: false }, { widget: 'a', apply: false }, { widget: 'a', apply: false }]);
+    expect(fake.runs).toHaveLength(1);
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "title": "Trip to Lisbon",
+  "date": "@today+113d",
+  "time": "06:40",
+  "since": "@today-62d",
+  "milestones": [
+    { "id": "m1", "text": "Book the flights", "date": "@today-50d", "done": true },
+    { "id": "m2", "text": "Book a flat in Alfama", "date": "@today-30d", "done": true },
+    { "id": "m3", "text": "Check passports are still valid", "date": "@today-3d", "done": false },
+    { "id": "m4", "text": "Travel insurance", "date": "@today+14d", "done": false },
+    { "id": "m5", "text": "Book a table for a fado evening", "date": "@today+60d", "done": false },
+    { "id": "m6", "text": "Ask Sam to water the plants", "date": "@today+100d", "done": true },
+    { "id": "m7", "text": "Download offline maps", "date": "@today+110d", "done": false },
+    { "id": "m8", "text": "Pack, and leave the sun cream out", "date": "@today+112d", "done": false },
+    { "id": "m9", "text": "Write down three places from Ana's list", "done": false }
+  ]
+}

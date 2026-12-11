@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Gewicht",
+  "description": "Morgendliches Gewicht mit 7-Tage-Trend, Zielwert und Veränderung zum Vormonat. Eingabe im Widget. Daten: { goal, entries: [{ date, kg }] }",
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1
+}

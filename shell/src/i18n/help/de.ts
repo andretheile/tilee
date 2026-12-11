@@ -1,0 +1,307 @@
+// Die Hilfe auf Deutsch (Vertrag, Abschnitt 114): dieselben Teile in derselben Reihenfolge wie
+// en.ts, mit "du" wie überall auf der Seite (Abschnitt 80) und den Wörtern des Glossars in de.ts.
+// Knöpfe, Menüeinträge, Reiter und Überschriften der Seite stehen als `t('…')` mit dem Schlüssel, den
+// die Seite selbst benutzt: Die Hilfe nennt sie so, wie die Seite sie zeigt. Was vom Server abhängt,
+// wählt `by(Tatsache, ja, unbekannt, nein)`.
+
+import { by, label as b, plain, type HelpFacts, type HelpWriter } from '../../help.ts';
+import { t } from '../index.ts';
+import { settingsPlace as at } from '../../settings-place.ts';
+
+const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.filter(Boolean).join('\n\n');
+const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');
+
+/** "Telegram", "E-Mail", "Telegram oder E-Mail": die Wege, auf denen ein Server jemanden erreichen kann. */
+function channels(f: HelpFacts, joiner: string): string {
+  const names = [f.telegram !== false && 'Telegram', f.mail !== false && 'E-Mail'].filter(Boolean);
+  return names.join(joiner);
+}
+
+export const helpDe: HelpWriter = (f) => {
+  const name = f.app ? plain(f.app) : null;
+  /** "auf Tilee", "auf deinem Server". */
+  const onApp = name ? `auf ${name}` : 'auf deinem Server';
+  /** Wen man betreibt: "Tilee", "deinen Server". */
+  const runApp = name ?? 'deinen Server';
+  const someChannel = f.telegram !== false || f.mail !== false;
+  const channelsKnown = f.telegram !== null && f.mail !== null;
+  return {
+    lead: `Was du mit deinem Board${name ? ` auf ${name}` : ''} machen kannst, Teil für Teil. Jeder Teil hat eine eigene Adresse, so kannst du jemandem einen Link darauf schicken.`,
+    parts: {
+      tiles: {
+        title: 'Kacheln',
+        body: p(
+          'Dein Board besteht aus Kacheln. Eine Kachel ist eine kleine eigene Seite auf dem Board: eine Liste, ein Kalender, das Wetter, was du eben brauchst. Ihre Daten liegen auf dem Server, darum ist sie auf jedem Gerät da, auf dem du dich anmeldest.',
+          'Eine Kachel kommt auf einem dieser Wege auf dein Board:',
+          list(
+            `Du bittest den Builder im ${b(t('Chat'))} darum.`,
+            `Du nimmst eine aus der ${b(t('Gallery'))}.`,
+            'Du legst eine Kachel, die jemand mit dir teilt, auf dein Board.',
+          ),
+          `Die Knöpfe einer Kachel stehen rechts in ihrer Titelleiste. ${b(t('Open'))} zeigt die Kachel allein, auf einer eigenen Seite. ${b(t('Share'))} teilt sie. ${b(t('More'))} (…) enthält ihren ${b(t('History'))}, ihre ${b(t('Push address'))}, über die ein anderes Programm ihr Daten schicken kann, und ${b(t('Offer to the gallery'))}. Der kleine Pfeil links vom Titel klappt die Kachel in ihre Titelleiste ein und wieder auf.`,
+          `${b(t('History'))} zeigt jede gespeicherte Version der Kachel. ${b(t('Restore'))} holt eine frühere als neue Version zurück; die Daten der Kachel bleiben, wie sie sind.`,
+          'Manche Kacheln holen sich selbst frische Daten, mit einem kleinen eigenen Programm, das in deinem Arbeitsbereich läuft, und zeigen, wann sie zuletzt aktualisiert wurden.',
+          `Eine Kachel, die zuerst etwas von dir braucht, etwa eine Anmeldung bei einem Dienst oder einen ersten Import, zeigt an ihrer Stelle ihre ${b(t('Set-up'))}: ihre Schritte der Reihe nach, was erledigt ist, und einen Knopf für den nächsten. Nichts startet, bevor du ihn drückst. Wenn alle Schritte erledigt sind, zeigt sich die Kachel; ${b(t('Show the tile'))} zeigt sie schon vorher, und ${b(t('Set-up'))} in ihrem Menü ${b(t('More'))} bringt die Schritte zurück.`,
+          `Eine Kachel, die jemand anderes mit dir teilt, zeigt seinen Namen in ihrer Titelleiste. Drück sie einmal, bevor du sie benutzt (${b(t('Press to use'))}).`,
+        ),
+        see: ['chats', 'gallery', 'sharing', 'arranging'],
+      },
+      gallery: {
+        title: 'Die Galerie',
+        body: p(
+          `Die Galerie enthält Kacheln zum Nehmen und Ideen, um die du den Builder bitten kannst. Du öffnest sie mit ${b(t('Gallery'))} oben auf deinem Board. Jede Kachel zeigt sich dort selbst, lebendig, mit ausgedachten Beispieldaten, nie mit den Daten von jemandem. Unter ${b(t('Show'))} wählst du, was du siehst:`,
+          list(
+            `${b(t('Starters'))} kommen mit ${name ?? 'diesem Server'} und funktionieren ohne Konto, Schlüssel oder Secret.`,
+            `${b(t('From people here'))}: Kacheln, die Leute ${onApp} einander angeboten haben.`,
+            `${b(t('From galleries'))}: Kacheln, die Leute allen geschenkt haben. Jemand außerhalb dieses Servers hat sie geschrieben; jede sagt, aus welcher Galerie sie kommt.`,
+            `${b(t('Ideas'))}: Dinge, die der Builder für dich bauen kann. ${b(t('Ask for this'))} schreibt die Idee in den Chat des Builders, und nichts wird geschickt, bevor du es schickst.`,
+          ),
+          `Mit ${b(t('Try it'))} benutzt du eine Kachel in der Galerie, bevor du sie nimmst; nichts, was du dort tust, wird behalten. ${b(t('Add to my board'))} legt eine Kopie auf dein Board. ${b(t('Start from this'))} tut dasselbe und öffnet den Chat des Builders mit einer Bitte, deine Kopie zu ändern, die du ergänzt und schickst. Deine Kopie gehört dir: Sie ändert sich nicht, wenn ihr Urheber seine ändert.`,
+          'Bevor du eine Kachel nimmst, die jemand anderes gemacht hat, sagt die Seite, wer sie geschrieben hat und dass die Seite einer Kachel weitergeben kann, was du in sie eingibst. Bringt sie ein Skript mit, ein kleines Programm, das in deinem Arbeitsbereich läuft, zeigt die Seite das Skript ganz und was es kontaktiert: Lies es, bevor du sie nimmst. Eine Kachel mit Skript lässt sich nicht auf ein Board ohne Arbeitsbereich nehmen.',
+          'Eine Kachel, die ein Projekt aus Paketen ausführt, von diesem Server oder aus einer Galerie, zeigt es, bevor du sie nimmst: die Pakete von PyPI, die installiert werden, die Hosts, die sein Code erreichen darf, und wofür es laut seinem Ersteller oder der Galerie ist. Beim Nehmen wird nach deinem Ja zu genau dem zuerst das Projekt in deinem Arbeitsbereich eingerichtet, dann folgt die Kachel; schlägt eins davon fehl, bleibt nichts davon. Ein Projekt aus einer Galerie kommt aus dieser Galerie, so wie die Leute, die sie pflegen, es aufgenommen haben, nie aus der Kachel. Eine solche Kachel braucht einen Arbeitsbereich mit getrennten Benutzern.',
+          `Um eine eigene Kachel allen ${onApp} anzubieten, wähle ${b(t('Offer to the gallery'))} in ihrem Menü ${b(t('More'))}. Der Builder macht zuerst eine Kopie für die Galerie, mit ausgedachten Beispieldaten statt deiner und ohne alles Persönliche (${b(t('Ask the builder to prepare it'))}). Dann siehst du die Kopie und jede ihrer Dateien und entscheidest. Alle mit einem Konto ${onApp} sehen, was du anbietest, und können eine Kopie nehmen. ${b(t('Withdraw'))} auf ihrer Karte nimmt sie aus der Galerie; Kopien, die andere genommen haben, bleiben bei ihnen.`,
+          f.galleryProposals === true
+            ? `Auf der Karte einer Kachel, die du angeboten hast, macht ${b(t('Share with everyone'))} daraus einen Ordner für die Galerie, der jeder Server dieses Produkts folgen kann, und ${b(t('Propose it'))} schlägt ihn dort über diesen Server vor. Nichts verlässt diesen Server, bevor sein Admin ihn sich angesehen und geschickt hat; der Vorschlag nennt dich dann öffentlich mit deinem Benutzernamen auf diesem Server. Die Karte zeigt, wo er steht: wartend, bei der Galerie vorgeschlagen mit einem Link, in der Galerie oder nicht aufgenommen. Solange er wartet, nimmt ${b(t('Take it back'))} ihn zurück; hat diese Galerie ihn einmal aufgenommen, lässt er sich nicht zurücknehmen.`
+            : f.galleryProposals === false
+              ? `Auf der Karte einer Kachel, die du angeboten hast, macht ${b(t('Share with everyone'))} daraus einen Ordner für die Galerie, der jeder Server dieses Produkts folgen kann. Du lädst den Ordner herunter und schlägst ihn dieser Galerie selbst vor; die Seite sagt, wo. Von hier wird nichts geschickt, und hat diese Galerie ihn einmal aufgenommen, lässt er sich nicht zurücknehmen.`
+              : `Auf der Karte einer Kachel, die du angeboten hast, macht ${b(t('Share with everyone'))} daraus einen Ordner für die Galerie, der jeder Server dieses Produkts folgen kann. Je nach Server lädst du den Ordner herunter und schlägst ihn dieser Galerie selbst vor, oder der Server schlägt ihn für dich vor, sobald sein Admin ihn sich angesehen hat, und nennt dich dabei mit deinem Benutzernamen dort. Hat diese Galerie ihn einmal aufgenommen, lässt er sich nicht zurücknehmen.`,
+          'Eine Kachel, die ein Projekt aus Paketen deines Arbeitsbereichs ausführt, nimmt das Projekt mit, wenn die Galerie es nicht mit denselben Paketen und Hosts hat: Der Ordner zeigt es neben der Kachel, Datei für Datei, und dein Ja gibt auch seine Pakete, seine Hosts und das, wofür es laut dir ist, an alle. Hat die Galerie es schon, geht nur die Kachel.',
+        ),
+        see: ['tiles'],
+      },
+      arranging: {
+        title: 'Das Board anordnen',
+        body: p(
+          `Mit ${b(t('Arrange'))} oben auf deinem Board verschiebst du Kacheln, änderst ihre Größe, nimmst sie vom Board und legst sie zurück. Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern; auf einem Touchscreen halte eine Kachel einen Moment und zieh sie dann. ${b(t('Close gaps'))} schiebt jede Kachel so weit nach oben, wie es geht, etwa nachdem du oben eine Kachel weggenommen hast; Spalten und Größen bleiben, wie sie sind. Alles wird gleich gespeichert; ${b(t('Done'))} beendet das Anordnen.`,
+          `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte und es gibt kein ${b(t('Arrange'))}: Dreh das Handy quer. Solange dein Arbeitsbereich offline ist, lässt sich das Board nicht neu anordnen.`,
+          `Beim Anordnen enthält ${b(t('Tiles not on the board'))} die Kacheln, die nicht auf deinem Board liegen, und die Kacheln, die andere mit dir teilen. Ein Knopf auf jeder Kachel nimmt sie vom Board; sie bleibt in deinem Arbeitsbereich, und von dort legst du sie zurück. Um eine Kachel ganz zu entfernen, bitte den Builder. Auf einem Board, das der Server ohne Arbeitsbereich führt, entfernt ${b(t('Remove'))} dort eine Kachel ganz: Ihre Daten bleiben 7 Tage erhalten, und der ${b(t('History'))} holt sie zurück (${b(t('Bring back'))}).`,
+          `Kacheln, die zusammengehören, können sich einen Platz teilen: Eine Hauptkachel enthält die anderen als ihre Unterkacheln. Beim Anordnen macht ${b(t('Bundle into…'))} an einer Kachel sie zur Unterkachel der Hauptkachel, die du wählst. Eine Hauptkachel zeigt ihre Unterkacheln als ${b(t('Tabs'))} in sich oder als ${b(t('Sub-board'))}, das sich über die Zahl in ihrer Titelleiste öffnet; was davon, wählst du beim Anordnen. In einem offenen Unter-Board ordnet ${b(t('Arrange'))} die Unterkacheln, und ${b(t('Main board'))} legt eine zurück aufs Board. Eine Unterkachel hat keine eigenen Unterkacheln, und eine Hauptkachel, die vom Board genommen wird, lässt ihre Unterkacheln auf dem Board.`,
+          `${b(t('Collapse all'))} oben klappt jede Kachel in ihre Titelleiste ein, ${b(t('Expand all'))} klappt sie wieder auf. Was eingeklappt ist, merkt sich nur dieser Browser.`,
+        ),
+        see: ['keyboard'],
+      },
+      agent: {
+        title: 'Dein Agent',
+        body: p(
+          `${name ?? 'Dein Board'} bringt keine eigene KI mit. Es arbeitet mit deinem eigenen Agenten: einem Coding-Agenten wie Claude Code oder Codex, angemeldet mit deinem eigenen Abo oder Schlüssel. Dein Agent arbeitet in deinem Arbeitsbereich, einem eigenen Ort, an dem auch die Skripte deiner Kacheln laufen, und tut, was der Builder und der Assistent im Chat tun.`,
+          f.ownComputer !== false && 'Solange dein Board keinen Arbeitsbereich hat, hat es keinen Agenten.',
+          `Um einen zu verbinden, öffne ${b(at('agents'))} und drück ${b(t('Connect'))} neben dem Agenten. Du meldest dich auf der eigenen Seite seines Anbieters an, in einem neuen Tab; dieses Board sieht dein Passwort nie. ${b(t('Stay signed in'))} sagt, wie lange. Die Anmeldung deines Agenten ist in deinem Arbeitsbereich gespeichert; das Zeitlimit entfernt sie, wenn die Zeit um ist. Ein Agent, der sich nicht von der Seite aus anmelden lässt, sagt stattdessen, wie es geht.`,
+          `Sind mehrere Agenten angemeldet, wählt ${b(t('Chat'))} im selben Fenster den, der im Chat antwortet. ${b(t('Pause'))} pausiert einen Agenten für eine Weile: Der Chat und die Routinen warten.`,
+          'Jedes Mal, wenn dein Agent an etwas arbeitet, ist das ein Lauf. Ein Lauf verbraucht dein eigenes Abo beim Anbieter des Agenten oder deinen eigenen Schlüssel. Ein größeres Modell und mehr Denken verbrauchen mehr davon; Routinen laufen oft und von selbst, dort lässt sich also am meisten sparen. Ob dein Abo so genutzt werden darf, steht in deinen Bedingungen mit dem Anbieter; die zu prüfen, ist deine Sache.',
+          'Ein Lauf startet nur in diesen Fällen von selbst:',
+          list(
+            'für eine Routine, zu ihrer Zeit, oder wenn ihre Kachel danach fragt und du das erlaubt hast;',
+            f.telegram !== false && `für eine Nachricht, die du deinem Assistenten in Telegram schreibst${f.telegram === null ? ', wenn dein Server das anbietet' : ''}.`,
+          ),
+          'Alles andere startet, wenn du eine Nachricht schickst oder einen Knopf drückst. Das eigene Programm einer Kachel, das frische Daten holt, ist kein Lauf deines Agenten.',
+          `${b(t('Model and thinking level'))} im selben Fenster wählt das ${b(t('Model'))} und wie gründlich es nachdenkt (${b(t('Thinking'))}), für den Builder, den Assistenten und die Routinen, und wie viel ${b(t('Internet'))} der Assistent und die Routinen haben; der Builder hat es immer. Im Chat ändern /model und /effort das für eine Unterhaltung.`,
+        ),
+        see: ['chats', 'own-computer', 'who-reads-what'],
+      },
+      chats: {
+        title: 'Die zwei Chats',
+        body: p(
+          `${b(t('Chat'))} unten auf deinem Board öffnet den Chat. Er hat zwei Reiter, zwei Unterhaltungen mit deinem Agenten:`,
+          list(
+            `${b(t('Assistant'))} antwortet zu deinen Daten und deinem Tag und ändert nie deine Kacheln.`,
+            `${b(t('Builder'))} ändert Kacheln, das Layout und das Aussehen und speichert jede Änderung.`,
+          ),
+          `Schreib, was du möchtest, und drück Enter; Shift und Enter beginnen eine neue Zeile. ${b(t('Stop'))} hält einen laufenden Lauf an. Die Büroklammer (${b(t('Attach files'))}) hängt Dateien an eine Nachricht; du kannst sie auch auf den Chat ziehen oder ein Bild einfügen. Wenn du / tippst, siehst du die Befehle. ${b(t('New conversation'))} fängt neu an; die früheren Nachrichten bleiben.`,
+          `Hat der Assistent eine Idee für dein Board, gibt ${b(t('Ask the builder'))} sie weiter. Die Chats brauchen deinen Agenten, und solange dein Arbeitsbereich offline ist, lässt sich keine Nachricht schicken.`,
+          `${b(t('History'))} unten auf deinem Board zeigt jede gespeicherte Version deines Boards. ${b(t('Restore'))} holt das Board zurück, wie es damals war, als neue Version: Die aktuelle bleibt im Verlauf, und die Daten deiner Kacheln bleiben, wie sie sind. Jede Kachel hat einen eigenen Verlauf, in ihrem Menü ${b(t('More'))}.`,
+        ),
+        see: ['agent', 'tiles'],
+      },
+      now: {
+        title: 'Jetzt und Routinen',
+        body: p(
+          `${b(t('Now'))} oben auf deinem Board zeigt Kacheln, die gerade wichtig sind, mit dem Grund und mit dem, der sie dorthin gelegt hat: der Assistent, der Builder, eine Routine oder ein Skript. Sie gehen von selbst, wenn ihre Zeit um ist; ${b(t('Dismiss from Now'))} nimmt eine früher weg.`,
+          `Eine Routine ist eine Aufgabe, die dein Assistent von selbst nach Zeitplan erledigt, etwa eine Zusammenfassung jeden Morgen. Ihre Antworten erscheinen in der Unterhaltung des Assistenten. Öffne ${b(at('routines'))} und drück ${b(t('Add a routine'))}: Gib ihr einen ${b(t('Title'))}, sag, ${b(t('When'))} sie läuft (${b(t('At a time of day'))} an den Tagen, die du wählst, oder ${b(t('Every few minutes'))}, höchstens alle 15 Minuten), und schreib, ${b(t('What the assistant does'))}. Eine Routine kann eine Kachel aktuell halten (${b(t('Keeps a tile current'))}), und mit ${b(t('Quiet'))} meldet sie sich nur, wenn es etwas zu sagen gibt.`,
+          `Ein Schalter schaltet eine Routine aus; ${b(t('Run now'))} lässt sie sofort laufen, und ${b(t('Edit'))} ändert sie. Die Zeiten gelten in deiner Zeitzone, die du unter ${b(at('timezone'))} einstellst. Das Fenster zeigt, wie viele Läufe es am Tag geben darf.`,
+          someChannel &&
+            `Eine Routine kann dir ihr Ergebnis auch per ${channels(f, ' oder ')} schicken${channelsKnown ? '' : ', wenn dein Server das anbietet'}: siehe „Dein Konto“.`,
+          `Schlägt dein Agent etwas vor, das von selbst handeln würde, passiert nichts, bis du es erlaubst. Eine Routine, die der Builder oder der Assistent angelegt oder geändert hat, zeigt, wann sie läuft, ihre ganze Aufgabe und was sich geändert hat, mit ${b(t('Allow'))} und ${b(t('Discard'))}, was sie löscht. Genauso wirst du gefragt, wenn eine Routine in eine Kachel schreiben will, wenn eine Kachel ihre Routine starten will, wenn eine Routine ihr Ergebnis außerhalb des Boards schicken will und wenn der Builder einen Job einer Kachel starten will.`,
+        ),
+        see: ['agent'],
+      },
+      sharing: {
+        title: 'Teilen',
+        body: p(
+          `Du kannst jede deiner eigenen Kacheln teilen. Drück ${b(t('Share'))} in ihrer Titelleiste; ist eine Kachel geteilt, sagt dort ein kleines Abzeichen, wer sie sieht, und öffnet dieselbe Auswahl. Unter ${b(t('People'))} wählst du deine Listen und ${b(t('Everyone on this server'))}, jeweils mit ${b(t('Can view'))} oder ${b(t('Can edit'))}. Eine Änderung wird sofort gespeichert.`,
+          `Eine Liste ist eine Gruppe von Leuten, etwa deine Familie. Öffne ${b(at('lists'))}, gib einer neuen Liste einen Namen, drück ${b(t('Create list'))} und füg Leute mit ihrem Benutzernamen hinzu. Nur du siehst, wer auf deinen Listen steht. Die Listen, auf denen du stehst, sind dort auch, und du kannst eine ${b(t('Leave'))}.`,
+          `${b(t('Create public link'))} macht eine Adresse, die jeder ohne Anmeldung öffnen kann. Dort sieht man die Kachel und deinen Namen und kann sie nie ändern; Suchmaschinen werden gebeten, fernzubleiben. ${b(t('Revoke'))} beendet den Link sofort.`,
+          by(
+            f.pages,
+            `Du kannst auch eine eigene Seite haben, unter einer Adresse, die mit deinem Benutzernamen endet. ${b(t('Show my page'))} unter ${b(at('page'))} schaltet sie ein; dein Benutzername und dein Name sind dann öffentlich. Eine Kachel steht auf deiner Seite, wenn du beim Teilen ${b(t('On my page'))} ankreuzt: Dort kann sie jeder sehen, angemeldet oder nicht, und niemand kann sie ändern. Wer ${onApp} angemeldet ist, sieht dort auch die Kacheln, die du mit ihm teilst. Beim Anordnen ordnet ${b(t('Page'))} deine Seite statt deines Boards.`,
+            `Wenn dein Server Seiten anbietet, kannst du auch eine eigene Seite haben, unter einer Adresse, die mit deinem Benutzernamen endet: ${b(t('Show my page'))} unter ${b(at('page'))} schaltet sie ein, und ${b(t('On my page'))} im Teilen-Fenster einer Kachel legt die Kachel dorthin, für alle sichtbar.`,
+            '',
+          ),
+          'Die Leute, mit denen du teilst, sehen die Kachel so, wie dein Agent sie zuletzt gespeichert hat, mit ihren Daten, die sich live ändern, und nichts sonst von deinem Board: nicht deine anderen Kacheln, nicht deine Chats, nicht ihren Verlauf. Wer bearbeiten kann, ändert, was in der Kachel steht, über die Kachel, nie die Kachel selbst; sein Name steht bei seiner Änderung.',
+          `Manche Kacheln sind dafür gemacht, die Leute zu kennen, mit denen sie geteilt sind. Für so eine Kachel hat das Teilen-Fenster ${b(t('Let this tile know the people it is shared with'))}; jede Person wird dann einmal gefragt, ob ihr Name darin stehen soll (${b(t('Show my name'))}).`,
+          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))} unten auf deinem Board. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
+          `Um nicht mehr zu teilen, nimm im Teilen-Fenster den Haken bei einer Liste oder bei allen weg${f.pages === false ? '' : ` oder bei ${b(t('On my page'))}`}, oder beende den Link mit ${b(t('Revoke'))}.`,
+        ),
+        see: ['who-reads-what'],
+      },
+      look: {
+        title: 'Aussehen und Sprache',
+        body: p(
+          `${b(at('look'))} enthält die Einstellungen für das Aussehen deines Boards. Jede Änderung zeigt sich sofort und wird in deinem Board gespeichert.`,
+          list(
+            `${b(t('Light or dark'))}: ${b(t('Automatic'))} folgt deinem Gerät.`,
+            `${b(t('Style'))}: sechs Stile, jeder mit eigenen Farben, Ecken und eigener Schrift.`,
+            `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} und ${b(t('Corners'))} ändern je eine Sache.`,
+            `${b(t('Background'))}: keiner, ein Verlauf oder ${b(t('Your picture'))} nach ${b(t('Upload a picture'))} (PNG, JPEG oder WebP, bis 5 MB). Mit einem Hintergrund können Kacheln ihn durchscheinen lassen.`,
+            `${b(t('Back to the defaults'))} setzt das Standardaussehen: ${b(t('Contrast'))}, hell, den Verlauf ${b(t('Mist'))} und einen steingrauen Akzent. Dein Bild bleibt, bis du es entfernst.`,
+          ),
+          by(
+            f.pages,
+            `Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite (${b(t('Page settings'))}).`,
+            'Niemand sonst sieht dein Bild, außer du zeigst es auf deiner Seite, wo dein Server Seiten anbietet.',
+            'Niemand sonst sieht dein Bild.',
+          ),
+          'Du kannst auch den Builder bitten, das Aussehen zu ändern. Solange dein Arbeitsbereich offline ist, lässt sich das Aussehen nicht ändern.',
+          `Die Seite spricht Deutsch und Englisch. ${b(t('Language'))}, ganz oben unter ${b(at('look'))}, ändert sie für dein Konto, auf jedem Gerät, und dein Agent wird gebeten, auch in ihr zu antworten. Auf den Seiten vor dem Anmelden und in dieser Hilfe ändert der Link unten auf der Seite die Sprache für diesen Browser.`,
+        ),
+      },
+      account: {
+        title: 'Dein Konto',
+        body: p(
+          by(
+            f.registration === null ? null : f.registration === 'open',
+            `Jeder kann ${onApp} mit einer E-Mail-Adresse ein Board anlegen: ${b(t('Create a board'))} auf der Anmeldeseite.`,
+            `Wenn dein Server es anbietet, kann jeder mit einer E-Mail-Adresse ein Board anlegen (${b(t('Create a board'))} auf der Anmeldeseite); sonst beginnt ein Board mit einer Einladung.`,
+            f.registration === 'closed'
+              ? `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} werden gerade keine neuen Boards angelegt; wer eins hat, meldet sich an wie bisher.`
+              : `Ein Board ${onApp} beginnt mit einer Einladung von den Leuten, die ${runApp} betreiben.`,
+          ),
+          // Abschnitt 117: wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
+          by(
+            f.terms,
+            `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
+            `Wenn dein Server Nutzungsbedingungen hat, findest du sie unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü, und du akzeptierst sie, wenn du dein Board anlegst.`,
+            '',
+          ),
+          by(
+            f.mail,
+            'Du meldest dich mit deinem Benutzernamen an, oder mit deiner E-Mail-Adresse, sobald sie bestätigt ist, und deinem Passwort.',
+            'Du meldest dich mit deinem Benutzernamen und deinem Passwort an, oder mit deiner E-Mail-Adresse, wo dein Server E-Mails verschickt.',
+            'Du meldest dich mit deinem Benutzernamen und deinem Passwort an.',
+          ),
+          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board. Darin sind ${b(t('Settings'))}, ${b(t('First steps'))}, die Hilfe und die Texte des Servers und ${b(t('Sign out'))}. ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Wo diese Hilfe ${b(at('secrets'))} sagt, meint sie ${b(t('Secrets'))} in der Liste dieses Fensters. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
+          by(
+            f.mail,
+            `Passwort vergessen? ${b(t('Forgot your password?'))} auf der Anmeldeseite schickt einen Code an deine E-Mail-Adresse, und du wählst ein neues Passwort. Hat dein Board keine E-Mail-Adresse, kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,
+            `Passwort vergessen? Wenn dein Server E-Mails verschickt, schickt ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code an deine Adresse. Sonst kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,
+            `Für ein neues Passwort bitte die Person, die ${runApp} betreibt, um einen Link.`,
+          ),
+          `Ein neues Passwort meldet dich auf deinen anderen Geräten ab${f.passkeys === false ? '' : ' und entfernt deine Passkeys'}.`,
+          by(
+            f.passkeys,
+            `Statt mit dem Passwort kannst du dich mit einem Passkey anmelden. Öffne ${b(at('passkeys'))} und drück ${b(t('Add a passkey'))}, gib ihm einen Namen und dein Passwort, und dein Gerät prüft, dass du es bist. Auf der Anmeldeseite meldet dich dann ${b(t('Sign in with a passkey'))} an.`,
+            `Wenn dein Server sie anbietet, kannst du dich statt mit dem Passwort mit einem Passkey anmelden: unter ${b(at('passkeys'))}, mit ${b(t('Add a passkey'))}.`,
+            '',
+          ),
+          by(
+            f.mail,
+            `${b(at('address'))} fügt deine Adresse hinzu oder ändert sie: Ein Code geht an sie, um sicherzugehen, dass sie dir gehört. Andere ${onApp} sehen sie nie. Mit ihr kannst du dich anmelden und selbst ein neues Passwort festlegen.`,
+            `Wenn dein Server E-Mails verschickt, fügt ${b(at('address'))} deine Adresse hinzu oder ändert sie, mit einem Code, der an sie geht. Andere sehen sie nie.`,
+            '',
+          ),
+          `${b(at('channels'))} sagt, wo dich dein Assistent außer auf dem Board erreichen kann.`,
+          f.telegram !== false &&
+            `${f.telegram === null ? 'Wenn dein Server Telegram anbietet: ' : 'Telegram: '}Drück ${b(t('Pair with Telegram'))} und schick den Code, den es zeigt, in Telegram an den Bot des Servers. Dann geht, was du dem Bot schreibst, an deinen Assistenten, und seine Antworten kommen dort zurück; das Board kann dir dort auch die Ergebnisse der Routinen schicken, die du wählst, und was der Assistent dir sagen will, wenn du das einschaltest. ${b(t('Unpair'))} beendet es.`,
+          f.mail !== false &&
+            `${f.mail === null ? 'Wenn dein Server E-Mails verschickt: ' : 'E-Mail: '}Sobald deine E-Mail-Adresse bestätigt ist, kannst du dort Nachrichten per E-Mail einschalten. Nichts, was du per E-Mail schreibst, erreicht das Board.`,
+          f.telegram === false && f.mail === false && 'Dieser Server hat keinen Weg, dich außerhalb des Boards zu erreichen.',
+          `${b(at('timezone'))} stellt die Zeit ein, in der deine Routinen laufen. ${b(at('page-accounts'))} legt Konten für eine Seite an, um die du dich mit anderen kümmerst, etwa die eines Vereins, und wechselt zu ihnen. Sein Inhaber ist, wer es am längsten verwaltet, zuerst wer es angelegt hat: Nur der Inhaber entfernt andere Verwalter oder löscht es, und jeder Verwalter kann es verlassen. ${b(t('Sign out'))} meldet dich in diesem Browser ab.`,
+          // Abschnitt 118 vor Abschnitt 76: erst, was man mitnimmt, dann das Gehen.
+          `Um deine Kacheln mitzunehmen, öffne ${b(at('account'))} und drück ${b(t('Download my tiles'))}. Du bekommst eine ZIP-Datei: den Ordner jeder Kachel mit all ihren Dateien, etwa ihrer Seite, ihrer widget.json und ihren Skripten, die Daten jeder Kachel, Anordnung und Aussehen deines Boards und einen kurzen Text, der sagt, wie du eine Kachel in ein anderes Board setzt, hier oder auf einem anderen Server. Eine Kachel, die du mit anderen teilst, ist darin. Kein Secret ist darin, keine Anmeldung eines Agenten, kein Token, kein Verlauf und nichts, was andere mit dir teilen. Ist dein Arbeitsbereich nicht erreichbar, bietet die Seite stattdessen an, was der Server hat, ohne die Skripte und anderen Dateien, die nur dein Arbeitsbereich hat.`,
+          `Um dein Konto zu löschen, öffne ${b(at('account'))} und drück ${b(t('Delete account'))}; du gibst dein Passwort ein und tippst deinen Benutzernamen noch einmal. Gelöscht werden dein Board mit seinen Kacheln und ihren Daten, deine Chats und Routinen, was du teilst, deine Listen, deine Seite und deine Websites${f.mail === false ? '' : ', deine E-Mail-Adresse'}${f.passkeys === false ? '' : ', deine Passkeys'} und ein Arbeitsbereich, den der Server für dich gemacht hat.${f.ownComputer === false ? '' : ' Ein eigener Arbeitsbereich wird getrennt; seine Dateien bleiben auf deinem Computer.'} Seitenkonten, die du allein verwaltest, werden mit dir gelöscht. Die, die du mit anderen verwaltest, bleiben. Was andere aus der Galerie kopiert oder von einer Idee genommen haben, die du geteilt hast, bleibt ihres${f.mail === false ? '' : ', und verschickte E-Mails bleiben verschickt'}. Das lässt sich nicht rückgängig machen, und deinen Benutzernamen kann 12 Monate lang niemand nehmen.`,
+          by(f.mail, 'Ist deine E-Mail-Adresse bestätigt, sagt dir eine E-Mail, dass es erledigt ist.', 'Wo dein Server E-Mails verschickt, bekommt eine bestätigte Adresse eine E-Mail, die sagt, dass es erledigt ist.', ''),
+          `Ein Seitenkonto, das du allein verwaltest, kannst du auch für sich löschen, unter ${b(at('page-accounts'))}. Admins des Servers werden nicht auf der Seite gelöscht: Das macht, wer den Server betreibt.`,
+          `Bist du einer der Admins des Servers, haben die Einstellungen auch ${b(at('invitations'))}, wo du die Links machst, die neue Leute einladen.`,
+        ),
+        see: ['who-reads-what', 'more-help'],
+      },
+      'own-computer': {
+        title: 'Ein Arbeitsbereich auf deinem eigenen Computer',
+        body: by(
+          f.ownComputer,
+          ownComputer(f, `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} kann er auf deinem eigenen Computer laufen.`),
+          ownComputer(f, `Ob er auf deinem eigenen Computer laufen kann, hängt von deinem Server ab: Wenn ja, haben die Einstellungen ${b(at('workspace'))}.`),
+          `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} legt der Server die Arbeitsbereiche selbst an und betreibt sie: Hier gibt es nichts einzurichten, und ein Arbeitsbereich auf deinem eigenen Computer wird hier nicht angeboten.`,
+        ),
+        see: ['agent'],
+      },
+      keyboard: {
+        title: 'Die Tastatur',
+        body: list(
+          'Tab geht zum nächsten Knopf, Link oder Feld, Shift und Tab zurück. Enter oder Leertaste drückt einen Knopf. Escape schließt den Chat, ein Menü oder ein Fenster.',
+          'Im Kontomenü gehen die Pfeiltasten nach oben und unten von Eintrag zu Eintrag.',
+          'Im Fenster der Einstellungen ist die Liste ein Halt der Tab-Taste: Die Pfeiltasten nach oben und unten, Pos1 und Ende bewegen dich darin, und Enter öffnet eine Einstellung und geht zu ihr. `/` geht ins Suchfeld, und Enter öffnet dort die erste gefundene Einstellung. Escape schließt das Fenster; im Suchfeld mit Text leert es zuerst den Text, und auf dem Handy geht es von einer Einstellung zurück zur Liste.',
+          'Beim Anordnen geht Tab von Kachel zu Kachel. Die Pfeiltasten verschieben eine Kachel, Shift und die Pfeiltasten ändern ihre Größe, und Entf nimmt sie vom Board. Escape beendet das Anordnen.',
+          'In den Tabs einer Hauptkachel wechseln die Pfeiltasten nach links und rechts, Pos1 und Ende zwischen den Tabs.',
+          'Im Chat schickt Enter, Shift und Enter beginnen eine neue Zeile; nach / ergänzt Tab einen Befehl. Auf einem Mac oder iPad öffnen und schließen Befehlstaste und K den Chat.',
+          `Bei einer Kachel, die jemand anderes mit dir teilt, kommt zuerst ${b(t('Press to use'))}: Drück Enter, dann geht es mit Tab in die Kachel. Nimmt sich eine Kachel die Tastatur von selbst, hält das Board sie an; ${b(t('Show it again'))} holt sie zurück.`,
+          `In dieser Hilfe führt Enter auf einem Teil im ${b(t('Contents'))} zu diesem Teil, und ${b(t('To the contents'))} unter jedem Teil führt zurück.`,
+        ),
+      },
+      'who-reads-what': {
+        title: 'Wer was lesen kann',
+        body: p(
+          `Die Leute, die ${runApp} betreiben, können lesen, was der Server für dich aufbewahrt: dein Board und seine Kacheln mit ihren Daten${f.mail === false ? ' und deine Unterhaltungen im Chat' : ', deine Unterhaltungen im Chat und deine E-Mail-Adresse'}. In einem Arbeitsbereich, den der Server für dich betreibt, können sie auch seine Dateien, seine Datenbank und deine Secrets lesen, und die Anmeldung deines Agenten, solange er angemeldet ist.`,
+          f.ownComputer !== false &&
+            `Mit einem Arbeitsbereich auf deinem eigenen Computer${f.ownComputer === null ? ', wo dein Server das anbietet' : ''} sind deine Agenten, ihre Anmeldungen und die Skripte deiner Kacheln dort, nicht auf diesem Server; dein Board, seine Daten und deine Chats gehen weiter über diesen Server und werden dort aufbewahrt. Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner Anmeldungen.`,
+          'Niemand kann dein Passwort lesen: Der Server bewahrt es nur in einer Form auf, die sich nicht zurückverwandeln lässt. Ein Secret, das du einer Kachel gibst, geht verschlüsselt von der Seite in deinen Arbeitsbereich; der Server reicht es weiter und kann es unterwegs nicht lesen.',
+          `Die Leute, mit denen du teilst, sehen nur die Kacheln, die du mit ihnen teilst, mit ihren Daten, und deinen Namen. Nur du siehst, wer auf deinen Listen steht${f.mail === false ? '' : `, und andere ${onApp} sehen deine E-Mail-Adresse nie`}. Einen öffentlichen Link kann jeder sehen${f.pages === false ? '' : ', und deine Seite, sobald du sie einschaltest'}. Was du in der Galerie anbietest, können alle ${onApp} sehen und kopieren.`,
+          'Dein Agent arbeitet über das Internet mit dem Modell seines Anbieters: Was er für seine Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was er sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
+          someChannel &&
+            list(
+              f.telegram !== false && `Nachrichten über Telegram laufen über die Server von Telegram${f.telegram === null ? ', wo dein Server es anbietet' : ''}.`,
+              f.mail !== false && `Was dir das Board per E-Mail schickt, läuft über deinen E-Mail-Anbieter${f.mail === null ? ', wo dein Server E-Mails verschickt' : ''}.`,
+            ),
+        ),
+        see: ['sharing', 'more-help'],
+      },
+      'more-help': {
+        title: 'Wo diese Hilfe endet',
+        body: p(
+          `Manches können nur die Leute, die ${runApp} betreiben, für dich tun:`,
+          list(
+            f.registration !== 'open' && f.registration !== 'closed' && 'jemand Neues einladen;',
+            by(
+              f.mail,
+              'dir einen Link für ein neues Passwort geben, wenn dein Board keine E-Mail-Adresse hat;',
+              'dir einen Link für ein neues Passwort geben, wo es per E-Mail nicht geht;',
+              'dir einen Link für ein neues Passwort geben;',
+            ),
+            f.mail !== false && 'die E-Mail-Adresse von deinem Konto entfernen;',
+            'nachsehen, wenn etwas nicht so funktioniert, wie diese Hilfe sagt.',
+          ),
+          // Regel 6: Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt (Abschnitt 113).
+          by(f.imprint, 'Wer sie sind, steht in ihrem Impressum, unten verlinkt.', '', ''),
+          by(f.privacy, f.imprint ? 'Ihre Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Ihre Datenschutzerklärung ist unten verlinkt.', '', ''),
+        ),
+      },
+    },
+  };
+};
+
+/** Der Teil über einen Arbeitsbereich auf dem eigenen Computer, wo der Server ihn anbietet (oder anbieten mag). */
+function ownComputer(f: HelpFacts, whether: string): string {
+  return p(
+    `Dein Arbeitsbereich ist der Ort, an dem dein Agent arbeitet und die Skripte deiner Kacheln laufen. ${whether}`,
+    'Solange kein Arbeitsbereich verbunden ist, führt der Server dein Board allein: Du kannst Kacheln ohne Skript aus der Galerie nehmen, sie anordnen, teilen und das Aussehen ändern, aber es gibt keinen Agenten, keinen Chat und keine Routine. Eine Kachel, die einen Arbeitsbereich braucht, zeigt, was sie zuletzt hatte.',
+    `Solange dein Board keinen Arbeitsbereich hat, zeigt ${b(t('First steps'))} oben auf dem Board den Weg zu einem; hast du es ausgeblendet, holt es ${b(t('First steps'))} im Kontomenü zurück.`,
+    `${b(at('workspace'))} zeigt, wie dein Board gerade läuft. ${b(t('Connect your own workspace'))} fragt nach deinem Passwort und zeigt dann ein Token, nur einmal, und den Befehl, der den Arbeitsbereich auf deinem Computer startet; dafür braucht es dort Docker, und der Reiter nennt jeden Schritt. Wenn sich der Arbeitsbereich das erste Mal verbindet, übernimmt er dein Board.`,
+    'Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner Anmeldungen, und kann dein Board ändern und was andere davon sehen. Bewahre das Token wie ein Passwort auf. Wenn du dein Passwort änderst, endet es.',
+    `${b(t('Disconnect workspace'))} beendet das Token, und dein Board läuft wieder auf dem Server, so wie dein Arbeitsbereich es zuletzt gespeichert hat.`,
+    by(
+      f.managedOnRequest,
+      `Solange der Server dein Board allein führt, bittet ${b(t('Request managed workspace'))} ihn stattdessen um einen Arbeitsbereich, den er für dich betreibt, solange er Plätze frei hat.`,
+      `Wo dein Server es anbietet, bittet ${b(t('Request managed workspace'))} ihn stattdessen um einen Arbeitsbereich, den er für dich betreibt.`,
+      '',
+    ),
+  );
+}

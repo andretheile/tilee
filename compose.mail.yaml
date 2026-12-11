@@ -1,0 +1,35 @@
+# Mail: codes that prove an address, registering with an
+# address, signing in with one, a forgotten password, and the mails about an account. It is used
+# together with compose.yaml (and a proxy variant), by naming it in COMPOSE_FILE in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml
+#
+# Without this file nothing of it is active: an invitation asks for a handle, a name and a password,
+# and everyone signs in with a handle.
+#
+# The relay's password is never in .env or in the environment: it is the file ./smtp-password next
+# to this file, mode 600, owned by the user whose id is the hub's user's in its container (1000),
+# mounted read-only; Compose refuses to start the hub while it is missing. docker/README.md, "Mail",
+# says how to make it, which DNS records the sending domain needs, and how to try it with mail-test.
+
+services:
+  hub:
+    environment:
+      # Required: compose stops with these messages while .env lacks them.
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
+      # Optional: empty is the hub's default (docker/README.md, "Mail").
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      MAIL_PER_HOUR: ${MAIL_PER_HOUR:-}
+      ADMIN_MAIL: ${ADMIN_MAIL:-}
+      # Fixed: where the file below is mounted.
+      SMTP_PASSWORD_FILE: /run/secrets/smtp-password
+    volumes:
+      - type: bind
+        source: ./smtp-password
+        target: /run/secrets/smtp-password
+        read_only: true
+        bind:
+          create_host_path: false

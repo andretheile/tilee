@@ -1,0 +1,33 @@
+# The gallery's App: a GitHub App, installed on the gallery's repository alone, through which the
+# hub proposes its people's tiles to the product's gallery, one pull request per tile, once an
+# administrator sent it. It is used together with compose.yaml (and a proxy variant), by naming it in
+# COMPOSE_FILE in .env, with the App's id in .env as GALLERY_APP_ID:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.gallery.yaml
+#   GALLERY_APP_ID=123456
+#
+# Without this file nothing of it is active, and "Share with everyone" gives the person a download to
+# propose themselves.
+#
+# The App's private key is never in .env or in the environment: it is the file ./gallery-app-key.pem
+# next to this file, mode 600, owned by the user whose id is the hub's user's in its container
+# (1000), mounted read-only; Compose refuses to start the hub while it is missing. The hub signs with
+# it and talks to api.github.com only. docker/README.md, "Proposing tiles to the gallery", says how
+# to make the App, its key and the file.
+
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      GALLERY_APP_KEY_FILE: /run/secrets/gallery-app-key.pem
+      # The App's id, a number: no secret. The hub refuses to start without it.
+      GALLERY_APP_ID: ${GALLERY_APP_ID:-}
+      # The repository proposed to, <owner>/<name>: the product's gallery when not set.
+      GALLERY_PROPOSE_REPOSITORY: ${GALLERY_PROPOSE_REPOSITORY:-}
+    volumes:
+      - type: bind
+        source: ./gallery-app-key.pem
+        target: /run/secrets/gallery-app-key.pem
+        read_only: true
+        bind:
+          create_host_path: false

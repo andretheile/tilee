@@ -1,0 +1,60 @@
+# Contributing
+
+## Getting the tree running
+
+You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10 and git. Docker is needed only for the images and for the tests that start containers.
+
+```sh
+pnpm install
+pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a first commit
+pnpm dev         # the hub in local mode, with the page reloading as you change it
+```
+
+Open http://localhost:4400 (the page redirects other addresses of the hub there). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
+
+Server mode, with accounts, runs the same way with a data folder of its own:
+
+```sh
+MODE=server DATA_DIR=./data-server pnpm dev
+DATA_DIR=./data-server pnpm -s hub:admin invite     # in a second terminal: prints a one-time invitation link
+```
+
+A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docker/README.md`](docker/README.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
+
+[`docs/architecture.md`](docs/architecture.md) says where each part lives in the tree.
+
+## Tests
+
+Run the checks and the suites your change can reach. None of these talks to a real outside service or a real agent: agent CLIs are stand-ins (`runner/test/fixtures/fake-cli/`).
+
+| Command | What it tests | Needs |
+|---|---|---|
+| `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
+| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts | Node |
+| `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3 |
+| `pnpm provisioner:test` | The provisioner | Node |
+| `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
+| `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
+| `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
+| `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
+| `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `opencode-container`, `embed-service`, `lazy-database-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
+| `BOARD_REDIS_TEST=1 pnpm --filter @tilee/hub exec vitest run test/redis-server.test.ts` | The hub against a real Redis server | Docker |
+| `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
+| `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
+
+The container tests make Docker objects named `board-…` and remove them at the end: run them on a machine meant for tests, never on a server that runs Tilee.
+
+The suites are held on Linux, where the workflow runs them. On macOS a few of their tests fail that pass there: in the provisioner, those of `test/start.test.ts` and `test/networks.test.ts` that read the host's routes (they need the `ip` command); in the runner, tests of `test/sites.test.ts`; and four browser tests about keys, in `keyboard.spec.ts` and `search.spec.ts`. The hub's tests that measure time can fail on a machine that is busy with something else: run such a file by itself before you look for a fault.
+
+### What runs on a pull request
+
+`.github/workflows/test.yml` runs on every pull request and every push to `main`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm gallery:check` and `pnpm gallery:test`; and the browser tests. It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `BOARD_REDIS_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
+
+## Proposing a change
+
+- For anything larger than a small fix, open an issue first and say what you want to change and why.
+- In a pull request, say which behaviour the change adds or changes, and add or change the tests that show it. A security fix comes with a test that fails before it.
+- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/accounts.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
+- A security weakness is not reported in an issue: see [`SECURITY.md`](SECURITY.md).
+
+By contributing you agree that your contribution is licensed under the [Apache License, Version 2.0](LICENSE).

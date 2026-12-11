@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .head { display: flex; align-items: baseline; gap: 10px; }
+  .week { font-size: clamp(22px, 9vmin, 34px); font-weight: 650; line-height: 1; }
+  .range { color: var(--board-muted); }
+  .count { margin-left: auto; color: var(--board-muted); font-size: 12px; white-space: nowrap; }
+  .tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .task {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: calc(var(--board-radius, 14px) * 0.55);
+    background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface)); border: 1px solid var(--board-border);
+  }
+  .task.done { background: none; }
+  .task .name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task.done .name { color: var(--board-muted); text-decoration: line-through; }
+  .task .who { font-weight: 600; color: var(--board-accent); white-space: nowrap; }
+  .task.done .who { color: var(--board-muted); font-weight: 500; }
+  .check {
+    width: 22px; height: 22px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none; color: var(--board-accent-fg);
+  }
+  .check svg { width: 12px; height: 12px; visibility: hidden; }
+  .task.done .check { background: var(--board-success); border-color: var(--board-success); }
+  .task.done .check svg { visibility: visible; }
+  .check:focus-visible, .link:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  h3 { margin: 4px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-muted); }
+  .behind { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 4px; }
+  .late { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+  .late b { font-weight: 600; color: var(--board-warning); }
+  .late button {
+    border: 1px dashed var(--board-border); background: none; color: var(--board-fg); cursor: pointer;
+    font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+  }
+  .late button:hover { border-color: var(--board-success); }
+  .all-good { color: var(--board-success); font-size: 12px; }
+  .next { color: var(--board-muted); font-size: 12px; }
+  .foot { display: flex; justify-content: flex-end; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--board-accent); }
+  form { display: grid; gap: 6px; }
+  form label { display: grid; gap: 2px; font-size: 12px; color: var(--board-muted); }
+  input {
+    padding: 6px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); outline: none; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; }
+  .save { border: 0; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600; background: var(--board-accent); color: var(--board-accent-fg); border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .foot, body.read-only form, body.read-only .late button { pointer-events: none; }
+  body.read-only .foot { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 340px) { .behind-box, .next { display: none; } }
+  @media (max-height: 220px) { .range, .foot { display: none; } .task { padding: 4px 8px; } }
+</style>
+</head>
+<body>
+<section class="head" id="head" hidden>
+  <span class="week" id="week"></span><span class="range" id="range"></span><span class="count" id="count"></span>
+</section>
+<ul class="tasks" id="tasks"></ul>
+<div class="next" id="next"></div>
+<section class="behind-box" id="behind-box" hidden>
+  <h3>Hängt hinterher</h3>
+  <div class="behind" id="behind"></div>
+</section>
+<div class="empty" id="empty" hidden><strong>Noch kein Putzplan</strong><span>Trag unter „Bearbeiten“ ein, wer mitmacht und was zu tun ist.</span></div>
+<form id="edit" hidden autocomplete="off">
+  <label>Wer wohnt mit? (Reihenfolge der Rotation)<input id="e-people" placeholder="z. B. Mara, Jonas, Lea"></label>
+  <label>Aufgaben<input id="e-tasks" placeholder="Bad, Küche, Müll, Staubsaugen"></label>
+  <div class="row"><button class="link" type="button" id="cancel">Abbrechen</button><button class="save" type="submit">Speichern</button></div>
+</form>
+<div class="error" id="error" role="status" hidden></div>
+<div class="foot"><button class="link" type="button" id="toggle-edit">Bearbeiten</button></div>
+<script>
+  // Daten (dataVersion 1):
+  // { "people": [ string ],                              // Reihenfolge der Rotation
+  //   "tasks": [ { "id": string, "name": string } ],     // z. B. Bad, Küche, Müll, Staubsaugen
+  //   "done": { "2026-W48": [ taskId, ... ] } }          // erledigt pro ISO-Woche, die letzten 12 Wochen bleiben
+  // Zuständig ist people[(KW + Index der Aufgabe) % Anzahl]; nach einer KW 53 verschiebt sich die Rotation einmal.
+  const $ = (id) => document.getElementById(id);
+  const LOOK_BACK = 4;   // so viele vergangene Wochen zählen für "hängt hinterher"
+  const KEEP = 12;
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  let stored = { people: [], tasks: [], done: {} };
+  let pending = [];
+  let loaded = false;
+  let editing = false;
+  let errorTimer;
+
+  // ISO-8601: Woche mit dem ersten Donnerstag ist KW 1
+  function isoWeek(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+    const week = Math.ceil(((d - yearStart) / 864e5 + 1) / 7);
+    return { year: d.getUTCFullYear(), week, key: `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}` };
+  }
+  const monday = (date) => { const d = new Date(date); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+  const weeksAgo = (n) => { const d = monday(new Date()); d.setDate(d.getDate() - 7 * n); return d; };
+
+  const slug = (s) => s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'aufgabe';
+
+  function normalize(data) {
+    const people = (data && Array.isArray(data.people) ? data.people : []).filter((p) => typeof p === 'string' && p.trim());
+    const tasks = (data && Array.isArray(data.tasks) ? data.tasks : [])
+      .map((t, n) => (typeof t === 'string' ? { id: slug(t), name: t } : t && t.name ? { id: String(t.id ?? `t${n}`), name: t.name } : null))
+      .filter(Boolean);
+    const done = data && data.done && typeof data.done === 'object' ? data.done : {};
+    return { people, tasks, done };
+  }
+
+  const who = (s, taskIndex, week) => (s.people.length ? s.people[(week + taskIndex) % s.people.length] : '–');
+
+  const setDone = (key, taskId, on) => (s) => {
+    const keys = Object.keys(s.done).sort().slice(-KEEP);   // alte Wochen fallen weg
+    const done = Object.fromEntries(keys.map((k) => [k, s.done[k]]));
+    const set = new Set(done[key] || []);
+    on ? set.add(taskId) : set.delete(taskId);
+    return { ...s, done: { ...done, [key]: [...set] } };
+  };
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => fn(normalize(data)))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function failed(err) {
+    $('error').textContent = `Nicht gespeichert: ${err && err.message ? err.message : err}`;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const s = view();
+    const ready = s.people.length > 0 && s.tasks.length > 0;
+    $('empty').hidden = !loaded || ready || editing;
+    $('edit').hidden = !editing;
+    $('toggle-edit').hidden = editing;
+    for (const id of ['head', 'tasks', 'next']) $(id).hidden = !ready || editing;
+
+    if (!ready || editing) { $('behind-box').hidden = true; return; }
+
+    const now = isoWeek(new Date());
+    const mon = monday(new Date());
+    const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+    $('week').textContent = `KW ${now.week}`;
+    $('range').textContent = `${mon.toLocaleDateString('de-DE', { day: 'numeric', month: mon.getMonth() === sun.getMonth() ? undefined : 'short' })}–${sun.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`;
+    const doneNow = new Set(s.done[now.key] || []);
+    const doneCount = s.tasks.filter((t) => doneNow.has(t.id)).length;
+    $('count').textContent = doneCount === s.tasks.length ? 'Alles erledigt' : `${doneCount} von ${s.tasks.length} erledigt`;
+
+    $('tasks').replaceChildren(...s.tasks.map((t, i) => {
+      const li = document.createElement('li');
+      const isDone = doneNow.has(t.id);
+      li.className = `task${isDone ? ' done' : ''}`;
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'check';
+      check.innerHTML = CHECK;
+      check.setAttribute('role', 'checkbox');
+      check.setAttribute('aria-checked', String(isDone));
+      check.setAttribute('aria-label', `${t.name} erledigt`);
+      check.disabled = board.readOnly === true;
+      check.addEventListener('click', () => change(setDone(now.key, t.id, !isDone)));
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = t.name;
+      const person = document.createElement('span'); person.className = 'who'; person.textContent = who(s, i, now.week);
+      li.append(check, name, person);
+      return li;
+    }));
+
+    const nextWeek = isoWeek(weeksAgo(-1));
+    $('next').textContent = `Nächste Woche: ${s.tasks.map((t, i) => `${t.name} – ${who(s, i, nextWeek.week)}`).join(', ')}`;
+
+    // Offene Aufgaben der letzten Wochen, nach Person
+    const late = new Map();
+    for (let n = 1; n <= LOOK_BACK; n++) {
+      const w = isoWeek(weeksAgo(n));
+      const done = new Set(s.done[w.key] || []);
+      s.tasks.forEach((t, i) => {
+        if (done.has(t.id)) return;
+        const person = who(s, i, w.week);
+        if (!late.has(person)) late.set(person, []);
+        late.get(person).push({ task: t, week: w });
+      });
+    }
+    // Erst ab der ersten Woche zählen, in der überhaupt etwas abgehakt wurde
+    const first = Object.keys(s.done).filter((k) => (s.done[k] || []).length).sort()[0];
+    for (const [person, list] of late) {
+      const kept = list.filter((x) => first && x.week.key >= first);
+      if (kept.length) late.set(person, kept); else late.delete(person);
+    }
+    $('behind-box').hidden = false;
+    if (!late.size) {
+      const ok = document.createElement('span');
+      ok.className = 'all-good';
+      ok.textContent = first ? 'Niemand hängt hinterher.' : 'Hier steht, wer Aufgaben der letzten Wochen offen hat.';
+      $('behind').replaceChildren(ok);
+      return;
+    }
+    $('behind').replaceChildren(...[...late.entries()].sort((a, b) => b[1].length - a[1].length).map(([person, list]) => {
+      const row = document.createElement('div');
+      row.className = 'late';
+      const b = document.createElement('b');
+      b.textContent = `${person} · ${list.length}`;
+      row.append(b);
+      for (const x of list) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = `${x.task.name} (KW ${x.week.week})`;
+        btn.title = 'Nachträglich als erledigt abhaken';
+        btn.addEventListener('click', () => change(setDone(x.week.key, x.task.id, true)));
+        row.append(btn);
+      }
+      return row;
+    }));
+  }
+
+  $('toggle-edit').addEventListener('click', () => {
+    const s = view();
+    $('e-people').value = s.people.join(', ');
+    $('e-tasks').value = s.tasks.map((t) => t.name).join(', ');
+    editing = true;
+    render();
+    $('e-people').focus();
+  });
+  $('cancel').addEventListener('click', () => { editing = false; render(); });
+  $('edit').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const split = (v) => [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))];
+    const people = split($('e-people').value);
+    const names = split($('e-tasks').value);
+    editing = false;
+    // Bestehende Aufgaben behalten ihre id, damit Häkchen erhalten bleiben
+    change((s) => ({
+      ...s,
+      people,
+      tasks: names.map((name) => s.tasks.find((t) => t.name === name) || { id: slug(name), name }),
+    }));
+  });
+
+  board.onData((data) => { stored = normalize(data); loaded = true; render(); });
+  setInterval(render, 30 * 60 * 1000);   // Wochenwechsel am Montag
+</script>
+</body>
+</html>

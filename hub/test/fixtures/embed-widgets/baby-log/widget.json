@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Baby log",
+  "description": "Logs feeds (left, right, bottle), naps and diapers with one tap; shows the time since the last feed and today's timeline. Data: { events: [{ id, type: feed|nap|diaper, at, side?, ml?, end?, kind? }] }",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

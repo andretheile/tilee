@@ -1,0 +1,259 @@
+// The page's own sentence for an error code of the hub. The hub's
+// `message` is for developers and agents and stays English; the page shows it only for a code that
+// is not here. A place that knows better words for a code (signing in, a secret, a share) keeps its
+// own and falls back to these through errorSentence (client.ts).
+//
+// Where the hub's message for a code is one fixed sentence for people, the English here is that
+// sentence with its first letter capitalised and a full stop at the end. Where it names values (a
+// handle, a limit, a widget), the page says it without them.
+
+import { DISPLAY_NAME_MAX, NOTE_MAX, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '@tilee/hub/shared';
+import { t } from './index.ts';
+import { settingsPlace } from '../settings-place.ts';
+
+/** A sentence for each code, in the page's language when it is called. */
+export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
+  // Signing in, invitations, links.
+  bad_credentials: () => t('The handle or the password is wrong.'),
+  busy: () => t('Other passwords are being checked right now; try again in a moment.'),
+  too_many_attempts: () => t('Too many sign-in attempts. Try again in 15 minutes.'),
+  not_signed_in: () => t('Sign in first.'),
+  invalid_invite: () => t('This invite is not valid: it may have been used, withdrawn or have expired.'),
+  handle_mismatch: () => t('This invite is for another handle.'),
+  handle_taken: () => t('That handle is taken. Pick another one.'),
+  invalid_handle: () => t('That is not a valid handle: use 1 to 40 lowercase letters, digits, “_” and “-”, starting with a letter or digit.'),
+  reserved_handle: () => t('That handle is reserved. Pick another one.'),
+  registration_closed: () => t('Invitations are switched off on this server: no new account can be made now.'),
+  no_places_left: () => t('This server has no place left for a new workspace.'),
+  accounts_full: () => t('This server has reached its maximum number of accounts right now.'),
+  needs_workspace: () => t('This tile includes a script and needs a workspace. First steps, in the account menu, shows how to get one.'),
+  // A board that lives on the hub.
+  entry_refused: () => t('This tile holds something no board can take from the library, so it cannot be taken.'),
+  workspace_board: () => t("This board is your workspace's: its builder removes a tile's widget. Take the tile off the board instead."),
+  history_unreadable: () => t('That state of the board cannot be read any more.'),
+  managed_unavailable: () => t('This server does not offer managed workspaces. Connect your own workspace instead.'),
+  already_has_workspace: () => t('This account already has a workspace connected.'),
+  password_required: () => t('Enter your current password to continue.'),
+  // A workspace of one's own and its token, and signing up.
+  acting_for_another: () => t('A workspace of your own is for your own account only: stop acting for the page account first.'),
+  managed_workspace: () => t('This workspace is made and run by the server. There is no token of your own to make here.'),
+  not_offered: () => t('This server makes and runs the workspaces itself: there is nothing to set up here.'),
+  too_many_tokens: () => t('Enough workspace tokens were made for this account today. Try again tomorrow.'),
+  too_many_signups: () => t('As many people signed up today as this server takes in a day. Try again tomorrow.'),
+  board_damaged: () => t("Files of this board were damaged on the server and could not be brought back, so the change was not saved. Go back to an earlier state of the board in History, or remove the damaged tiles."),
+  workspace_uploads_full: () => t('Your workspace keeps as much on the hub as it may. Make a site or the board smaller, remove a site, or delete a file it gave you.'),
+  board_full: () => t('This board keeps as much on the hub as it may. Remove a tile to make room.'),
+  account_suspended: () => t('This account is suspended by the person who runs this server.'),
+  invalid_reset: () => t('This link is not valid: it may have been used or have expired.'),
+  invalid_language: () => t('This language cannot be chosen.'),
+  invalid_timezone: () => t('That is not a time zone. Choose one from the list.'),
+  // Passkeys; Passkeys.tsx has its own words for the rest of their codes.
+  bad_passkey: () => t("That passkey didn't sign you in. Try again, or sign in with your password."),
+  passkeys_off: () => t('This server offers no passkeys now. Sign in with your password.'),
+  too_many_passkeys: () => t('A board has at most 10 passkeys. Remove one to add another.'),
+  // Administrators, page accounts, the first visit.
+  not_admin: () => t('Only the administrators of this server may do this.'),
+  invitation_ended: () => t('This invitation was used, withdrawn or ran out already.'),
+  unknown_invitation: () => t('There is no such invitation.'),
+  unknown_account: () => t('There is no such account.'),
+  invalid_note: () => t('This note cannot be used.'),
+  not_failed: () => t('The last try to make this workspace has not failed: it is still going, it ended well, or there was none.'),
+  no_provisioner: () => t('This server makes no workspaces by itself: make it on the server with scripts/add-workspace.'),
+  not_a_person: () => t('Only a person can create a page account.'),
+  too_many_page_accounts: () => t('You manage as many page accounts as you can.'),
+  last_manager: () => t('A page account needs at least one manager; add another one first.'),
+  // Deleting an account retires its handle for 12 months: at most 5 page accounts a day, so that making
+  // and deleting them cannot retire handles in a loop.
+  page_accounts_today: () => t('You can make at most 5 page accounts in 24 hours. Try again later.'),
+  // Only a page account's owner removes another manager or deletes it.
+  not_owner: () => t('Only the owner can remove managers or delete this page account.'),
+  workspace_still_listed: () => t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.'),
+  unknown_page_account: () => t('You manage no page account with this handle.'),
+  unknown_user: () => t('There is nobody with this handle here.'),
+  onboarding_done: () => t('The first visit is over already.'),
+  // Publishing.
+  source_exists: () => t('There is a source of this name already: end it first, or choose another name.'),
+  too_many_sources: () => t('This account has as many sources as it may have: end one first.'),
+  invalid_end: () => t('The last day must be today or later.'),
+  unknown_source: () => t('This source was ended already.'),
+  // Mail and codes, registering with an address, a forgotten password.
+  codes_off: () => t('This server sends no e-mails, so no code can be sent.'),
+  invalid_address: () => t("That doesn't look like an e-mail address. Check it for typos."),
+  too_many_codes: () => t("We've already sent several codes to this address. Use the newest one, or wait an hour and try again."),
+  mail_unavailable: () => t("We can't send e-mails right now. Please try again in a few minutes."),
+  no_challenge: () => t('This page has expired. Enter your e-mail address again to get a new code.'),
+  code_expired: () => t('That code has expired. Ask for a new one: it only takes a moment.'),
+  already_verified: () => t('This code was used already.'),
+  wrong_code: () => t("That code isn't right."),
+  too_soon: () => t('Wait a moment before the code is sent again.'),
+  too_many_checks: () => t('Too many handles were checked. Wait a minute.'),
+  address_required: () => t('This invitation asks for your e-mail address first. Load the page again.'),
+  address_taken: () => t('This address already has a board. Sign in instead.'),
+  same_address: () => t('This is your address already.'),
+  invalid_password: () => t('The password must have at least {n} characters.', { n: 10 }),
+  no_privacy: () => t('This server has no privacy notice.'),
+  no_imprint: () => t('This server has no imprint.'),
+  // An account is made only with the terms' acceptance, where the server has terms.
+  no_terms: () => t('This server has no terms of use.'),
+  terms_required: () => t('Accept the terms of use to create your board.'),
+  // The hub has another text of the terms than the one the page showed.
+  terms_changed: () => t('The terms of use changed while this page was open: read them again, then accept them.'),
+  not_from_workspace: () => t('This request must come through the board’s own address.'),
+  // Agents, sign-ins, checks.
+  invalid_agent: () => t('This agent cannot be chosen here.'),
+  unknown_agent: () => t('This agent is not installed in your workspace.'),
+  not_installed: () => t('This agent is not installed in your workspace.'),
+  workspace_offline: () => t('The workspace is not connected; start it and try again.'),
+  workspace_starting: () => t('Your workspace is starting. Try again in a moment.'),
+  workspace_not_protected: () => t('Your workspace does not run with separate users yet; it needs an update by your administrator first.'),
+  not_protected: () => t('This needs a workspace that runs with separate users; it needs an update by your administrator first.'),
+  login_in_progress: () => t('A sign-in is already running; finish or cancel it first.'),
+  login_ended: () => t('This sign-in has ended.'),
+  unknown_login: () => t('This sign-in has ended. Start it again.'),
+  too_many_logins: () => t('Too many sign-ins were started. Wait 10 minutes, then try again.'),
+  not_waiting_for_code: () => t('This sign-in is not waiting for a code right now.'),
+  code_too_large: () => t('That is too long. Paste only the code.'),
+  link_host_not_allowed: () => t('The link is not the sign-in page of the agent’s maker; the sign-in has ended.'),
+  agent_unavailable: () => t('Your agent is paused, or the time you chose for it is up.'),
+  no_active_agent: () => t('Connect an agent and choose it for the chat first.'),
+  agent_took_over: () => t('Another agent took over the chat by itself when yours was signed out; choose the agent for routines in {place} first.', { place: settingsPlace('agents') }),
+  check_in_progress: () => t('A check is going; wait until it is done.'),
+  check_ended: () => t('This check has ended.'),
+  no_check: () => t('This agent has not been checked yet.'),
+  unknown_check: () => t('There is no such check.'),
+  nothing_to_check: () => t('A check cannot confirm anything of this agent in your workspace: each point is not built yet, not possible with it, or open by your choice.'),
+  run_in_progress: () => t('A run is going or waiting; check once it has ended.'),
+  // The chat and its files.
+  empty_message: () => t('Write something first.'),
+  message_too_long: () => t('This message is too long.'),
+  queue_full: () => t('Messages are already waiting; send this one when the agent has caught up.'),
+  run_ended: () => t('This run is already over.'),
+  unknown_run: () => t('There is no such run.'),
+  command_with_attachments: () => t('A command of the board takes no files; send the files in a message of their own.'),
+  too_many_attachments: () => t('This message carries more files than it may.'),
+  too_large: () => t('This file is too large.'),
+  uploads_full: () => t('Too many files wait for your workspace already; send what is attached first, or remove some.'),
+  upload_incomplete: () => t('The file did not arrive whole; attach it again.'),
+  unknown_upload: () => t('A file of this message is not waiting at the server any more; attach it again.'),
+  no_file_space: () => t('Your workspace has no file space yet, so files cannot be attached; its runner needs an update.'),
+  over_allowance: () => t('Your workspace is over its allowance for files and the database; make room first.'),
+  // Routines.
+  too_many_routines: () => t('You have as many routines as you can have.'),
+  unknown_routine: () => t('There is no such routine.'),
+  routine_running: () => t('A routine run is still going; wait until it ends.'),
+  daily_limit: () => t('Your routines ran as often as they may today; they wait for tomorrow.'),
+  not_approved: () => t('This routine waits for you to allow it in the routines panel; it does not run before that.'),
+  approval_needs_user: () => t('Only you can allow this, in the routines panel; a routine an agent makes or changes waits for that.'),
+  writes_need_user: () => t('Only you can let a routine write a shared tile, in the routines panel.'),
+  widget_has_routine: () => t('This tile is kept current by another routine already; a tile has one routine of its own.'),
+  // Widgets, their data, the board.
+  unknown_widget: () => t('There is no such tile in your workspace.'),
+  read_only: () => t('This is read-only for you.'),
+  forbidden: () => t('You may no longer change this data.'),
+  storage_full: () => t('There is no room left for your tiles’ data. Delete some first.'),
+  no_refresh_script: () => t('This tile has no refresh script.'),
+  refresh_timeout: () => t('The workspace did not answer in time.'),
+  unknown_commit: () => t('This version is not in the history.'),
+  not_in_now: () => t('This tile is not in the Now zone.'),
+  no_connect_script: () => t('This tile has no connect script now. Ask your agent to add one.'),
+  connect_in_progress: () => t('A connection is already running; finish or cancel it first.'),
+  connect_ended: () => t('This connection has ended. Start it again.'),
+  unknown_connect: () => t('This connection has ended. Start it again.'),
+  too_many_connects: () => t('Too many connections were started. Wait 10 minutes, then try again.'),
+  link_not_allowed: () => t('The site gave a link that is not a safe https address; the connection has ended.'),
+  image_too_large: () => t('The picture is too large.'),
+  invalid_image: () => t('This picture cannot be used.'),
+  invalid_theme: () => t('This look cannot be used.'),
+  // Sharing, lists, pages.
+  unknown_list: () => t('There is no such list.'),
+  list_full: () => t('This list has as many people as it can have.'),
+  list_name_taken: () => t('You already have a list with this name.'),
+  too_many_lists: () => t('You have as many lists as you can have.'),
+  own_list: () => t('You always see your own tiles; add other people to your lists.'),
+  not_published: () => t('This tile is not in your published board yet. It can be shared once your agent has committed it.'),
+  pages_off: () => t('This server has no pages.'),
+  site_page_only: () => t('A site is shown to others only on your page, at its own address. Put it on your page instead.'),
+  invalid_host: () => t('That is not a host name such as example.org or example.org:8443.'),
+  no_data: () => t('This tile shows another site and has no data, so it cannot have a push address.'),
+  too_many_pushes: () => t('Too many pushes to this address; try again in a minute.'),
+  too_many_streams: () => t('Too many open views of this page; try again later.'),
+  too_many_requests: () => t('Too many requests; try again in a minute.'),
+  // Jobs.
+  unknown_job: () => t('There is no such job.'),
+  job_running: () => t('A job is running in this workspace; one runs at a time.'),
+  job_ended: () => t('This job has ended; stop it if it still runs.'),
+  job_changed: () => t('This job was changed after it was shown: its command, secrets, limit or question are not the ones you saw; look at it again.'),
+  not_running: () => t('This job is not running.'),
+  invalid_input: () => t('This answer is not one the job takes. Pick another, then start it.'),
+  answered: () => t('This request was answered already.'),
+  request_expired: () => t('This request waited more than 24 hours and has ended; ask the builder again if you still want it.'),
+  unknown_request: () => t('There is no such request.'),
+  // The library and the gallery.
+  not_prepared: () => t('Nothing is prepared for the gallery yet: the builder makes the copy first.'),
+  consent_outdated: () => t('The text of the consent changed. Read it again before you offer.'),
+  changed: () => t('This changed since it was shown. Look at it again.'),
+  not_offerable: () => t('The copy cannot be offered as it is: the builder has to change it first.'),
+  entry_removed: () => t('An administrator removed this entry from the gallery. Withdraw it first; a later offer is then a new entry.'),
+  too_many_entries: () => t('You have as many entries in the gallery as an account may have. Withdraw one first.'),
+  too_many_offers: () => t('You offered as often in the last hour as you may. Try again later.'),
+  unknown_entry: () => t('This is no longer in the gallery.'),
+  script_not_seen: () => t('This tile brings a script by someone else: look at it first, then take it.'),
+  take_pending: () => t('One take is under way already. Try again once it is done.'),
+  // A tile that knows its people is switched on only once the hub knows where its page came from.
+  people_wait: () => t('This tile was just taken, and the board does not know yet where its page came from. Try again in a moment.'),
+  invalid_query: () => t('Search for 1 to 500 characters.'),
+  rate_limited: () => t('That was many searches in a short time. Wait a minute, then search again.'),
+  // What the page sent was not as the hub expects: a fault of the page, or of an old one.
+  invalid_body: () => t('The server could not take this as it is. Check what you entered and try again.'),
+  invalid_json: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_layout: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_view: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_conversation: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_preview: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_widget_name: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_base: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  unknown_snapshot: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  method_not_allowed: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  invalid_name: () => t('This name cannot be used.'),
+  payload_too_large: () => t('That is too large to send.'),
+  forbidden_origin: () => t('The server refused a request from this page. Load the page again and try again.'),
+  not_found: () => t('This is not there any more.'),
+  internal_error: () => t('Something went wrong on the server. Try again in a moment.'),
+  // Downloading one's tiles: the limit is the person's, over all their accounts, and a download the workspace did not answer counts.
+  too_many_exports: () => t('You can download tiles 6 times an hour, for all your accounts together; a download your workspace did not answer in time counts too. Try again later.'),
+  export_too_large: () => t('Your board holds more than one download can take (1 GB with its data).'),
+};
+
+/**
+ * The hub's reasons for refusing a display name or a note (hub/src/shared/names.ts), which come as
+ * `invalid_body`, `invalid_name` or `invalid_note`: each has the page's own sentence.
+ */
+const REASONS: Record<string, () => string> = {
+  'the name must not be empty': () => t('The name must not be empty.'),
+  'the name may not contain "@": that is how handles are written': () => t('The name may not contain "@": that is how handles are written.'),
+  'the name may not contain brackets': () => t('The name may not contain brackets.'),
+  'the name may not contain control characters, invisible characters or direction marks': () =>
+    t('The name may not contain control characters, invisible characters or direction marks.'),
+  // i18n-ignore
+  [`the name may have at most ${DISPLAY_NAME_MAX} characters`]: () => t('The name may have at most {n} characters.', { n: DISPLAY_NAME_MAX }),
+  'the note may not contain control characters, invisible characters or direction marks': () =>
+    t('The note may not contain control characters, invisible characters or direction marks.'),
+  // i18n-ignore
+  [`the note may have at most ${NOTE_MAX} characters`]: () => t('The note may have at most {n} characters.', { n: NOTE_MAX }),
+};
+
+/** The page's sentence for an error of the hub, if it has one: by the reason it names, else by its code. */
+export function errorText(code: string, message: string): string | null {
+  const reason = REASONS[message.replace(/^[a-z_.]+: /, '')];
+  if (reason) return reason();
+  return Object.hasOwn(ERROR_SENTENCES, code) ? (ERROR_SENTENCES[code]?.() ?? null) : null;
+}
+
+/** Why `name` cannot be a secret's name, in the page's words (the hub's secretNameProblem); null when it can. */
+export function secretNameText(name: string): string | null {
+  if (!SECRET_NAME_PATTERN.test(name)) return t('A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.');
+  const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
+  if (prefix) return t("A secret name may not start with {prefix}: such a name could change how the workspace's tools run.", { prefix });
+  if (SECRET_RESERVED_NAMES.includes(name)) return t("{name} cannot be the name of a secret: it would change how the workspace's tools run.", { name });
+  return null;
+}

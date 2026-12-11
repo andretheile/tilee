@@ -1,0 +1,27 @@
+# The gallery's content
+
+What the page's gallery (`/gallery`) shows that the product brings itself. The page also lists the tiles people on a server offered to its library; those live in the hub's database, not here.
+
+| Path | What it is |
+|---|---|
+| `starters/<name>/` | The starters: tiles in both languages that come with the product, rendered by `render.mjs`. Edited here. |
+| `ideas.json` | Ideas in words, without code: a request to ask the builder for. Edited here. |
+| `shared/` | A copy of the product's gallery of shared tile ideas (`shared/tiles/<name>/`, the projects of packages they name in `shared/projects/<name>/`, with `index.json` beside), as it stood at the commit `shared/source.json` names. Every build carries it. **Not edited here**: ideas are proposed to the gallery's own repository, and the copy is renewed from it in one step (below). |
+| `repository/` | A copy of the files of the gallery's own repository: its guide for contributors (`README.md`), its licence, its owners file and its two workflows (the check of a proposed change, and publishing). Nothing in this repository uses them. |
+| `render.mjs` | Renders a starter for a language; `--check` checks the starters and `ideas.json`. |
+| `shared.mjs` | Checks a gallery's folder with the hub's own judgment (`hub/src/gallery-idea.ts`), writes `index.json`, and renews the copy. It reads and parses ideas, never runs them, and has no network code. |
+| `test/` | The starters in a browser, as the board shows them (needs Playwright's Chromium; skipped without it). |
+
+Commands, from the repository's root:
+
+```sh
+pnpm gallery:check                      # the starters, ideas.json, and the copy in shared/ (index.json current, source.json)
+pnpm gallery:check --dir <folder>       # a checkout of the gallery's repository, or a proposal to it (ideas in tiles/, projects in projects/, no index.json)
+pnpm gallery:index <folder> [--out <dir>]   # check the ideas and write index.json; with --out, a folder ready to publish
+pnpm gallery:pull <checkout>            # renew shared/ from a clean checkout of the gallery's repository, at its commit
+pnpm gallery:test                       # the starters in a browser
+```
+
+**Renewing the copy before a release.** Clone the gallery's repository, check out the commit to ship, and run `pnpm gallery:pull <that checkout>` here. It refuses a checkout with any file that is not its commit, checks every idea and project (and fails, changing nothing, when one fails), then replaces `shared/tiles/` and `shared/projects/` and writes `shared/index.json` and `shared/source.json` (the repository's address, kept from the current copy or given with `--repository <address>`, and the commit). Commit the result. The gallery's repository is https://github.com/andretheile/tilee-gallery (`GALLERY_REPOSITORY_URL` in `hub/src/shared/types.ts`, and `repository` in `shared/source.json`); it names its commits by SHA-256, so a commit is 64 hexadecimal digits (40 are taken too).
+
+**What a hub does with it**: it judges every idea of the copy at its start and lists those that pass beside the starters; with `PRODUCT_GALLERY_URL` set it also fetches the published gallery for newer versions, and `GALLERIES` adds other galleries ([`docker/README.md`, "Galleries of tile ideas"](../docker/README.md#galleries-of-tile-ideas)).

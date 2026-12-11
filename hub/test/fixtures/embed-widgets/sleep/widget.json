@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Sleep",
+  "description": "Last two weeks of sleep from the Withings watch: hours per night, average, bedtime spread, and last night's deep/REM split. Refreshed by refresh.mjs.",
+  "size": { "w": 6, "h": 4 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "2h", "secrets": ["WITHINGS_TOKEN"] }
+}

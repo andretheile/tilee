@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Vokabeltrainer",
+  "description": "Spanisch-Karteikarten mit Leitner-System (Kästen 1–5). Ohne eigenes Deck gilt das eingebaute Startdeck. Data: { cards?: [{ id, es, de, note? }], progress: { id: { box, due } }, log: { date: { right, wrong, new } }, direction }",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

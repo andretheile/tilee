@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Tankbuch",
+  "description": "Fuel log for the car: fill-ups with odometer, litres and price, consumption per 100 km between full tanks, cost per month. Data: { entries: [{ id, date, odometer, liters, total, full }] }",
+  "size": { "w": 5, "h": 5 },
+  "dataVersion": 1
+}

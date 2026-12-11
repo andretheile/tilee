@@ -1,0 +1,22 @@
+# The imprint: the operator's text that says who runs this server,
+# shown at /imprint and /impressum and linked from every page. It needs nothing else; name it in
+# COMPOSE_FILE in .env, for example:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.imprint.yaml
+#
+# The imprint is the file ./imprint.md next to this file (Markdown, at most 256 KB), mounted
+# read-only; the hub reads it when it starts, so after a change run scripts/up. Without this file
+# there is no imprint and no link, and the hub's log says so at every start while anyone may register
+# (REGISTRATION=open). What the law of your country asks an imprint to hold is yours to check.
+
+services:
+  hub:
+    environment:
+      IMPRINT_FILE: /run/board/imprint.md
+    volumes:
+      - type: bind
+        source: ./imprint.md
+        target: /run/board/imprint.md
+        read_only: true
+        bind:
+          create_host_path: false

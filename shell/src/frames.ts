@@ -1,0 +1,120 @@
+// One message listener for all widget frames. A message is accepted only when its source is the
+// contentWindow of the frame the shell created for that widget.
+
+import type { QueryParam, WidgetToShellMessage } from '@tilee/hub/shared';
+
+type Handler = (message: WidgetToShellMessage) => void;
+
+const handlers = new Map<MessageEventSource, Handler>();
+let listening = false;
+
+function parse(data: unknown): WidgetToShellMessage | null {
+  if (!data || typeof data !== 'object') return null;
+  const message = data as Record<string, unknown>;
+  switch (message.type) {
+    case 'board:ready':
+      return { type: 'board:ready' };
+    case 'board:set-data': {
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      // board.update says which version it wrote on; setData says nothing.
+      if (!('base' in message)) return { type: 'board:set-data', id: message.id, data: message.data };
+      const base = message.base;
+      if (base !== null && (typeof base !== 'string' || base.length > 64)) return null;
+      return { type: 'board:set-data', id: message.id, data: message.data, base };
+    }
+    case 'board:error':
+      return {
+        type: 'board:error',
+        // i18n-ignore: the widget's own message, or a word for its developer when it gave none.
+        message: String(message.message ?? 'Error').slice(0, 2000),
+        stack: typeof message.stack === 'string' ? message.stack.slice(0, 8000) : '',
+      };
+    case 'board:open-link':
+      if (typeof message.url !== 'string' || message.url.length > 8192) return null;
+      return { type: 'board:open-link', url: message.url };
+    case 'board:query': {
+      // A name and plain values. The hub checks the values against their kinds;
+      // here only what cannot be one is turned away, and answered so (params: null).
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      if (typeof message.name !== 'string' || message.name.length > 64) return null;
+      const raw = message.params;
+      const plain =
+        Array.isArray(raw) &&
+        raw.length <= 32 &&
+        raw.every((v) => v === null || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 4000));
+      return { type: 'board:query', id: message.id, name: message.name, params: plain ? (raw as QueryParam[]) : null };
+    }
+    case 'board:mark': {
+      // A key, and a value or what to clear; nothing else of the message
+      // goes on, a person's name least of all: the hub sets the mark of the person looking.
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      if (typeof message.key !== 'string' || message.key.length === 0 || message.key.length > 512) return null;
+      // Several keys to clear at once, as one change.
+      const keys = message.keys;
+      if (keys !== undefined) {
+        if (message.clear !== 'mine' && message.clear !== 'all') return null;
+        if (!Array.isArray(keys) || keys.length === 0 || keys.length > 500 || !keys.every((k) => typeof k === 'string' && k.length > 0 && k.length <= 512)) return null;
+        return { type: 'board:mark', id: message.id, key: message.key, keys: keys as string[], clear: message.clear };
+      }
+      if (message.clear === 'mine' || message.clear === 'all') return { type: 'board:mark', id: message.id, key: message.key, clear: message.clear };
+      if (message.clear !== undefined) return null;
+      return { type: 'board:mark', id: message.id, key: message.key, value: message.value === undefined ? true : message.value };
+    }
+    default:
+      return null;
+  }
+}
+
+function onMessage(event: MessageEvent): void {
+  // Sandboxed frames without allow-same-origin always have the opaque origin "null".
+  if (event.origin !== 'null' || !event.source) return;
+  const handler = handlers.get(event.source);
+  if (!handler) return;
+  const message = parse(event.data);
+  if (message) handler(message);
+}
+
+export function registerFrame(frame: Window, handler: Handler): () => void {
+  if (!listening) {
+    window.addEventListener('message', onMessage);
+    listening = true;
+  }
+  handlers.set(frame, handler);
+  return () => {
+    if (handlers.get(frame) === handler) handlers.delete(frame);
+  };
+}
+
+/**
+ * Opens a widget's link in a new tab: http and https only, without opener
+ * or referrer, and only while the browser still counts the user's click as active. A widget can
+ * therefore link out, but cannot open tabs on its own.
+ *
+ * The activation also counts after a click anywhere in the shell, so the frame must in addition
+ * be the focused element: a click inside a frame focuses it. That keeps one widget from using a
+ * click on another tile, or on the page around it.
+ */
+export function openWidgetLink(raw: string, frame: HTMLIFrameElement | null): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (!pressedOn(frame)) return false;
+  window.open(url.href, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
+/**
+ * Whether the person has just pressed, tapped or typed in this frame: the browser still counts their
+ * action as active, and the frame is the focused element, which a press inside a frame makes it. A
+ * press on another tile, on the page around it or in a second frame of the same tile is not one.
+ * Opening a link (above) and setting a mark ask this.
+ */
+export function pressedOn(frame: HTMLIFrameElement | null): boolean {
+  const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+  if (!activation?.isActive) return false;
+  return frame !== null && document.activeElement === frame;
+}

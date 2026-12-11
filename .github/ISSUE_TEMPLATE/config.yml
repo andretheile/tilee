@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security weakness
+    url: https://github.com/andretheile/tilee/security/policy
+    about: Report it privately, as SECURITY.md says, never in a public issue.

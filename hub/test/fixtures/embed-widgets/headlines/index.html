@@ -1,0 +1,205 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--board-bg); min-width: 0; }
+  .tab {
+    border: 0; padding: 4px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    font: inherit; font-size: 12px; font-weight: 600; color: var(--board-muted); background: none;
+  }
+  .tab[aria-selected="true"] { background: var(--board-surface); color: var(--board-fg); box-shadow: var(--board-shadow); }
+  .tab .n { font-weight: 400; margin-left: 4px; color: var(--board-muted); }
+  .tab:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .age { font-size: 11px; color: var(--board-muted); white-space: nowrap; }
+  .age.stale { color: var(--board-warning); }
+
+  ol { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; counter-reset: rank; }
+  li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 6px; padding: 7px 4px; border-bottom: 1px solid var(--board-border); counter-increment: rank; }
+  li:last-child { border-bottom: 0; }
+  li::before { content: counter(rank); grid-row: 1 / span 3; font-size: 11px; color: var(--board-muted); text-align: right; padding-top: 2px; font-variant-numeric: tabular-nums; }
+  .title {
+    color: var(--board-fg); text-decoration: none; font-weight: 550;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .title:hover { color: var(--board-accent); }
+  .title:visited { color: var(--board-muted); }
+  .title:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; border-radius: 3px; }
+  .meta { font-size: 11px; color: var(--board-muted); display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 2px; }
+  .meta a { color: inherit; }
+  .meta a:hover { color: var(--board-accent); }
+  .meta .hot { color: var(--board-accent); font-weight: 600; }
+  .summary { display: none; font-size: 12px; color: var(--board-muted); margin-top: 3px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  @media (min-height: 520px) and (min-width: 380px) { .summary { display: -webkit-box; } }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-height: 200px) { .meta { display: none; } li { padding: 4px; } }
+  @media (max-height: 130px) { .bar { display: none; } }
+  @media (max-width: 300px) { .age { display: none; } .tab { padding: 4px 8px; } .tab .n { display: none; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Sources"></div>
+  <span class="age" id="age"></span>
+</div>
+<ol id="list" role="tabpanel"></ol>
+<div class="empty" id="empty"><strong id="empty-title">No headlines yet</strong><span id="empty-text">They appear after the first refresh.</span></div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs every 30 minutes from two RSS feeds
+  // (tagesschau.de/xml/rss2 and hnrss.org/frontpage):
+  // { "fetchedAt": ISO time,
+  //   "sources": [ { "id": "tagesschau" | "hn", "name": string, "home"?: url,
+  //                  "items": [ { "title": string, "url": string, "published"?: ISO time,
+  //                               "summary"?: string,                          // Tagesschau teaser
+  //                               "points"?: number, "comments"?: number, "commentsUrl"?: url } ] } ] }  // HN
+  const $ = (id) => document.getElementById(id);
+  const MAX_ITEMS = 30;
+  const HOT_POINTS = 300;
+
+  let data = null;
+  let active = null;   // id of the selected source; in memory only
+
+  const isLink = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
+  function host(u) {
+    try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; }
+  }
+  function ago(iso) {
+    const ms = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(ms)) return '';
+    const min = Math.round(ms / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.round(h / 24);
+    return d === 1 ? 'yesterday' : `${d} days ago`;
+  }
+
+  function sources() {
+    const list = Array.isArray(data?.sources) ? data.sources : [];
+    return list
+      .filter((s) => s && typeof s.id === 'string')
+      .map((s) => ({ ...s, name: s.name || s.id, items: (Array.isArray(s.items) ? s.items : []).filter((i) => i && typeof i.title === 'string') }));
+  }
+
+  function link(href, className, text) {
+    const a = document.createElement('a');
+    a.className = className;
+    a.textContent = text;
+    if (isLink(href)) { a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    return a;
+  }
+
+  function row(item, source) {
+    const li = document.createElement('li');
+    const title = link(item.url, 'title', item.title.trim());
+    title.title = item.title;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const add = (text, className) => {
+      const s = document.createElement('span');
+      s.textContent = text;
+      if (className) s.className = className;
+      meta.append(s);
+    };
+    const domain = host(item.url);
+    if (source.id === 'hn' && domain && domain !== 'news.ycombinator.com') add(domain);
+    if (item.published) add(ago(item.published));
+    if (typeof item.points === 'number') add(`${item.points} points`, item.points >= HOT_POINTS ? 'hot' : '');
+    if (typeof item.comments === 'number') {
+      const label = `${item.comments} comment${item.comments === 1 ? '' : 's'}`;
+      if (isLink(item.commentsUrl)) meta.append(link(item.commentsUrl, '', label));
+      else add(label);
+    }
+    li.append(title, meta);
+    if (item.summary) {
+      const s = document.createElement('div');
+      s.className = 'summary';
+      s.textContent = item.summary;
+      li.append(s);
+    }
+    return li;
+  }
+
+  function render() {
+    const list = sources();
+    const has = list.some((s) => s.items.length);
+    $('empty').hidden = has;
+    $('list').hidden = !has;
+    $('bar').hidden = !has;
+    if (!has) {
+      $('empty-title').textContent = 'No headlines yet';
+      $('empty-text').textContent = data == null ? 'They appear after the first refresh.' : 'The feeds were empty on the last refresh.';
+      return;
+    }
+    if (!list.some((s) => s.id === active)) active = list[0].id;
+
+    $('tabs').replaceChildren(...list.map((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tab';
+      b.id = `tab-${s.id}`;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(s.id === active));
+      b.tabIndex = s.id === active ? 0 : -1;
+      b.textContent = s.name;
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = String(Math.min(MAX_ITEMS, s.items.length));
+      b.append(n);
+      b.addEventListener('click', () => select(s.id));
+      return b;
+    }));
+
+    const source = list.find((s) => s.id === active);
+    $('list').setAttribute('aria-labelledby', `tab-${source.id}`);
+    $('list').replaceChildren(...source.items.slice(0, MAX_ITEMS).map((i) => row(i, source)));
+
+    const age = $('age');
+    age.textContent = data.fetchedAt ? `Updated ${ago(data.fetchedAt)}` : '';
+    age.classList.toggle('stale', Date.now() - Date.parse(data.fetchedAt) > 3 * 3600e3);
+    age.title = data.fetchedAt ? new Date(data.fetchedAt).toLocaleString('en-GB') : '';
+  }
+
+  function select(id) {
+    if (id === active) return;
+    active = id;
+    render();
+    $('list').scrollTop = 0;
+    $(`tab-${id}`)?.focus();
+  }
+
+  // Arrow keys move between the tabs.
+  $('tabs').addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const ids = sources().map((s) => s.id);
+    const i = ids.indexOf(active);
+    const next = ids[(i + (event.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
+    event.preventDefault();
+    select(next);
+  });
+
+  // Re-render without jumping back to the top of the list.
+  function refreshView() {
+    const keep = $('list').scrollTop;
+    render();
+    $('list').scrollTop = keep;
+  }
+
+  board.onData((value) => { data = value; refreshView(); });
+  setInterval(refreshView, 60 * 1000);   // ages move on between refreshes
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Exchange rates",
+  "description": "EUR to USD, CHF and GBP with the change since the previous day and a 30-day sparkline. ECB reference rates from api.frankfurter.app via refresh.mjs, every hour.",
+  "size": { "w": 4, "h": 2 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "1h" }
+}

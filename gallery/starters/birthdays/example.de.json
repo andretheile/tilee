@@ -1,0 +1,12 @@
+{
+  "people": [
+    { "id": "b1", "name": "Mia", "date": "@today-30y", "note": "Kuchen mitbringen" },
+    { "id": "b2", "name": "Jonas", "date": "@today-34y+2d" },
+    { "id": "b3", "name": "Oma Inge", "date": "@today-85y+6d", "note": "Anrufen, sie freut sich über eine Karte" },
+    { "id": "b4", "name": "Papa", "date": "@today-63y+19d" },
+    { "id": "b5", "name": "Lena", "date": "@today-29y+40d" },
+    { "id": "b6", "name": "Ben (Patenkind)", "date": "@today-7y+52d", "note": "Liest gern Comics" },
+    { "id": "b7", "name": "Frau Yilmaz", "date": "@today+75d", "noYear": true, "note": "Nachbarin, Blumen" },
+    { "id": "b8", "name": "Onkel Bernd", "date": "@today-58y+120d" }
+  ]
+}

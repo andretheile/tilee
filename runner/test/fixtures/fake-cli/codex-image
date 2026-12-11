@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+// The stand-in codex at the image's full path (/usr/local/bin/codex), for the container tests that
+// run the stand-in CLIs: Codex's bridge has the work or quiet service start
+// `/usr/local/bin/codex exec-server --listen stdio`, which must then be the stand-in too, so that the
+// real program never runs on a test network that reaches the internet. See fake-cli.mjs.
+process.argv.splice(2, 0, 'codex');
+import('file:///opt/fake-cli/fake-cli.mjs');

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Focus",
+  "description": "Pomodoro timer, 25/5 with a long break every 4, counts the sessions per day",
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1
+}

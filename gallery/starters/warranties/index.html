@@ -1,0 +1,472 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* How many return windows are open, large; the one that closes first under it. */
+  .headline { margin: 0; font-size: clamp(16px, 6vmin, 21px); font-weight: 650; line-height: 1.2; }
+  .sub { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub b { color: var(--board-fg); font-weight: 600; }
+  .tiny { display: none; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-weight: 600; }
+  .tiny .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .lists { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
+  h3 {
+    display: flex; justify-content: space-between; gap: 8px; margin: 4px 6px 2px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-muted);
+  }
+  h3 + ul { margin-top: 0; }
+  ul { list-style: none; margin: 0 0 8px; padding: 0; }
+  li + li { border-top: 1px solid var(--board-border); }
+  .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 3px; align-items: baseline;
+    width: 100%; padding: 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: none; text-align: left; cursor: pointer;
+  }
+  button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  div.row { cursor: default; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shop { color: var(--board-muted); font-weight: 400; }
+  .right { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--board-muted); }
+  .line .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip {
+    flex: none; margin-left: auto; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg);
+  }
+  .soon .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
+  .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
+  li.return .line { color: var(--board-fg); }
+  /* How much of the warranty has passed: a thin bar under the item. */
+  .bar { flex: 1; min-width: 40px; height: 4px; border-radius: 2px; background: var(--board-border); overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--board-accent); }
+  li.expired .name, li.expired .right { color: var(--board-muted); }
+  .fold {
+    margin: 0 6px; padding: 3px 0; border: 0; background: none; cursor: pointer; color: var(--board-muted); font-size: 12px;
+  }
+  .fold:hover { color: var(--board-fg); }
+
+  .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .add {
+    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600;
+  }
+  .add:hover { border-color: var(--board-accent); }
+  .hint { min-width: 0; color: var(--board-muted); font-size: 11.5px; line-height: 1.3; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  input {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  body.read-only .add { display: none; }
+  body.is-empty .top, body.is-empty .hint { display: none; }
+
+  @media (max-height: 260px) { .hint { display: none; } }
+  @media (max-height: 170px) {
+    .lists, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    .sub { white-space: normal; }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; padding-left: 12px; padding-right: 12px; }
+    .top, .foot { display: none; }
+    body:not(.is-empty) .tiny { display: flex; gap: 6px; }
+    .tiny .chip { padding: 0 6px; }
+  }
+  @media (max-width: 260px) { .shop { display: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <p class="headline" id="headline"></p>
+  <div class="sub" id="sub"></div>
+</header>
+<p class="tiny" id="tiny"></p>
+<div class="lists" id="lists">
+  <h3 id="h-return">{{t.returnHeading}}</h3>
+  <ul id="returns" aria-labelledby="h-return"></ul>
+  <h3 id="h-warranty"><span>{{t.warrantyHeading}}</span><span id="worth"></span></h3>
+  <ul id="warranties" aria-labelledby="h-warranty"></ul>
+  <button class="fold" id="fold" type="button" aria-expanded="false"></button>
+  <ul id="expired" hidden></ul>
+</div>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="foot">
+  <button class="add" id="add" type="button">{{t.add}}</button>
+  <span class="hint">{{t.calculatedHint}}</span>
+</div>
+
+<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+  <h2 id="sheet-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldShop}}</span><input id="f-shop" maxlength="60"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldBought}}</span><input id="f-bought" type="date" required></label>
+    <label class="field"><span>{{t.fieldPrice}}</span><input id="f-price" type="number" min="0" step="0.01" inputmode="decimal"></label>
+  </div>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldReturnDays}}</span><input id="f-return" type="number" min="0" max="365" step="1" inputmode="numeric"></label>
+    <label class="field"><span>{{t.fieldWarrantyMonths}}</span><input id="f-warranty" type="number" min="0" max="240" step="1" inputmode="numeric"></label>
+  </div>
+  <label class="field"><span>{{t.fieldReceipt}}</span><input id="f-receipt" maxlength="120" placeholder="{{t.fieldReceiptExample}}"></label>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "items": [ {
+  //     "id": string,
+  //     "name": string,                    what was bought
+  //     "shop"?: string,
+  //     "bought": "YYYY-MM-DD",            the day of purchase (or of delivery, if that is what counts)
+  //     "price"?: number,                  in euros
+  //     "returnDays"?: number,             days to send it back: 14 for most online orders, often 30
+  //     "warrantyMonths"?: number,         24 is the legal minimum in the EU; a maker may give more
+  //     "receipt"?: string                 where the receipt is
+  // } ] }
+  //
+  // The rules (the same for an agent that reads this data): the last day to return it is
+  // bought + returnDays, the day of purchase not counted (bought 20 Nov, 14 days: by 4 Dec). The
+  // warranty runs until the day with the same number, warrantyMonths later; a month without that
+  // day takes its last day (31 Jan + 1 month: 28 or 29 Feb). Both count from the date typed in; a
+  // period may also start at delivery, and the tile says so.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const SOON_DAYS = 30;      // a warranty that ends within this many days is marked
+  const URGENT_DAYS = 3;     // a return window that closes within this many days is marked strongly
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+
+  // ------------------------------------------------------------ dates
+  // Dates are "YYYY-MM-DD" and are counted as whole days in UTC, so that summer time never moves a day.
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const fromDays = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  const addDays = (s, n) => fromDays(toDays(s) + n);
+  function addMonths(s, n) {
+    const [y, m, d] = s.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(d, last));   // 31 January + 1 month: 28 (or 29) February
+    return first.toISOString().slice(0, 10);
+  }
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const count = (n) => (typeof n === 'number' && n > 0 ? Math.floor(n) : 0);
+
+  /** The last day to send it back, or null when it has no return window. */
+  function returnBy(bought, days) {
+    return count(days) ? addDays(bought, count(days)) : null;
+  }
+  /** The last day of the warranty, or null when it has none. */
+  function warrantyUntil(bought, months) {
+    return count(months) ? addMonths(bought, count(months)) : null;
+  }
+
+  /**
+   * Where a purchase stands on `day`: { state: "return" | "warranty" | "expired" | "nodate",
+   * returnBy, until, elapsed (0 to 1 of the warranty) }.
+   */
+  function standing(item, day) {
+    if (!isDate(item.bought)) return { state: 'nodate' };
+    const back = returnBy(item.bought, item.returnDays);
+    const until = warrantyUntil(item.bought, item.warrantyMonths);
+    const total = until ? toDays(until) - toDays(item.bought) : 0;
+    const elapsed = total ? Math.max(0, Math.min(1, (toDays(day) - toDays(item.bought)) / total)) : 1;
+    const state = back && back >= day ? 'return' : until && until >= day ? 'warranty' : 'expired';
+    return { state, returnBy: back, until, elapsed };
+  }
+
+  const cents = (price) => (typeof price === 'number' && price > 0 ? Math.round(price * 100) : 0);
+  const money = (c, whole) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(c / 100);
+
+  // ------------------------------------------------------------ data
+  let items = [];
+  let loaded = false;
+  let showExpired = false;   // whether the folded expired purchases are open; only on this screen
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function itemsOf(data) {
+    const list = asObject(data).items;
+    return (Array.isArray(list) ? list : [])
+      .filter((i) => i && typeof i === 'object' && typeof i.name === 'string')
+      .map((i, n) => ({ ...i, id: String(i.id ?? `item-${n}`) }));
+  }
+
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), items: change(itemsOf(data)) });
+    return board.update(next);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const shortDate = (s) => fmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${s}T00:00:00Z`));
+  const longDate = (s) => fmt({ day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${s}T00:00:00Z`));
+  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  function rowFor(item, s, day) {
+    const li = el('li', s.state);
+    const row = el(board.readOnly ? 'div' : 'button', 'row');
+    row.dataset.id = item.id;
+    if (!board.readOnly) {
+      row.type = 'button';
+      row.addEventListener('click', () => openSheet(item));
+    }
+    const name = el('span', 'name', item.name);
+    if (item.shop) name.append(el('span', 'shop', ` · ${item.shop}`));
+    const right = el('span', 'right');
+    const line = el('span', 'line');
+    if (s.state === 'return') {
+      const days = toDays(s.returnBy) - toDays(day);
+      if (days <= URGENT_DAYS) li.classList.add('urgent');
+      right.textContent = cents(item.price) ? money(cents(item.price)) : '';
+      line.append(el('span', 'text', fill(T.returnBy, { date: shortDate(s.returnBy) })), el('span', 'chip', relative(days)));
+    } else if (s.state === 'warranty') {
+      const days = toDays(s.until) - toDays(day);
+      right.textContent = fill(T.until, { date: longDate(s.until) });
+      const bar = el('span', 'bar');
+      const done = el('span');
+      done.style.width = `${Math.round(s.elapsed * 100)}%`;
+      bar.append(done);
+      line.append(bar);
+      if (days <= SOON_DAYS) {
+        li.classList.add('soon');
+        line.append(el('span', 'chip', fill(T.endsIn, { when: relative(days) })));
+      }
+    } else {
+      right.textContent = s.until ? fill(T.endedOn, { date: longDate(s.until) }) : '';
+      line.append(el('span', 'text', s.state === 'nodate' ? T.noDate : fill(T.boughtOn, { date: longDate(item.bought) })));
+    }
+    const said = [item.name, item.shop, right.textContent, line.textContent, item.receipt && fill(T.receiptAt, { where: item.receipt })];
+    row.setAttribute('aria-label', said.filter(Boolean).join(', '));
+    if (item.receipt) row.title = fill(T.receiptAt, { where: item.receipt });
+    row.append(name, right, line);
+    li.append(row);
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const rows = items.map((item) => ({ item, s: standing(item, day) }));
+    const by = (key) => (a, b) => (a.s[key] || '').localeCompare(b.s[key] || '') || a.item.name.localeCompare(b.item.name);
+    const returns = rows.filter((r) => r.s.state === 'return').sort(by('returnBy'));
+    const warranties = rows.filter((r) => r.s.state === 'warranty').sort(by('until'));
+    const expired = rows.filter((r) => r.s.state === 'expired' || r.s.state === 'nodate').sort(by('until')).reverse();
+    const empty = loaded && rows.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+
+    $('headline').textContent = returns.length ? plural(T.returnsOpen, returns.length) : warranties.length ? plural(T.underWarranty, warranties.length) : rows.length ? T.nothingOpen : '';
+    $('sub').replaceChildren();
+    $('tiny').replaceChildren();
+    if (returns.length) {
+      const first = returns[0];
+      const days = toDays(first.s.returnBy) - toDays(day);
+      $('sub').append(el('b', '', first.item.name), ` ${fill(T.soonest, { date: shortDate(first.s.returnBy), when: relative(days) })}`);
+      $('tiny').className = `tiny ${days <= URGENT_DAYS ? 'urgent' : ''}`;
+      $('tiny').append(el('span', 'chip', relative(days)), el('span', 'what', first.item.name));
+    } else if (warranties.length) {
+      const first = warranties[0];
+      $('sub').textContent = fill(T.nextEnds, { name: first.item.name, date: longDate(first.s.until) });
+      $('tiny').className = 'tiny';
+      $('tiny').append(el('span', 'what', $('headline').textContent));
+    } else if (rows.length) {
+      $('tiny').append(el('span', 'what', T.nothingOpen));
+    }
+
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    $('returns').replaceChildren(...returns.map((r) => rowFor(r.item, r.s, day)));
+    $('warranties').replaceChildren(...warranties.map((r) => rowFor(r.item, r.s, day)));
+    $('expired').replaceChildren(...expired.map((r) => rowFor(r.item, r.s, day)));
+    $('h-return').hidden = $('returns').hidden = returns.length === 0;
+    $('h-warranty').hidden = $('warranties').hidden = warranties.length === 0;
+    const worth = warranties.reduce((sum, r) => sum + cents(r.item.price), 0);
+    $('worth').textContent = worth ? money(worth, true) : '';
+    $('fold').hidden = expired.length === 0;
+    $('fold').textContent = showExpired ? T.hideExpired : plural(T.showExpired, expired.length);
+    $('fold').setAttribute('aria-expanded', String(showExpired));
+    $('expired').hidden = !showExpired || expired.length === 0;
+    $('lists').hidden = rows.length === 0;
+    focusRow(focusNext ?? focused);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+  }
+
+  // ------------------------------------------------------------ the form
+  let editing = null;      // the purchase being changed, or null for a new one
+  let armed = false;       // the delete button was pressed once and waits for a second press
+  let focusNext = null;    // a row to focus as soon as it is shown
+
+  function focusRow(id) {
+    if (!id) return;
+    const row = document.querySelector(`#lists .row[data-id="${CSS.escape(id)}"]`);
+    if (!row) return;
+    if (row.offsetParent !== null) row.focus();   // a row folded away among the expired keeps no focus
+    focusNext = null;
+  }
+
+  function openSheet(item) {
+    if (board.readOnly) return;
+    editing = item;
+    armed = false;
+    $('sheet-title').textContent = item ? T.editTitle : T.addTitle;
+    $('f-name').value = item ? item.name : '';
+    $('f-shop').value = item?.shop ?? '';
+    $('f-bought').value = item && isDate(item.bought) ? item.bought : today();
+    $('f-price').value = item && typeof item.price === 'number' ? item.price.toFixed(2) : '';
+    $('f-return').value = item ? String(item.returnDays ?? '') : '14';
+    $('f-warranty').value = item ? String(item.warrantyMonths ?? '') : '24';
+    $('f-receipt').value = item?.receipt ?? '';
+    $('delete').hidden = !item;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    $('sheet-error').hidden = true;
+    $('sheet').hidden = false;
+    $('f-name').focus();
+  }
+
+  function closeSheet(id = editing && editing.id) {
+    $('sheet').hidden = true;
+    editing = null;
+    $('add').focus();
+    focusNext = id || null;
+    focusRow(focusNext);
+  }
+
+  function sheetError(message) {
+    $('sheet-error').textContent = message;
+    $('sheet-error').hidden = false;
+  }
+
+  /** A whole number of at least 0 from a field, null when it is empty, NaN when it is not a number. */
+  const whole = (id) => ($(id).value.trim() === '' ? null : Number($(id).value));
+
+  function readSheet() {
+    const name = $('f-name').value.trim();
+    if (!name) return sheetError(T.needName), null;
+    const bought = $('f-bought').value;
+    if (!isDate(bought)) return sheetError(T.needBought), null;
+    const item = { name, bought };
+    const shop = $('f-shop').value.trim();
+    if (shop) item.shop = shop;
+    const price = whole('f-price');
+    if (price !== null) {
+      if (!Number.isFinite(price) || price < 0) return sheetError(T.needPrice), null;
+      item.price = Math.round(price * 100) / 100;
+    }
+    for (const [id, key] of [['f-return', 'returnDays'], ['f-warranty', 'warrantyMonths']]) {
+      const n = whole(id);
+      if (n === null) continue;
+      if (!Number.isInteger(n) || n < 0) return sheetError(T.needWhole), null;
+      item[key] = n;
+    }
+    const receipt = $('f-receipt').value.trim();
+    if (receipt) item.receipt = receipt;
+    return item;
+  }
+
+  function submit(change, id) {
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    save(change)
+      .then(() => closeSheet(id))
+      .catch((err) => sheetError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = readSheet();
+    if (!fields) return;
+    if (editing) {
+      const id = editing.id;
+      // Replace the fields the form shows; keep anything else an agent may have stored on it.
+      const known = ['name', 'shop', 'bought', 'price', 'returnDays', 'warrantyMonths', 'receipt'];
+      submit((list) => list.map((i) => (i.id === id ? { ...Object.fromEntries(Object.entries(i).filter(([k]) => !known.includes(k))), id, ...fields } : i)), id);
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      submit((list) => [...list, { id, ...fields }], id);
+    }
+  });
+
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    submit((list) => list.filter((i) => i.id !== id), null);
+  });
+
+  $('fold').addEventListener('click', () => {
+    showExpired = !showExpired;
+    render();
+  });
+  $('cancel').addEventListener('click', () => closeSheet());
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('add').addEventListener('click', () => openSheet(null));
+
+  board.onData((data) => {
+    items = itemsOf(data);
+    loaded = true;
+    render();
+  });
+  // A new day moves the dates on, also while nobody touches the board.
+  setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>

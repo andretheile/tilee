@@ -1,0 +1,13 @@
+{
+  "items": [
+    { "id": "w1", "name": "Headphones", "shop": "Kranich Electronics", "bought": "@today-10d", "price": 89, "returnDays": 14, "warrantyMonths": 24, "receipt": "Email from the shop" },
+    { "id": "w2", "name": "Phone", "shop": "Radiowave Online", "bought": "@today-3d", "price": 429, "returnDays": 14, "warrantyMonths": 24, "receipt": "Invoice in my email" },
+    { "id": "w3", "name": "Winter boots", "shop": "Catwalk Shoes", "bought": "@today-9d", "price": 129.95, "returnDays": 30, "warrantyMonths": 24, "receipt": "Till receipt in the shoebox" },
+    { "id": "w4", "name": "Laptop", "shop": "Elmshagen Tech", "bought": "@today-2y+19d", "price": 899, "warrantyMonths": 24, "receipt": "‘Warranties’ folder" },
+    { "id": "w5", "name": "Washing machine", "shop": "Home Pro", "bought": "@today-1y-2m-5d", "price": 549, "warrantyMonths": 24, "receipt": "‘Household’ folder" },
+    { "id": "w6", "name": "Coffee machine", "shop": "Kranich Electronics", "bought": "@today-8m", "price": 379, "warrantyMonths": 24, "receipt": "‘Household’ folder" },
+    { "id": "w7", "name": "Bike", "shop": "Elmshagen Cycles", "bought": "@today-1y-5m", "price": 1299, "warrantyMonths": 24, "receipt": "Sales contract in the bike folder" },
+    { "id": "w8", "name": "Vacuum cleaner", "shop": "Home Pro", "bought": "@today-2y-3m", "price": 159, "warrantyMonths": 24 },
+    { "id": "w9", "name": "Kettle", "bought": "@today-3y", "price": 34.99, "warrantyMonths": 24 }
+  ]
+}

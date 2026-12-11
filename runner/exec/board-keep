@@ -1,0 +1,852 @@
+#!/usr/bin/python3 -IB
+# Originals that stay as they are: the folder /files/kept/ and the copies in it. Two halves, never
+# one process:
+#
+#   board-keep read '<request>'    as the CALLER (the script's or the job's own user, started by that
+#                                  user's exec service): makes itself undumpable (its descriptors, the
+#                                  pipe among them, are then closed to the caller's other processes),
+#                                  opens the file it names, walking every part of the path from its top
+#                                  without following a link, writes its bytes to its standard output,
+#                                  and says on its error output, in one line, how many it wrote and
+#                                  their SHA-256. It reads only what
+#                                  the caller could read itself, so nothing of the runner's own is ever
+#                                  read here.
+#   board-keep take '<request>'    as RUNNER: reads those bytes from its standard input into a new file
+#                                  of its own in /files/kept/.incoming/ (the runner's only), hashes them,
+#                                  says how many have come every half second, and says on its standard
+#                                  output when they have all come; then waits for one line on descriptor
+#                                  3: "keep" gives the finished file, mode 0444, its name in the widget's
+#                                  folder /files/kept/<widget>/ (a hard link, which never replaces
+#                                  anything) after checking through its descriptor that it is the regular
+#                                  file it wrote (one name, the same device and inode); anything else
+#                                  drops it.
+#   board-keep list|remove|verify  as RUNNER: the ledger, a page of it; removal (only ever asked for by
+#                                  the person, on the page); the checksums computed again (only when the
+#                                  person asks).
+#
+# The runner starts each half with a time limit, and one that makes no progress for a while is ended;
+# it says "keep" only when the reader ended well, said (in one line, and only one) that it sent exactly
+# the bytes that came, by their number and their SHA-256, and no more than the limit. Nothing here blocks on what a script hands over: a named pipe, a device, a socket
+# or a folder is refused before it is opened, and the file is opened without blocking and checked again
+# by its descriptor.
+#
+# The folder of kept originals, /files/kept, is a mount of its own in a workspace's container (the
+# sub-folder `kept` of the file space's volume, which the preparing step makes): nobody in the
+# container can rename, remove or replace it. It is the runner's (mode 755); a widget's kept files are
+# in a folder of the widget's name in it, the runner's too, and each kept file is the runner's, mode
+# 0444. With `mounted` the request says that it must be such a mount, and nothing is kept, listed or
+# removed when it is not (a container made without the mount, until scripts/add-workspace --recreate); without
+# (a runner without users: development and tests) the folder is made when it is missing.
+#
+# The ledger, /files/kept/.kept.jsonl (the runner's, readable by all), is a line per change: a keeping
+# with the widget, the name, the size, SHA-256 and time; a removal; a check with what it found. It lies
+# with the files, so that a backup of the file space and a workspace's archive carry it with them.
+# Every line is appended, and the ledger is written anew, under one lock, so that no line is lost to a
+# writer at the same moment: on the runner's own folder .incoming/ (0700), which nobody else in the
+# workspace can open, and so nobody else can hold; waited for a few seconds at most. A kept file's name
+# and its line are given under it together, and a removal writes its line first. A file in the folder
+# that the ledger does not know is recorded as found at the runner's start (clean); until then it is
+# listed as not recorded, never as checked.
+#
+# Answers are one line of JSON on standard output: {"ok": true, ...} or {"ok": false, "code", "message"}.
+
+import errno
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import stat
+import sys
+import time
+
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+KEPT = 'kept'
+INCOMING = '.incoming'
+LEDGER = '.kept.jsonl'
+# A kept name: one part of a path, no leading dot, no slash or control character, at most 180.
+NAME = re.compile(r'^[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]{0,179}$')
+# A widget's name, the folder of its kept files.
+WIDGET = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
+CHUNK = 1 << 20
+MAX_KEPT = 5000
+PAGE_MAX = 200
+# The ledger is written anew, with what holds now, once it is larger than this.
+LEDGER_COMPACT_BYTES = 4 * 1024 * 1024
+# How long a writer of the ledger waits for its lock (only the runner's own processes take it).
+LOCK_WAIT_SECONDS = 5.0
+
+
+class Refused(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def answer(obj):
+    sys.stdout.write(json.dumps(obj, separators=(',', ':')) + '\n')
+    sys.stdout.flush()
+
+
+def now_iso():
+    t = time.time()
+    return time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(t)) + f'.{int(t * 1000) % 1000:03d}Z'
+
+
+# --------------------------------------------------------------------------- read (as the caller)
+
+def undumpable():
+    """
+    PR_SET_DUMPABLE 0: the process's descriptors (/proc/<pid>/fd) and memory are closed to the other
+    processes of its user, and it cannot be traced by them, so that a script cannot write into the pipe
+    its reader writes into. Where the system has no prctl (a Mac, in tests) there is nothing to close.
+    """
+    try:
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.prctl(4, 0, 0, 0, 0) != 0:
+            raise Refused('failed', f'the reader could not close itself to the caller\'s other processes ({os.strerror(ctypes.get_errno())})')
+    except (OSError, AttributeError):
+        if sys.platform.startswith('linux'):
+            raise Refused('failed', 'the reader could not close itself to the caller\'s other processes')
+
+
+def read(req):
+    undumpable()
+    path, roots, limit = req.get('path'), req.get('roots'), req.get('max')
+    if not isinstance(path, str) or not path.startswith('/') or '\0' in path or len(path) > 4096:
+        raise Refused('invalid_path', 'a file to keep is named by its absolute path')
+    if type(limit) is not int or limit < 0:
+        raise Refused('invalid', 'no limit given')
+    parts = path.split('/')[1:]
+    if any(p in ('', '.', '..') for p in parts):
+        raise Refused('invalid_path', f'{path[:200]} is not a plain path (no //, . or .. in it)')
+    top = None
+    for r in roots if isinstance(roots, list) else []:
+        root, forbid = r.get('root'), r.get('forbid') or []
+        if isinstance(root, str) and root.startswith('/') and path.startswith(root.rstrip('/') + '/'):
+            top = (root.rstrip('/'), [f for f in forbid if isinstance(f, str)])
+            break
+    if top is None:
+        raise Refused('path_not_allowed', 'only a file in /files or in the workspace\'s repository can be kept')
+    root, forbid = top
+    rel = path[len(root) + 1:].split('/')
+    if rel[0] in forbid:
+        raise Refused('already_kept' if rel[0] == KEPT else 'path_not_allowed',
+                      f'{root}/{rel[0]}/ is kept already' if rel[0] == KEPT else f'nothing in {root}/{rel[0]}/ can be kept')
+    try:
+        fd = os.open(root, DIR_FLAGS)
+    except OSError as e:
+        raise Refused('not_found', f'{root} cannot be opened: {e.strerror}') from e
+    try:
+        for i, part in enumerate(rel[:-1]):
+            try:
+                nxt = os.open(part, DIR_FLAGS, dir_fd=fd)
+            except OSError as e:
+                shown = '/'.join([root] + rel[:i + 1])
+                if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                    try:
+                        link = stat.S_ISLNK(os.stat(part, dir_fd=fd, follow_symlinks=False).st_mode)
+                    except OSError:
+                        link = e.errno == errno.ELOOP
+                    if link:
+                        raise Refused('symlink_refused', f'{shown} is a link; nothing is kept through a link') from e
+                    raise Refused('invalid_path', f'{shown} is not a folder') from e
+                raise Refused('not_found' if e.errno == errno.ENOENT else 'unreadable', f'{shown}: {e.strerror}') from e
+            os.close(fd)
+            fd = nxt
+        name = rel[-1]
+        try:
+            seen = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        except OSError as e:
+            raise Refused('not_found' if e.errno == errno.ENOENT else 'unreadable', f'{path[:200]}: {e.strerror}') from e
+        if stat.S_ISLNK(seen.st_mode):
+            raise Refused('symlink_refused', f'{path[:200]} is a link; keep the file itself')
+        if not stat.S_ISREG(seen.st_mode):
+            raise Refused('not_a_file', f'{path[:200]} is not a regular file (a folder, a named pipe, a device or a socket); only a regular file is kept')
+        if seen.st_size > limit:
+            raise Refused('too_large', f'{path[:200]} has {seen.st_size} bytes; at most {limit} can be kept now')
+        try:
+            f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=fd)
+        except OSError as e:
+            raise Refused('unreadable', f'{path[:200]}: {e.strerror}') from e
+    finally:
+        os.close(fd)
+    try:
+        st = os.fstat(f)
+        if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != (seen.st_dev, seen.st_ino):
+            raise Refused('changed', f'{path[:200]} changed while it was opened; try again')
+        total = 0
+        digest = hashlib.sha256()
+        while True:
+            chunk = os.read(f, CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise Refused('too_large', f'{path[:200]} grew beyond {limit} bytes while it was read')
+            digest.update(chunk)
+            view = memoryview(chunk)
+            while view:
+                n = os.write(1, view)
+                view = view[n:]
+    finally:
+        os.close(f)
+    return {'ok': True, 'bytes': total, 'sha256': digest.hexdigest()}
+
+
+# --------------------------------------------------------------------------- the runner's folder
+
+def open_files(files):
+    if not isinstance(files, str) or not files.startswith('/') or '\0' in files:
+        raise Refused('invalid', 'no file space named')
+    try:
+        return os.open(files, DIR_FLAGS)
+    except OSError as e:
+        raise Refused('no_file_space', f'{files} cannot be opened: {e.strerror}') from e
+
+
+def is_mount(path):
+    """Whether `path` is a mount point in this process's view (/proc/self/mountinfo)."""
+    try:
+        with open('/proc/self/mountinfo') as f:
+            for line in f:
+                fields = line.split()
+                if len(fields) > 4 and fields[4].replace('\\040', ' ') == path:
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+NOT_MOUNTED = ('{folder} is not a folder of its own in this workspace (its container was made without a mount '
+               'there): nothing is kept until the administrator runs scripts/add-workspace <handle> --recreate, which makes it')
+
+
+def kept_folder(files, files_fd, make, mounted):
+    """
+    The descriptor of the runner's folder of kept originals, or None when there is none and `make` is
+    false (only without `mounted`: in a workspace's container the folder is always there, a mount).
+    """
+    folder = f'{files}/{KEPT}'
+    try:
+        fd = os.open(KEPT, DIR_FLAGS, dir_fd=files_fd)
+    except FileNotFoundError:
+        if mounted:
+            raise Refused('no_kept_folder', NOT_MOUNTED.format(folder=folder)) from None
+        if not make:
+            return None
+        try:
+            os.mkdir(KEPT, 0o755, dir_fd=files_fd)
+        except FileExistsError:
+            pass
+        fd = os.open(KEPT, DIR_FLAGS, dir_fd=files_fd)
+    except OSError as e:
+        raise Refused('kept_unavailable', f'{folder} is not the folder of kept originals ({e.strerror})') from e
+    st = os.fstat(fd)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+        os.close(fd)
+        raise Refused('kept_unavailable', f'{folder} is not the runner\'s folder of kept originals')
+    if mounted and not is_mount(folder):
+        os.close(fd)
+        raise Refused('no_kept_folder', NOT_MOUNTED.format(folder=folder))
+    if stat.S_IMODE(st.st_mode) & 0o022:
+        os.fchmod(fd, 0o755 | (st.st_mode & stat.S_ISGID))
+    return fd
+
+
+def widget_folder(kept_fd, widget, make):
+    """The folder of a widget's kept files in the runner's folder: the runner's, mode 755; None when missing and not `make`."""
+    try:
+        fd = os.open(widget, DIR_FLAGS, dir_fd=kept_fd)
+    except FileNotFoundError:
+        if not make:
+            return None
+        try:
+            os.mkdir(widget, 0o755, dir_fd=kept_fd)
+        except FileExistsError:
+            pass
+        fd = os.open(widget, DIR_FLAGS, dir_fd=kept_fd)
+    st = os.fstat(fd)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid():
+        os.close(fd)
+        raise Refused('kept_unavailable', f'the folder of {widget}\'s kept files is not the runner\'s')
+    if stat.S_IMODE(st.st_mode) & 0o022:
+        os.fchmod(fd, 0o755 | (st.st_mode & stat.S_ISGID))
+    return fd
+
+
+def runners_folder(kept_fd):
+    """
+    The runner's own folder in kept/, .incoming/ (mode 0700): where copies are on their way, and what
+    the ledger's lock is taken on. Nobody else in the workspace can open it, so nobody else can hold
+    its lock (kept/ itself everybody can open, so the lock is never taken there).
+    """
+    try:
+        os.mkdir(INCOMING, 0o700, dir_fd=kept_fd)
+    except FileExistsError:
+        pass
+    fd = os.open(INCOMING, DIR_FLAGS, dir_fd=kept_fd)
+    st = os.fstat(fd)
+    if st.st_uid != os.geteuid():
+        os.close(fd)
+        raise Refused('kept_unavailable', 'the folder for copies on their way is not the runner\'s')
+    if stat.S_IMODE(st.st_mode) & 0o777 != 0o700:
+        os.fchmod(fd, 0o700 | (st.st_mode & stat.S_ISGID))
+    return fd
+
+
+class ledger_lock:
+    """
+    One writer of the ledger at a time, across every board-keep process: a lock on the runner's own
+    folder (runners_folder), which only the runner's processes can take, waited for LOCK_WAIT_SECONDS
+    at most; then a plain answer that it is busy.
+    """
+
+    def __init__(self, kept_fd, wait=None):
+        self.fd = runners_folder(kept_fd)
+        self.wait = LOCK_WAIT_SECONDS if wait is None else wait
+
+    def __enter__(self):
+        end = time.monotonic() + self.wait
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except BlockingIOError:
+                if time.monotonic() >= end:
+                    os.close(self.fd)
+                    raise Refused('busy', 'the ledger of kept originals is in use just now; ask again in a moment') from None
+                time.sleep(0.05)
+
+    def __exit__(self, *_):
+        fcntl.flock(self.fd, fcntl.LOCK_UN)
+        os.close(self.fd)
+
+
+def ref(widget, name):
+    return f'{widget}/{name}'
+
+
+def parse_ref(text):
+    """(widget, name) of "<widget>/<name>", or None."""
+    if not isinstance(text, str) or text.count('/') != 1:
+        return None
+    widget, name = text.split('/')
+    return (widget, name) if WIDGET.match(widget) and NAME.match(name) else None
+
+
+def incoming(kept_fd):
+    """The runner's own folder for copies on their way, emptied of what an earlier copy left."""
+    fd = runners_folder(kept_fd)
+    for name in os.listdir(fd):
+        try:
+            os.unlink(name, dir_fd=fd)
+        except OSError:
+            pass
+    return fd
+
+
+def ledger_entries(kept_fd):
+    """"<widget>/<name>" -> {widget, name, bytes, sha256, keptAt, checked?} from the ledger, in the order it was written."""
+    files = {}
+    try:
+        fd = os.open(LEDGER, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=kept_fd)
+    except FileNotFoundError:
+        return files
+    with os.fdopen(fd, 'r', encoding='utf-8', errors='replace') as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            return files
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict) or not isinstance(e.get('widget'), str) or not isinstance(e.get('name'), str):
+                continue
+            if not WIDGET.match(e['widget']) or not NAME.match(e['name']):
+                continue
+            key = ref(e['widget'], e['name'])
+            op = e.get('op')
+            if op == 'keep' and isinstance(e.get('sha256'), str) and type(e.get('bytes')) is int:
+                files[key] = {'widget': e['widget'], 'name': e['name'], 'bytes': e['bytes'], 'sha256': e['sha256'], 'keptAt': str(e.get('keptAt', ''))[:40]}
+            elif op == 'remove':
+                files.pop(key, None)
+            elif op == 'check' and key in files and e.get('status') in ('ok', 'changed', 'missing'):
+                files[key]['checked'] = {'status': e['status'], 'at': str(e.get('at', ''))[:40]}
+    return files
+
+
+def append(kept_fd, entries):
+    """Appends lines to the ledger, and writes it anew once it is large, both under the ledger's lock."""
+    with ledger_lock(kept_fd):
+        append_locked(kept_fd, entries)
+
+
+def append_locked(kept_fd, entries):
+    """append, for a caller that holds the ledger's lock."""
+    fd = os.open(LEDGER, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644, dir_fd=kept_fd)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_nlink != 1:
+            raise Refused('kept_unavailable', 'the ledger of kept originals is not the runner\'s own file')
+        if stat.S_IMODE(st.st_mode) != 0o644:
+            os.fchmod(fd, 0o644)
+        data = ''.join(json.dumps(e, separators=(',', ':')) + '\n' for e in entries).encode()
+        if os.write(fd, data) != len(data):
+            raise OSError(errno.ENOSPC, 'the ledger could not be written whole')
+        os.fsync(fd)
+        size = os.fstat(fd).st_size
+    finally:
+        os.close(fd)
+    if size > LEDGER_COMPACT_BYTES:
+        compact(kept_fd)
+
+
+def compact(kept_fd):
+    """The ledger written anew with what holds now (each kept file and its last check); called under the lock."""
+    lines = []
+    for e in ledger_entries(kept_fd).values():
+        lines.append({'op': 'keep', 'widget': e['widget'], 'name': e['name'], 'bytes': e['bytes'], 'sha256': e['sha256'], 'keptAt': e['keptAt']})
+        if e.get('checked'):
+            lines.append({'op': 'check', 'widget': e['widget'], 'name': e['name'], 'status': e['checked']['status'], 'at': e['checked']['at']})
+    tmp = f'{LEDGER}.{secrets.token_hex(8)}'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644, dir_fd=kept_fd)
+    try:
+        os.fchmod(fd, 0o644)
+        os.write(fd, ''.join(json.dumps(e, separators=(',', ':')) + '\n' for e in lines).encode())
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.rename(tmp, LEDGER, src_dir_fd=kept_fd, dst_dir_fd=kept_fd)
+
+
+# --------------------------------------------------------------------------- take (as runner)
+
+def take(req):
+    widget, name, limit = req.get('widget'), req.get('name'), req.get('max')
+    if not isinstance(widget, str) or not WIDGET.match(widget):
+        raise Refused('invalid', 'no widget named')
+    if not isinstance(name, str) or not NAME.match(name):
+        raise Refused('invalid_name', 'a kept name is one part of a path without a leading dot or control characters, at most 180 characters')
+    if type(limit) is not int or limit < 0:
+        raise Refused('invalid', 'no limit given')
+    files_fd = open_files(req.get('files'))
+    try:
+        kept_fd = kept_folder(req.get('files'), files_fd, True, req.get('mounted') is True)
+    finally:
+        os.close(files_fd)
+    try:
+        entries = ledger_entries(kept_fd)
+        key = ref(widget, name)
+        own = widget_folder(kept_fd, widget, True)
+        try:
+            if key in entries or exists(own, name):
+                raise Refused('already_kept', f'"{name}" is kept for {widget} already and is never replaced; keep it under another name (--name)')
+            if len(entries) >= MAX_KEPT:
+                raise Refused('too_many', f'at most {MAX_KEPT} originals are kept in a workspace; the person removes some on the page (Settings, Database) first')
+            in_fd = incoming(kept_fd)
+            tmp = secrets.token_hex(12)
+            out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=in_fd)
+            try:
+                # The kept file has the folder's group (files), as every file of the file space.
+                group = os.fstat(kept_fd).st_gid
+                if os.fstat(out).st_gid != group:
+                    try:
+                        os.fchown(out, -1, group)
+                    except OSError:
+                        pass
+                digest = hashlib.sha256()
+                total = 0
+                said = time.monotonic()
+                while True:
+                    chunk = os.read(0, CHUNK)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > limit:
+                        raise Refused('too_large', f'more than {limit} bytes came; at most that can be kept now')
+                    digest.update(chunk)
+                    view = memoryview(chunk)
+                    while view:
+                        n = os.write(out, view)
+                        view = view[n:]
+                    # How far it got, for the runner's clock of progress (a reader that stalls is ended).
+                    if time.monotonic() - said >= 0.5:
+                        answer({'got': total})
+                        said = time.monotonic()
+                # Its input has ended: nothing more can come, whatever holds the pipe. Said before the
+                # file is made safe on the disk, which can take long for a large one.
+                answer({'read': total})
+                os.fsync(out)
+                os.fchmod(out, 0o444)
+                st = os.fstat(out)
+                sha = digest.hexdigest()
+                answer({'staged': True, 'bytes': total, 'sha256': sha})
+                word = b''
+                while not word.endswith(b'\n') and len(word) < 16:
+                    got = os.read(3, 16)
+                    if not got:
+                        break
+                    word += got
+                if word.strip() != b'keep':
+                    raise Refused('dropped', 'the copy was not kept')
+                # What is linked is what was written: the same file, one name, the runner's.
+                again = os.stat(tmp, dir_fd=in_fd, follow_symlinks=False)
+                if (not stat.S_ISREG(again.st_mode) or (again.st_dev, again.st_ino) != (st.st_dev, st.st_ino)
+                        or again.st_nlink != 1 or again.st_uid != os.geteuid()):
+                    raise Refused('changed', 'the copy changed on its way; nothing was kept')
+                # Its name and its line in the ledger under the ledger's lock, together: when the line
+                # cannot be written (the lock not got in time, a full disk), the name goes again, so that
+                # "not kept" is true and nothing stays that the ledger does not know.
+                at = now_iso()
+                with ledger_lock(kept_fd):
+                    if key in ledger_entries(kept_fd):
+                        raise Refused('already_kept', f'"{name}" is kept for {widget} already and is never replaced')
+                    try:
+                        os.link(tmp, name, src_dir_fd=in_fd, dst_dir_fd=own, follow_symlinks=False)
+                    except FileExistsError:
+                        raise Refused('already_kept', f'"{name}" is kept for {widget} already and is never replaced') from None
+                    try:
+                        os.fsync(own)
+                        append_locked(kept_fd, [{'op': 'keep', 'widget': widget, 'name': name, 'bytes': total, 'sha256': sha, 'keptAt': at}])
+                    except BaseException:
+                        try:
+                            os.unlink(name, dir_fd=own)
+                        except OSError:
+                            pass
+                        raise
+            finally:
+                os.close(out)
+                try:
+                    os.unlink(tmp, dir_fd=in_fd)
+                except OSError:
+                    pass
+                os.close(in_fd)
+        finally:
+            os.close(own)
+        return {'ok': True, 'widget': widget, 'name': name, 'bytes': total, 'sha256': sha, 'keptAt': at}
+    finally:
+        os.close(kept_fd)
+
+
+def exists(dir_fd, name):
+    try:
+        os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+# --------------------------------------------------------------------------- list, remove, verify
+
+def view(entry, present):
+    out = {'widget': entry['widget'], 'name': entry['name'], 'bytes': entry['bytes'], 'sha256': entry['sha256'], 'keptAt': entry['keptAt']}
+    checked = entry.get('checked')
+    if not present:
+        out['status'] = 'missing'
+    elif checked:
+        out['status'] = checked['status']
+    else:
+        out['status'] = 'unchecked'
+    if checked:
+        out['checkedAt'] = checked['at']
+    return out
+
+
+def present_refs(kept_fd):
+    """Every "<widget>/<name>" in the widgets' folders (dot names and anything else left out)."""
+    out = set()
+    for widget in os.listdir(kept_fd):
+        if not WIDGET.match(widget):
+            continue
+        try:
+            fd = os.open(widget, DIR_FLAGS, dir_fd=kept_fd)
+        except OSError:
+            continue
+        try:
+            for name in os.listdir(fd):
+                if NAME.match(name):
+                    out.add(ref(widget, name))
+        finally:
+            os.close(fd)
+    return out
+
+
+def opened(req, make=False):
+    files_fd = open_files(req.get('files'))
+    try:
+        return kept_folder(req.get('files'), files_fd, make, req.get('mounted') is True)
+    finally:
+        os.close(files_fd)
+
+
+def listing(req):
+    offset, limit = req.get('offset', 0), req.get('limit', 50)
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= PAGE_MAX:
+        raise Refused('invalid', f'a page is an offset and at most {PAGE_MAX} entries')
+    kept_fd = opened(req)
+    if kept_fd is None:
+        return {'ok': True, 'files': [], 'total': 0, 'bytes': 0, 'unrecorded': 0}
+    try:
+        entries = ledger_entries(kept_fd)
+        present = present_refs(kept_fd)
+        keys = sorted(entries)
+        page = [view(entries[k], k in present) for k in keys[offset:offset + limit]]
+        return {'ok': True, 'files': page, 'total': len(keys), 'bytes': sum(e['bytes'] for e in entries.values()),
+                'unrecorded': len(present - set(entries))}
+    finally:
+        os.close(kept_fd)
+
+
+def remove(req):
+    """
+    The person's removal. Under the ledger's lock, the ledger first and the files after it: when the
+    ledger cannot be written, nothing is removed; a file that cannot be unlinked after its line was
+    written gets its line back. A file the ledger does not know (put there by hand)
+    is removed too, as the person asked.
+    """
+    refs = req.get('refs')
+    if not isinstance(refs, list) or not 1 <= len(refs) <= PAGE_MAX or not all(parse_ref(r) for r in refs):
+        raise Refused('invalid', f'name 1 to {PAGE_MAX} kept files as <widget>/<name>')
+    kept_fd = opened(req)
+    if kept_fd is None:
+        return {'ok': True, 'removed': [], 'failed': [{'ref': r, 'message': 'nothing is kept'} for r in refs]}
+    try:
+        with ledger_lock(kept_fd):
+            entries = ledger_entries(kept_fd)
+            removed, failed, wanted = [], [], []
+            for r in dict.fromkeys(refs):
+                widget, name = parse_ref(r)
+                own = None
+                try:
+                    own = widget_folder(kept_fd, widget, False)
+                    st = os.stat(name, dir_fd=own, follow_symlinks=False) if own is not None else None
+                except FileNotFoundError:
+                    st = None
+                except (OSError, Refused) as e:
+                    failed.append({'ref': r, 'message': (getattr(e, 'strerror', None) or str(e) or 'could not be removed')[:200]})
+                    continue
+                finally:
+                    if own is not None:
+                        os.close(own)
+                if st is not None and stat.S_ISDIR(st.st_mode):
+                    failed.append({'ref': r, 'message': 'a folder, not a kept file'})
+                    continue
+                if st is None and r not in entries:
+                    failed.append({'ref': r, 'message': 'not kept'})
+                    continue
+                wanted.append((r, widget, name, st is not None))
+            at = now_iso()
+            lines = [{'op': 'remove', 'widget': w, 'name': n, 'at': at} for r, w, n, _ in wanted if r in entries]
+            if lines:
+                append_locked(kept_fd, lines)
+            back = []
+            for r, widget, name, present in wanted:
+                if present:
+                    own = None
+                    try:
+                        own = widget_folder(kept_fd, widget, False)
+                        os.unlink(name, dir_fd=own)
+                    except FileNotFoundError:
+                        pass
+                    except (OSError, Refused) as e:
+                        failed.append({'ref': r, 'message': (getattr(e, 'strerror', None) or str(e) or 'could not be removed')[:200]})
+                        if r in entries:
+                            e0 = entries[r]
+                            back.append({'op': 'keep', 'widget': widget, 'name': name, 'bytes': e0['bytes'], 'sha256': e0['sha256'], 'keptAt': e0['keptAt']})
+                        continue
+                    finally:
+                        if own is not None:
+                            os.close(own)
+                removed.append(r)
+            if back:
+                append_locked(kept_fd, back)
+            return {'ok': True, 'removed': removed, 'failed': failed}
+    finally:
+        os.close(kept_fd)
+
+
+def verify(req):
+    refs = req.get('refs')
+    if refs is not None and (not isinstance(refs, list) or len(refs) > MAX_KEPT or not all(parse_ref(r) for r in refs)):
+        raise Refused('invalid', 'name kept files as <widget>/<name>, or none for all')
+    kept_fd = opened(req)
+    if kept_fd is None:
+        return {'ok': True, 'checked': 0, 'changed': [], 'missing': []}
+    try:
+        entries = ledger_entries(kept_fd)
+        wanted = [r for r in (refs if refs is not None else sorted(entries)) if r in entries]
+        found, changed, missing = [], [], []
+        for r in wanted:
+            widget, name = parse_ref(r)
+            status = 'ok'
+            own = None
+            try:
+                own = widget_folder(kept_fd, widget, False)
+                f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=own) if own is not None else None
+            except (OSError, Refused):
+                f = None
+            finally:
+                if own is not None:
+                    os.close(own)
+            if f is None:
+                status = 'missing'
+            else:
+                try:
+                    if not stat.S_ISREG(os.fstat(f).st_mode):
+                        status = 'missing'
+                    else:
+                        digest = hashlib.sha256()
+                        while True:
+                            chunk = os.read(f, CHUNK)
+                            if not chunk:
+                                break
+                            digest.update(chunk)
+                        if digest.hexdigest() != entries[r]['sha256']:
+                            status = 'changed'
+                finally:
+                    os.close(f)
+            if status == 'changed':
+                changed.append(r)
+            elif status == 'missing':
+                missing.append(r)
+            found.append({'op': 'check', 'widget': widget, 'name': name, 'status': status, 'at': now_iso()})
+            if len(found) >= 200:
+                append(kept_fd, found)
+                found = []
+        if found:
+            append(kept_fd, found)
+        return {'ok': True, 'checked': len(wanted), 'changed': changed[:200], 'missing': missing[:200]}
+    finally:
+        os.close(kept_fd)
+
+
+def found_entry(kept_fd, r):
+    """
+    A ledger's line for the kept file `r` as it is found: its size and SHA-256 now, its time as its own.
+    None when it is not a regular file of the runner's. Made read-only, as every kept file is.
+    """
+    widget, name = parse_ref(r)
+    own = None
+    try:
+        own = widget_folder(kept_fd, widget, False)
+        if own is None:
+            return None
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC, dir_fd=own)
+    except (OSError, Refused):
+        return None
+    finally:
+        if own is not None:
+            os.close(own)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_nlink != 1:
+            return None
+        if stat.S_IMODE(st.st_mode) != 0o444:
+            os.fchmod(fd, 0o444)
+        digest = hashlib.sha256()
+        total = 0
+        while True:
+            chunk = os.read(fd, CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            digest.update(chunk)
+        kept_at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(st.st_mtime))
+        return {'op': 'keep', 'widget': widget, 'name': name, 'bytes': total, 'sha256': digest.hexdigest(), 'keptAt': kept_at,
+                'found': now_iso()}, (st.st_dev, st.st_ino)
+    finally:
+        os.close(fd)
+
+
+def clean(req):
+    """
+    At the runner's start: what a copy that was cut off left in .incoming/ is removed, and the folder and
+    its ledger are brought into step: a kept file the ledger does not know (a keeping
+    cut off between its name and its line, a file put there by hand) is recorded, with its size and
+    SHA-256 as it is found, so that the page lists it and the person may remove it.
+    """
+    try:
+        kept_fd = opened(req)
+    except Refused:
+        return {'ok': True, 'cleaned': 0, 'recorded': 0}
+    if kept_fd is None:
+        return {'ok': True, 'cleaned': 0, 'recorded': 0}
+    try:
+        left = 0
+        if exists(kept_fd, INCOMING):
+            fd = os.open(INCOMING, DIR_FLAGS, dir_fd=kept_fd)
+            try:
+                left = len(os.listdir(fd))
+            finally:
+                os.close(fd)
+            os.close(incoming(kept_fd))
+        recorded = 0
+        for r in sorted(present_refs(kept_fd) - set(ledger_entries(kept_fd))):
+            found = found_entry(kept_fd, r)
+            if found is None:
+                continue
+            line, identity = found
+            widget, name = parse_ref(r)
+            with ledger_lock(kept_fd):
+                if r in ledger_entries(kept_fd):
+                    continue
+                own = widget_folder(kept_fd, widget, False)
+                try:
+                    now = os.stat(name, dir_fd=own, follow_symlinks=False) if own is not None else None
+                except FileNotFoundError:
+                    now = None
+                finally:
+                    if own is not None:
+                        os.close(own)
+                if now is None or (now.st_dev, now.st_ino) != identity:
+                    continue
+                append_locked(kept_fd, [line])
+            recorded += 1
+        return {'ok': True, 'cleaned': left, 'recorded': recorded}
+    finally:
+        os.close(kept_fd)
+
+
+MODES = {'read': read, 'take': take, 'list': listing, 'remove': remove, 'verify': verify, 'clean': clean}
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] not in MODES:
+        print('usage: board-keep read|take|list|remove|verify|clean <request JSON>', file=sys.stderr)
+        return 2
+    try:
+        req = json.loads(argv[1])
+        if not isinstance(req, dict):
+            raise ValueError
+    except ValueError:
+        answer({'ok': False, 'code': 'invalid', 'message': 'the request is not a JSON object'})
+        return 2
+    try:
+        result = MODES[argv[0]](req)
+    except Refused as e:
+        out = {'ok': False, 'code': e.code, 'message': str(e)[:400]}
+        if argv[0] == 'read':
+            # The reader's standard output carries the bytes: what it says goes to its error output.
+            sys.stderr.write(json.dumps(out) + '\n')
+            return 3
+        answer(out)
+        return 3
+    except OSError as e:
+        out = {'ok': False, 'code': 'failed', 'message': f'{e.strerror or e}'[:400]}
+        if argv[0] == 'read':
+            sys.stderr.write(json.dumps(out) + '\n')
+            return 4
+        answer(out)
+        return 4
+    if argv[0] == 'read':
+        sys.stderr.write(json.dumps(result) + '\n')
+    else:
+        answer(result)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "Filer",
+  "description": "Test widget (e2e/tests/containers.spec.ts, the file space): its refresh script writes the file space and says so, so it is not started while the workspace is over its allowance; its job fills the file space.",
+  "size": { "w": 3, "h": 2 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "12h", "files": true },
+  "jobs": {
+    "fill": { "command": "./fill.mjs", "title": "Fill the file space", "limit": "10m" }
+  }
+}

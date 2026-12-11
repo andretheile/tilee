@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "title": "Example Sync",
+  "description": "What example-sync, a made-up package from PyPI, has collected from Example. Data: read from its views, { updatedAt, headline, rows: [{ label, value }] }, plus setup: { <step>: true }",
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "project": "example_sync",
+  "refresh": { "command": "./refresh.py", "every": "30m", "secrets": ["EXAMPLE_SESSION"], "database": true, "files": true },
+  "connect": { "command": "./connect.py", "title": "Sign in to Example", "secrets": ["EXAMPLE_EMAIL", "EXAMPLE_PASSWORD", "EXAMPLE_SESSION"], "database": true },
+  "jobs": {
+    "import": {
+      "command": "./job.py import", "title": "Import your history", "secrets": ["EXAMPLE_SESSION"], "limit": "2h", "database": true,
+      "ask": {
+        "label": "How far back", "type": "choice", "default": "730",
+        "choices": [{ "value": "365", "label": "The last year" }, { "value": "730", "label": "The last two years" }, { "value": "1825", "label": "The last five years" }]
+      }
+    }
+  },
+  "setup": [
+    { "id": "email", "title": "Enter your e-mail address for Example", "does": "secret:EXAMPLE_EMAIL" },
+    { "id": "password", "title": "Enter your password for Example", "does": "secret:EXAMPLE_PASSWORD" },
+    { "id": "signin", "title": "Sign in to Example", "does": "connect" },
+    { "id": "import", "title": "Import your history", "does": "job:import" }
+  ]
+}

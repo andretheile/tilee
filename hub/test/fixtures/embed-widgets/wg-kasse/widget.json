@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "WG-Kasse",
+  "description": "Gemeinsame Ausgaben der WG: wer hat was bezahlt, Kontostände, Ausgleich mit wenigen Überweisungen",
+  "size": { "w": 6, "h": 5 },
+  "dataVersion": 1
+}

@@ -1,0 +1,113 @@
+# The hub of one instance, in server mode.
+#
+#   scripts/up     the command for every start and every hub update
+#
+# scripts/up runs `docker compose up` and then scripts/connect-hub. Do not use a plain
+# `docker compose up` once workspaces exist: when it recreates the hub container, the new one
+# is detached from every workspace network, and no workspace can reach it until connect-hub runs.
+#
+# Workspaces are not part of this file: scripts/add-workspace creates one container, network and
+# pair of volumes per user, and connects this hub to that network under the name `hub`.
+#
+# On its own, this file publishes the hub's ports on 127.0.0.1 only. On a server, add one proxy
+# variant through COMPOSE_FILE in .env, either compose.proxy.yaml (Caddy with TLS on ports 80 and
+# 443) or compose.traefik.yaml (labels for a Traefik that already runs on the server, optionally
+# with compose.traefik.acme.yaml); neither publishes hub ports. .env.example lists every setting.
+
+name: board
+
+services:
+  hub:
+    image: board-hub:latest
+    build:
+      context: .
+      dockerfile: docker/hub.Dockerfile
+    container_name: board-hub
+    restart: unless-stopped
+    init: true
+    environment:
+      # Fixed for the container: server mode, the listeners on every interface of the container
+      # (the image fixes their ports, 4400 and 4401), and the data volume.
+      MODE: server
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+      # Workspace containers reach the hub as http://hub:4400. The hosts of PUBLIC_ORIGIN and
+      # WIDGET_ORIGIN are accepted anyway, so a server needs no other name here.
+      ALLOWED_HOSTS: hub:4400
+      # Every other setting the hub reads, from .env. Left out or empty, each is the hub's own
+      # default; .env.example says what each does. hub/test/environment.test.ts keeps this list
+      # and the hub's own (hub/src/config.ts) the same.
+      APP_NAME: ${APP_NAME:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      WIDGET_ORIGIN: ${WIDGET_ORIGIN:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
+      PAGES: ${PAGES:-}
+      EXPLORE: ${EXPLORE:-}
+      MAX_PAGE_ACCOUNTS: ${MAX_PAGE_ACCOUNTS:-}
+      DATA_LIMIT_MB: ${DATA_LIMIT_MB:-}
+      GIVEN_FILES_ARRIVING_MB: ${GIVEN_FILES_ARRIVING_MB:-}
+      GIVEN_FILES_MB_PER_DAY: ${GIVEN_FILES_MB_PER_DAY:-}
+      PUBLISH_ARRIVING_MB: ${PUBLISH_ARRIVING_MB:-}
+      PUBLISH_MB_PER_DAY: ${PUBLISH_MB_PER_DAY:-}
+      ADMINS: ${ADMINS:-}
+      MAX_WORKSPACES: ${MAX_WORKSPACES:-}
+      MAX_ACCOUNTS: ${MAX_ACCOUNTS:-}
+      # How many persons, page accounts not counted; empty, no such limit.
+      MAX_PEOPLE: ${MAX_PEOPLE:-}
+      REGISTRATION: ${REGISTRATION:-}
+      WORKSPACE_MODE: ${WORKSPACE_MODE:-}
+      # Open sign-ups a day, and what a workspace's uploads keep.
+      MAX_SIGNUPS_PER_DAY: ${MAX_SIGNUPS_PER_DAY:-}
+      UPLOADS_LIMIT_MB: ${UPLOADS_LIMIT_MB:-}
+      # Whether the sign-in page of an open server says how many accounts are left.
+      ACCOUNTS_LEFT_SHOWN: ${ACCOUNTS_LEFT_SHOWN:-}
+      # Passkeys beside the password: off unless switched on, once the address is final.
+      PASSKEYS: ${PASSKEYS:-}
+      PASSKEY_ALGORITHMS: ${PASSKEY_ALGORITHMS:-}
+      # The galleries of shared tile ideas the hub follows, and the product's own gallery's address:
+      # unset, the product's own from the build; none, no gallery at all.
+      GALLERIES: ${GALLERIES:-}
+      PRODUCT_GALLERY_URL: ${PRODUCT_GALLERY_URL:-}
+      # Where a tile's scripts from the two code hosts come from: hub (unset) or direct.
+      TILE_LIBRARIES: ${TILE_LIBRARIES:-}
+      # The hub's worker threads for its heavy work beside its main loop.
+      HUB_WORKERS: ${HUB_WORKERS:-}
+      # What the boards the hub holds in memory may take, in MB.
+      SNAPSHOT_CACHE_MB: ${SNAPSHOT_CACHE_MB:-}
+      # Workspaces that sleep: minutes with nothing to do before one sleeps (0: never),
+      # and how often a refresh with whileAsleep may wake one.
+      SLEEP_AFTER: ${SLEEP_AFTER:-}
+      SLEEP_REFRESH_EVERY: ${SLEEP_REFRESH_EVERY:-}
+      # The provisioner's socket: empty, the hub has no provisioner and
+      # workspaces are made with scripts/add-workspace. On a server it is /run/board-provision/hub.sock,
+      # in the volume below.
+      PROVISIONER_SOCKET: ${PROVISIONER_SOCKET:-}
+      # The listener for Prometheus: empty, there is none. With a port alone it listens
+      # on 127.0.0.1 of this container, which nothing outside it reaches; compose.metrics.yaml is the
+      # way to let a Prometheus container read it. No port of it is ever published.
+      METRICS_PORT: ${METRICS_PORT:-}
+      METRICS_HOST: ${METRICS_HOST:-}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:4400:4400"
+      - "${BIND_ADDRESS:-127.0.0.1}:4401:4401"
+    volumes:
+      - data:/data
+      # The folder of the provisioner's socket, shared with the provisioner's container and nothing
+      # else. The image gives the folder its owner, group and mode, which a new
+      # volume takes over.
+      - provision:/run/board-provision
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - default
+
+volumes:
+  data:
+    name: board-hub-data
+  provision:
+    name: board-provision
+
+networks:
+  default:
+    name: board-hub-net

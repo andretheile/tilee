@@ -1,0 +1,15 @@
+#!/usr/bin/python3 -IB
+# board-sh: installed as bash, sh and zsh in /opt/board/shim, the folder that comes first on the
+# search path of a CLI whose commands run apart from its login, and that CLI user's shell. It hands
+# every command to the `work` service in a builder run and to the `quiet` service in an assistant or
+# routine run, and ends as the command did; for any other user it is the real shell of its name. See
+# shell_main in board_exec.py.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_exec  # noqa: E402
+
+if __name__ == '__main__':
+    sys.exit(board_exec.shell_main(sys.argv))

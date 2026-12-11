@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Q1 goals",
+  "description": "Quarterly goals with key results, progress bars against time elapsed, an overall OKR score and on track / at risk status. Data: { quarter: \"2027-Q1\", goals: [{ id, title, status?, keyResults: [{ id, title, start?, target, current, unit? }] }] }",
+  "size": { "w": 4, "h": 6 },
+  "dataVersion": 1
+}

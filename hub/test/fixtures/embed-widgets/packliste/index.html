@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .progress { display: flex; align-items: center; gap: 10px; }
+  .progress b { font-size: clamp(18px, 7vmin, 26px); font-weight: 650; white-space: nowrap; }
+  .progress .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--board-border); overflow: hidden; }
+  .progress .bar i { display: block; height: 100%; width: 0; background: var(--board-accent); transition: width 0.3s; }
+  .progress .bar.full i { background: var(--board-success); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    padding: 3px 10px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px;
+    border: 1px solid var(--board-border); background: none; color: var(--board-fg);
+  }
+  .chip[aria-pressed="true"] { background: var(--board-accent); color: var(--board-accent-fg); border-color: var(--board-accent); }
+  .chip.new { color: var(--board-muted); border-style: dashed; }
+  .chips form { display: contents; }
+  .chips input { width: 110px; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  .cat { margin-top: 8px; }
+  .cat:first-child { margin-top: 0; }
+  .cat h3 {
+    margin: 0 0 2px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.05em; color: var(--board-muted);
+  }
+  .item { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .item label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
+  .item input[type="checkbox"] { accent-color: var(--board-accent); width: 16px; height: 16px; margin: 0; flex: none; }
+  .item.packed label { color: var(--board-muted); text-decoration: line-through; }
+  .item .from { color: var(--board-muted); font-size: 11px; white-space: nowrap; }
+  .del { opacity: 0; border: 0; background: none; color: var(--board-muted); cursor: pointer; font: inherit; font-size: 15px; padding: 0 4px; }
+  .item:hover .del, .del:focus-visible { opacity: 1; }
+  @media (hover: none) { .del { opacity: 1; } }
+  form.add { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 6px; }
+  input:not([type]), input[type="text"], select {
+    min-width: 0; width: 100%; padding: 6px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  .foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font: inherit; color: var(--board-accent); }
+  .link.muted { color: var(--board-muted); }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only form, body.read-only .del, body.read-only .foot .link, body.read-only .chip.new { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-width: 360px) { form.add { grid-template-columns: 1fr 1fr; } form.add select { display: none; } }
+  @media (max-height: 280px) { .chips, .foot { display: none; } }
+  @media (max-height: 200px) { form.add { display: none; } }
+</style>
+</head>
+<body>
+<div class="progress"><b id="count">–</b><span class="bar" id="bar"><i id="fill"></i></span></div>
+<div class="chips" id="chips"></div>
+<div class="list" id="list"></div>
+<div class="empty" id="empty" hidden><strong id="empty-title">Noch keine Vorlage</strong><span id="empty-text">Leg oben eine an, z. B. „Strand“ oder „Wandern“.</span></div>
+<div class="error" id="error" role="status" hidden></div>
+<form class="add" id="add" autocomplete="off">
+  <input id="a-text" maxlength="80" placeholder="Neuer Gegenstand" aria-label="Neuer Gegenstand">
+  <input id="a-cat" maxlength="40" list="cats" placeholder="Kategorie" aria-label="Kategorie">
+  <select id="a-tpl" aria-label="In Vorlage"></select>
+  <datalist id="cats"></datalist>
+</form>
+<div class="foot">
+  <button class="link muted" id="only-open" type="button">Nur offene zeigen</button>
+  <button class="link" id="reset" type="button">Für nächste Reise zurücksetzen</button>
+</div>
+<script>
+  // Daten (dataVersion 1):
+  // { "templates": [ { "id": string, "name": string,                  // z. B. Strand, Wandern, Business
+  //                    "items": [ { "id": string, "text": string, "category": string } ] } ],
+  //   "active": [ templateId ],                                        // Vorlagen der aktuellen Reise
+  //   "packed": [ itemId ] }                                           // schon eingepackt
+  // Vorlagen bleiben erhalten; "Zurücksetzen" leert nur "packed".
+  const $ = (id) => document.getElementById(id);
+  const OTHER = 'Sonstiges';
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  let stored = normalize(null);
+  let pending = [];
+  let loaded = false;
+  let onlyOpen = false;
+  let addingTemplate = false;
+  let errorTimer;
+
+  function normalize(data) {
+    const templates = (data && Array.isArray(data.templates) ? data.templates : [])
+      .filter((t) => t && typeof t.name === 'string')
+      .map((t, n) => ({
+        id: String(t.id ?? `t-${n}`), name: t.name,
+        items: (Array.isArray(t.items) ? t.items : []).filter((i) => i && typeof i.text === 'string')
+          .map((i, k) => ({ id: String(i.id ?? `t-${n}-${k}`), text: i.text, category: (i.category || '').trim() || OTHER })),
+      }));
+    const ids = new Set(templates.map((t) => t.id));
+    const active = (data && Array.isArray(data.active) ? data.active : []).map(String).filter((id) => ids.has(id));
+    const packed = (data && Array.isArray(data.packed) ? data.packed : []).map(String);
+    return { templates, active, packed };
+  }
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => fn(normalize(data)))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function failed(err) {
+    $('error').textContent = `Nicht gespeichert: ${err && err.message ? err.message : err}`;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // Änderungen als Funktionen des aktuellen Stands
+  const toggleTemplate = (id) => (s) => ({ ...s, active: s.active.includes(id) ? s.active.filter((x) => x !== id) : [...s.active, id] });
+  const setPacked = (ids, on) => (s) => {
+    const set = new Set(s.packed);
+    for (const id of ids) on ? set.add(id) : set.delete(id);
+    return { ...s, packed: [...set] };
+  };
+  const addItem = (tplId, item) => (s) => ({
+    ...s, templates: s.templates.map((t) => (t.id === tplId && !t.items.some((i) => i.id === item.id) ? { ...t, items: [...t.items, item] } : t)),
+  });
+  const removeItem = (ids) => (s) => ({
+    ...s,
+    templates: s.templates.map((t) => ({ ...t, items: t.items.filter((i) => !ids.includes(i.id)) })),
+    packed: s.packed.filter((id) => !ids.includes(id)),
+  });
+  const addTemplate = (tpl) => (s) => (s.templates.some((t) => t.id === tpl.id) ? s
+    : { ...s, templates: [...s.templates, tpl], active: [...s.active, tpl.id] });
+  const reset = (s) => ({ ...s, packed: [] });
+
+  // Gleicher Gegenstand in zwei aktiven Vorlagen (z. B. Ladekabel) erscheint nur einmal.
+  function merged(s) {
+    const byKey = new Map();
+    for (const t of s.templates) {
+      if (!s.active.includes(t.id)) continue;
+      for (const i of t.items) {
+        const key = `${i.category.toLowerCase()}|${i.text.trim().toLowerCase()}`;
+        const entry = byKey.get(key) || { text: i.text, category: i.category, ids: [], from: [] };
+        entry.ids.push(i.id);
+        if (!entry.from.includes(t.name)) entry.from.push(t.name);
+        byKey.set(key, entry);
+      }
+    }
+    const packed = new Set(s.packed);
+    return [...byKey.values()].map((e) => ({ ...e, packed: e.ids.some((id) => packed.has(id)) }));
+  }
+
+  function chip(text, pressed, onClick, extra = '') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `chip ${extra}`;
+    b.textContent = text;
+    if (pressed !== null) b.setAttribute('aria-pressed', String(pressed));
+    b.disabled = board.readOnly === true && pressed === null;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function renderChips(s) {
+    const nodes = s.templates.map((t) => chip(`${t.name} · ${t.items.length}`, s.active.includes(t.id), () => change(toggleTemplate(t.id))));
+    if (addingTemplate) {
+      const form = document.createElement('form');
+      const input = document.createElement('input');
+      input.maxLength = 30;
+      input.placeholder = 'Name der Vorlage';
+      form.append(input);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const name = input.value.trim();
+        addingTemplate = false;
+        if (name) change(addTemplate({ id: newId(), name, items: [] }));
+        else render();
+      });
+      input.addEventListener('blur', () => { if (!input.value.trim()) { addingTemplate = false; render(); } });
+      nodes.push(form);
+      requestAnimationFrame(() => input.focus());
+    } else {
+      nodes.push(chip('+ Vorlage', null, () => { addingTemplate = true; render(); }, 'new'));
+    }
+    $('chips').replaceChildren(...nodes);
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const s = view();
+    renderChips(s);
+    const items = merged(s);
+    const done = items.filter((i) => i.packed).length;
+    $('count').textContent = items.length ? `${done} / ${items.length}` : '–';
+    $('fill').style.width = items.length ? `${(done / items.length) * 100}%` : '0';
+    $('bar').classList.toggle('full', items.length > 0 && done === items.length);
+    $('bar').title = items.length && done === items.length ? 'Alles eingepackt' : '';
+
+    const noTemplates = s.templates.length === 0;
+    const noneActive = !noTemplates && s.active.length === 0;
+    $('empty').hidden = !loaded || items.length > 0;
+    $('empty-title').textContent = noTemplates ? 'Noch keine Vorlage' : noneActive ? 'Keine Vorlage gewählt' : 'Die Liste ist leer';
+    $('empty-text').textContent = noTemplates ? 'Leg oben eine an, z. B. „Strand“ oder „Wandern“.'
+      : noneActive ? 'Wähl oben, wohin es geht – Vorlagen lassen sich kombinieren.' : 'Füg unten den ersten Gegenstand hinzu.';
+    $('add').hidden = s.active.length === 0;
+    $('reset').hidden = done === 0;
+    $('only-open').textContent = onlyOpen ? 'Alle zeigen' : 'Nur offene zeigen';
+    $('only-open').hidden = items.length === 0;
+
+    // Kategorien alphabetisch, "Sonstiges" zuletzt
+    const groups = new Map();
+    for (const i of items) {
+      if (!groups.has(i.category)) groups.set(i.category, []);
+      groups.get(i.category).push(i);
+    }
+    const cats = [...groups.keys()].sort((a, b) => (a === OTHER) - (b === OTHER) || a.localeCompare(b, 'de'));
+    $('list').replaceChildren(...cats.map((cat) => {
+      const list = groups.get(cat).sort((a, b) => a.packed - b.packed || a.text.localeCompare(b.text, 'de'));
+      const box = document.createElement('section');
+      box.className = 'cat';
+      const h = document.createElement('h3');
+      const name = document.createElement('span'); name.textContent = cat;
+      const n = document.createElement('span'); n.textContent = `${list.filter((i) => i.packed).length}/${list.length}`;
+      h.append(name, n);
+      box.append(h);
+      for (const i of list) {
+        if (onlyOpen && i.packed) continue;
+        const row = document.createElement('div');
+        row.className = `item${i.packed ? ' packed' : ''}`;
+        const label = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = i.packed;
+        cb.disabled = board.readOnly === true;
+        cb.addEventListener('change', () => change(setPacked(i.ids, cb.checked)));
+        label.append(cb, i.text);
+        row.append(label);
+        if (s.active.length > 1) {
+          const from = document.createElement('span'); from.className = 'from'; from.textContent = i.from.join(', ');
+          row.append(from);
+        }
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'del'; del.textContent = '×';
+        del.setAttribute('aria-label', `${i.text} aus der Vorlage löschen`);
+        del.title = 'Aus der Vorlage löschen';
+        del.addEventListener('click', () => change(removeItem(i.ids)));
+        row.append(del);
+        box.append(row);
+      }
+      return box;
+    }));
+
+    // Formular: aktive Vorlagen zur Auswahl, Kategorien als Vorschläge
+    const tplSelect = $('a-tpl');
+    const keep = tplSelect.value;
+    tplSelect.replaceChildren(...s.templates.filter((t) => s.active.includes(t.id)).map((t) => new Option(t.name, t.id)));
+    if ([...tplSelect.options].some((o) => o.value === keep)) tplSelect.value = keep;
+    const allCats = [...new Set(s.templates.flatMap((t) => t.items.map((i) => i.category)))].sort((a, b) => a.localeCompare(b, 'de'));
+    $('cats').replaceChildren(...allCats.map((c) => new Option(c)));
+  }
+
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('a-text').value.trim();
+    const tplId = $('a-tpl').value;
+    if (!text || !tplId) return;
+    const category = $('a-cat').value.trim() || OTHER;
+    change(addItem(tplId, { id: newId(), text, category }));
+    $('a-text').value = '';
+    $('a-text').focus();
+  });
+  $('a-text').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); $('add').requestSubmit(); } });
+  $('a-cat').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); $('add').requestSubmit(); } });
+  $('reset').addEventListener('click', () => change(reset));
+  $('only-open').addEventListener('click', () => { onlyOpen = !onlyOpen; render(); });
+
+  board.onData((data) => { stored = normalize(data); loaded = true; render(); });
+</script>
+</body>
+</html>

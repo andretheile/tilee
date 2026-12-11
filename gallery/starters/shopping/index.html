@@ -1,0 +1,354 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 14px/1.35 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  .add { display: flex; }
+  input {
+    flex: 1; min-width: 0; padding: 8px 10px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  input:focus { border-color: var(--board-accent); }
+  input::placeholder { color: var(--board-muted); }
+  .count { color: var(--board-muted); font-size: 12px; }
+  .tiny { display: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny b { font-weight: 650; }
+
+  /* The list, aisle by aisle in the order of a walk through the shop, the basket at the end. */
+  .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  h3 { margin: 10px 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  section:first-child h3 { margin-top: 0; }
+  .basket-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-accent); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; }
+  .item {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 4px; text-align: left;
+    border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5); background: none; cursor: pointer;
+  }
+  .item:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  .box {
+    flex: none; width: 18px; height: 18px; display: grid; place-items: center;
+    border: 1.5px solid var(--board-muted); border-radius: 5px; color: var(--board-accent-fg);
+  }
+  .box svg { width: 11px; height: 11px; visibility: hidden; }
+  .qty { flex: none; color: var(--board-muted); font-variant-numeric: tabular-nums; }
+  .text { min-width: 0; overflow-wrap: anywhere; }
+  .done .box { background: var(--board-accent); border-color: var(--board-accent); }
+  .done .box svg { visibility: visible; }
+  .done .text, .done .qty { color: var(--board-muted); text-decoration: line-through; }
+  .del {
+    flex: none; opacity: 0; border: 0; padding: 0 6px; border-radius: 6px; cursor: pointer;
+    background: none; color: var(--board-muted); font-size: 18px; line-height: 22px;
+  }
+  li:hover .del, .del:focus-visible { opacity: 1; }
+  @media (hover: none) { .del { opacity: 1; } }
+
+  /* What was bought before, to put back on the list with one tap. */
+  .again { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .again > span { color: var(--board-muted); font-size: 12px; margin-right: 2px; }
+  .chip {
+    padding: 2px 9px; border-radius: 999px; cursor: pointer; font-size: 12.5px;
+    border: 1px dashed var(--board-border); background: none;
+  }
+  .chip:hover { border-color: var(--board-accent); color: var(--board-accent); }
+  .by { font-size: 11px; color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  body.read-only .add, body.read-only .del, body.read-only .link, body.read-only .again { display: none; }
+  body.read-only .item { cursor: default; }
+
+  @media (max-height: 260px) { .again, .by { display: none; } }
+  @media (max-height: 170px) { body:not(.is-empty) .add, .empty span, .empty svg { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    .list, .count, .add { display: none; }
+    body:not(.is-empty) .tiny { display: block; }
+  }
+</style>
+</head>
+<body>
+<form class="add" id="add" autocomplete="off"><input id="input" maxlength="80" placeholder="{{t.placeholder}}" aria-label="{{t.newItem}}"></form>
+<div class="count" id="count"></div>
+<p class="tiny" id="tiny"></p>
+<div class="list" id="list" aria-label="{{t.listLabel}}"></div>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="again" id="again" hidden></div>
+<div class="by" id="by" hidden></div>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "items": [ { "id": string, "text": string, "qty"?: string, "done": boolean, "aisle"?: string } ],
+  //   "recent": [ string ] }   what was cleared from the basket, newest first, at most 20
+  //
+  // The aisle (one of AISLES) is found when an item is added, from its words in this page's
+  // language (strings.json, words<Aisle>): the longest keyword the text contains wins, a tie goes
+  // to the earlier aisle, nothing found is "other". It is stored with the item, so that everyone
+  // sees the same aisles; an item without one (an agent may leave it out) is sorted the same way.
+  // "2 Hafermilch", "500 g Mehl", "1 Kasten Wasser": a number and a unit at the front become "qty".
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const AISLES = ['produce', 'bakery', 'dairy', 'meat', 'frozen', 'pantry', 'sweets', 'drinks', 'household', 'other'];
+  const RECENT_MAX = 20;
+  const AGAIN_SHOWN = 8;
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const same = (a, b) => a.toLocaleLowerCase(T.locale) === b.toLocaleLowerCase(T.locale);
+
+  // ------------------------------------------------------------ aisles and quantities
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
+  const KEYWORDS = AISLES.filter((a) => a !== 'other').map((aisle) => [aisle, T[`words${cap(aisle)}`].split(',').map((w) => w.trim().toLocaleLowerCase(T.locale)).filter(Boolean)]);
+  const UNITS = new Set(['g', 'kg', 'ml', 'l', 'x', '×', ...T.unitWords.split(',').map((w) => w.trim().toLocaleLowerCase(T.locale))]);
+
+  /** The aisle of an item's text: the longest keyword it contains, the earlier aisle on a tie. */
+  function aisleOf(text) {
+    const lower = text.toLocaleLowerCase(T.locale);
+    let best = 'other';
+    let length = 0;
+    for (const [aisle, words] of KEYWORDS) {
+      for (const word of words) if (word.length > length && lower.includes(word)) { best = aisle; length = word.length; }
+    }
+    return best;
+  }
+
+  /** "500 g Mehl" -> { qty: "500 g", text: "Mehl" }; "Mehl" -> { text: "Mehl" }. */
+  function parseItem(input) {
+    const words = input.trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2 || !/^\d+(?:[.,]\d+)?(?:x|×|g|kg|ml|l)?$/i.test(words[0])) return { text: words.join(' ') };
+    let n = 1;
+    if (words.length > 2 && UNITS.has(words[1].replace(/\.$/, '').toLocaleLowerCase(T.locale))) n = 2;
+    return { qty: words.slice(0, n).join(' '), text: words.slice(n).join(' ') };
+  }
+
+  // ------------------------------------------------------------ data and changes
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  // Never changes `data`. An item without an id gets one from its place, the same on every call.
+  function normalize(data) {
+    const d = asObject(data);
+    const items = (Array.isArray(d.items) ? d.items : [])
+      .filter((i) => i && typeof i.text === 'string')
+      .map((i, n) => ({ ...i, id: String(i.id ?? `item-${n}`), done: i.done === true }));
+    const recent = (Array.isArray(d.recent) ? d.recent : []).filter((r) => typeof r === 'string');
+    return { items, recent };
+  }
+
+  // Every change is a function of the list that returns a new one; board.update runs it again on
+  // newer data when someone else changed the list meanwhile, so nobody's tap is lost.
+  const add = (item) => (s) => (s.items.some((i) => i.id === item.id || (!i.done && same(i.text, item.text))) ? s : { ...s, items: [...s.items, item] });
+  const setDone = (id, done) => (s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, done } : i)) });
+  const remove = (id) => (s) => ({ ...s, items: s.items.filter((i) => i.id !== id) });
+  function clearBasket(s) {
+    const bought = s.items.filter((i) => i.done).map((i) => i.text);
+    const recent = [...bought, ...s.recent].filter((t, n, all) => all.findIndex((x) => same(x, t)) === n).slice(0, RECENT_MAX);
+    return { items: s.items.filter((i) => !i.done), recent };
+  }
+
+  let stored = normalize(null);   // as the board last delivered it
+  let view = stored;              // stored, with own changes still on their way on top
+  let pending = [];               // own changes on their way (board.update)
+  let loaded = false;
+  let errorTimer;
+
+  function show() {
+    view = pending.reduce((s, own) => own.fn(s), stored);
+    render();
+  }
+
+  // Show a change at once, then store it; on failure go back to what is stored and say so.
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, seen: [], stored: false };
+    pending.push(own);
+    show();
+    inTurn(() => board.update((data) => ({ ...asObject(data), ...fn(normalize(data)) })))
+      .then((value) => {
+        // Stored. It stays on top until its data comes back through onData; maybe that happened already.
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        if (!own.seen.includes(own.json)) return;
+        pending = pending.filter((p) => p !== own);
+        show();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+      });
+  }
+
+  function failed(err) {
+    $('error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ showing it
+  function row(item) {
+    const li = document.createElement('li');
+    li.className = item.done ? 'done' : '';
+    const label = item.qty ? `${item.qty} ${item.text}` : item.text;
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'item';
+    check.dataset.id = item.id;
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', String(item.done));
+    check.setAttribute('aria-label', label);
+    check.disabled = board.readOnly;
+    check.innerHTML = `<span class="box">${CHECK}</span>`;
+    if (item.qty) {
+      const qty = document.createElement('span');
+      qty.className = 'qty';
+      qty.textContent = item.qty;
+      check.append(qty);
+    }
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = item.text;
+    check.append(text);
+    check.addEventListener('click', () => change(setDone(item.id, !item.done)));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.textContent = '×';
+    del.setAttribute('aria-label', fill(T.deleteItem, { item: label }));
+    del.addEventListener('click', () => change(remove(item.id)));
+    li.append(check, del);
+    return li;
+  }
+
+  function section(title, items, extra) {
+    const part = document.createElement('section');
+    const head = document.createElement('div');
+    head.className = 'basket-head';
+    const h3 = document.createElement('h3');
+    h3.textContent = title;
+    head.append(h3);
+    if (extra) head.append(extra);
+    const ul = document.createElement('ul');
+    ul.append(...items.map(row));
+    part.append(head, ul);
+    return part;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const open = view.items.filter((i) => !i.done);
+    const basket = view.items.filter((i) => i.done);
+    const empty = loaded && view.items.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('count').textContent = view.items.length ? (open.length ? plural(T.toGet, open.length) : T.allInBasket) : '';
+    $('tiny').replaceChildren();
+    if (open.length) {   // the smallest tile: how many, then what
+      const b = document.createElement('b');
+      b.textContent = String(open.length);
+      $('tiny').append(b, ` · ${open.map((i) => i.text).join(', ')}`);
+      $('tiny').title = plural(T.toGet, open.length);
+    } else $('tiny').textContent = view.items.length ? T.allInBasket : '';
+
+    const focused = document.activeElement?.dataset?.id;
+    const parts = [];
+    for (const aisle of AISLES) {
+      const here = open.filter((i) => (AISLES.includes(i.aisle) ? i.aisle : aisleOf(i.text)) === aisle);
+      if (here.length) parts.push(section(T[`aisle${cap(aisle)}`], here));
+    }
+    if (basket.length) {
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'link';
+      clear.textContent = T.clearBasket;
+      clear.addEventListener('click', () => change(clearBasket));
+      parts.push(section(fill(T.basket, { n: basket.length }), basket, clear));
+    }
+    $('list').replaceChildren(...parts);
+    $('list').hidden = view.items.length === 0;
+    if (focused) document.querySelector(`.item[data-id="${CSS.escape(focused)}"]`)?.focus();   // keep the focus on its item
+
+    const again = view.recent.filter((r) => !open.some((i) => same(i.text, r))).slice(0, AGAIN_SHOWN);
+    const label = document.createElement('span');
+    label.textContent = T.again;
+    $('again').replaceChildren(label, ...again.map((text) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = `+ ${text}`;
+      chip.setAttribute('aria-label', fill(T.addAgain, { item: text }));
+      chip.addEventListener('click', () => change(add({ id: newId(), text, aisle: aisleOf(text), done: false })));
+      return chip;
+    }));
+    $('again').hidden = again.length === 0;
+    fitChips();
+
+    const by = board.by;   // who changed the list last; never the person looking, who is not told who they are
+    $('by').hidden = !(by && by.name) || board.byMe === true;
+    $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+  }
+
+  /** As many chips as fit in two rows; the others wait their turn. */
+  function fitChips() {
+    const chips = [...$('again').querySelectorAll('.chip')];
+    chips.forEach((chip) => { chip.hidden = false; });
+    if (!chips.length || $('again').hidden) return;
+    const first = chips[0].offsetTop;
+    const row = chips[0].offsetHeight + 5;
+    for (const chip of chips) if (chip.offsetTop - first >= 2 * row - 2) chip.hidden = true;
+  }
+  window.addEventListener('resize', fitChips);
+
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const parsed = parseItem($('input').value);
+    if (!parsed.text) return;
+    $('input').value = '';
+    change(add({ id: newId(), ...parsed, aisle: aisleOf(parsed.text), done: false }));
+  });
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    // Someone else's change shows at once, with own changes that are still on their way on top.
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
+    show();
+  });
+</script>
+</body>
+</html>

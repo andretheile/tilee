@@ -1,0 +1,22 @@
+# Codex's configuration in a workspace. The runner
+# writes this into ~/.codex/config.toml of the user codex before every run (runner/exec/
+# board-codex-home); whatever was there is replaced. On purpose it has no notify program, no MCP
+# servers, no hooks, no providers or addresses of its own and no profiles.
+
+# A permission profile that allows everything and needs no sandbox (a profile that may write
+# the whole disk and use the network needs none: codex-rs sandboxing/src/policy_transforms.rs,
+# should_require_platform_sandbox). It takes the place of --dangerously-bypass-approvals-and-sandbox,
+# under which Codex raised web_search "cached" to "live" by itself. What a command may
+# do is decided by the user it runs as.
+default_permissions = "board"
+check_for_update_on_startup = false
+
+[permissions.board.filesystem]
+":root" = "write"
+
+[permissions.board.network]
+enabled = true
+
+[features]
+# Commands run in the environment, which takes no snapshot; none of the CLI's own either.
+shell_snapshot = false

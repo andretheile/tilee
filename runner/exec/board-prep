@@ -1,0 +1,485 @@
+#!/usr/bin/python3 -I
+# Prepares a workspace's volumes for this image. scripts/add-workspace runs it before every start
+# (compose.workspace.yaml's workspace-prep on a person's own computer), in a short-lived container
+# that has no network and only the rights for it: CHOWN, DAC_OVERRIDE, FOWNER and FSETID, as root.
+#
+# The home volume holds one home per user of the image and the marker /home/.board-homes, which
+# says that the volumes are prepared: {"layout": "users", "phase": "done", "manifest": {}}.
+#
+#   - With that marker the volumes are prepared again: a home that is missing (a user the image has
+#     and the volume does not) is made, and every home is given back to its user and closed.
+#   - Without a marker the home volume is a new workspace's: it may hold this image's homes and
+#     lost+found, nothing else. It gets the homes and then the marker. A home volume without a
+#     marker that holds anything else is refused, and nothing is changed. (Docker gives a new named
+#     volume what the image has at its place, so most new home volumes come with the image's homes
+#     and marker already.)
+#   - A marker with any other content is refused, and nothing is changed.
+#
+# The repo, the database's volume (/var/lib/board/db: db's, mode 700, and everything in it db's
+# again, through no link) and the file space (/files: root's and the group files', mode 2775; what
+# is in it is the workspace's and is neither walked nor changed, but for the folder of kept
+# originals, kept/, which is made the runner's) are prepared on every run, the latter two when they
+# are mounted. What they hold keeps its content; only owners and modes are put right. Running this
+# again is always safe.
+#
+#   board-prep forward [--token-stdin | --token-file FILE]
+#       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
+#       runner's file; with --token-file, the first line of FILE (the file compose.workspace.yaml
+#       hands the preparing container as a secret, so that the token is in no environment)
+
+import errno
+import grp
+import json
+import os
+import pwd
+import re
+import stat
+import sys
+import time
+
+HOME = '/home'
+REPO = '/workspace'
+MARKER = os.path.join(HOME, '.board-homes')
+PREPARED = {'layout': 'users', 'phase': 'done', 'manifest': {}}
+USERS = ('runner', 'claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
+# The database's volume and the file space.
+DB_VOLUME = '/var/lib/board/db'
+FILES = '/files'
+# The folder of kept originals, a sub-folder of the file space's volume mounted on its own.
+KEPT = 'kept'
+TOKEN = re.compile(r'^bw_[A-Za-z0-9_-]{43}$')
+
+
+def say(text):
+    print(f'board-prep: {text}', flush=True)
+
+
+def fail(text):
+    print(f'board-prep: {text}', file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+def uid(name):
+    return pwd.getpwnam(name).pw_uid
+
+
+def gid(name):
+    return grp.getgrnam(name).gr_gid
+
+
+def lexists(path):
+    return os.path.lexists(path)
+
+
+# --------------------------------------------------------------------------- files
+
+# Every walk is without recursion and gives up below this depth, and after
+# this many entries, saying where; a tree a user made cannot keep the workspace from starting.
+MAX_DEPTH = 256
+MAX_ENTRIES = 2_000_000
+WALK_NOTES = []
+
+
+def walk(top):
+    """Every path below top (top included), never following a symbolic link, without recursion."""
+    yield top
+    try:
+        st = os.lstat(top)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(st.st_mode):
+        return
+    stack = [(top, 0)]
+    count = 0
+    while stack:
+        folder, depth = stack.pop()
+        try:
+            names = sorted(os.listdir(folder), reverse=True)
+        except OSError as e:
+            WALK_NOTES.append(f'could not list {folder} ({e.strerror}); left as it is')
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            count += 1
+            if count > MAX_ENTRIES:
+                WALK_NOTES.append(f'gave up on {top}: more than {MAX_ENTRIES} entries (the last one looked at: {path})')
+                return
+            yield path
+            try:
+                child = os.lstat(path)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(child.st_mode):
+                if depth + 1 >= MAX_DEPTH:
+                    WALK_NOTES.append(f'too deep: {path} is more than {MAX_DEPTH} folders below {top}; what is in it is left as it is')
+                    continue
+                stack.append((path, depth + 1))
+
+
+def write_marker():
+    tmp = MARKER + '.tmp'
+    if lexists(tmp):
+        os.unlink(tmp)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(PREPARED, f, indent=1)
+        f.write('\n')
+        f.flush()
+        os.fsync(f.fileno())
+    os.chown(tmp, 0, 0)
+    os.rename(tmp, MARKER)
+    os.sync()
+
+
+def read_marker():
+    """
+    The marker of prepared volumes, or None when there is none. One that cannot be read, or that says
+    anything else than layout "users" and phase "done" with a manifest, is refused before anything
+    is changed, naming what it holds.
+    """
+    try:
+        with open(MARKER, 'rb') as f:
+            raw = f.read(4096)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        fail(f'{MARKER} cannot be read ({e.strerror}); look at it before anything else is changed. Nothing was changed.')
+    try:
+        data = json.loads(raw.decode('utf-8'))
+    except ValueError:
+        fail(f'{MARKER} holds no JSON (it begins {raw[:80]!r}); look at it before anything else is changed. Nothing was changed.')
+    if not isinstance(data, dict) or data.get('layout') != 'users' or data.get('phase') != 'done' or not isinstance(data.get('manifest'), dict):
+        found = json.dumps(data, sort_keys=True)
+        found = found if len(found) <= 200 else found[:200] + '...'
+        fail(f'{MARKER} says {found}; this image takes volumes as prepared only with layout "users", phase "done" and a manifest. '
+             'Look at it before anything else is changed. Nothing was changed.')
+    return data
+
+
+def foreign_entries(homes):
+    """
+    What the home volume holds besides lost+found, a marker's temporary file and this image's homes
+    (each a folder of its user or of root): the names, sorted.
+    """
+    own = {os.path.basename(home): user for user, home in homes.items()}
+    found = []
+    for entry in sorted(os.listdir(HOME)):
+        if entry in ('lost+found', os.path.basename(MARKER) + '.tmp'):
+            continue
+        user = own.get(entry)
+        if user is not None:
+            st = os.lstat(os.path.join(HOME, entry))
+            if stat.S_ISDIR(st.st_mode) and st.st_uid in (uid(user), 0):
+                continue
+        found.append(entry)
+    return found
+
+
+# --------------------------------------------------------------------------- the repo
+
+def repo_groups():
+    """Group repo, group-writable, setgid folders; memory/ for the group memory; .git and memory/ closed to others."""
+    if not os.path.isdir(REPO):
+        fail(f'{REPO} is not mounted')
+    repo, memory = gid('repo'), gid('memory')
+    ensure_memory(memory)
+    if os.listdir(REPO) == ['memory']:
+        os.chown(REPO, uid('work'), repo)
+        os.chmod(REPO, 0o2775)
+        return
+    for path in walk(REPO):
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            continue
+        rel = os.path.relpath(path, REPO)
+        group = memory if rel == 'memory' or rel.startswith('memory/') else repo
+        if st.st_gid != group:
+            os.lchown(path, -1, group)
+        mode = stat.S_IMODE(st.st_mode)
+        if stat.S_ISDIR(st.st_mode):
+            wanted = mode | 0o2070
+            if rel in ('.git', 'memory'):
+                wanted &= ~0o007
+        else:
+            wanted = mode | 0o060 | (0o010 if mode & 0o100 else 0)
+        if wanted != mode:
+            os.chmod(path, wanted)
+    os.chmod(REPO, stat.S_IMODE(os.lstat(REPO).st_mode) | 0o2075)
+
+
+def ensure_memory(memory_gid):
+    """
+    memory/ is a folder of the runner and the group memory, mode 2770, made here when it is missing
+    (work, who copies the template in, may not make it). Anything else by that
+    name is moved aside first.
+    """
+    path = os.path.join(REPO, 'memory')
+    st = os.lstat(path) if lexists(path) else None
+    if st is not None and not stat.S_ISDIR(st.st_mode):
+        aside = os.path.join(REPO, f'memory.not-a-folder-{int(st.st_mtime)}')
+        os.rename(path, aside)
+        say(f'note: {path} was no folder; moved it to {aside}')
+        st = None
+    if st is None:
+        os.mkdir(path, 0o2770)
+        os.lchown(path, uid('runner'), memory_gid)
+        os.chmod(path, 0o2770)
+
+
+# --------------------------------------------------------------------------- forward
+
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def open_folder(parent_fd, name, owner=None, mode=0o700):
+    """A folder in parent_fd, opened without following a link; made (for owner) when missing."""
+    try:
+        return os.open(name, DIR_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        if owner is None:
+            raise
+        os.mkdir(name, mode, dir_fd=parent_fd)
+        fd = os.open(name, DIR_FLAGS, dir_fd=parent_fd)
+        os.fchown(fd, *owner)
+        os.fchmod(fd, mode)
+        return fd
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR):
+            fail(f'{name} is a symbolic link or no folder; nothing was written through it. Look at it, then run this again.')
+        raise
+
+
+def write_token(token):
+    """The token is written without following a link at any part of the path."""
+    runner = pwd.getpwnam('runner')
+    owner = (runner.pw_uid, runner.pw_gid)
+    home = os.open(HOME, DIR_FLAGS)
+    fds = [home]
+    try:
+        fds.append(open_folder(fds[-1], os.path.basename(runner.pw_dir)))
+        fds.append(open_folder(fds[-1], '.board', owner))
+        folder = fds[-1]
+        tmp = f'.workspace-token.{os.getpid()}.tmp'
+        try:
+            os.unlink(tmp, dir_fd=folder)
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+        with os.fdopen(fd, 'w') as f:
+            f.write(token + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+            os.fchown(f.fileno(), *owner)
+        os.rename(tmp, 'workspace-token', src_dir_fd=folder, dst_dir_fd=folder)
+    finally:
+        for fd in reversed(fds):
+            os.close(fd)
+
+
+def fix_homes(homes):
+    """
+    Every home belongs to its user again, closed to everybody else, each time
+    the volumes are prepared; set through a descriptor, never through a link.
+    """
+    home_fd = os.open(HOME, DIR_FLAGS)
+    try:
+        for user, home in homes.items():
+            pw = pwd.getpwnam(user)
+            try:
+                fd = os.open(os.path.basename(home), DIR_FLAGS, dir_fd=home_fd)
+            except FileNotFoundError:
+                continue
+            except OSError as e:
+                if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                    fail(f'{home} is a symbolic link or no folder; look at it, then run this again.')
+                raise
+            try:
+                st = os.fstat(fd)
+                if (st.st_uid, st.st_gid) != (pw.pw_uid, pw.pw_gid):
+                    os.fchown(fd, pw.pw_uid, pw.pw_gid)
+                if stat.S_IMODE(st.st_mode) != 0o700:
+                    say(f'note: {home} was mode {oct(stat.S_IMODE(st.st_mode))[2:]}; closed again (0700)')
+                    os.fchmod(fd, 0o700)
+            finally:
+                os.close(fd)
+    finally:
+        os.close(home_fd)
+
+
+def mounted(path):
+    try:
+        with open('/proc/self/mountinfo') as f:
+            return any(len(line.split()) > 4 and line.split()[4] == path for line in f)
+    except OSError:
+        return False
+
+
+def prepare_files():
+    """
+    The file space belongs to root and the group files (work, script, job write it; the
+    runner looks at what it takes), mode 2775, so that quiet and the CLI users read it and nobody can
+    close it. What is in it is the workspace's own, never walked here: nothing of ours follows a link
+    in it, and a tree of any depth there cannot keep the workspace from starting.
+    """
+    if not mounted(FILES):
+        say(f'note: no file space is mounted at {FILES}; scripts/add-workspace makes the volume')
+        return
+    fd = os.open(FILES, DIR_FLAGS)
+    try:
+        os.fchown(fd, 0, gid('files'))
+        os.fchmod(fd, 0o2775)
+        prepare_kept(fd)
+    finally:
+        os.close(fd)
+
+
+def prepare_kept(files_fd):
+    """
+    The folder of kept originals is the
+    sub-folder `kept` of the file space's volume, which the workspace's container mounts at
+    /files/kept on its own, so that nobody in it can rename, remove or replace it. It is made here,
+    the runner's and the group files', mode 2755, before the container exists. Whatever else has the
+    name (a folder of the workspace's own, a file, a link) is moved aside, once, under a name of its
+    own, and the line says so; it is never taken over. Nothing in the folder is walked or changed.
+    """
+    runner, files = uid('runner'), gid('files')
+    try:
+        st = os.stat(KEPT, dir_fd=files_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        st = None
+    if st is not None and not (stat.S_ISDIR(st.st_mode) and st.st_uid == runner):
+        stamp = time.strftime('%Y%m%d-%H%M%S', time.gmtime())
+        for i in range(1, 1000):
+            aside = f'{KEPT}.moved-aside-{stamp}' + (f'-{i}' if i > 1 else '')
+            try:
+                os.stat(aside, dir_fd=files_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                break
+        os.rename(KEPT, aside, src_dir_fd=files_fd, dst_dir_fd=files_fd)
+        say(f'note: {FILES}/{KEPT} was not the folder of kept originals; it was moved to {FILES}/{aside}, unchanged')
+        st = None
+    if st is None:
+        os.mkdir(KEPT, 0o755, dir_fd=files_fd)
+    kept_fd = os.open(KEPT, DIR_FLAGS, dir_fd=files_fd)
+    try:
+        kst = os.fstat(kept_fd)
+        if kst.st_uid != runner or kst.st_gid != files:
+            os.fchown(kept_fd, runner, files)
+        if stat.S_IMODE(kst.st_mode) != 0o2755:
+            os.fchmod(kept_fd, 0o2755)
+    finally:
+        os.close(kept_fd)
+
+
+def prepare_database():
+    """
+    The database's volume belongs to db and nobody else may enter it. Everything in it is
+    the server's own; what is not db's (files an administrator put back as root) is given to db,
+    through no link and with the walk's limits.
+    """
+    if not mounted(DB_VOLUME):
+        say(f'note: no database volume is mounted at {DB_VOLUME}; scripts/add-workspace makes the volume')
+        return
+    db = pwd.getpwnam('db')
+    fd = os.open(DB_VOLUME, DIR_FLAGS)
+    try:
+        os.fchown(fd, db.pw_uid, db.pw_gid)
+        os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    given = 0
+    for path in walk(DB_VOLUME):
+        if path == DB_VOLUME:
+            continue
+        st = os.lstat(path)
+        if (st.st_uid, st.st_gid) != (db.pw_uid, db.pw_gid):
+            os.lchown(path, db.pw_uid, db.pw_gid)
+            given += 1
+    if given:
+        say(f'note: gave {given} entries of the database volume back to db')
+
+
+def forward(token):
+    marker = read_marker()
+    homes = {u: pwd.getpwnam(u).pw_dir for u in USERS}
+    if marker is None:
+        foreign = foreign_entries(homes)
+        if foreign:
+            shown = ', '.join(foreign[:20]) + (f' and {len(foreign) - 20} more' if len(foreign) > 20 else '')
+            fail(f'{HOME} has no marker ({os.path.basename(MARKER)}) and holds what this image does not make: {shown}. '
+                 'These volumes were not prepared for this image, so nothing was changed. Look at them before anything else is done.')
+        say(f'no marker in {HOME}: preparing the volumes as a new workspace\'s')
+
+    repo_groups()
+    # A home that is missing: a new workspace's, or a user the image has and the volume does not.
+    for user in USERS:
+        if not lexists(homes[user]):
+            os.mkdir(homes[user], 0o700)
+            os.lchown(homes[user], uid(user), pwd.getpwnam(user).pw_gid)
+    if token is not None:
+        write_token(token)
+    if marker is None:
+        os.chown(HOME, 0, 0)
+        os.chmod(HOME, 0o755)
+    fix_homes(homes)
+    prepare_database()
+    prepare_files()
+    for note in WALK_NOTES:
+        say(f'note: {note}')
+    WALK_NOTES.clear()
+    if marker is None:
+        write_marker()
+    say('the volumes are ready for this image')
+
+
+def read_token_file(name):
+    """
+    The workspace token from the first line of a file (the secret compose.workspace.yaml
+    mounts), opened without following a link; never printed, also not in a refusal.
+    """
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as e:
+        fail(f'the workspace token file {name} cannot be opened ({errno.errorcode.get(e.errno, e.errno)}): '
+             'save the token in it first, readable only by you (docs: "A workspace on your own computer")')
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            fail(f'the workspace token file {name} is not a plain file')
+        data = os.read(fd, 4096)
+    finally:
+        os.close(fd)
+    token = data.decode('utf-8', 'replace').splitlines()[0].strip() if data.strip() else ''
+    if not TOKEN.match(token):
+        fail(f'the first line of {name} does not look like a workspace token (bw_ and 43 characters, from Settings, Workspace)')
+    return token
+
+
+def main(argv):
+    args = list(argv)
+    token_stdin = '--token-stdin' in args
+    args = [a for a in args if a != '--token-stdin']
+    token_file = None
+    if '--token-file' in args:
+        i = args.index('--token-file')
+        token_file = args[i + 1] if i + 1 < len(args) else ''
+        del args[i:i + 2]
+        if not token_file or token_stdin:
+            fail('--token-file takes a file, and not together with --token-stdin')
+    if args != ['forward']:
+        print('usage: board-prep forward [--token-stdin | --token-file FILE]', file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        fail('runs as root, in the short-lived container that scripts/add-workspace starts')
+    token = None
+    if token_stdin:
+        token = sys.stdin.readline().strip()
+        if not TOKEN.match(token):
+            fail('the workspace token on stdin does not look like one (bw_ and 43 characters)')
+    elif token_file is not None:
+        token = read_token_file(token_file)
+    forward(token)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

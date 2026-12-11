@@ -1,0 +1,287 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; }
+  .label { color: var(--board-muted); font-size: 12px; }
+  .since {
+    font-size: clamp(28px, 13vmin, 56px); font-weight: 650; line-height: 1.05;
+    letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  }
+  .detail { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side { text-align: right; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .next { font-weight: 600; }
+  .asleep { color: var(--board-accent); font-weight: 600; }
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(66px, 1fr)); gap: 6px; }
+  .actions button, .actions select {
+    min-width: 0; padding: 7px 6px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;
+    color: var(--board-fg); background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .actions select { font-weight: 400; background: var(--board-bg); }
+  .actions button:hover { border-color: var(--board-accent); }
+  .actions button.on { background: var(--board-accent); color: var(--board-accent-fg); border-color: var(--board-accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .totals { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--board-muted); font-size: 12px; }
+  .totals b { color: var(--board-fg); font-weight: 600; }
+  .timeline {
+    list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto;
+    border-top: 1px solid var(--board-border);
+  }
+  .timeline li {
+    display: grid; grid-template-columns: 42px 10px 1fr auto; align-items: center; gap: 8px;
+    padding: 5px 0; border-bottom: 1px solid var(--board-border);
+  }
+  .timeline li:last-child { border-bottom: 0; }
+  .time { color: var(--board-muted); font-variant-numeric: tabular-nums; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--board-muted); }
+  .dot.feed { background: var(--board-accent); }
+  .dot.diaper { background: color-mix(in srgb, var(--board-accent) 40%, var(--board-surface)); border: 1px solid var(--board-accent); }
+  .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what small { color: var(--board-muted); font-size: 11px; margin-left: 4px; }
+  .delete {
+    opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
+    background: none; color: var(--board-muted); font: inherit; font-size: 16px; line-height: 18px;
+  }
+  li:hover .delete, .delete:focus-visible { opacity: 1; }
+  @media (hover: none) { .delete { opacity: 1; } }
+  .empty { padding: 14px 0; color: var(--board-muted); text-align: center; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .actions, body.read-only .delete { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 300px) { .timeline, .totals { display: none; } }
+  @media (max-height: 180px) { .actions { display: none; } .hero { flex: 1; align-items: center; } }
+  @media (max-width: 300px) { .side { display: none; } }
+</style>
+</head>
+<body>
+<section class="hero">
+  <div>
+    <div class="label">Since last feed</div>
+    <div class="since" id="since">–</div>
+    <div class="detail" id="feed-detail"></div>
+  </div>
+  <div class="side">
+    <span class="next" id="next"></span>
+    <span class="detail" id="sleep"></span>
+  </div>
+</section>
+<section class="actions" id="actions">
+  <button type="button" data-feed="left">Left</button>
+  <button type="button" data-feed="right">Right</button>
+  <button type="button" data-feed="bottle">Bottle</button>
+  <select id="ml" aria-label="Bottle amount">
+    <option>60</option><option>90</option><option selected>120</option><option>150</option><option>180</option><option>210</option>
+  </select>
+  <button type="button" id="nap">Nap</button>
+  <button type="button" data-diaper="wet">Wet</button>
+  <button type="button" data-diaper="dirty">Dirty</button>
+</section>
+<div class="totals" id="totals"></div>
+<ul class="timeline" id="timeline" aria-label="Today"></ul>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "events": [ { "id": string, "type": "feed" | "nap" | "diaper", "at": ISO time,
+  //                 "side"?: "left" | "right" | "bottle", "ml"?: number,   // feeds
+  //                 "end"?: ISO time | null,                               // naps: null while asleep
+  //                 "kind"?: "wet" | "dirty" } ] }                         // diapers
+  // Only the last 14 days are kept; older events are dropped on the next write.
+  const LOCALE = 'en-GB';
+  const KEEP_DAYS = 14;
+  const $ = (id) => document.getElementById(id);
+
+  let stored = { events: [] };   // as the board last delivered it
+  let pending = [];              // own changes on their way
+  let loaded = false;
+  let errorTimer;
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const dayOf = (iso) => new Date(iso).toLocaleDateString('en-CA');
+  const time = (iso) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const last = (list, test) => { for (let i = list.length - 1; i >= 0; i--) if (test(list[i])) return list[i]; return null; };
+
+  function compact(ms) {
+    const m = Math.max(0, Math.floor(ms / 60000));
+    if (m < 1) return 'now';
+    if (m < 60) return `${m}m`;
+    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  }
+
+  function normalize(data) {
+    const raw = data && Array.isArray(data.events) ? data.events : [];
+    const events = raw
+      .filter((e) => e && ['feed', 'nap', 'diaper'].includes(e.type) && !Number.isNaN(Date.parse(e.at)))
+      .map((e, n) => ({ ...e, id: String(e.id ?? `ev-${n}`) }))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    return { events };
+  }
+
+  function prune(state) {
+    const cutoff = Date.now() - KEEP_DAYS * 864e5;
+    return { events: state.events.filter((e) => Date.parse(e.at) >= cutoff || (e.type === 'nap' && !e.end)) };
+  }
+
+  // Changes are functions of the current state, so board.update can replay them on newer data.
+  const addEvent = (event) => (s) => (s.events.some((e) => e.id === event.id) ? s : { events: [...s.events, event] });
+  const endNap = (id, end) => (s) => ({ events: s.events.map((e) => (e.id === id && !e.end ? { ...e, end } : e)) });
+  const removeEvent = (id) => (s) => ({ events: s.events.filter((e) => e.id !== id) });
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+  const failed = (err) => showError(`Could not save: ${err && err.message ? err.message : err}`);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = prune(fn(stored));
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => prune(fn(normalize(data))))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function feedLabel(e) {
+    if (e.side === 'bottle') return e.ml ? `Bottle ${e.ml} ml` : 'Bottle';
+    return e.side === 'right' ? 'Right side' : 'Left side';
+  }
+
+  function describe(e) {
+    if (e.type === 'feed') return [e.side === 'bottle' ? 'Bottle' : 'Breast', e.side === 'bottle' ? (e.ml ? `${e.ml} ml` : '') : e.side];
+    if (e.type === 'diaper') return ['Diaper', e.kind === 'dirty' ? 'dirty' : 'wet'];
+    if (!e.end) return ['Nap', 'asleep now'];
+    return ['Nap', `until ${time(e.end)} · ${compact(Date.parse(e.end) - Date.parse(e.at))}`];
+  }
+
+  function row(e) {
+    const li = document.createElement('li');
+    const t = document.createElement('span');
+    t.className = 'time';
+    t.textContent = time(e.at);
+    const dot = document.createElement('span');
+    dot.className = `dot ${e.type}`;
+    const what = document.createElement('span');
+    what.className = 'what';
+    const [main, extra] = describe(e);
+    what.textContent = main;
+    if (extra) {
+      const small = document.createElement('small');
+      small.textContent = extra;
+      what.append(small);
+    }
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete';
+    del.textContent = '×';
+    del.setAttribute('aria-label', `Delete ${main} at ${time(e.at)}`);
+    del.addEventListener('click', () => change(removeEvent(e.id)));
+    li.append(t, dot, what, del);
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const { events } = view();
+    const now = Date.now();
+    const today = new Date().toLocaleDateString('en-CA');
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+
+    const feed = last(events, (e) => e.type === 'feed');
+    $('since').textContent = feed ? compact(now - Date.parse(feed.at)) : '–';
+    $('feed-detail').textContent = feed ? `${feedLabel(feed)} at ${time(feed.at)}` : (loaded ? 'No feed logged yet' : '');
+
+    const breast = last(events, (e) => e.type === 'feed' && (e.side === 'left' || e.side === 'right'));
+    $('next').textContent = breast ? `Next: ${breast.side === 'left' ? 'right' : 'left'}` : '';
+
+    const nap = last(events, (e) => e.type === 'nap' && !e.end);
+    const lastNap = last(events, (e) => e.type === 'nap' && e.end);
+    $('sleep').className = nap ? 'asleep' : 'detail';
+    $('sleep').textContent = nap ? `Asleep ${compact(now - Date.parse(nap.at))}`
+      : lastNap ? `Awake ${compact(now - Date.parse(lastNap.end))}` : '';
+    $('nap').textContent = nap ? 'Wake up' : 'Nap';
+    $('nap').classList.toggle('on', Boolean(nap));
+
+    // Today: everything that started today, plus a night's sleep that ended this morning.
+    const todays = events.filter((e) => dayOf(e.at) === today || (e.type === 'nap' && (!e.end || dayOf(e.end) === today)));
+    const feeds = todays.filter((e) => e.type === 'feed' && dayOf(e.at) === today);
+    const diapers = todays.filter((e) => e.type === 'diaper');
+    const sleepMs = todays.filter((e) => e.type === 'nap').reduce((sum, e) => {
+      const start = Math.max(Date.parse(e.at), midnight.getTime());
+      const end = e.end ? Date.parse(e.end) : now;
+      return sum + Math.max(0, end - start);
+    }, 0);
+    const bottleMl = feeds.reduce((sum, e) => sum + (e.side === 'bottle' && e.ml ? e.ml : 0), 0);
+    const parts = [
+      ['feeds', feeds.length],
+      ['diapers', `${diapers.length}${diapers.some((d) => d.kind === 'dirty') ? ` (${diapers.filter((d) => d.kind === 'dirty').length} dirty)` : ''}`],
+      ['sleep', sleepMs ? compact(sleepMs) : '0m'],
+    ];
+    if (bottleMl) parts.push(['bottle', `${bottleMl} ml`]);
+    $('totals').replaceChildren(...parts.map(([label, value]) => {
+      const span = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = String(value);
+      span.append(b, ` ${label}`);
+      return span;
+    }));
+
+    const list = todays.slice().reverse();
+    if (list.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.style.display = 'block';
+      li.textContent = loaded ? 'Today’s feeds, naps and diapers appear here.' : '';
+      $('timeline').replaceChildren(li);
+    } else {
+      $('timeline').replaceChildren(...list.map(row));
+    }
+  }
+
+  document.querySelectorAll('[data-feed]').forEach((button) => button.addEventListener('click', () => {
+    const side = button.dataset.feed;
+    const event = { id: newId(), type: 'feed', at: new Date().toISOString(), side };
+    if (side === 'bottle') event.ml = Number($('ml').value);
+    change(addEvent(event));
+  }));
+
+  document.querySelectorAll('[data-diaper]').forEach((button) => button.addEventListener('click', () => {
+    change(addEvent({ id: newId(), type: 'diaper', at: new Date().toISOString(), kind: button.dataset.diaper }));
+  }));
+
+  $('nap').addEventListener('click', () => {
+    const open = last(view().events, (e) => e.type === 'nap' && !e.end);
+    if (open) change(endNap(open.id, new Date().toISOString()));
+    else change(addEvent({ id: newId(), type: 'nap', at: new Date().toISOString(), end: null }));
+  });
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    render();
+  });
+  setInterval(render, 30 * 1000);   // keep "since last feed" ticking
+</script>
+</body>
+</html>

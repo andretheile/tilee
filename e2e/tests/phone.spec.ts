@@ -1,0 +1,414 @@
+// The page on a phone: a touch screen (pointer: coarse, no hover) at the device's pixel ratio, upright
+// and on its side. Nothing leaves the screen or scrolls it sideways, the header keeps every button,
+// what a finger taps is 44 by 44 pixels, an input's text is 16 pixels (iOS zooms the page for less),
+// a dialog's buttons and the chat's input stay on a screen that the on-screen keyboard made short, the
+// page behind a dialog stays still, a popover opens where it can be seen, and arranging with a finger
+// scrolls with a swipe and moves a tile that was held.
+
+import type { Locator, Page } from '@playwright/test';
+import type { AgentState, Trigger } from '../support/fake-runner.ts';
+import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
+import { openSetting, openSettings, settingsList } from '../support/menu.ts';
+
+const PHONES = [
+  { width: 360, height: 640 },
+  { width: 640, height: 360 },
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+];
+
+/** The on-screen keyboard takes half of an upright phone. */
+const KEYBOARD = { width: 390, height: 420 };
+
+const NAME = 'Annemarie-Friederike von Hohenzollern';
+const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+
+/** A board with everything the header can show: a draft that differs from the published board, and a problem. */
+function files(version: number): Record<string, string> {
+  const base = boardFiles(version);
+  const board = JSON.parse(base['board.json']!) as { title: string; pinned: object[] };
+  board.title = 'Familienzentrale Kastanienallee';
+  board.pinned.push({ widget: 'broken', x: 6, y: 2, w: 4, h: 2 }, { widget: 'tiny', x: 10, y: 2, w: 2, h: 1 });
+  return {
+    ...base,
+    'board.json': JSON.stringify(board),
+    'widgets/broken/index.html': '<p>broken</p>',
+    'widgets/broken/widget.json': '{ "version": 1,',
+    // Two columns of the grid: on a phone on its side, about 120 pixels wide.
+    'widgets/tiny/index.html': '<p>Bio</p>',
+    'widgets/tiny/widget.json': JSON.stringify({ version: 1, title: 'Müllabfuhr', size: { w: 2, h: 1 }, refresh: { command: './r.mjs', every: '1h' } }),
+  };
+}
+
+async function phone(world: World, viewport = PHONES[0]!, onRun?: (run: Trigger & { run: string }, runner: import('../support/fake-runner.ts').FakeRunner) => Promise<void>) {
+  const user = await world.user('annemarie-friederike-', { name: NAME, files: () => files(1), viewport, touch: true, onRun });
+  await user.runner.connect();
+  await user.runner.reportAgents({ claude: agent });
+  await user.runner.reportSecrets(true);
+  // The working copy differs from the latest commit.
+  await user.runner.edit(files(2));
+  const origin = new URL(user.runner.hubUrl).origin;
+  expect((await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  await user.page.goto('/');
+  await expect(user.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  await expect(user.page.locator('.unpublished')).toBeVisible();
+  await expect(user.page.locator('.problems-button')).toBeVisible();
+  return user;
+}
+
+async function box(locator: Locator) {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error(`${locator} has no box`);
+  return b;
+}
+
+/** The area that takes a tap: the element, or a transparent ::before or ::after placed around it. */
+async function tapArea(locator: Locator): Promise<{ width: number; height: number }> {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    let width = r.width;
+    let height = r.height;
+    const own = getComputedStyle(el);
+    if (own.position !== 'static') {
+      for (const pseudo of ['::before', '::after']) {
+        const s = getComputedStyle(el, pseudo);
+        if (s.content === 'none' || s.position !== 'absolute') continue;
+        const inner = { w: r.width - parseFloat(own.borderLeftWidth) - parseFloat(own.borderRightWidth), h: r.height - parseFloat(own.borderTopWidth) - parseFloat(own.borderBottomWidth) };
+        width = Math.max(width, inner.w - parseFloat(s.left) - parseFloat(s.right));
+        height = Math.max(height, inner.h - parseFloat(s.top) - parseFloat(s.bottom));
+      }
+    }
+    return { width, height };
+  });
+}
+
+async function expectTappable(locator: Locator, what: string) {
+  const area = await tapArea(locator);
+  expect(area.width, `${what}: width`).toBeGreaterThanOrEqual(44);
+  expect(area.height, `${what}: height`).toBeGreaterThanOrEqual(44);
+}
+
+/**
+ * How far the page reaches past the right edge of the screen. Measured against the screen's width,
+ * not innerWidth: on a phone a page that is too wide widens the layout viewport with it.
+ */
+const sideways = (page: Page) =>
+  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
+
+test('upright and on its side, nothing scrolls sideways and the header keeps every button on the screen, beside a title that can be read', async ({ world }) => {
+  const { page } = await phone(world);
+  for (const size of PHONES) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await expect(page.locator('.unpublished')).toBeVisible();
+    expect(await sideways(page), `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
+    for (const selector of ['.unpublished', '.shared-link', '.history-button', '.chat-button', '.problems-button', '.account-button']) {
+      const b = await box(page.locator(selector));
+      expect(b.x, `${selector} at ${size.width}`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${selector} at ${size.width}`).toBeLessThanOrEqual(size.width);
+      await expectTappable(page.locator(selector), `${selector} at ${size.width}`);
+    }
+    // The title is not squeezed away by the buttons, and the account stays on its line.
+    const title = await box(page.locator('.board-title'));
+    expect(title.width, `title at ${size.width}`).toBeGreaterThan(200);
+    const account = await box(page.locator('.account-button'));
+    expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
+    // A button whose words are hidden keeps its name.
+    await expect(page.getByRole('button', { name: 'History' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^\d+ problems?$/ })).toBeVisible();
+    // The account menu opens on the screen, and can be scrolled when the screen is low.
+    await page.locator('.account-button').click();
+    const menu = page.getByRole('menu', { name: 'Account' });
+    const m = await box(menu);
+    expect(m.x).toBeGreaterThanOrEqual(0);
+    expect(m.x + m.width).toBeLessThanOrEqual(size.width);
+    expect(m.y + m.height, `menu at ${size.width}x${size.height}`).toBeLessThanOrEqual(size.height);
+    await menu.getByRole('menuitem', { name: 'Sign out' }).scrollIntoViewIfNeeded();
+    await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toBeInViewport();
+    await expectTappable(menu.getByRole('menuitem', { name: /^Settings/ }), 'a menu item');
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('a tile\'s title keeps its room, its buttons take a finger, and its menu opens where it can be seen', async ({ world }) => {
+  const { page } = await phone(world);
+  const tile = page.locator(pinned('echo'));
+  // Shared with everyone and its page: the badge gives way before the title does.
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view', page: true } })).status()).toBe(200);
+  await expect(tile.locator('.share-badge')).toBeVisible();
+  for (const size of PHONES) {
+    await page.setViewportSize(size);
+    const title = tile.locator('.tile-title');
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth), `the title "Echo" whole at ${size.width}`).toBe(true);
+    // 44 by 44; in a tile of a few of the grid's columns (a phone on its side) as tall as the bar and
+    // narrower: 36 pixels up to 300 pixels of tile, less up to 200 (styles.css), and always inside it.
+    const t = await box(tile);
+    const least = t.width > 300 ? 44 : t.width > 200 ? 36 : 16;
+    for (const button of await tile.locator('.tile-bar button, .tile-bar a').all()) {
+      const area = await tapArea(button);
+      expect(area.height, `a tile's button at ${size.width}`).toBeGreaterThanOrEqual(44);
+      expect(area.width, `a tile's button at ${size.width}, in a tile ${t.width} wide`).toBeGreaterThanOrEqual(least);
+      const b = await box(button);
+      expect(b.x + b.width, `a tile's button inside the tile at ${size.width}`).toBeLessThanOrEqual(t.x + t.width);
+    }
+  }
+  // Every tile's buttons stay inside it, the narrowest of the grid included.
+  for (const size of PHONES) {
+    await page.setViewportSize(size);
+    for (const each of await page.locator('[data-zone="pinned"].tile').all()) {
+      const t = await box(each);
+      for (const button of await each.locator('.tile-bar button, .tile-bar a').all()) {
+        const b = await box(button);
+        expect(b.x + b.width, `${await each.getAttribute('data-widget')} at ${size.width}`).toBeLessThanOrEqual(t.x + t.width + 0.5);
+      }
+    }
+  }
+  // A tile low on the screen: its menu opens above the button rather than past the screen's end.
+  await page.setViewportSize(PHONES[0]!);
+  await tile.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - window.innerHeight + 60));
+  await tile.getByRole('button', { name: 'More for Echo' }).click();
+  const menu = page.getByRole('menu', { name: 'More for Echo' });
+  await expect(menu).toBeVisible();
+  const m = await box(menu);
+  expect(m.y).toBeGreaterThanOrEqual(0);
+  expect(m.y + m.height).toBeLessThanOrEqual(PHONES[0]!.height);
+});
+
+test('every input has text of 16 pixels and every control in the settings takes a finger', async ({ world }) => {
+  const { page } = await phone(world, { width: 390, height: 844 });
+  const dialog = await openSettings(page);
+  // The list: the search and every entry.
+  await expect(dialog.getByRole('searchbox')).toBeVisible();
+  expect(await dialog.getByRole('searchbox').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  for (const entry of await settingsList(page).getByRole('link').all()) await expectTappable(entry, `the entry ${await entry.textContent()}`);
+  for (const tab of ['Look', 'Models and internet', 'Secrets', 'Database', 'Page settings']) {
+    if (await dialog.getByRole('button', { name: 'Back to the settings' }).isVisible()) await dialog.getByRole('button', { name: 'Back to the settings' }).click();
+    await settingsList(page).getByRole('link', { name: tab }).click();
+    await expect(dialog.getByRole('heading', { name: tab, level: 2 })).toBeVisible();
+    for (const input of await dialog.locator('input:not([type=radio]):not([type=checkbox]):not([type=range]):not([type=file]):not([type=color]), select, textarea').all()) {
+      if (!(await input.isVisible())) continue;
+      expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), `an input in ${tab}`).toBeGreaterThanOrEqual(16);
+    }
+    for (const control of await dialog.locator('button:visible, [role=radio]:visible, .segmented label:visible').all()) {
+      if (await control.isDisabled()) continue;
+      await expectTappable(control, `${tab}: ${(await control.getAttribute('aria-label')) ?? (await control.textContent())?.trim()}`);
+    }
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+});
+
+test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the screen, and the page behind a dialog stays still', async ({ world, browserName }) => {
+  let release!: () => void;
+  const answering = new Promise<void>((resolve) => (release = resolve));
+  const { page } = await phone(world, { width: 390, height: 844 }, async (run, r) => {
+    await r.runEvents(run.run, [{ type: 'activity', label: 'Lese die Wettervorhersage' }]);
+    await answering;
+    const long = Array.from({ length: 40 }, (_, i) => `Zeile ${i + 1}: Donaudampfschifffahrtsgesellschaftskapitänsmütze und https://www.dwd.de/DE/wetter/vorhersage_aktuell/berlin_brandenburg/vhs_bbb_node.html`).join('\n\n');
+    await r.runEvents(run.run, [{ type: 'end', ok: true, text: `${long}\n\n| Tag | Temperatur | Niederschlag | Wind |\n| --- | --- | --- | --- |\n| Freitag | 4 bis 7 °C | 85 % | Südwest, 35 km/h, Böen bis 60 km/h |`, error: null, commit: null }]);
+  });
+  // The settings, with the keyboard up: Done is on the screen without scrolling to it.
+  await openSetting(page, 'Look');
+  const dialog = page.locator('dialog.settings-dialog');
+  await expect(dialog).toBeVisible();
+  // The board behind it, scrolled a little (a script may, a finger may not).
+  await page.evaluate(() => document.documentElement.scrollTo(0, 120));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+  await page.setViewportSize(KEYBOARD);
+  await expect.poll(async () => (await box(dialog)).y + (await box(dialog)).height).toBeLessThanOrEqual(KEYBOARD.height + 0.5);
+  await expect(dialog.getByRole('button', { name: 'Done' })).toBeInViewport();
+  // The page behind it stays where it was, whatever the finger does over the dimmed part.
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+  // (Mobile WebKit has no wheel.)
+  if (browserName === 'chromium') {
+    await page.mouse.move(195, 10);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(200);
+  }
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+
+  // The chat: a long answer wraps, and the input and Send stay above the keyboard while it has the focus.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const input = page.getByLabel('Message to the assistant');
+  await input.fill('Wie wird das Wetter morgen?');
+  await input.press('Enter');
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  // While the agent works, the chat button says so, also where its word is hidden.
+  await expect(panel.locator('.chat-live')).toBeVisible();
+  await expect(page.locator('.chat-button-dot')).toBeVisible();
+  release();
+  await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toContainText('Zeile 40');
+  await page.setViewportSize(KEYBOARD);
+  await input.focus();
+  await expect(input).toBeInViewport();
+  await expect(panel.getByRole('button', { name: 'Send' })).toBeInViewport();
+  expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  await expectTappable(panel.getByRole('button', { name: 'Send' }), 'Send');
+  await expectTappable(panel.getByRole('button', { name: 'Close the chat' }), 'Close the chat');
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  const p = await box(panel);
+  expect(p.x).toBeGreaterThanOrEqual(0);
+  expect(p.x + p.width).toBeLessThanOrEqual(KEYBOARD.width);
+});
+
+test('arranging with a finger: a swipe over the tiles scrolls the board, and a tile that is held moves', async ({ world, browserName }) => {
+  test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
+  const { page, runner } = await phone(world, { width: 844, height: 390 });
+  await page.getByRole('button', { name: 'Arrange' }).click();
+  await expect(page.locator('.arrange-hint-touch')).toBeVisible();
+  await expect(page.locator('.arrange-hint-pointer')).toBeHidden();
+  const layer = page.locator('.arrange-layer[data-widget="echo"]');
+  await layer.scrollIntoViewIfNeeded();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+
+  // The tile near the top of the screen (what others share with everyone on the server makes the tray
+  // above the grid taller), and the board at rest: a finger that lands on a page still gliding stops
+  // it instead of holding a tile.
+  const rest = await layer.evaluate((el) => Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 60)));
+  const settle = () =>
+    expect
+      .poll(async () => {
+        await page.evaluate((y) => window.scrollTo(0, y), rest);
+        await page.waitForTimeout(250);
+        return page.evaluate(() => window.scrollY);
+      })
+      .toBe(rest);
+  await settle();
+
+  // A swipe up over a tile scrolls the board and moves nothing.
+  const start = await box(layer);
+  const edits = () => runner.received.filter((t) => t.type === 'board-edit').length;
+  const before = edits();
+  await touch('touchStart', start.x + start.width / 2, start.y + 130);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', start.x + start.width / 2, start.y + 130 - i * 10);
+  await touch('touchEnd');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(rest + 20);
+  await page.waitForTimeout(700);
+  expect(edits()).toBe(before);
+
+  // Held a moment, then dragged two columns to the right: the tile moves, and the page does not scroll.
+  await settle();
+  const tile = await box(layer);
+  const column = (await box(page.locator('.grid'))).width / 12;
+  const x = tile.x + tile.width / 2;
+  const y = tile.y + Math.min(tile.height / 2, 60);
+  await touch('touchStart', x, y);
+  // Picked up once held (350 ms): the cell says so.
+  await expect(page.locator('.cell[data-moving]')).toHaveCount(1);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', x + (i * column * 2.2) / 10, y);
+  await touch('touchEnd');
+  expect(await page.evaluate(() => window.scrollY)).toBe(rest);
+  const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((p) => p.widget === 'echo' && p.x === 2)));
+  expect(edit.layout?.pinned.find((p) => p.widget === 'echo')).toMatchObject({ x: 2, y: 0 });
+  // The corner and the remove button take a finger.
+  await expectTappable(page.locator('.arrange-layer[data-widget="echo"] .arrange-resize'), 'the corner');
+  await expectTappable(page.locator('.arrange-layer[data-widget="echo"] .arrange-remove'), 'the remove button');
+});
+
+test('on a phone on its side, nothing is under the notch or the home indicator', async ({ world, browserName }) => {
+  test.skip(browserName !== 'chromium', 'safe areas are set through the DevTools protocol');
+  const { page } = await phone(world, { width: 844, height: 390 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride' as never, { insets: { top: 0, left: 47, right: 47, bottom: 21 } } as never);
+  await page.goto('/');
+  for (const selector of ['.board-title', '.account-button', pinned('echo')]) {
+    const b = await box(page.locator(selector));
+    expect(b.x, selector).toBeGreaterThanOrEqual(47);
+    expect(b.x + b.width, selector).toBeLessThanOrEqual(844 - 47);
+  }
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const chat = page.getByRole('complementary', { name: 'Chat' });
+  // Once it has slid in.
+  await expect.poll(async () => (await box(chat)).x + (await box(chat)).width).toBeLessThanOrEqual(844 - 47);
+  const send = await box(page.getByRole('button', { name: 'Send' }));
+  expect(send.y + send.height).toBeLessThanOrEqual(390 - 21);
+});
+
+test('a sign-in that waits for a pasted code is still there after the page was loaded again, as a phone does with a tab in the background', async ({ world }) => {
+  const user = await world.user('reload', {
+    name: NAME,
+    viewport: { width: 390, height: 844 },
+    touch: true,
+    async onLogin(login, r) {
+      await r.loginStep(login.id, { step: 'link', url: 'https://claude.ai/oauth/authorize?code=true&state=made-up', userCode: null });
+      await r.askForCode(login.id);
+    },
+  });
+  await user.runner.connect();
+  await user.runner.reportAgents({ claude: { ...agent, signedIn: false, method: null } });
+  const { page, runner } = user;
+  await page.goto('/');
+  await openSetting(page, 'Agent sign-in');
+  await page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
+  await dialog.getByRole('button', { name: 'Start sign-in' }).click();
+  await expect(dialog.getByLabel('Code from claude.ai')).toBeEnabled();
+  // The user went to the vendor's site; coming back, the phone loads the page again.
+  await page.reload();
+  const field = dialog.getByLabel(/^Code from/);
+  await expect(field).toBeEnabled();
+  expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  await field.fill('pasted-after-reload#state');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
+  expect(runner.codes).toEqual(['pasted-after-reload#state']);
+});
+
+
+// On a phone: the agents panel with points that are not built (Cursor with
+// nothing built, Antigravity run the way numbered 1), and one's own page that is off.
+test('the agents panel with points not built yet, and one\'s own page that is off, stay on the screen and take a finger', async ({ world }) => {
+  const { page, runner, handle } = await phone(world);
+  await runner.reportAgents({
+    claude: agent,
+    cursor: { ...agent, version: '2026.11.20', signedIn: null, method: null, internetLevels: ['open'] },
+    antigravity: { ...agent, version: '1.5.17', internetLevels: ['search', 'open'] },
+  });
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin }, data: { lists: [], instance: false, page: true } })).status()).toBe(200);
+  for (const size of PHONES) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    await openSetting(page, 'Agent sign-in');
+    const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await expect(dialog).toBeVisible();
+    const d = await box(dialog);
+    for (const name of ['cursor', 'antigravity']) {
+      const section = dialog.locator(`[data-agent="${name}"]`).getByTestId('separation');
+      await expect(section.locator('[data-state="not_built"]').first()).toBeVisible();
+      await expect(section.getByTestId('separation-not-built')).toBeVisible();
+      for (const part of await section.locator('.separation-point, .separation-not-built').all()) {
+        const b = await box(part);
+        expect(b.x, `${name} at ${size.width}`).toBeGreaterThanOrEqual(d.x - 0.5);
+        expect(b.x + b.width, `${name} at ${size.width}`).toBeLessThanOrEqual(d.x + d.width + 0.5);
+      }
+      // "Not built yet" whole, beside a sentence that wraps.
+      for (const chip of await section.locator('.separation-chip').all()) {
+        expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth), `a chip of ${name} at ${size.width}`).toBe(true);
+      }
+    }
+    const check = dialog.locator('[data-agent="claude"]').getByTestId('separation').getByRole('button', { name: 'Check' });
+    await check.scrollIntoViewIfNeeded();
+    await expectTappable(check, `Check at ${size.width}`);
+    expect(await sideways(page), `the agents panel at ${size.width}x${size.height}`).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+
+    await page.goto(`/${handle}`);
+    const off = page.getByTestId('own-page-off');
+    await expect(off.getByRole('heading', { name: 'Your page is off' })).toBeVisible();
+    await expect(off.getByTestId('own-page-waiting')).toHaveText('1 tile is marked “On my page” and waits there.');
+    expect(await sideways(page), `the page that is off at ${size.width}x${size.height}`).toBeLessThanOrEqual(0);
+    for (const link of await off.getByRole('link').all()) {
+      await expectTappable(link, `${await link.textContent()} at ${size.width}`);
+      const b = await box(link);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+      expect(b.y + b.height, `${await link.textContent()} at ${size.width}x${size.height}`).toBeLessThanOrEqual(size.height);
+    }
+  }
+});

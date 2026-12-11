@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Weltzeit",
+  "description": "Uhren für mehrere Städte (Berlin, New York, Tokio) mit Zeigern, Tag/Nacht und Abstand zur Ortszeit. Daten: { clocks: [{ label, timeZone }] }",
+  "size": { "w": 6, "h": 2 },
+  "dataVersion": 1
+}

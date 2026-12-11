@@ -1,0 +1,37 @@
+name: An idea
+description: Something Tilee could do, or do differently.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Do not paste keys, tokens, passwords, mail addresses, or other people's data.
+        An idea for a tile goes to the gallery of shared tile ideas, not here.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What would change for a person using Tilee, or for whoever runs a server.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What you are trying to do, and what is in the way today.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit you use
+      placeholder: 0.1.0, or a commit such as 9f2c1e7
+  - type: dropdown
+    id: runs
+    attributes:
+      label: How it runs
+      options:
+        - On my own computer (pnpm dev, local mode)
+        - On a server (Docker)
+        - A workspace on my own computer, connected to a server
+        - Something else

@@ -1,0 +1,259 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  .head { display: flex; align-items: baseline; gap: 8px; }
+  .head .day { font-size: clamp(17px, 6vmin, 22px); font-weight: 650; }
+  .head .date { color: var(--board-muted); }
+  .head .next { margin-left: auto; font-size: 12px; color: var(--board-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .allday { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip {
+    max-width: 100%; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface));
+  }
+  ol { list-style: none; margin: 0; padding: 0; }
+  .ev { display: grid; grid-template-columns: 82px 1fr; gap: 8px; padding: 5px 0 5px 8px; border-left: 2px solid var(--board-border); }
+  .ev + .ev { margin-top: 2px; }
+  .ev .time { color: var(--board-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ev .what { min-width: 0; }
+  .ev .title { font-weight: 600; overflow-wrap: anywhere; }
+  .ev .where { color: var(--board-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev.past { opacity: 0.5; }
+  .ev.past .title { font-weight: 500; }
+  .ev.ongoing { border-left-color: var(--board-accent); background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface)); border-radius: 0 6px 6px 0; }
+  .ev.ongoing .time { color: var(--board-accent); }
+  .now { display: flex; align-items: center; gap: 6px; margin: 3px 0 3px -4px; font-size: 11px; font-weight: 600; color: var(--board-danger); }
+  .now::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--board-danger); flex: none; }
+  .now::after { content: ''; flex: 1; height: 1.5px; background: var(--board-danger); }
+  .free { color: var(--board-muted); font-size: 12px; padding-left: 10px; }
+
+  .group h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-muted); }
+  .group .ev { grid-template-columns: 46px 1fr; padding-top: 3px; padding-bottom: 3px; }
+  .group .ev .title { font-weight: 500; }
+  .group .chip { background: var(--board-bg); }
+
+  .foot { font-size: 11px; color: var(--board-muted); }
+  .foot.stale { color: var(--board-warning); }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty svg { width: 38px; height: 38px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+
+  @media (max-width: 300px) { .ev { grid-template-columns: 46px 1fr; } .ev .end { display: none; } .head .next { display: none; } }
+  @media (max-height: 260px) { .group { display: none; } }
+  @media (max-height: 160px) { .ev .where, .foot, .allday { display: none; } }
+</style>
+</head>
+<body>
+<div class="head" id="head" hidden>
+  <span class="day">Today</span>
+  <span class="date" id="date"></span>
+  <span class="next" id="next"></span>
+</div>
+<div class="scroll" id="scroll" hidden>
+  <div class="allday" id="allday"></div>
+  <ol id="today"></ol>
+  <div id="later"></div>
+</div>
+<div class="foot" id="foot" hidden></div>
+<div class="empty" id="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+  <strong>No calendar yet</strong>
+  <span>Your events appear after the agenda routine has run once.</span>
+</div>
+<script>
+  // Data (dataVersion 1), written by the "Agenda" routine from the user's calendar every hour:
+  // { "updatedAt": ISO time, "days"?: number,   // how many days to show, today included (default 5)
+  //   "events": [ { "title": string, "start": ISO time | "YYYY-MM-DD", "end"?: ISO time | "YYYY-MM-DD",
+  //                 "allDay"?: boolean, "location"?: string, "calendar"?: string } ] }
+  // All-day events use plain dates and an exclusive "end", as calendar exports do.
+  const $ = (id) => document.getElementById(id);
+  const LOCALE = 'en-GB';
+  const DEFAULT_DAYS = 5;
+  const STALE_AFTER = 3 * 3600e3;
+  const timeFmt = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const dateFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+  const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' });
+  let data = null;
+
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  function localDate(s) {
+    const [y, m, d] = s.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  function addDays(date, n) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+  function startOfDay(date) {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  function parse(e) {
+    if (!e || typeof e.title !== 'string' || !e.start) return null;
+    const allDay = e.allDay === true || isDate(e.start);
+    const start = allDay ? localDate(String(e.start).slice(0, 10)) : new Date(e.start);
+    if (Number.isNaN(start.getTime())) return null;
+    let end = e.end ? (allDay ? localDate(String(e.end).slice(0, 10)) : new Date(e.end)) : null;
+    if (allDay && (!end || Number.isNaN(end.getTime()) || end <= start)) end = addDays(start, 1);
+    if (!allDay && (!end || Number.isNaN(end.getTime()) || end < start)) end = start;
+    return { title: e.title, location: typeof e.location === 'string' ? e.location : '', allDay, start, end };
+  }
+
+  // Events that touch [from, to): multi-day events show on each of their days.
+  const within = (events, from, to) => events.filter((e) => e.start < to && (e.end > from || (+e.end === +e.start && e.start >= from)));
+
+  function until(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 1) return 'now';
+    if (min < 60) return `in ${min} min`;
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `in ${h} h ${m} min` : `in ${h} h`;
+  }
+
+  function chip(e) {
+    const s = document.createElement('span');
+    s.className = 'chip';
+    s.textContent = e.title;
+    s.title = e.location ? `${e.title} · ${e.location}` : e.title;
+    return s;
+  }
+
+  function row(e, day, { compact = false, now = null } = {}) {
+    const li = document.createElement('li');
+    li.className = 'ev';
+    if (now && e.end <= now && +e.end !== +e.start) li.classList.add('past');
+    else if (now && e.start <= now && (e.end > now)) li.classList.add('ongoing');
+    else if (now && +e.end === +e.start && e.start < now) li.classList.add('past');
+    const time = document.createElement('span');
+    time.className = 'time';
+    const startsBefore = e.start < day;
+    const endsAfter = e.end > addDays(day, 1);
+    const from = startsBefore ? '…' : timeFmt.format(e.start);
+    time.textContent = from;
+    if (!compact && +e.end !== +e.start) {
+      const end = document.createElement('span');
+      end.className = 'end';
+      end.textContent = `–${endsAfter ? '…' : timeFmt.format(e.end)}`;
+      time.append(end);
+    }
+    const what = document.createElement('div');
+    what.className = 'what';
+    const title = document.createElement('div');
+    title.className = 'title';
+    title.textContent = e.title;
+    what.append(title);
+    if (e.location && !compact) {
+      const where = document.createElement('div');
+      where.className = 'where';
+      where.textContent = e.location;
+      where.title = e.location;
+      what.append(where);
+    }
+    li.append(time, what);
+    return li;
+  }
+
+  function render() {
+    const events = (Array.isArray(data?.events) ? data.events : []).map(parse).filter(Boolean)
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+    const ok = Boolean(data) && Array.isArray(data.events);
+    for (const id of ['head', 'scroll', 'foot']) $(id).hidden = !ok;
+    $('empty').hidden = ok;
+    if (!ok) return;
+
+    const now = new Date();
+    const today = startOfDay(now);
+    const tomorrow = addDays(today, 1);
+    $('date').textContent = dateFmt.format(now);
+
+    const todays = within(events, today, tomorrow);
+    const allDay = todays.filter((e) => e.allDay);
+    const timed = todays.filter((e) => !e.allDay);
+    $('allday').hidden = allDay.length === 0;
+    $('allday').replaceChildren(...allDay.map(chip));
+
+    // Today's list with a "now" line before the first event that has not started yet.
+    const items = [];
+    let lineDone = false;
+    const nowLine = () => {
+      const div = document.createElement('li');
+      div.className = 'now';
+      div.textContent = timeFmt.format(now);
+      return div;
+    };
+    for (const e of timed) {
+      if (!lineDone && e.start > now) { items.push(nowLine()); lineDone = true; }
+      items.push(row(e, today, { now }));
+    }
+    if (timed.length && !lineDone && timed.every((e) => e.end <= now)) items.push(nowLine());
+    if (!timed.length) {
+      const free = document.createElement('li');
+      free.className = 'free';
+      free.textContent = allDay.length ? 'No other events today' : 'Nothing on today';
+      items.push(free);
+    }
+    $('today').replaceChildren(...items);
+
+    const next = timed.find((e) => e.start > now);
+    const ongoing = timed.find((e) => e.start <= now && e.end > now);
+    $('next').textContent = ongoing
+      ? `Now: ${ongoing.title}`
+      : next ? `${next.title} ${until(next.start - now)}` : '';
+
+    // The next days, grouped; all-day events first.
+    const days = Number.isInteger(data.days) && data.days > 0 ? Math.min(data.days, 14) : DEFAULT_DAYS;
+    const groups = [];
+    for (let i = 1; i < days; i++) {
+      const day = addDays(today, i);
+      const list = within(events, day, addDays(day, 1));
+      if (!list.length) continue;
+      const g = document.createElement('section');
+      g.className = 'group';
+      const h = document.createElement('h3');
+      h.textContent = i === 1 ? `Tomorrow · ${dateFmt.format(day)}` : dateFmt.format(day);
+      g.append(h);
+      const chips = list.filter((e) => e.allDay);
+      if (chips.length) {
+        const box = document.createElement('div');
+        box.className = 'allday';
+        box.style.marginBottom = '4px';
+        box.append(...chips.map(chip));
+        g.append(box);
+      }
+      const ol = document.createElement('ol');
+      ol.append(...list.filter((e) => !e.allDay).map((e) => row(e, day, { compact: true })));
+      g.append(ol);
+      groups.push(g);
+    }
+    $('later').replaceChildren(...groups);
+
+    const updated = Date.parse(data.updatedAt);
+    const age = Date.now() - updated;
+    $('foot').classList.toggle('stale', age > STALE_AFTER);
+    $('foot').textContent = Number.isFinite(updated)
+      ? `Updated ${age < 60e3 ? 'just now' : rtf.format(-Math.round(age / (age < 3600e3 ? 60e3 : 3600e3)), age < 3600e3 ? 'minute' : 'hour')}`
+        + (age > STALE_AFTER ? ' · the routine may not have run' : '')
+      : '';
+  }
+
+  board.onData((value) => { data = value; render(); });
+  setInterval(render, 60 * 1000);   // moves the "now" line and the countdown
+</script>
+</body>
+</html>

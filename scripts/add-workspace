@@ -1,0 +1,320 @@
+#!/usr/bin/env bash
+# Creates one user's workspace: its own network (which the hub joins), four volumes (the repo, the
+# homes, the database and the file space), a workspace token from the hub's admin CLI, and the
+# container with resource limits. Run on the server
+# by an administrator, after scripts/up.
+#
+#   scripts/add-workspace <handle>              create the workspace
+#   scripts/add-workspace <handle> --recreate   replace the container, for example with a new
+#                                               image; the old one is stopped first, so that its
+#                                               database shuts down cleanly (a running job is cut
+#                                               off and reported as failed); volumes (repo, logins,
+#                                               database, files) are kept, a missing one is made,
+#                                               the token is renewed, and the network stays as it
+#                                               is
+#
+# Its own network: a new one gets the first free block of BOARD_WS_SUBNET_SIZE (default
+# 28: 14 addresses, of which the network uses three) inside BOARD_WS_SUBNETS (default 10.84.0.0/16,
+# 4,096 networks), free meaning that it overlaps no subnet of any Docker network on this machine.
+# Before it uses the range, the script refuses (exit code 2) a range that overlaps a route of this
+# machine that is not Docker's own, read with `ip -4 route`. It starts nothing to read them: a create
+# of the provisioner's (in a container without network) uses what scripts/start-provisioner checked
+# on the host at the provisioner's start; on macOS with Docker Desktop the check is left out, saying
+# so; anywhere else without the host's routes it refuses (exit code 1).
+#
+# Every workspace's container has the hostname `workspace`: Docker answers a
+# container's hostname to the others on its network, which is the hub, so it must never be a name
+# an account chose.
+#
+# Before the container starts, a short-lived container prepares the volumes for the image and
+# writes the token into a file that only the runner reads (runner/exec/board-prep). The workspace
+# then starts with exactly three capabilities (SETUID, SETGID, NET_ADMIN) and no-new-privileges,
+# and gives them up at once. Once it has started, the script marks it in the hub as running with
+# separate users: without that mark the hub offers it no secrets, no Connect
+# and no Check, whatever its runner says.
+#
+# Limits (environment): BOARD_WS_MEMORY (default 2g), BOARD_WS_CPUS (2), BOARD_WS_PIDS (1024), and
+# BOARD_WS_ALLOWANCE (8g): the allowance for the file space and the database together,
+# which the runner keeps; it is not a limit of the file system. See scripts/lib.sh for the rest.
+#
+# Its runtime: BOARD_WS_RUNTIME=<name> starts the container under that runtime of
+# Docker's, which `docker info` must list; without it a new container gets Docker's default, and
+# --recreate keeps the runtime of the container it replaces and says so. Only Docker's runc is known
+# to keep this image's separations; another is yours to check (docker/README.md, "Another runtime").
+#
+# For the provisioner, which runs it without the hub's admin CLI and without a checkout:
+#   --token-stdin        the workspace token comes on standard input instead of from the hub's admin CLI
+#   --managed <machine>  container, network and volumes get the label board.provisioned=<machine>; an
+#                        existing one is used again only when it carries that label (a container that
+#                        does is replaced, as with --recreate), and the script stops with exit code 3,
+#                        changing nothing, when one of that name does not; no image is ever pulled
+#   --no-mark            leaves the mark of separate users to the hub
+#   --no-wait            ends once the container has started, without waiting for the runner
+#   --progress           prints "progress network", "progress volumes", "progress prepare" and
+#                        "progress start" on standard output as each step begins
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+MEMORY="${BOARD_WS_MEMORY:-2g}"
+CPUS="${BOARD_WS_CPUS:-2}"
+PIDS="${BOARD_WS_PIDS:-1024}"
+ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
+RUNTIME="${BOARD_WS_RUNTIME:-}"
+
+usage() {
+  sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+handle=""
+recreate=0
+token_stdin=0
+managed=""
+no_mark=0
+no_wait=0
+show_progress=0
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --recreate) recreate=1 ;;
+    --token-stdin) token_stdin=1 ;;
+    --managed)
+      [[ $# -gt 0 ]] || die "--managed needs the name of a machine"
+      managed="$1"
+      shift
+      [[ "$managed" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]] || die "\"$managed\" is not a machine name: lowercase letters, digits, - and _, at most 40 characters, starting with a letter or digit"
+      ;;
+    --no-mark) no_mark=1 ;;
+    --no-wait) no_wait=1 ;;
+    --progress) show_progress=1 ;;
+    -h | --help) usage ;;
+    -*) die "unknown option $arg" ;;
+    *) [[ -z "$handle" ]] || die "only one handle, please"; handle="$arg" ;;
+  esac
+done
+[[ -n "$handle" ]] || usage
+check_handle "$handle"
+set_names "$handle"
+allowance="$(allowance_bytes "$ALLOWANCE")" || die "BOARD_WS_ALLOWANCE=\"$ALLOWANCE\" is not a size such as 8g, 500m or a number of bytes"
+[[ "$allowance" -gt 0 ]] || die "BOARD_WS_ALLOWANCE must be more than 0"
+if [[ -n "$RUNTIME" ]]; then
+  [[ "$RUNTIME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "BOARD_WS_RUNTIME=\"$RUNTIME\" is not a valid Docker runtime name (letters, digits, . _ and -, such as runc)"
+fi
+check_subnet_settings
+
+# --progress: one line per step, as it begins, for the provisioner to report.
+progress() {
+  if [[ "$show_progress" == 1 ]]; then echo "progress $1"; fi
+}
+
+# --token-stdin: the token is read before anything changes, and only from standard
+# input: never an argument, never the environment.
+token=""
+if [[ "$token_stdin" == 1 ]]; then
+  if [[ -t 0 ]]; then
+    read -r -s -p "Workspace token: " token || true
+    echo >&2
+  else
+    IFS= read -r token || true
+  fi
+  [[ "$token" =~ ^bw_[A-Za-z0-9_-]{43}$ ]] || die "standard input holds no workspace token (bw_ and 43 url-safe characters); nothing was changed"
+fi
+
+container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
+docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 \
+  || die "image $WORKSPACE_IMAGE not found; build it with: docker build -f docker/workspace.Dockerfile -t $WORKSPACE_IMAGE ."
+# Not while an archive of it is written or read (the provisioner's creates wait at the hub).
+if [[ "$token_stdin" != 1 ]]; then hold_check "$handle"; fi
+
+# Every object this script makes carries board.workspace=<handle>; with --managed also the
+# provisioner's label.
+labels=(--label "$WORKSPACE_LABEL=$handle")
+
+# --managed: nothing of the workspace's names is used, replaced or removed unless it
+# carries board.provisioned=<machine>, looked at on each object before anything changes; the
+# container that prepares the volumes (board-prep-<handle>) only when it is this workspace's own. A container with the
+# label is that provisioner's earlier make of this workspace (a job given twice): it is replaced, and
+# its volumes and network are used again.
+if [[ -n "$managed" ]]; then
+  labels+=(--label "$PROVISIONED_LABEL=$managed")
+  PULL=(--pull never)
+  unmanaged=()
+  if container_exists "$CONTAINER" && [[ "$(container_label "$CONTAINER" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("container $CONTAINER"); fi
+  if network_exists "$NETWORK" && [[ "$(network_label "$NETWORK" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("network $NETWORK"); fi
+  for volume in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+    if volume_exists "$volume" && [[ "$(volume_label "$volume" "$PROVISIONED_LABEL")" != "$managed" ]]; then unmanaged+=("volume $volume"); fi
+  done
+  # A second guard: the preparing container's name is no workspace's, and one of that
+  # name that is not this workspace's own is left alone all the same.
+  if container_exists "$PREP_CONTAINER" && [[ "$(container_label "$PREP_CONTAINER" "$WORKSPACE_LABEL")" != "$handle" ]]; then unmanaged+=("container $PREP_CONTAINER"); fi
+  if [[ ${#unmanaged[@]} -gt 0 ]]; then
+    printf '%s: %s\n' "$(basename "$0")" "these exist without the label $PROVISIONED_LABEL=$managed, so nothing was changed: ${unmanaged[*]}" >&2
+    exit 3
+  fi
+  if container_exists "$CONTAINER"; then recreate=1; fi
+fi
+
+had_container=0
+if container_exists "$CONTAINER"; then
+  [[ "$recreate" == 1 ]] || die "workspace \"$handle\" exists already ($CONTAINER). Use --recreate to replace its container; the volumes are kept."
+  had_container=1
+fi
+
+# The runtime. BOARD_WS_RUNTIME names one; without it, the container that is replaced
+# keeps its own (--recreate must never put a workspace on another runtime without a word), and a new
+# one gets Docker's default. Docker names its default `runc` on a container made without one. Whether
+# Docker knows the runtime is looked at before anything changes; an old runtime that cannot be read
+# stops the script, never counts as the default.
+runtime_from=BOARD_WS_RUNTIME
+if [[ -z "$RUNTIME" && "$had_container" == 1 ]]; then
+  old_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$CONTAINER" 2>/dev/null)" \
+    || die "the runtime of $CONTAINER could not be read; nothing was changed"
+  if [[ -n "$old_runtime" && "$old_runtime" != "<no value>" && "$old_runtime" != runc ]]; then
+    [[ "$old_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
+      || die "$CONTAINER runs under a runtime whose name this script does not take; name one with BOARD_WS_RUNTIME; nothing was changed"
+    RUNTIME="$old_runtime"
+    runtime_from="the container it replaces"
+  fi
+fi
+runtime_args=()
+if [[ -n "$RUNTIME" ]]; then
+  docker_has_runtime "$RUNTIME" \
+    || die "runtime \"$RUNTIME\" ($runtime_from) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
+  runtime_args=(--runtime "$RUNTIME")
+fi
+
+# A network that is made (a new workspace's) gets a block of the range; one that exists
+# is kept. Whether the range may be used and has a free block is looked at before anything
+# changes, so that a refusal leaves the workspace running as it was.
+make_network=0
+if ! network_exists "$NETWORK"; then
+  make_network=1
+  check_range_routes
+  docker_subnets | choose_block "$WS_SUBNETS" "$WS_SUBNET_SIZE" >/dev/null \
+    || die "the range $WS_SUBNETS (BOARD_WS_SUBNETS) is full: it has no free block of /${WS_SUBNET_SIZE#/} for $NETWORK; nothing was changed"
+fi
+
+if [[ "$had_container" == 1 ]]; then
+  # Stopped first, so that its database shuts down cleanly; a job that runs is cut off and reported
+  # as failed.
+  remove_container
+  echo "Removed the old container $CONTAINER (volumes are kept)"
+fi
+
+# Its own network: the workspace reaches the hub and the internet, and no other workspace.
+progress network
+if [[ "$make_network" == 1 ]]; then
+  block="$(make_workspace_network "$NETWORK" "${labels[@]}")"
+  echo "Created network $NETWORK with the subnet $block"
+fi
+connect_hub "$NETWORK"
+echo "Connected $HUB_CONTAINER to $NETWORK as \"hub\""
+
+progress volumes
+for volume in "$REPO_VOLUME" "$HOME_VOLUME" "$DB_VOLUME" "$FILES_VOLUME"; do
+  if ! volume_exists "$volume"; then
+    docker volume create "${labels[@]}" "$volume" >/dev/null
+    echo "Created volume $volume"
+  fi
+done
+
+# A new token; the hub revokes the previous one. It goes to the preparing container on its
+# standard input only: never on a command line, never into the container's environment (where every
+# docker exec would see it), only into the runner's own file in the home volume. With --token-stdin
+# it came on standard input above, from the hub by way of the provisioner.
+if [[ "$token_stdin" != 1 ]]; then
+  admin_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js workspace-token "$handle" 2>&1)" \
+    || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output")"
+  token="$(grep -oE 'bw_[A-Za-z0-9_-]{43}' <<<"$admin_output" | head -n 1 || true)"
+  unset admin_output
+  [[ -n "$token" ]] || die "the hub's admin CLI printed no workspace token"
+fi
+
+# The volumes are prepared for this image by a container that lives only for this, has no network,
+# and holds only the rights to give files to their users: CHOWN, DAC_OVERRIDE (to read and move
+# every file), FOWNER (to set the modes of files it does not own) and FSETID (to keep the setgid bit
+# on the repo's folders). Running it again is safe; a run that stopped half-way is finished by the
+# next one.
+progress prepare
+echo "Preparing the volumes for this image"
+prepare_volumes "$token" || die "the volumes could not be prepared; nothing was started. The messages above say why; run this again once it is fixed."
+unset token
+
+# The runner sends the token over plain http only to this computer and to the
+# one host named here, the host of the hub address this script gives the workspace (`hub` by default,
+# the alias connect_hub gives the hub on the workspace's network).
+PLAIN_HTTP_ENV=()
+if [[ "$HUB_URL" == http://* ]]; then
+  plain_host="${HUB_URL#http://}"
+  plain_host="${plain_host%%[/:]*}"
+  if [[ -n "$plain_host" ]]; then PLAIN_HTTP_ENV=(--env "BOARD_HUB_PLAIN_HTTP_HOST=$plain_host"); fi
+fi
+
+progress start
+docker run --detach ${PULL[@]+"${PULL[@]}"} \
+  ${runtime_args[@]+"${runtime_args[@]}"} \
+  --name "$CONTAINER" \
+  --hostname workspace \
+  "${labels[@]}" \
+  --network "$NETWORK" \
+  --restart unless-stopped \
+  --stop-timeout 30 \
+  --memory "$MEMORY" --memory-swap "$MEMORY" \
+  --cpus "$CPUS" \
+  --pids-limit "$PIDS" \
+  --security-opt no-new-privileges:true \
+  --cap-drop ALL \
+  --cap-add SETUID --cap-add SETGID --cap-add NET_ADMIN \
+  --env BOARD_HUB_URL="$HUB_URL" \
+  ${PLAIN_HTTP_ENV[@]+"${PLAIN_HTTP_ENV[@]}"} \
+  --env BOARD_ALLOWANCE="$allowance" \
+  --volume "$REPO_VOLUME:/workspace" \
+  --volume "$HOME_VOLUME:/home" \
+  --volume "$DB_VOLUME:/var/lib/board/db" \
+  --volume "$FILES_VOLUME:/files" \
+  --mount "type=volume,source=$FILES_VOLUME,target=/files/kept,volume-subpath=kept" \
+  "$WORKSPACE_IMAGE" >/dev/null
+runtime_text=""
+if [[ -n "$RUNTIME" ]]; then
+  runtime_text=", runtime $RUNTIME"
+  if [[ "$runtime_from" != BOARD_WS_RUNTIME ]]; then runtime_text="$runtime_text, kept from the container it replaced"; fi
+fi
+echo "Started $CONTAINER (memory $MEMORY, cpus $CPUS, pids $PIDS, allowance $ALLOWANCE for files and database$runtime_text)"
+
+# The volumes are prepared for this image, which runs with separate users, and
+# the workspace has started: the hub may believe its runner when it says so. Only this script sets
+# the mark; the admin CLI's `separate-users <handle> off` takes it away. With --no-mark the hub sets
+# it itself, when the provisioner's create ends well.
+if [[ "$no_mark" == 1 ]]; then
+  echo "Left the mark of separate users to the hub (--no-mark)"
+elif mark_separate_users "$handle" on >/dev/null 2>&1; then
+  echo "Marked $handle's workspace in the hub as running with separate users"
+else
+  echo "Warning: the hub's admin CLI could not mark $handle's workspace as running with separate users;" >&2
+  echo "until it is marked, the hub offers it no secrets, Connect or Check. Mark it by hand:" >&2
+  echo "  docker exec $HUB_CONTAINER node hub/dist/admin.js separate-users $handle on" >&2
+fi
+
+# --no-wait: the hub waits for the runner itself.
+[[ "$no_wait" != 1 ]] || exit 0
+
+# Wait briefly for the runner to reach the hub, so a problem shows up here and not later.
+for _ in $(seq 1 30); do
+  if docker logs "$CONTAINER" 2>&1 | grep -q 'triggers.connected'; then
+    echo "The runner is connected to the hub."
+    echo
+    echo "Next: $handle signs in to an agent with \"Connect\" in the agents panel of the board"
+    echo "(Claude Code, Codex), or in a shell of that CLI's user in the workspace:"
+    echo "  scripts/ws $handle --as claude      (codex, cursor, agy, copilot: the same)"
+    exit 0
+  fi
+  container_running "$CONTAINER" || break
+  sleep 1
+done
+echo "The runner has not connected to the hub yet. Its last log lines:" >&2
+docker logs --tail 15 "$CONTAINER" >&2 || true
+exit 1

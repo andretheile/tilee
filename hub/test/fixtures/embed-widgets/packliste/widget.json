@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Packliste",
+  "description": "Packliste mit wiederverwendbaren Vorlagen (Strand, Wandern, Business) und Kategorien; abhaken und für die nächste Reise zurücksetzen. Data: { templates: [{ id, name, items: [{ id, text, category }] }], active: [id], packed: [id] }",
+  "size": { "w": 4, "h": 6 },
+  "dataVersion": 1
+}

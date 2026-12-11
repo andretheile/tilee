@@ -1,0 +1,78 @@
+// First start: an empty workspace is filled from the template and gets its initial commit.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Git } from '../src/git.ts';
+import { INITIAL_MESSAGE, prepareWorkspace } from '../src/init.ts';
+import { TEMPLATE_DIR, cleanupTmp, git, gitEnv, memoryLogger, tmpDir, write } from './helpers.ts';
+
+afterEach(cleanupTmp);
+
+describe('first start', () => {
+  it('fills an empty folder from the template, writes the hub URL and makes the initial commit', async () => {
+    const dir = tmpDir();
+    const home = tmpDir('home-');
+    const env = gitEnv(home);
+    const log = memoryLogger();
+    const result = await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log });
+    expect(result.created).toBe(true);
+
+    for (const f of ['AGENTS.md', 'CLAUDE.md', 'board.json', 'theme.json', 'bin/board', 'widgets/weather/refresh.mjs', 'widgets/todo/index.html']) {
+      expect(fs.existsSync(path.join(dir, f)), f).toBe(true);
+    }
+    // Modes survive the copy: the helper CLI and refresh scripts stay executable.
+    expect(fs.statSync(path.join(dir, 'bin/board')).mode & 0o111).not.toBe(0);
+    expect(fs.statSync(path.join(dir, 'widgets/weather/refresh.mjs')).mode & 0o111).not.toBe(0);
+
+    const config = JSON.parse(fs.readFileSync(path.join(dir, '.board/config.json'), 'utf8'));
+    expect(config).toEqual({ hubUrl: 'http://hub:4400' });
+
+    expect(git(dir, env, 'log', '--format=%s')).toBe(INITIAL_MESSAGE);
+    expect(git(dir, env, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+    expect(git(dir, env, 'status', '--porcelain')).toBe(''); // .board/ is ignored
+    expect(git(dir, env, 'ls-files')).not.toContain('.board');
+    expect(git(dir, env, 'show', 'HEAD:bin/board').length).toBeGreaterThan(100);
+    expect(git(dir, env, 'ls-files', '-s', 'bin/board')).toMatch(/^100755 /);
+
+    // No identity was configured, so one was set for the workspace user (global config only).
+    expect(git(dir, env, 'config', '--global', 'user.name')).toBe('Board workspace');
+    expect(fs.existsSync(path.join(dir, '.git', 'config')) && fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8')).not.toContain('Board workspace');
+    expect(log.has('workspace.created')).toBe(true);
+    expect(log.has('git.initial-commit')).toBe(true);
+  });
+
+  it('keeps an existing git identity', async () => {
+    const dir = tmpDir();
+    const home = tmpDir('home-');
+    write(home, '.gitconfig', '[user]\n\tname = Alex\n\temail = alex@example.invalid\n');
+    const env = gitEnv(home);
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log: memoryLogger() });
+    expect(git(dir, env, 'log', '--format=%an <%ae>')).toBe('Alex <alex@example.invalid>');
+    expect(fs.readFileSync(path.join(home, '.gitconfig'), 'utf8')).not.toContain('Board workspace');
+  });
+
+  it('leaves an existing workspace alone apart from the hub URL, and never writes the token', async () => {
+    const dir = tmpDir();
+    const env = gitEnv(tmpDir('home-'));
+    const g = new Git(dir, env);
+    await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: g, log: memoryLogger() });
+    write(dir, 'board.json', '{"edited":true}');
+    write(dir, '.board/config.json', JSON.stringify({ hubUrl: 'http://old:4400', token: 'bw_kept_by_user' }));
+
+    const result = await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: g, log: memoryLogger() });
+    expect(result.created).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'board.json'), 'utf8')).toBe('{"edited":true}');
+    expect(git(dir, env, 'rev-list', '--count', 'HEAD')).toBe('1');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, '.board/config.json'), 'utf8'))).toEqual({ hubUrl: 'http://hub:4400', token: 'bw_kept_by_user' });
+  });
+
+  it('treats a folder holding only .board/ as empty', async () => {
+    const dir = tmpDir();
+    write(dir, '.board/config.json', '{}');
+    const env = gitEnv(tmpDir('home-'));
+    const result = await prepareWorkspace({ dir, templateDir: TEMPLATE_DIR, hubUrl: 'http://hub:4400', git: new Git(dir, env), log: memoryLogger() });
+    expect(result.created).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(true);
+  });
+});

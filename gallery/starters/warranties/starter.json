@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["warranty", "returns", "purchases", "receipts", "deadlines", "money"],
+  "en": {
+    "title": "Warranties and return windows",
+    "description": "What you bought, how many days are left to send it back and how long the warranty still runs, worked out from the purchase date, with a note of where each receipt is."
+  },
+  "de": {
+    "title": "Garantie und Rückgabe",
+    "description": "Was du gekauft hast, wie viele Tage du es noch zurückschicken kannst und wie lange die Garantie noch läuft, berechnet aus dem Kaufdatum, mit einer Notiz, wo der Beleg liegt."
+  }
+}

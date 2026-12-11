@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Daily puzzle",
+  "description": "A daily chess puzzle to solve by clicking on the board. Data: { date?, puzzle?: { id, fen, moves: [uci], rating?, themes? }, history?: [{ date, id, solved, tries }] }; without a stored puzzle it uses its built-in set",
+  "size": { "w": 5, "h": 5 },
+  "dataVersion": 1
+}

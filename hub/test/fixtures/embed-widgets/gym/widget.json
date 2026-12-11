@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Training",
+  "description": "Push/pull/legs plan: today's workout, log sets × reps × kg, previous best, progress per exercise and a rest timer. Data: { plan: { mon..sun: workoutId }, workouts: { id: { name, exercises: [{ id, name, sets, reps, rest, step }] } }, log: [{ id, date, exercise, set, reps, kg, at }] }",
+  "size": { "w": 5, "h": 7 },
+  "dataVersion": 1
+}

@@ -1,0 +1,147 @@
+// The vocabulary starter: Leitner boxes with their awkward cases (the top box, a month end, a leap
+// day, a card without a box or a date), a "not yet" card that comes again in the same session, a
+// whole session with the keyboard alone in which every answer is a board.update, and the session's
+// card fitting its tile.
+
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { renderStarter, starterExample } from '../render.mjs';
+import { layoutProblemsInPage } from './checks.mjs';
+import { closeBrowser, NOW, openBoard, sizesFor, TODAY, until } from './harness.mjs';
+
+after(closeBrowser);
+
+describe('the vocabulary starter', () => {
+  let board;
+  const answered = (card, knew, day) => board.frame('w').evaluate(([c, k, d]) => answered(c, k, d), [card, knew, day]);
+
+  before(async () => {
+    board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: null } });
+  });
+  after(async () => {
+    await board?.close();
+  });
+
+  it('moves a card up a box and makes it due after that box\'s interval, or back to box 1 today', async (t) => {
+    if (!board) return t.skip('no Chromium');
+    const card = (box) => ({ id: 'a', front: 'x', back: 'y', box, due: '2026-11-20' });
+    assert.deepEqual(await answered(card(1), true, '2026-11-27'), { ...card(2), due: '2026-11-29' });
+    assert.deepEqual(await answered(card(3), true, '2026-11-27'), { ...card(4), due: '2026-12-05' }, 'over a month end');
+    assert.deepEqual(await answered(card(4), true, '2026-12-20'), { ...card(5), due: '2027-01-05' }, 'over a year end');
+    assert.deepEqual(await answered(card(5), true, '2026-11-27'), { ...card(5), due: '2026-12-13' }, 'box 5 is the top');
+    assert.deepEqual(await answered(card(1), true, '2028-02-27'), { ...card(2), due: '2028-02-29' }, 'onto a leap day');
+    assert.deepEqual(await answered(card(4), false, '2026-11-27'), { ...card(1), due: '2026-11-27' });
+    assert.deepEqual(await answered({ id: 'b', front: 'x', back: 'y' }, true, '2026-11-27'), { id: 'b', front: 'x', back: 'y', box: 2, due: '2026-11-29' }, 'a card without a box is in box 1');
+    assert.deepEqual(await answered(card(9), true, '2026-11-27'), { ...card(5), due: '2026-12-13' }, 'a box out of range is box 5');
+  });
+
+  it('knows which cards are due and which comes next in a session', async (t) => {
+    if (!board) return t.skip('no Chromium');
+    const run = (expr) => board.frame('w').evaluate(expr);
+    assert.deepEqual(await run(`['2026-11-27', '2026-11-26', undefined, 'soon', '2026-11-28'].map((due) => isDue({ due }, '2026-11-27'))`), [true, true, true, true, false]);
+    const order = await run(`(() => {
+      const cards = [{ id: 'a', box: 2, due: '2026-11-27' }, { id: 'b', box: 1, due: '2026-11-25' }, { id: 'c', box: 1, due: '2026-11-27' }, { id: 'd', box: 1, due: '2026-12-01' }];
+      const shown = new Map();
+      const seen = [];
+      for (let i = 0; i < 4; i++) { const card = pick(cards, '2026-11-27', shown); seen.push(card.id); shown.set(card.id, (shown.get(card.id) || 0) + 1); }
+      return seen.join('');
+    })()`);
+    assert.equal(order, 'bcab', 'longest due first, the lower box first on the same day, then round again; never one not yet due');
+  });
+});
+
+describe('the vocabulary starter on a board', () => {
+  it('shows how many are due and the boxes (English example)', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: starterExample('vocab', 'en', { today: TODAY, now: NOW }), width: 277, height: 398 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      const view = await board.frame('w').evaluate(() => [document.getElementById('due').textContent, document.getElementById('due-label').textContent, document.getElementById('deck').textContent, document.getElementById('boxes').getAttribute('aria-label')]);
+      assert.deepEqual(view, ['8', 'due today', 'German → English · 20 cards', 'Cards per box: 1: 5, 2: 5, 3: 4, 4: 3, 5: 3']);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('runs a whole session with the keyboard alone; a card not known comes again; each answer a board.update', async (t) => {
+    const card = (id, front, back, box, due) => ({ id, front, back, box, due });
+    const data = {
+      deck: { from: 'Deutsch', to: 'English' },
+      cards: [card('a', 'der Termin', 'appointment', 1, '2026-11-25'), card('b', 'die Frist', 'deadline', 2, '2026-11-27'), card('c', 'der Beleg', 'receipt', 4, '2026-11-26'), card('d', 'die Kaution', 'deposit', 3, '2026-11-28')],
+    };
+    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data, width: 277, height: 398 } });
+    if (!board) return t.skip('no Chromium');
+    const k = (key) => board.page.keyboard.press(key);
+    const state = () => board.frame('w').evaluate(() => ({ focus: document.activeElement.id, front: document.getElementById('front').textContent, back: document.getElementById('back').hidden ? null : document.getElementById('back').textContent, left: document.getElementById('left').textContent }));
+    const stored = async (id) => (await board.stored()).cards.find((c) => c.id === id);
+    try {
+      await k('Tab');
+      assert.equal((await state()).focus, 'start');
+      await k('Enter');
+      assert.deepEqual(await state(), { focus: 'show', front: 'der Termin', back: null, left: '3 left' });
+      await k('Enter');
+      assert.deepEqual(await state(), { focus: 'yes', front: 'der Termin', back: 'appointment', left: '3 left' });
+      await k('Enter'); // knew it
+      assert.deepEqual(await state(), { focus: 'show', front: 'der Beleg', back: null, left: '2 left' });
+      await k('Space');
+      await k('Shift+Tab'); // from "Knew it" to "Not yet"
+      assert.equal((await state()).focus, 'no');
+      await k('Enter');
+      assert.equal((await state()).front, 'die Frist', 'the card not known waits behind the others');
+      await k('Enter');
+      await k('Enter');
+      assert.deepEqual(await state(), { focus: 'show', front: 'der Beleg', back: null, left: '1 left' });
+      await k('Enter');
+      await k('Enter');
+      assert.equal((await state()).focus, 'done');
+      assert.equal(await board.frame('w').evaluate(() => document.getElementById('finished-text').textContent), 'You went through 4 cards.');
+      await k('Enter');
+      assert.equal(await board.frame('w').evaluate(() => document.getElementById('due').textContent), '0');
+      assert.equal(await board.frame('w').evaluate(() => document.getElementById('deck').textContent), 'Next: 1 tomorrow · Deutsch → English · 4 cards');
+
+      // Answers given quickly are on their way together; one may be tried again on newer data.
+      await until(async () => (await stored('c')).due === '2026-11-29' && (await stored('b')).box === 3, { message: 'every answer stored' });
+      assert.deepEqual(await stored('a'), card('a', 'der Termin', 'appointment', 2, '2026-11-29'));
+      assert.deepEqual(await stored('b'), card('b', 'die Frist', 'deadline', 3, '2026-12-01'));
+      assert.deepEqual(await stored('c'), card('c', 'der Beleg', 'receipt', 2, '2026-11-29'), 'not yet, then known: box 1, then box 2');
+      assert.deepEqual(await stored('d'), data.cards[3]);
+      const writes = await board.writes();
+      const log = await board.log();
+      assert.equal(log.stored, 4, 'four answers stored');
+      assert.equal(writes.length, 4 + log.refused, 'and a write tried again for each refused one');
+      assert.ok(writes.every((w) => w.hasBase), 'every answer is a board.update');
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('adds a card that is due at once, and fits a long card into its tile and onto a phone', async (t) => {
+    const long = 'die Nebenkostenabrechnung für das vergangene Kalenderjahr';
+    const data = { cards: [{ id: 'a', front: long, back: 'the annual statement of service charges for last year, with what is still owed', box: 1, due: '2026-11-27' }] };
+    const sizes = sizesFor({ w: 3, h: 4 });
+    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      for (const name of ['own', 'phone']) {
+        await board.frame(name).evaluate(() => { document.getElementById('start').click(); document.getElementById('show').click(); });
+        for (const mode of ['light', 'dark']) {
+          await board.setTheme(name, mode);
+          assert.deepEqual(await board.frame(name).evaluate(layoutProblemsInPage), [], `${name}, ${mode}`);
+        }
+      }
+      await board.frame('own').evaluate(() => document.getElementById('stop').click());
+      await board.locator('own').getByRole('button', { name: 'Karte eintragen' }).click();
+      await board.page.keyboard.type('la playa');
+      await board.page.keyboard.press('Tab');
+      await board.page.keyboard.type('der Strand');
+      await board.page.keyboard.press('Enter');
+      await until(async () => (await board.stored('own')).cards.length === 2, { message: 'the card stored' });
+      const added = (await board.stored('own')).cards[1];
+      assert.deepEqual({ ...added, id: 'x' }, { id: 'x', front: 'la playa', back: 'der Strand', box: 1, due: TODAY });
+      assert.equal(await board.frame('own').evaluate(() => document.getElementById('due').textContent), '2');
+    } finally {
+      await board.close();
+    }
+  });
+});

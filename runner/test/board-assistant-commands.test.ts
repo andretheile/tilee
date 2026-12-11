@@ -1,0 +1,403 @@
+// workspace-template/bin/board: widgets, now, routine, suggest-build and check's warning for a "now"
+// field in board.json, against the mock hub in server and local mode, with the workspace token and
+// with a run token.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MANY_PROCESSES_MS, TEMPLATE_DIR, cleanupTmp, runBoard, tmpDir, write } from './helpers.ts';
+import { MockHub } from './mock-hub.ts';
+
+let hub: MockHub;
+let local: MockHub;
+let token: string;
+let dir: string;
+
+beforeAll(async () => {
+  hub = new MockHub({ routineTickMs: 0 });
+  await hub.listen();
+  token = hub.issueToken('ann');
+  local = new MockHub({ mode: 'local' });
+  await local.listen();
+  dir = tmpDir('cli-assistant-');
+  fs.cpSync(TEMPLATE_DIR, dir, { recursive: true });
+  const files: Record<string, string> = { 'board.json': fs.readFileSync(path.join(dir, 'board.json'), 'utf8') };
+  for (const w of ['todo', 'weather', 'welcome', 'extra']) files[`widgets/${w}/widget.json`] = JSON.stringify({ title: w });
+  write(dir, 'widgets/extra/widget.json', JSON.stringify({ version: 1, title: 'Extra' }));
+  write(dir, 'widgets/extra/index.html', '<p>extra</p>');
+  hub.user('ann').snapshots.draft = { commit: '', files, at: new Date().toISOString() };
+});
+afterAll(async () => {
+  await hub.close();
+  await local.close();
+  cleanupTmp();
+});
+
+const user = () => hub.user('ann');
+const board = (args: string[], env: NodeJS.ProcessEnv = { BOARD_TOKEN: token }, input?: string) => runBoard(dir, args, { BOARD_HUB_URL: hub.url, ...env }, input);
+const onLocal = (args: string[], env: NodeJS.ProcessEnv = {}) => runBoard(dir, args, { BOARD_HUB_URL: local.url, ...env });
+const minutesFromNow = (iso: string) => Math.round((Date.parse(iso) - Date.now()) / 60_000);
+
+describe('bin/board now', () => {
+  beforeEach(() => {
+    user().now = [];
+  });
+
+  it('lists, adds, changes, reorders and removes entries', { timeout: MANY_PROCESSES_MS }, async () => {
+    expect((await board(['now'])).stdout).toContain('The Now zone is empty.');
+
+    const added = await board(['now', 'set', 'todo', '--reason', 'Three things due today', '--until', '+2h']);
+    expect(added.status, added.stderr).toBe(0);
+    expect(added.stdout).toMatch(/^Added "todo" in the Now zone: "Three things due today", until \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \(in 2 h\)\.$/m);
+    expect(user().now).toEqual([{ widget: 'todo', reason: 'Three things due today', until: expect.any(String), by: 'script', at: expect.any(String) }]);
+    expect(minutesFromNow(user().now![0]!.until)).toBe(120);
+
+    expect((await board(['now', 'set', 'weather', '--reason=Rain from 15:00', '--until', '2099-01-01T18:00:00+01:00'])).status).toBe(0);
+    expect(user().now![1]).toMatchObject({ widget: 'weather', until: '2099-01-01T17:00:00Z' });
+    expect((await board(['now', 'set', '@alex/shopping', '--reason', 'Groceries', '--until', '+30m', '--first'])).status).toBe(0);
+    expect(user().now!.map((e) => e.widget)).toEqual(['@alex/shopping', 'todo', 'weather']);
+
+    // Changing an entry keeps its place and the others' "by" and "at".
+    const at = user().now![1]!.at;
+    const changed = await board(['now', 'set', 'weather', '--reason', 'Storm', '--until', '+1d']);
+    expect(changed.stdout).toContain('Changed "weather"');
+    expect(user().now!.map((e) => [e.widget, e.reason])).toEqual([['@alex/shopping', 'Groceries'], ['todo', 'Three things due today'], ['weather', 'Storm']]);
+    expect(user().now![1]!.at).toBe(at);
+    expect(minutesFromNow(user().now![2]!.until)).toBe(24 * 60);
+
+    const listed = await board(['now']);
+    expect(listed.stdout).toContain('The Now zone, most important first:');
+    expect(listed.stdout).toMatch(/@alex\/shopping\s+"Groceries"\s+until \S+ \(in 30 min\), set by a script/);
+
+    expect((await board(['now', 'set', 'welcome', '--reason', 'Hello', '--until', '+1h'])).status).toBe(0);
+    const full = await board(['now', 'set', 'extra', '--reason', 'One too many', '--until', '+1h']);
+    expect(full.status).toBe(1);
+    expect(full.stderr).toContain('holds at most 4 widgets and is full (@alex/shopping, todo, weather, welcome)');
+
+    expect((await board(['now', 'remove', 'weather'])).stdout).toContain('Took "weather" out of the Now zone.');
+    expect((await board(['now', 'remove', 'weather'])).stdout).toContain('"weather" is not in the Now zone.');
+    expect(user().now!.map((e) => e.widget)).toEqual(['@alex/shopping', 'todo', 'welcome']);
+    expect((await board(['now', 'clear'])).stdout).toContain('The Now zone is empty now.');
+    expect(user().now).toEqual([]);
+  });
+
+  it('refuses bad input with a clear message', async () => {
+    const cases: Array<[string[], number, string]> = [
+      [['now', 'set', 'todo', '--reason', 'x', '--until', '18:00'], 2, '--until needs an ISO time with a time zone'],
+      [['now', 'set', 'todo', '--reason', 'x', '--until', '2026-11-25T18:00:00'], 2, '--until needs an ISO time with a time zone'],
+      [['now', 'set', 'todo', '--reason', 'x', '--until', '+0h'], 2, '--until needs'],
+      [['now', 'set', 'todo', '--reason', 'x', '--until', '2020-01-01T00:00:00Z'], 2, 'has passed already'],
+      [['now', 'set', 'todo', '--reason', 'x'], 2, 'now set needs --until'],
+      [['now', 'set', 'todo', '--until', '+1h'], 2, 'now set needs --reason'],
+      [['now', 'set', 'todo', '--reason', 'x'.repeat(81), '--until', '+1h'], 2, 'at most 80 characters'],
+      [['now', 'set', 'clock', '--reason', 'x', '--until', '+1h'], 1, 'There is no widget "clock" in this workspace'],
+      [['now', 'set', 'Todo', '--reason', 'x', '--until', '+1h'], 2, 'is not a valid widget name'],
+      [['now', 'set', '@alex', '--reason', 'x', '--until', '+1h'], 2, 'is not a valid reference'],
+      [['now', 'set', 'todo', '--reason', 'x', '--until', '+1h', '--colour', 'red'], 2, 'Unknown option --colour'],
+      [['now', 'fly'], 2, 'Unknown now command "fly"'],
+    ];
+    for (const [args, code, message] of cases) {
+      const out = await board(args);
+      expect(out.status, args.join(' ')).toBe(code);
+      expect(out.stderr, args.join(' ')).toContain(message);
+    }
+    expect(user().now).toEqual([]);
+  });
+
+  it('records an assistant run as "assistant", and works on a local board too', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    expect((await board(['now', 'set', 'todo', '--reason', 'Due', '--until', '+1h'], { BOARD_TOKEN: runToken, BOARD_RUN: run })).status).toBe(0);
+    expect(user().now![0]).toMatchObject({ widget: 'todo', by: 'assistant' });
+    hub.endTestRun('ann', run);
+
+    const set = await onLocal(['now', 'set', 'todo', '--reason', 'Due', '--until', '+1h']);
+    expect(set.status, set.stderr).toBe(0);
+    expect((await onLocal(['now'])).stdout).toMatch(/todo\s+"Due"\s+until .*, set by the user/);
+  });
+});
+
+describe('bin/board widgets', () => {
+  it('lists title, place on the board and audience on a hosted board', async () => {
+    user().shares = { weather: { lists: ['Family'], instance: false, public: true } };
+    user().now = [{ widget: 'todo', reason: 'Due', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }, { widget: '@alex/shopping', reason: 'Groceries', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }];
+    const out = await board(['widgets']);
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).toMatch(/todo\s+"Todo"\s+pinned, in Now until 2099-01-01T00:00:00Z\s+only you/);
+    expect(out.stdout).toMatch(/weather\s+"Weather"\s+pinned\s+shared: list "Family"; public link/);
+    expect(out.stdout).toMatch(/extra\s+"Extra"\s+not on the board\s+only you/);
+    expect(out.stdout).toContain("Other people's widgets on this board: @alex/shopping (in Now; not shared with the user)");
+    expect(out.stdout).toContain('Never put anything private into a shared widget');
+    expect(out.stdout).toContain("The assistant changes a shared widget's data in a chat when the user asks; a routine only where the user let it write.");
+  });
+
+  it('says which of the other people\'s widgets the assistant can change in a chat', async () => {
+    user().shares = {};
+    user().now = [{ widget: '@alex/shopping', reason: 'Groceries', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }, { widget: '@bea/garden', reason: 'Harvest', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }];
+    user().sharedWithMe = [
+      { ref: '@alex/shopping', owner: { id: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' },
+      { ref: '@bea/garden', owner: { id: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' },
+    ];
+    const out = await board(['widgets']);
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).toContain("Other people's widgets on this board: @alex/shopping (in Now; its data can be changed in a chat), @bea/garden (in Now; view only)");
+    expect(out.stdout).toContain('"can be changed in a chat": the assistant changes its data when the user asks in a chat (bin/board data set @owner/name -)');
+    user().sharedWithMe = [];
+    user().now = [];
+  });
+
+  it('works with a run token, says when the board is local, and lists from the files when the hub is down', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    expect((await board(['widgets'], { BOARD_TOKEN: runToken })).status).toBe(0);
+    hub.endTestRun('ann', run);
+
+    const onLocalBoard = await onLocal(['widgets']);
+    expect(onLocalBoard.status, onLocalBoard.stderr).toBe(0);
+    expect(onLocalBoard.stdout).toContain('This board is local: nobody else sees its widgets.');
+    expect(onLocalBoard.stdout).not.toContain('only you');
+
+    const down = await runBoard(dir, ['widgets'], { BOARD_HUB_URL: 'http://127.0.0.1:9' });
+    expect(down.status).toBe(3);
+    expect(down.stdout).toMatch(/todo\s+"Todo"\s+pinned/);
+    expect(down.stderr).toContain('The Now zone and who sees each widget are unknown');
+  });
+});
+
+describe('bin/board routine', () => {
+  it('adds, lists, disables, enables and removes routines', { timeout: MANY_PROCESSES_MS }, async () => {
+    expect((await board(['routine', 'list'])).stdout).toContain('There are no routines yet.');
+
+    const daily = await board(['routine', 'add', '--title', 'Morning', '--daily', '07:00', '--days', 'fri,mon,tue,wed,thu', '--prompt', "Look at today's calendar and put what matters into Now."]);
+    expect(daily.status, daily.stderr).toBe(0);
+    // A routine an agent adds waits for the user, so it has no next run yet.
+    expect(daily.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily 07:00 on mon,tue,wed,thu,fri\.$/m);
+    expect(daily.stdout).toContain('It is a proposal');
+    expect(daily.stdout).toContain('Quiet:');
+    const every = await board(['routine', 'add', '--title', 'Parcel', '--every', '60', '--prompt', '-', '--not-quiet'], { BOARD_TOKEN: token }, 'Check the parcel.\n');
+    expect(every.status, every.stderr).toBe(0);
+    expect(user().routines.map((r) => ({ title: r.title, schedule: r.schedule, quiet: r.quiet, enabled: r.enabled, prompt: r.prompt }))).toEqual([
+      { title: 'Morning', schedule: { kind: 'daily', time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }, quiet: true, enabled: true, prompt: "Look at today's calendar and put what matters into Now." },
+      { title: 'Parcel', schedule: { kind: 'every', minutes: 60 }, quiet: false, enabled: true, prompt: 'Check the parcel.' },
+    ]);
+
+    const list = await board(['routine', 'list']);
+    expect(list.stdout).toContain('Routines (0 of 48 routine runs today; times in UTC):');
+    const [morning, parcel] = user().routines.map((r) => r.id);
+    expect(list.stdout).toContain(`${morning}  "Morning"  daily 07:00 on mon,tue,wed,thu,fri  WAITING for the user to allow it, enabled, quiet`);
+    expect(list.stdout).toContain(`${parcel}  "Parcel"  every 60 min  WAITING for the user to allow it, enabled, always answers`);
+    expect(list.stdout).toContain('never run');
+    // The user allows both on the board page.
+    for (const id of [morning, parcel]) {
+      const allowed = await fetch(`${hub.url}/api/routines/${id}`, { method: 'PATCH', headers: { cookie: hub.createSession('ann'), 'content-type': 'application/json' }, body: JSON.stringify({ approved: true }) });
+      expect(allowed.status).toBe(200);
+    }
+    expect((await board(['routine', 'list'])).stdout).toContain(`${morning}  "Morning"  daily 07:00 on mon,tue,wed,thu,fri  enabled, quiet`);
+
+    expect((await board(['routine', 'disable', morning!])).stdout).toContain(`Routine ${morning} is disabled.`);
+    expect(user().routines[0]).toMatchObject({ enabled: false, nextRun: null });
+    expect((await board(['routine', 'enable', morning!])).stdout).toContain(`Routine ${morning} is enabled.`);
+    expect(user().routines[0]!.enabled).toBe(true);
+    expect((await board(['routine', 'remove', parcel!])).stdout).toContain(`Removed routine ${parcel}.`);
+    expect(user().routines.map((r) => r.title)).toEqual(['Morning']);
+    const unknown = await board(['routine', 'remove', 'rt_nothere']);
+    expect(unknown.status).toBe(1);
+    expect(unknown.stderr).toContain('There is no routine "rt_nothere"');
+
+    // An assistant run may manage routines too.
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    expect((await board(['routine', 'remove', morning!], { BOARD_TOKEN: runToken })).status).toBe(0);
+    hub.endTestRun('ann', run);
+    expect(user().routines).toEqual([]);
+  });
+
+  it('works in a builder run with the workspace token and in an assistant run with its run token', async () => {
+    const add = (title: string, env: NodeJS.ProcessEnv) =>
+      board(['routine', 'add', '--title', title, '--every', '60', '--prompt', 'Read today\'s events from the calendar connector and store { "events": [{ "time", "title" }] } with bin/board data set todo -'], env);
+    const builder = await add('Agenda (builder)', { BOARD_TOKEN: token, BOARD_RUN: 'run_builder', BOARD_RUN_MODE: 'builder' });
+    expect(builder.status, builder.stderr).toBe(0);
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const assistant = await add('Agenda (assistant)', { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' });
+    expect(assistant.status, assistant.stderr).toBe(0);
+    hub.endTestRun('ann', run);
+    expect(user().routines.map((r) => [r.title, r.schedule])).toEqual([
+      ['Agenda (builder)', { kind: 'every', minutes: 60 }],
+      ['Agenda (assistant)', { kind: 'every', minutes: 60 }],
+    ]);
+    user().routines = [];
+  });
+
+  it('refuses bad schedules before asking the hub', async () => {
+    const base = ['routine', 'add', '--title', 'X', '--prompt', 'Do it'];
+    const cases: Array<[string[], string]> = [
+      [[...base], 'needs either --daily HH:MM or --every <minutes>'],
+      [[...base, '--daily', '07:00', '--every', '60'], 'needs either --daily HH:MM or --every <minutes>'],
+      [[...base, '--every', '10'], 'at least 15'],
+      [[...base, '--daily', '7:00'], '--daily needs a time as HH:MM'],
+      [[...base, '--daily', '07:00', '--days', 'mon,someday'], 'not "someday"'],
+      [[...base, '--every', '60', '--days', 'mon'], '--days goes with --daily'],
+      [['routine', 'add', '--daily', '07:00', '--prompt', 'x'], 'routine add needs --title'],
+      [['routine', 'add', '--title', 'x'.repeat(61), '--daily', '07:00', '--prompt', 'x'], 'at most 60'],
+    ];
+    for (const [args, message] of cases) {
+      const out = await board(args);
+      expect(out.status, args.join(' ')).toBe(2);
+      expect(out.stderr, args.join(' ')).toContain(message);
+    }
+    expect(user().routines).toEqual([]);
+  });
+
+  it('says plainly that routines do not exist on a local board', async () => {
+    const list = await onLocal(['routine', 'list']);
+    expect(list.status).toBe(0);
+    expect(list.stdout).toContain('This board is local: routines need a hosted board');
+    const add = await onLocal(['routine', 'add', '--title', 'X', '--every', '60', '--prompt', 'Do it']);
+    expect(add.status).toBe(1);
+    expect(add.stderr).toContain('This board is local: routines need a hosted board');
+  });
+});
+
+describe('bin/board suggest-build', () => {
+  it('in an assistant run, sends the request, which the hub attaches to the answer', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const env = { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' };
+    const out = await board(['suggest-build', 'Add a widget with the next trains from the main station'], env);
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).toContain('Suggested to the builder.');
+    expect((await board(['suggest-build', 'Add a clock'], env)).status).toBe(0); // replaces the first
+    const long = await board(['suggest-build', 'x'.repeat(2001)], env);
+    expect(long.status).toBe(2);
+    expect(long.stderr).toContain('at most 2000');
+    hub.endTestRun('ann', run, 'I can ask the builder for that.');
+    expect(user().chat.messages.at(-1)).toMatchObject({ role: 'agent', text: 'I can ask the builder for that.', suggestion: { request: 'Add a clock' } });
+    // The run has ended, and its token with it.
+    const after = await board(['suggest-build', 'Another'], env);
+    expect(after.status).toBe(1);
+    expect(after.stderr).toContain('did not accept the workspace token');
+  });
+
+  it('explains where it does not work', async () => {
+    const outside = await board(['suggest-build', 'Add a clock']);
+    expect(outside.status).toBe(1);
+    expect(outside.stderr).toContain('works only in an assistant run');
+    const builder = await board(['suggest-build', 'Add a clock'], { BOARD_TOKEN: token, BOARD_RUN: 'run_b', BOARD_RUN_MODE: 'builder' });
+    expect(builder.status).toBe(1);
+    expect(builder.stderr).toContain('This is a builder run: make the change yourself');
+    const workspaceToken = await board(['suggest-build', 'Add a clock'], { BOARD_TOKEN: token, BOARD_RUN: 'run_x' });
+    expect(workspaceToken.status).toBe(1);
+    expect(workspaceToken.stderr).toContain('[forbidden]');
+    const onLocalBoard = await onLocal(['suggest-build', 'Add a clock'], { BOARD_RUN: 'run_y' });
+    expect(onLocalBoard.status).toBe(1);
+    expect(onLocalBoard.stderr).toContain('This board is local: it has no chat');
+    expect((await board(['suggest-build'])).status).toBe(2);
+  });
+});
+
+describe('bin/board tell', () => {
+  it('in an assistant run, sends the text to the channels the user switched on, and says where it went', async () => {
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const env = { BOARD_TOKEN: runToken, BOARD_RUN: run, BOARD_RUN_MODE: 'assistant' };
+    const none = await board(['tell', 'Your train is cancelled.'], env);
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain('has not chosen anywhere for the assistant to tell them things');
+    user().tellChannels = ['telegram'];
+    const sent = await board(['tell', 'Your train is cancelled.'], env);
+    expect(sent.status, sent.stderr).toBe(0);
+    expect(sent.stdout).toContain('Sent by Telegram.');
+    expect(user().tells).toEqual(['Your train is cancelled.']);
+    // A file goes out only after the runner gave it to the hub (its socket, the workspace
+    // token); a run's token cannot give one, so nothing is told.
+    const missing = await board(['tell', 'See the plot', '--file', '/files/no-such-plot.png'], env);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('Cannot read "/files/no-such-plot.png"');
+    const plot = path.join(dir, 'plot.png');
+    fs.writeFileSync(plot, 'not really a picture');
+    const file = await board(['tell', 'See the plot', '--file', plot], env);
+    expect(file.status).toBe(1);
+    expect(user().tells.length).toBe(1);
+    expect((await board(['tell', 'Five files', '--file', plot, '--file', plot, '--file', plot, '--file', plot, '--file', plot], env)).status).toBe(2);
+    expect((await board(['tell', 'x'.repeat(8001)], env)).status).toBe(2);
+    expect((await board(['tell'], env)).status).toBe(2);
+    user().tellChannels = [];
+  });
+
+  it('is refused in a builder run, outside a run, with the workspace token and on a local board', async () => {
+    const builder = await board(['tell', 'Hello'], { BOARD_TOKEN: token, BOARD_RUN: 'run_b', BOARD_RUN_MODE: 'builder' });
+    expect(builder.status).toBe(1);
+    expect(builder.stderr).toContain('the builder tells the user nothing outside the board');
+    const outside = await board(['tell', 'Hello']);
+    expect(outside.status).toBe(1);
+    expect(outside.stderr).toContain('A script or a job tells the user nothing');
+    const workspaceToken = await board(['tell', 'Hello'], { BOARD_TOKEN: token, BOARD_RUN: 'run_x' });
+    expect(workspaceToken.status).toBe(1);
+    expect(workspaceToken.stderr).toContain('[run_token_required]');
+    const onLocalBoard = await onLocal(['tell', 'Hello'], { BOARD_RUN: 'run_y' });
+    expect(onLocalBoard.status).toBe(1);
+    expect(onLocalBoard.stderr).toContain('This board is local');
+  });
+});
+
+describe('run tokens', () => {
+  it('write the data of a shared widget in a chat, not in a routine without the user\'s word, never the runner paths, and end with their run', async () => {
+    user().shares = { weather: { lists: [], instance: true, public: false } };
+    user().routines.push({ id: 'rt_lists', title: 'Lists', writes: [] } as never);
+    const routine = hub.issueRunToken('ann', 'routine', 'rt_lists');
+    const refused = await board(['data', 'set', 'weather', '-'], { BOARD_TOKEN: routine.token, BOARD_RUN: routine.run }, '{"temp":3}');
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('[shared_widget]');
+    hub.endTestRun('ann', routine.run);
+    user().routines = user().routines.filter((r) => r.id !== 'rt_lists');
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const env = { BOARD_TOKEN: runToken };
+    const shared = await board(['data', 'set', 'weather', '-'], env, '{"temp":3}');
+    expect(shared.status, shared.stderr).toBe(0);
+    expect((await board(['data', 'set', 'todo', '-'], env, '{"items":[]}')).status).toBe(0);
+    expect((await board(['data', 'get', 'weather'], env)).status).toBe(0);
+    const as = (method: string, route: string, body?: unknown) =>
+      fetch(hub.url + route, { method, headers: { authorization: `Bearer ${runToken}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.status);
+    expect(await as('PUT', '/api/workspace/snapshot/draft', { commit: '', files: {} })).toBe(403);
+    expect(await as('PUT', '/api/workspace/history', { head: 'x', commits: [] })).toBe(403);
+    expect(await as('GET', '/api/workspace/triggers')).toBe(403);
+    expect(await as('POST', `/api/workspace/runs/${run}/events`, { events: [{ type: 'text', text: 'x' }] })).toBe(403);
+    expect(await as('POST', '/api/workspace/refresh/weather')).toBe(403);
+    expect(await as('GET', '/api/board')).toBe(403);
+    expect(await as('POST', '/api/workspace/runs/run_other/suggestion', { request: 'x' })).toBe(403);
+    expect(await as('GET', '/api/workspace/shares')).toBe(200);
+    hub.endTestRun('ann', run);
+    expect(await as('GET', '/api/now')).toBe(401);
+    user().shares = {};
+  });
+});
+
+describe('bin/board check and the Now zone', () => {
+  it('warns about "now" in board.json as about any field the hub does not know, and counts the Now zone as shown', async () => {
+    const ws = tmpDir('check-now-');
+    fs.cpSync(TEMPLATE_DIR, ws, { recursive: true });
+    const b = JSON.parse(fs.readFileSync(path.join(ws, 'board.json'), 'utf8'));
+    b.now = [{ widget: 'todo', reason: 'Old', until: '2099-01-01T00:00:00Z' }];
+    b.pinned = b.pinned.filter((p: { widget: string }) => p.widget !== 'todo' && p.widget !== 'welcome');
+    write(ws, 'board.json', JSON.stringify(b, null, 2));
+    user().now = [{ widget: 'todo', reason: 'Due', until: '2099-01-01T00:00:00Z', by: 'user', at: new Date().toISOString() }];
+    const check = () => runBoard(ws, ['check'], { BOARD_HUB_URL: hub.url, BOARD_TOKEN: token });
+
+    // With the hub, its report says what it ignores.
+    user().problems.draft = [{ level: 'warning', file: 'board.json', message: 'now is not a known field and is ignored' }];
+    let out = await check();
+    expect(out.stdout.match(/now is not a known field/g)).toHaveLength(1);
+    expect(out.stdout).toContain('widget "welcome" is not pinned in board.json and not in the Now zone, so it is not shown');
+    expect(out.stdout).not.toContain('widget "todo" is not pinned');
+    user().problems.draft = [];
+
+    // Without the hub, the file checks say the same.
+    out = await runBoard(ws, ['check'], { BOARD_HUB_URL: 'http://127.0.0.1:9' });
+    expect(out.status).toBe(3);
+    expect(out.stdout.match(/now is not a known field/g)).toHaveLength(1);
+  });
+
+  it('new suggests bin/board now for the Now zone', async () => {
+    const ws = tmpDir('new-now-');
+    fs.cpSync(TEMPLATE_DIR, ws, { recursive: true });
+    const out = await runBoard(ws, ['new', 'parcel'], { BOARD_HUB_URL: 'http://127.0.0.1:9' });
+    expect(out.status, out.stderr).toBe(0);
+    expect(out.stdout).toContain('bin/board now set parcel --reason "Why it matters now" --until +6h');
+    expect(out.stdout).not.toContain('"now"');
+  });
+});

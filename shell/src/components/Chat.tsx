@@ -1,0 +1,1355 @@
+// Server mode: the chat with the user's agent, in two
+// conversations. The assistant (the default tab) talks about the user's data and never changes
+// widgets; the builder changes the board. A drawer beside the board on wide screens, a sheet from
+// the bottom on phones. Each tab has its own conversation, running state and input, and a dot when
+// something happened in it while the other tab was open. An assistant's answer can carry a
+// suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
+// written with what the agent is doing, stop, new conversation, and a clear state when there is no
+// workspace yet, the workspace is offline, no agent is connected, or the agent's login has expired.
+//
+// Under the answer of a run that proposed a routine, or changed one, the chat
+// shows the routine in full with Allow and Discard, as the routines panel does.
+
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  AGENT_LABELS,
+  AGENT_NAMES,
+  CHAT_COMMANDS,
+  CONVERSATIONS,
+  type AgentName,
+  type BoardResponse,
+  type ChatMessage,
+  type Conversation,
+  type JobRequest,
+  type Routine,
+  type ThemeTokens,
+} from '@tilee/hub/shared';
+import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
+import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
+import { fullTime, linkTo, useNow, useNowUntil } from '../hooks.ts';
+import { formatNumber, t } from '../i18n/index.ts';
+import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
+import { Markdown } from './Markdown.tsx';
+import { chatShortcutLabel } from '../shortcut.ts';
+import { RoutineProposal } from './Routines.tsx';
+import { JobRequestCard } from './Jobs.tsx';
+import { OfferCards } from './OfferCards.tsx';
+import {
+  AgentIcon,
+  AlertIcon,
+  ChatIcon,
+  CheckIcon,
+  ClockIcon,
+  CloseIcon,
+  FileIcon,
+  GlobeIcon,
+  KeyIcon,
+  PaperclipIcon,
+  PlugIcon,
+  PlusIcon,
+  SendIcon,
+  SparkIcon,
+  SpinnerIcon,
+  StopIcon,
+  WarningIcon,
+  WrenchIcon,
+} from './icons.tsx';
+
+const TEXT_MAX = 8000;
+
+// Getters: the words are read in the page's language when they are shown.
+const TABS: Record<Conversation, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly hint: string; readonly fresh: string }> = {
+  assistant: {
+    get label() {
+      return t('Assistant');
+    },
+    icon: SparkIcon,
+    get hint() {
+      return t('Answers about your data and day; never changes your tiles');
+    },
+    get fresh() {
+      return t('New conversation with the assistant: it starts fresh; earlier messages stay here');
+    },
+  },
+  builder: {
+    get label() {
+      return t('Builder');
+    },
+    icon: WrenchIcon,
+    get hint() {
+      return t('Changes tiles, layout and theme, and saves each change');
+    },
+    get fresh() {
+      return t('New conversation with the builder: it starts fresh; earlier messages stay here');
+    },
+  },
+};
+
+export function ChatButton({ open, running, onToggle }: { open: boolean; running: boolean; onToggle: () => void }) {
+  const shortcut = chatShortcutLabel();
+  return (
+    <button type="button" className="button chat-button" aria-label={t('Chat')} aria-expanded={open} aria-controls="chat-panel" onClick={onToggle}>
+      <ChatIcon size={14} />
+      <span>{t('Chat')}</span>
+      {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
+      {shortcut && <kbd className="chat-button-kbd" aria-hidden="true">{shortcut}</kbd>}
+      {running && <span className="chat-button-dot" aria-label={t('The agent is working')} />}
+    </button>
+  );
+}
+
+/**
+ * `no-workspace`: the board is on the hub, and there is no workspace for an agent to work in.
+ * `paused` and `time-up`: nothing that needs the model runs; the chat says why and what to do.
+ * `getting-ready`: a sign-in in this page ended well, and the runner has not yet said
+ * that the agent is signed in; the input says so and takes nothing.
+ */
+type ChatStatus = 'loading' | 'no-workspace' | 'offline' | 'no-agent' | 'expired' | 'paused' | 'time-up' | 'getting-ready' | 'ready';
+
+/** How long the chat waits for the runner's report after a sign-in before it shows what the report says. */
+const GETTING_READY_MS = 60_000;
+
+/** The one line while a message waits for the server (reach.ts): calm, and never a status code. */
+const waitingForServer = () => t('The server is restarting. Your message was not sent yet; it goes as soon as the server is back.');
+const waitingForWorkspace = () => t('The server is back. Your message goes as soon as your workspace has reconnected.');
+
+/** Why a message did not go; `agent` is the name of the agent that answers, null while none does. */
+function sendErrorText(error: unknown, agent: string | null): string {
+  if (error instanceof UnreachableError) return waitingForServer();
+  // The message waited for the workspace's wake, which failed.
+  if (notWoken(error)) return t('Your workspace could not be woken, so your message was not sent. Try again in a moment.');
+  if (error instanceof HubError) {
+    switch (error.code) {
+      case 'queue_full':
+        return t('Five messages are already waiting. Send this one when the agent has caught up.');
+      case 'workspace_offline':
+        return t('Your workspace is offline. Start it, then send the message again.');
+      case 'no_active_agent':
+        return t('Connect an agent first.');
+      case 'not_signed_in':
+        return agent ? t('Sign in to {agent} again first.', { agent }) : t('Sign in to your agent again first.');
+      case 'agent_unavailable':
+        // The hub says which: paused, or the time is up, and what to do, with its code.
+        return error.said ? saidText(error.message, error.said) : errorSentence(error);
+      case 'message_too_long':
+        return t('A message may have at most {max} characters.', { max: TEXT_MAX });
+      default:
+        return errorSentence(error);
+    }
+  }
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
+interface ChatPanelProps {
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  /** The board's theme, for the previews of offer cards. */
+  tokens: ThemeTokens;
+  onClose: () => void;
+  /** Opens the agents panel. */
+  onAgents: () => void;
+  /** Opens the settings at the internet levels. */
+  onInternet?: () => void;
+  /** Shows the First steps card at its workspace's step, for an account without a workspace. */
+  onFirstSteps?: () => void;
+}
+
+export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet, onFirstSteps }: ChatPanelProps) {
+  const tab = state.chatTab;
+  const tabRefs = useRef<Partial<Record<Conversation, HTMLButtonElement | null>>>({});
+  // Each tab keeps its own draft.
+  // A message that waits in the outbox (reach.ts) is still what the user wrote, also after the panel was closed;
+  // so is what was typed and not sent when the panel closed. The client keeps what is typed as it is
+  // typed, so that it also knows whether something waits unsent (page-build.ts).
+  const [drafts, setDrafts] = useState<Record<Conversation, string>>(() => ({
+    assistant: state.outbox.assistant?.text ?? client.keptChatText('assistant') ?? '',
+    builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
+  }));
+  useEffect(() => client.keepChatText(drafts), [client, drafts]);
+  // Text for the builder from the gallery, an offer dialog or an offer card:
+  // into its input, as it is; nothing is sent by itself.
+  const draft = state.chatDraft;
+  const [draftKey, setDraftKey] = useState(0);
+  useEffect(() => {
+    if (!draft) return;
+    setDrafts((d) => ({ ...d, builder: draft.text }));
+    setDraftKey(draft.n);
+    client.takeChatDraft(draft.n);
+  }, [draft, client]);
+  // A message the outbox delivered by itself leaves the input, unless the user wrote something else meanwhile.
+  const delivered = state.delivered;
+  useEffect(() => {
+    if (!delivered) return;
+    setDrafts((d) => (d[delivered.conversation].trim() === delivered.text ? { ...d, [delivered.conversation]: '' } : d));
+  }, [delivered]);
+  // The files attached to the message being written, per tab. Each goes to
+  // the hub as soon as it is attached; the message then names the ones that arrived.
+  const [files, setFiles] = useState<Record<Conversation, PendingFile[]>>({ assistant: [], builder: [] });
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const aborts = useRef(new Map<string, () => void>());
+  const fileCount = useRef(0);
+  const updateFile = (conversation: Conversation, key: string, change: Partial<PendingFile>) =>
+    setFiles((f) => ({ ...f, [conversation]: f[conversation].map((p) => (p.key === key ? { ...p, ...change } : p)) }));
+  /** Attaches files to the message of `conversation`; says why some were not, or null. */
+  const attachFiles = (conversation: Conversation, list: File[]): string | null => {
+    const room = Math.max(0, MAX_FILES - filesRef.current[conversation].length);
+    const taken = list.slice(0, room);
+    const added: PendingFile[] = taken.map((file) => ({
+      key: `file-${++fileCount.current}`,
+      name: file.name || 'file',
+      size: file.size,
+      type: file.type || 'application/octet-stream',
+      state: file.size > MAX_FILE_BYTES ? 'failed' : 'uploading',
+      progress: 0,
+      id: null,
+      preview: null,
+      error: file.size > MAX_FILE_BYTES ? t('Larger than {size}, so it cannot be attached.', { size: sizeText(MAX_FILE_BYTES) }) : null,
+    }));
+    filesRef.current = { ...filesRef.current, [conversation]: [...filesRef.current[conversation], ...added] };
+    setFiles(filesRef.current);
+    taken.forEach((file, i) => {
+      const pending = added[i]!;
+      if (pending.state === 'failed') return;
+      const { done, abort } = uploadFile(file, (share) => updateFile(conversation, pending.key, { progress: share }));
+      aborts.current.set(pending.key, abort);
+      void makePreview(file).then((preview) => preview && updateFile(conversation, pending.key, { preview }));
+      done
+        .then(
+          (upload) => updateFile(conversation, pending.key, { state: 'ready', id: upload.id, progress: 1 }),
+          (failure: unknown) => {
+            if (failure instanceof DOMException && failure.name === 'AbortError') return;
+            updateFile(conversation, pending.key, { state: 'failed', error: uploadErrorText(failure) });
+          },
+        )
+        .finally(() => aborts.current.delete(pending.key));
+    });
+    return list.length > room
+      ? t('At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.', { n: list.length - room, max: MAX_FILES })
+      : null;
+  };
+  const removeFile = (conversation: Conversation, key: string) => {
+    aborts.current.get(key)?.();
+    aborts.current.delete(key);
+    setFiles((f) => ({ ...f, [conversation]: f[conversation].filter((p) => p.key !== key) }));
+  };
+  const clearFiles = (conversation: Conversation, keys: readonly string[]) =>
+    setFiles((f) => ({ ...f, [conversation]: f[conversation].filter((p) => !keys.includes(p.key)) }));
+  const chat = state.chats[tab];
+  const active: AgentName | null = state.agents?.active ?? null;
+  const activeAgent = active ? state.agents?.agents[active] : undefined;
+  const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
+  const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
+
+  // When the panel opens: both conversations, the agents as they are now, and the routines, for
+  // the cards under the runs that proposed one (kept current from then on).
+  useEffect(() => {
+    void client.loadChats();
+    void client.loadAgents();
+    void client.loadRoutines();
+  }, [client]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const choose = (next: Conversation, focus = false) => {
+    client.setChatTab(next);
+    if (focus) tabRefs.current[next]?.focus();
+  };
+
+  return (
+    <>
+      <div className="chat-backdrop" aria-hidden="true" onClick={onClose} />
+      <aside id="chat-panel" className="chat-panel" aria-label={t('Chat')} data-conversation={tab}>
+        <header className="chat-head">
+          <div className="chat-head-text">
+            <h2 className="chat-title">{t('Chat')}</h2>
+            <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
+              <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
+              <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
+            </button>
+          </div>
+          <div className="chat-head-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t('New conversation')}
+              title={TABS[tab].fresh}
+              disabled={!chat}
+              onClick={() => void client.newConversation(tab).catch(() => {})}
+            >
+              <PlusIcon size={15} />
+            </button>
+            <button type="button" className="icon-button" aria-label={t('Close the chat')} onClick={onClose}>
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        </header>
+
+        <div
+          className="chat-tabs"
+          role="tablist"
+          aria-label={t('Conversations')}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            const index = CONVERSATIONS.indexOf(tab);
+            const next =
+              event.key === 'Home'
+                ? CONVERSATIONS[0]
+                : event.key === 'End'
+                  ? CONVERSATIONS[CONVERSATIONS.length - 1]
+                  : CONVERSATIONS[(index + (event.key === 'ArrowRight' ? 1 : CONVERSATIONS.length - 1)) % CONVERSATIONS.length];
+            if (next) choose(next, true);
+          }}
+        >
+          {CONVERSATIONS.map((conversation) => {
+            const { label, icon: Icon } = TABS[conversation];
+            const selected = conversation === tab;
+            const running = Boolean(state.chats[conversation]?.run);
+            const unseen = !selected && state.chatUnseen[conversation];
+            return (
+              <button
+                key={conversation}
+                ref={(el) => {
+                  tabRefs.current[conversation] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`chat-tab-${conversation}`}
+                className="chat-tab"
+                aria-selected={selected}
+                aria-controls={`chat-view-${conversation}`}
+                tabIndex={selected ? 0 : -1}
+                data-conversation={conversation}
+                onClick={() => choose(conversation)}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+                {running && (
+                  <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
+                    <SpinnerIcon size={11} />
+                  </span>
+                )}
+                {unseen && <span className="chat-tab-dot" aria-label={t('new')} />}
+              </button>
+            );
+          })}
+        </div>
+
+        <ConversationView
+          key={tab}
+          conversation={tab}
+          chat={chat}
+          builder={state.chats.builder}
+          board={board}
+          state={state}
+          client={client}
+          text={drafts[tab]}
+          setText={(text) => setDrafts((d) => ({ ...d, [tab]: typeof text === 'function' ? text(d[tab]) : text }))}
+          files={files[tab]}
+          onAttach={(list) => attachFiles(tab, list)}
+          onRemoveFile={(key) => removeFile(tab, key)}
+          onSentFiles={(keys) => clearFiles(tab, keys)}
+          onAgents={onAgents}
+          onInternet={onInternet}
+          onFirstSteps={onFirstSteps}
+          tokens={tokens}
+          draftKey={tab === 'builder' ? draftKey : 0}
+        />
+      </aside>
+    </>
+  );
+}
+
+interface ConversationProps {
+  conversation: Conversation;
+  chat: ChatView | null;
+  /** The builder's conversation, to see which suggestions were passed on already. */
+  builder: ChatView | null;
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  text: string;
+  /** Sets the draft, or changes it from what it is at that moment. */
+  setText: (text: string | ((current: string) => string)) => void;
+  /** The files attached to the draft, and what to do with them. */
+  files: PendingFile[];
+  onAttach: (list: File[]) => string | null;
+  onRemoveFile: (key: string) => void;
+  onSentFiles: (keys: readonly string[]) => void;
+  onAgents: () => void;
+  onInternet?: () => void;
+  onFirstSteps?: () => void;
+  tokens: ThemeTokens;
+  /** Changes when text for the builder was put into the input from elsewhere: the input takes the focus. */
+  draftKey: number;
+}
+
+function ConversationView({ conversation, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pickerRef = useRef<HTMLInputElement>(null);
+  // Whether files can be attached now, and why not, asked of the hub.
+  const [uploadsWhy, setUploadsWhy] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const uploading = files.some((f) => f.state === 'uploading');
+  const failedFiles = files.some((f) => f.state === 'failed');
+  const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
+  const atBottom = useRef(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A message that waits for the server, or for the workspace after a restart (reach.ts).
+  const waitingFor = state.outbox[conversation]?.waiting ?? null;
+  const agents = state.agents;
+  const active: AgentName | null = agents?.active ?? null;
+  const activeState = active ? agents?.agents[active] : undefined;
+  const label = active ? AGENT_LABELS[active] : t('your agent');
+  const named = active ? AGENT_LABELS[active] : null;
+  const online = board.workspace?.online ?? agents?.workspace.online ?? false;
+  // A sleeping workspace is woken for a message, which waits for it meanwhile.
+  const workspace = board.workspace ?? agents?.workspace;
+  const reachable = online || canReach(workspace);
+  // The message on its way waits for the workspace's wake: the hub holds it until the runner is there.
+  const waitingForWake = state.outbox[conversation]?.waiting === null && isWaking(workspace);
+  // Paused, or the time the user chose is up; a pause or a limit ends by itself.
+  const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeState)));
+  const available = availability(activeState, now);
+  // A check of one of the agents is going: the user's runs wait for it.
+  const checkingAgent = agents ? (AGENT_NAMES.find((name) => agents.agents[name]?.separation?.checking) ?? null) : null;
+  const [resuming, setResuming] = useState(false);
+
+  // The login ended when the runner says so, or when the last word in the chat about it was
+  // "sign in again".
+  const lastLoginNotice = chat?.messages.filter((m) => m.notice === 'auth' || m.notice === 'signed-in').at(-1);
+  const expiredByNotice = lastLoginNotice?.notice === 'auth';
+  // A sign-in that ended well here a moment ago, before the runner's report says so.
+  const fresh = state.justSignedIn;
+  const freshNow = useNowUntil(fresh ? [fresh.at + GETTING_READY_MS] : []);
+  const freshState = fresh ? agents?.agents[fresh.agent] : undefined;
+  const gettingReady =
+    fresh !== null &&
+    freshNow < fresh.at + GETTING_READY_MS &&
+    (active === null || active === fresh.agent) &&
+    !(freshState?.installed === true && freshState.signedIn !== false);
+  // The board is on the hub: no workspace, so nothing to be offline.
+  const noWorkspace = state.workspaceMode === 'hub';
+  let status: ChatStatus = 'ready';
+  if (noWorkspace) status = 'no-workspace';
+  else if (!chat || !agents) status = 'loading';
+  else if (!reachable) status = 'offline';
+  else if (gettingReady) status = 'getting-ready';
+  else if (!active || !activeState?.installed) status = 'no-agent';
+  else if (available.kind === 'paused') status = 'paused';
+  else if (available.kind === 'time-up') status = 'time-up';
+  else if (activeState.signedIn === false || expiredByNotice) status = 'expired';
+  // A login the runner still reports as fine may only have looked expired to the chat: let the
+  // user try; the hub refuses when the runner knows better.
+  const blocked =
+    status === 'loading' ||
+    status === 'no-workspace' ||
+    status === 'offline' ||
+    status === 'getting-ready' ||
+    status === 'no-agent' ||
+    status === 'paused' ||
+    status === 'time-up' ||
+    (status === 'expired' && activeState?.signedIn === false);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Text put in from elsewhere: the focus at its end, and the input as tall as it needs, once the
+  // input takes the focus (it waits while the chat is loading).
+  const draftToFocus = useRef(0);
+  useEffect(() => {
+    if (draftKey) draftToFocus.current = draftKey;
+  }, [draftKey]);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!draftToFocus.current || blocked || !input) return;
+    draftToFocus.current = 0;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
+  }, [draftKey, blocked]);
+
+  // Whether files can be attached now: asked when the view opens, and again
+  // when the workspace comes or goes.
+  useEffect(() => {
+    let current = true;
+    void client.uploads().then(
+      (answer) => current && setUploadsWhy(answer.available ? null : unavailableText(answer.reason)),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, online]);
+
+  const attach = (list: File[]) => {
+    if (list.length === 0) return;
+    if (noWorkspace || uploadsWhy) {
+      setAttachError(noWorkspace ? t('No workspace yet') : uploadsWhy);
+      return;
+    }
+    setAttachError(onAttach(list));
+  };
+
+  // Follow the conversation while the user is at its end.
+  const run = chat?.run ?? null;
+  useLayoutEffect(() => {
+    const log = logRef.current;
+    if (log && atBottom.current) log.scrollTop = log.scrollHeight;
+  }, [chat?.messages.length, run?.text, run?.activity.length, run?.id]);
+
+  // What the input holds right now, and the message that is on its way to the hub. The user may go
+  // on typing while a message is on its way: what they write then is theirs and never cleared, and
+  // a different message sent then goes right after the one before it, in order.
+  const textRef = useRef(text);
+  textRef.current = text;
+  const onItsWay = useRef<string | null>(null);
+  const sendAfter = useRef(false);
+  const sendRef = useRef<() => Promise<void>>(async () => {});
+
+  const send = async () => {
+    const message = textRef.current.trim();
+    // A message may be files only; it waits until every file has arrived.
+    const attached = filesRef.current.filter((f) => f.state === 'ready' && f.id);
+    if ((!message && attached.length === 0) || blocked) return;
+    if (filesRef.current.some((f) => f.state !== 'ready')) return;
+    const signature = `${message}\n${attached.map((f) => f.id).join(',')}`;
+    if (onItsWay.current !== null) {
+      // Enter again for the same message does nothing; a new one waits for this one.
+      if (signature !== onItsWay.current) sendAfter.current = true;
+      return;
+    }
+    onItsWay.current = signature;
+    setSending(true);
+    setError(null);
+    let sent = false;
+    try {
+      await client.sendMessage(message, conversation, attached.map((f) => ({ id: f.id!, preview: f.preview })));
+      sent = true;
+      // The files went with it.
+      onSentFiles(attached.map((f) => f.key));
+      // Only what was sent leaves the input.
+      const cleared = textRef.current.trim() === message;
+      setText((current) => (current.trim() === message ? '' : current));
+      atBottom.current = true;
+      if (cleared && inputRef.current) inputRef.current.style.height = '';
+    } catch (failure) {
+      // A message that waits for the server says so in one line of its own, below.
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, named));
+    } finally {
+      onItsWay.current = null;
+      setSending(false);
+      inputRef.current?.focus();
+    }
+    const next = sendAfter.current;
+    sendAfter.current = false;
+    // After a message that did not go through, the next one waits for the user: the chat says why,
+    // and a message that waits for the server must not be replaced by it.
+    if (sent && next) void sendRef.current();
+  };
+  sendRef.current = send;
+
+  const signInAgain = () => {
+    if (active) void client.startLogin(active);
+  };
+
+  const resume = async () => {
+    if (!active) return;
+    setResuming(true);
+    setError(null);
+    try {
+      await client.resumeAgent(active);
+    } catch (failure) {
+      setError(sendErrorText(failure, named));
+    } finally {
+      setResuming(false);
+    }
+  };
+
+  const passOn = async (request: string) => {
+    setError(null);
+    try {
+      await client.sendSuggestion(request);
+    } catch (failure) {
+      setError(sendErrorText(failure, named));
+    }
+  };
+
+  // The queue keeps the order of the messages: the user's last `queued` ones are waiting.
+  const waiting = new Set(
+    chat && chat.queued > 0
+      ? chat.messages
+          .filter((m) => m.role === 'user' && m.run !== run?.id)
+          .slice(-chat.queued)
+          .map((m) => m.id)
+      : [],
+  );
+  const passedOn = new Set(
+    (builder?.messages ?? []).filter((m) => m.role === 'user' && m.text.startsWith(`${SUGGESTION_PREFIX}\n\n`)).map((m) => m.text.slice(SUGGESTION_PREFIX.length + 2)),
+  );
+  // The routines each run proposed or changed, shown once, under that run's last message.
+  const proposals = new Map<string, Routine[]>();
+  for (const routine of state.routines?.routines ?? []) {
+    if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
+  }
+  // The last notice of a run the agent could not do carries what to do, as long as that still applies.
+  const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
+  // A run that did not start because its agent cannot be as strict as the level of internet asked:
+  // the runner's sentence says what to do, and the button opens the settings.
+  // Known by its code, never by its words.
+  const lastInternet = chat?.messages.filter((m) => m.notice === 'unavailable' && m.textSaid?.code.startsWith('internet.impossible.')).at(-1)?.id ?? null;
+  const internetAction = onInternet ? { label: t('Internet settings'), run: onInternet } : null;
+  const unavailableAction =
+    available.kind === 'paused'
+      ? { label: t('Resume'), run: () => void resume() }
+      : available.kind === 'time-up' || available.kind === 'ended' || available.kind === 'signed-out'
+        ? { label: t('Sign in again'), run: signInAgain }
+        : null;
+  // After a takeover, routines wait for the user's own choice. The last
+  // notice that another agent took over offers it, while it still applies.
+  const lastTakeover = chat?.messages.filter((m) => m.notice === 'agent').at(-1)?.id ?? null;
+  const tookOver = state.agents?.activeChosenBy === 'takeover' ? state.agents.active : null;
+  const takeoverActions = tookOver
+    ? [
+        { label: t('Choose {agent}', { agent: AGENT_LABELS[tookOver] }), run: () => void client.setActiveAgent(tookOver).catch(() => {}) },
+        { label: t('Another agent…'), run: onAgents },
+      ]
+    : null;
+  // A builder's requests to start a job, under the answer of the run that asked.
+  const requests = new Map<string, JobRequest[]>();
+  for (const request of state.jobs?.requests ?? []) requests.set(request.run, [...(requests.get(request.run) ?? []), request]);
+  const lastOfRun = new Map<string, string>();
+  for (const message of chat?.messages ?? []) if (message.run && message.role !== 'user') lastOfRun.set(message.run, message.id);
+  // Offer cards: the request that started each run, and the
+  // latest answer with cards, whose previews alone are live.
+  const requestOf = new Map<string, string>();
+  for (const message of chat?.messages ?? []) if (message.run && message.role === 'user' && !requestOf.has(message.run)) requestOf.set(message.run, message.text);
+  const lastOffers = chat?.messages.filter((m) => m.offers && m.offers.length > 0).at(-1)?.id ?? null;
+  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
+
+  return (
+    <div
+      className="chat-view"
+      id={`chat-view-${conversation}`}
+      role="tabpanel"
+      aria-labelledby={`chat-tab-${conversation}`}
+      data-dropping={dropping ? '' : undefined}
+      // Files dropped anywhere on the conversation are attached to the message.
+      onDragOver={(event) => {
+        if (blocked || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(event) => {
+        if (blocked || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDropping(false);
+        attach([...event.dataTransfer.files]);
+      }}
+    >
+      {dropping && (
+        <div className="chat-drop" aria-hidden="true">
+          <PaperclipIcon size={18} />
+          <span>{t('Drop to attach to your message')}</span>
+        </div>
+      )}
+      <div
+        className="chat-log"
+        ref={logRef}
+        role="log"
+        aria-live="polite"
+        aria-label={conversation === 'assistant' ? t('Conversation with the assistant') : t('Conversation with the builder')}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        }}
+      >
+        {!chat ? (
+          <p className="chat-empty">{state.chatError ?? t('Loading…')}</p>
+        ) : chat.messages.length === 0 && !run ? (
+          conversation === 'assistant' ? (
+            <div className="chat-empty">
+              <span className="chat-empty-icon" aria-hidden="true">
+                <SparkIcon size={18} />
+              </span>
+              {noWorkspace ? (
+                <>
+                  <p className="chat-empty-title">{t('What the assistant does')}</p>
+                  <p>{t('It answers about your data and your day, and can update your data and what is in Now, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
+                </>
+              ) : (
+                <>
+                  <p className="chat-empty-title">{t('Ask about your day')}</p>
+                  <p>
+                    {t('Such as “what is on my list today?” or “put the weather into Now until tonight”. The assistant reads and updates your data and the Now zone; it never changes your tiles, and suggests to the builder when something should.')}
+                  </p>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="chat-empty">
+              <span className="chat-empty-icon" aria-hidden="true">
+                <WrenchIcon size={18} />
+              </span>
+              {noWorkspace ? (
+                <>
+                  <p className="chat-empty-title">{t('What the builder does')}</p>
+                  <p>{t('It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.')}</p>
+                </>
+              ) : (
+                <>
+                  <p className="chat-empty-title">{t('Ask the builder for something')}</p>
+                  <p>
+                    {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
+                  </p>
+                </>
+              )}
+              {/* The way to the gallery from the empty builder chat. */}
+              <p className="chat-empty-gallery">
+                {t('Need ideas?')}{' '}
+                <a href="/gallery" onClick={linkTo('/gallery')}>
+                  {t('Open the gallery')}
+                </a>
+              </p>
+            </div>
+          )
+        ) : (
+          chat.messages.map((message) => {
+            const last = message.run !== null && lastOfRun.get(message.run) === message.id;
+            const proposed = last && message.run ? proposals.get(message.run) : undefined;
+            const asked = last && message.run ? requests.get(message.run) : undefined;
+            return (
+              <Fragment key={message.id}>
+                <Message
+                  message={message}
+                  onSuggest={(suggestion) => {
+                    // Into the input, as it is; nothing is sent by itself.
+                    setText(suggestion);
+                    setError(null);
+                    inputRef.current?.focus();
+                  }}
+                  waiting={waiting.has(message.id)}
+                  onSignIn={active ? signInAgain : undefined}
+                  unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
+                  takeoverActions={message.id === lastTakeover ? takeoverActions : null}
+                  passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
+                  onPassOn={message.suggestion && conversation === 'assistant' ? () => void passOn(message.suggestion!.request) : undefined}
+                />
+                {proposed && (
+                  <div className="chat-proposals" data-run={message.run}>
+                    {proposed.map((routine) => (
+                      <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
+                    ))}
+                  </div>
+                )}
+                {asked && (
+                  <div className="chat-proposals" data-run={message.run}>
+                    {asked.map((request) => (
+                      <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
+                    ))}
+                  </div>
+                )}
+                {message.offers && message.offers.length > 0 && message.role === 'agent' && (
+                  <OfferCards
+                    run={message.run ?? message.id}
+                    offers={message.offers}
+                    original={message.run ? (requestOf.get(message.run) ?? null) : null}
+                    client={client}
+                    tokens={tokens}
+                    live={message.id === lastOffers}
+                    libraryStamp={state.libraryStamp}
+                  />
+                )}
+              </Fragment>
+            );
+          })
+        )}
+
+        {run && (
+          <div className="chat-msg chat-live" data-role="agent" data-run={run.id}>
+            {run.routine && <RoutineLabel title={run.routine.title} />}
+            {run.text ? (
+              <div className="chat-bubble">
+                <Markdown text={run.text} />
+                <span className="chat-caret" aria-hidden="true" />
+              </div>
+            ) : null}
+            <ul className="chat-activity" aria-label={t('What the agent is doing')}>
+              {run.activity.length === 0 && (
+                <li data-current="">
+                  <SpinnerIcon size={12} />
+                  <span>
+                    {chat?.stopping === run.id
+                      ? t('Stopping…')
+                      : run.routine
+                        ? t('The routine “{title}” is starting…', { title: run.routine.title })
+                        : t('{agent} is starting…', { agent: AGENT_LABELS[run.agent] })}
+                  </span>
+                </li>
+              )}
+              {run.activity.map((line, index) => {
+                const current = index === run.activity.length - 1;
+                return (
+                  <li key={`${index}:${line}`} data-current={current ? '' : undefined}>
+                    {current ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
+                    {/* The runner's line in the page's language, by its code. */}
+                    <span>{saidText(line, run.activitySaid?.[index])}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {requests.get(run.id) && (
+              <div className="chat-proposals" data-run={run.id}>
+                {requests.get(run.id)!.map((request) => (
+                  <JobRequestCard key={request.id} request={request} client={client} widgetTitle={titleOf(request.widget)} />
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="button button-small chat-stop"
+              disabled={chat?.stopping === run.id}
+              onClick={() => void client.cancelRun(run.id, conversation).catch((failure: unknown) => setError(sendErrorText(failure, label)))}
+            >
+              <StopIcon size={11} />
+              {chat?.stopping === run.id ? t('Stopping…') : t('Stop')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <footer className="chat-foot">
+        {status === 'no-workspace' && (
+          <div className="chat-state" role="status" data-testid="chat-no-workspace">
+            <PlugIcon size={13} />
+            <p>{t("You don't have a workspace yet. The chat starts once you have one and your AI is connected.")}</p>
+            {onFirstSteps && (
+              <button type="button" className="button button-small button-primary" onClick={onFirstSteps}>
+                {t('First steps')}
+              </button>
+            )}
+          </div>
+        )}
+        {status === 'offline' && (
+          <p className="chat-state" role="status">
+            <PlugIcon size={13} /> {t('Your workspace is offline. Messages can be sent once it is running again.')}
+          </p>
+        )}
+        {status === 'no-agent' && (
+          <div className="chat-state" role="status">
+            <AgentIcon size={14} />
+            <p>{t('No agent is connected yet. Connect one with your own account to chat with it.')}</p>
+            <button type="button" className="button button-small button-primary" onClick={onAgents}>
+              {t('Connect an agent')}
+            </button>
+          </div>
+        )}
+        {checkingAgent && (
+          // A check is going, and a run would interrupt it; messages wait meanwhile.
+          <div className="chat-state" data-tone="calm" role="status" data-testid="chat-checking">
+            <SpinnerIcon size={13} />
+            <p>{t('{agent} is being checked. Messages you send now wait until the check is done, usually a minute or two.', { agent: AGENT_LABELS[checkingAgent] })}</p>
+          </div>
+        )}
+        {status === 'paused' && available.kind === 'paused' && (
+          <div className="chat-state" data-tone="calm" role="status" data-testid="chat-paused">
+            <ClockIcon size={14} />
+            <p>
+              {available.until === null
+                ? t('{agent} is paused until you resume it. The chat and routines wait; refresh scripts keep running.', { agent: label })
+                : t('{agent} is paused until {until}. The chat and routines wait; refresh scripts keep running.', { agent: label, until: untilText(available.until, now) })}
+            </p>
+            <button type="button" className="button button-small button-primary" disabled={resuming} onClick={() => void resume()}>
+              {resuming && <SpinnerIcon size={12} />}
+              {t('Resume')}
+            </button>
+          </div>
+        )}
+        {status === 'time-up' && available.kind === 'time-up' && (
+          <div className="chat-state" data-tone="calm" role="status" data-testid="chat-time-up">
+            <KeyIcon size={14} />
+            <p>{t('The time you chose for {agent} was up {when}, so your workspace signs it out. Sign in again to go on.', { agent: label, when: atText(available.at, now) })}</p>
+            <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
+              {t('Sign in again')}
+            </button>
+          </div>
+        )}
+        {status === 'expired' && (
+          // Signed out because the time the user chose was up is no failure; an expired login is.
+          <div className="chat-state" data-tone={available.kind === 'ended' ? 'calm' : 'danger'} role="status" data-testid="chat-signed-out">
+            <KeyIcon size={14} />
+            <p>
+              {available.kind === 'ended'
+                ? t('{agent} was signed out {when}, when the time you chose was up.', { agent: label, when: atText(available.at, now) })
+                : t('Your sign-in to {agent} has expired.', { agent: label })}
+            </p>
+            <button type="button" className="button button-small button-primary" disabled={state.login !== null} onClick={signInAgain}>
+              {t('Sign in again')}
+            </button>
+          </div>
+        )}
+        <CommandSuggestions
+          text={text}
+          onPick={(command) => {
+            const takes = command === '/model' || command === '/effort';
+            setText(takes ? `${command} ` : command);
+            inputRef.current?.focus();
+          }}
+        />
+        {files.length > 0 && (
+          <ul className="chat-files" aria-label={t('Files attached to the message')}>
+            {files.map((file) => (
+              <li key={file.key} className="chat-file" data-state={file.state}>
+                {file.preview ? <img className="chat-file-preview" src={file.preview} alt="" /> : <FileIcon size={14} />}
+                <span className="chat-file-text">
+                  <span className="chat-file-name" title={file.name}>
+                    {file.name}
+                  </span>
+                  <span className="chat-file-size">
+                    {file.state === 'uploading' ? t('{percent}% of {size}', { percent: Math.round(file.progress * 100), size: sizeText(file.size) }) : sizeText(file.size)}
+                  </span>
+                </span>
+                <button type="button" className="icon-button chat-file-remove" aria-label={t('Remove {name}', { name: file.name })} onClick={() => onRemoveFile(file.key)}>
+                  <CloseIcon size={11} />
+                </button>
+                {file.state === 'uploading' && (
+                  <span
+                    className="chat-file-bar"
+                    role="progressbar"
+                    aria-label={t('Sending {name}', { name: file.name })}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(file.progress * 100)}
+                  >
+                    <span style={{ width: `${Math.round(file.progress * 100)}%` }} />
+                  </span>
+                )}
+                {file.error && (
+                  <p className="chat-file-error" role="alert">
+                    {file.error}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {attachError && (
+          <p className="form-error chat-attach-error" role="alert">
+            {attachError}
+          </p>
+        )}
+        <form
+          className="chat-composer"
+          // The message stays in the input's place, shown as sent, while it waits for the workspace.
+          data-waiting={waitingForWake ? '' : undefined}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send();
+          }}
+        >
+          <button
+            type="button"
+            className="chat-attach"
+            aria-label={t('Attach files')}
+            title={noWorkspace ? t('No workspace yet') : (uploadsWhy ?? t('Attach files: choose them, drop them on the chat, or paste a picture'))}
+            data-unavailable={uploadsWhy ? '' : undefined}
+            disabled={blocked || files.length >= MAX_FILES}
+            onClick={() => {
+              if (uploadsWhy) setAttachError(uploadsWhy);
+              else pickerRef.current?.click();
+            }}
+          >
+            <PaperclipIcon size={16} />
+          </button>
+          <input
+            ref={pickerRef}
+            className="chat-picker"
+            type="file"
+            multiple
+            hidden
+            aria-label={t('Files to attach')}
+            onChange={(event) => {
+              attach([...(event.target.files ?? [])]);
+              event.target.value = '';
+            }}
+          />
+          <textarea
+            ref={inputRef}
+            className="chat-input"
+            aria-label={conversation === 'assistant' ? t('Message to the assistant') : t('Message to the builder')}
+            placeholder={
+              status === 'getting-ready' && fresh
+                ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
+                : status === 'no-workspace'
+                  ? t('No workspace yet')
+                  : blocked
+                  ? !online
+                    ? t('Workspace offline')
+                    : t('Connect an agent')
+                  : conversation === 'assistant'
+                    ? t('Ask the assistant')
+                    : t('Ask the builder to change the board')
+            }
+            rows={1}
+            maxLength={TEXT_MAX}
+            value={text}
+            disabled={blocked}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
+              // A changed message is a new one: it waits for the user, not for the server.
+              if (waitingFor && event.target.value.trim() !== state.outbox[conversation]?.text) client.dropOutbox(conversation);
+              const el = event.target;
+              el.style.height = 'auto';
+              el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+            }}
+            onPaste={(event) => {
+              // A picture (or any file) pasted is attached; pasted text stays text.
+              const pasted = [...event.clipboardData.files];
+              if (pasted.length === 0) return;
+              event.preventDefault();
+              attach(pasted);
+            }}
+            onKeyDown={(event) => {
+              // Tab completes the first command that fits what was typed.
+              if (event.key === 'Tab' && !event.shiftKey && /^\/[a-z]*$/i.test(text)) {
+                const first = CHAT_COMMANDS.find((c) => c.name.startsWith(text.toLowerCase()));
+                if (first && first.name !== text) {
+                  event.preventDefault();
+                  setText(first.name === '/model' || first.name === '/effort' ? `${first.name} ` : first.name);
+                  return;
+                }
+              }
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void send();
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="chat-send"
+            aria-label={t('Send')}
+            title={uploading ? t('Waiting for the files to arrive') : failedFiles ? t('Remove the files that could not be attached first') : undefined}
+            disabled={blocked || sending || uploading || failedFiles || (!text.trim() && readyFiles.length === 0)}
+          >
+            {sending ? <SpinnerIcon size={14} /> : <SendIcon size={15} />}
+          </button>
+        </form>
+        {error && (
+          <p className="form-error chat-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!error && waitingFor && (
+          <p className="chat-waiting" role="status">
+            <SpinnerIcon size={12} />
+            {waitingFor === 'server' ? waitingForServer() : waitingForWorkspace()}
+          </p>
+        )}
+        {!error && !waitingFor && waitingForWake && (
+          <p className="chat-waiting" role="status" data-testid="chat-waiting-wake">
+            <SpinnerIcon size={12} />
+            {t('Waiting for your workspace… Your message goes as soon as it is awake.')}
+          </p>
+        )}
+        <p className="chat-hint">
+          {text.length > TEXT_MAX - 1000 ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)} · ` : ''}
+          {chat && chat.queued > 0 ? `${t('{n} waiting|{n} waiting', { n: chat.queued })} · ` : ''}
+          {TABS[conversation].hint}
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+function RoutineLabel({ title }: { title: string }) {
+  return (
+    <span className="chat-routine" title={t('A routine ran this by itself')}>
+      <ClockIcon size={11} />
+      <span>{title}</span>
+    </span>
+  );
+}
+
+interface MessageProps {
+  message: ChatMessage;
+  /** Puts a notice's suggestion into the input. */
+  onSuggest?: (text: string) => void;
+  waiting: boolean;
+  onSignIn?: () => void;
+  /** On the last notice of a run the agent could not do: what to do now, while it still applies. */
+  unavailableAction?: { label: string; run: () => void } | null;
+  /** On the last notice that another agent took over: the choice, while it is still open. */
+  takeoverActions?: { label: string; run: () => void }[] | null;
+  /** The suggestion went to the builder already. */
+  passedOn: boolean;
+  onPassOn?: () => void;
+}
+
+function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, takeoverActions, passedOn, onPassOn }: MessageProps) {
+  const time = fullTime(message.at);
+  if (message.role === 'notice') {
+    if (message.notice === 'conversation') {
+      return (
+        <p className="chat-divider" role="separator">
+          <span>{t('New conversation')}</span>
+        </p>
+      );
+    }
+    // How much internet a run had: less than asked is a calm fact; more is not,
+    // as its code says.
+    const more = message.notice === 'internet' && (message.textSaid?.code.startsWith('chat.internet.more') ?? false);
+    const tone =
+      message.notice === 'auth' || message.notice === 'failed'
+        ? 'danger'
+        : message.notice === 'reverted' || message.notice === 'model' || message.notice === 'routine' || message.notice === 'unavailable' || message.notice === 'attachment' || message.notice === 'channel' || more
+          ? 'warning'
+          : message.notice === 'signed-in' || message.notice === 'welcome'
+            ? 'success'
+            : message.notice === 'command'
+              ? 'info'
+              : 'muted';
+    return (
+      <div className="chat-notice" data-tone={tone} data-notice={message.notice} title={time}>
+        {tone === 'danger' ? (
+          <AlertIcon size={13} />
+        ) : tone === 'warning' ? (
+          <WarningIcon size={13} />
+        ) : tone === 'success' ? (
+          <CheckIcon size={13} />
+        ) : message.notice === 'internet' ? (
+          <GlobeIcon size={13} />
+        ) : message.notice === 'agent' ? (
+          // Another agent answers the chat now; a calm fact.
+          <AgentIcon size={13} />
+        ) : message.notice === 'told' ? (
+          // What the assistant sent outside the board on purpose, as it was sent.
+          <SendIcon size={13} />
+        ) : tone === 'info' ? (
+          <CommandIcon />
+        ) : (
+          <StopIcon size={10} />
+        )}
+        <div className="chat-notice-text">
+          {message.routine && <strong className="chat-notice-routine">{message.routine.title}: </strong>}
+          {message.notice === 'told' && <strong className="chat-notice-routine">{message.channel === 'mail' ? t('Sent to you by mail:') : t('Sent to you on Telegram:')} </strong>}
+          {/* The hub's or the runner's sentence in the page's language. */}
+          <Markdown text={withoutFileRefs(saidText(message.text, message.textSaid), message.files)} />
+          {message.files && message.files.length > 0 && <GivenFiles files={message.files} />}
+        </div>
+        {message.notice === 'auth' && onSignIn && (
+          <button type="button" className="button button-small" onClick={onSignIn}>
+            {t('Sign in again')}
+          </button>
+        )}
+        {message.notice === 'unavailable' && unavailableAction && (
+          <button type="button" className="button button-small" onClick={unavailableAction.run}>
+            {unavailableAction.label}
+          </button>
+        )}
+        {message.notice === 'workspace' && message.textSaid?.code === 'workspace.handover_left' && (
+          // What the workspace did not take, kept for a time.
+          <div className="chat-notice-actions">
+            <a className="button button-small" href="/api/me/workspace/left" download data-testid="handover-left-download">
+              {t('Download these files')}
+            </a>
+          </div>
+        )}
+        {message.notice === 'agent' && takeoverActions && (
+          <div className="chat-notice-actions">
+            {takeoverActions.map((action, i) => (
+              <button key={action.label} type="button" className={`button button-small${i === 0 ? ' button-primary' : ''}`} onClick={action.run}>
+                {action.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {message.suggestions && message.suggestions.length > 0 && onSuggest && (
+          <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
+            {message.suggestions.map((suggestion, index) => {
+              // In the page's language, and so into the input.
+              const words = saidText(suggestion, message.suggestionsSaid?.[index]);
+              return (
+                <button key={suggestion} type="button" className="chat-suggest" onClick={() => onSuggest(words)}>
+                  {words}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="chat-msg" data-role={message.role} data-waiting={waiting ? '' : undefined} data-routine={message.routine ? '' : undefined}>
+      {message.routine && <RoutineLabel title={message.routine.title} />}
+      {(message.text || !message.attachments?.length) && (
+        <div className="chat-bubble" title={time}>
+          {/* An answer the hub wrote itself (a suggestion only) has its code; the agent's own words have none. */}
+          {message.role === 'agent' ? <Markdown text={withoutFileRefs(saidText(message.text, message.textSaid), message.files)} /> : message.text}
+        </div>
+      )}
+      {/* Pictures and downloadable files handed over from the workspace. */}
+      {message.files && message.files.length > 0 && <GivenFiles files={message.files} />}
+      {/* A message that came through a channel says so. */}
+      {message.role === 'user' && message.channel === 'telegram' && (
+        <p className="chat-msg-via" data-testid="chat-via">
+          {t('Written on Telegram')}
+        </p>
+      )}
+      {/* The files it carried: name and size, and a picture's preview; never the file. */}
+      {message.attachments && message.attachments.length > 0 && (
+        <ul className="chat-msg-files" aria-label={t('Attached files')} title={message.text ? undefined : time}>
+          {message.attachments.map((file) => (
+            <li key={file.id} className="chat-msg-file" data-preview={file.preview ? '' : undefined}>
+              {file.preview ? <img className="chat-msg-file-preview" src={file.preview} alt={file.name} /> : <FileIcon size={13} />}
+              <span className="chat-file-name" title={file.name}>
+                {file.name}
+              </span>
+              <span className="chat-file-size">{sizeText(file.size)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {message.suggestion && (
+        <div className="chat-suggestion">
+          <p className="chat-suggestion-label">
+            <WrenchIcon size={12} />
+            {t('Suggestion for the builder')}
+          </p>
+          <p className="chat-suggestion-text">{message.suggestion.request}</p>
+          {onPassOn &&
+            (passedOn ? (
+              <p className="chat-suggestion-sent">
+                <CheckIcon size={12} /> {t('Sent to the builder')}
+              </p>
+            ) : (
+              <button type="button" className="button button-small button-primary" onClick={onPassOn}>
+                <WrenchIcon size={12} />
+                {t('Ask the builder')}
+              </button>
+            ))}
+        </div>
+      )}
+      {message.model && (
+        <span className="chat-model" title={t('The model that answered')}>
+          {message.model}
+        </span>
+      )}
+      {waiting && <span className="chat-waiting">{t('Waiting for the agent')}</span>}
+    </div>
+  );
+}
+
+/** Pictures shown inline, non-pictures as download links, expired with notice. */
+/**
+ * A reference the board shows under the text (`file:<24 hex>`) reads in
+ * the text as the file's name, not as its id.
+ */
+function withoutFileRefs(text: string, files: ChatMessage['files']): string {
+  if (!files || files.length === 0) return text;
+  const names = new Map(files.map((f) => [f.id, f.name]));
+  return text.replace(/\bfile:([0-9a-f]{24})\b/g, (whole, id: string) => {
+    const name = names.get(id);
+    return name ? `“${name}”` : whole;
+  });
+}
+
+function GivenFiles({ files }: { files: NonNullable<ChatMessage['files']> }) {
+  return (
+    <ul className="chat-given-files" aria-label={t('Files from the workspace')}>
+      {files.map((file) => (
+        <li key={file.id} className="chat-given-file" data-picture={file.picture && !file.expired ? '' : undefined} data-expired={file.expired ? '' : undefined}>
+          {file.expired ? (
+            <span className="chat-given-expired">
+              <FileIcon size={13} />
+              <span>{t('{name} — removed after 30 days', { name: file.name })}</span>
+            </span>
+          ) : !file.url ? (
+            // Named but with no address for this view (a stream of no session): only its name.
+            <span className="chat-given-expired">
+              <FileIcon size={13} />
+              <span>{t('{name} · {size}', { name: file.name, size: sizeText(file.size) })}</span>
+            </span>
+          ) : file.picture ? (
+            <>
+              <img className="chat-given-picture" src={file.url} alt={file.name} loading="lazy" />
+              <span className="chat-given-meta">
+                <span className="chat-file-name" title={file.name}>
+                  {file.name}
+                </span>
+                <span className="chat-file-size">{sizeText(file.size)}</span>
+              </span>
+            </>
+          ) : (
+            <a className="chat-given-download" href={file.url} download={file.name} rel="noreferrer">
+              <FileIcon size={13} />
+              <span className="chat-file-name" title={file.name}>
+                {file.name}
+              </span>
+              <span className="chat-file-size">{sizeText(file.size)}</span>
+            </a>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A slash: the answer to a chat command. */
+function CommandIcon() {
+  return (
+    <span className="chat-command-icon" aria-hidden="true">
+      /
+    </span>
+  );
+}
+
+/**
+ * The hub's chat commands, offered while the user types the first word of a
+ * message that starts with "/". Anything else that starts with "/" goes to the agent as it is.
+ */
+function CommandSuggestions({ text, onPick }: { text: string; onPick: (command: string) => void }) {
+  if (!/^\/[a-z]*$/i.test(text)) return null;
+  const typed = text.toLowerCase();
+  const matches = CHAT_COMMANDS.filter((c) => c.name.startsWith(typed));
+  return (
+    <ul className="chat-commands" role="listbox" aria-label={t('Chat commands')}>
+      {matches.map((command) => (
+        <li key={command.name} role="option" aria-selected={false}>
+          <button
+            type="button"
+            className="chat-command"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onPick(command.name)}
+          >
+            <code>{command.usage}</code>
+            <span>{COMMAND_TEXT[command.name]()}</span>
+          </button>
+        </li>
+      ))}
+      {matches.length === 0 && <li className="chat-command-other">{t('Not a board command: it goes to the agent as it is.')}</li>}
+    </ul>
+  );
+}

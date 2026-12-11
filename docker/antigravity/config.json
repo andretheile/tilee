@@ -1,0 +1,13 @@
+{
+  "userSettings": {
+    "globalPermissionGrants": {
+      "deny": [
+        "read_file(/home)",
+        "read_file(/root)",
+        "read_file(/proc)",
+        "read_file(/run/board)",
+        "read_file(/workspace/.git)"
+      ]
+    }
+  }
+}

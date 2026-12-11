@@ -1,0 +1,16 @@
+{
+  "habits": [
+    {"id": "h1", "name": "Read for 20 minutes", "done": [
+      "@today-83d", "@today-82d", "@today-81d", "@today-79d", "@today-78d", "@today-77d", "@today-76d", "@today-74d", "@today-73d", "@today-72d", "@today-71d", "@today-69d", "@today-68d", "@today-67d", "@today-66d", "@today-64d", "@today-63d", "@today-62d", "@today-61d", "@today-59d", "@today-58d", "@today-57d", "@today-56d", "@today-54d", "@today-53d", "@today-52d", "@today-51d", "@today-49d", "@today-48d", "@today-47d", "@today-46d", "@today-44d", "@today-43d", "@today-42d", "@today-41d", "@today-39d", "@today-38d", "@today-37d", "@today-36d", "@today-34d", "@today-33d", "@today-32d", "@today-31d", "@today-29d", "@today-28d", "@today-27d", "@today-26d", "@today-24d", "@today-23d", "@today-22d", "@today-21d", "@today-19d", "@today-18d", "@today-17d", "@today-16d", "@today-14d", "@today-12d", "@today-11d", "@today-10d", "@today-9d", "@today-8d", "@today-7d", "@today-6d", "@today-5d", "@today-4d", "@today-3d", "@today-2d", "@today-1d"
+    ] },
+    {"id": "h2", "name": "Go for a run", "perWeek": 3, "done": [
+      "@week-11w+0d", "@week-11w+2d", "@week-11w+5d", "@week-10w+0d", "@week-10w+2d", "@week-10w+5d", "@week-9w+0d", "@week-9w+2d", "@week-9w+5d", "@week-8w+0d", "@week-8w+2d", "@week-8w+5d", "@week-7w+1d", "@week-7w+4d", "@week-6w+0d", "@week-6w+2d", "@week-6w+5d", "@week-5w+0d", "@week-5w+2d", "@week-5w+5d", "@week-4w+0d", "@week-4w+2d", "@week-4w+5d", "@week-3w+0d", "@week-3w+2d", "@week-3w+5d", "@week-2w+0d", "@week-2w+2d", "@week-2w+5d", "@week-1w+0d", "@week-1w+2d", "@week-1w+5d", "@week"
+    ] },
+    {"id": "h3", "name": "No phone after 10 pm", "done": [
+      "@today-83d", "@today-82d", "@today-80d", "@today-79d", "@today-77d", "@today-76d", "@today-74d", "@today-73d", "@today-71d", "@today-70d", "@today-68d", "@today-67d", "@today-65d", "@today-64d", "@today-62d", "@today-61d", "@today-59d", "@today-58d", "@today-56d", "@today-55d", "@today-53d", "@today-52d", "@today-50d", "@today-49d", "@today-47d", "@today-46d", "@today-44d", "@today-43d", "@today-41d", "@today-40d", "@today-38d", "@today-37d", "@today-35d", "@today-34d", "@today-32d", "@today-31d", "@today-29d", "@today-28d", "@today-26d", "@today-25d", "@today-23d", "@today-22d", "@today-20d", "@today-19d", "@today-17d", "@today-16d", "@today-14d", "@today-13d", "@today-11d", "@today-10d", "@today-8d", "@today-7d", "@today-4d", "@today-3d", "@today-2d", "@today-1d", "@today"
+    ] },
+    {"id": "h4", "name": "Practise guitar", "perWeek": 2, "done": [
+      "@week-11w+3d", "@week-10w+3d", "@week-9w+1d", "@week-9w+4d", "@week-8w+3d", "@week-7w+1d", "@week-7w+4d", "@week-6w+1d", "@week-6w+4d", "@week-5w+3d", "@week-4w+3d", "@week-3w+1d", "@week-3w+4d", "@week-2w+1d", "@week-2w+4d", "@week-1w+1d", "@week-1w+4d"
+    ] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Agenda",
+  "description": "Today's calendar with a now line, all-day events on top, and the next days grouped by day. Filled by the hourly Agenda routine, which reads the user's calendar: { updatedAt, days?, events: [{ title, start, end, allDay, location }] }",
+  "size": { "w": 4, "h": 5 },
+  "dataVersion": 1
+}

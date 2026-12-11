@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Inbox",
+  "description": "Test widget: shows what another system pushed to it. Data: { text }",
+  "size": { "w": 3, "h": 3 },
+  "dataVersion": 1
+}

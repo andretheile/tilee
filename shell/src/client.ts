@@ -1,0 +1,3757 @@
+// The shell's connection to the hub: the board, the live event stream and a cache of widget data.
+// In server mode also the account (sign-in state), the two views of the board, the history, the
+// triggers the owner started (restore, refresh), and sharing: the owner's lists and audiences, and
+// what other users share with them. Data of someone else's widget is cached under its reference
+// (`@owner/name`), which can never clash with a widget name of the user's own. Also the two
+// conversations of the chat, the Now zone's dismissal, routines and the time zone.
+
+import {
+  CONVERSATIONS,
+  DEFAULT_CONVERSATION,
+  parseWidgetRef,
+  widgetRef,
+  saidOf,
+  type Said,
+  type AccountUser,
+  type AgentAccess,
+  type AgentName,
+  type AgentsResponse,
+  type AssetsResponse,
+  type StorageResponse,
+  type Audience,
+  type ChatCommandResponse,
+  type AudienceUpdate,
+  type BoardResponse,
+  type BoardView,
+  type AddressStarted,
+  type CodeCurrent,
+  type CodeResent,
+  type CodeStarted,
+  type CodeVerified,
+  type HandleCheck,
+  type OperatorText,
+  type OperatorTextResponse,
+  type TermsResponse,
+  type SigninOptions,
+  type PasskeyInfo,
+  type PasskeyOptionsResponse,
+  type PasskeysResponse,
+  type ChatEvent,
+  type ChatMessage,
+  type ChangedResponse,
+  type CheckDetails,
+  type ChatResponse,
+  type ConnectEvent,
+  type ConnectInfo,
+  type ConnectStep,
+  type ConnectsResponse,
+  type Conversation,
+  type CurrentRun,
+  type DataBy,
+  type DataResponse,
+  type EmbedHostsResponse,
+  type HistoryResponse,
+  type InternetSettings,
+  type InvitationsResponse,
+  type LinkInfo,
+  type NewInvitationResponse,
+  type OnboardingResponse,
+  type UserWorkspaceMode,
+  type WorkspacePairingResponse,
+  type WorkspaceTokenCreatedResponse,
+  type ListsResponse,
+  type LoginEvent,
+  type LoginInfo,
+  type LoginStep,
+  type MeResponse,
+  type TermsToAccept,
+  type ModelsResponse,
+  type OwnedList,
+  type PageAccount,
+  type PageAccountsResponse,
+  type PageSettings,
+  type ProjectsResponse,
+  type PageSettingsResponse,
+  type PinnedEntry,
+  type PostMessageResponse,
+  type UploadsResponse,
+  type PublicJwk,
+  type PushAddressesResponse,
+  type SourcesResponse,
+  type GivenFilesResponse,
+  type ChannelsResponse,
+  type TelegramPairingResponse,
+  type ManagerRemoved,
+  type ManagerRemovedResponse,
+  type MadeSourceResponse,
+  type JobsResponse,
+  type DbResponse,
+  type AssistantGrantsResponse,
+  type KeptResponse,
+  type QueryAnswer,
+  type PeopleAnswer,
+  type PeopleAnswersResponse,
+  type PeopleState,
+  type TileMark,
+  type QueryParam,
+  type PutDataResponse,
+  type RefreshStatus,
+  type Routine,
+  type RoutineInput,
+  type RoutinesResponse,
+  type RunKind,
+  type RunSetting,
+  type SecretsResponse,
+  type ShareLogEntry,
+  type SharedResponse,
+  type SharesResponse,
+  type StaySignedIn,
+  type ThemeFile,
+  type TriggerOutcome,
+  type WidgetHistoryResponse,
+  type WorkspaceStatus,
+  type AccountSettingsResponse,
+  type WakeResponse,
+  type GalleryIdea,
+  type GalleryIdeasResponse,
+  type LibraryEntryFull,
+  type LibraryListResponse,
+  type ContributionRequest,
+  type ContributionStanding,
+  type AdminProposal,
+  type AdminProposalFull,
+  type ProposalRequest,
+  type ProposalsResponse,
+  type ProposalView,
+  type ContributionResponse,
+  type PreparedOffer,
+  type TakeRequest,
+  type TakeResponse,
+  LIBRARY_CONSENT_VERSION,
+  SECRET_VALUE_MAX_BYTES,
+} from '@tilee/hub/shared';
+import { withoutTile } from './bundles.ts';
+import { errorText, secretNameText } from './i18n/errors.ts';
+import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
+import { saidText, toldText, type Told } from './i18n/said.ts';
+import { EncryptionError, encryptLoginCode, encryptSecretValue } from './login-crypto.ts';
+import { accountMark } from './marks.ts';
+import { heardPageBuild } from './page-build.ts';
+import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
+
+export { UnreachableError, accountMark };
+
+export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
+
+/** `unknown` until the first answer; a local hub is always `signed-in`. */
+export type Auth = 'unknown' | 'signed-in' | 'signed-out';
+
+/** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
+export interface TriggerState {
+  id: string;
+  type: 'restore' | 'refresh' | 'logout';
+  widget?: string;
+  sha?: string;
+  agent?: AgentName;
+  status: 'pending' | 'ok' | 'failed';
+  message: string;
+  /** The code of the runner's `message`, shown in the page's language. */
+  messageSaid?: Said | null;
+}
+
+/** A widget's History: loading, loaded, without versions yet, or failed. */
+export interface WidgetHistoryView {
+  name: string;
+  data: WidgetHistoryResponse | null;
+  /** The hub has no history of this widget yet (a widget not committed, or one whose history the workspace has not reported). */
+  missing: boolean;
+  error: string | null;
+}
+
+/**
+ * A guided sign-in as the dialog shows it. It begins with the question how long
+ * the agent stays signed in (`choose`); nothing has started in the workspace then.
+ */
+export interface LoginView {
+  /** Null until the hub has answered the start. */
+  id: string | null;
+  agent: AgentName;
+  phase: 'choose' | 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
+  /** "Stay signed in": the user's last choice for this agent, preselected. */
+  stay: StaySignedIn;
+  url: string | null;
+  userCode: string | null;
+  /** The runner's one-time key, while it waits for the pasted code. */
+  publicKey: PublicJwk | null;
+  /** Why the last code did not work, shown next to the field; read in the page's language when shown. */
+  codeError: Told | null;
+  ok: boolean | null;
+  message: string;
+  /** The code of `message`. */
+  messageSaid?: Said | null;
+}
+
+/**
+ * A widget's connect script as its dialog shows it: the guided sign-in's phases, with what the script
+ * said (`note`, `label`) in place of a vendor's code.
+ */
+export interface ConnectView {
+  /** Null until the hub has answered the start. */
+  id: string | null;
+  widget: string;
+  /** The button's text from widget.json, such as "Connect Strava". */
+  title: string;
+  /** The widget's own title. */
+  widgetTitle: string;
+  phase: 'starting' | 'waiting' | 'link' | 'need-code' | 'sending-code' | 'checking' | 'done' | 'error';
+  url: string | null;
+  /** What the script said about the link, as it said it. */
+  note: string | null;
+  /** What the script asks the user to paste. */
+  label: string | null;
+  /** The runner's one-time key, while the script waits for the pasted value. */
+  publicKey: PublicJwk | null;
+  /** Why the last pasted value did not work; read in the page's language when shown. */
+  codeError: Told | null;
+  ok: boolean | null;
+  message: string;
+  /** The code of `message`. */
+  messageSaid?: Said | null;
+}
+
+/** The workspace did not store a secret, or did not delete it, and said why. */
+class RefusedError extends Error {
+  /** The code of the workspace's reason. */
+  readonly said: Said | null;
+
+  constructor(message: string, said: Said | null = null) {
+    super(message);
+    this.said = said;
+  }
+}
+
+/** One conversation of the chat as the panel shows it. */
+export interface ChatView {
+  messages: ChatMessage[];
+  /** The running run, with its answer so far and its activity lines. */
+  run: CurrentRun | null;
+  queued: number;
+  /** The user asked to stop the running run. */
+  stopping: string | null;
+}
+
+/** Where the First steps card is shown from: its heading, or the workspace's step. */
+export type FirstStepsPart = 'card' | 'workspace';
+
+export interface ClientState {
+  board: BoardResponse | null;
+  loadError: string | null;
+  connection: Connection;
+  auth: Auth;
+  /** The view asked for: the owner's own draft, or the published board. */
+  view: BoardView;
+  me: AccountUser | null;
+  /** Loaded when the history panel is first opened, then kept current. */
+  history: HistoryResponse | null;
+  historyError: string | null;
+  /** The history of the widget whose History is open, kept current while it is. */
+  widgetHistory: WidgetHistoryView | null;
+  triggers: readonly TriggerState[];
+  /** Server mode: the audience of each of the user's shared widgets (for badges). */
+  shares: SharesResponse | null;
+  /** Server mode: loaded when the lists or a share dialog are first opened, then kept current. */
+  lists: ListsResponse | null;
+  /** Server mode: what others share with the user; loaded with the "Shared with me" view. */
+  shared: SharedResponse | null;
+  /** The user's answers to tiles that know their people, loaded with the settings. */
+  peopleAnswers: PeopleAnswersResponse['answers'] | null;
+  /** What the user's frames marked in their name lately. */
+  markNotice: MarkNoticeState | null;
+  sharedError: string | null;
+  /** Server mode: the owner's audience changes, loaded with the lists view. */
+  shareLog: ShareLogEntry[] | null;
+  /** Server mode: the agents the runner reported, the one that answers the chat, a sign-in in progress. */
+  agents: AgentsResponse | null;
+  /** Server mode: the guided sign-in the dialog shows, if any. */
+  login: LoginView | null;
+  /** Server mode: the two conversations, loaded when the chat is first opened, then kept current. */
+  chats: Record<Conversation, ChatView | null>;
+  chatError: string | null;
+  /** The conversation the chat panel shows; the assistant by default. */
+  chatTab: Conversation;
+  /** Something happened in a conversation while the other one was shown. */
+  chatUnseen: Record<Conversation, boolean>;
+  /** Server mode: loaded when the routines panel is first opened, then kept current. */
+  routines: RoutinesResponse | null;
+  routinesError: string | null;
+  /** Server mode: the account's time zone; null until it is known or set. */
+  timezone: string | null;
+  /** Server mode: the user's background picture. */
+  assets: AssetsResponse | null;
+  /** A theme the Look panel shows before anything is sent. */
+  themePreview: ThemeFile | null;
+  /** A theme or layout sent from the page, shown until the board has it, or taken back if it fails. */
+  pendingTheme: PendingEdit<ThemeFile> | null;
+  pendingLayout: PendingEdit<PinnedEntry[]> | null;
+  /** Why an edit from the page did not happen, or what the workspace said about one it made. */
+  /** Read in the page's language when it is shown (Told). */
+  editNotice: { edit: EditKind; message: Told; tone?: 'info' } | null;
+  /** Server mode: the model and thinking level per kind of run, once loaded. */
+  models: ModelsResponse | null;
+  /** Server mode: while the session acts for a page account, the person signed in. */
+  actor: AccountUser | null;
+  /** Server mode: the page's settings, once loaded. */
+  pageSettings: PageSettingsResponse | null;
+  /** Server mode: the page accounts the person manages, once loaded. */
+  pageAccounts: PageAccountsResponse | null;
+  /** The page's own arrangement sent from the page (null: back to the board's order), until the board has it. */
+  pendingPage: PendingEdit<PinnedEntry[] | null> | null;
+  /**
+   * A chat message per conversation that the hub has not confirmed: it waits for the server to be
+   * back, or for the workspace after a restart, and goes by itself with the key it had (reach.ts).
+   */
+  outbox: Record<Conversation, Outgoing | null>;
+  /** The last message the outbox delivered by itself, so that the chat can clear its input. */
+  delivered: { conversation: Conversation; text: string; at: number } | null;
+  /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
+  secrets: SecretsResponse | null;
+  /** Server mode: a widget's connect script the dialog shows, if any. */
+  connect: ConnectView | null;
+  /** Server mode: the user's push addresses, once loaded. */
+  pushAddresses: PushAddressesResponse | null;
+  /** Server mode: the sources that may publish into the account, once loaded. */
+  sources: SourcesResponse | null;
+  /** Server mode: external repository projects and pending updates, once loaded. */
+  projects: ProjectsResponse | null;
+  /** Server mode: the files given to the person from the workspace, once loaded. */
+  givenFiles: GivenFilesResponse | null;
+  /** Server mode: where the account is told outside the board, once loaded. */
+  channels: ChannelsResponse | null;
+  /** Server mode: the widgets' jobs, the one that runs, and the builder's requests. */
+  jobs: JobsResponse | null;
+  /** Server mode: stored widget data and the workspace's file space and database. */
+  storage: StorageResponse | null;
+  /**
+   * Server mode: the account's first visit and where its workspace is, loaded
+   * with the board. The page shows nothing of the board before it is known.
+   */
+  onboarding: OnboardingResponse | null;
+  /**
+   * Server mode: /welcome is shown instead of the board, from the load that found the first visit
+   * ahead until the person goes to the board; `connected` is the agent a sign-in on it connected,
+   * which the page then says.
+   */
+  welcome: { connected: AgentName | null } | null;
+  /** Server mode: the person who signed in is an administrator. */
+  admin: boolean;
+  /** Server mode, administrators: the invitations and the places, loaded with the Invitations tab. */
+  invitations: InvitationsResponse | null;
+  /**
+   * A guided sign-in of this agent ended well in this page a moment ago: until the runner reports it
+   * as signed in, the chat says it is getting the agent ready.
+   */
+  justSignedIn: { agent: AgentName; at: number } | null;
+  /** Server mode: the confirmed address of the person who signed in, or null. */
+  address: string | null;
+  /**
+   * Server mode: the person who signed in has not accepted the terms of use the server has now,
+   * because there were none when the account was made (`new`) or they changed since (`changed`); null
+   * otherwise, and on a server without terms.
+   */
+  terms: TermsToAccept | null;
+  /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
+  workspaceMode: UserWorkspaceMode | null;
+  /** Server mode: workspace pairing and managed-slot status, loaded in Settings → Workspace. */
+  workspacePairing: WorkspacePairingResponse | null;
+  /** Server mode: whether mail is set up and what the sign-in page offers, once loaded. */
+  mailOptions: SigninOptions | null;
+  /** Server mode: the person's passkeys, loaded with the Passkeys tab. */
+  passkeys: PasskeysResponse | null;
+  /**
+   * After a sign-in with the password, the person's passkeys that no longer sign in here, for the
+   * notice that says why; null when there are none, or once it is closed.
+   */
+  passkeyNotice: PasskeyInfo[] | null;
+  /**
+   * Server mode: counts the `library` events, and every reconnection of the stream, so that an open
+   * gallery and open offer cards load again.
+   */
+  libraryStamp: number;
+  /** Server mode: the last `offers` event: a prepared copy changed or went away. */
+  offersStamp: { widget: string; n: number } | null;
+  /** Server mode: counts the `assistant-grants` and `kept` events, so that an open Database view loads them again. */
+  tablesAndKeptStamp: number;
+  /**
+   * Text for the builder's input, from the gallery, an offer dialog or an offer card: the board
+   * opens the chat on the builder with it there, and nothing is sent.
+   */
+  chatDraft: { text: string; n: number } | null;
+  /**
+   * The First steps card was asked for (the account menu, a sentence for an account without a
+   * workspace): the board shows it, at its top or at the workspace's step, with the focus there.
+   */
+  firstStepsAsked: { part: FirstStepsPart; n: number } | null;
+  /**
+   * The entry or starter a take of this page waits for (an account has one take at a time): every
+   * button that takes waits meanwhile.
+   */
+  taking: string | null;
+}
+
+/**
+ * The accounts for which this browser opened the chat by itself on a narrow screen: one mark, holding
+ * a hash of each account's id and never the id or handle itself, so that it tells nobody who used the
+ * browser. At most the last 20.
+ */
+const FIRST_CHAT_KEY = 'board-first-chat';
+const FIRST_CHAT_KEEP = 20;
+
+function firstChatMarks(): string[] {
+  try {
+    const marks = JSON.parse(window.localStorage.getItem(FIRST_CHAT_KEY) ?? '[]') as unknown;
+    return Array.isArray(marks) ? marks.filter((m): m is string => typeof m === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberFirstChat(mark: string): void {
+  try {
+    const marks = [...firstChatMarks().filter((m) => m !== mark), mark].slice(-FIRST_CHAT_KEEP);
+    window.localStorage.setItem(FIRST_CHAT_KEY, JSON.stringify(marks));
+  } catch {
+    // Storage may be blocked: then the chat opens by itself on every load while `first` is true.
+  }
+}
+
+/** A chat message on its way. */
+export interface Outgoing {
+  text: string;
+  key: string;
+  /** What it waits for before it goes again by itself; null while it is being sent. */
+  waiting: 'server' | 'workspace' | null;
+  /** The files it carries: the hub's ids, with the previews this page made. */
+  attachments?: OutgoingAttachment[];
+}
+
+/** A file a message carries: the id of its upload, and a picture's preview. */
+interface OutgoingAttachment {
+  id: string;
+  preview: string | null;
+}
+
+/** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */
+export function loadedFrameHosts(): Set<string> | null {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="board-frame-hosts"]');
+  if (!meta) return null;
+  return new Set(meta.content.split(' ').filter(Boolean));
+}
+
+/**
+ * Goes to another page with a full load, so that the shell's policy is made for it: between the
+ * board and a page, and after the frame hosts changed.
+ */
+export function loadPage(url: string): void {
+  window.location.assign(url);
+}
+
+/** What an edit from the page changes: the layout, the look, or the page's arrangement. */
+export type EditKind = 'layout' | 'theme' | 'page';
+
+/** The first free place, row by row from the top, for a tile of this size (the rule of the arrange tray). */
+function firstFreeSpot(layout: readonly PinnedEntry[], size: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  const w = Math.min(Math.max(size.w, 2), 12);
+  const h = Math.min(Math.max(size.h, 1), 48);
+  for (let y = 0; ; y++) {
+    for (let x = 0; x + w <= 12; x++) {
+      if (!layout.some((e) => x < e.x + e.w && e.x < x + w && y < e.y + e.h && e.y < y + h)) return { x, y, w, h };
+    }
+  }
+}
+
+/** An edit on its way to the workspace. */
+export interface PendingEdit<T> {
+  value: T;
+  /** Null until the hub has accepted it. */
+  trigger: string | null;
+  /** The runner wrote it; it stays until the board shows it. */
+  written: boolean;
+}
+
+/** JSON with sorted keys, to compare what the page sent with what the board has now. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return canonical(a) === canonical(b);
+}
+
+/**
+ * The board as the page shows it: the owner's draft with the edits on their way, and the theme the
+ * Look panel previews. The published view shows what was committed, and nothing else.
+ */
+export function boardWithEdits(state: ClientState): BoardResponse | null {
+  const board = state.board;
+  if (!board || board.view === 'published') return board;
+  const theme = state.themePreview ?? state.pendingTheme?.value ?? board.theme;
+  const pinned = state.pendingLayout?.value ?? board.board.pinned;
+  const pending = state.pendingPage;
+  if (theme === board.theme && pinned === board.board.pinned && !pending) return board;
+  const next = { ...board, theme, board: { ...board.board, pinned } };
+  if (pending) {
+    if (pending.value === null) delete next.board.page;
+    else next.board.page = { pinned: pending.value };
+  }
+  return next;
+}
+
+/**
+ * The workspace sleeps, falls asleep or is waking, and no wake has failed. The
+ * hub holds what is sent for it meanwhile and carries it out once the runner has connected, so the
+ * page says "Waking your workspace…" and what waits says so beside itself. Never on a server without
+ * sleeping (no `sleep`).
+ */
+export function isWaking(workspace: WorkspaceStatus | null | undefined): boolean {
+  if (!workspace?.sleep || workspace.online) return false;
+  return workspace.sleep.state !== 'awake' && workspace.sleep.failed === null;
+}
+
+/**
+ * An edit from the page of this kind (the look, the layout, the page's arrangement) is on its way and
+ * waits for the workspace's wake: the hub holds it until the runner has connected.
+ */
+export function editWaits(state: ClientState, edit: EditKind): boolean {
+  const pending = edit === 'theme' ? state.pendingTheme : edit === 'page' ? state.pendingPage : state.pendingLayout;
+  return pending !== null && pending.trigger === null && isWaking(state.board?.workspace);
+}
+
+/** The mark of a request whose wake failed, among a HubError's details (#call). */
+const NOT_WOKEN = 'pageNotWoken';
+
+/**
+ * The request waited for the workspace's wake, and the wake failed (the hub answered
+ * `workspace_offline` on a server with sleeping). The page says that, not "offline".
+ */
+export function notWoken(error: unknown): boolean {
+  return error instanceof HubError && error.code === 'workspace_offline' && error.details[NOT_WOKEN] === true;
+}
+
+/** What a control says after notWoken. */
+export const notWokenSentence = () => t('Your workspace could not be woken. Try again in a moment.');
+
+/** The last wake failed, and why ("Try again"); null otherwise. */
+export function wakeFailure(workspace: WorkspaceStatus | null | undefined): 'start' | 'full' | null {
+  if (!workspace?.sleep || workspace.online || workspace.sleep.state === 'awake') return null;
+  return workspace.sleep.failed;
+}
+
+/**
+ * Whether what needs the runner can be sent now: its runner is connected, or the workspace sleeps and
+ * the hub wakes it for what is sent, also after a wake that failed, which a request tries again.
+ * Without sleeping this is `online`.
+ */
+export function canReach(workspace: WorkspaceStatus | null | undefined): boolean {
+  if (!workspace) return false;
+  return workspace.online || Boolean(workspace.sleep && workspace.sleep.state !== 'awake');
+}
+
+/** After the runner wrote an edit, how long the page waits for the board to show it. */
+const EDIT_SETTLE_MS = 15_000;
+
+const NO_CHATS: Record<Conversation, ChatView | null> = { assistant: null, builder: null };
+const NOTHING_UNSEEN: Record<Conversation, boolean> = { assistant: false, builder: false };
+
+/** The first line of a request the assistant passes to the builder: words for the agent, in English. */
+export const SUGGESTION_PREFIX = 'Suggested by the assistant:'; // i18n-ignore
+
+/** A key for one message, the same each time it is sent (32 random url-safe characters). */
+function newKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** The time zone of this browser, or null when it does not say. */
+export function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
+export interface DataEntry {
+  data: unknown;
+  updatedAt: string | null;
+  /** Who changed it last; null for a script, an agent, or nobody this viewer may be told. */
+  by?: DataBy;
+}
+
+/**
+ * A write based on an older version: the hub answered 409 `changed` with the data that is stored now,
+ * for `board.update` to try again on.
+ */
+export class ChangedError extends Error {
+  readonly current: DataEntry;
+
+  constructor(message: string, current: DataEntry) {
+    super(message);
+    this.current = current;
+  }
+}
+
+type DataListener = (entry: DataEntry) => void;
+
+/**
+ * What changed of a tile that knows its people, for its open frames: all of it
+ * (`people` null once it no longer knows them here), or one key's marks.
+ */
+export type PeopleChange = { kind: 'all'; people: PeopleState | null } | { kind: 'key'; key: string; marks: TileMark[] };
+
+/** The person's own mark under `key`, set or cleared; `all`, everyone's (the owner). */
+export type MarkChange = { key: string; value: unknown } | { key: string; keys?: string[]; clear: 'mine' | 'all' };
+
+/** What a mark change answered: the key's marks, and for several keys each one's. */
+export interface MarkAnswer {
+  marks: TileMark[];
+  keys?: Record<string, TileMark[]>;
+}
+
+/**
+ * What the person's frames marked in their name lately, per tile, which the page says outside the
+ * frames (MarkNotice). Gathered: one line per tile, counted.
+ */
+export interface MarkNoticeState {
+  /** When the last of it happened, by the page's clock (ms). */
+  at: number;
+  tiles: { key: string; title: string; set: number; cleared: number; clearedAll: number }[];
+}
+
+/** Where a widget frame gets its data from: the board client, or a public page. */
+export interface DataSource {
+  ensureData(key: string): Promise<DataEntry>;
+  subscribeData(key: string, listener: (entry: DataEntry) => void): () => void;
+  /**
+   * One of the widget's named queries, asked on the hub's path for where the widget is shown. Rejects
+   * with a HubError that carries the hub's code.
+   */
+  query?(key: string, name: string, params: QueryParam[]): Promise<QueryAnswer>;
+  /**
+   * Calls `fn(true)` each time the runner of the widget's workspace is connected again after it was
+   * not, and `fn(false)` each time it goes away, where this page knows it (the account's own page,
+   * for its own widgets). Null where it does not (another person's widget, a page, a public link): a
+   * frame that was given an answer with `stale: true` then asks again on its own clock.
+   */
+  whenWorkspaceBack?(key: string, fn: (online: boolean) => void): (() => void) | null;
+  /**
+   * The people and marks of a tile that knows its people, for the person looking; null where it does
+   * not (any refusal). Only the board client has these: a page and a public link never ask.
+   */
+  ensurePeople?(key: string): Promise<PeopleState | null>;
+  subscribePeople?(key: string, listener: (change: PeopleChange) => void): () => void;
+  /** Sets or clears a mark for the person looking; the key's marks after it, or a HubError. */
+  mark?(key: string, change: MarkChange): Promise<MarkAnswer>;
+}
+
+/** Asks a widget's query at `url`; the hub's answer, or a HubError with its code. */
+export async function askQuery(url: string, params: QueryParam[]): Promise<QueryAnswer> {
+  let res: Response;
+  try {
+    res = await hubFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ params }) });
+  } catch {
+    throw new HubError(t("Can't reach the hub."), 'unreachable', 0, true);
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as QueryAnswer;
+}
+
+/** The address of a widget's data: the user's own, or one someone shares (`@owner/name`). */
+function dataPath(key: string): string {
+  const ref = parseWidgetRef(key);
+  if (ref) return `/api/shared/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}/data`;
+  return `/api/data/${encodeURIComponent(key)}`;
+}
+
+const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
+/** Marks within this long of each other are told in one notice. */
+const MARK_NOTICE_GATHER_MS = 10_000;
+const ERROR_REPORTS_PER_WINDOW = 5;
+const ERROR_REPORT_WINDOW_MS = 30_000;
+/** Widget URLs are valid for 12 hours in server mode; fetch fresh ones well before. */
+const URL_REFRESH_MS = 60 * 60 * 1000;
+/** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
+const CHAT_KEEP = 300;
+const ACTIVITY_KEEP = 20;
+
+/**
+ * An error from the hub, with its code (`bad_credentials`, `workspace_offline`, ...). `own` marks one
+ * the page made with its own sentence as the message, which errorSentence shows as it is.
+ */
+export class HubError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly own: boolean;
+  /** The code of `message`, where the hub's message is a sentence for a person (such as `agent_unavailable`). */
+  readonly said: Said | null;
+  /** The answer's other fields, beside `error` (a wrong code's `triesLeft`). */
+  readonly details: Record<string, unknown>;
+
+  constructor(message: string, code: string, status: number, own = false, details: Record<string, unknown> = {}, said: Said | null = null) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.own = own;
+    this.details = details;
+    this.said = said;
+  }
+}
+
+/** What to tell the user when a sign-in step failed. */
+function loginErrorText(error: unknown): string {
+  if (error instanceof UnreachableError) return error.message;
+  if (notWoken(error)) return notWokenSentence();
+  if (error instanceof HubError) {
+    switch (error.code) {
+      case 'workspace_offline':
+        return t('Your workspace is offline. Start it, then try again.');
+      case 'too_many_logins':
+        return t('Too many sign-ins were started. Wait 10 minutes, then try again.');
+      case 'not_installed':
+        return t('This agent is not installed in your workspace.');
+      case 'not_waiting_for_code':
+        return t('The sign-in is not waiting for a code right now.');
+      case 'code_too_large':
+        return t('That is too long to be a sign-in code. Copy only the code.');
+      case 'unknown_login':
+        return t('This sign-in has ended. Start it again.');
+      default:
+        return errorSentence(error);
+    }
+  }
+  if (error instanceof EncryptionError) return error.message;
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
+/** What to tell the user when starting a connect script, or a step of it, failed. */
+function connectErrorText(error: unknown): string {
+  if (error instanceof UnreachableError) return error.message;
+  if (notWoken(error)) return notWokenSentence();
+  if (error instanceof HubError) {
+    switch (error.code) {
+      case 'workspace_offline':
+        return t('Your workspace is offline. Start it, then try again.');
+      case 'workspace_not_protected':
+        return t('Your workspace needs an update before a tile can connect a service: it cannot keep secrets yet. Ask your administrator to update it.');
+      case 'too_many_connects':
+        return t('Too many connections were started. Wait 10 minutes, then try again.');
+      case 'no_connect_script':
+        return t('This tile has no connect script now. Ask your agent to add one.');
+      case 'not_waiting_for_code':
+        return t('The connection is not waiting for anything to be pasted right now.');
+      case 'code_too_large':
+        return t('That is too long. Paste only what the site showed.');
+      case 'unknown_connect':
+      case 'connect_ended':
+        return t('This connection has ended. Start it again.');
+      default:
+        return errorSentence(error);
+    }
+  }
+  if (error instanceof EncryptionError) return error.message;
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
+/**
+ * What to tell the user when a secret was not set, or with `deleting` not deleted. The workspace's
+ * reason for refusing is its own sentence, shown in the page's language.
+ */
+export function secretErrorText(error: unknown, deleting = false): string {
+  if (error instanceof RefusedError) {
+    // The workspace's reason in the page's language.
+    const reason = saidText(error.message, error.said);
+    return deleting ? t('Not deleted: {reason}', { reason }) : t('Not stored: {reason}', { reason });
+  }
+  if (error instanceof UnreachableError) return error.message;
+  if (notWoken(error)) return notWokenSentence();
+  if (error instanceof HubError) {
+    switch (error.code) {
+      case 'workspace_offline':
+        return t('Your workspace is offline. Start it, then enter the value again.');
+      case 'workspace_starting':
+        return t('Your workspace is starting. Try again in a moment.');
+      case 'workspace_not_protected':
+        return t('Your workspace needs an update before it can keep secrets. Nothing was sent.');
+      case 'too_many_secrets':
+        return t('Your workspace keeps at most 50 secrets. Delete one first.');
+      case 'secret_too_large':
+        return t('That value is larger than 8 KB, which is the most a secret may have.');
+      default:
+        return errorSentence(error);
+    }
+  }
+  if (error instanceof Error) return error.message;
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
+/**
+ * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
+ * code the page does not know, the hub's message, which is English.
+ */
+export function errorSentence(error: unknown): string {
+  // Never a status code of a proxy: the server is restarting (reach.ts).
+  if (error instanceof UnreachableError) return error.message;
+  if (notWoken(error)) return notWokenSentence();
+  if (error instanceof HubError) {
+    if (error.own) return error.message;
+    const own = errorText(error.code, error.message);
+    if (own) return own;
+    const text = error.message.replace(/^[a-z_]+: /, '');
+    return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
+  }
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
+/** An error kept in the state for a panel: the page's own sentence for its code, else its message as it is. */
+function errorWords(error: unknown): string {
+  if (error instanceof HubError && !error.own) return errorText(error.code, error.message) ?? error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** True when an update stamped `next` should replace one stamped `current`. */
+function isNewer(next: string | null, current: string | null): boolean {
+  if (next === null) return false;
+  if (current === null) return true;
+  return Date.parse(next) > Date.parse(current);
+}
+
+/** Hands `file` to the browser as a download named `name`; its address is let go a minute later. */
+function saveFile(file: Blob, name: string): void {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function errorFrom(res: Response): Promise<HubError> {
+  try {
+    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } };
+    if (body.error?.message) {
+      const { error, ...details } = body;
+      return new HubError(error.message!, error.code ?? 'error', res.status, false, details, saidOf(error.messageSaid));
+    }
+  } catch {
+    // Not JSON.
+  }
+  return new HubError(t('The hub answered {status}', { status: String(res.status) }), 'error', res.status, true);
+}
+
+/**
+ * fetch with a JSON body; throws HubError for an error answer of the hub, and UnreachableError when
+ * the hub did not answer (reach.ts). A read waits for the hub quietly. A write that is safe to send
+ * twice (PUT, PATCH, DELETE: they set a state) is sent again once the hub is back, unless `again`
+ * is false; a POST is not, because it could have arrived: its caller decides.
+ */
+async function send<T>(method: string, url: string, body?: unknown, again = method !== 'POST'): Promise<T> {
+  const init: RequestInit = {
+    method,
+    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+  let res: Response;
+  let repeated = false;
+  for (;;) {
+    try {
+      res = method === 'GET' ? await hubGet(url, init) : await hubFetch(url, init);
+      break;
+    } catch (error) {
+      if (!(error instanceof UnreachableError) || !again) throw error;
+      await whenBack();
+      repeated = true;
+    }
+  }
+  // A deletion that arrived the first time finds nothing the second time: it is done.
+  if (repeated && method === 'DELETE' && res.status === 404) return {} as T;
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()) as T;
+}
+
+// --- an account just deleted -------------------------------------------------------------
+
+/** The handle of the account this page deleted, until the page loads again or someone signs in. */
+let deletedAccount: string | null = null;
+
+/** The account this page just deleted: the sign-in page says once that it was deleted. */
+export function justDeleted(): string | null {
+  return deletedAccount;
+}
+
+// --- what the hub tells every page about itself ------------------------------------------
+
+let signinOptionsKnown: SigninOptions | null = null;
+let signinOptionsAsking: Promise<SigninOptions> | null = null;
+let signinOptionsTried = false;
+const signinOptionsListeners = new Set<() => void>();
+
+/**
+ * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
+ * that a page and its foot that ask together ask once; every answer is kept for the foot.
+ */
+export function askSigninOptions(): Promise<SigninOptions> {
+  signinOptionsTried = true;
+  signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
+    .then((answer) => {
+      signinOptionsKnown = answer;
+      for (const listener of signinOptionsListeners) listener();
+      return answer;
+    })
+    .finally(() => {
+      signinOptionsAsking = null;
+    });
+  return signinOptionsAsking;
+}
+
+/** Asks for the sign-in options once in this page's life, unless some part of the page asked already. */
+export function askSigninOptionsOnce(): void {
+  if (!signinOptionsTried) askSigninOptions().catch(() => {});
+}
+
+/** The last answer of `GET /api/signin/options` in this page's life, or null before one. */
+export const knownSigninOptions = (): SigninOptions | null => signinOptionsKnown;
+
+export function subscribeSigninOptions(listener: () => void): () => void {
+  signinOptionsListeners.add(listener);
+  return () => signinOptionsListeners.delete(listener);
+}
+
+export class BoardClient implements DataSource {
+  #state: ClientState = {
+    board: null,
+    loadError: null,
+    connection: 'connecting',
+    auth: 'unknown',
+    view: 'draft',
+    me: null,
+    history: null,
+    historyError: null,
+    widgetHistory: null,
+    triggers: [],
+    shares: null,
+    lists: null,
+    shared: null,
+    peopleAnswers: null,
+    markNotice: null,
+    sharedError: null,
+    shareLog: null,
+    agents: null,
+    login: null,
+    chats: NO_CHATS,
+    chatError: null,
+    chatTab: DEFAULT_CONVERSATION,
+    chatUnseen: NOTHING_UNSEEN,
+    routines: null,
+    routinesError: null,
+    timezone: null,
+    assets: null,
+    themePreview: null,
+    pendingTheme: null,
+    pendingLayout: null,
+    editNotice: null,
+    models: null,
+    actor: null,
+    pageSettings: null,
+    pageAccounts: null,
+    pendingPage: null,
+    outbox: { assistant: null, builder: null },
+    delivered: null,
+    secrets: null,
+    connect: null,
+    pushAddresses: null,
+    sources: null,
+    projects: null,
+    givenFiles: null,
+    channels: null,
+    jobs: null,
+    storage: null,
+    onboarding: null,
+    welcome: null,
+    admin: false,
+    invitations: null,
+    justSignedIn: null,
+    address: null,
+    terms: null,
+    workspaceMode: null,
+    workspacePairing: null,
+    mailOptions: null,
+    passkeys: null,
+    passkeyNotice: null,
+    libraryStamp: 0,
+    offersStamp: null,
+    tablesAndKeptStamp: 0,
+    chatDraft: null,
+    firstStepsAsked: null,
+    taking: null,
+  };
+  readonly #listeners = new Set<() => void>();
+  /** This load has decided whether /welcome is shown: only the first answer does. */
+  #welcomeDecided = false;
+  /** This load has opened the chat by itself once, for the first visit. */
+  #firstChatTaken = false;
+  /** What was typed into the chat and not sent, per conversation, kept while the chat is closed. */
+  #keptChatText: Partial<Record<Conversation, string>> = {};
+  /** Steps of a sign-in that arrived before the hub's answer to starting it. */
+  readonly #earlyLogin = new Map<string, LoginEvent[]>();
+  /** Set while a start is on its way and the user cancelled it already. */
+  #cancelStarting = false;
+  readonly #data = new Map<string, DataEntry>();
+  readonly #dataListeners = new Map<string, Set<DataListener>>();
+  /** The people and marks of tiles that know their people, by data key; null for a refusal. */
+  readonly #people = new Map<string, PeopleState | null>();
+  readonly #peopleListeners = new Map<string, Set<(change: PeopleChange) => void>>();
+  readonly #inflight = new Map<string, Promise<DataEntry>>();
+  readonly #errorReports = new Map<string, number[]>();
+  /** The latest data write per widget, so that one sent again after a restart never overtakes a newer one. */
+  readonly #writes = new Map<string, number>();
+  /** Trigger outcomes that arrived before the request that started them returned. */
+  readonly #earlyOutcomes = new Map<string, TriggerOutcome>();
+  /** Loads of a widget's history started. */
+  #widgetHistoryLoads = 0;
+  /** Who waits for the outcome of a trigger: setting or deleting a secret. */
+  readonly #outcomeWaiters = new Map<string, (outcome: TriggerOutcome) => void>();
+  /** Steps of a connection that arrived before the hub's answer to starting it. */
+  readonly #earlyConnect = new Map<string, ConnectEvent[]>();
+  #cancelConnectStart = false;
+  /** The Secrets panel is open. */
+  /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
+  #secretsHolders = 0;
+  #events: EventSource | null = null;
+  #retry: number | undefined;
+  #urlTimer: number | undefined;
+  #wasLive = false;
+  /**
+   * A stream failed before any was live: what the hub sent meanwhile went past this page, which
+   * loaded its state before. Chromium, for one, fails a request in flight with
+   * ERR_NETWORK_CHANGED when the machine's network changes (a phone between networks).
+   */
+  #missedFirst = false;
+  #boardRequest = 0;
+  #running = false;
+
+  // --- store protocol for useSyncExternalStore -------------------------------------------
+
+  readonly getState = (): ClientState => this.#state;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  #set(patch: Partial<ClientState>): void {
+    this.#state = { ...this.#state, ...patch };
+    for (const listener of [...this.#listeners]) listener();
+  }
+
+  get #server(): boolean {
+    return this.#state.board?.mode === 'server';
+  }
+
+  // --- lifecycle -------------------------------------------------------------------------
+
+  start(): void {
+    if (this.#running) return;
+    this.#running = true;
+    // The event stream opens once the board has loaded: before that the user may not be signed in.
+    void this.refreshBoard();
+  }
+
+  stop(): void {
+    this.#running = false;
+    window.clearTimeout(this.#retry);
+    window.clearTimeout(this.#urlTimer);
+    this.#disconnect();
+  }
+
+  #disconnect(): void {
+    this.#events?.close();
+    this.#events = null;
+  }
+
+  #connect(): void {
+    if (!this.#running || this.#state.auth === 'signed-out') return;
+    this.#events?.close();
+    const events = new EventSource('/api/events');
+    this.#events = events;
+
+    events.onopen = () => {
+      const resync = this.#wasLive || this.#missedFirst;
+      this.#wasLive = true;
+      this.#missedFirst = false;
+      this.#set({ connection: 'live' });
+      // Anything may have changed while the stream was down, also before it was ever up.
+      if (resync) this.#resync();
+    };
+    events.onerror = () => {
+      if (!this.#wasLive) this.#missedFirst = true;
+      if (events.readyState === EventSource.CLOSED) {
+        // The browser gave up: the hub is down, or it refused the stream because the session
+        // ended (signed out elsewhere, or a new password). Asking for the board tells which: a 401
+        // shows the sign-in page, and only a client that is still signed in reconnects.
+        this.#set({ connection: 'offline' });
+        window.clearTimeout(this.#retry);
+        void this.refreshBoard().then(() => {
+          if (!this.#running || this.#state.auth !== 'signed-in' || this.#events !== events) return;
+          this.#retry = window.setTimeout(() => this.#connect(), 3000);
+        });
+      } else {
+        this.#set({ connection: this.#wasLive ? 'reconnecting' : 'connecting' });
+      }
+    };
+    const on = <T>(name: string, handle: (data: T) => void) =>
+      events.addEventListener(name, (event) => handle(JSON.parse((event as MessageEvent<string>).data) as T));
+
+    // Which build of the page the hub serves (page-build.ts).
+    on<{ id: string }>('build', ({ id }) => heardPageBuild(id));
+    on('board', () => {
+      void this.refreshBoard();
+      // What the widgets want follows the draft.
+      void this.loadSecrets();
+    });
+    on<{ name: string; revision: string; view?: BoardView }>('widget', ({ name, revision, view }) => {
+      const board = this.#state.board;
+      if (view !== undefined && view !== board?.view) return;
+      const widget = board?.widgets[name];
+      if (!board || !widget || widget.revision === revision) return;
+      this.#set({ board: { ...board, widgets: { ...board.widgets, [name]: { ...widget, revision } } } });
+    });
+    on<{ name: string; data: unknown; updatedAt: string; by?: DataBy }>('data', ({ name, data, updatedAt, by }) => this.#apply(name, { data, updatedAt, by: by ?? null }));
+    on<WorkspaceStatus>('workspace', (workspace) => {
+      this.#setWorkspace(workspace);
+      // Another tab, or the hub, may have changed how this account's workspace
+      // runs (a token made or ended, a request that ended): the Workspace tab asks again.
+      if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
+      if (workspace.online) this.#flushOutbox();
+      // The runner's key belongs to the runner that is connected: ask for the current one.
+      void this.loadSecrets();
+    });
+    on<{ widgets: Record<string, RefreshStatus> }>('refresh', ({ widgets: statuses }) => {
+      const board = this.#state.board;
+      if (!board) return;
+      const widgets = { ...board.widgets };
+      for (const [name, refresh] of Object.entries(statuses)) {
+        const widget = widgets[name];
+        if (widget?.refresh) widgets[name] = { ...widget, refresh };
+      }
+      this.#set({ board: { ...board, widgets } });
+    });
+    on('history', () => {
+      if (this.#state.history) void this.loadHistory();
+      // An open widget history loads again too.
+      if (this.#state.widgetHistory) void this.loadWidgetHistory();
+    });
+    on<TriggerOutcome>('trigger', (outcome) => this.#settleTrigger(outcome));
+
+    // Sharing.
+    on('shares', () => this.#reloadSharing());
+    on('shared', () => {
+      // Something was shared or unshared: forget cached data of other people's widgets, so a
+      // widget shared again starts from what the hub says now.
+      for (const key of [...this.#data.keys()]) if (key.startsWith('@')) this.#data.delete(key);
+      void this.refreshBoard();
+      if (this.#state.shared) void this.loadShared();
+      // Whoever left a tile's people hears its people anew (none).
+      for (const key of [...this.#people.keys()]) if (key.startsWith('@')) void this.#reloadPeople(key);
+    });
+    // One key's marks changed, or something else of a tile that knows its people.
+    on<{ ref: string; key?: string; marks?: TileMark[] }>('people', ({ ref, key, marks }) => {
+      if (key !== undefined && marks) {
+        this.#applyMarks(ref, key, marks);
+        return;
+      }
+      void this.#reloadPeople(ref);
+      void this.refreshBoard();
+      if (this.#state.shared) void this.loadShared();
+      if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
+    });
+    on<{ ref: string; revision: string }>('shared-widget', ({ ref, revision }) => {
+      const { board, shared } = this.#state;
+      const widget = board?.widgets[ref];
+      this.#set({
+        board: board && widget ? { ...board, widgets: { ...board.widgets, [ref]: { ...widget, revision } } } : board,
+        shared: shared ? { widgets: shared.widgets.map((w) => (w.ref === ref ? { ...w, revision } : w)) } : shared,
+      });
+    });
+    on<{ ref: string; data: unknown; updatedAt: string; by?: DataBy }>('shared-data', ({ ref, data, updatedAt, by }) => this.#apply(ref, { data, updatedAt, by: by ?? null }));
+
+    // Agents, sign-in and chat.
+    on('agents', () => void this.loadAgents());
+    on<LoginEvent>('login', (event) => this.#loginEvent(event));
+    on<ChatEvent>('chat', (event) => this.#chatEvent(event));
+
+    // The Now zone, as data: the board carries it.
+    on('now', () => void this.refreshBoard());
+    // Routines.
+    on('routines', () => {
+      if (this.#state.routines) void this.loadRoutines();
+    });
+    // The background picture, changed in this or another tab.
+    on('assets', () => void this.loadAssets());
+    // The model settings, changed in the settings or with a chat command.
+    on('models', () => {
+      if (this.#state.models) void this.loadModels();
+    });
+    // The page's settings, changed in this or another tab.
+    on('page', () => {
+      if (this.#state.pageSettings) void this.loadPageSettings();
+    });
+    // Secrets, connect scripts and push addresses.
+    on('secrets', () => {
+      void this.loadSecrets();
+    });
+    on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
+    on('push-addresses', () => {
+      if (this.#state.pushAddresses) void this.loadPushAddresses();
+    });
+    // Publishing: a source made or ended, or one that published.
+    on('sources', () => {
+      if (this.#state.sources) void this.loadSources();
+    });
+    // External repository projects & update proposals.
+    on('projects', () => {
+      if (this.#state.projects) void this.loadProjects();
+    });
+    // Files given to the person: given, removed, or gone with their widget.
+    on('given-files', () => {
+      if (this.#state.givenFiles) void this.loadGivenFiles();
+    });
+    // Messages outside the board: paired, unpaired or switched, also by the bot.
+    on('channels', () => {
+      if (this.#state.channels) void this.loadChannels();
+    });
+    // Jobs and the allowance.
+    on('jobs', () => void this.loadJobs());
+    on('storage', () => {
+      if (this.#state.storage) void this.loadStorage();
+    });
+    // The first visit and the workspace; the invitations, for administrators.
+    on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
+    on('invitations', () => {
+      if (this.#state.invitations) void this.loadInvitations();
+    });
+    // The library and the gallery: an entry was offered or withdrawn, or one of the account's
+    // prepared copies changed.
+    on('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
+    on<{ widget: string }>('offers', ({ widget }) => this.#set({ offersStamp: { widget, n: (this.#state.offersStamp?.n ?? 0) + 1 } }));
+    // The assistant's tables, or the kept originals, changed.
+    on('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
+    on('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
+  }
+
+  #resync(): void {
+    void this.refreshBoard();
+    for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
+    if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
+    if (this.#state.history) void this.loadHistory();
+    if (this.#state.widgetHistory) void this.loadWidgetHistory();
+    if (this.#state.shared) void this.loadShared();
+    this.#reloadSharing();
+    if (this.#server) void this.loadAgents();
+    for (const conversation of CONVERSATIONS) if (this.#state.chats[conversation]) void this.loadChat(conversation);
+    if (this.#state.routines) void this.loadRoutines();
+    if (this.#server) void this.loadAssets();
+    void this.loadSecrets();
+    if (this.#state.pushAddresses) void this.loadPushAddresses();
+    if (this.#state.sources) void this.loadSources();
+    if (this.#state.channels) void this.loadChannels();
+    if (this.#server) void this.loadConnect();
+    if (this.#server) void this.loadJobs();
+    if (this.#state.storage) void this.loadStorage();
+    if (this.#server) void this.loadOnboarding();
+    if (this.#state.invitations) void this.loadInvitations();
+    // Whatever shows the library loads it again.
+    this.#set({ libraryStamp: this.#state.libraryStamp + 1 });
+    for (const name of this.#data.keys()) void this.#fetchData(name);
+  }
+
+  #reloadSharing(): void {
+    if (!this.#server) return;
+    void this.loadShares();
+    if (this.#state.lists) void this.loadLists();
+    if (this.#state.shareLog) void this.loadShareLog();
+  }
+
+  /** The session ended or never existed: forget everything that belongs to the user. */
+  #signedOut(): void {
+    this.#disconnect();
+    window.clearTimeout(this.#urlTimer);
+    this.#data.clear();
+    this.#people.clear();
+    this.#wasLive = false;
+    this.#missedFirst = false;
+    this.#set({
+      auth: 'signed-out',
+      board: null,
+      me: null,
+      history: null,
+      historyError: null,
+      widgetHistory: null,
+      triggers: [],
+      loadError: null,
+      view: 'draft',
+      connection: 'connecting',
+      shares: null,
+      lists: null,
+      shared: null,
+    peopleAnswers: null,
+    markNotice: null,
+      sharedError: null,
+      shareLog: null,
+      agents: null,
+      login: null,
+      chats: NO_CHATS,
+      chatError: null,
+      chatTab: DEFAULT_CONVERSATION,
+      chatUnseen: NOTHING_UNSEEN,
+      routines: null,
+      routinesError: null,
+      timezone: null,
+      assets: null,
+      themePreview: null,
+      pendingTheme: null,
+      pendingLayout: null,
+      editNotice: null,
+      models: null,
+      actor: null,
+      pageSettings: null,
+      pageAccounts: null,
+      pendingPage: null,
+      outbox: { assistant: null, builder: null },
+      delivered: null,
+      secrets: null,
+      connect: null,
+      pushAddresses: null,
+      sources: null,
+      projects: null,
+      givenFiles: null,
+      channels: null,
+      jobs: null,
+      storage: null,
+      onboarding: null,
+      welcome: null,
+      admin: false,
+      invitations: null,
+      justSignedIn: null,
+      address: null,
+      terms: null,
+      workspaceMode: null,
+      workspacePairing: null,
+      mailOptions: null,
+      passkeys: null,
+      passkeyNotice: null,
+      offersStamp: null,
+      chatDraft: null,
+      firstStepsAsked: null,
+      taking: null,
+    });
+    this.#welcomeDecided = false;
+    this.#firstChatTaken = false;
+    this.#keptChatText = {};
+  }
+
+  // --- board -----------------------------------------------------------------------------
+
+  async refreshBoard(): Promise<void> {
+    const request = ++this.#boardRequest;
+    const view = this.#state.view;
+    try {
+      // While the server restarts this waits quietly; the banner says so (reach.ts).
+      const res = await hubGet(`/api/board${view === 'published' ? '?view=published' : ''}`, { headers: { Accept: 'application/json' } });
+      if (res.status === 401) {
+        if (request === this.#boardRequest) this.#signedOut();
+        return;
+      }
+      if (!res.ok) throw await errorFrom(res);
+      const board = (await res.json()) as BoardResponse;
+      if (request !== this.#boardRequest) return;
+      const firstLoad = this.#state.auth !== 'signed-in';
+      this.#set({ board, loadError: null, auth: 'signed-in' });
+      this.#reconcileEdits();
+      this.#flushOutbox();
+      if (firstLoad || !this.#events) this.#connect();
+      if (board.mode === 'server') {
+        if (firstLoad || !this.#state.assets) void this.loadAssets();
+        if (!this.#state.me) void this.#loadMe();
+        if (firstLoad || !this.#state.shares) void this.loadShares();
+        if (firstLoad || !this.#state.agents) void this.loadAgents();
+        if (firstLoad) void this.loadConnect();
+        if (firstLoad || !this.#state.jobs) void this.loadJobs();
+        if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
+        window.clearTimeout(this.#urlTimer);
+        this.#urlTimer = window.setTimeout(() => void this.refreshBoard(), URL_REFRESH_MS);
+      }
+    } catch (error) {
+      if (request === this.#boardRequest) {
+        this.#set({ loadError: errorWords(error) });
+      }
+    }
+  }
+
+  /** Server mode: show the owner's draft (the default) or the published board. */
+  setView(view: BoardView): void {
+    if (view === this.#state.view) return;
+    this.#set({ view });
+    void this.refreshBoard();
+  }
+
+  // --- account ---------------------------------------------------------------------------
+
+  async #loadMe(): Promise<void> {
+    try {
+      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms } = await send<MeResponse>('GET', '/api/me');
+      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null });
+      // Whether mail is set up, for the account menu's address.
+      void this.signinOptions().then((mailOptions) => this.#set({ mailOptions }), () => {});
+      // The account's language; while it has none, the page's (this browser's choice, else its
+      // languages) is saved to it the first time a page learns it.
+      if (chosen) setLanguage(chosen);
+      else void this.#call<MeResponse>('PUT', '/api/me', { language: language() }).catch(() => {});
+      // On first sign-in the time zone is unset: this browser's is the best guess.
+      const guess = browserTimeZone();
+      if (timezone === null && guess) void this.setTimezone(guess).catch(() => {});
+    } catch {
+      // The menu shows the handle until this works.
+    }
+  }
+
+  /**
+   * The switch of the settings: the page changes at once, the choice is kept in this browser, and in
+   * server mode it is saved to the account. In local mode the browser keeps it alone.
+   */
+  async chooseLanguage(next: Language): Promise<void> {
+    rememberLanguage(next);
+    setLanguage(next);
+    if (this.#state.board?.mode === 'server') await this.#call<MeResponse>('PUT', '/api/me', { language: next });
+  }
+
+  /** The workspace as the hub says it is now, wherever the page keeps it. */
+  #setWorkspace(workspace: WorkspaceStatus): void {
+    const { board, history } = this.#state;
+    this.#set({
+      board: board ? { ...board, workspace } : board,
+      history: history ? { ...history, workspace } : history,
+    });
+  }
+
+  /**
+   * "Try again" after a wake that failed. The hub answers at once; what follows comes as `workspace`
+   * events, which may also come before this answer, so the answer's state is not put over them.
+   */
+  async wakeWorkspace(): Promise<void> {
+    await this.#call<WakeResponse>('POST', '/api/wake');
+  }
+
+  /**
+   * The account lets its workspace sleep, or switches that off; switched off, a sleeping one wakes.
+   * Only the choice is taken from the answer: where the workspace is comes as `workspace` events.
+   */
+  async setSleep(on: boolean): Promise<void> {
+    const answer = await this.#call<AccountSettingsResponse>('PATCH', '/api/account', { sleep: on });
+    const current = this.#state.board?.workspace;
+    const sleep = current?.sleep ?? answer.workspace.sleep;
+    if (current && sleep) this.#setWorkspace({ ...current, sleep: { ...sleep, on: answer.sleep } });
+  }
+
+  /** Sets the account's time zone, which the schedules of routines use. */
+  async setTimezone(timezone: string): Promise<void> {
+    const me = await this.#call<MeResponse>('PUT', '/api/me', { timezone });
+    this.#set({ me: me.user, timezone: me.timezone });
+    if (this.#state.routines) void this.loadRoutines();
+  }
+
+  async #signedIn(user: AccountUser): Promise<void> {
+    deletedAccount = null;
+    // Another account may have been signed in here before: its first visit is not this one's.
+    this.#welcomeDecided = false;
+    this.#firstChatTaken = false;
+    this.#keptChatText = {};
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, invitations: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
+    await this.refreshBoard();
+    void this.#loadMe();
+  }
+
+  /**
+   * `login` is a handle or an e-mail address. Where the server has passkeys (`passkeys`, from the
+   * sign-in page's options), the person's passkeys that no longer sign in here are looked up
+   * afterwards, for the notice that says why.
+   */
+  async signIn(login: string, password: string, passkeys = false): Promise<void> {
+    const { user } = await send<MeResponse>('POST', '/api/session', { login, password });
+    await this.#signedIn(user);
+    if (passkeys) void this.#passkeysThatNoLongerFit();
+  }
+
+  async #passkeysThatNoLongerFit(): Promise<void> {
+    try {
+      const unfit = (await this.loadPasskeys()).passkeys.filter((passkey) => !passkey.fits);
+      if (unfit.length > 0) this.#set({ passkeyNotice: unfit });
+    } catch {
+      // Nothing to say then; the settings show it when they open.
+    }
+  }
+
+  /** Closes the notice of the passkeys that no longer sign in here. */
+  closePasskeyNotice(): void {
+    this.#set({ passkeyNotice: null });
+  }
+
+  // --- passkeys --------------------------------------------------------------------------
+
+  /**
+   * A challenge for a passkey sign-in, carried by this browser's cookie (the same one again while it
+   * has time left); the options for the browser, and when the challenge ends.
+   */
+  async passkeySignInOptions(): Promise<{ options: Record<string, unknown>; expiresAt: number }> {
+    const answer = await send<PasskeyOptionsResponse>('POST', '/api/signin/passkey/options', undefined, false);
+    const expiresAt = Date.parse(answer.expiresAt ?? '');
+    return { options: answer.options, expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 4 * 60_000 };
+  }
+
+  /** Signs in with what the browser's passkey answered. */
+  async passkeySignIn(response: unknown): Promise<void> {
+    const { user } = await send<MeResponse>('POST', '/api/signin/passkey', { response }, false);
+    await this.#signedIn(user);
+  }
+
+  async loadPasskeys(): Promise<PasskeysResponse> {
+    const list = await this.#call<PasskeysResponse>('GET', '/api/passkeys');
+    this.#set({ passkeys: list });
+    return list;
+  }
+
+  /**
+   * The password again, then the options for the browser. Sent as the address path's password
+   * is: a wrong password (401 `bad_credentials`) is said on the page and signs nobody out.
+   */
+  async passkeyRegistrationOptions(password: string): Promise<Record<string, unknown>> {
+    return (await send<PasskeyOptionsResponse>('POST', '/api/passkeys/registration', { password }, false)).options;
+  }
+
+  async addPasskey(name: string, response: unknown): Promise<PasskeyInfo> {
+    const { passkey } = await this.#call<{ passkey: PasskeyInfo }>('POST', '/api/passkeys', { name, response }, false);
+    void this.loadPasskeys().catch(() => {});
+    return passkey;
+  }
+
+  async renamePasskey(id: string, name: string): Promise<void> {
+    await this.#call<{ passkey: PasskeyInfo }>('PATCH', `/api/passkeys/${encodeURIComponent(id)}`, { name });
+    void this.loadPasskeys().catch(() => {});
+  }
+
+  async removePasskey(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/passkeys/${encodeURIComponent(id)}`);
+    const list = this.#state.passkeys;
+    if (list) this.#set({ passkeys: { ...list, passkeys: list.passkeys.filter((passkey) => passkey.id !== id) } });
+    void this.loadPasskeys().catch(() => {});
+  }
+
+  // --- deleting an account ---------------------------------------------------------------
+
+  /**
+   * The person's own account, with the password and the handle typed again; `pageAccounts` names the
+   * page accounts whose last manager the person is, which go with it. Sent as the passkeys' password
+   * step is: a wrong password (401 `bad_credentials`) is said in the form and signs nobody out. Once
+   * it went, the page is signed out, and the sign-in page says so once (justDeleted).
+   */
+  async deleteAccount(password: string, handle: string, pageAccounts: readonly string[]): Promise<void> {
+    await send<{ deleted: true }>('DELETE', '/api/me', { password, handle, pageAccounts }, false);
+    deletedAccount = handle;
+    this.#signedOut();
+  }
+
+  /** A page account whose only manager the person is, alone, with the password and its handle typed again. */
+  async deletePageAccount(account: string, password: string, handle: string): Promise<void> {
+    await send<{ deleted: true }>('DELETE', `/api/page-accounts/${encodeURIComponent(account)}`, { password, handle }, false);
+    await this.loadPageAccounts();
+  }
+
+  /** An administrator removed the workspace of a deleted account on the server. */
+  async workspaceRemoved(handle: string): Promise<void> {
+    this.#set({ invitations: await this.#call<InvitationsResponse>('DELETE', `/api/admin/workspace-removals/${encodeURIComponent(handle)}`) });
+  }
+
+  // --- self-service workspace pairing ----------------------------------------------------
+
+  async loadWorkspacePairing(): Promise<WorkspacePairingResponse> {
+    const workspacePairing = await this.#call<WorkspacePairingResponse>('GET', '/api/me/workspace');
+    this.#set({ workspacePairing, workspaceMode: workspacePairing.mode });
+    return workspacePairing;
+  }
+
+  /** Every token, the first one too, asks for the password. */
+  async createWorkspaceToken(password: string): Promise<WorkspaceTokenCreatedResponse> {
+    const created = await this.#call<WorkspaceTokenCreatedResponse>('POST', '/api/me/workspace/token', { password }, false);
+    this.#set({ workspaceMode: created.mode });
+    void this.loadWorkspacePairing().catch(() => {});
+    return created;
+  }
+
+  async revokeWorkspaceToken(password: string): Promise<void> {
+    const answer = await this.#call<{ ok: true; mode: UserWorkspaceMode }>('DELETE', '/api/me/workspace/token', { password }, false);
+    this.#set({ workspaceMode: answer.mode });
+    void this.loadWorkspacePairing().catch(() => {});
+  }
+
+  async requestManagedWorkspace(): Promise<void> {
+    await this.#call<{ ok: true; mode: UserWorkspaceMode }>('POST', '/api/me/workspace/request-managed', {}, false);
+    this.#set({ workspaceMode: 'provisioned' });
+    void this.loadWorkspacePairing().catch(() => {});
+    void this.loadOnboarding().catch(() => {});
+  }
+
+  // --- mail and codes --------------------------------------------------------------------
+
+  /** What the pages without a session are offered: addresses, codes, the operator's texts, registration. */
+  signinOptions(): Promise<SigninOptions> {
+    return askSigninOptions();
+  }
+
+  /** One of the operator's texts as its file has it (Markdown): the privacy notice, the imprint or the terms of use. */
+  async operatorText(text: OperatorText): Promise<string> {
+    return (await send<OperatorTextResponse>('GET', `/api/${text}`)).text;
+  }
+
+  /**
+   * The hash of the terms of use the server has now, which an acceptance sends
+   * back, so that the hub keeps the text the page showed or nothing.
+   */
+  async termsHash(): Promise<string> {
+    return (await send<TermsResponse>('GET', '/api/terms')).hash;
+  }
+
+  /** Asks for a code to `address`; its mail is in the page's language. */
+  startCode(body: { purpose: 'signup'; invite?: string; address: string } | { purpose: 'reset'; address: string }): Promise<CodeStarted> {
+    return send<CodeStarted>('POST', '/api/codes', { ...body, language: language() });
+  }
+
+  /** The code this browser holds, so that a reloaded page goes on; null when it holds none. */
+  async currentCode(): Promise<CodeCurrent | null> {
+    try {
+      return await send<CodeCurrent>('GET', '/api/codes/current');
+    } catch (error) {
+      if (error instanceof HubError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  resendCode(): Promise<CodeResent> {
+    return send<CodeResent>('POST', '/api/codes/current/resend');
+  }
+
+  verifyCode(code: string): Promise<CodeVerified> {
+    return send<CodeVerified>('POST', '/api/codes/current/verify', { code });
+  }
+
+  async endCode(): Promise<void> {
+    await send('DELETE', '/api/codes/current');
+  }
+
+  checkHandle(handle: string): Promise<HandleCheck> {
+    return send<HandleCheck>('GET', `/api/signup/handle?handle=${encodeURIComponent(handle)}`);
+  }
+
+  /**
+   * The account, after the right code; the new account gets the page's language. `terms`
+   * is the ticked box of the terms of use, sent only where the page showed it: the hash of the text
+   * the page has (termsHash).
+   */
+  async signUp(account: { handle: string; name: string; password: string; terms?: string }): Promise<void> {
+    const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: language() });
+    await this.#signedIn(user);
+  }
+
+  /** A new password after the right code; this browser is signed in. */
+  async setNewPassword(password: string): Promise<void> {
+    const { user } = await send<MeResponse>('POST', '/api/password-reset', { password });
+    await this.#signedIn(user);
+  }
+
+  /** The password, then a code to the new address. */
+  startAddress(address: string, password: string): Promise<AddressStarted> {
+    return send<AddressStarted>('POST', '/api/me/address', { address, password, language: language() });
+  }
+
+  resendAddress(): Promise<CodeResent> {
+    return send<CodeResent>('POST', '/api/me/address/resend');
+  }
+
+  /**
+   * The person who signed in accepts the terms of use whose hash the page has (termsHash), from the
+   * board's notice; theirs, also while the session acts for a page account. 409 `terms_changed` where
+   * the server has another text now.
+   */
+  async acceptTerms(hash: string): Promise<void> {
+    const { terms } = await this.#call<MeResponse>('POST', '/api/me/terms', { terms: hash });
+    this.#set({ terms: terms ?? null });
+  }
+
+  async verifyAddress(code: string): Promise<string> {
+    const { address } = await send<{ address: string }>('POST', '/api/me/address/verify', { code });
+    this.#set({ address });
+    return address;
+  }
+
+  async signOut(): Promise<void> {
+    try {
+      await send('DELETE', '/api/session');
+    } finally {
+      this.#signedOut();
+    }
+  }
+
+  inviteInfo(code: string): Promise<LinkInfo> {
+    return send<LinkInfo>('GET', `/api/invites/${encodeURIComponent(code)}`);
+  }
+
+  /** `terms` as for signUp. */
+  async acceptInvite(code: string, account: { handle: string; name: string; password: string; terms?: string }): Promise<void> {
+    // The new account gets the language its invitation's page was in.
+    const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: language() });
+    await this.#signedIn(user);
+  }
+
+  resetInfo(code: string): Promise<LinkInfo> {
+    return send<LinkInfo>('GET', `/api/password-resets/${encodeURIComponent(code)}`);
+  }
+
+  async resetPassword(code: string, password: string): Promise<void> {
+    const { user } = await send<MeResponse>('POST', `/api/password-resets/${encodeURIComponent(code)}`, { password });
+    await this.#signedIn(user);
+  }
+
+  // --- history and triggers --------------------------------------------------------------
+
+  async loadHistory(): Promise<void> {
+    try {
+      const history = await send<HistoryResponse>('GET', '/api/history');
+      this.#set({ history, historyError: null });
+    } catch (error) {
+      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      else this.#set({ historyError: errorWords(error) });
+    }
+  }
+
+  /** Asks the runner to restore the board to `sha`. Resolves once the hub accepted the request. */
+  async restore(sha: string): Promise<string> {
+    const { trigger } = await this.#call<{ trigger: string }>('POST', '/api/history/restore', { sha });
+    this.#addTrigger({ id: trigger, type: 'restore', sha, status: 'pending', message: '' });
+    return trigger;
+  }
+
+  // --- a widget's own history ------------------------------------------------------------
+
+  /** Opens the History of widget `name`: it loads now, and again with every `history` event while it is open. */
+  openWidgetHistory(name: string): Promise<void> {
+    this.#set({ widgetHistory: { name, data: null, missing: false, error: null } });
+    return this.loadWidgetHistory();
+  }
+
+  closeWidgetHistory(name: string): void {
+    if (this.#state.widgetHistory?.name === name) this.#set({ widgetHistory: null });
+  }
+
+  async loadWidgetHistory(): Promise<void> {
+    const name = this.#state.widgetHistory?.name;
+    if (!name) return;
+    // Only the last load counts: an earlier answer that arrives later is older.
+    const load = ++this.#widgetHistoryLoads;
+    const settle = (view: Omit<WidgetHistoryView, 'name'>) => {
+      if (load === this.#widgetHistoryLoads && this.#state.widgetHistory?.name === name) this.#set({ widgetHistory: { name, ...view } });
+    };
+    try {
+      const data = await send<WidgetHistoryResponse>('GET', `/api/widgets/${encodeURIComponent(name)}/history`);
+      settle({ data, missing: false, error: null });
+    } catch (error) {
+      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      else if (error instanceof HubError && error.code === 'unknown_widget') settle({ data: null, missing: true, error: null });
+      else settle({ data: this.#state.widgetHistory?.data ?? null, missing: false, error: errorWords(error) });
+    }
+  }
+
+  /**
+   * Asks the runner to put widget `name` back as it was in commit `sha`, one of its versions; for a
+   * removed widget the commit that removed it ("Bring back"). Resolves with the trigger's id once the
+   * hub accepted the request.
+   */
+  async restoreWidget(name: string, sha: string): Promise<string> {
+    const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/widgets/${encodeURIComponent(name)}/history/restore`, { sha });
+    this.#addTrigger({ id: trigger, type: 'restore', widget: name, sha, status: 'pending', message: '' });
+    return trigger;
+  }
+
+  /** Asks the runner to run a widget's refresh script now. */
+  async refreshWidget(widget: string): Promise<string> {
+    const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/workspace/refresh/${encodeURIComponent(widget)}`);
+    this.#addTrigger({ id: trigger, type: 'refresh', widget, status: 'pending', message: '' });
+    return trigger;
+  }
+
+  /** A refresh request the hub refused (for example while the workspace is offline), shown like a failed one. */
+  noteRefreshFailure(widget: string, message: string): void {
+    this.#addTrigger({ id: `refused-${Date.now()}`, type: 'refresh', widget, status: 'failed', message });
+  }
+
+  /** Hides a finished trigger's notice. */
+  dismissTrigger(id: string): void {
+    this.#set({ triggers: this.#state.triggers.filter((t) => t.id !== id) });
+  }
+
+  #addTrigger(trigger: TriggerState): void {
+    const early = this.#earlyOutcomes.get(trigger.id);
+    this.#earlyOutcomes.delete(trigger.id);
+    const next = early ? { ...trigger, status: early.ok ? ('ok' as const) : ('failed' as const), message: early.message, messageSaid: early.messageSaid ?? null } : trigger;
+    // One entry per widget, agent or kind: a new request replaces the notice of the previous one.
+    const others = this.#state.triggers.filter((t) => !(t.type === next.type && t.widget === next.widget && t.agent === next.agent));
+    this.#set({ triggers: [...others, next] });
+  }
+
+  #settleTrigger(outcome: TriggerOutcome): void {
+    const waiter = this.#outcomeWaiters.get(outcome.id);
+    if (waiter) {
+      this.#outcomeWaiters.delete(outcome.id);
+      waiter(outcome);
+      return;
+    }
+    if (outcome.type === 'secret-set' || outcome.type === 'secret-delete') {
+      this.#earlyOutcomes.set(outcome.id, outcome);
+      return;
+    }
+    // The answer to a pasted value for a connect script, as for a sign-in code below.
+    if (outcome.type === 'connect-code') {
+      const connect = this.#state.connect;
+      if (!connect || connect.id !== outcome.connect) return;
+      if (!outcome.ok) {
+        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace could not use what you pasted.');
+        const phase = connect.phase === 'sending-code' || connect.phase === 'checking' ? 'waiting' : connect.phase;
+        this.#set({ connect: { ...connect, phase, codeError } });
+      } else if (connect.phase === 'sending-code') {
+        this.#set({ connect: { ...connect, phase: 'checking', codeError: null } });
+      }
+      return;
+    }
+    // The answer to a pasted code: the runner could not use it (it then asks again with a fresh
+    // key, or ends the sign-in), or it typed the code into the CLI.
+    if (outcome.type === 'login-code') {
+      const login = this.#state.login;
+      if (!login || login.id !== outcome.login) return;
+      if (!outcome.ok) {
+        const codeError: Told = outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace could not use the code.');
+        // A fresh need-code may already have arrived: then the field stays.
+        const phase = login.phase === 'sending-code' || login.phase === 'checking' ? 'waiting' : login.phase;
+        this.#set({ login: { ...login, phase, codeError } });
+      } else if (login.phase === 'sending-code') {
+        this.#set({ login: { ...login, phase: 'checking', codeError: null } });
+      }
+      return;
+    }
+    if (outcome.type === 'logout') void this.loadAgents();
+    if (outcome.type === 'board-edit') {
+      if (!this.#editAnswered(outcome)) this.#earlyOutcomes.set(outcome.id, outcome);
+      return;
+    }
+    const known = this.#state.triggers.some((t) => t.id === outcome.id);
+    if (!known) {
+      this.#earlyOutcomes.set(outcome.id, outcome);
+      return;
+    }
+    this.#set({
+      triggers: this.#state.triggers.map((t) =>
+        t.id === outcome.id ? { ...t, status: outcome.ok ? 'ok' : 'failed', message: outcome.message, messageSaid: outcome.messageSaid ?? null } : t,
+      ),
+    });
+  }
+
+  // --- editing the board from the page ---------------------------------------------------
+
+  /** Shows a theme at once, before anything is sent; null goes back to the board's own. */
+  previewTheme(theme: ThemeFile | null): void {
+    this.#set({ themePreview: theme });
+  }
+
+  /** Sends a theme; the board shows it until the runner has written it, or goes back if it fails. */
+  saveTheme(theme: ThemeFile): Promise<void> {
+    return this.#sendEdit('theme', theme, '/api/theme', theme);
+  }
+
+  /** Sends the whole pinned list, as arranged on the page. */
+  saveLayout(pinned: PinnedEntry[]): Promise<void> {
+    return this.#sendEdit('layout', pinned, '/api/layout', { pinned });
+  }
+
+  /** Sends the page's own arrangement; null goes back to the board's order. */
+  savePageLayout(pinned: PinnedEntry[] | null): Promise<void> {
+    return this.#sendEdit('page', pinned, '/api/layout', { page: pinned === null ? null : { pinned } });
+  }
+
+  /**
+   * Puts someone else's widget on the board: a tile with its reference in the first free place, at
+   * its own size, as an edit of the layout. No agent run.
+   */
+  putOnBoard(ref: string, size: { w: number; h: number }): Promise<void> {
+    const board = boardWithEdits(this.#state);
+    const pinned = board?.board.pinned ?? [];
+    if (pinned.some((e) => e.widget === ref || e.subTiles?.some((s) => s.widget === ref))) return Promise.resolve();
+    return this.saveLayout([...pinned, { widget: ref, ...firstFreeSpot(pinned, size) }]);
+  }
+
+  /**
+   * Removes a widget from a board that lives on the hub, its folder with it. Its data stays 7 days,
+   * and the board's history can bring it back. Rejects with the hub's error.
+   */
+  async removeWidget(name: string): Promise<TriggerOutcome> {
+    const { outcome } = await this.#call<{ trigger: string; outcome: TriggerOutcome }>('DELETE', `/api/widgets/${encodeURIComponent(name)}`);
+    await this.refreshBoard();
+    return outcome;
+  }
+
+  /**
+   * Takes a widget's tile off the board, as a tile or as a sub-tile; the widget itself stays where it
+   * is. A main tile's sub-tiles stay on the board as tiles of their own.
+   */
+  takeOffBoard(ref: string): Promise<void> {
+    const pinned = boardWithEdits(this.#state)?.board.pinned ?? [];
+    return this.saveLayout(withoutTile(pinned, ref).layout);
+  }
+
+  dismissEditNotice(): void {
+    this.#set({ editNotice: null });
+  }
+
+  #pending(edit: EditKind): PendingEdit<unknown> | null {
+    return edit === 'theme' ? this.#state.pendingTheme : edit === 'page' ? this.#state.pendingPage : this.#state.pendingLayout;
+  }
+
+  #setPending(edit: EditKind, pending: PendingEdit<unknown> | null, patch: Partial<ClientState> = {}): void {
+    if (edit === 'theme') this.#set({ pendingTheme: pending as PendingEdit<ThemeFile> | null, ...patch });
+    else if (edit === 'page') this.#set({ pendingPage: pending as PendingEdit<PinnedEntry[] | null> | null, ...patch });
+    else this.#set({ pendingLayout: pending as PendingEdit<PinnedEntry[]> | null, ...patch });
+  }
+
+  async #sendEdit(edit: EditKind, value: ThemeFile | PinnedEntry[] | null, url: string, body: unknown): Promise<void> {
+    const pending: PendingEdit<unknown> = { value, trigger: null, written: false };
+    this.#setPending(edit, pending, { editNotice: null, ...(edit === 'theme' ? { themePreview: null } : {}) });
+    try {
+      let answer: { trigger: string; outcome?: TriggerOutcome } | null = null;
+      while (!answer) {
+        try {
+          answer = await this.#call<{ trigger: string; outcome?: TriggerOutcome }>('PUT', url, body, false);
+        } catch (error) {
+          if (!(error instanceof UnreachableError)) throw error;
+          // The change stays on the page and goes once the server is back; a newer one replaces it.
+          this.#set({ editNotice: { edit, message: () => t('The server is restarting. Your change is not saved yet; it is sent when the server is back.'), tone: 'info' } });
+          await whenBack();
+          if (this.#pending(edit) !== pending) return;
+          if (this.#state.editNotice?.edit === edit) this.#set({ editNotice: null });
+        }
+      }
+      const { trigger, outcome } = answer;
+      // A later edit of the same kind replaced this one: its outcome no longer matters.
+      if (this.#pending(edit) !== pending) return;
+      const sent = { ...pending, trigger };
+      this.#setPending(edit, sent);
+      const early = outcome ?? this.#earlyOutcomes.get(trigger);
+      if (early) {
+        this.#earlyOutcomes.delete(trigger);
+        this.#editAnswered(early);
+      }
+    } catch (error) {
+      if (this.#pending(edit) !== pending) return;
+      this.#editFailed(edit, error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error) ? () => t('Your workspace is offline.') : () => errorSentence(error));
+    }
+  }
+
+  /** The runner's answer to a board-edit; false when no edit of this page has that trigger. */
+  #editAnswered(outcome: TriggerOutcome): boolean {
+    for (const edit of ['layout', 'theme', 'page'] as const) {
+      const pending = this.#pending(edit);
+      if (!pending || pending.trigger !== outcome.id) continue;
+      if (!outcome.ok) {
+        this.#editFailed(edit, outcome.message ? { text: outcome.message, said: outcome.messageSaid } : () => t('The workspace did not write it.'));
+        return true;
+      }
+      const written = { ...pending, written: true };
+      this.#setPending(edit, written);
+      // The runner uploads the draft before it answers: the draft is the confirmation, also when the
+      // runner kept or left out a tile. A commit may come later.
+      if (outcome.message) this.#set({ editNotice: { edit, message: { text: outcome.message, said: outcome.messageSaid }, tone: 'info' } });
+      void this.refreshBoard().then(() => {
+        if (this.#pending(edit) === written) this.#setPending(edit, null);
+      });
+      window.setTimeout(() => {
+        if (this.#pending(edit) === written) this.#setPending(edit, null);
+      }, EDIT_SETTLE_MS);
+      return true;
+    }
+    return false;
+  }
+
+  /** The edit did not happen: the board goes back to what it has, and says so. */
+  #editFailed(edit: EditKind, why: Told): void {
+    // Read in the page's language when shown, the runner's reason too.
+    const message = () => {
+      const reason = toldText(why);
+      return edit === 'layout'
+        ? t('The new arrangement was not saved. {reason}', { reason })
+        : edit === 'page'
+          ? t("The page's arrangement was not saved. {reason}", { reason })
+          : t('The new look was not saved. {reason}', { reason });
+    };
+    this.#setPending(edit, null, { editNotice: { edit, message } });
+  }
+
+  /** An edit the runner wrote is done once the board shows it. */
+  #reconcileEdits(): void {
+    const board = this.#state.board;
+    if (!board) return;
+    const { pendingTheme, pendingLayout, pendingPage } = this.#state;
+    if (pendingTheme?.written && sameValue(pendingTheme.value, board.theme)) this.#set({ pendingTheme: null });
+    if (pendingLayout?.written && sameValue(pendingLayout.value, board.board.pinned)) this.#set({ pendingLayout: null });
+    if (pendingPage?.written && sameValue(pendingPage.value, board.board.page?.pinned ?? null)) this.#set({ pendingPage: null });
+  }
+
+  // --- the background picture ------------------------------------------------------------
+
+  async loadAssets(): Promise<void> {
+    try {
+      this.#set({ assets: await this.#call<AssetsResponse>('GET', '/api/assets') });
+    } catch {
+      // The board shows no picture until this works.
+    }
+  }
+
+  /** Uploads a picture as it is; the hub decides by its bytes what it is. */
+  async uploadBackground(file: Blob): Promise<void> {
+    const res = await hubFetch('/api/assets/background', {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', Accept: 'application/json' },
+      body: file,
+    });
+    if (!res.ok) {
+      const error = await errorFrom(res);
+      if (error.status === 401) this.#signedOut();
+      throw error;
+    }
+    await this.loadAssets();
+  }
+
+  async removeBackground(): Promise<void> {
+    await this.#call('DELETE', '/api/assets/background');
+    this.#set({ assets: { background: null } });
+  }
+
+  // --- taking one's tiles along ----------------------------------------------------------
+
+  /**
+   * The account's tiles as one zip file, which the browser saves. The runner reads a board in a
+   * workspace, so a sleeping workspace is woken first; `from: 'hub'` takes what the hub holds
+   * instead, which the page offers when the workspace cannot be reached. Resolves with where the
+   * archive came from and how many files were left out of it; a refusal throws its HubError (409
+   * `workspace_unreachable` with its `reason` in `details`).
+   */
+  async downloadTiles(from?: 'hub'): Promise<{ from: 'workspace' | 'hub'; left: number }> {
+    const sleeping = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
+    if (from !== 'hub' && this.#state.workspaceMode !== 'hub' && sleeping) await this.#untilAwake();
+    const res = await hubFetch('/api/me/export', {
+      method: 'POST',
+      headers: { Accept: 'application/zip, application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(from ? { from } : {}),
+    });
+    if (!res.ok) {
+      const error = await errorFrom(res);
+      if (error.status === 401) this.#signedOut();
+      throw error;
+    }
+    const file = await res.blob();
+    // The hub names it after the handle and the day; the page keeps nothing of it.
+    const name = /filename="([\w.-]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'tiles.zip'; // i18n-ignore: a file name
+    saveFile(file, name);
+    return { from: res.headers.get('x-export-from') === 'hub' ? 'hub' : 'workspace', left: Number(res.headers.get('x-export-left')) || 0 };
+  }
+
+  // --- sharing (server mode) -------------------------------------------------------------
+
+  /**
+   * Runs a request; a 401 signs the client out, and the error is thrown again for the caller. A
+   * `workspace_offline` of a request that waited for the workspace's wake (it slept when it was sent,
+   * or its wake failed meanwhile) is marked as one whose wake failed (notWoken).
+   */
+  async #call<T>(method: string, url: string, body?: unknown, again?: boolean): Promise<T> {
+    const sleeping = this.#sleeping();
+    try {
+      return await send<T>(method, url, body, again);
+    } catch (error) {
+      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      if (error instanceof HubError && error.code === 'workspace_offline' && (sleeping || wakeFailure(this.#state.board?.workspace) !== null)) {
+        throw new HubError(error.message, error.code, error.status, error.own, { ...error.details, [NOT_WOKEN]: true }, error.said);
+      }
+      throw error;
+    }
+  }
+
+  /** The workspace sleeps or wakes: what needs its runner waits for the wake. */
+  #sleeping(): boolean {
+    const workspace = this.#state.board?.workspace;
+    return Boolean(workspace?.sleep && !workspace.online && workspace.sleep.state !== 'awake');
+  }
+
+  /**
+   * Waits until the workspace's runner is connected, while the workspace wakes,
+   * for what the page must do with the runner there (a secret's value is encrypted for the key of the
+   * runner that is connected). Starts a new wake when the last one failed. Rejects as a request whose
+   * wake failed, when this one fails too or does not end within its time.
+   */
+  #untilAwake(timeoutMs = 65_000): Promise<void> {
+    if (this.#state.board?.workspace?.online) return Promise.resolve();
+    const failed = wakeFailure(this.#state.board?.workspace) !== null;
+    if (failed) void this.wakeWorkspace().catch(() => {});
+    return new Promise((resolve, reject) => {
+      let retried = !failed;
+      const notWokenError = () => new HubError('the workspace could not be woken', 'workspace_offline', 409, false, { [NOT_WOKEN]: true }); // i18n-ignore
+      const check = () => {
+        const workspace = this.#state.board?.workspace;
+        if (workspace?.online) return done(resolve);
+        // The new wake has begun once the failure is gone; a failure after that is this wake's.
+        if (wakeFailure(workspace) === null) retried = true;
+        else if (retried) return done(() => reject(notWokenError()));
+      };
+      const timer = window.setTimeout(() => done(() => reject(notWokenError())), timeoutMs);
+      const unsubscribe = this.subscribe(check);
+      const done = (settle: () => void) => {
+        window.clearTimeout(timer);
+        unsubscribe();
+        settle();
+      };
+      check();
+    });
+  }
+
+  async loadShares(): Promise<void> {
+    try {
+      this.#set({ shares: await this.#call<SharesResponse>('GET', '/api/shares') });
+    } catch {
+      // Badges appear once this works; the next `shares` event tries again.
+    }
+  }
+
+  async loadLists(): Promise<void> {
+    try {
+      this.#set({ lists: await this.#call<ListsResponse>('GET', '/api/lists') });
+    } catch {
+      // The views show "Loading…" until this works.
+    }
+  }
+
+  async loadShared(): Promise<void> {
+    try {
+      this.#set({ shared: await this.#call<SharedResponse>('GET', '/api/shared'), sharedError: null });
+    } catch (error) {
+      this.#set({ sharedError: errorWords(error) });
+    }
+  }
+
+  async loadShareLog(): Promise<void> {
+    try {
+      this.#set({ shareLog: await this.#call<ShareLogEntry[]>('GET', '/api/shares/log') });
+    } catch {
+      // Shown once it loads.
+    }
+  }
+
+  /** Whether a widget is in the published snapshot, which is what can be shared. */
+  async isPublished(name: string): Promise<boolean> {
+    const board = await this.#call<BoardResponse>('GET', '/api/board?view=published');
+    return Object.hasOwn(board.widgets, name);
+  }
+
+  /** The audience of one of the user's widgets, from the last known state. */
+  audienceOf(name: string): Audience {
+    return this.#state.shares?.widgets[name] ?? { lists: [], instance: false, public: null, page: false };
+  }
+
+  #setAudience(name: string, audience: Audience): void {
+    const shares = { ...(this.#state.shares?.widgets ?? {}) };
+    if (audience.lists.length === 0 && !audience.instance && !audience.public && !audience.page) delete shares[name];
+    else shares[name] = audience;
+    this.#set({ shares: { widgets: shares } });
+  }
+
+  async setAudience(name: string, update: AudienceUpdate): Promise<void> {
+    const audience = await this.#call<Audience>('PUT', `/api/shares/${encodeURIComponent(name)}`, update);
+    this.#setAudience(name, audience);
+  }
+
+  async createPublicLink(name: string): Promise<string> {
+    const { url } = await this.#call<{ url: string }>('POST', `/api/shares/${encodeURIComponent(name)}/public-link`);
+    this.#setAudience(name, { ...this.audienceOf(name), public: { url, createdAt: new Date().toISOString() } });
+    return url;
+  }
+
+  async revokePublicLink(name: string): Promise<void> {
+    await this.#call('DELETE', `/api/shares/${encodeURIComponent(name)}/public-link`);
+    this.#setAudience(name, { ...this.audienceOf(name), public: null });
+  }
+
+  async createList(name: string): Promise<OwnedList> {
+    const list = await this.#call<OwnedList>('POST', '/api/lists', { name });
+    await this.loadLists();
+    return list;
+  }
+
+  async renameList(id: string, name: string): Promise<void> {
+    await this.#call('PATCH', `/api/lists/${encodeURIComponent(id)}`, { name });
+    await Promise.all([this.loadLists(), this.loadShares()]);
+  }
+
+  async deleteList(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/lists/${encodeURIComponent(id)}`);
+    await Promise.all([this.loadLists(), this.loadShares()]);
+  }
+
+  async addMember(id: string, handle: string): Promise<void> {
+    await this.#call('PUT', `/api/lists/${encodeURIComponent(id)}/members/${encodeURIComponent(handle.trim().toLowerCase())}`);
+    await this.loadLists();
+  }
+
+  /** Removes a member from one of the user's lists, or, with the user's own handle, leaves a list. */
+  async removeMember(id: string, handle: string): Promise<void> {
+    await this.#call('DELETE', `/api/lists/${encodeURIComponent(id)}/members/${encodeURIComponent(handle)}`);
+    await this.loadLists();
+  }
+
+  // --- agents and the guided sign-in (server mode) ---------------------------------------
+
+  async loadAgents(): Promise<void> {
+    try {
+      const agents = await this.#call<AgentsResponse>('GET', '/api/agents');
+      // The runner reported the agent of a sign-in that just ended well: it is ready, and a later
+      // report that it is signed out is what it says again.
+      const fresh = this.#state.justSignedIn;
+      const reported = fresh ? agents.agents[fresh.agent] : undefined;
+      this.#set({ agents, ...(reported?.installed && reported.signedIn !== false ? { justSignedIn: null } : {}) });
+      // A sign-in that runs, but that this page does not show (it was reloaded): show it again.
+      const shown = this.#state.login;
+      if (agents.login && !shown) this.#set({ login: this.#viewOf(agents.login) });
+      // The one it shows, with what it did not hear while its stream was down: the link and the
+      // latest step, each only when it is new to the page (a need-code by its fresh key).
+      else if (agents.login && shown && shown.id === agents.login.id && shown.phase !== 'done' && shown.phase !== 'error') {
+        let view = shown;
+        const { link, step } = agents.login;
+        if (link && view.url !== link.url) view = this.#withStep(view, link);
+        if (step?.step === 'need-code' && JSON.stringify(view.publicKey) !== JSON.stringify(step.publicKey)) view = this.#withStep(view, step);
+        if (view !== shown) this.#set({ login: view });
+      }
+    } catch {
+      // The panel shows "Loading…" until this works; the next `agents` event tries again.
+    }
+  }
+
+  #viewOf(info: LoginInfo): LoginView {
+    const view: LoginView = {
+      id: info.id,
+      agent: info.agent,
+      phase: 'waiting',
+      stay: this.#state.agents?.agents[info.agent]?.access?.staySignedIn ?? 'always',
+      url: null,
+      userCode: null,
+      publicKey: null,
+      codeError: null,
+      ok: null,
+      message: '',
+    };
+    const linked = info.link ? this.#withStep(view, info.link) : view;
+    return info.step ? this.#withStep(linked, info.step) : linked;
+  }
+
+  #withStep(view: LoginView, step: LoginStep): LoginView {
+    switch (step.step) {
+      case 'link':
+        return { ...view, phase: view.phase === 'need-code' ? 'need-code' : 'link', url: step.url, userCode: step.userCode };
+      case 'need-code': {
+        // Every need-code carries a fresh key, and the page encrypts with the latest. One after a
+        // code the CLI took means the CLI did not accept it.
+        const codeError: Told | null = view.phase === 'checking' ? () => t('That code did not work. Copy the newest code from the sign-in page and paste it again.') : view.codeError;
+        return { ...view, phase: 'need-code', publicKey: step.publicKey, codeError };
+      }
+      case 'done':
+        return { ...view, phase: 'done', ok: step.ok, message: step.message, messageSaid: step.messageSaid ?? null, publicKey: null };
+    }
+  }
+
+  #loginEvent(event: LoginEvent): void {
+    const login = this.#state.login;
+    if (!login) return;
+    if (login.id === null) {
+      // The start has not come back yet: keep the step for when it does.
+      if (login.agent === event.agent) this.#earlyLogin.set(event.login, [...(this.#earlyLogin.get(event.login) ?? []), event]);
+      return;
+    }
+    if (login.id !== event.login || login.phase === 'done' || login.phase === 'error') return;
+    const view = this.#withStep(login, event);
+    this.#set({ login: view });
+    if (event.step === 'done') this.#signInDone(view);
+  }
+
+  /**
+   * After a sign-in: the runner sends a fresh report. The hub chooses the only signed-in agent itself,
+   * never one whose CLI cannot say whether it is signed in; the page only shows what it chose, and
+   * never chooses by itself.
+   */
+  #signInDone(view: LoginView): void {
+    // Until the runner's report says so, the chat says it is getting the agent ready; on /welcome
+    // the page says the agent is connected.
+    if (view.ok) {
+      const { welcome } = this.#state;
+      this.#set({ justSignedIn: { agent: view.agent, at: Date.now() }, welcome: welcome ? { connected: view.agent } : welcome });
+    }
+    void this.loadAgents();
+  }
+
+  /**
+   * Opens the sign-in dialog for `agent` at its first question, "Stay signed in", with the user's
+   * last choice for it. Nothing starts in the workspace before `beginLogin`.
+   */
+  startLogin(agent: AgentName): void {
+    const stay = this.#state.agents?.agents[agent]?.access?.staySignedIn ?? 'always';
+    this.#set({ login: { id: null, agent, phase: 'choose', stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '' } });
+  }
+
+  /** Starts the guided sign-in for `agent`, after the user chose how long it stays signed in; the dialog follows `state.login`. */
+  async beginLogin(agent: AgentName, stay: StaySignedIn): Promise<void> {
+    this.#cancelStarting = false;
+    this.#earlyLogin.clear();
+    const starting: LoginView = { id: null, agent, phase: 'starting', stay, url: null, userCode: null, publicKey: null, codeError: null, ok: null, message: '' };
+    this.#set({ login: starting });
+    try {
+      // The choice first, so that the hub counts from it when the sign-in ends.
+      if (this.#state.agents?.agents[agent]?.access?.staySignedIn !== stay) await this.setStaySignedIn(agent, stay);
+      if (this.#cancelStarting || this.#state.login !== starting) return;
+      const { login: id } = await this.#call<{ login: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/login`);
+      if (this.#cancelStarting || this.#state.login !== starting) {
+        void this.#call('POST', `/api/agents/logins/${encodeURIComponent(id)}/cancel`).catch(() => {});
+        return;
+      }
+      let view: LoginView = { ...starting, id, phase: 'waiting' };
+      for (const event of this.#earlyLogin.get(id) ?? []) view = this.#withStep(view, event);
+      this.#earlyLogin.clear();
+      this.#set({ login: view });
+      if (view.phase === 'done') this.#signInDone(view);
+    } catch (error) {
+      if (this.#state.login !== starting) return;
+      if (error instanceof HubError && error.code === 'login_in_progress') {
+        // Another tab or an earlier visit started one: show that one.
+        this.#set({ login: null });
+        await this.loadAgents();
+        if (this.#state.login) return;
+      }
+      this.#set({ login: { ...starting, phase: 'error', ok: false, message: loginErrorText(error) } });
+    }
+  }
+
+  /** Encrypts the pasted code for the runner and sends it. */
+  async submitLoginCode(code: string): Promise<void> {
+    const login = this.#state.login;
+    if (!login?.id || !login.publicKey || login.phase !== 'need-code') return;
+    this.#set({ login: { ...login, phase: 'sending-code', codeError: null } });
+    try {
+      const encrypted = await encryptLoginCode(code, login.id, login.publicKey);
+      await this.#call('POST', `/api/agents/logins/${encodeURIComponent(login.id)}/code`, encrypted);
+      // The runner answers the trigger; the outcome arrives as a `trigger` event.
+    } catch (error) {
+      const current = this.#state.login;
+      if (current?.id !== login.id || current.phase !== 'sending-code') return;
+      this.#set({ login: { ...current, phase: 'need-code', codeError: () => loginErrorText(error) } });
+    }
+  }
+
+  /** Cancels the sign-in in progress, or closes the dialog of one that ended or never started. */
+  closeLogin(): void {
+    const login = this.#state.login;
+    this.#set({ login: null });
+    if (!login || login.phase === 'done' || login.phase === 'error' || login.phase === 'choose') return;
+    if (!login.id) {
+      this.#cancelStarting = true;
+      return;
+    }
+    void this.#call('POST', `/api/agents/logins/${encodeURIComponent(login.id)}/cancel`).catch(() => {});
+  }
+
+  /** Chooses the agent that answers the chat; the choice shows at once and is undone if refused. */
+  async setActiveAgent(agent: AgentName): Promise<void> {
+    const before = this.#state.agents;
+    if (before) this.#set({ agents: { ...before, active: agent, activeChosenBy: 'user' } });
+    try {
+      await this.#call('PUT', '/api/agents/active', { agent });
+    } catch (error) {
+      const agents = this.#state.agents;
+      if (agents && before && agents.active === agent) this.#set({ agents: { ...agents, active: before.active, activeChosenBy: before.activeChosenBy } });
+      throw error;
+    }
+  }
+
+  // --- how long an agent is available ----------------------------------------------------
+
+  #setAccess(agent: AgentName, access: AgentAccess): void {
+    const agents = this.#state.agents;
+    const current = agents?.agents[agent];
+    if (agents && current) this.#set({ agents: { ...agents, agents: { ...agents.agents, [agent]: { ...current, access } } } });
+  }
+
+  /** "Stay signed in": from now while it is signed in ("Extend" is the same choice again), and for later sign-ins. */
+  async setStaySignedIn(agent: AgentName, staySignedIn: StaySignedIn): Promise<void> {
+    const { access } = await this.#call<{ access: AgentAccess }>('PUT', `/api/agents/${encodeURIComponent(agent)}/access`, { staySignedIn });
+    this.#setAccess(agent, access);
+  }
+
+  /** Stops the agent now, for `hours` or until resumed; a run that is going stops. */
+  async pauseAgent(agent: AgentName, hours: number | null): Promise<void> {
+    const { access } = await this.#call<{ access: AgentAccess }>('POST', `/api/agents/${encodeURIComponent(agent)}/pause`, { hours }, false);
+    this.#setAccess(agent, access);
+  }
+
+  async resumeAgent(agent: AgentName): Promise<void> {
+    const { access } = await this.#call<{ access: AgentAccess }>('POST', `/api/agents/${encodeURIComponent(agent)}/resume`, undefined, true);
+    this.#setAccess(agent, access);
+  }
+
+  // --- "Check": whether an agent is kept from its own login ------------------------------
+
+  /** Starts a check of `agent`; the agents panel follows it in `separation.checking`. Not sent twice. */
+  async startCheck(agent: AgentName): Promise<void> {
+    await this.#call<{ check: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/check`, undefined, false);
+    await this.loadAgents();
+  }
+
+  /** The last check of `agent` with its steps, or null when it has none. */
+  async checkDetails(agent: AgentName): Promise<CheckDetails | null> {
+    try {
+      return await this.#call<CheckDetails>('GET', `/api/agents/${encodeURIComponent(agent)}/check`);
+    } catch (error) {
+      if (error instanceof HubError && error.code === 'no_check') return null;
+      throw error;
+    }
+  }
+
+  /** Runs the CLI's own sign-out in the workspace. */
+  async signOutAgent(agent: AgentName): Promise<void> {
+    const { trigger } = await this.#call<{ trigger: string }>('POST', `/api/agents/${encodeURIComponent(agent)}/logout`);
+    this.#addTrigger({ id: trigger, type: 'logout', agent, status: 'pending', message: '' });
+  }
+
+  // --- the first visit -------------------------------------------------------------------
+
+  /**
+   * The account's first visit and its workspace. The first answer of this load decides whether the
+   * page shows /welcome; later ones only follow what changed.
+   */
+  async loadOnboarding(): Promise<void> {
+    let onboarding: OnboardingResponse;
+    try {
+      onboarding = await this.#call<OnboardingResponse>('GET', '/api/onboarding');
+    } catch {
+      if (this.#state.onboarding || this.#state.auth === 'signed-out') return;
+      // No answer yet (the hub busy, or not reached): asked again, and the board waits for it.
+      window.setTimeout(() => void this.loadOnboarding(), 2000);
+      return;
+    }
+    if (!this.#welcomeDecided) {
+      this.#welcomeDecided = true;
+      this.#set({ onboarding, welcome: onboarding.state === 'agent' ? { connected: null } : null });
+    } else {
+      this.#onboardingEvent(onboarding);
+    }
+  }
+
+  #onboardingEvent(onboarding: OnboardingResponse): void {
+    const { welcome, login } = this.#state;
+    this.#set({ onboarding });
+    // Finished elsewhere (another tab, another device): this page goes to the board, unless it is in
+    // the middle of a sign-in or says that one ended well.
+    const signingIn = login !== null && login.phase !== 'choose' && login.phase !== 'done' && login.phase !== 'error';
+    if (welcome && welcome.connected === null && onboarding.state === 'done' && !signingIn) this.leaveWelcome();
+  }
+
+  /** Keeps the person's choice of the AI, so that a reload or another device comes back to it. */
+  async chooseOnboardingAgent(agent: AgentName): Promise<void> {
+    const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { agent });
+    this.#set({ onboarding });
+  }
+
+  /** Goes on without an AI: the first visit is over, and the board shows. */
+  async skipOnboarding(): Promise<void> {
+    try {
+      const { onboarding } = await this.#call<{ onboarding: OnboardingResponse }>('PUT', '/api/onboarding', { skip: true });
+      this.#set({ onboarding });
+    } catch (error) {
+      if (!(error instanceof HubError && error.code === 'onboarding_done')) throw error;
+    }
+    this.leaveWelcome();
+  }
+
+  /** From /welcome to the board. */
+  leaveWelcome(): void {
+    const { login } = this.#state;
+    const ended = login !== null && (login.phase === 'done' || login.phase === 'error' || login.phase === 'choose');
+    this.#set({ welcome: null, ...(ended ? { login: null } : {}) });
+    if (window.location.pathname === '/welcome') {
+      window.history.replaceState(null, '', '/');
+      window.dispatchEvent(new Event('shell:navigate'));
+    }
+  }
+
+  /**
+   * Whether the board should open the chat on the builder by itself now: once per load, while the
+   * account has written no chat message yet.
+   */
+  /**
+   * Whether the chat opens by itself as this load shows the board: once per load while `first` is
+   * true. On a narrow screen only the first time this browser shows the account's board (for a person
+   * who went through /welcome here: in the load in which it ends), because there the open chat covers
+   * the tiles; the browser keeps a hash of the account's id for it.
+   */
+  takeFirstChat(narrow = false): boolean {
+    if (this.#firstChatTaken || !this.#state.onboarding?.first) return false;
+    const mark = accountMark(this.#state.board?.user ?? this.#state.me?.id ?? '');
+    if (narrow && firstChatMarks().includes(mark)) return false;
+    this.#firstChatTaken = true;
+    if (narrow) rememberFirstChat(mark);
+    this.setChatTab('builder');
+    return true;
+  }
+
+  // --- invitations, for administrators ---------------------------------------------------
+
+  async loadInvitations(): Promise<void> {
+    const invitations = await this.#call<InvitationsResponse>('GET', '/api/admin/invitations');
+    this.#set({ invitations });
+  }
+
+  /** Makes an invitation; its link is in this answer only. */
+  async makeInvitation(note: string): Promise<NewInvitationResponse> {
+    const made = await this.#call<NewInvitationResponse>('POST', '/api/admin/invitations', { note }, false);
+    void this.loadInvitations().catch(() => {});
+    return made;
+  }
+
+  async withdrawInvitation(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`);
+    await this.loadInvitations();
+  }
+
+  /** "Try again" for a workspace that could not be made. */
+  async retryWorkspace(handle: string): Promise<void> {
+    await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
+    await this.loadInvitations();
+  }
+
+  // --- chat (server mode) ----------------------------------------------------------------
+
+  async loadChat(conversation: Conversation): Promise<void> {
+    try {
+      const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${conversation}`);
+      const stopping = this.#state.chats[conversation]?.stopping ?? null;
+      const view: ChatView = {
+        messages: chat.messages,
+        run: chat.run,
+        queued: chat.queued,
+        stopping: stopping && chat.run?.id === stopping ? stopping : null,
+      };
+      this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatError: null });
+    } catch (error) {
+      this.#set({ chatError: errorWords(error) });
+    }
+  }
+
+  /** Both conversations, for the chat panel. */
+  loadChats(): Promise<void> {
+    return Promise.all(CONVERSATIONS.map((c) => this.loadChat(c))).then(() => {});
+  }
+
+  /** Shows a conversation in the panel; its dot goes. */
+  setChatTab(conversation: Conversation): void {
+    this.#set({ chatTab: conversation, chatUnseen: { ...this.#state.chatUnseen, [conversation]: false } });
+  }
+
+  #setChat(conversation: Conversation, chat: ChatView, noteworthy: boolean): void {
+    const unseen = noteworthy && conversation !== this.#state.chatTab;
+    this.#set({
+      chats: { ...this.#state.chats, [conversation]: chat },
+      chatUnseen: unseen ? { ...this.#state.chatUnseen, [conversation]: true } : this.#state.chatUnseen,
+    });
+  }
+
+  #chatEvent(event: ChatEvent): void {
+    const conversation = event.conversation ?? 'builder';
+    const chat = this.#state.chats[conversation];
+    if (!chat) return;
+    // Three shapes: { message }, { run }, and { run: "<id>", event }.
+    if ('message' in event) {
+      if (chat.messages.some((m) => m.id === event.message.id)) return;
+      this.#setChat(conversation, { ...chat, messages: [...chat.messages, event.message].slice(-CHAT_KEEP) }, true);
+      return;
+    }
+    if ('event' in event) {
+      const run = chat.run;
+      if (run?.id !== event.run) return;
+      const progress = event.event;
+      if (progress.type === 'text') {
+        this.#setChat(conversation, { ...chat, run: { ...run, text: run.text + progress.text } }, false);
+      } else if (progress.label !== run.activity.at(-1)) {
+        // Each line keeps its code, so that it reads in the page's language.
+        const said = run.activitySaid ?? run.activity.map(() => null);
+        this.#setChat(
+          conversation,
+          { ...chat, run: { ...run, activity: [...run.activity, progress.label].slice(-ACTIVITY_KEEP), activitySaid: [...said, progress.labelSaid ?? null].slice(-ACTIVITY_KEEP) } },
+          false,
+        );
+      }
+      return;
+    }
+    const { run } = event;
+    const queued = typeof event.queued === 'number' ? event.queued : chat.queued;
+    if (run.status === 'running') {
+      const current = chat.run?.id === run.id ? chat.run : { ...run, text: '', activity: [], activitySaid: [] };
+      // A routine that starts by itself is news in a conversation the user is not looking at.
+      this.#setChat(conversation, { ...chat, run: { ...current, ...run }, queued }, chat.run?.id !== run.id && run.origin === 'routine');
+    } else {
+      const ended = chat.run?.id === run.id;
+      this.#setChat(conversation, { ...chat, run: ended ? null : chat.run, queued, stopping: ended ? null : chat.stopping }, false);
+    }
+  }
+
+  /** Sends a message to one conversation; it waits in line when that conversation is busy. */
+  /**
+   * Sends a message. Its key makes it safe to send again after a lost answer: the hub stores and
+   * runs a message with the same key once. When the server does not answer, the message stays in
+   * the outbox and goes by itself once the server (and after a restart the workspace) is back; the
+   * error is still thrown, so that the chat can say so (reach.ts).
+   */
+  async sendMessage(text: string, conversation: Conversation, attachments: OutgoingAttachment[] = []): Promise<void> {
+    const current = this.#state.outbox[conversation];
+    const same = current?.text === text && (current.attachments ?? []).map((a) => a.id).join() === attachments.map((a) => a.id).join();
+    const pending: Outgoing = same ? { ...current, waiting: null } : { text, key: newKey(), waiting: null, ...(attachments.length > 0 ? { attachments } : {}) };
+    this.#setOutbox(conversation, pending);
+    try {
+      await this.#postMessage(text, conversation, pending.key, pending.attachments ?? []);
+      if (this.#state.outbox[conversation]?.key === pending.key) this.#setOutbox(conversation, null);
+    } catch (error) {
+      if (this.#state.outbox[conversation]?.key !== pending.key) throw error;
+      if (error instanceof UnreachableError) {
+        this.#setOutbox(conversation, { ...pending, waiting: 'server' });
+        void whenBack().then(() => this.#afterBack(conversation, pending.key));
+      } else if (current?.waiting === 'workspace' && error instanceof HubError && error.code === 'workspace_offline') {
+        this.#setOutbox(conversation, { ...pending, waiting: 'workspace' });
+      } else {
+        this.#setOutbox(conversation, null);
+      }
+      throw error;
+    }
+  }
+
+  /** The user changed or dropped the message that waits: it no longer goes by itself. */
+  dropOutbox(conversation: Conversation): void {
+    if (this.#state.outbox[conversation]) this.#setOutbox(conversation, null);
+  }
+
+  #setOutbox(conversation: Conversation, outgoing: Outgoing | null): void {
+    this.#set({ outbox: { ...this.#state.outbox, [conversation]: outgoing } });
+  }
+
+  /** The server answers again: a waiting message goes once the workspace is there too. */
+  #afterBack(conversation: Conversation, key: string): void {
+    const pending = this.#state.outbox[conversation];
+    if (pending?.key !== key) return;
+    this.#setOutbox(conversation, { ...pending, waiting: 'workspace' });
+    this.#flushOutbox();
+  }
+
+  #flushing = false;
+
+  /** Sends the messages that wait for the workspace, while it is online; called again when it comes online. */
+  #flushOutbox(): void {
+    if (this.#flushing || !this.#state.board?.workspace?.online) return;
+    const waiting = CONVERSATIONS.filter((c) => this.#state.outbox[c]?.waiting === 'workspace');
+    if (waiting.length === 0) return;
+    this.#flushing = true;
+    void (async () => {
+      for (const conversation of waiting) {
+        const pending = this.#state.outbox[conversation];
+        if (!pending) continue;
+        try {
+          await this.sendMessage(pending.text, conversation, pending.attachments ?? []);
+          this.#set({ delivered: { conversation, text: pending.text, at: Date.now() } });
+        } catch {
+          // It waits again (the server or the workspace), or it was refused and the chat shows why.
+        }
+      }
+    })().finally(() => {
+      this.#flushing = false;
+    });
+  }
+
+  async #postMessage(text: string, conversation: Conversation, key: string, attachments: OutgoingAttachment[]): Promise<void> {
+    // The files it carries, by the ids of their uploads, and the previews of its pictures.
+    const files =
+      attachments.length > 0
+        ? {
+            attachments: attachments.map((a) => a.id),
+            previews: Object.fromEntries(attachments.flatMap((a) => (a.preview ? [[a.id, a.preview]] : []))),
+          }
+        : {};
+    // A chat command the hub answers itself comes back with its answer.
+    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation, key, ...files });
+    // Usually the `chat` events were first; this covers a stream that is reconnecting.
+    for (const message of 'notice' in answer && answer.notice ? [answer.message, answer.notice] : [answer.message]) {
+      const chat = this.#state.chats[conversation];
+      if (chat && !chat.messages.some((m) => m.id === message.id)) {
+        this.#setChat(conversation, { ...chat, messages: [...chat.messages, message].slice(-CHAT_KEEP) }, false);
+      }
+    }
+  }
+
+  // --- the model and thinking level ------------------------------------------------------
+
+  /** Whether files can be attached to a message now, and the limits. */
+  async uploads(): Promise<UploadsResponse> {
+    return this.#call<UploadsResponse>('GET', '/api/chat/uploads');
+  }
+
+  async loadModels(): Promise<void> {
+    try {
+      this.#set({ models: await this.#call<ModelsResponse>('GET', '/api/agents/models') });
+    } catch {
+      // The settings show "Loading…" until this works.
+    }
+  }
+
+  /** Sets one kind's model and thinking level for an agent; null fields are the defaults. */
+  async setModel(agent: AgentName, kind: RunKind, setting: RunSetting): Promise<void> {
+    const { settings } = await this.#call<{ settings: ModelsResponse['settings'] }>('PUT', '/api/agents/models', { agent, [kind]: setting });
+    const models = this.#state.models;
+    if (models) this.#set({ models: { ...models, settings } });
+  }
+
+  /**
+   * Sets how much internet the assistant or routines have, or the whole list of sites. The hub checks
+   * the names; a refusal comes back as a HubError with its sentence.
+   */
+  async setInternet(patch: Partial<InternetSettings>): Promise<InternetSettings> {
+    const { internet } = await this.#call<{ internet: InternetSettings }>('PUT', '/api/agents/models', { internet: patch });
+    const models = this.#state.models;
+    if (models) this.#set({ models: { ...models, internet } });
+    return internet;
+  }
+
+  /**
+   * Passes the assistant's suggestion to the builder: the request, after a line that says where it
+   * came from, as a message in the builder conversation, which then shows.
+   */
+  async sendSuggestion(request: string): Promise<void> {
+    await this.sendMessage(`${SUGGESTION_PREFIX}\n\n${request}`, 'builder');
+    this.setChatTab('builder');
+  }
+
+  async cancelRun(id: string, conversation: Conversation): Promise<void> {
+    const chat = this.#state.chats[conversation];
+    if (chat?.run?.id === id) this.#setChat(conversation, { ...chat, stopping: id }, false);
+    try {
+      await this.#call('POST', `/api/chat/runs/${encodeURIComponent(id)}/cancel`);
+    } catch (error) {
+      const current = this.#state.chats[conversation];
+      if (current?.stopping === id) this.#setChat(conversation, { ...current, stopping: null }, false);
+      // A run that just ended needs no stopping.
+      if (!(error instanceof HubError && error.code === 'run_ended')) throw error;
+    }
+  }
+
+  async newConversation(conversation: Conversation): Promise<void> {
+    await this.#call('POST', '/api/chat/new', { conversation });
+  }
+
+  // --- the Now zone ----------------------------------------------------------------------
+
+  /** Takes a widget out of the Now zone; the board shows it at once, and the hub confirms. */
+  async dismissNow(widget: string): Promise<void> {
+    const board = this.#state.board;
+    if (board) this.#set({ board: { ...board, board: { ...board.board, now: board.board.now.filter((e) => e.widget !== widget) } } });
+    try {
+      await this.#call('DELETE', `/api/now/${encodeURIComponent(widget)}`);
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
+  // --- routines (server mode) ------------------------------------------------------------
+
+  async loadRoutines(): Promise<void> {
+    try {
+      this.#set({ routines: await this.#call<RoutinesResponse>('GET', '/api/routines'), routinesError: null });
+    } catch (error) {
+      this.#set({ routinesError: errorWords(error) });
+    }
+  }
+
+  async createRoutine(input: RoutineInput): Promise<Routine> {
+    const routine = await this.#call<Routine>('POST', '/api/routines', input);
+    await this.loadRoutines();
+    return routine;
+  }
+
+  async updateRoutine(id: string, patch: Partial<RoutineInput>): Promise<Routine> {
+    const routine = await this.#call<Routine>('PATCH', `/api/routines/${encodeURIComponent(id)}`, patch);
+    const routines = this.#state.routines;
+    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.map((r) => (r.id === id ? routine : r)) } });
+    return routine;
+  }
+
+  async deleteRoutine(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/routines/${encodeURIComponent(id)}`);
+    const routines = this.#state.routines;
+    if (routines) this.#set({ routines: { ...routines, routines: routines.routines.filter((r) => r.id !== id) } });
+  }
+
+  /** Runs a routine now; its answer comes in the assistant conversation. */
+  async runRoutine(id: string): Promise<void> {
+    await this.#call('POST', `/api/routines/${encodeURIComponent(id)}/run`);
+    await this.loadRoutines();
+  }
+
+  // --- the page --------------------------------------------------------------------------
+
+  /**
+   * How much of the limit the account's widget data takes, with the workspace's file space and
+   * database; null when it cannot be read.
+   */
+  async storage(): Promise<StorageResponse | null> {
+    await this.loadStorage();
+    return this.#state.storage;
+  }
+
+  async loadStorage(): Promise<void> {
+    try {
+      this.#set({ storage: await this.#call<StorageResponse>('GET', '/api/me/storage') });
+    } catch {
+      // The menu shows no line until this works.
+    }
+  }
+
+  // --- the database and jobs -------------------------------------------------------------
+
+  /** What is in the workspace's database, asked of the runner; the hub says why when it cannot. */
+  async loadDatabase(): Promise<DbResponse> {
+    return this.#call<DbResponse>('GET', '/api/db');
+  }
+
+  /** The tables the assistant may write, the questions, and what the workspace confirmed. */
+  async loadAssistantGrants(): Promise<AssistantGrantsResponse> {
+    return this.#call<AssistantGrantsResponse>('GET', '/api/db/assistant-grants');
+  }
+
+  /** The person's yes, to exactly what the question showed: its rights and the table's identity. */
+  async approveAssistantGrant(table: string, shown: { privileges: string[]; oid: number; digest: string }): Promise<{ synced: boolean }> {
+    return this.#call('POST', `/api/db/assistant-grants/${encodeURIComponent(table)}/approve`, shown);
+  }
+
+  async declineAssistantGrant(table: string): Promise<void> {
+    await this.#call('POST', `/api/db/assistant-grants/${encodeURIComponent(table)}/decline`);
+  }
+
+  async revokeAssistantGrant(table: string): Promise<{ synced: boolean }> {
+    return this.#call('DELETE', `/api/db/assistant-grants/${encodeURIComponent(table)}`);
+  }
+
+  /** A page of the kept originals, whether or not the workspace has a database. */
+  async loadKept(offset: number, limit: number): Promise<KeptResponse> {
+    return this.#call<KeptResponse>('GET', `/api/kept?offset=${offset}&limit=${limit}`);
+  }
+
+  async removeKept(refs: string[]): Promise<{ removed: string[]; failed: Array<{ ref: string; message: string }> }> {
+    return this.#call('POST', '/api/kept/remove', { refs });
+  }
+
+  async verifyKept(): Promise<void> {
+    await this.#call('POST', '/api/kept/verify', {});
+  }
+
+  async loadJobs(): Promise<void> {
+    try {
+      this.#set({ jobs: await this.#call<JobsResponse>('GET', '/api/jobs') });
+    } catch {
+      // Tiles show no jobs until this works.
+    }
+  }
+
+  /**
+   * Starts a widget's job as it was shown: `digest` is the one the list gave with the command,
+   * secrets and limit the user saw. When the job changed since, the hub refuses (job_changed) and the
+   * list is loaded again, so that the page shows it again.
+   */
+  /** Starts a job as it was shown (`digest`), with the person's answer to its question (`input`) when it asks one. */
+  async startJob(widget: string, job: string, digest?: string, input?: string): Promise<void> {
+    try {
+      const body = { ...(digest ? { digest } : {}), ...(input !== undefined ? { input } : {}) };
+      await this.#call('POST', `/api/widgets/${encodeURIComponent(widget)}/jobs/${encodeURIComponent(job)}/start`, Object.keys(body).length > 0 ? body : undefined);
+    } finally {
+      await this.loadJobs();
+    }
+  }
+
+  async stopJob(id: string): Promise<void> {
+    await this.#call('POST', `/api/jobs/${encodeURIComponent(id)}/stop`);
+    await this.loadJobs();
+  }
+
+  /** The user answers the builder's request: start the job (with their answer to its question, when it asks one), or not now. */
+  async answerJobRequest(id: string, start: boolean, input?: string): Promise<void> {
+    try {
+      await this.#call('POST', `/api/jobs/requests/${encodeURIComponent(id)}/${start ? 'start' : 'decline'}`, start && input !== undefined ? { input } : undefined);
+    } finally {
+      await this.loadJobs();
+    }
+  }
+
+  async loadPageSettings(): Promise<void> {
+    try {
+      this.#set({ pageSettings: await this.#call<PageSettingsResponse>('GET', '/api/me/page') });
+    } catch {
+      // The settings show "Loading…" until this works.
+    }
+  }
+
+  async savePageSettings(patch: Partial<PageSettings>): Promise<void> {
+    this.#set({ pageSettings: await this.#call<PageSettingsResponse>('PUT', '/api/me/page', patch) });
+  }
+
+  // --- page accounts ---------------------------------------------------------------------
+
+  async loadPageAccounts(): Promise<void> {
+    try {
+      this.#set({ pageAccounts: await this.#call<PageAccountsResponse>('GET', '/api/page-accounts') });
+    } catch {
+      // Shown once it loads.
+    }
+  }
+
+  async createPageAccount(handle: string, name: string): Promise<PageAccount> {
+    const account = await this.#call<PageAccount>('POST', '/api/page-accounts', { handle: handle.trim().toLowerCase(), name });
+    await this.loadPageAccounts();
+    return account;
+  }
+
+  async addPageManager(account: string, handle: string): Promise<void> {
+    await this.#call('PUT', `/api/page-accounts/${encodeURIComponent(account)}/managers/${encodeURIComponent(handle.trim().toLowerCase())}`);
+    await this.loadPageAccounts();
+  }
+
+  /**
+   * Removes a manager; resolves with what that also ended: the sources the manager made for the
+   * account, and the account's push addresses, which keep working.
+   */
+  async removePageManager(account: string, handle: string): Promise<ManagerRemoved> {
+    const answer = await this.#call<ManagerRemovedResponse>('DELETE', `/api/page-accounts/${encodeURIComponent(account)}/managers/${encodeURIComponent(handle)}`);
+    await this.loadPageAccounts();
+    return answer.removed ?? { sources: [], pushAddresses: [] };
+  }
+
+  /**
+   * Switches the session into a page account, or back with null. The whole page loads again: every
+   * stream, cache and policy belongs to the account that was open.
+   */
+  async actAs(handle: string | null): Promise<void> {
+    if (handle === null) await this.#call('DELETE', '/api/session/act-as');
+    else await this.#call('POST', '/api/session/act-as', { handle });
+    loadPage('/');
+  }
+
+  // --- embed hosts -----------------------------------------------------------------------
+
+  /**
+   * Allows embeds from `host` for this account. The page then loads again, so that the shell's
+   * policy lets the frame in.
+   */
+  async allowEmbedHost(host: string): Promise<void> {
+    const { hosts } = await this.#call<EmbedHostsResponse>('GET', '/api/me/embed-hosts');
+    if (!hosts.includes(host)) await this.#call('PUT', '/api/me/embed-hosts', { hosts: [...hosts, host] });
+    window.location.reload();
+  }
+
+  // --- secrets ---------------------------------------------------------------------------
+
+  /**
+   * The Secrets panel, or a set-up card with a secret's step, opened: loads the list, and keeps it
+   * current until each of them called dropSecrets.
+   */
+  openSecrets(): Promise<void> {
+    this.#secretsHolders += 1;
+    return this.loadSecrets();
+  }
+
+  /** Loads the list again while the Secrets panel is open. */
+  async loadSecrets(): Promise<void> {
+    if (this.#secretsHolders === 0) return;
+    try {
+      const secrets = await this.#call<SecretsResponse>('GET', '/api/secrets');
+      if (this.#secretsHolders > 0) this.#set({ secrets });
+    } catch {
+      // The settings show "Loading…" until this works; the next event tries again.
+    }
+  }
+
+  /** The Secrets panel, or a set-up card, closed: once nothing needs the list, events no longer load it. */
+  dropSecrets(): void {
+    this.#secretsHolders = Math.max(0, this.#secretsHolders - 1);
+    if (this.#secretsHolders === 0) this.#set({ secrets: null });
+  }
+
+  /**
+   * Resolves with the runner's answer to trigger `id`, as the `trigger` event brings it; after
+   * `timeoutMs` without one, with `fallback` (the hub ends a trigger itself before that).
+   */
+  #outcomeOf(id: string, timeoutMs = 75_000, fallback?: () => TriggerOutcome): Promise<TriggerOutcome> {
+    const early = this.#earlyOutcomes.get(id);
+    if (early) {
+      this.#earlyOutcomes.delete(id);
+      return Promise.resolve(early);
+    }
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(() => {
+        this.#outcomeWaiters.delete(id);
+        resolve(fallback?.() ?? { id, type: 'secret-set', ok: false, message: t('The workspace did not answer. Look at the list: it shows what is stored.') });
+      }, timeoutMs);
+      this.#outcomeWaiters.set(id, (outcome) => {
+        window.clearTimeout(timer);
+        resolve(outcome);
+      });
+    });
+  }
+
+  /**
+   * Sets a secret: the value is encrypted here for the key of the runner that is connected now, as
+   * the latest GET /api/secrets names it, and goes nowhere else. Resolves once the workspace stored
+   * it; throws a RefusedError with the workspace's reason when it did not.
+   */
+  async setSecret(name: string, value: string): Promise<void> {
+    const problem = secretNameText(name);
+    if (problem) throw new Error(problem);
+    const trimmed = value.trim();
+    if (!trimmed) throw new Error(t('Enter the value first.'));
+    // The messages of these are never shown: secretErrorText has a sentence for each code.
+    if (new TextEncoder().encode(trimmed).length > SECRET_VALUE_MAX_BYTES) throw new HubError('too large', 'secret_too_large', 413); // i18n-ignore
+    // The value is encrypted for the runner that will take it, so while the workspace wakes it waits
+    // here for that runner and its key, not at the hub.
+    const woke = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
+    if (woke) await this.#untilAwake();
+    let current = await this.#call<SecretsResponse>('GET', '/api/secrets');
+    // A runner that has just woken reports its key a moment after it connected.
+    for (let tries = 0; woke && current.available && current.workspace.online && !current.publicKey && tries < 20; tries++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
+      current = await this.#call<SecretsResponse>('GET', '/api/secrets');
+    }
+    if (this.#secretsHolders > 0) this.#set({ secrets: current });
+    if (!current.available) {
+      // i18n-ignore
+      throw new HubError('not available', current.reason === 'not_reported' && !current.workspace.online ? 'workspace_offline' : 'workspace_not_protected', 409);
+    }
+    if (!current.workspace.online) throw new HubError('offline', 'workspace_offline', 409);
+    if (!current.publicKey) throw new HubError('starting', 'workspace_starting', 409);
+    const encrypted = await encryptSecretValue(trimmed, name, current.publicKey);
+    // Never sent again by itself: after a restart the runner has a new key (reach.ts).
+    const { trigger } = await this.#call<{ trigger: string }>('PUT', `/api/secrets/${encodeURIComponent(name)}`, encrypted, false);
+    const outcome = await this.#outcomeOf(trigger);
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not store it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    void this.loadSecrets();
+  }
+
+  /** Deletes a secret in the workspace; resolves once it is gone. */
+  async deleteSecret(name: string): Promise<void> {
+    const { trigger } = await this.#call<{ trigger: string }>('DELETE', `/api/secrets/${encodeURIComponent(name)}`, undefined, false);
+    const outcome = await this.#outcomeOf(trigger);
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    void this.loadSecrets();
+  }
+
+  // --- connecting a service --------------------------------------------------------------
+
+  /** The connection in progress, shown again after a reload. */
+  async loadConnect(): Promise<void> {
+    try {
+      const { connect } = await this.#call<ConnectsResponse>('GET', '/api/connects');
+      if (connect && !this.#state.connect) this.#set({ connect: this.#connectViewOf(connect) });
+    } catch {
+      // Nothing to show.
+    }
+  }
+
+  #connectBase(widget: string): Omit<ConnectView, 'id' | 'phase'> {
+    const manifest = this.#state.board?.widgets[widget]?.manifest;
+    return {
+      widget,
+      title: manifest?.connect?.title ?? t('Connect {widget}', { widget: manifest?.title ?? widget }),
+      widgetTitle: manifest?.title ?? widget,
+      url: null,
+      note: null,
+      label: null,
+      publicKey: null,
+      codeError: null,
+      ok: null,
+      message: '',
+    };
+  }
+
+  #connectViewOf(info: ConnectInfo): ConnectView {
+    const view: ConnectView = { ...this.#connectBase(info.widget), id: info.id, phase: 'waiting' };
+    return info.step ? this.#withConnectStep(view, info.step) : view;
+  }
+
+  #withConnectStep(view: ConnectView, step: ConnectStep): ConnectView {
+    switch (step.step) {
+      case 'link':
+        return { ...view, phase: view.phase === 'need-code' ? 'need-code' : 'link', url: step.url, note: step.note };
+      case 'need-code': {
+        const codeError: Told | null = view.phase === 'checking' ? () => t('That did not work. Copy it again from the site and paste it here.') : view.codeError;
+        return { ...view, phase: 'need-code', publicKey: step.publicKey, label: step.label, codeError };
+      }
+      case 'done':
+        return { ...view, phase: 'done', ok: step.ok, message: step.message, messageSaid: step.messageSaid ?? null, publicKey: null };
+    }
+  }
+
+  #connectEvent(event: ConnectEvent): void {
+    const connect = this.#state.connect;
+    if (!connect) return;
+    if (connect.id === null) {
+      if (connect.widget === event.widget) this.#earlyConnect.set(event.connect, [...(this.#earlyConnect.get(event.connect) ?? []), event]);
+      return;
+    }
+    if (connect.id !== event.connect || connect.phase === 'done' || connect.phase === 'error') return;
+    this.#set({ connect: this.#withConnectStep(connect, event) });
+    // A script that stored secrets: the runner reports them, and the list follows (`secrets`).
+  }
+
+  /** Starts a widget's connect script; the dialog follows `state.connect`. */
+  async startConnect(widget: string): Promise<void> {
+    this.#cancelConnectStart = false;
+    this.#earlyConnect.clear();
+    const starting: ConnectView = { ...this.#connectBase(widget), id: null, phase: 'starting' };
+    this.#set({ connect: starting });
+    try {
+      const { connect: id } = await this.#call<{ connect: string }>('POST', `/api/widgets/${encodeURIComponent(widget)}/connect`);
+      if (this.#cancelConnectStart || this.#state.connect !== starting) {
+        void this.#call('POST', `/api/connects/${encodeURIComponent(id)}/cancel`).catch(() => {});
+        return;
+      }
+      let view: ConnectView = { ...starting, id, phase: 'waiting' };
+      for (const event of this.#earlyConnect.get(id) ?? []) view = this.#withConnectStep(view, event);
+      this.#earlyConnect.clear();
+      this.#set({ connect: view });
+    } catch (error) {
+      if (this.#state.connect !== starting) return;
+      if (error instanceof HubError && error.code === 'connect_in_progress') {
+        // Another tab or an earlier visit started one: show that one.
+        this.#set({ connect: null });
+        await this.loadConnect();
+        if (this.#state.connect) return;
+      }
+      this.#set({ connect: { ...starting, phase: 'error', ok: false, message: connectErrorText(error) } });
+    }
+  }
+
+  /** Encrypts what the user pasted for the runner's one-time key (as a sign-in code is) and sends it. */
+  async submitConnectCode(text: string): Promise<void> {
+    const connect = this.#state.connect;
+    if (!connect?.id || !connect.publicKey || connect.phase !== 'need-code') return;
+    this.#set({ connect: { ...connect, phase: 'sending-code', codeError: null } });
+    try {
+      const encrypted = await encryptLoginCode(text, connect.id, connect.publicKey);
+      await this.#call('POST', `/api/connects/${encodeURIComponent(connect.id)}/code`, encrypted);
+    } catch (error) {
+      const current = this.#state.connect;
+      if (current?.id !== connect.id || current.phase !== 'sending-code') return;
+      this.#set({ connect: { ...current, phase: 'need-code', codeError: () => connectErrorText(error) } });
+    }
+  }
+
+  /** Cancels the connection in progress, or closes the dialog of one that ended. */
+  closeConnect(): void {
+    const connect = this.#state.connect;
+    this.#set({ connect: null });
+    if (!connect || connect.phase === 'done' || connect.phase === 'error') return;
+    if (!connect.id) {
+      this.#cancelConnectStart = true;
+      return;
+    }
+    void this.#call('POST', `/api/connects/${encodeURIComponent(connect.id)}/cancel`).catch(() => {});
+  }
+
+  // --- push addresses --------------------------------------------------------------------
+
+  async loadPushAddresses(): Promise<void> {
+    try {
+      this.#set({ pushAddresses: await this.#call<PushAddressesResponse>('GET', '/api/push-addresses') });
+    } catch {
+      // The dialog shows "Loading…" until this works.
+    }
+  }
+
+  /** Makes the widget's push address, replacing one it had; resolves with the address. */
+  async createPushAddress(widget: string): Promise<string> {
+    const { url } = await this.#call<{ url: string }>('POST', `/api/widgets/${encodeURIComponent(widget)}/push-address`);
+    await this.loadPushAddresses();
+    return url;
+  }
+
+  async revokePushAddress(widget: string): Promise<void> {
+    await this.#call('DELETE', `/api/widgets/${encodeURIComponent(widget)}/push-address`);
+    await this.loadPushAddresses();
+  }
+
+  // --- where I am told -------------------------------------------------------------------
+
+  async loadChannels(): Promise<void> {
+    try {
+      this.#set({ channels: await this.#call<ChannelsResponse>('GET', '/api/channels') });
+    } catch {
+      // Settings shows "Loading…" until this works.
+    }
+  }
+
+  /** A pairing code for the bot: shown this once, and kept nowhere but in the part of the page that shows it. */
+  async pairTelegram(): Promise<TelegramPairingResponse> {
+    const made = await this.#call<TelegramPairingResponse>('POST', '/api/channels/telegram/pairing');
+    await this.loadChannels();
+    return made;
+  }
+
+  async unpairTelegram(): Promise<void> {
+    this.#set({ channels: await this.#call<ChannelsResponse>('DELETE', '/api/channels/telegram') });
+  }
+
+  async setChannel(channel: 'telegram' | 'mail', patch: { on?: boolean; assistant?: boolean }): Promise<void> {
+    this.#set({ channels: await this.#call<ChannelsResponse>('PATCH', `/api/channels/${channel}`, patch) });
+  }
+
+  // --- files given to the person ---------------------------------------------------------
+
+  async loadGivenFiles(): Promise<void> {
+    try {
+      this.#set({ givenFiles: await this.#call<GivenFilesResponse>('GET', '/api/files') });
+    } catch {
+      // The list shows "Loading…" until this works.
+    }
+  }
+
+  /** Deletes one given file: its bytes and its place in the chat or the widget. */
+  async deleteGivenFile(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/files/${encodeURIComponent(id)}`);
+    await this.loadGivenFiles();
+  }
+
+  // --- what may publish here -------------------------------------------------------------
+
+  async loadSources(): Promise<void> {
+    try {
+      this.#set({ sources: await this.#call<SourcesResponse>('GET', '/api/sources') });
+    } catch {
+      // Settings shows "Loading…" until this works.
+    }
+  }
+
+  // --- external repository projects ------------------------------------------------------
+
+  async loadProjects(): Promise<void> {
+    try {
+      this.#set({ projects: await this.#call<ProjectsResponse>('GET', '/api/projects') });
+    } catch {
+      // Settings shows empty/previous state.
+    }
+  }
+
+  /** The person's yes to a project's request. */
+  async approveProjectRequest(id: string): Promise<void> {
+    await this.#call('POST', `/api/projects/requests/${encodeURIComponent(id)}/approve`);
+    await this.loadProjects();
+  }
+
+  async declineProjectRequest(id: string): Promise<void> {
+    await this.#call('POST', `/api/projects/requests/${encodeURIComponent(id)}/decline`);
+    await this.loadProjects();
+  }
+
+  async removeProject(name: string): Promise<void> {
+    await this.#call('DELETE', `/api/projects/${encodeURIComponent(name)}`);
+    await this.loadProjects();
+  }
+
+  /** Makes a source; resolves with its token, which the hub shows this once and the page keeps nowhere. */
+  async makeSource(source: { name: string; widgets: string[]; sites: string[]; place: boolean; ends: string | null }): Promise<MadeSourceResponse> {
+    const made = await this.#call<MadeSourceResponse>('POST', '/api/sources', source);
+    await this.loadSources();
+    return made;
+  }
+
+  async endSource(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/sources/${encodeURIComponent(id)}`);
+    await this.loadSources();
+  }
+
+  // --- data ------------------------------------------------------------------------------
+
+  /** The widget's data, fetched once and then kept current by the event stream. */
+  // --- the library and the gallery -------------------------------------------------------
+
+  /**
+   * Every entry and starter (people's newest first, then the starters), or with `q` the gallery's
+   * search. A starter, an idea and their examples come in `lang`, the page's language.
+   */
+  library(lang: Language, q?: string): Promise<LibraryListResponse> {
+    return this.#call<LibraryListResponse>('GET', `/api/library?lang=${lang}${q === undefined ? '' : `&q=${encodeURIComponent(q)}`}`);
+  }
+
+  /** One entry or starter with its files and its example; 404 `unknown_entry` when it is gone. */
+  libraryEntry(id: string, lang: Language): Promise<LibraryEntryFull> {
+    return this.#call<LibraryEntryFull>('GET', `/api/library/${encodeURIComponent(id)}?lang=${lang}`);
+  }
+
+  async galleryIdeas(lang: Language): Promise<GalleryIdea[]> {
+    return (await this.#call<GalleryIdeasResponse>('GET', `/api/gallery/ideas?lang=${lang}`)).ideas;
+  }
+
+  /**
+   * Takes an entry or a starter into the workspace, in the version the person saw,
+   * and resolves with how it went: the runner's answer, with the name it chose as `widget`, or the
+   * hub's when the workspace did not answer. A starter comes in `lang`, as the page showed it. One
+   * at a time: while one waits, another is refused here as the hub would refuse it.
+   */
+  async takeEntry(id: string, body: TakeRequest, lang: Language, onProject?: (project: 'installing' | 'there') => void): Promise<TriggerOutcome> {
+    // i18n-ignore: never shown, take_pending has the page's sentence
+    if (this.#state.taking !== null) throw new HubError('a take is under way', 'take_pending', 409);
+    this.#set({ taking: id });
+    try {
+      const res = await this.#call<TakeResponse & { outcome?: TriggerOutcome }>('POST', `/api/library/${encodeURIComponent(id)}/take?lang=${lang}`, body, false);
+      if (res.outcome) {
+        void this.refreshBoard();
+        return res.outcome;
+      }
+      if (res.project) onProject?.(res.project);
+      // The packages of a project are installed first, for up to the hub's twenty minutes.
+      const wait = res.project === 'installing' ? 22 * 60_000 : 75_000;
+      return await this.#outcomeOf(res.trigger, wait, () => ({ id: res.trigger, type: 'library-take', ok: false, message: '', entry: id }));
+    } finally {
+      this.#set({ taking: null });
+    }
+  }
+
+  /** Before the folder of one's own entry is made: whether its project goes with it, and the gallery's purpose of it. */
+  contributionStanding(id: string): Promise<ContributionStanding> {
+    return this.#call<ContributionStanding>('GET', `/api/library/${encodeURIComponent(id)}/contribution`, undefined, false);
+  }
+
+  /**
+   * Makes the folder of an idea for the product's gallery from one's own entry, after the consent of
+   * `body.consent`'s version; the hub answers the files and a zip of them, and sends nothing
+   * anywhere. 422 `not_shareable` carries `problems` and `files`.
+   */
+  contribute(id: string, body: ContributionRequest): Promise<ContributionResponse> {
+    return this.#call<ContributionResponse>('POST', `/api/library/${encodeURIComponent(id)}/contribution`, body, false);
+  }
+
+  /**
+   * On a hub with the gallery's App: proposes the folder the contribution answered, with its hash,
+   * for the administrator to send. 409 `changed` when the files are not the ones shown.
+   */
+  async propose(id: string, body: ProposalRequest): Promise<ProposalView> {
+    return (await this.#call<{ proposal: ProposalView }>('POST', `/api/library/${encodeURIComponent(id)}/proposal`, body, false)).proposal;
+  }
+
+  /** Takes back the proposal of one's own entry while it waits. */
+  async withdrawProposal(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/library/${encodeURIComponent(id)}/proposal`, undefined, false);
+  }
+
+  /** Administrators: the proposals for everyone, and how the App stands. */
+  adminProposals(): Promise<ProposalsResponse> {
+    return this.#call<ProposalsResponse>('GET', '/api/admin/proposals');
+  }
+
+  /** Administrators: one proposal with its files, its example and its preview. */
+  adminProposal(id: string): Promise<AdminProposalFull> {
+    return this.#call<AdminProposalFull>('GET', `/api/admin/proposals/${encodeURIComponent(id)}`);
+  }
+
+  /** Administrators: send, merge or decline a proposal; 409 `send_failed`/`merge_failed` carries `failure` and `proposal`. */
+  async proposalAction(id: string, action: 'send' | 'merge' | 'decline', reason?: string): Promise<AdminProposal> {
+    const body = action === 'decline' ? (reason ? { reason } : {}) : undefined;
+    return (await this.#call<{ proposal: AdminProposal }>('POST', `/api/admin/proposals/${encodeURIComponent(id)}/${action}`, body, false)).proposal;
+  }
+
+  /** Withdraws one's own entry; copies others took stay with them. */
+  async withdrawEntry(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/library/${encodeURIComponent(id)}`);
+  }
+
+  /** The owner's prepared copy of a widget, judged now; 404 `not_prepared` when there is none. */
+  preparedOffer(widget: string, lang: Language): Promise<PreparedOffer> {
+    return this.#call<PreparedOffer>('GET', `/api/library/prepared/${encodeURIComponent(widget)}?lang=${lang}`);
+  }
+
+  /** Offers the copy whose hash the dialog showed, with the consent of `consent`'s version. */
+  offerWidget(widget: string, shown: string, consent: string = LIBRARY_CONSENT_VERSION): Promise<LibraryEntryFull> {
+    return this.#call<LibraryEntryFull>('POST', '/api/library', { widget, consent, shown }, false);
+  }
+
+  /**
+   * The names of the secrets the workspace has set, for the script step of a take; null when the hub
+   * says the list is not available.
+   */
+  async secretNames(): Promise<string[] | null> {
+    const secrets = await this.#call<SecretsResponse>('GET', '/api/secrets');
+    return secrets.available ? secrets.secrets.map((s) => s.name) : null;
+  }
+
+  /**
+   * Puts `text` into the builder's input and has the board open the chat there;
+   * nothing is sent. The page that asks goes to the board itself.
+   */
+  askBuilder(text: string): void {
+    this.setChatTab('builder');
+    this.#set({ chatDraft: { text, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
+  }
+
+  /** The chat took the draft into its input. */
+  takeChatDraft(n: number): void {
+    if (this.#state.chatDraft?.n === n) this.#set({ chatDraft: null });
+  }
+
+  /**
+   * Has the board show the First steps card, at its top or at the workspace's step. The page that
+   * asks goes to the board itself.
+   */
+  showFirstSteps(part: FirstStepsPart = 'card'): void {
+    this.#set({ firstStepsAsked: { part, n: (this.#state.firstStepsAsked?.n ?? 0) + 1 } });
+  }
+
+  /** The board showed the card it was asked for. */
+  takeFirstSteps(n: number): void {
+    if (this.#state.firstStepsAsked?.n === n) this.#set({ firstStepsAsked: null });
+  }
+
+  /**
+   * The chat closes, however (its button, Escape, Cmd+K): what was typed and not sent stays for the
+   * next time it opens on this page, until the account signs out.
+   */
+  /** Something of this page waits unsent: a chat message or its text, an edit of the look or the layout. */
+  readonly waitsUnsent = (): boolean => {
+    const s = this.#state;
+    return (
+      CONVERSATIONS.some((c) => s.outbox[c] !== null || (this.#keptChatText[c] ?? '').trim() !== '') ||
+      s.themePreview !== null ||
+      s.pendingTheme !== null ||
+      s.pendingLayout !== null ||
+      s.pendingPage !== null
+    );
+  };
+
+  keepChatText(text: Record<Conversation, string>): void {
+    this.#keptChatText = { ...text };
+  }
+
+  keptChatText(conversation: Conversation): string | null {
+    const text = this.#keptChatText[conversation];
+    return text ? text : null;
+  }
+
+  ensureData(name: string): Promise<DataEntry> {
+    const cached = this.#data.get(name);
+    if (cached) return Promise.resolve(cached);
+    return this.#fetchData(name);
+  }
+
+  #fetchData(name: string): Promise<DataEntry> {
+    const running = this.#inflight.get(name);
+    if (running) return running;
+    const request = (async () => {
+      try {
+        const res = await hubGet(dataPath(name));
+        if (res.ok) {
+          const body = (await res.json()) as DataResponse;
+          this.#apply(name, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null });
+        } else if (res.status === 401) {
+          this.#signedOut();
+        }
+      } catch {
+        // Offline: the widget starts with null and catches up after reconnecting.
+      }
+      if (!this.#data.has(name)) this.#data.set(name, EMPTY);
+      return this.#data.get(name) ?? EMPTY;
+    })().finally(() => this.#inflight.delete(name));
+    this.#inflight.set(name, request);
+    return request;
+  }
+
+  #apply(name: string, entry: DataEntry): void {
+    const current = this.#data.get(name);
+    if (current && !isNewer(entry.updatedAt, current.updatedAt)) return;
+    this.#data.set(name, entry);
+    for (const listener of [...(this.#dataListeners.get(name) ?? [])]) listener(entry);
+  }
+
+  /**
+   * One of a widget's named queries: the user's own widget from the manifest of the view the board
+   * shows, or a widget someone shares (`@owner/name`) from its published one.
+   */
+  query(key: string, name: string, params: QueryParam[]): Promise<QueryAnswer> {
+    const ref = parseWidgetRef(key);
+    const url = ref
+      ? `/api/shared/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}/queries/${encodeURIComponent(name)}`
+      : `/api/queries/${encodeURIComponent(key)}/${encodeURIComponent(name)}${this.#state.view === 'published' ? '?view=published' : ''}`;
+    return askQuery(url, params);
+  }
+
+  /**
+   * Calls `fn(true)` each time the account's runner is connected again after it was not, `fn(false)`
+   * each time it goes away. Null for a widget someone shares (`@owner/name`): this page knows nothing
+   * of its workspace.
+   */
+  whenWorkspaceBack(key: string, fn: (online: boolean) => void): (() => void) | null {
+    if (parseWidgetRef(key)) return null;
+    let online = this.#state.board?.workspace?.online ?? null;
+    return this.subscribe(() => {
+      const now = this.#state.board?.workspace?.online ?? null;
+      if (now === online) return;
+      const was = online;
+      online = now;
+      if (now === true && was === false) fn(true);
+      else if (now === false && was === true) fn(false);
+    });
+  }
+
+  subscribeData(name: string, listener: DataListener): () => void {
+    let set = this.#dataListeners.get(name);
+    if (!set) {
+      set = new Set();
+      this.#dataListeners.set(name, set);
+    }
+    set.add(listener);
+    return () => set.delete(listener);
+  }
+
+  /**
+   * Stores a widget's data: the user's own, or someone else's that is shared with them to edit
+   * (`@owner/name`), whose write the hub allows or refuses. With `base`, only
+   * when that is still the stored version; otherwise it throws ChangedError with the data that is
+   * stored now. Every frame of that widget hears about it before this resolves.
+   */
+  async putData(name: string, data: unknown, base?: string | null): Promise<string> {
+    const query = base === undefined ? '' : `?base=${base === null ? '' : encodeURIComponent(base)}`;
+    const attempt = (this.#writes.get(name) ?? 0) + 1;
+    this.#writes.set(name, attempt);
+    let res: Response;
+    for (;;) {
+      try {
+        res = await hubFetch(`${dataPath(name)}${query}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+        break;
+      } catch (error) {
+        if (!(error instanceof UnreachableError)) throw error;
+        // Replacing the data is safe to repeat; it goes once the server is back, unless a newer write came.
+        // A write with a base is safe too: if the first one arrived, the second meets its own change and is refused.
+        await whenBack();
+        if (this.#writes.get(name) !== attempt) throw new Error(t('A newer change replaced this one.'));
+      }
+    }
+    if (res.status === 409) {
+      const body = (await res.json().catch(() => null)) as ChangedResponse | null;
+      if (body?.error?.code === 'changed') {
+        const current: DataEntry = { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null };
+        // Every frame of the widget sees what is stored now, the one that wrote included.
+        this.#apply(name, current);
+        throw new ChangedError(body.error.message, current);
+      }
+    }
+    if (!res.ok) {
+      const error = await errorFrom(res);
+      if (error.status === 401) this.#signedOut();
+      // Refused while the frame still thought it could edit: the access changed, so the board is fetched again.
+      if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void this.refreshBoard();
+      throw error.code === 'read_only' ? new HubError(t('This tile is read-only here: its owner no longer lets you change it.'), error.code, error.status, true) : error;
+    }
+    const { updatedAt, by } = (await res.json()) as PutDataResponse;
+    this.#apply(name, { data, updatedAt, by: by ?? null });
+    return updatedAt;
+  }
+
+  // --- a tile that knows its people ------------------------------------------------------
+
+  /** The path of a tile's people: the user's own tile by its name, someone else's by `@owner/name`. */
+  #peoplePath(key: string): string | null {
+    const ref = parseWidgetRef(key);
+    const owner = ref ? ref.owner : this.#state.board?.user;
+    if (!owner || !this.#server) return null;
+    return `/api/people/${encodeURIComponent(owner)}/${encodeURIComponent(ref ? ref.name : key)}`;
+  }
+
+  ensurePeople(key: string): Promise<PeopleState | null> {
+    if (this.#people.has(key)) return Promise.resolve(this.#people.get(key) ?? null);
+    return this.#fetchPeople(key);
+  }
+
+  async #fetchPeople(key: string): Promise<PeopleState | null> {
+    const path = this.#peoplePath(key);
+    let people: PeopleState | null = null;
+    if (path) {
+      try {
+        people = await this.#call<PeopleState>('GET', path);
+      } catch {
+        // Refused (the tile does not know its people, or the user is not one of them), or not reachable.
+        people = null;
+      }
+    }
+    this.#people.set(key, people);
+    return people;
+  }
+
+  /** Asks again, and tells the open frames of the tile. */
+  async #reloadPeople(key: string): Promise<void> {
+    const listeners = this.#peopleListeners.get(key);
+    if (!listeners || listeners.size === 0) {
+      this.#people.delete(key);
+      return;
+    }
+    const before = JSON.stringify(this.#people.get(key) ?? null);
+    const people = await this.#fetchPeople(key);
+    // The frames hear only what changed (and each frame compares again with what it has).
+    if (JSON.stringify(people) === before) return;
+    for (const listener of [...listeners]) listener({ kind: 'all', people });
+  }
+
+  subscribePeople(key: string, listener: (change: PeopleChange) => void): () => void {
+    let set = this.#peopleListeners.get(key);
+    if (!set) {
+      set = new Set();
+      this.#peopleListeners.set(key, set);
+    }
+    set.add(listener);
+    return () => set.delete(listener);
+  }
+
+  #applyMarks(key: string, markKey: string, marks: TileMark[]): void {
+    const people = this.#people.get(key);
+    if (people) {
+      const next = { ...people.marks };
+      if (marks.length > 0) next[markKey] = marks;
+      else delete next[markKey];
+      this.#people.set(key, { ...people, marks: next });
+    }
+    for (const listener of [...(this.#peopleListeners.get(key) ?? [])]) listener({ kind: 'key', key: markKey, marks });
+  }
+
+  /** The person's own mark, set or cleared, or everyone's under a key (the owner). */
+  async mark(key: string, change: MarkChange): Promise<MarkAnswer> {
+    const path = this.#peoplePath(key);
+    if (!path) throw new HubError(t('This tile does not know its people here.'), 'no_people', 0, true);
+    if ('clear' in change && change.keys) {
+      const { keys } = await this.#call<{ keys: Record<string, TileMark[]> }>('POST', `${path}/marks/clear`, change.clear === 'all' ? { keys: change.keys, all: true } : { keys: change.keys });
+      for (const [one, marks] of Object.entries(keys)) this.#applyMarks(key, one, marks);
+      this.#noteMarked(key, change.clear === 'all' ? 'clearedAll' : 'cleared', change.keys.length);
+      return { marks: keys[change.key] ?? [], keys };
+    }
+    const { marks } =
+      'clear' in change
+        ? await this.#call<{ marks: TileMark[] }>('POST', `${path}/marks/clear`, change.clear === 'all' ? { key: change.key, all: true } : { key: change.key })
+        : await this.#call<{ marks: TileMark[] }>('PUT', `${path}/marks`, { key: change.key, value: change.value });
+    this.#applyMarks(key, change.key, marks);
+    this.#noteMarked(key, 'clear' in change ? (change.clear === 'all' ? 'clearedAll' : 'cleared') : 'set', 1);
+    return { marks };
+  }
+
+  /** A change a frame made in the user's name, gathered per tile for the notice outside the frames. */
+  #noteMarked(key: string, kind: 'set' | 'cleared' | 'clearedAll', n: number): void {
+    const title = this.#state.board?.widgets[key]?.manifest.title ?? this.#state.shared?.widgets.find((w) => w.ref === key)?.manifest.title ?? key;
+    const now = Date.now();
+    const previous = this.#state.markNotice && now - this.#state.markNotice.at < MARK_NOTICE_GATHER_MS ? this.#state.markNotice.tiles : [];
+    const tiles = previous.some((tile) => tile.key === key) ? previous.map((tile) => ({ ...tile })) : [...previous.map((tile) => ({ ...tile })), { key, title, set: 0, cleared: 0, clearedAll: 0 }];
+    const tile = tiles.find((one) => one.key === key)!;
+    tile[kind] += n;
+    this.#set({ markNotice: { at: now, tiles } });
+  }
+
+  dismissMarkNotice(): void {
+    this.#set({ markNotice: null });
+  }
+
+  /** The user clears their own marks of a tile from Settings, several as one change. */
+  async clearOwnMarks(owner: string, widget: string, keys: string[]): Promise<void> {
+    await this.#call<{ keys: Record<string, TileMark[]> }>('POST', `/api/people/${encodeURIComponent(owner)}/${encodeURIComponent(widget)}/marks/clear`, { keys });
+    await this.loadPeopleAnswers();
+  }
+
+  /**
+   * The user's answer for a tile, from the step before it or from the settings. The board,
+   * what others share and the settings' list follow, and the tile's open frames hear its people anew.
+   */
+  async answerPeople(key: string, answer: PeopleAnswer): Promise<void> {
+    const path = this.#peoplePath(key);
+    if (!path) return;
+    await this.#call<{ answer: PeopleAnswer }>('PUT', `${path}/answer`, { answer });
+    await Promise.all([
+      this.#reloadPeople(key),
+      this.refreshBoard(),
+      this.#state.shared ? this.loadShared() : Promise.resolve(),
+      this.#state.peopleAnswers ? this.loadPeopleAnswers() : Promise.resolve(),
+    ]);
+  }
+
+  /** The key of a tile in the settings' list: the user's own by its name, someone else's by reference. */
+  peopleKey(owner: string, widget: string): string {
+    return owner === this.#state.board?.user ? widget : widgetRef(owner, widget);
+  }
+
+  async loadPeopleAnswers(): Promise<void> {
+    if (!this.#server) return;
+    try {
+      this.#set({ peopleAnswers: (await this.#call<PeopleAnswersResponse>('GET', '/api/me/people')).answers });
+    } catch {
+      // Not reachable: the settings say so by showing nothing new.
+    }
+  }
+
+  // --- runtime errors --------------------------------------------------------------------
+
+  /** Forwards a widget's runtime error to the hub, a few per widget at most. */
+  reportWidgetError(widget: string, message: string, stack: string): void {
+    // Errors of someone else's widget are theirs to see, not this user's agent's.
+    if (parseWidgetRef(widget)) return;
+    const now = Date.now();
+    const recent = (this.#errorReports.get(widget) ?? []).filter((t) => now - t < ERROR_REPORT_WINDOW_MS);
+    if (recent.length >= ERROR_REPORTS_PER_WINDOW) return;
+    recent.push(now);
+    this.#errorReports.set(widget, recent);
+    const view = this.#server ? this.#state.board?.view : undefined;
+    void fetch('/api/widget-errors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(view ? { widget, message, stack, view } : { widget, message, stack }),
+    }).catch(() => {});
+  }
+}

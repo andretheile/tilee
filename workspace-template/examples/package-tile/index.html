@@ -1,0 +1,54 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    box-sizing: border-box; padding: var(--board-gap, 16px); overflow: hidden;
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--board-surface); color: var(--board-fg); font: 14px/1.4 var(--board-font);
+  }
+  .headline { font-size: clamp(22px, 14vmin, 64px); font-weight: 650; line-height: 1.1; }
+  .note { color: var(--board-muted); }
+  ul { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; }
+  li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid var(--board-border); }
+  li span:last-child { font-variant-numeric: tabular-nums; }
+  .empty { margin: auto 0; color: var(--board-muted); }
+  @media (max-height: 140px) { ul, .note { display: none; } }
+</style>
+</head>
+<body>
+<div class="headline" id="headline" hidden></div>
+<ul id="rows" hidden></ul>
+<div class="note" id="note" hidden></div>
+<div class="empty" id="empty">What Example Sync collects shows here after its first refresh.</div>
+<script>
+  // Data (dataVersion 1), read by refresh.py from the views of example-sync:
+  // { "updatedAt": string, "headline": string, "rows": [{ "label": string, "value": string | number }],
+  //   "setup": { <step id>: true } }   (setup: the set-up steps that are done; the board reads it, not this page)
+  const $ = (id) => document.getElementById(id);
+  board.onData((data) => {
+    const rows = Array.isArray(data?.rows) ? data.rows.slice(0, 50) : [];
+    const headline = typeof data?.headline === 'string' ? data.headline : '';
+    const empty = !headline && rows.length === 0;
+    $('empty').hidden = !empty;
+    $('headline').hidden = !headline;
+    $('rows').hidden = rows.length === 0;
+    $('note').hidden = empty || typeof data?.updatedAt !== 'string';
+    $('headline').textContent = headline;
+    $('rows').replaceChildren(...rows.map((row) => {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      const value = document.createElement('span');
+      label.textContent = String(row?.label ?? '');
+      value.textContent = String(row?.value ?? '');
+      li.append(label, value);
+      return li;
+    }));
+    const at = new Date(data?.updatedAt ?? '');
+    $('note').textContent = Number.isNaN(at.getTime()) ? '' : `Updated ${at.toLocaleString()}`;
+  });
+</script>
+</body>
+</html>

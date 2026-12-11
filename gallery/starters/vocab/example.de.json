@@ -1,0 +1,25 @@
+{
+  "deck": {"from": "Spanisch", "to": "Deutsch"},
+  "cards": [
+    {"id": "v1", "front": "la ventana", "back": "das Fenster", "box": 1, "due": "@today"},
+    {"id": "v2", "front": "el andén", "back": "der Bahnsteig", "box": 1, "due": "@today-1d"},
+    {"id": "v3", "front": "la cuenta, por favor", "back": "die Rechnung, bitte", "box": 2, "due": "@today"},
+    {"id": "v4", "front": "¿Dónde está la estación?", "back": "Wo ist der Bahnhof?", "box": 1, "due": "@today"},
+    {"id": "v5", "front": "el billete de ida y vuelta", "back": "die Rückfahrkarte", "box": 2, "due": "@today-2d"},
+    {"id": "v6", "front": "la playa", "back": "der Strand", "box": 3, "due": "@today"},
+    {"id": "v7", "front": "despacio", "back": "langsam", "box": 1, "due": "@today-3d"},
+    {"id": "v8", "front": "la farmacia", "back": "die Apotheke", "box": 2, "due": "@today"},
+    {"id": "v9", "front": "el desayuno", "back": "das Frühstück", "box": 3, "due": "@today+2d"},
+    {"id": "v10", "front": "la llave", "back": "der Schlüssel", "box": 4, "due": "@today+5d"},
+    {"id": "v11", "front": "¿Cuánto cuesta?", "back": "Was kostet das?", "box": 2, "due": "@today+1d"},
+    {"id": "v12", "front": "el mercado", "back": "der Markt", "box": 5, "due": "@today+12d"},
+    {"id": "v13", "front": "el horario", "back": "der Fahrplan", "box": 3, "due": "@today+3d"},
+    {"id": "v14", "front": "la reserva", "back": "die Reservierung", "box": 4, "due": "@today+7d"},
+    {"id": "v15", "front": "lleno", "back": "voll, ausgebucht", "box": 5, "due": "@today+9d"},
+    {"id": "v16", "front": "el aseo", "back": "die Toilette", "box": 1, "due": "@today+1d"},
+    {"id": "v17", "front": "la propina", "back": "das Trinkgeld", "box": 2, "due": "@today+2d"},
+    {"id": "v18", "front": "mañana por la mañana", "back": "morgen früh", "box": 3, "due": "@today+4d"},
+    {"id": "v19", "front": "el atardecer", "back": "der Sonnenuntergang", "box": 4, "due": "@today+6d"},
+    {"id": "v20", "front": "¡Buen provecho!", "back": "Guten Appetit!", "box": 5, "due": "@today+15d"}
+  ]
+}

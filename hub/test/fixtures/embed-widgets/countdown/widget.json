@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Lisbon",
+  "description": "Countdown to the Lisbon trip. Data: { title, target, since?, note? }",
+  "size": { "w": 4, "h": 2 },
+  "dataVersion": 1
+}

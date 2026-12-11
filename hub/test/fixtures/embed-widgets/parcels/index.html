@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .summary { font-size: 12px; color: var(--board-muted); }
+  .summary b { color: var(--board-fg); font-weight: 600; }
+  ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
+  li { display: grid; gap: 5px; }
+  li.delivered { opacity: 0.55; }
+  .row { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .item { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--board-fg); text-decoration: none; }
+  a.item:hover { text-decoration: underline; }
+  .eta { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .eta.soon { color: var(--board-accent); font-weight: 600; }
+  .eta.late { color: var(--board-warning); }
+  .meta { font-size: 11px; color: var(--board-muted); }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+  .steps span { height: 4px; border-radius: 2px; background: var(--board-border); }
+  .steps span.on { background: var(--board-accent); }
+  li.delivered .steps span.on { background: var(--board-success); }
+  .labels { display: grid; grid-template-columns: repeat(4, 1fr); font-size: 10px; color: var(--board-muted); }
+  .labels span.now { color: var(--board-fg); font-weight: 600; }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-muted); stroke-width: 1.6; stroke-linejoin: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-height: 260px) { .labels { display: none; } }
+  @media (max-height: 160px) { .meta, .summary { display: none; } ul { gap: 8px; } }
+</style>
+</head>
+<body>
+<div class="summary" id="summary"></div>
+<ul id="list" aria-label="Parcels"></ul>
+<div class="empty" id="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z M3.5 7.5 12 12l8.5-4.5 M12 12v9"/></svg>
+  <strong>No parcels on the way</strong>
+  <span id="empty-text">Shipments from your emails show up here.</span>
+</div>
+<script>
+  // Data (dataVersion 1), kept current by a routine that reads shipping emails:
+  // { "updatedAt": ISO time,
+  //   "parcels": [ { "id": string, "item": string, "carrier": string, "from"?: string,
+  //                  "status": "label" | "transit" | "out" | "delivered",
+  //                  "expected"?: "YYYY-MM-DD", "deliveredAt"?: ISO time, "url"?: tracking link } ] }
+  const $ = (id) => document.getElementById(id);
+  const STEPS = ['label', 'transit', 'out', 'delivered'];
+  const STEP_NAMES = ['Label', 'In transit', 'Out today', 'Delivered'];
+  const KEEP_DELIVERED_DAYS = 3;
+
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const dayDiff = (iso) => Math.round((Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 864e5);
+
+  function eta(p) {
+    if (p.status === 'delivered') {
+      const at = p.deliveredAt ? new Date(p.deliveredAt) : null;
+      return { text: at ? `Delivered ${at.toLocaleDateString('en-GB', { weekday: 'short' })}` : 'Delivered', cls: '' };
+    }
+    if (p.status === 'out') return { text: 'Today', cls: 'soon' };
+    if (!p.expected) return { text: 'No date yet', cls: '' };
+    const n = dayDiff(p.expected);
+    if (n < 0) return { text: `Due ${-n}d ago`, cls: 'late' };
+    if (n === 0) return { text: 'Today', cls: 'soon' };
+    if (n === 1) return { text: 'Tomorrow', cls: 'soon' };
+    const date = new Date(`${p.expected}T12:00:00Z`);
+    return { text: date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }), cls: '' };
+  }
+
+  function row(p) {
+    const step = Math.max(0, STEPS.indexOf(p.status));
+    const li = document.createElement('li');
+    if (p.status === 'delivered') li.className = 'delivered';
+    const top = document.createElement('div');
+    top.className = 'row';
+    const safeUrl = typeof p.url === 'string' && /^https:\/\//.test(p.url);
+    const item = document.createElement(safeUrl ? 'a' : 'span');
+    item.className = 'item';
+    item.textContent = p.item || 'Parcel';
+    if (safeUrl) { item.href = p.url; item.target = '_blank'; item.rel = 'noopener'; item.title = 'Open tracking'; }
+    const e = eta(p);
+    const when = document.createElement('span');
+    when.className = `eta ${e.cls}`;
+    when.textContent = e.text;
+    top.append(item, when);
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = [p.carrier, p.from].filter(Boolean).join(' · from ');
+    const steps = document.createElement('div');
+    steps.className = 'steps';
+    steps.setAttribute('aria-label', STEP_NAMES[step]);
+    const labels = document.createElement('div');
+    labels.className = 'labels';
+    STEPS.forEach((_, i) => {
+      const bar = document.createElement('span');
+      if (i <= step) bar.className = 'on';
+      steps.append(bar);
+      const label = document.createElement('span');
+      label.textContent = STEP_NAMES[i];
+      if (i === step) label.className = 'now';
+      labels.append(label);
+    });
+    li.append(top, meta, steps, labels);
+    return li;
+  }
+
+  board.onData((data) => {
+    const all = Array.isArray(data?.parcels) ? data.parcels.filter((p) => p && typeof p === 'object') : [];
+    // Delivered parcels stay a few days, then drop off.
+    const cutoff = Date.now() - KEEP_DELIVERED_DAYS * 864e5;
+    const shown = all.filter((p) => p.status !== 'delivered' || !p.deliveredAt || Date.parse(p.deliveredAt) > cutoff);
+    const rank = (p) => (p.status === 'delivered' ? 9e15 : p.status === 'out' ? 0 : p.expected ? Date.parse(p.expected) : 8e15);
+    shown.sort((a, b) => rank(a) - rank(b));
+    $('list').replaceChildren(...shown.map(row));
+    const open = shown.filter((p) => p.status !== 'delivered');
+    const todayCount = open.filter((p) => p.status === 'out' || (p.expected && dayDiff(p.expected) === 0)).length;
+    $('empty').hidden = shown.length > 0;
+    $('list').hidden = shown.length === 0;
+    $('summary').hidden = shown.length === 0;
+    $('summary').replaceChildren();
+    const b = document.createElement('b');
+    b.textContent = `${open.length} on the way`;
+    $('summary').append(b, todayCount ? ` · ${todayCount} arriving today` : '');
+    if (data?.updatedAt) $('summary').title = `Checked ${new Date(data.updatedAt).toLocaleString('en-GB')}`;
+    $('empty-text').textContent = data == null ? 'Shipments from your emails show up here.' : 'Nothing is being shipped to you right now.';
+  });
+</script>
+</body>
+</html>

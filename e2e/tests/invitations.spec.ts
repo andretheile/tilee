@@ -1,0 +1,343 @@
+// Invitations from the page, end to end: an administrator makes a link,
+// copies it, withdraws another, and sees the used one with its account and workspace, live; a person
+// who is not an administrator sees no tab and gets nothing from the paths; the tab says when no place
+// is left and when invitations are switched off; and the tab on a phone, in the dark and with the
+// keyboard only. Each test has a hub of its own, with its own settings (ADMINS, MAX_WORKSPACES,
+// REGISTRATION), as a server after a change of its settings and a restart.
+
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { test } from '../support/browser.ts';
+import { FakeRunner } from '../support/fake-runner.ts';
+import { startRestartableHub, startServerHub, type ServerHub } from '../support/hub.ts';
+import { boardFiles, createAccount, expect, PASSWORD, signIn } from '../support/server.ts';
+import { openSetting, settingsEntry } from '../support/menu.ts';
+
+interface AdminHub {
+  hub: ServerHub;
+  page: Page;
+  context: BrowserContext;
+  stop(): Promise<void>;
+}
+
+/**
+ * A hub whose administrator is "chief", an account with a workspace and no first visit ahead, signed in on a page.
+ * `board`: files the workspace commits first; without them the board has none and shows the standard look.
+ */
+async function adminHub(browser: Browser, env: Record<string, string> = {}, options: Parameters<Browser['newContext']>[0] = {}, board?: Record<string, string>): Promise<AdminHub> {
+  const { hub, stop } = await startServerHub({ ADMINS: 'chief', MAX_WORKSPACES: '3', ...env });
+  const contexts: BrowserContext[] = [];
+  const runners: FakeRunner[] = [];
+  try {
+    await createAccount(hub, 'chief', 'Chief Admin');
+    const runner = new FakeRunner(hub.url, hub.admin('workspace-token', 'chief'));
+    runners.push(runner);
+    await runner.connect();
+    if (board) await runner.commit('Initial board', board);
+    const context = await browser.newContext({ baseURL: hub.url, ...options });
+    contexts.push(context);
+    await signIn(context, hub, 'chief');
+    const page = await context.newPage();
+    return {
+      hub,
+      page,
+      context,
+      stop: async () => {
+        for (const r of runners) await r.disconnect();
+        for (const c of contexts) await c.close();
+        await stop();
+      },
+    };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+
+async function openInvitations(page: Page): Promise<ReturnType<Page['getByRole']>> {
+  await page.goto('/');
+  await openSetting(page, 'Invitations');
+  const dialog = page.getByRole('dialog', { name: 'Invitations' });
+  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Invitations' })).toHaveAttribute('aria-current', 'page');
+  return dialog;
+}
+
+test('an administrator makes, copies and withdraws invitations, and follows the one that was used', async ({ browser }) => {
+  const admin = await adminHub(browser);
+  const { hub, page, context } = admin;
+  try {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: hub.url });
+    const dialog = await openInvitations(page);
+    await expect(dialog.getByText("Make a link for someone you'd like to invite. Each link makes one account with its own workspace.")).toBeVisible();
+    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
+    await expect(dialog.locator('.settings-value').first()).toHaveText('2 of 3 left');
+    await expect(dialog.getByText('Only you see this note. It helps you remember whom you sent the link to.')).toBeVisible();
+
+    // A link for Anna: shown once, with Copy.
+    await dialog.getByLabel('Who is it for?').fill('Anna, climbing club');
+    await dialog.getByRole('button', { name: 'Make a link' }).click();
+    const made = dialog.getByTestId('new-link');
+    await expect(made).toContainText('Link for Anna, climbing club');
+    const annaLink = await made.getByLabel("The invitation's link").inputValue();
+    expect(annaLink).toMatch(new RegExp(`^${hub.url}/invite/[A-Za-z0-9_-]{43}$`));
+    await expect(made).toContainText(/Send it yourself, for example in a message\. It works once, until [^.]+\. You'll only see it here now: if you lose it, withdraw the invitation and make a new one\./);
+    await made.getByRole('button', { name: 'Copy' }).click();
+    await expect(made.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(annaLink);
+    await expect(dialog.getByLabel('Who is it for?')).toHaveValue('');
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Anna, climbing club');
+    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 1 place is left');
+
+    // One for Ben takes the last place: the button is off, and the tab says why.
+    await dialog.getByLabel('Who is it for?').fill('Ben');
+    await dialog.getByRole('button', { name: 'Make a link' }).click();
+    await expect(dialog.getByTestId('new-link')).toContainText('Link for Ben');
+    const benLink = await dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
+    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeDisabled();
+    await expect(dialog.getByTestId('invitations-full')).toHaveText(
+      'All 3 places are taken. A place becomes free when a waiting invitation is withdrawn or runs out, or when the workspace of a deleted account is removed.',
+    );
+
+    // Withdrawing Ben's asks first, then frees the place, and his link stops working at once.
+    const ben = dialog.locator('.inv', { hasText: 'Ben' });
+    await ben.getByRole('button', { name: 'Withdraw the invitation for Ben' }).click();
+    await expect(ben).toContainText('Withdraw the invitation for Ben? The link stops working at once.');
+    await ben.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).not.toContainText('Ben');
+    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 1 place is left');
+    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeEnabled();
+    await expect(dialog.locator('.inv-ended summary')).toHaveText('1 invitation was withdrawn or ran out');
+    const stranger = await browser.newContext({ baseURL: hub.url });
+    try {
+      const visitor = await stranger.newPage();
+      await visitor.goto(benLink);
+      await expect(visitor.getByRole('heading', { name: "This invitation doesn't work" })).toBeVisible();
+      await expect(visitor.getByText('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')).toBeVisible();
+
+      // Anna uses hers; the open tab follows without a reload.
+      await visitor.goto(annaLink);
+      await visitor.getByLabel('Your name').fill('Anna Berg');
+      await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('anna');
+      await visitor.getByLabel('Password').fill(PASSWORD);
+      await visitor.getByRole('button', { name: 'Create my board' }).click();
+      await expect(visitor).toHaveURL(/\/welcome$/);
+    } finally {
+      await stranger.close();
+    }
+    const used = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Anna Berg' });
+    await expect(used).toContainText('Anna Berg');
+    await expect(used).toContainText('@anna');
+    await expect(used).toContainText('“Anna, climbing club” · joined today');
+    await expect(used.getByTestId('workspace-chip')).toHaveText("This workspace isn't made automatically here. Make it on the server: scripts/add-workspace anna");
+    await expect(dialog.getByTestId('places-text')).toHaveText('2 people have a board, 0 invitations are waiting, 1 place is left');
+    // The administrator makes it with the script; its runner connects.
+    const runner = new FakeRunner(hub.url, hub.admin('workspace-token', 'anna'));
+    try {
+      await runner.connect();
+      await expect(used.getByTestId('workspace-chip')).toHaveText('Workspace ready · No AI connected yet');
+      await runner.reportAgents({ claude: { installed: true, version: '2', signedIn: true, method: 'subscription', expiresAt: null, detail: '' } });
+      await expect(used.getByTestId('workspace-chip')).toHaveText('Workspace ready · AI connected');
+    } finally {
+      await runner.disconnect();
+    }
+  } finally {
+    await admin.stop();
+  }
+});
+
+test('the workspace of a deleted account that no provisioner removed waits under its own heading, with its command, until "Removed"', async ({ browser }) => {
+  const admin = await adminHub(browser);
+  const { hub, page, context } = admin;
+  const dora = await browser.newContext({ baseURL: hub.url });
+  try {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: hub.url });
+    // Dora's workspace was made by hand (no provisioner here): its runner was heard from.
+    await createAccount(hub, 'dora', 'Dora Example');
+    const doraRunner = new FakeRunner(hub.url, hub.admin('workspace-token', 'dora'));
+    await doraRunner.connect();
+    await signIn(dora, hub, 'dora');
+    const doraPage = await dora.newPage();
+    const gone = await doraPage.request.delete('/api/me', { headers: { origin: hub.url, 'content-type': 'application/json' }, data: { password: PASSWORD, handle: 'dora' } });
+    expect(gone.status()).toBe(202);
+    await doraRunner.disconnect();
+
+    const dialog = await openInvitations(page);
+    const removals = dialog.getByTestId('workspace-removals');
+    await expect(removals.getByRole('heading', { name: 'Workspaces to remove' })).toBeVisible();
+    const entry = removals.locator('.inv[data-handle="dora"]');
+    await expect(entry).toContainText('@dora');
+    await expect(entry).toContainText('No provisioner removed it.');
+    await expect(entry.getByLabel('The command that removes the workspace of @dora')).toHaveValue('scripts/remove-workspace dora --delete-volumes --no-dump');
+    await entry.getByRole('button', { name: 'Copy' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('scripts/remove-workspace dora --delete-volumes --no-dump');
+    // Her invitation stays, its account deleted.
+    await expect(dialog.getByRole('list', { name: 'Used invitations' })).toContainText('Account deleted');
+    // "Removed" asks first; "Not yet" keeps the entry.
+    await entry.getByRole('button', { name: 'The workspace of @dora is removed' }).click();
+    await expect(entry).toContainText('Is the workspace of @dora removed on the server? The entry goes for good.');
+    await entry.getByRole('button', { name: 'Not yet' }).click();
+    await expect(entry).toBeVisible();
+    // A provisioner that is gone still lists it in its last
+    // report: the refusal names its machine and that report, and the admin command that forgets it.
+    const reportedAt = new Date(Date.now() - 60 * 60_000).toISOString();
+    const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
+    try {
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.prepare("INSERT INTO provisioners (machine, token_hash, created_at, inventory, reported_at) VALUES ('oldbox', ?, ?, ?, ?)").run(
+        'a'.repeat(64),
+        reportedAt,
+        JSON.stringify({ workspaces: [{ handle: 'dora', state: 'stopped' }] }),
+        reportedAt,
+      );
+    } finally {
+      db.close();
+    }
+    await entry.getByRole('button', { name: 'The workspace of @dora is removed' }).click();
+    await entry.getByRole('button', { name: 'Removed', exact: true }).click();
+    const alert = dialog.getByRole('alert');
+    await expect(alert).toContainText('The provisioner of the machine oldbox still lists this workspace (its last report:');
+    await expect(alert).toContainText('forget its report on the server with the admin command forget-inventory oldbox, then choose Removed again.');
+    await expect(entry).toBeVisible();
+    hub.admin('forget-inventory', 'oldbox');
+    await entry.getByRole('button', { name: 'The workspace of @dora is removed' }).click();
+    await entry.getByRole('button', { name: 'Removed', exact: true }).click();
+    await expect(removals).toHaveCount(0);
+    expect((await (await page.request.get('/api/admin/invitations')).json()).removals).toEqual([]);
+  } finally {
+    await dora.close();
+    await admin.stop();
+  }
+});
+
+test('a person who is not an administrator sees no tab and gets nothing from the paths', async ({ browser }) => {
+  const admin = await adminHub(browser);
+  const { hub } = admin;
+  const context = await browser.newContext({ baseURL: hub.url });
+  try {
+    await createAccount(hub, 'pat', 'Pat Example');
+    await signIn(context, hub, 'pat');
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(await settingsEntry(page, 'Look')).toBeVisible();
+    await expect(await settingsEntry(page, 'Invitations')).toHaveCount(0);
+    await openSetting(page, 'Look');
+    await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'Look' })).toBeVisible();
+    await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'Invitations' })).toHaveCount(0);
+    expect(await (await page.request.get('/api/me')).json()).toMatchObject({ admin: false });
+
+    const calls: [string, string][] = [
+      ['GET', '/api/admin/invitations'],
+      ['POST', '/api/admin/invitations'],
+      ['DELETE', '/api/admin/invitations/iv_AAAAAAAAAAAA'],
+      ['POST', '/api/admin/workspaces/chief/retry'],
+      ['DELETE', '/api/admin/workspace-removals/chief'],
+    ];
+    for (const [method, path] of calls) {
+      const res = await page.request.fetch(path, { method, headers: { origin: hub.url, 'content-type': 'application/json' }, data: method === 'GET' ? undefined : '{}' });
+      expect(res.status(), `${method} ${path}`).toBe(403);
+      expect((await res.json()).error.code).toBe('not_admin');
+      // Nor with a workspace token, the administrator's own included.
+      const byToken = await fetch(`${hub.url}${path}`, { method, headers: { authorization: `Bearer ${hub.admin('workspace-token', 'chief')}`, 'content-type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+      expect(byToken.status, `${method} ${path}`).toBe(403);
+      expect(((await byToken.json()) as { error: { code: string } }).error.code).toBe('token_not_allowed');
+    }
+    // Nothing was made: no invitation is open.
+    const list = await admin.page.request.get('/api/admin/invitations');
+    expect((await list.json()).invitations.filter((i: { state: string }) => i.state === 'open')).toEqual([]);
+  } finally {
+    await context.close();
+    await admin.stop();
+  }
+});
+
+test('with every place taken, and with invitations switched off, the tab says so', async ({ browser }) => {
+  const full = await adminHub(browser, { MAX_WORKSPACES: '2' });
+  try {
+    full.hub.admin('invite', '--note', 'Made on the server');
+    const dialog = await openInvitations(full.page);
+    await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 0 places are left');
+    await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeDisabled();
+    await expect(dialog.getByTestId('invitations-full')).toContainText('All 2 places are taken.');
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Made on the server');
+  } finally {
+    await full.stop();
+  }
+  // Switched off: the administrator's account was made before, and the hub started again with
+  // REGISTRATION=closed.
+  const hub = await startRestartableHub({ ADMINS: 'chief', MAX_WORKSPACES: '3' });
+  const context = await browser.newContext({ baseURL: hub.url });
+  try {
+    await createAccount(hub, 'chief', 'Chief Admin');
+    const before = hub.admin('invite', '--note', 'Made before');
+    await hub.kill();
+    await hub.restart({ REGISTRATION: 'closed' });
+    await signIn(context, hub, 'chief');
+    const page = await context.newPage();
+    const dialog = await openInvitations(page);
+    await expect(dialog.getByTestId('invitations-closed')).toHaveText('Invitations are switched off on this server. People who have a board can still sign in.');
+    await expect(dialog.getByRole('button', { name: 'Make a link' })).toHaveCount(0);
+    // The open one stays listed and can be withdrawn; its link cannot be used meanwhile.
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toContainText('Made before');
+    const visitor = await context.browser()!.newPage();
+    await visitor.goto(before);
+    await visitor.getByLabel('Your name').fill('Late Comer');
+    await visitor.getByRole('textbox', { name: /^Your handle/ }).fill('late');
+    await visitor.getByLabel('Password').fill(PASSWORD);
+    await visitor.getByRole('button', { name: 'Create my board' }).click();
+    await expect(visitor.getByRole('alert')).toHaveText("New boards can't be made on this server right now. Ask the person who sent you the link.");
+    await visitor.close();
+    const row = dialog.locator('.inv', { hasText: 'Made before' });
+    await row.getByRole('button', { name: 'Withdraw the invitation for Made before' }).click();
+    await row.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toHaveCount(0);
+  } finally {
+    await context.close();
+    await hub.stop();
+  }
+});
+
+test('the Invitations entry on a phone, in the dark, with the keyboard only', async ({ browser }) => {
+  // A board that names atelier in automatic light or dark: dark on this dark system.
+  const admin = await adminHub(browser, {}, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, colorScheme: 'dark' }, boardFiles(1));
+  const { page } = admin;
+  try {
+    await page.goto('/');
+    // The account menu, with the keyboard.
+    await page.getByRole('button', { name: 'Account: Chief Admin' }).focus();
+    await page.keyboard.press('Enter');
+    // Down to Settings, which opens the window with the keyboard on its list; down the list to Invitations.
+    for (let i = 0; i < 10 && !(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Settings'))); i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    for (let i = 0; i < 30 && !(await page.evaluate(() => document.activeElement?.textContent === 'Invitations')); i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Invitations' });
+    await expect(dialog.getByTestId('places-text')).toBeVisible();
+    for (let i = 0; i < 30 && !(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder?.startsWith('For example'))); i++) await page.keyboard.press('Tab');
+    await page.keyboard.type('Cleo from the choir');
+    await page.keyboard.press('Enter');
+    const made = dialog.getByTestId('new-link');
+    await expect(made).toContainText('Link for Cleo from the choir');
+    const fits = await page.evaluate(() => {
+      const dialogBox = document.querySelector('dialog[open]')!;
+      const wide = [...dialogBox.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5);
+      return { scroll: document.documentElement.scrollWidth, width: window.innerWidth, wide: wide.map((el) => el.className) };
+    });
+    expect(fits.scroll).toBeLessThanOrEqual(fits.width);
+    expect(fits.wide).toEqual([]);
+    // Dark: the dialog is dark.
+    const background = await dialog.evaluate((el) => (getComputedStyle(el).backgroundColor.match(/\d+/g) ?? []).slice(0, 3).reduce((sum, v) => sum + Number(v), 0));
+    expect(background).toBeLessThan(200);
+
+    // Withdrawing with the keyboard: the question takes the focus, and Enter withdraws.
+    const row = dialog.locator('.inv', { hasText: 'Cleo from the choir' });
+    await row.getByRole('button', { name: 'Withdraw the invitation for Cleo from the choir' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('list', { name: 'Waiting invitations' })).toHaveCount(0);
+    await expect(dialog.locator('.inv-ended summary')).toHaveText('1 invitation was withdrawn or ran out');
+  } finally {
+    await admin.stop();
+  }
+});

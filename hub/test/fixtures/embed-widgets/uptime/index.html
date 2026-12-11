@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .overall { font-size: clamp(16px, 6vmin, 22px); font-weight: 650; }
+  .overall.ok { color: var(--board-success); }
+  .overall.bad { color: var(--board-danger); }
+  .sites { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
+  .site { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--board-success); }
+  .site.down .dot { background: var(--board-danger); box-shadow: var(--board-glow); }
+  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name a { color: inherit; text-decoration: none; }
+  .name a:hover { text-decoration: underline; }
+  .ms { font-size: 12px; color: var(--board-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ms.slow { color: var(--board-warning); }
+  .site.down .ms { color: var(--board-danger); }
+  .bars { grid-column: 2 / -1; display: flex; gap: 1px; height: 16px; align-items: stretch; }
+  .bars span { flex: 1; min-width: 1px; border-radius: 1px; background: var(--board-success); opacity: 0.8; }
+  .bars span.part { background: var(--board-warning); }
+  .bars span.out { background: var(--board-danger); }
+  .bars span.gap { background: var(--board-border); opacity: 1; }
+  .meta { grid-column: 2 / -1; display: flex; justify-content: space-between; font-size: 11px; color: var(--board-muted); }
+  .foot { font-size: 11px; color: var(--board-muted); }
+  .foot.stale { color: var(--board-warning); }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-height: 220px) { .meta, .foot { display: none; } .bars { height: 10px; } }
+  @media (max-height: 140px) { .bars { display: none; } .overall { display: none; } }
+</style>
+</head>
+<body>
+<div class="overall" id="overall" hidden></div>
+<div class="sites" id="sites"></div>
+<div class="foot" id="foot"></div>
+<div class="empty" id="empty"><strong>No checks yet</strong><span>The first result appears within five minutes.</span></div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs every 5 minutes:
+  // { "checkedAt": ISO time,
+  //   "sites": [ { "name": string, "url": string, "up": boolean,
+  //                "status"?: number, "ms"?: number, "error"?: string,
+  //                "since"?: ISO time,                 // when the current up/down state began
+  //                "buckets": [ number | null ] } ] }  // last 24 h in 48 half hours, oldest first: share up, 0..1
+  const $ = (id) => document.getElementById(id);
+  const SLOW_MS = 1500;
+
+  const pct = (v) => (v >= 0.9995 ? '100' : (v * 100).toFixed(v >= 0.99 ? 2 : 1));
+  function since(iso) {
+    const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (!Number.isFinite(min)) return '';
+    if (min < 60) return `${min} min`;
+    if (min < 2880) return `${Math.round(min / 60)} h`;
+    return `${Math.round(min / 1440)} days`;
+  }
+
+  function site(s) {
+    const div = document.createElement('div');
+    div.className = s.up ? 'site' : 'site down';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.setAttribute('aria-label', s.up ? 'Up' : 'Down');
+    const name = document.createElement('div');
+    name.className = 'name';
+    const a = document.createElement('a');
+    a.textContent = s.name || s.url || 'Site';
+    if (typeof s.url === 'string' && /^https?:\/\//.test(s.url)) { a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; a.title = s.url; }
+    name.append(a);
+    const ms = document.createElement('span');
+    ms.className = 'ms';
+    if (!s.up) ms.textContent = s.status ? `HTTP ${s.status}` : (s.error || 'Down');
+    else if (typeof s.ms === 'number') { ms.textContent = `${Math.round(s.ms)} ms`; ms.classList.toggle('slow', s.ms > SLOW_MS); }
+
+    const buckets = Array.isArray(s.buckets) ? s.buckets.slice(-48) : [];
+    const bars = document.createElement('div');
+    bars.className = 'bars';
+    for (const b of buckets) {
+      const bar = document.createElement('span');
+      if (typeof b !== 'number') bar.className = 'gap';
+      else if (b < 0.5) bar.className = 'out';
+      else if (b < 1) bar.className = 'part';
+      bar.title = typeof b === 'number' ? `${pct(b)}% up` : 'No checks';
+      bars.append(bar);
+    }
+    const known = buckets.filter((b) => typeof b === 'number');
+    const share = known.length ? known.reduce((x, y) => x + y, 0) / known.length : null;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const left = document.createElement('span');
+    left.textContent = share == null ? 'No history yet' : `${pct(share)}% in 24 h`;
+    const right = document.createElement('span');
+    right.textContent = s.since ? `${s.up ? 'up' : 'down'} for ${since(s.since)}` : '';
+    meta.append(left, right);
+    div.append(dot, name, ms, bars, meta);
+    return div;
+  }
+
+  board.onData((data) => {
+    const sites = Array.isArray(data?.sites) ? data.sites.filter((s) => s && typeof s === 'object') : [];
+    $('empty').hidden = sites.length > 0;
+    $('overall').hidden = sites.length === 0;
+    // Down first, so a problem is never below the fold.
+    sites.sort((a, b) => Number(Boolean(a.up)) - Number(Boolean(b.up)));
+    $('sites').replaceChildren(...sites.map(site));
+    const down = sites.filter((s) => !s.up);
+    $('overall').textContent = down.length === 0 ? 'All up' : down.length === sites.length ? 'Everything is down' : `${down.length} down`;
+    $('overall').className = `overall ${down.length ? 'bad' : 'ok'}`;
+    const foot = $('foot');
+    const age = data?.checkedAt ? Date.now() - Date.parse(data.checkedAt) : null;
+    foot.textContent = age == null ? '' : `Checked ${new Date(data.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    foot.classList.toggle('stale', age != null && age > 20 * 60000);
+    if (age != null && age > 20 * 60000) foot.textContent += ' · checks have stopped';
+  });
+</script>
+</body>
+</html>

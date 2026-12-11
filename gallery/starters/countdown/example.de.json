@@ -1,0 +1,18 @@
+{
+  "title": "Umzug nach Leipzig",
+  "date": "@today+113d",
+  "time": "08:00",
+  "since": "@today-62d",
+  "milestones": [
+    { "id": "m1", "text": "Mietvertrag in Leipzig unterschreiben", "date": "@today-55d", "done": true },
+    { "id": "m2", "text": "Alte Wohnung kündigen (3 Monate Frist)", "date": "@today-41d", "done": true },
+    { "id": "m3", "text": "Umzugswagen reservieren", "date": "@today-3d", "done": false },
+    { "id": "m4", "text": "Urlaub für den Umzugstag beantragen", "date": "@today+9d", "done": true },
+    { "id": "m5", "text": "Internet in der neuen Wohnung bestellen", "date": "@today+40d", "done": false },
+    { "id": "m6", "text": "Kartons und Klebeband besorgen", "date": "@today+80d", "done": false },
+    { "id": "m7", "text": "Nachsendeauftrag stellen", "date": "@today+99d", "done": false },
+    { "id": "m8", "text": "Zählerstände ablesen, alt und neu", "date": "@today+113d", "done": false },
+    { "id": "m9", "text": "Ummelden beim Bürgeramt (zwei Wochen Zeit)", "date": "@today+127d", "done": false },
+    { "id": "m10", "text": "Freunde zum Einweihen einladen", "done": false }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "people": [
+    { "id": "lena", "name": "Lena" },
+    { "id": "jonas", "name": "Jonas" },
+    { "id": "mia", "name": "Mia" },
+    { "id": "can", "name": "Can" }
+  ],
+  "expenses": [
+    { "id": "e1", "date": "@today-13d", "what": "Wocheneinkauf", "amount": 84.3, "paidBy": "lena" },
+    { "id": "e2", "date": "@today-11d", "what": "Klopapier und Spülmittel", "amount": 17.85, "paidBy": "jonas" },
+    { "id": "e3", "date": "@today-9d", "what": "Internet", "amount": 39.9, "paidBy": "mia" },
+    { "id": "e4", "date": "@today-6d", "what": "Pizzaabend", "amount": 46.5, "paidBy": "can", "split": ["lena", "jonas", "can"] },
+    { "id": "e5", "date": "@today-4d", "what": "Wocheneinkauf", "amount": 71.64, "paidBy": "mia" },
+    { "id": "e6", "date": "@today-2d", "what": "Blumen für Frau Kowalski", "amount": 12.99, "paidBy": "lena" }
+  ],
+  "settlements": [
+    { "id": "s1", "date": "@today-7d", "from": "jonas", "to": "lena", "amount": 20 }
+  ]
+}

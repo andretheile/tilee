@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# A workspace on one's own computer, checked on a machine with Docker
+# that serves nobody, never on a live server: builds the image as compose.workspace.yaml's
+# build section names it (every CLI, OpenCode too; without the buildx plugin, with `docker build` and
+# the same arguments), then starts the compose project once with a made-up token in ./workspace-token
+# and a hub address nobody answers, and prints what it made: no token in any container's environment,
+# the token in the runner's file, the limits, rights, network and working folder, the processes.
+#
+#   tools/own-machine-check [image name]     (default board-own-img; the image is kept, for
+#                                            BOARD_AGY_IMAGE, BOARD_COPILOT_IMAGE, BOARD_OPENCODE_IMAGE)
+#
+# Run from the repository's root. Removes the project's containers, network and volumes, and the
+# token file, when it ends.
+set -uo pipefail
+P="board-own-check-$$"
+IMG="${1:-board-own-img}"
+[[ -f compose.workspace.yaml ]] || { echo "run this from the repository's root" >&2; exit 2; }
+[[ ! -e workspace-token ]] || { echo "workspace-token exists here: this check would replace and remove it; move it away first" >&2; exit 2; }
+cleanup() {
+  BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml down -v --remove-orphans >/dev/null 2>&1
+  rm -f workspace-token
+}
+trap cleanup EXIT
+echo "== compose config"
+BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml config >/dev/null 2>&1 && echo "config ok" || { touch workspace-token; BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml config >/dev/null && echo "config ok (with the token file present)"; rm -f workspace-token; }
+echo "== build (as compose's build section names it; without buildx here: docker build with its arguments)"
+start=$(date +%s)
+docker build -q -f docker/workspace.Dockerfile --build-arg WITH_CLAUDE=1 --build-arg WITH_CODEX=1 --build-arg WITH_CURSOR=1 --build-arg WITH_ANTIGRAVITY=1 --build-arg WITH_COPILOT=1 --build-arg WITH_OPENCODE=1 -t "$IMG" . 2>&1 | tail -25
+echo "build seconds: $(( $(date +%s) - start ))"
+docker image inspect "$IMG" >/dev/null 2>&1 || { echo "BUILD FAILED"; exit 1; }
+docker run --rm --entrypoint cat "$IMG" /opt/board/agent-clis.txt
+docker run --rm --entrypoint readlink "$IMG" /usr/local/bin/opencode
+echo "== up with a made-up token"
+( umask 077; printf 'bw_%s\n' "$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 43)" > workspace-token )
+stat -c '%a' workspace-token
+BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml up -d --no-build 2>&1 | tail -5
+sleep 20
+BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}'
+prep="$(BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml ps -a -q workspace-prep)"
+ws="$(BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml ps -a -q workspace)"
+echo "== BOARD_TOKEN in the prep's and the workspace's environment (count each)"
+for c in "$prep" "$ws"; do docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c" | grep -c '^BOARD_TOKEN=' ; done
+echo "== the token in the runner's file (read as runner: root in the container has no right to)"
+docker exec --user runner "$ws" stat -c '%U %a' /home/runner/.board/workspace-token
+cmp <(docker exec --user runner "$ws" cat /home/runner/.board/workspace-token) workspace-token && echo "same token"
+echo "== limits, network, rights, folder"
+docker inspect -f 'mem={{.HostConfig.Memory}} swap={{.HostConfig.MemorySwap}} pids={{.HostConfig.PidsLimit}} nano={{.HostConfig.NanoCpus}} stop={{.Config.StopTimeout}} workdir={{.Config.WorkingDir}} capadd={{.HostConfig.CapAdd}} capdrop={{.HostConfig.CapDrop}} secopt={{.HostConfig.SecurityOpt}} ports={{.HostConfig.PortBindings}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$ws"
+docker inspect -f 'user={{.Config.User}} net={{.HostConfig.NetworkMode}} capadd={{.HostConfig.CapAdd}} secopt={{.HostConfig.SecurityOpt}} mounts={{range .Mounts}}{{.Destination}}:{{.Type}} {{end}}' "$prep"
+echo "== a terminal without --workdir starts in:"
+BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml exec -T --user work workspace pwd
+echo "== processes in the workspace"
+docker exec --user 0 "$ws" ps -eo user:10,args | head -20
+echo "== the runner's log (it cannot reach the hub)"
+docker logs "$ws" 2>&1 | tail -8

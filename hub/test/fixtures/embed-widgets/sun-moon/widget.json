@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Sun & moon",
+  "description": "Sunrise, sunset, day length and moon phase, computed in the widget from the stored coordinates (Hamburg). Data: { place, lat, lon, timeZone }",
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1
+}

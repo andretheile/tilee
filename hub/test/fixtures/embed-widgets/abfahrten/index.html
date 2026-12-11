@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .head { display: flex; align-items: center; gap: 8px; }
+  .station { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .filters { display: flex; gap: 4px; }
+  .chip {
+    padding: 2px 8px; border-radius: 999px; cursor: pointer; font-size: 11px; white-space: nowrap;
+    border: 1px solid var(--board-border); background: none;
+  }
+  .chip[aria-pressed="true"] { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+
+  .table { flex: 1; min-height: 0; overflow-y: auto; }
+  .dep { display: grid; grid-template-columns: 46px minmax(0, 1fr) 38px 64px; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--board-border); }
+  .dep:last-child { border-bottom: 0; }
+  .line {
+    justify-self: start; min-width: 34px; padding: 1px 6px; text-align: center; font-size: 12px; font-weight: 700;
+    border-radius: 999px; background: var(--board-accent); color: var(--board-accent-fg);
+  }
+  .line.regional, .line.express { border-radius: 3px; background: var(--board-fg); color: var(--board-surface); }
+  .line.tram { border-radius: 3px; background: color-mix(in srgb, var(--board-accent) 22%, var(--board-surface)); color: var(--board-fg); }
+  .line.bus, .line.subway { background: none; color: var(--board-fg); border: 1.5px solid var(--board-muted); }
+  .dir { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dir small { display: block; font-size: 11px; color: var(--board-warning); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gleis { font-size: 11px; color: var(--board-muted); text-align: center; }
+  .when { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .when b { font-size: 15px; font-weight: 650; }
+  .when .delay { display: block; font-size: 11px; color: var(--board-danger); font-weight: 600; }
+  .when .ontime { display: block; font-size: 11px; color: var(--board-success); }
+  .dep.soon .when b { color: var(--board-accent); }
+  .dep.cancelled .dir, .dep.cancelled .when b { text-decoration: line-through; color: var(--board-muted); }
+  .dep.cancelled .when .delay { text-decoration: none; }
+
+  .foot { font-size: 11px; color: var(--board-muted); }
+  .foot.stale { color: var(--board-warning); }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty svg { width: 38px; height: 38px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  button:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  @media (max-width: 360px) { .dep { grid-template-columns: 42px minmax(0, 1fr) 58px; } .gleis { display: none; } .filters { display: none; } }
+  @media (max-height: 200px) { .head, .foot { display: none; } }
+  @media (max-height: 120px) { .dir small, .when .delay, .when .ontime { display: none; } .dep { padding: 2px 0; } }
+</style>
+</head>
+<body>
+<div class="head" id="head" hidden>
+  <span class="station" id="station"></span>
+  <div class="filters" id="filters" role="group" aria-label="Verkehrsmittel"></div>
+</div>
+<div class="table" id="table" hidden></div>
+<div class="foot" id="foot" hidden></div>
+<div class="empty" id="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 20l-2 2M15 20l2 2M8.5 14h.01M15.5 14h.01"/></svg>
+  <strong id="empty-title">Noch keine Abfahrten</strong>
+  <span id="empty-text">Sie erscheinen nach der ersten Aktualisierung.</span>
+</div>
+<script>
+  // Data (dataVersion 1), written every minute by refresh.mjs from v6.bvg.transport.rest (stop 900120003):
+  // { "station": string, "fetchedAt": ISO time,
+  //   "departures": [ { "line": "S7", "product": "suburban" | "regional" | "express" | "subway" | "tram" | "bus",
+  //                     "direction": string, "when": ISO time | null, "plannedWhen": ISO time,
+  //                     "delay": seconds | null, "platform": string | null,
+  //                     "cancelled"?: boolean, "remark"?: string } ] }
+  const $ = (id) => document.getElementById(id);
+  const FILTERS = [
+    { id: 'all', label: 'Alle', products: null },
+    { id: 's', label: 'S-Bahn', products: ['suburban'] },
+    { id: 'rb', label: 'Regio', products: ['regional', 'express'] },
+    { id: 'tram', label: 'Tram', products: ['tram'] },
+    { id: 'bus', label: 'Bus', products: ['bus', 'subway'] },
+  ];
+  const MAX_ROWS = 14;
+  const STALE_AFTER = 5 * 60e3;
+  const timeFmt = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+  let data = null;
+  let filter = 'all';
+
+  function departures() {
+    const list = Array.isArray(data?.departures) ? data.departures : [];
+    const now = Date.now();
+    return list
+      .map((d) => ({ ...d, at: Date.parse(d.when || d.plannedWhen) }))
+      .filter((d) => d && d.line && Number.isFinite(d.at) && d.at > now - 30e3)   // gone already: drop
+      .sort((a, b) => a.at - b.at);
+  }
+
+  function minutesText(at) {
+    const min = Math.floor((at - Date.now()) / 60e3);
+    if (min <= 0) return 'jetzt';
+    if (min < 60) return `${min} min`;
+    return timeFmt.format(at);
+  }
+
+  function renderFilters(all) {
+    // Only the kinds of transport that actually stop here get a button.
+    const present = new Set(all.map((d) => d.product));
+    const shown = FILTERS.filter((f) => !f.products || f.products.some((p) => present.has(p)));
+    if (!shown.some((f) => f.id === filter)) filter = 'all';
+    $('filters').hidden = shown.length <= 2;
+    $('filters').replaceChildren(...shown.map((f) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = f.label;
+      b.setAttribute('aria-pressed', String(f.id === filter));
+      b.addEventListener('click', () => { filter = f.id; render(); });
+      return b;
+    }));
+  }
+
+  function row(d) {
+    const div = document.createElement('div');
+    const min = (d.at - Date.now()) / 60e3;
+    div.className = 'dep' + (d.cancelled ? ' cancelled' : '') + (min < 3 && !d.cancelled ? ' soon' : '');
+    const line = document.createElement('span');
+    line.className = `line ${d.product || ''}`;
+    line.textContent = d.line;
+    const dir = document.createElement('div');
+    dir.className = 'dir';
+    dir.textContent = d.direction || '';
+    dir.title = d.direction || '';
+    if (d.remark) {
+      const small = document.createElement('small');
+      small.textContent = d.remark;
+      small.title = d.remark;
+      dir.append(small);
+    }
+    const gleis = document.createElement('span');
+    gleis.className = 'gleis';
+    gleis.textContent = d.platform ? `Gl. ${d.platform}` : '';
+    const when = document.createElement('div');
+    when.className = 'when';
+    const b = document.createElement('b');
+    b.textContent = minutesText(d.at);
+    b.title = `Plan ${timeFmt.format(Date.parse(d.plannedWhen || d.when))}`;
+    when.append(b);
+    const delayMin = Number.isFinite(d.delay) ? Math.round(d.delay / 60) : null;
+    if (d.cancelled) {
+      const s = document.createElement('span');
+      s.className = 'delay';
+      s.textContent = 'fällt aus';
+      when.append(s);
+    } else if (delayMin && delayMin > 0) {
+      const s = document.createElement('span');
+      s.className = 'delay';
+      s.textContent = `+${delayMin}`;
+      s.title = `${delayMin} min später als geplant`;
+      when.append(s);
+    } else if (delayMin === 0 && min < 60) {
+      const s = document.createElement('span');
+      s.className = 'ontime';
+      s.textContent = 'pünktlich';
+      when.append(s);
+    }
+    div.append(line, dir, gleis, when);
+    return div;
+  }
+
+  function render() {
+    const all = departures();
+    const has = Boolean(data) && Array.isArray(data.departures);
+    for (const id of ['head', 'table', 'foot']) $(id).hidden = !has || all.length === 0;
+    $('empty').hidden = has && all.length > 0;
+    if (!has || !all.length) {
+      $('empty-title').textContent = has ? 'Gerade keine Abfahrten' : 'Noch keine Abfahrten';
+      $('empty-text').textContent = has ? 'Die nächste Aktualisierung kommt in einer Minute.' : 'Sie erscheinen nach der ersten Aktualisierung.';
+      return;
+    }
+    $('station').textContent = data.station || '';
+    renderFilters(all);
+    const f = FILTERS.find((x) => x.id === filter);
+    const list = all.filter((d) => !f.products || f.products.includes(d.product)).slice(0, MAX_ROWS);
+    $('table').replaceChildren(...list.map(row));
+
+    const fetched = Date.parse(data.fetchedAt);
+    const stale = !Number.isFinite(fetched) || Date.now() - fetched > STALE_AFTER;
+    $('foot').classList.toggle('stale', stale);
+    $('foot').textContent = Number.isFinite(fetched)
+      ? `Stand ${timeFmt.format(fetched)}${stale ? ' · keine neuen Daten, Zeiten können abweichen' : ''}`
+      : '';
+  }
+
+  board.onData((value) => { data = value; render(); });
+  setInterval(render, 15 * 1000);   // minutes count down between refreshes
+</script>
+</body>
+</html>

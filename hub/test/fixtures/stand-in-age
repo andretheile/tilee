@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+# A stand-in for `age -e|-d -j batchpass`, for the archive tests on a machine without age
+# (archive-tool.test.ts, archive-scripts.test.ts). NOT ENCRYPTION: it only plays age's interface and
+# behaviour where the scripts depend on it: the passphrase from the file descriptor AGE_PASSPHRASE_FD
+# names (trailing newlines stripped), the header line age-encryption.org/v1, data in pieces of 64 KiB
+# each authenticated with its number and a mark on the last one, and nothing of a piece given out
+# before it is authenticated. The real age runs in e2e/tests/archive-containers.spec.ts.
+import hashlib
+import hmac
+import os
+import sys
+
+CHUNK = 64 * 1024
+HEADER = b'age-encryption.org/v1\n-> stand-in\n'
+
+
+def passphrase():
+    fd = int(os.environ['AGE_PASSPHRASE_FD'])
+    data = b''
+    while True:
+        part = os.read(fd, 4096)
+        if not part:
+            break
+        data += part
+    return data.rstrip(b'\n')
+
+
+def key(pw, salt):
+    return hashlib.scrypt(pw, salt=salt, n=1024, r=8, p=1, dklen=32)
+
+
+def stream(k, n, last):
+    out = b''
+    counter = 0
+    while len(out) < n:
+        out += hashlib.sha256(k + b'stream' + last.to_bytes(8, 'big') + counter.to_bytes(8, 'big')).digest()
+        counter += 1
+    return out[:n]
+
+
+def tag(k, index, last, data):
+    return hmac.new(k, index.to_bytes(8, 'big') + bytes([last]) + data, 'sha256').digest()
+
+
+def fail():
+    print('age: error: failed to decrypt', file=sys.stderr)
+    sys.exit(1)
+
+
+def read_exact(n):
+    data = b''
+    while len(data) < n:
+        part = sys.stdin.buffer.read(n - len(data))
+        if not part:
+            break
+        data += part
+    return data
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ['--version']:
+        print('stand-in')
+        return
+    pw = passphrase()
+    if '--encrypt' in args or '-e' in args:
+        salt = os.urandom(16)
+        k = key(pw, salt)
+        out = sys.stdout.buffer
+        out.write(HEADER + salt.hex().encode() + b'\n' + hmac.new(k, b'header', 'sha256').hexdigest().encode() + b'\n')
+        index = 0
+        data = read_exact(CHUNK)
+        while True:
+            more = read_exact(CHUNK)
+            last = 0 if more else 1
+            body = bytes(a ^ b for a, b in zip(data, stream(k + index.to_bytes(8, 'big'), len(data), last)))
+            out.write(len(body).to_bytes(4, 'big') + body + tag(k, index, last, body))
+            if last:
+                break
+            data = more
+            index += 1
+        return
+    # decrypt
+    head = sys.stdin.buffer.readline()
+    if head != b'age-encryption.org/v1\n' or sys.stdin.buffer.readline() != b'-> stand-in\n':
+        fail()
+    salt = bytes.fromhex(sys.stdin.buffer.readline().strip().decode() or '00')
+    k = key(pw, salt)
+    if sys.stdin.buffer.readline().strip() != hmac.new(k, b'header', 'sha256').hexdigest().encode():
+        fail()
+    index = 0
+    out = sys.stdout.buffer
+    while True:
+        size = read_exact(4)
+        if len(size) != 4:
+            fail()
+        n = int.from_bytes(size, 'big')
+        if n > CHUNK:
+            fail()
+        body = read_exact(n)
+        t = read_exact(32)
+        if len(body) != n or len(t) != 32:
+            fail()
+        last = None
+        for candidate in (0, 1):
+            if hmac.compare_digest(tag(k, index, candidate, body), t):
+                last = candidate
+        if last is None:
+            fail()
+        if last and sys.stdin.buffer.read(1):
+            fail()
+        out.write(bytes(a ^ b for a, b in zip(body, stream(k + index.to_bytes(8, 'big'), n, last))))
+        if last:
+            return
+        index += 1
+
+
+main()

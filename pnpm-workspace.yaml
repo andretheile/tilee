@@ -1,0 +1,5 @@
+packages:
+  - hub
+  - shell
+  - runner
+  - provisioner

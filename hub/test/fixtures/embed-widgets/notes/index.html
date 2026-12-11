@@ -1,0 +1,294 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; gap: 12px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .side { flex: 0 0 38%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .side-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-bar .count { font-size: 12px; color: var(--board-muted); }
+  .new {
+    border: 0; padding: 4px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+    background: var(--board-accent); color: var(--board-accent-fg); border-radius: 999px;
+  }
+  ul { list-style: none; margin: 0 -6px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  .item {
+    display: block; width: 100%; text-align: left; cursor: pointer; padding: 6px;
+    border: 0; background: none; border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  .item:hover { background: var(--board-bg); }
+  .item.active { background: color-mix(in srgb, var(--board-accent) 13%, var(--board-surface)); }
+  .item .t { display: flex; gap: 5px; align-items: center; font-weight: 600; }
+  .item .t span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .t svg { flex: none; width: 11px; height: 11px; fill: var(--board-accent); }
+  .item .s { display: block; font-size: 12px; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .untitled { color: var(--board-muted); font-weight: 400; font-style: italic; }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tools { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--board-muted); }
+  .tools .status { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool { border: 0; padding: 2px 4px; background: none; cursor: pointer; color: var(--board-muted); border-radius: 6px; font-size: 12px; }
+  .tool:hover { color: var(--board-fg); background: var(--board-bg); }
+  .tool.on { color: var(--board-accent); }
+  .tool.back { color: var(--board-accent); padding-left: 0; }
+  textarea {
+    flex: 1; min-height: 0; width: 100%; resize: none; outline: none; padding: 10px 12px;
+    font: inherit; font-size: 14px; line-height: 1.5; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  textarea:focus { border-color: var(--board-accent); }
+  textarea::placeholder { color: var(--board-muted); }
+  textarea:read-only { background: none; }
+  .toast { font-size: 12px; color: var(--board-muted); }
+  .toast.error { color: var(--board-danger); }
+  .toast button { border: 0; padding: 0; margin-left: 6px; background: none; cursor: pointer; color: var(--board-accent); font-size: 12px; }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  body.read-only .new, body.read-only .tool.pin, body.read-only .tool.del { display: none; }
+
+  @media (min-width: 520px) { .tool.back { display: none; } }
+  @media (max-width: 519px) {
+    body:not(.editing) .main { display: none; }
+    body.editing .side { display: none; }
+    .side { flex: 1; }
+  }
+  @media (max-height: 140px) { .tools { display: none; } }
+</style>
+</head>
+<body>
+<section class="side" id="side">
+  <div class="side-bar">
+    <span class="count" id="count"></span>
+    <button class="new" id="new" type="button">+ New</button>
+  </div>
+  <ul id="list" aria-label="Notes"></ul>
+</section>
+<section class="main" id="main">
+  <div class="tools">
+    <button class="tool back" id="back" type="button">‹ Notes</button>
+    <span class="status" id="status"></span>
+    <button class="tool pin" id="pin" type="button" aria-pressed="false">Pin</button>
+    <button class="tool del" id="delete" type="button">Delete</button>
+  </div>
+  <textarea id="editor" placeholder="Type a note…" aria-label="Note" spellcheck="true"></textarea>
+  <div class="toast" id="toast" role="status" hidden></div>
+</section>
+<div class="empty" id="empty" hidden>
+  <strong>No notes yet</strong>
+  <span id="empty-hint">Jot something down; it saves by itself.</span>
+  <button class="new" id="new-first" type="button">+ New note</button>
+</div>
+<script>
+  // Data (dataVersion 1):
+  // { "notes": [ { "id": string, "text": string, "pinned"?: boolean, "updatedAt": ISO time } ] }
+  // The first line of a note is its title in the list. Pinned notes come first, then the newest.
+  const $ = (id) => document.getElementById(id);
+  const SAVE_DELAY = 700;   // ms after the last key press
+  const PIN = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1h4l-.6 3.3L9.5 6.5H6.6L6 11l-.6-4.5H2.5l2.1-2.2z"/></svg>';
+  const rtf = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto', style: 'short' });
+  const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
+  let stored = [];
+  let pending = [];
+  let loaded = false;
+  let selected = null;
+  let dirty = false;       // the editor holds text that is not stored yet
+  let saving = 0;
+  let saveTimer, toastTimer;
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  function normalize(data) {
+    const raw = data && Array.isArray(data.notes) ? data.notes : [];
+    return raw
+      .filter((n) => n && typeof n.text === 'string')
+      .map((n, i) => ({ id: String(n.id ?? `note-${i}`), text: n.text, pinned: n.pinned === true, updatedAt: n.updatedAt || null }));
+  }
+  const notes = () => pending.reduce((list, own) => own.fn(list), stored);
+  const sorted = (list) => list.slice().sort((a, b) => (b.pinned - a.pinned) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+
+  function ago(iso) {
+    const s = (Date.now() - Date.parse(iso)) / 1000;
+    if (!Number.isFinite(s)) return '';
+    if (s < 45) return 'just now';
+    if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
+    if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
+    if (s < 7 * 86400) return rtf.format(-Math.round(s / 86400), 'day');
+    return `on ${dateFmt.format(new Date(iso))}`;
+  }
+  const titleOf = (text) => text.split('\n').map((l) => l.trim()).find(Boolean) || '';
+  const snippetOf = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean).slice(1).join(' ');
+
+  // Changes: functions of the list that return a new list.
+  const upsert = (note) => (list) => (list.some((n) => n.id === note.id)
+    ? list.map((n) => (n.id === note.id ? { ...n, ...note } : n))
+    : [...list, note]);
+  const removeNote = (id) => (list) => list.filter((n) => n.id !== id);
+
+  function renderList(list) {
+    $('count').textContent = `${list.length} ${list.length === 1 ? 'note' : 'notes'}`;
+    $('list').replaceChildren(...sorted(list).map((n) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'item' + (n.id === selected ? ' active' : '');
+      const t = document.createElement('span');
+      t.className = 't';
+      if (n.pinned) t.insertAdjacentHTML('beforeend', PIN);
+      const title = document.createElement('span');
+      const text = n.id === selected && dirty ? $('editor').value : n.text;
+      title.textContent = titleOf(text) || 'Untitled';
+      if (!titleOf(text)) title.className = 'untitled';
+      t.append(title);
+      const s = document.createElement('span');
+      s.className = 's';
+      s.textContent = [n.updatedAt ? ago(n.updatedAt) : '', snippetOf(text)].filter(Boolean).join(' · ');
+      b.append(t, s);
+      b.addEventListener('click', () => select(n.id));
+      li.append(b);
+      return li;
+    }));
+  }
+
+  function render() {
+    const list = notes();
+    const readOnly = board.readOnly === true;
+    document.body.classList.toggle('read-only', readOnly);
+    if (selected && !list.some((n) => n.id === selected) && !dirty) selected = null;
+    if (!selected && WIDE.matches && list.length) selected = sorted(list)[0].id;
+    const has = list.length > 0;
+    $('empty').hidden = !loaded || has;
+    $('side').hidden = !has;
+    $('main').hidden = !has;
+    $('empty-hint').textContent = readOnly ? 'Nothing written here yet.' : 'Jot something down; it saves by itself.';
+    document.body.classList.toggle('editing', Boolean(selected));
+    renderList(list);
+
+    const note = list.find((n) => n.id === selected);
+    const editor = $('editor');
+    editor.readOnly = readOnly;
+    if (note && !dirty && editor.value !== note.text) {
+      // Someone else (or another device) changed it: take the new text, keep the cursor where it was.
+      const at = editor.selectionStart;
+      editor.value = note.text;
+      if (document.activeElement === editor) editor.setSelectionRange(at, at);
+    }
+    $('pin').classList.toggle('on', Boolean(note?.pinned));
+    $('pin').setAttribute('aria-pressed', String(Boolean(note?.pinned)));
+    $('pin').textContent = note?.pinned ? 'Pinned' : 'Pin';
+    $('status').textContent = dirty || saving ? 'Saving…' : note?.updatedAt ? `Edited ${ago(note.updatedAt)}` : '';
+  }
+
+  function toast(message, { error = false, undo = null } = {}) {
+    const box = $('toast');
+    box.className = 'toast' + (error ? ' error' : '');
+    box.textContent = message;
+    if (undo) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Undo';
+      b.addEventListener('click', () => { box.hidden = true; undo(); });
+      box.append(b);
+    }
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+  }
+
+  // Optimistic write; on failure the stored list shows again.
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, stored: false };
+    pending.push(own);
+    saving++;
+    render();
+    const write = typeof board.update === 'function'
+      ? board.update((data) => ({ ...(data || {}), notes: fn(normalize(data)) }))
+      : board.setData({ notes: fn(stored) });
+    write
+      .then(() => { own.stored = true; })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        toast(`Could not save: ${err && err.message ? err.message : err}`, { error: true });
+      })
+      .finally(() => { saving--; render(); });
+  }
+
+  function flush() {
+    clearTimeout(saveTimer);
+    if (!dirty || !selected) return;
+    dirty = false;
+    const existing = notes().find((n) => n.id === selected);
+    change(upsert({ id: selected, text: $('editor').value, pinned: existing?.pinned ?? false, updatedAt: new Date().toISOString() }));
+  }
+
+  function select(id) {
+    flush();
+    // Leaving a note that stayed empty removes it again.
+    const prev = notes().find((n) => n.id === selected);
+    if (prev && prev.id !== id && !prev.text.trim()) change(removeNote(prev.id));
+    selected = id;
+    const note = notes().find((n) => n.id === id);
+    $('editor').value = note ? note.text : '';
+    render();
+  }
+
+  function create() {
+    if (board.readOnly) return;
+    const note = { id: newId(), text: '', pinned: false, updatedAt: new Date().toISOString() };
+    change(upsert(note));
+    select(note.id);
+    $('editor').focus();
+  }
+
+  $('editor').addEventListener('input', () => {
+    dirty = true;
+    $('status').textContent = 'Saving…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, SAVE_DELAY);
+    renderList(notes());
+  });
+  $('editor').addEventListener('blur', flush);
+  $('new').addEventListener('click', create);
+  $('new-first').addEventListener('click', create);
+  $('back').addEventListener('click', () => { select(null); });
+  $('pin').addEventListener('click', () => {
+    flush();
+    const note = notes().find((n) => n.id === selected);
+    if (note) change(upsert({ id: note.id, pinned: !note.pinned }));
+  });
+  $('delete').addEventListener('click', () => {
+    clearTimeout(saveTimer);
+    const note = notes().find((n) => n.id === selected);
+    if (!note) return;
+    const copy = { ...note, text: dirty ? $('editor').value : note.text };
+    dirty = false;
+    selected = null;
+    change(removeNote(note.id));
+    toast('Note deleted', { undo: () => { change(upsert(copy)); select(copy.id); } });
+  });
+  window.addEventListener('pagehide', flush);
+
+  const WIDE = window.matchMedia('(min-width: 520px)');
+  WIDE.addEventListener('change', render);
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    pending = pending.filter((p) => !p.stored);
+    render();
+  });
+  setInterval(() => { if (!dirty) render(); }, 60 * 1000);   // keeps "edited 5 min ago" current
+</script>
+</body>
+</html>

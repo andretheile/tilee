@@ -1,0 +1,499 @@
+#!/usr/bin/python3 -I
+# The start program of a workspace container. It runs first, as root, with exactly three
+# capabilities: SETUID and SETGID, to switch user, and NET_ADMIN, to set the packet filter rule. It
+#
+#   1. refuses to start when the container has more rights than these, no no-new-privileges, the
+#      workspace token in its environment, or volumes that are not prepared for this image
+#      (scripts/add-workspace prepares them);
+#   2. sets the rule that rejects everything the user `quiet` sends, in a table of its own, and the
+#      one by which a CLI user's own socket answers only that CLI user, in another;
+#   3. sets up, while it is root, the listening socket of every exec service and the runner's
+#      socket for bin/board, in folders that belong to root (a user can neither replace nor remove
+#      its service's socket, and a client checks that the listener was set up by root);
+#   4. starts one exec service per user (board_exec.py), each as its user, with its listening socket;
+#   5. starts the workspace's database server as `db` (board-db), without waiting for
+#      it: a slow first set-up, or a database volume that is full or damaged, holds up nothing, and
+#      the runner hears on a socket pair whether the database is ready or what is wrong with it;
+#   6. gives up everything and continues as `runner`: tini becomes the init process, as `runner`,
+#      and starts the command (the runner), which gets the listening socket for bin/board and its
+#      end of the socket pair to the database's supervisor.
+#
+# After this no process in the container is root and none has a capability. The users, their
+# groups, homes and socket folders come from the image, so nothing here needs CHOWN or more.
+
+import grp
+import json
+import os
+import pwd
+import socket
+import stat
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import board_exec  # noqa: E402
+
+CLI_USERS = ('claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode')
+HOMES = ('runner', *CLI_USERS, 'work', 'quiet', 'script', 'job')
+# One user per project, a fixed pool (runner/src/projects.ts, PROJECT_SLOTS), each with an exec
+# service only the runner may ask, and a port of the runner's proxy (4600 + n).
+PROJECT_USERS = ('project1', 'project2', 'project3', 'project4')
+PROJECT_PORT_BASE = 4600
+# The real and saved user id of a project's service (its keeper's, 1300 + n): no user of the image,
+# no file, no other process has it. The service acts as the project's user (its effective id), but a
+# process of the project can neither signal nor trace it.
+KEEPER_UID_BASE = 1300
+PR_SET_DUMPABLE = 4
+SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', *PROJECT_USERS)
+CAPS = {6: 'SETGID', 7: 'SETUID', 12: 'NET_ADMIN'}
+NEEDED = sum(1 << bit for bit in CAPS)
+MARKER = '/home/.board-homes'
+TOKEN_FILE = '/home/runner/.board/workspace-token'
+NFT = '/usr/sbin/nft'
+TINI = '/usr/bin/tini'
+RUN_DIR = board_exec.DIR
+# The database's supervisor, and its socket folder, which belongs to db (the server makes
+# its own socket there) and to the group of those who may connect.
+BOARD_DB = os.path.join(HERE, 'board-db')
+DB_SOCKET_DIR = os.path.join(RUN_DIR, 'db')
+# The file space, a volume of its own.
+FILES = '/files'
+# Entries in /home that are not a user's home.
+HOME_EXTRAS = ('.board-homes', 'lost+found')
+
+CAP_NAMES = ['CHOWN', 'DAC_OVERRIDE', 'DAC_READ_SEARCH', 'FOWNER', 'FSETID', 'KILL', 'SETGID', 'SETUID', 'SETPCAP',
+             'LINUX_IMMUTABLE', 'NET_BIND_SERVICE', 'NET_BROADCAST', 'NET_ADMIN', 'NET_RAW', 'IPC_LOCK', 'IPC_OWNER',
+             'SYS_MODULE', 'SYS_RAWIO', 'SYS_CHROOT', 'SYS_PTRACE', 'SYS_PACCT', 'SYS_ADMIN', 'SYS_BOOT', 'SYS_NICE',
+             'SYS_RESOURCE', 'SYS_TIME', 'SYS_TTY_CONFIG', 'MKNOD', 'LEASE', 'AUDIT_WRITE', 'AUDIT_CONTROL', 'SETFCAP',
+             'MAC_OVERRIDE', 'MAC_ADMIN', 'SYSLOG', 'WAKE_ALARM', 'BLOCK_SUSPEND', 'AUDIT_READ', 'PERFMON', 'BPF',
+             'CHECKPOINT_RESTORE']
+
+RECREATE = 'Prepare it with: scripts/add-workspace <handle> --recreate.'
+
+
+def say(event, **fields):
+    extra = ' '.join(f'{k}={json.dumps(v) if isinstance(v, str) and " " in v else v}' for k, v in fields.items())
+    print(f'{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} info  start.{event} {extra}'.rstrip(), flush=True)
+
+
+def fail(message):
+    print(f'board-start: {message}', file=sys.stderr, flush=True)
+    sys.exit(1)
+
+
+def status():
+    with open('/proc/self/status') as f:
+        return dict(line.rstrip('\n').split(':\t', 1) for line in f if ':\t' in line)
+
+
+def names(mask):
+    return ', '.join(CAP_NAMES[bit] if bit < len(CAP_NAMES) else str(bit) for bit in range(64) if mask >> bit & 1)
+
+
+def check_rights():
+    if os.getuid() != 0 or os.geteuid() != 0:
+        fail('the container must start as root (it gives that up at once); do not pass --user. Start it with scripts/add-workspace.')
+    st = status()
+    if st.get('NoNewPrivs', '0').strip() != '1':
+        fail('the container needs --security-opt no-new-privileges:true. Start it with scripts/add-workspace.')
+    bounding, effective = int(st['CapBnd'], 16), int(st['CapEff'], 16)
+    if bounding & ~NEEDED:
+        fail(f'the container may only have SETUID, SETGID and NET_ADMIN, but also has {names(bounding & ~NEEDED)}. '
+             'Start it with --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add NET_ADMIN (scripts/add-workspace does).')
+    if effective & NEEDED != NEEDED:
+        fail(f'the container lacks {names(NEEDED & ~effective)}; add it with --cap-add (scripts/add-workspace does).')
+    if 'BOARD_TOKEN' in os.environ:
+        fail('the workspace token is in the container\'s environment, where every docker exec would see it. '
+             'scripts/add-workspace puts it into a file that only the runner reads.')
+
+
+def check_layout():
+    try:
+        with open(MARKER) as f:
+            marker = json.load(f)
+    except (OSError, ValueError):
+        fail(f'the home volume is not prepared for this image ({MARKER} is missing). {RECREATE}')
+    if not isinstance(marker, dict) or marker.get('layout') != 'users' or marker.get('phase') != 'done':
+        found = json.dumps(marker, sort_keys=True)[:200]
+        fail(f'the home volume is not prepared for this image: {MARKER} says {found}, not layout "users" and phase "done". '
+             'Look at it before anything else is changed.')
+    for user in HOMES:
+        pw = pwd.getpwnam(user)
+        try:
+            st = os.lstat(pw.pw_dir)
+        except OSError:
+            fail(f'the home folder {pw.pw_dir} is missing. {RECREATE}')
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != pw.pw_uid:
+            fail(f'{pw.pw_dir} must be a folder of {user}. {RECREATE}')
+        if st.st_mode & 0o077:
+            # A user that opened its own home cannot keep the workspace from starting; preparing
+            # closes it again (scripts/add-workspace), and the log says so now.
+            say('home-open', home=pw.pw_dir, mode=oct(stat.S_IMODE(st.st_mode)), fix='scripts/add-workspace <handle> closes it')
+    homes = {os.path.basename(pwd.getpwnam(u).pw_dir) for u in HOMES}
+    for entry in os.listdir('/home'):
+        if entry in homes or entry in HOME_EXTRAS:
+            continue
+        st = os.lstat(os.path.join('/home', entry))
+        if not stat.S_ISLNK(st.st_mode) and st.st_mode & 0o077:
+            fail(f'/home/{entry} is no home of this image and is open to others: close it (chmod go-rwx) or take it off the home volume.')
+    try:
+        repo = os.lstat('/workspace')
+        group = grp.getgrnam('repo').gr_gid
+    except (OSError, KeyError):
+        fail('/workspace or the group repo is missing.')
+    if repo.st_gid != group or repo.st_mode & 0o2070 != 0o2070:
+        fail(f'/workspace must belong to the group repo, writable by it, with new files inheriting it. {RECREATE}')
+
+
+def packet_filter():
+    uid = pwd.getpwnam('quiet').pw_uid
+    # A table of its own: Docker keeps its name-lookup rules in the container's ruleset, which is
+    # never flushed. Everything quiet sends is rejected, name lookups included.
+    rules = (
+        'add table inet board-quiet\n'
+        'flush table inet board-quiet\n'
+        'table inet board-quiet {\n'
+        '  chain output {\n'
+        '    type filter hook output priority filter; policy accept;\n'
+        f'    meta skuid {uid} counter reject\n'
+        '  }\n'
+        '}\n'
+    )
+    done = subprocess.run([NFT, '-f', '-'], input=rules, text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter rule for quiet ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-quiet'], text=True, capture_output=True)
+    if f'skuid {uid}' not in listed.stdout and 'skuid quiet' not in listed.stdout:
+        fail('the packet filter rule for quiet is not in place.')
+    say('packet-filter', table='inet board-quiet', uid=uid)
+    cli_sockets()
+    project_network()
+
+
+def cli_rules(uids):
+    """
+    On the machine's own TCP, a socket of a CLI user answers
+    only that CLI user. Every connection opened from inside the container is marked, on its first
+    packet, with the user id of the socket that opened it (conntrack's mark); an answer that a CLI
+    user's socket sends on a connection that some other user opened is dropped, so that connection is
+    never completed. It needs no port and holds for IPv4 and IPv6, loopback and the container's own
+    address alike (their packets leave through the output hook too). A connection from outside the
+    container carries no mark, so a CLI user's socket answers none either. Nothing in the container
+    sets a mark otherwise: changing one needs NET_ADMIN, which no process keeps after the start.
+    """
+    lines = [
+        'add table inet board-cli',
+        'flush table inet board-cli',
+        'table inet board-cli {',
+        '  chain output {',
+        '    type filter hook output priority filter; policy accept;',
+        '    meta l4proto tcp ct state new ct direction original ct mark set meta skuid',
+        *(f'    meta l4proto tcp ct direction reply meta skuid {uid} ct mark != {uid} counter drop' for uid in uids),
+        '  }',
+        '}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def cli_sockets():
+    uids = [pwd.getpwnam(name).pw_uid for name in CLI_USERS]
+    done = subprocess.run([NFT, '-f', '-'], input=cli_rules(uids), text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter rule that keeps the CLIs\' own sockets to themselves ({done.stderr.strip()[:300]}); '
+             'the container needs NET_ADMIN, and the host\'s kernel connection tracking (nf_conntrack, nft_ct).')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-cli'], text=True, capture_output=True).stdout
+    missing = [uid for uid in uids if f'meta skuid {uid} ' not in listed and f'meta skuid {pwd.getpwuid(uid).pw_name} ' not in listed]
+    if 'ct mark set meta skuid' not in listed or missing:
+        fail('the packet filter rule that keeps the CLIs\' own sockets to themselves is not in place.')
+    say('packet-filter', table='inet board-cli', uids=','.join(map(str, uids)))
+
+
+def project_rules(uids, runner_uid):
+    """
+    A project's user reaches nothing but its own port of the
+    runner's proxy on the machine's own loopback (no name lookups either: the proxy looks names up),
+    and only the runner answers on those ports, so that no other user can stand in for the proxy.
+    The ports are below the range the kernel hands out for outgoing connections.
+    """
+    ports = [PROJECT_PORT_BASE + n for n in range(1, len(uids) + 1)]
+    lines = [
+        'add table inet board-projects',
+        'flush table inet board-projects',
+        'table inet board-projects {',
+        '  chain output {',
+        '    type filter hook output priority filter; policy accept;',
+        *(f'    meta skuid {uid} ip daddr 127.0.0.1 tcp dport {port} accept' for uid, port in zip(uids, ports)),
+        *(f'    meta skuid {uid} counter reject' for uid in uids),
+        f'    tcp sport {{ {", ".join(map(str, ports))} }} ct direction reply meta skuid != {runner_uid} counter drop',
+        '  }',
+        '}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def project_network():
+    uids = [pwd.getpwnam(name).pw_uid for name in PROJECT_USERS]
+    runner_uid = pwd.getpwnam('runner').pw_uid
+    done = subprocess.run([NFT, '-f', '-'], input=project_rules(uids, runner_uid), text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter rule that keeps the projects\' users to the proxy ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-projects'], text=True, capture_output=True).stdout
+    # nft may name a user by its name, and lists the counters: each user's line, and its reject.
+    missing = [uid for uid in uids if f'meta skuid {uid} ' not in listed and f'meta skuid {pwd.getpwuid(uid).pw_name} ' not in listed]
+    if missing or 'reject' not in listed or 'drop' not in listed:
+        fail('the packet filter rule that keeps the projects\' users to the proxy is not in place.')
+    say('packet-filter', table='inet board-projects', uids=','.join(map(str, uids)))
+
+
+def drop_to(user):
+    pw = pwd.getpwnam(user)
+    os.setgroups(os.getgrouplist(user, pw.pw_gid))
+    os.setresgid(pw.pw_gid, pw.pw_gid, pw.pw_gid)
+    os.setresuid(pw.pw_uid, pw.pw_uid, pw.pw_uid)
+    st = status()
+    if os.getresuid() != (pw.pw_uid,) * 3 or os.getresgid() != (pw.pw_gid,) * 3 or int(st['CapEff'], 16) or int(st['CapPrm'], 16):
+        os._exit(70)
+    os.umask(0o002)
+    return pw
+
+
+def drop_to_project(user):
+    """
+    The project's user as the effective id, its keeper's id as the real and
+    saved one, the project's groups; no capability, and not dumpable (no process of the project's user
+    may trace it, whatever Yama says).
+    """
+    import ctypes
+    pw = pwd.getpwnam(user)
+    keeper = KEEPER_UID_BASE + PROJECT_USERS.index(user) + 1
+    os.setgroups(os.getgrouplist(user, pw.pw_gid))
+    os.setresgid(pw.pw_gid, pw.pw_gid, pw.pw_gid)
+    os.setresuid(keeper, pw.pw_uid, keeper)
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+    st = status()
+    if (os.getresuid() != (keeper, pw.pw_uid, keeper) or os.getresgid() != (pw.pw_gid,) * 3 or int(st['CapEff'], 16) or int(st['CapPrm'], 16)
+            or libc.prctl(3, 0, 0, 0, 0) != 0):  # PR_GET_DUMPABLE
+        os._exit(70)
+    os.umask(0o002)
+    return pw
+
+
+def keep_project_service(service, rules, listener, ready, ready_fd):
+    """
+    The keeper of a project's service, with the service's ids. It holds the
+    listening socket and starts the service again when it ends (nothing of the project can end it,
+    but the kernel can), so that a project whose service went is failed for a moment, not the
+    workspace. Never returns.
+    """
+    first = True
+    while True:
+        try:
+            pid = os.fork()
+        except OSError as e:
+            # The container's limit of processes, for a moment: the keeper waits and tries again,
+            # rather than leave the project without a service.
+            say('service-fork-failed', user=service, error=e.strerror or str(e))
+            time.sleep(1)
+            continue
+        if pid == 0:
+            try:
+                board_exec.serve(service, rules, ready=ready if first else None, listener=listener)
+            except BaseException as e:  # noqa: BLE001
+                print(f'board-start: the {service} service failed: {board_exec.failure_text(e)}', file=sys.stderr, flush=True)
+            os._exit(1)
+        if first:
+            # Only the first service says that it listens; if it ends before, the start sees the pipe close.
+            os.close(ready_fd)
+        first = False
+        while True:
+            try:
+                _, code = os.waitpid(pid, 0)
+                break
+            except ChildProcessError:
+                code = 0
+                break
+            except InterruptedError:
+                continue
+        say('service-restarted', user=service, status=code)
+        time.sleep(1)
+
+
+def policy():
+    uid = lambda name: pwd.getpwnam(name).pw_uid  # noqa: E731
+    runner = {uid('runner')}
+    clis = {uid(name) for name in CLI_USERS}
+    # A CLI's user and script end every process of theirs whenever the last call of the runner (a
+    # run, a sign-in, a sign-out, a status check, a script) has ended; the runner can ask for it
+    # too.
+    rules = {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CLI_USERS}
+    rules['script'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    # Jobs, the same for the user job.
+    rules['job'] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    # A CLI user hands commands to work and quiet; the runner runs git, the repo's helper and the
+    # writer of attached files as work, the helper as quiet inside memory/, and ends every process
+    # of work and quiet before and after a run.
+    # Each of the two only for the CLI processes of its kind of run, which the runner names (roots).
+    rules['work'] = {'run': clis, 'git': runner, 'helper': runner, 'end-all': runner, 'roots': runner}
+    rules['quiet'] = {'run': clis, 'helper': runner, 'end-all': runner, 'roots': runner}
+    # A project's user runs its scripts, jobs and the runner's steps for it
+    # (runner/exec/board-project), for the runner alone, and nothing of it stays after the last.
+    for name in PROJECT_USERS:
+        rules[name] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    return rules
+
+
+def socket_folders():
+    """
+    Every socket folder belongs to root and the group ask-<user>, mode 2750;
+    a mode that is off is put right (root owns it), an owner that is off stops the start.
+    """
+    for user in (*SERVICES, 'runner'):
+        folder = os.path.join(RUN_DIR, user)
+        group = grp.getgrnam(f'ask-{user}').gr_gid
+        try:
+            st = os.lstat(folder)
+        except OSError:
+            fail(f'{folder} is missing from the image.')
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_gid != group:
+            fail(f'{folder} must be a folder of root and the group ask-{user}; this image is not built right.')
+        if stat.S_IMODE(st.st_mode) != 0o2750:
+            os.chmod(folder, 0o2750)
+    # The database's: db's own (it cannot be root's, because the server makes its socket and lock
+    # file there itself), and nobody else may write it. Its mode is db's to keep (board-db does).
+    try:
+        st = os.lstat(DB_SOCKET_DIR)
+    except OSError:
+        fail(f'{DB_SOCKET_DIR} is missing from the image.')
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != pwd.getpwnam('db').pw_uid or st.st_gid != grp.getgrnam('ask-db').gr_gid or st.st_mode & 0o027:
+        fail(f'{DB_SOCKET_DIR} must be a folder of db and the group ask-db that nobody else may write; this image is not built right.')
+
+
+def mounted(path):
+    try:
+        with open('/proc/self/mountinfo') as f:
+            return any(len(line.split()) > 4 and line.split()[4] == path for line in f)
+    except OSError:
+        return False
+
+
+def check_files():
+    """
+    The file space is a volume of its own, root's and the group files', mode 2775 (the
+    preparing step sets it). What is not right is said, and the workspace starts anyway: the runner
+    then says that there is no file space.
+    """
+    if not mounted(FILES):
+        say('files-missing', path=FILES, fix='scripts/add-workspace <handle> --recreate adds the volume')
+        return 'missing'
+    st = os.lstat(FILES)
+    if st.st_uid != 0 or st.st_gid != grp.getgrnam('files').gr_gid:
+        say('files-not-prepared', path=FILES, fix='scripts/add-workspace <handle> --recreate prepares it')
+        return 'not-prepared'
+    if stat.S_IMODE(st.st_mode) != 0o2775:
+        os.chmod(FILES, 0o2775)
+    # The folder of kept originals is a mount of its own; without it nothing is kept.
+    if not mounted(os.path.join(FILES, 'kept')):
+        say('files-kept-missing', path=os.path.join(FILES, 'kept'), fix='scripts/add-workspace <handle> --recreate mounts it; until then nothing is kept')
+    return 'ready'
+
+
+def start_database():
+    """
+    The database's supervisor, as db, with one end of a socket pair; the other end is the
+    runner's. It is started and not waited for.
+    """
+    mine, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            mine.close()
+            drop_to('db')
+            os.umask(0o077)
+            os.chdir('/')
+            fd = theirs.fileno()
+            os.set_inheritable(fd, True)
+            board_exec.close_all_but({0, 1, 2, fd})
+            os.execve('/usr/bin/python3', ['/usr/bin/python3', '-I', BOARD_DB, 'serve', str(fd)], {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': '/', 'USER': 'db', 'LOGNAME': 'db'})
+        except BaseException as e:  # noqa: BLE001
+            print(f'board-start: the database could not be started: {e}', file=sys.stderr, flush=True)
+        os._exit(1)
+    theirs.close()
+    say('database', user='db', pid=pid)
+    return mine
+
+
+def listeners():
+    """Every service's listening socket and the runner's socket for bin/board, set up here as root."""
+    made = {}
+    for user in SERVICES:
+        made[user] = board_exec.bind_listener(os.path.join(RUN_DIR, user, 'exec.sock'))
+    made['runner'] = board_exec.bind_listener(os.path.join(RUN_DIR, 'runner', 'board.sock'), backlog=128)
+    return made
+
+
+def start_services(sockets):
+    rules = policy()
+    for service in SERVICES:
+        r, w = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            os.close(r)
+            try:
+                for other, sock in sockets.items():
+                    if other != service:
+                        sock.close()
+                project = service in PROJECT_USERS
+                if project:
+                    drop_to_project(service)
+                else:
+                    drop_to(service)
+                os.chdir('/')
+                path = os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin')
+                os.environ.clear()
+                os.environ.update(PATH=path, LANG='C.UTF-8')
+
+                def ready():
+                    os.write(w, b'1')
+                    os.close(w)
+
+                if project:
+                    keep_project_service(service, rules[service], sockets[service], ready, w)
+                board_exec.serve(service, rules[service], ready=ready, listener=sockets[service])
+            except BaseException as e:  # noqa: BLE001
+                print(f'board-start: the {service} service failed: {board_exec.failure_text(e)}', file=sys.stderr, flush=True)
+            os._exit(1)
+        os.close(w)
+        if os.read(r, 1) != b'1':
+            fail(f'the exec service of {service} did not start.')
+        os.close(r)
+        sockets[service].close()
+        say('service', user=service, pid=pid)
+
+
+def main(argv):
+    check_rights()
+    check_layout()
+    packet_filter()
+    socket_folders()
+    sockets = listeners()
+    start_services(sockets)
+    files = check_files()
+    database = start_database()
+    database.set_inheritable(True)
+    front = sockets['runner']
+    front.set_inheritable(True)
+    command = argv or ['node', '/opt/board/runner/dist/main.js']
+    env = {k: v for k, v in os.environ.items() if k not in ('BOARD_TOKEN', 'HOME', 'USER', 'LOGNAME', 'BOARD_FRONT_FD', 'BOARD_DB_FD', 'BOARD_FILES_STATE')}
+    pw = drop_to('runner')
+    env.update(HOME=pw.pw_dir, USER='runner', LOGNAME='runner', BOARD_EXEC_DIR=RUN_DIR, BOARD_TOKEN_FILE=TOKEN_FILE,
+               BOARD_FRONT_FD=str(front.fileno()), BOARD_DB_FD=str(database.fileno()), BOARD_FILES_STATE=files)
+    os.chdir('/workspace')
+    say('runner', uid=pw.pw_uid)
+    os.execve(TINI, [TINI, '--', *command], env)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

@@ -1,0 +1,507 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .big { font-size: clamp(20px, 7vmin, 28px); font-weight: 650; line-height: 1.1; white-space: nowrap; }
+  .sub { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tiny { display: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 6px; }
+  /* One card per chore: whose turn it is, and the button to say it is done. */
+  .chore {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+    padding: 7px 8px; border-radius: calc(var(--board-radius, 14px) * 0.6);
+    background: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
+  }
+  .chore.is-done { background: color-mix(in srgb, var(--board-success) 10%, var(--board-surface)); }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+    background: color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)); color: var(--board-fg);
+  }
+  .info { min-width: 0; }
+  .name {
+    display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
+    font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  span.name { cursor: default; }
+  .turn, .last { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .turn b { color: var(--board-fg); font-weight: 600; }
+  .last { font-size: 11.5px; }
+  .last.missed { color: var(--board-warning); }
+  .done {
+    display: flex; align-items: center; gap: 5px; padding: 4px 11px 4px 8px; border-radius: 999px; cursor: pointer;
+    font-weight: 600; font-size: 12px; white-space: nowrap;
+    border: 1px solid var(--board-accent); background: none; color: var(--board-accent);
+  }
+  .done svg { width: 12px; height: 12px; flex: none; }
+  .done:hover { background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface)); }
+  .done[aria-pressed="true"] { border-color: var(--board-success); background: var(--board-success); color: var(--board-surface); }
+  .done:disabled { cursor: default; }
+
+  .foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .add {
+    padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600; white-space: nowrap;
+  }
+  .add:hover { border-color: var(--board-accent); }
+  .add.quiet { font-weight: 400; color: var(--board-muted); }
+  .by { color: var(--board-muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
+  .people label { display: flex; align-items: center; gap: 5px; }
+  input:not([type="checkbox"]), select {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+
+  body.read-only .add { display: none; }
+  body.is-empty .top { display: none; }
+  body.is-empty .add.quiet { font-weight: 600; color: var(--board-fg); }
+
+  @media (max-height: 300px) { .last, body:not(.is-empty) .add.quiet { display: none; } }
+  @media (max-height: 200px) { .sub, .by { display: none; } .avatar { display: none; } .chore { grid-template-columns: minmax(0, 1fr) auto; } }
+  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    .top, ul, .foot { display: none; }
+    body:not(.is-empty) .tiny { display: block; }
+  }
+  /* Narrow tiles: no avatar, and the done button shows its tick alone (its name stays for screen readers). */
+  @media (max-width: 260px) {
+    .avatar { display: none; }
+    .chore { grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; padding: 6px; }
+    .done { padding: 5px; }
+    .done .label { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><span class="big" id="big"></span><span class="sub" id="sub"></span></div>
+<p class="tiny" id="tiny"></p>
+<ul id="list" aria-label="{{t.chores}}"></ul>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/></svg>
+  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="foot">
+  <button class="add" id="add-chore" type="button">{{t.addChore}}</button>
+  <button class="add quiet" id="add-person" type="button">{{t.addPerson}}</button>
+  <span class="by" id="by" hidden></span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+
+<form class="sheet" id="chore-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="chore-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="40" placeholder="{{t.fieldNameExample}}"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldEvery}}</span><input id="f-every" type="number" min="1" max="99" step="1" inputmode="numeric"></label>
+    <label class="field"><span>{{t.fieldUnit}}</span><select id="f-unit">
+      <option value="days">{{t.unitDays}}</option>
+      <option value="weeks">{{t.unitWeeks}}</option>
+      <option value="months">{{t.unitMonths}}</option>
+    </select></label>
+  </div>
+  <label class="field"><span>{{t.fieldStart}}</span><input id="f-start" type="date"></label>
+  <fieldset><legend>{{t.fieldOrder}}</legend><div class="people" id="f-order"></div></fieldset>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" data-close>{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<form class="sheet" id="person-sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.addPerson}}</h2>
+  <label class="field"><span>{{t.fieldPerson}}</span><input id="f-person" maxlength="30"></label>
+  <div class="error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" data-close>{{t.cancel}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "people": [ { "id": string, "name": string } ],
+  //   "chores": [ { "id": string, "name": string,
+  //                 "every": { "n": number, "unit": "days" | "weeks" | "months" },
+  //                 "start": "YYYY-MM-DD",          the first day of the first turn
+  //                 "order"?: [person ids],          who takes turns, in turn; everyone when missing
+  //                 "done": [ { "period": "YYYY-MM-DD", "by": person id, "at": "YYYY-MM-DD" } ] } ] }
+  //
+  // Whose turn it is comes from the date alone, so the rota moves on by itself and nothing is
+  // written for it (the same rule for an agent that reads this data): turn k is the number of
+  // whole periods from `start` to today, and it is order[k mod the number of people]. A turn starts
+  // on start + k periods, months counted from `start` each time (from the 31st: 28 or 29 February,
+  // then 31 March), days in UTC so that summer time never moves one. "Done" records the turn's
+  // first day in `done`; the last 24 are kept.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const KEEP_DONE = 24;
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  // ------------------------------------------------------------ dates and turns
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const fromDays = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  function addMonths(s, n) {
+    const [y, m, d] = s.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(d, last));
+    return first.toISOString().slice(0, 10);
+  }
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const everyOf = (c) => ({ n: Math.max(1, Math.floor(Number(c.every?.n) || 1)), unit: ['days', 'weeks', 'months'].includes(c.every?.unit) ? c.every.unit : 'weeks' });
+
+  /** The first day of turn k. */
+  function periodStart(c, k) {
+    const { n, unit } = everyOf(c);
+    if (unit === 'months') return addMonths(c.start, k * n);
+    return fromDays(toDays(c.start) + k * n * (unit === 'weeks' ? 7 : 1));
+  }
+
+  /** Which turn `day` falls in: whole periods since `start` (negative before it). */
+  function periodIndex(c, day) {
+    const { n, unit } = everyOf(c);
+    if (unit !== 'months') return Math.floor((toDays(day) - toDays(c.start)) / (n * (unit === 'weeks' ? 7 : 1)));
+    const [y1, m1] = c.start.split('-').map(Number);
+    const [y2, m2] = day.split('-').map(Number);
+    let k = Math.floor(((y2 - y1) * 12 + (m2 - m1)) / n);
+    while (periodStart(c, k) > day) k--;
+    while (periodStart(c, k + 1) <= day) k++;
+    return k;
+  }
+
+  /** Who takes turn k: one of `order`, round and round. */
+  function turnOf(c, k, people) {
+    const known = new Set(people.map((p) => p.id));
+    const order = (Array.isArray(c.order) ? c.order.filter((id) => known.has(id)) : []);
+    const list = order.length ? order : people.map((p) => p.id);
+    return list.length ? list[((k % list.length) + list.length) % list.length] : null;
+  }
+
+  /** Where a chore stands today: this turn, the next one and the last one. */
+  function standing(c, people, day) {
+    const k = Math.max(0, periodIndex(c, day));   // before the start, the first turn is the coming one
+    const done = Array.isArray(c.done) ? c.done : [];
+    const period = periodStart(c, k);
+    return {
+      k, period, started: c.start <= day,
+      ends: fromDays(toDays(periodStart(c, k + 1)) - 1),
+      who: turnOf(c, k, people), next: turnOf(c, k + 1, people),
+      done: done.some((d) => d.period === period),
+      last: k > 0 ? { who: turnOf(c, k - 1, people), done: done.find((d) => d.period === periodStart(c, k - 1)) } : null,
+    };
+  }
+
+  // ------------------------------------------------------------ data and changes
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function parts(data) {
+    const d = asObject(data);
+    const list = (v, kind) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object' && typeof x.name === 'string').map((x, i) => ({ ...x, id: String(x.id ?? `${kind}-${i}`) }));
+    return { people: list(d.people, 'person'), chores: list(d.chores, 'chore').filter((c) => isDate(c.start)) };
+  }
+  const markDone = (id, period, by, at) => (p) => ({
+    ...p,
+    chores: p.chores.map((c) => {
+      if (c.id !== id) return c;
+      const done = (Array.isArray(c.done) ? c.done : []).filter((d) => d.period !== period);
+      return { ...c, done: [...done, { period, by, at }].sort((a, b) => String(b.period).localeCompare(String(a.period))).slice(0, KEEP_DONE) };
+    }),
+  });
+  const markOpen = (id, period) => (p) => ({ ...p, chores: p.chores.map((c) => (c.id === id ? { ...c, done: (Array.isArray(c.done) ? c.done : []).filter((d) => d.period !== period) } : c)) });
+  const addTo = (key, item) => (p) => (p[key].some((x) => x.id === item.id) ? p : { ...p, [key]: [...p[key], item] });
+
+  let stored = parts(null);   // as the board last delivered it
+  let view = stored;          // stored, with own changes still on their way on top
+  let pending = [];
+  let loaded = false;
+  let errorTimer;
+
+  function show() {
+    view = pending.reduce((p, own) => own.fn(p), stored);
+    render();
+  }
+
+  // A tap shows at once and is stored with board.update, which runs the change again on newer
+  // data when someone else ticked meanwhile; a failure goes back to what is stored and says so.
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const next = (data) => ({ ...asObject(data), ...fn(parts(data)) });
+    const own = { fn, seen: [], stored: false };
+    pending.push(own);
+    show();
+    return inTurn(() => board.update(next))
+      .then((value) => {
+        own.stored = true;
+        if (!own.seen.includes(JSON.stringify(value))) return;
+        pending = pending.filter((p) => p !== own);
+        show();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+        throw err;
+      });
+  }
+
+  function failed(err) {
+    $('error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const UNIT_WORDS = { days: T.everyDay, weeks: T.everyWeek, months: T.everyMonth };   // "every day|every {n} days"
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+
+  function card(c, s, name) {
+    const li = el('li', `chore${s.done ? ' is-done' : ''}`);
+    li.dataset.id = c.id;
+    const avatar = el('span', 'avatar', initials(name(s.who)));
+    avatar.setAttribute('aria-hidden', 'true');
+    const info = el('div', 'info');
+    const title = el(board.readOnly ? 'span' : 'button', 'name', c.name);
+    if (!board.readOnly) {
+      title.type = 'button';
+      title.setAttribute('aria-label', fill(T.changeChore, { chore: c.name }));
+      title.addEventListener('click', () => openChore(c));
+    }
+    const every = everyOf(c);
+    const turn = el('div', 'turn');
+    const who = el('b', '', name(s.who));
+    turn.append(who, ` ${fill(s.started ? T.turnUntil : T.turnFrom, { date: shortDate(s.started ? s.ends : c.start) })}`);
+    turn.title = `${plural(UNIT_WORDS[every.unit], every.n)} · ${fill(T.thenNext, { name: name(s.next) })}`;
+    info.append(title, turn);
+    if (s.last) {
+      const last = el('div', `last${s.last.done ? '' : ' missed'}`, s.last.done ? fill(T.lastDone, { name: name(s.last.done.by ?? s.last.who) }) : fill(T.lastMissed, { name: name(s.last.who) }));
+      info.append(last);
+    } else {
+      info.append(el('div', 'last', fill(T.thenNext, { name: name(s.next) })));
+    }
+    const button = el('button', 'done');
+    button.innerHTML = TICK;
+    button.append(el('span', 'label', s.done ? T.doneYes : T.doneNo));
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(s.done));
+    button.setAttribute('aria-label', fill(T.doneLabel, { chore: c.name, name: name(s.who) }));
+    button.disabled = board.readOnly || !s.started || !s.who;
+    button.addEventListener('click', () => change(s.done ? markOpen(c.id, s.period) : markDone(c.id, s.period, s.who, today())).catch(() => {}));
+    li.append(avatar, info, button);
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const day = today();
+    const { people, chores } = view;
+    const names = new Map(people.map((p) => [p.id, p.name]));
+    const name = (id) => names.get(id) ?? '?';
+    const rows = chores.map((c) => ({ c, s: standing(c, people, day) }));
+    const open = rows.filter((r) => r.s.started && !r.s.done);
+    const empty = loaded && chores.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    $('empty').hidden = !empty;
+    $('empty-title').textContent = people.length ? T.emptyTitle : T.emptyNobody;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : people.length ? T.emptyText : T.emptyNobodyText;
+    $('big').textContent = open.length ? plural(T.toDo, open.length) : T.allDone;
+    $('sub').textContent = rows.length ? fill(T.doneOf, { done: rows.filter((r) => r.s.done).length, total: rows.length }) : '';
+    $('tiny').textContent = open.length ? open.map((r) => `${r.c.name}: ${name(r.s.who)}`).join(' · ') : T.allDone;
+    const focused = document.activeElement?.closest?.('.chore')?.dataset.id;
+    const focusedClass = document.activeElement?.className;
+    $('list').replaceChildren(...rows.map((r) => card(r.c, r.s, name)));
+    if (focused) $('list').querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${focusedClass === 'name' ? 'name' : 'done'}`)?.focus();
+    $('list').hidden = chores.length === 0;
+    $('add-chore').hidden = people.length === 0;
+
+    const by = board.by;   // who changed it last; never the person looking, who is not told who they are
+    $('by').hidden = !(by && by.name) || board.byMe === true;
+    $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+  }
+
+  // ------------------------------------------------------------ the forms
+  let editing = null;
+  let opener = null;
+  let armed = false;
+
+  function openSheet(sheet, first) {
+    opener = document.activeElement;
+    sheet.hidden = false;
+    sheet.querySelector('.error').hidden = true;
+    first.focus();
+  }
+  function closeSheets() {
+    for (const sheet of document.querySelectorAll('.sheet')) sheet.hidden = true;
+    editing = null;
+    if (opener && document.contains(opener)) opener.focus();
+    else ($('add-chore').hidden ? $('add-person') : $('add-chore')).focus();
+  }
+  function sheetError(sheet, message) {
+    const box = sheet.querySelector('.error');
+    box.textContent = message;
+    box.hidden = false;
+  }
+  function submit(sheet, fn) {
+    const buttons = [...sheet.querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    change(fn)
+      .then(closeSheets)
+      .catch((err) => sheetError(sheet, fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  function openChore(c) {
+    if (board.readOnly) return;
+    editing = c;
+    armed = false;
+    $('chore-title').textContent = c ? T.editChore : T.addChore;
+    $('f-name').value = c?.name ?? '';
+    const every = c ? everyOf(c) : { n: 1, unit: 'weeks' };
+    $('f-every').value = String(every.n);
+    $('f-unit').value = every.unit;
+    $('f-start').value = c?.start ?? today();
+    const order = c && Array.isArray(c.order) && c.order.length ? c.order : view.people.map((p) => p.id);
+    $('f-order').replaceChildren(...view.people.map((p) => {
+      const label = el('label');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = p.id;
+      box.checked = order.includes(p.id);
+      label.append(box, el('span', '', p.name));
+      return label;
+    }));
+    $('delete').hidden = !c;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    openSheet($('chore-sheet'), $('f-name'));
+  }
+
+  $('chore-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const sheet = $('chore-sheet');
+    const name = $('f-name').value.trim();
+    const n = Math.floor(Number($('f-every').value));
+    if (!name) return sheetError(sheet, T.needName);
+    if (!(n >= 1)) return sheetError(sheet, T.needEvery);
+    const checked = [...$('f-order').querySelectorAll('input:checked')].map((b) => b.value);
+    if (!checked.length) return sheetError(sheet, T.needOrder);
+    // The order keeps the turns of a chore that is changed: those still in it first, as they were.
+    const before = editing && Array.isArray(editing.order) ? editing.order.filter((id) => checked.includes(id)) : [];
+    const order = [...before, ...checked.filter((id) => !before.includes(id))];
+    const fields = { name, every: { n, unit: $('f-unit').value }, start: isDate($('f-start').value) ? $('f-start').value : today(), order };
+    if (editing) {
+      const id = editing.id;
+      submit(sheet, (p) => ({ ...p, chores: p.chores.map((c) => (c.id === id ? { ...c, ...fields, id } : c)) }));
+    } else {
+      submit(sheet, addTo('chores', { id: newId(), ...fields, done: [] }));
+    }
+  });
+
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    opener = null;
+    submit($('chore-sheet'), (p) => ({ ...p, chores: p.chores.filter((c) => c.id !== id) }));
+  });
+
+  $('person-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('f-person').value.trim();
+    if (!name) return sheetError($('person-sheet'), T.needPerson);
+    submit($('person-sheet'), addTo('people', { id: newId(), name }));
+  });
+
+  $('add-chore').addEventListener('click', () => openChore(null));
+  $('add-person').addEventListener('click', () => {
+    if (board.readOnly) return;
+    $('f-person').value = '';
+    openSheet($('person-sheet'), $('f-person'));
+  });
+  for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', closeSheets);
+  for (const sheet of document.querySelectorAll('.sheet')) {
+    sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSheets(); });
+  }
+
+  board.onData((data) => {
+    stored = parts(data);
+    loaded = true;
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
+    show();
+  });
+  // A new day moves the turns on, also while nobody touches the board.
+  setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>

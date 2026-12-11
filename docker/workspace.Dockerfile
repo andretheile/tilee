@@ -1,0 +1,654 @@
+# Workspace image: Debian, git, curl, Node,
+# Python, tini, PostgreSQL, the runner, the workspace template, and the agent CLIs, with one Unix
+# user per job: `runner` runs the runner; `claude`, `codex`, `cursor`, `agy` and
+# `copilot` each run their own CLI; `work` and `quiet` run an agent's commands (Claude
+# Code's, Codex's, GitHub Copilot CLI's and the Antigravity CLI's, through board-sh); `script` runs refresh and connect
+# scripts; `job` runs a widget's jobs; `db` runs the workspace's own database server
+# and nothing else.
+# The container starts as root with exactly SETUID, SETGID and NET_ADMIN; the start program
+# (runner/exec/board-start) sets the packet filter rule for `quiet`, starts one exec service per
+# user and continues as `runner`, tini included, so that no process stays root. Build from the
+# repository root:
+#
+#   docker build -f docker/workspace.Dockerfile -t board-workspace .
+#
+# It builds with Docker's classic builder too, which the server has (no BuildKit there): nothing in
+# it is BuildKit's alone (no `RUN --network` or `--mount`, no heredocs, no syntax line), which
+# runner/test/dockerfiles.test.ts checks.
+#
+# Claude Code and Codex are always installed. Cursor CLI, Antigravity CLI and GitHub Copilot CLI can
+# be left out when a vendor's download is broken: --build-arg WITH_CURSOR=0, --build-arg
+# WITH_ANTIGRAVITY=0, --build-arg WITH_COPILOT=0.
+#
+# Every version is fixed: the base image by digest, each
+# agent CLI by version, Cursor's, Antigravity's and Copilot's packages also by checksum, and pnpm. A build
+# therefore installs what was tested, and a new version comes only with a change to the ARGs below
+# ("Raising a version" in docker/README.md). The Debian packages (git, Python, curl and the rest)
+# come from Debian 13's repository at build time and follow its security updates.
+#
+# The CLIs are installed into the image (under /usr and /opt), not into /home: that folder is the
+# home volume, with one home per user for the CLIs' own logins and settings, and a copy of the
+# binaries there would go stale with every image update. None of them is signed in here; each user signs in
+# through the vendor's own flow, either with the guided sign-in on the board page (the runner
+# starts the CLI's sign-in in a pseudo-terminal) or in a terminal (scripts/ws).
+#
+# The runner's pseudo-terminal is `script` from util-linux (package bsdutils, part of every Debian
+# system, no native module), and it finds the CLI under `script` with `pgrep` (procps).
+
+# Node 24.22.3 on Debian 13 (trixie), slim: the digest of the multi-platform index (amd64 and arm64),
+# read with `docker buildx imagetools inspect node:24.22.3-trixie-slim`.
+ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+# As "packageManager" in package.json.
+ARG PNPM_VERSION=10.33.4
+
+# ---------------------------------------------------------------- build the runner
+FROM ${NODE_IMAGE} AS build
+ARG PNPM_VERSION
+RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY hub/package.json hub/
+COPY shell/package.json shell/
+COPY runner/package.json runner/
+RUN pnpm install --frozen-lockfile --filter @tilee/runner
+COPY runner/ runner/
+RUN pnpm --filter @tilee/runner build
+
+# ---------------------------------------------------------------- the workspace
+FROM ${NODE_IMAGE}
+
+ARG WITH_CLAUDE=1
+ARG WITH_CODEX=1
+ARG WITH_CURSOR=1
+ARG WITH_ANTIGRAVITY=1
+# Claude Code: the package version in the stable channel of Anthropic's apt repository.
+ARG CLAUDE_CHANNEL=stable
+ARG CLAUDE_CODE_VERSION=2.1.326-1
+# Codex: the npm version; its platform packages are fixed to the same version by the package itself.
+ARG CODEX_VERSION=0.172.0
+# Cursor CLI: the version its installer names, and the SHA-256 of that package per architecture.
+ARG CURSOR_VERSION=2026.11.22-e9042b2
+ARG CURSOR_SHA256_AMD64=7663b1c5d1b56e095ef8e23bef38d66df6cfd665c4873470214e0e411f0f97b3
+ARG CURSOR_SHA256_ARM64=7b7dd0020fb9a2a9e1e7e3f39e2f9f512d1dd9577174ecda8aa82ac31dbc9565
+# Antigravity CLI: the release its installer's manifest names, and that manifest's SHA-512 per
+# architecture.
+ARG ANTIGRAVITY_RELEASE=1.5.17-4823843970351104
+ARG ANTIGRAVITY_SHA512_AMD64=71a967aa16e0ab5d87196bcd6772130bdab55b2fd768cd24d21b1da401ff9f60280b976cad3dc14a2d646233b0eaf8caf87c490eed73044d54550cbb3d8d67d2
+ARG ANTIGRAVITY_SHA512_ARM64=e4f086d0730b325cfd438ea90396ee78eb23a3110ef7f792824c8817b8d0432462b7b5f91b3d933fc1932a6f4ba73de505e2e96f44448c9fb2427292ead716f7
+# (GitHub Copilot CLI's version and checksums are further down, just before its install, so that a
+# change of them leaves the layers above it as they are.)
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# Self-updates would write next to the root-owned binaries (and fail) or into the user's volume;
+# the image is the update channel instead. Set before the installs, so that none of them updates
+# itself past its fixed version. The Antigravity CLI keeps its login in one file
+# of its home and asks no keyring, also in a terminal of scripts/ws (the runner sets it for every
+# start of agy too), so that runner/exec/board-agy-login finds every login there. (GitHub Copilot
+# CLI's two settings of this kind are set just before it is installed, below.)
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    DISABLE_AUTOUPDATER=1 \
+    AGY_CLI_DISABLE_AUTO_UPDATE=true \
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git python3 tini ripgrep less procps bubblewrap \
+ && rm -rf /var/lib/apt/lists/*
+
+# The base image's user `node` (uid 1000) and its home go: the image's own users are made further
+# down.
+RUN userdel node \
+ && rm -rf /home/node \
+ && mkdir -p /workspace
+
+# Claude Code, from Anthropic's signed apt repository (https://code.claude.com/docs/en/setup,
+# "Install with Linux package managers"), at its fixed version. Package installs do not update
+# themselves; a new image brings a new version. The key's fingerprint is checked against the one the
+# docs publish, and apt checks the package against the signed index. Set WITH_CLAUDE=0 for slim
+# open-source public images that do not redistribute proprietary binaries.
+RUN if [ "${WITH_CLAUDE}" = "1" ]; then \
+      apt-get update \
+   && apt-get install -y --no-install-recommends gpg \
+   && install -d -m 0755 /etc/apt/keyrings \
+   && curl -fsSL https://downloads.claude.ai/keys/claude-code.asc -o /etc/apt/keyrings/claude-code.asc \
+   && GNUPGHOME="$(mktemp -d)" gpg --show-keys --with-colons /etc/apt/keyrings/claude-code.asc \
+        | grep -q '^fpr:::::::::31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE:' \
+   && echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/${CLAUDE_CHANNEL} ${CLAUDE_CHANNEL} main" \
+        > /etc/apt/sources.list.d/claude-code.list \
+   && apt-get update \
+   && apt-get install -y --no-install-recommends "claude-code=${CLAUDE_CODE_VERSION}" \
+   && apt-get purge -y --auto-remove gpg \
+   && rm -rf /var/lib/apt/lists/*; \
+    fi
+
+# Codex, from npm (https://github.com/openai/codex, "npm install -g @openai/codex"), at its fixed
+# version. A global install owned by root, so it changes only with the image.
+RUN if [ "${WITH_CODEX}" = "1" ]; then \
+      npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" \
+   && npm cache clean --force; \
+    fi
+
+# Cursor CLI (https://cursor.com/docs/cli/installation: "curl https://cursor.com/install -fsS | bash").
+# That installer always installs its newest version and cannot be told another one, so this does
+# its steps with the version fixed: it downloads the package from the address the installer names,
+# checks its checksum (which the installer does not), unpacks it into the versions folder under
+# $HOME/.local, and links `agent` and `cursor-agent`. HOME is /opt/cursor, so the CLI lives in the image.
+RUN if [ "${WITH_CURSOR}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) arch=x64; sum="${CURSOR_SHA256_AMD64}" ;; \
+        arm64) arch=arm64; sum="${CURSOR_SHA256_ARM64}" ;; \
+        *) echo "no Cursor CLI for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+      esac \
+   && curl -fsSL "https://downloads.cursor.com/lab/${CURSOR_VERSION}/linux/${arch}/agent-cli-package.tar.gz" -o /tmp/cursor.tar.gz \
+   && echo "${sum}  /tmp/cursor.tar.gz" | sha256sum -c --quiet - \
+   && dir="/opt/cursor/.local/share/cursor-agent/versions/${CURSOR_VERSION}" \
+   && mkdir -p "${dir}" /opt/cursor/.local/bin \
+   && tar --strip-components=1 -xzf /tmp/cursor.tar.gz -C "${dir}" \
+   && rm /tmp/cursor.tar.gz \
+   && ln -s "${dir}/cursor-agent" /opt/cursor/.local/bin/agent \
+   && ln -s "${dir}/cursor-agent" /opt/cursor/.local/bin/cursor-agent \
+   && ln -s /opt/cursor/.local/bin/agent /usr/local/bin/agent \
+   && ln -s /opt/cursor/.local/bin/cursor-agent /usr/local/bin/cursor-agent; \
+    fi
+
+# Antigravity CLI (https://antigravity.google/docs/install, CLI tab:
+# "curl -fsSL https://antigravity.google/cli/install.sh | bash"). That installer, too, always takes
+# the newest release from its manifest, so this does its steps with the release fixed: download the
+# package the manifest named, check the SHA-512 the manifest gave, put `antigravity` in the image as
+# `agy`, and run its own `agy install --dir`, whose shell setup goes to a throwaway HOME.
+RUN if [ "${WITH_ANTIGRAVITY}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) file=linux-x64/cli_linux_x64.tar.gz; sum="${ANTIGRAVITY_SHA512_AMD64}" ;; \
+        arm64) file=linux-arm/cli_linux_arm64.tar.gz; sum="${ANTIGRAVITY_SHA512_ARM64}" ;; \
+        *) echo "no Antigravity CLI for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+      esac \
+   && curl -fsSL "https://storage.googleapis.com/antigravity-public/antigravity-cli/${ANTIGRAVITY_RELEASE}/${file}" -o /tmp/agy.tar.gz \
+   && echo "${sum}  /tmp/agy.tar.gz" | sha512sum -c --quiet - \
+   && mkdir /tmp/agy && tar -xzf /tmp/agy.tar.gz -C /tmp/agy antigravity \
+   && install -m 0755 /tmp/agy/antigravity /usr/local/bin/agy \
+   && rm -rf /tmp/agy /tmp/agy.tar.gz \
+   && (HOME=/tmp/agy-setup /usr/local/bin/agy install --dir /usr/local/bin || true) \
+   && rm -rf /tmp/agy-setup; \
+    fi
+
+# Every CLI must start, at its fixed version. --version only: nothing here signs in or runs a
+# prompt. The versions and the checksums of the installed programs go into the image and the build
+# log, so that any change shows.
+RUN export HOME="$(mktemp -d)" \
+ && expect() { local out; out="$("$1" --version 2>/dev/null)"; echo "$1: ${out}"; [[ "${out}" == *"$2"* ]] || { echo "$1 is not version $2" >&2; exit 1; }; } \
+ && if [ "${WITH_CLAUDE}" = "1" ]; then expect claude "${CLAUDE_CODE_VERSION%-*}"; fi \
+ && if [ "${WITH_CODEX}" = "1" ]; then expect codex "${CODEX_VERSION}"; fi \
+ && if [ "${WITH_CURSOR}" = "1" ]; then expect agent "${CURSOR_VERSION}"; fi \
+ && if [ "${WITH_ANTIGRAVITY}" = "1" ]; then expect agy "${ANTIGRAVITY_RELEASE%%-*}"; fi \
+ && mkdir -p /opt/board \
+ && { for cli in claude codex agent agy; do \
+        command -v "${cli}" >/dev/null || continue; \
+        echo "${cli} $("${cli}" --version 2>/dev/null | tail -n 1)"; \
+        sha256sum "$(readlink -f "$(command -v "${cli}")")"; \
+      done; } | tee /opt/board/agent-clis.txt \
+ && rm -rf "${HOME}"
+
+# What the runner needs besides Node: a pseudo-terminal for guided sign-ins and pgrep to stop the
+# CLI in it. Both come with the base image; this only makes a missing one fail the build.
+RUN script --version && pgrep --version >/dev/null
+
+# The packet filter rule that keeps `quiet` off the network, at a fixed version (nftables
+# works with NET_ADMIN alone; iptables-legacy would need NET_RAW as well). Its own library is fixed
+# with it; the small libraries it needs follow Debian 13 like the other packages.
+ARG NFTABLES_VERSION=1.1.3-1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends "nftables=${NFTABLES_VERSION}" "libnftables1=${NFTABLES_VERSION}" \
+ && rm -rf /var/lib/apt/lists/* \
+ && nft --version
+
+# The workspace's own database server, PostgreSQL 17 from Debian 13 at a fixed version
+# (with its client and its library; the common scripts at theirs). postgresql-common would make a
+# cluster of its own and a user `postgres` on install; it is told to make no cluster, and the user and
+# its folders are removed again: the workspace's cluster is made by runner/exec/board-db as `db`, on
+# the workspace's database volume, with the configuration in /etc/board/db (docker/postgres/). A new
+# version comes only with a change of these ARGs ("Raising a version" in docker/README.md; a new major
+# version needs more: "A major upgrade" there).
+ARG POSTGRES_MAJOR=17
+ARG POSTGRES_VERSION=17.12-0+deb13u1
+ARG POSTGRES_COMMON_VERSION=278+deb13u1
+RUN install -d /etc/postgresql-common/createcluster.d \
+ && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.d/board.conf \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      "postgresql-${POSTGRES_MAJOR}=${POSTGRES_VERSION}" "postgresql-client-${POSTGRES_MAJOR}=${POSTGRES_VERSION}" "libpq5=${POSTGRES_VERSION}" \
+      "postgresql-common=${POSTGRES_COMMON_VERSION}" "postgresql-client-common=${POSTGRES_COMMON_VERSION}" \
+ && rm -rf /var/lib/apt/lists/* \
+ && userdel postgres \
+ && rm -rf /var/lib/postgresql /var/log/postgresql /etc/postgresql /run/postgresql \
+ && for tool in psql pg_dump pg_restore pg_dumpall; do ln -sf "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/${tool}" "/usr/local/bin/${tool}"; done \
+ && "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/postgres" --version | grep -q " ${POSTGRES_VERSION%%-*}" \
+ && psql --version
+
+# Python packages for a widget's scripts and jobs (the running-coach case needs a
+# Postgres driver and a parser for a watch's files): Debian's own way to make a virtual environment
+# with pip in it (`python3 -m venv`), and psycopg 3, a Postgres driver that uses the image's libpq,
+# which an environment made with --system-site-packages finds without a download. Everything else a
+# builder installs into the widget's environment with that environment's pip (AGENTS.md, "Python
+# packages"). Fixed like the rest; python3.13-venv must match the image's python3.13, so a Debian
+# update of Python fails the build here until these are raised.
+ARG PYTHON_VENV_VERSION=3.13.5-1
+ARG PYTHON313_VENV_VERSION=3.13.5-2+deb13u5
+ARG PIP_WHL_VERSION=25.1.1+dfsg-1
+ARG SETUPTOOLS_WHL_VERSION=78.1.1-0.1
+ARG PSYCOPG_VERSION=3.2.6-1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      "python3-venv=${PYTHON_VENV_VERSION}" "python3.13-venv=${PYTHON313_VENV_VERSION}" \
+      "python3-pip-whl=${PIP_WHL_VERSION}" "python3-setuptools-whl=${SETUPTOOLS_WHL_VERSION}" \
+      "python3-psycopg=${PSYCOPG_VERSION}" \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv --system-site-packages /tmp/board-venv-check \
+ && /tmp/board-venv-check/bin/pip --version \
+ && /tmp/board-venv-check/bin/python -c 'import psycopg; print("psycopg", psycopg.__version__)' \
+ && rm -rf /tmp/board-venv-check
+
+# GitHub Copilot CLI, from its release on GitHub (https://github.com/github/copilot-cli/
+# releases; the install script of https://gh.io/copilot-install takes the same package), at its fixed
+# version, checked against the SHA-256 the release publishes. The package is one program that unpacks
+# the rest of its code (about 290 MB) at its first start into COPILOT_PKG_CACHE_HOME and, unless
+# updates are off, runs the newest copy it finds there. Whoever could write that folder would decide
+# what the CLI runs, with its login at hand: here it is unpacked once, while the image is built, into
+# /opt/copilot, which then belongs to root and nobody can write; the build fails otherwise, or when
+# the program is not the version named here. Its own copy in a home (~/.copilot/pkg,
+# ~/.cache/copilot/pkg) is removed before every run (runner/exec/board-copilot-home).
+#
+# The classic builder, which the server has, cannot take a step off the network. What holds instead
+# (docker/copilot/build-check.mjs): the unpacked tree's SHA-256 (every path, kind, mode and file)
+# must be the one recorded here per architecture, COPILOT_TREE_SHA256_*, so the code the CLI runs is
+# exactly what its verified package unpacked when the value was recorded, whatever the program did
+# meanwhile; and every start of the program here is told not to update, and has every proxy
+# variable pointing at a listener of the build that fails the step when anything connects to it
+# (which catches a request that honours the proxy variables, not one that ignores them).
+# Placed here, after the other installs, so that a new version leaves their layers as they are.
+ARG WITH_COPILOT=1
+ARG COPILOT_VERSION=1.0.116
+ARG COPILOT_SHA256_AMD64=ffea833980a9767a18aff7fd8459085a044266c26ca6a9edafe59cdcff718c79
+ARG COPILOT_SHA256_ARM64=ba3207afd858a93b63c5ccd83c53f43fdb20fc00fd43260a532fb14b5f8d0776
+# The unpacked tree's SHA-256 per architecture, recorded by unpacking each package as
+# the step below does, in a container of that platform without network (arm64 confirmed by a build).
+ARG COPILOT_TREE_SHA256_AMD64=d9324a3382122b428ecc9fb99cad4665229f41a802fcc2957bb55f34b5cb4a06
+ARG COPILOT_TREE_SHA256_ARM64=fc493870d5c4180925800e42a72d6ab8796613a3a1c23f9bf19a031f9e271be4
+ENV COPILOT_AUTO_UPDATE=false \
+    COPILOT_PKG_CACHE_HOME=/opt/copilot
+COPY docker/copilot/build-check.mjs /tmp/board-build/
+RUN if [ "${WITH_COPILOT}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) arch=x64; sum="${COPILOT_SHA256_AMD64}" ;; \
+        arm64) arch=arm64; sum="${COPILOT_SHA256_ARM64}" ;; \
+        *) echo "no GitHub Copilot CLI for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+      esac \
+   && curl -fsSL "https://github.com/github/copilot-cli/releases/download/v${COPILOT_VERSION}/copilot-linux-${arch}.tar.gz" -o /tmp/copilot.tar.gz \
+   && echo "${sum}  /tmp/copilot.tar.gz" | sha256sum -c --quiet - \
+   && tar -tvzf /tmp/copilot.tar.gz \
+   && mkdir /tmp/copilot && tar -xzf /tmp/copilot.tar.gz -C /tmp/copilot \
+   && bin="$(find /tmp/copilot -type f -name copilot | head -n 1)" \
+   && [ -n "${bin}" ] \
+   && install -m 0755 -o root -g root "${bin}" /usr/local/bin/copilot \
+   && rm -rf /tmp/copilot /tmp/copilot.tar.gz; \
+    fi
+
+# `age` encrypts and opens the archive of a workspace (scrypt and ChaCha20-Poly1305 in pieces;
+# https://age-encryption.org/v1), with its plugin batchpass, which takes the passphrase from a file
+# descriptor that AGE_PASSPHRASE_FD names, so that no passphrase is ever an argument, in the environment
+# or in a file. Only scripts/export-workspace and scripts/import-workspace run it, in short-lived
+# containers of this image; nothing in a workspace uses it. The release's own archives, fixed by
+# their SHA-256 as GitHub's release page gives them (v1.3.1, 2025-12-28).
+ARG AGE_VERSION=1.3.1
+ARG AGE_SHA256_AMD64=bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377
+ARG AGE_SHA256_ARM64=c6878a324421b69e3e20b00ba17c04bc5c6dab0030cfe55bf8f68fa8d9e9093a
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) arch=amd64; sum="${AGE_SHA256_AMD64}" ;; \
+      arm64) arch=arm64; sum="${AGE_SHA256_ARM64}" ;; \
+      *) echo "no age for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${arch}.tar.gz" -o /tmp/age.tar.gz \
+ && echo "${sum}  /tmp/age.tar.gz" | sha256sum -c --quiet - \
+ && mkdir /tmp/age && tar -xzf /tmp/age.tar.gz -C /tmp/age \
+ && install -m 0755 -o root -g root /tmp/age/age/age /usr/local/bin/age \
+ && install -m 0755 -o root -g root /tmp/age/age/age-plugin-batchpass /usr/local/bin/age-plugin-batchpass \
+ && rm -rf /tmp/age /tmp/age.tar.gz \
+ && age --version | grep -q "${AGE_VERSION}" \
+ && printf 'x' | AGE_PASSPHRASE=build-check-only age -e -j batchpass | AGE_PASSPHRASE=build-check-only age -d -j batchpass | grep -qx x
+RUN if [ "${WITH_COPILOT}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) tree="${COPILOT_TREE_SHA256_AMD64}" ;; \
+        arm64) tree="${COPILOT_TREE_SHA256_ARM64}" ;; \
+      esac \
+   && export HOME="$(mktemp -d)" \
+   && install -d -m 0755 -o root -g root /opt/copilot \
+   && node /tmp/board-build/build-check.mjs offline /tmp/board-build/version.txt -- copilot --version \
+   && out="$(head -n 1 /tmp/board-build/version.txt)" \
+   && echo "copilot: ${out}" \
+   && { [[ "${out}" == *"${COPILOT_VERSION}"* ]] || { echo "copilot is not version ${COPILOT_VERSION}" >&2; exit 1; }; } \
+   && ls -d /opt/copilot/pkg/linux-*/"${COPILOT_VERSION}"/.extraction-complete \
+   && { [ ! -e "${HOME}/.cache/copilot" ] && [ ! -e "${HOME}/.copilot/pkg" ] || { echo "copilot unpacked its code into the home" >&2; exit 1; }; } \
+   && find /opt/copilot \( -name 'inuse.*.lock' -o -name '.session-operation-locks' \) -prune -exec rm -rf {} + \
+   && chown -R root:root /opt/copilot \
+   && chmod -R a-w,a+rX /opt/copilot \
+   && got="$(node /tmp/board-build/build-check.mjs tree /opt/copilot)" \
+   && { [ "${got}" = "${tree}" ] || { echo "the unpacked code of GitHub Copilot CLI is not the recorded one: its tree's SHA-256 is ${got}, recorded for $(dpkg --print-architecture) is ${tree} (COPILOT_TREE_SHA256_*; \"Raising a version\" in docker/README.md)" >&2; exit 1; }; } \
+   && { ! find /opt/copilot \( ! -user root -o ! -group root -o -perm /0222 \) -print | grep . || { echo "/opt/copilot holds something that is not root's or that can be written" >&2; exit 1; }; } \
+   && for link in $(find /opt/copilot -type l); do case "$(readlink -f "${link}")" in /opt/copilot/*) ;; *) echo "${link} leads out of /opt/copilot" >&2; exit 1 ;; esac; done \
+   && du -sh /usr/local/bin/copilot /opt/copilot \
+   && { echo "copilot ${out}"; sha256sum /usr/local/bin/copilot; } | tee -a /opt/board/agent-clis.txt \
+   && rm -rf "${HOME}"; \
+    fi
+
+# The users, their groups, their homes and the folders of their sockets, all made here,
+# so that the start needs no right beyond switching user and setting the rule. No program keeps a
+# setuid or setgid bit (su, mount, passwd and the like), so nothing in the container can gain
+# rights, no-new-privileges aside. uid 1000 (the base image's `node`) belongs to nobody.
+#
+#   group          members                                      for
+#   repo           runner, the CLI users, work                  writing the repo (memory/ aside)
+#   memory         runner, the CLI users, quiet                 the assistant's notes in memory/
+#   tmp-builder    the CLI users, work                          /tmp/board/builder, a builder run's TMPDIR
+#   tmp-assistant  the CLI users, quiet                         /tmp/board/assistant, an assistant run's
+#   ask-<user>     who may connect to /run/board/<user>/        the exec service of <user>, and for
+#                                                               ask-runner the runner's socket for bin/board
+#   ask-db         work, script, job, quiet, runner, db         the database's socket: not
+#                                                               the CLI users, who cannot connect at all
+#   files          work, script, job, runner                    writing the file space /files;
+#                                                               quiet and the CLI users read it as others
+#
+# The socket folders belong to root: the start program sets up every socket
+# in them as root, so that no user can replace or remove one. The database's folder is the one
+# exception: its server makes its own socket, so the folder belongs to db, whom nothing else runs as,
+# and a client checks that the listener is db's. The two temporary folders are sticky: a user can
+# rename or remove only what it made there.
+#   shell          every user but claude, codex, copilot, agy   running the real shells
+#
+# `copilot` (1011) and `opencode` (1012) are the fifth and sixth CLI users, so ask-copilot (1120) and ask-opencode (1121) follow ask-db.
+#
+# OpenCode (https://github.com/anomalyco/opencode, MIT), off by default on a server
+# (WITH_OPENCODE=1 builds it in; compose.workspace.yaml does). Its release's program for Linux at its
+# fixed version, checked against the SHA-256 the release publishes for that file (GitHub's digest of
+# the asset, read with `gh api repos/anomalyco/opencode/releases/tags/v1.19.6`): for
+# amd64 the "baseline" build, which needs no AVX2, for arm64 the plain one. It is one program (Bun's
+# runtime with its code inside); npm's package of the same version would run an install script as
+# root and fetch the program from npm without a checksum of ours. Installed as root's, mode 0755,
+# as /opt/opencode/opencode, which is on no search path: `opencode` is the image's program in front
+# of it (runner/exec/board-opencode, linked below once the runner's programs are in), which sets
+# OpenCode's switches for every start, whoever starts it and in whatever folder. Nobody can write
+# it, so it never updates itself. Its version is asked as `nobody`, with a
+# throwaway home, and goes into /opt/board/agent-clis.txt with the program's checksum.
+ARG WITH_OPENCODE=0
+ARG OPENCODE_VERSION=1.19.6
+ARG OPENCODE_SHA256_AMD64=8443113b3f3dfebf8b0fa91c4377e5519a62b9231732d9344a5df001e4a852b3
+ARG OPENCODE_SHA256_ARM64=5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac
+RUN if [ "${WITH_OPENCODE}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) file=opencode-linux-x64-baseline.tar.gz; sum="${OPENCODE_SHA256_AMD64}" ;; \
+        arm64) file=opencode-linux-arm64.tar.gz; sum="${OPENCODE_SHA256_ARM64}" ;; \
+        *) echo "no OpenCode for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+      esac \
+   && curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/${file}" -o /tmp/opencode.tar.gz \
+   && echo "${sum}  /tmp/opencode.tar.gz" | sha256sum -c --quiet - \
+   && tar -tvzf /tmp/opencode.tar.gz \
+   && mkdir /tmp/opencode && tar -xzf /tmp/opencode.tar.gz -C /tmp/opencode \
+   && bin="$(find /tmp/opencode -type f -name opencode | head -n 1)" \
+   && [ -n "${bin}" ] \
+   && install -d -m 0755 -o root -g root /opt/opencode \
+   && install -m 0755 -o root -g root "${bin}" /opt/opencode/opencode \
+   && rm -rf /tmp/opencode /tmp/opencode.tar.gz \
+   && home="$(mktemp -d)" && chown nobody:nogroup "${home}" \
+   && out="$(setpriv --reuid=nobody --regid=nogroup --clear-groups env -i HOME="${home}" TMPDIR="${home}" PATH=/usr/bin:/bin OPENCODE_DISABLE_MODELS_FETCH=true OPENCODE_DISABLE_AUTOUPDATE=true /opt/opencode/opencode --version </dev/null 2>/dev/null | tail -n 1)" \
+   && rm -rf "${home}" \
+   && echo "opencode: ${out}" \
+   && { [[ "${out}" == *"${OPENCODE_VERSION}"* ]] || { echo "opencode is not version ${OPENCODE_VERSION}" >&2; exit 1; }; } \
+   && { echo "opencode ${out}"; sha256sum /opt/opencode/opencode; } | tee -a /opt/board/agent-clis.txt; \
+    fi
+RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
+ && groupadd --gid 1102 tmp-builder && groupadd --gid 1103 tmp-assistant && groupadd --gid 1104 shell && groupadd --gid 1105 files \
+ && n=1110; for who in claude codex cursor agy script work quiet runner job db copilot opencode; do groupadd --gid "$n" "ask-$who"; n=$((n + 1)); done \
+ && add() { useradd --uid "$2" --user-group --no-create-home --home-dir "${5:-/home/$1}" --shell "$3" --groups "$4" "$1"; } \
+ && add runner 1001 /usr/sbin/nologin repo,memory,ask-claude,ask-codex,ask-cursor,ask-agy,ask-copilot,ask-opencode,ask-script,ask-work,ask-quiet,ask-job,ask-db,files,shell \
+ && add claude 1002 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && add codex 1003 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && add cursor 1004 /bin/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner,shell \
+ && add agy 1005 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && add work 1006 /bin/bash repo,tmp-builder,ask-runner,ask-db,files,shell \
+ && add quiet 1007 /bin/bash memory,tmp-assistant,ask-runner,ask-db,shell \
+ && add script 1008 /usr/sbin/nologin ask-runner,ask-db,files,shell \
+ && add db 1009 /usr/sbin/nologin ask-db,shell /var/lib/board/db \
+ && add job 1010 /usr/sbin/nologin ask-runner,ask-db,files,shell \
+ && add copilot 1011 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && add opencode 1012 /opt/board/shim/bash repo,memory,tmp-builder,tmp-assistant,ask-work,ask-quiet,ask-runner \
+ && test "$(getent group ask-copilot | cut -d: -f3)" = 1120 \
+ && test "$(getent group ask-opencode | cut -d: -f3)" = 1121 \
+ && chmod 0755 /home \
+ && for who in runner claude codex cursor agy copilot opencode work quiet script job; do install -d -m 0700 -o "$who" -g "$who" "/home/$who"; done \
+ && printf '{"layout": "users", "phase": "done", "manifest": {}}\n' > /home/.board-homes && chmod 0600 /home/.board-homes \
+ && chown work:repo /workspace && chmod 2775 /workspace \
+ && install -d -m 0755 /run/board \
+ && for who in claude codex cursor agy copilot opencode script work quiet runner job; do install -d -m 2750 -o root -g "ask-$who" "/run/board/$who"; done \
+ && install -d -m 2750 -o db -g ask-db /run/board/db \
+ && ln -s /run/board/db /run/postgresql \
+ && install -d -m 0755 /var/lib/board && install -d -m 0700 -o db -g db /var/lib/board/db \
+ && install -d -m 2775 -o root -g files /files \
+ && install -d -m 2710 -o runner -g script /run/board/script-out \
+ && install -d -m 2710 -o runner -g job /run/board/job-out \
+ && install -d -m 0755 /tmp/board \
+ && install -d -m 3770 -o root -g tmp-builder /tmp/board/builder \
+ && install -d -m 3770 -o root -g tmp-assistant /tmp/board/assistant \
+ && find / -xdev -type f -perm /6000 -exec chmod ug-s {} + \
+ && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+
+# The runner, the start program and the exec services, and the template a new workspace starts from.
+COPY --from=build /src/runner/package.json /opt/board/runner/package.json
+COPY --from=build /src/runner/dist /opt/board/runner/dist
+COPY runner/exec/ /opt/board/runner/exec/
+COPY workspace-template /opt/board/workspace-template
+RUN chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
+ && python3 -I -c 'import ctypes, socket, os, pty, termios; socket.send_fds; os.pidfd_open' \
+ && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-prep
+
+# A user of its own for each project a workspace holds, a fixed pool of four
+# (project1 to project4, uids 1201 to 1204; runner/src/projects.ts, PROJECT_SLOTS), each with the
+# folder its checkout, environment and home are in (/var/lib/board/projects/project<n>, its own,
+# outside the repo: none of work, script, job, the CLI users or another project's user can write
+# it, and of them only work and quiet, through the group project-read, can read it), an exec
+# service only the runner may ask (ask-project<n>), and through board-start's packet filter a way
+# out only through the runner's proxy (port 4600 + n). Like script and job, it reaches the
+# database as the writing role, the file space, and the runner's socket for its widgets' scripts.
+# Like theirs, its scripts' BOARD_SECRETS_OUT files are the runner's, in a folder of its own whose
+# group is the project's user's own group (/run/board/project-out/project<n>, runner:project<n>,
+# mode 2710): it can write its run's file there and list or read nothing; no other user can enter it.
+# The folders are in the container's own layer: a workspace made again fetches its projects again
+# from the hub's record. A project's service runs with its keeper's id (1300 + n) as its real and
+# saved one (board-start): no user of the image may have it.
+RUN groupadd --gid 1200 project-read \
+ && install -d -m 0711 -o root -g root /run/board/project-out \
+ && for n in 1 2 3 4; do \
+      groupadd --gid "$((1210 + n))" "ask-project${n}" \
+   && useradd --uid "$((1200 + n))" --user-group --no-create-home --home-dir "/var/lib/board/projects/project${n}/home" --shell /usr/sbin/nologin --groups ask-runner,ask-db,files,shell "project${n}" \
+   && test "$(id -g "project${n}")" = "$((1200 + n))" \
+   && install -d -m 2750 -o root -g "ask-project${n}" "/run/board/project${n}" \
+   && install -d -m 2710 -o runner -g "project${n}" "/run/board/project-out/project${n}" \
+   && test "$(getent group "project${n}" | cut -d: -f4)" = ""; \
+    done \
+ && usermod --append --groups project-read work \
+ && usermod --append --groups project-read quiet \
+ && usermod --append --groups ask-project1,ask-project2,ask-project3,ask-project4 runner \
+ && install -d -m 0755 -o root -g root /var/lib/board/projects \
+ && install -d -m 0755 -o runner -g runner /var/lib/board/project-commands \
+ && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g project-read "/var/lib/board/projects/project${n}"; done \
+ && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
+ && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-project \
+ && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+# The projects' own commands on an assistant's search path also in a login shell (a CLI's
+# commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
+# (/var/lib/board/project-commands/project<n>, one link per declared command), never an environment.
+COPY docker/profile/board-projects.sh /etc/profile.d/board-projects.sh
+RUN chmod 0644 /etc/profile.d/board-projects.sh \
+ && test "$(env -i BOARD_PROJECT_PATH=/var/lib/board/project-commands/project1:/var/lib/board/projects/project1/env/bin:/etc bash -l -c 'echo "$PATH"' | tr ':' '\n' | grep -c '^/var/lib/board/project-commands/project1$\|^/var/lib/board/projects/project1/env/bin$\|^/etc$')" = 1
+
+# Claude Code, Codex, GitHub Copilot CLI and the Antigravity CLI: their commands run apart from their
+# logins.
+#
+# - board-sh is installed as bash, sh and zsh in /opt/board/shim, which comes first on the CLI's
+#   search path; it is the user claude's shell (above) and SHELL and CLAUDE_CODE_SHELL of its runs.
+#   It hands every command to work (builder run) or quiet (assistant or routine run). VERSION is the
+#   real bash's first line, which board-sh gives when asked for its version.
+# - The real shells are not executable for claude, codex, copilot and agy: they belong to root and
+#   the group shell, which has every user but these four, mode 0750. A CLI that falls back to a real
+#   shell then fails loudly. The build fails if any of them can still run one of /etc/shells.
+# - For Codex: board-sh is codex's shell too, its commands and file tools act in its
+#   environment (board-codex-env, which the work or quiet service runs), and nothing of a command
+#   ever runs as codex.
+# - For GitHub Copilot CLI: board-sh is copilot's shell, and COPILOT_BASH_PATH of its
+#   runs (the CLI starts each command as `<that bash> --norc --noprofile -c <command>`, without a
+#   terminal, seen with 1.0.116).
+# - For the Antigravity CLI: board-sh is agy's shell, and the first bash on its search
+#   path (it starts each command as `<that bash> -c <command>` on a pseudo-terminal, seen with 1.5.17). What its own file
+#   tools make is only agy's to write (seen); runner/exec/board-agy-share, run as agy, gives the group
+#   its right to write after each write and at the end of every run.
+# - `git` in the same folder refuses (board-git), as git does outside a
+#   repository, so that the CLI's own git, which would run as claude, never runs; the agent's git
+#   commands run as work, whose search path has no shim.
+# - Claude Code's managed settings and managed MCP configuration (docker/claude-code/), owned by
+#   root and readable by everyone, which no user of the workspace can change: deny rules for its
+#   own file tools, no hooks, no MCP server but the connectors of the claude.ai account, and no
+#   messages from other sessions.
+COPY docker/claude-code/managed-settings.json docker/claude-code/managed-mcp.json /etc/claude-code/
+# For Codex: what an administrator pins (/etc/codex/requirements.toml), and the fixed
+# configuration and environments files that the runner writes into Codex's home before every run
+# (runner/exec/board-codex-home reads them from /opt/board/codex). All root's and readable by all.
+COPY docker/codex/requirements.toml /etc/codex/
+COPY docker/codex/config.toml docker/codex/environments.toml /opt/board/codex/
+# For GitHub Copilot CLI: what an administrator sets for every user of the device
+# (/etc/github-copilot/managed-settings.json, which the program takes only when it is root's and
+# writable by nobody else: no MCP servers, hooks, skills, agents or extensions but managed ones, no
+# plugin marketplace, no computer or browser use, no remote control), and the fixed settings, MCP
+# and language server files that the runner writes into its home before every run
+# (runner/exec/board-copilot-home reads them from /opt/board/copilot). Its file tools' deny rules are
+# not here but on the command line of every run (runner/src/agents/copilot.ts): permission rules in
+# this file leave every request they do not name to a question, which an unattended run answers no
+# (seen with 1.0.116).
+COPY docker/copilot/managed-settings.json /etc/github-copilot/
+COPY docker/copilot/settings.json docker/copilot/mcp-config.json docker/copilot/lsp-config.json /opt/board/copilot/
+# For the Antigravity CLI: what root's file sets for every user of the machine
+# (/etc/antigravity/admin_settings.json, which the program reads after its user's settings and its
+# environment: no plugins, and an allow-list of MCP servers whose one entry is a program of the image
+# that refuses, so that the CLI starts no MCP server a repo or its home names), and the fixed files
+# that the runner writes into its home before every run (runner/exec/board-agy-home reads them from
+# /opt/board/antigravity): the deny rules for its file tools, no hooks, no MCP servers, and the
+# runner's agent definitions, one per internet level.
+COPY docker/antigravity/admin_settings.json /etc/antigravity/
+COPY docker/antigravity/settings.json docker/antigravity/config.json docker/antigravity/hooks.json docker/antigravity/mcp_config.json /opt/board/antigravity/
+COPY docker/antigravity/agents/ /opt/board/antigravity/agents/
+# For OpenCode: its fixed configuration (docker/opencode/opencode.json), in the
+# folder every start of it takes as its configuration folder (XDG_CONFIG_HOME, which the runner sets),
+# and as /etc/opencode/opencode.json, the administrator's file it merges last (also in a terminal of the
+# workspace), which sets these values but removes nothing another file named: the switches that the
+# image's `opencode` program sets (runner/exec/board-opencode) are what keep the repository out.
+# Both root's, which no user of the workspace can change; the folder holds the .gitignore OpenCode
+# would otherwise try to write there. runner/exec/board-opencode-home clears what
+# it would still read from its home.
+COPY docker/opencode/opencode.json /etc/opencode/
+COPY docker/opencode/opencode.json /opt/board/opencode/xdg/opencode/
+# The database's configuration, root's, which no user of the workspace can change.
+# `extensions` names those the set-up creates in the workspace's database (none by default); the
+# two roles can add none themselves.
+COPY docker/postgres/ /etc/board/db/
+RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmod 0644 /etc/board/db/* \
+ && python3 -I -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' /opt/board/runner/exec/board-db /opt/board/runner/exec/board-start /opt/board/runner/exec/board-agy-login /opt/board/runner/exec/board-agy-home /opt/board/runner/exec/board-agy-refuse /opt/board/runner/exec/board-agy-share /opt/board/runner/exec/board_share.py /opt/board/runner/exec/board-copilot-login /opt/board/runner/exec/board-copilot-home /opt/board/runner/exec/board-opencode-home /opt/board/runner/exec/board-opencode /opt/board/runner/exec/board-keep \
+ && printf 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore\n' > /opt/board/opencode/xdg/opencode/.gitignore \
+ && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \
+ && if [ "${WITH_OPENCODE}" = "1" ]; then \
+      ln -s /opt/board/runner/exec/board-opencode /usr/local/bin/opencode \
+   && home="$(mktemp -d)" && chown opencode:opencode "${home}" \
+   && out="$(setpriv --reuid=opencode --regid=opencode --init-groups env -i HOME="${home}" TMPDIR="${home}" PATH=/usr/local/bin:/usr/bin:/bin opencode --version </dev/null 2>/dev/null | tail -n 1)" \
+   && rm -rf "${home}" \
+   && { [[ "${out}" == *"${OPENCODE_VERSION}"* ]] || { echo "opencode, started by its name as opencode, did not answer through the image's program (got: ${out})" >&2; exit 1; }; }; \
+    fi \
+ && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("opencode"); os.setgroups(os.getgrouplist("opencode", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/opencode", "/opt/board/opencode", "/usr/local/bin", "/opt/board/runner/exec"] + [os.path.join(d, n) for top in ("/etc/opencode", "/opt/board/opencode", "/opt/opencode") for d, ds, fs in os.walk(top) for n in ds + fs] + [p for p in ("/usr/local/bin/opencode", "/opt/opencode") if os.path.exists(p)]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("opencode can write " + " ".join(left[:5]) if left else 0)'
+RUN install -d -m 0755 /opt/board/shim \
+ && for name in bash sh zsh; do ln -s /opt/board/runner/exec/board-sh "/opt/board/shim/$name"; done \
+ && ln -s /opt/board/runner/exec/board-git /opt/board/shim/git \
+ && bash --version | head -n 1 > /opt/board/shim/VERSION \
+ && chmod 0644 /opt/board/shim/VERSION \
+ && chown -R root:root /etc/claude-code && chmod 0755 /etc/claude-code && chmod 0644 /etc/claude-code/*.json \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/claude-code/managed-settings.json /etc/claude-code/managed-mcp.json \
+ && chown -R root:root /etc/codex /opt/board/codex && chmod 0755 /etc/codex /opt/board/codex && chmod 0644 /etc/codex/* /opt/board/codex/* \
+ && python3 -I -c 'import sys, tomllib; [tomllib.load(open(f, "rb")) for f in sys.argv[1:]]' /etc/codex/requirements.toml /opt/board/codex/config.toml /opt/board/codex/environments.toml \
+ && chown -R root:root /etc/github-copilot /opt/board/copilot && chmod 0755 /etc/github-copilot /opt/board/copilot && chmod 0644 /etc/github-copilot/* /opt/board/copilot/* \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/github-copilot/managed-settings.json /opt/board/copilot/settings.json /opt/board/copilot/mcp-config.json /opt/board/copilot/lsp-config.json \
+ && chown -R root:root /etc/antigravity /opt/board/antigravity && chmod 0755 /etc/antigravity /opt/board/antigravity /opt/board/antigravity/agents && chmod 0644 /etc/antigravity/* /opt/board/antigravity/*.json /opt/board/antigravity/agents/* \
+ && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/antigravity/admin_settings.json /opt/board/antigravity/settings.json /opt/board/antigravity/config.json /opt/board/antigravity/hooks.json /opt/board/antigravity/mcp_config.json \
+ && for shell in $(grep '^/' /etc/shells | xargs -n1 readlink -f | sort -u); do chgrp shell "$shell" && chmod 0750 "$shell"; done \
+ && for cli in claude codex copilot agy opencode; do python3 -I -c 'import os, pwd, sys; name = sys.argv[1]; pw = pwd.getpwnam(name); os.setgroups(os.getgrouplist(name, pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); left = [s for s in sys.argv[2:] if os.access(s, os.X_OK)]; sys.exit(name + " can still run " + " ".join(left) if left else 0)' "$cli" $(grep '^/' /etc/shells) || exit 1; done \
+ && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("work"); os.setgroups(os.getgrouplist("work", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); sys.exit(0 if os.access("/bin/bash", os.X_OK) and os.access("/bin/sh", os.X_OK) else "work cannot run the real shells")' \
+ && /opt/board/shim/bash --version
+
+# GitHub Copilot CLI takes the managed settings (its log says so: "device MDM policy
+# loaded" with the keys it took), and the user copilot can write nothing of the program's code. The
+# run is one prompt to a model address where nothing listens, as copilot, offline, with the proxy
+# variables at the build's listener (build-check.mjs, which fails the step when anything is asked
+# through them): it ends with an error once the settings are read, and nothing signs in. Afterwards
+# the unpacked tree is still the recorded one.
+RUN if [ "${WITH_COPILOT}" = "1" ]; then \
+      case "$(dpkg --print-architecture)" in \
+        amd64) tree="${COPILOT_TREE_SHA256_AMD64}" ;; \
+        arm64) tree="${COPILOT_TREE_SHA256_ARM64}" ;; \
+      esac \
+   && export HOME="$(mktemp -d)" \
+   && chown copilot:copilot "${HOME}" \
+   && printf 'Say nothing.\n' | node /tmp/board-build/build-check.mjs offline --any-exit /tmp/board-build/managed.txt -- \
+        setpriv --reuid=copilot --regid=copilot --init-groups env HOME="${HOME}" COPILOT_OFFLINE=true COPILOT_DISABLE_LOGIN_SHELL_ENV=1 COPILOT_PROVIDER_BASE_URL=http://127.0.0.1:9/v1 COPILOT_PROVIDER_TYPE=openai COPILOT_PROVIDER_API_KEY=none \
+        copilot --model gpt-5.5 --output-format json --no-ask-user --no-auto-update --disable-client-telemetry \
+   && loaded="$(cat "${HOME}"/.copilot/logs/*.log 2>/dev/null | grep -o 'device MDM policy loaded: [^{]*' | head -n 1)" \
+   && echo "copilot: ${loaded:-no managed settings loaded}" \
+   && { [[ "${loaded}" == *allowManagedMcpServersOnly* && "${loaded}" == *strictPluginOnlyCustomization* ]] || { echo "GitHub Copilot CLI did not load /etc/github-copilot/managed-settings.json" >&2; exit 1; }; } \
+   && rm -rf "${HOME}" \
+   && { [ "$(node /tmp/board-build/build-check.mjs tree /opt/copilot)" = "${tree}" ] || { echo "the unpacked code of GitHub Copilot CLI changed during the check of the managed settings" >&2; exit 1; }; } \
+   && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("copilot"); os.setgroups(os.getgrouplist("copilot", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/usr/local/bin/copilot", "/opt", "/opt/copilot"] + [os.path.join(d, n) for d, ds, fs in os.walk("/opt/copilot") for n in ds + fs]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("copilot can write " + " ".join(left[:5]) if left else 0)'; \
+    fi \
+ && rm -rf /tmp/board-build
+
+# The Antigravity CLI takes root's file (its log says "[Admin Control]
+# OverrideCascadeConfig with admin controls"; a file it cannot parse it ignores as a whole, "Ignoring
+# admin settings", seen with 1.5.17), agy can change none of it nor of its fixed files, and the program
+# that its workflow tool and its one allowed MCP server are told to use refuses. The run is one prompt
+# to a model address where nothing listens, as agy, for at most 20 seconds; nothing signs in.
+RUN if [ "${WITH_ANTIGRAVITY}" = "1" ]; then \
+      export HOME="$(mktemp -d)" \
+   && chown agy:agy "${HOME}" \
+   && { setpriv --reuid=agy --regid=agy --init-groups env HOME="${HOME}" PATH=/usr/local/bin:/usr/bin:/bin AGY_LLM_GATEWAY_URL=http://127.0.0.1:9 AGY_LLM_GATEWAY_WIRE_PROTOCOL=openai AGY_LLM_GATEWAY_API_KEY=none \
+          timeout 20 agy --output-format stream-json --dangerously-skip-permissions -p 'Say nothing.' </dev/null >/dev/null 2>&1 || true; } \
+   && log="$(cat "${HOME}"/.gemini/antigravity-cli/log/*.log 2>/dev/null || true)" \
+   && { [[ "${log}" == *"OverrideCascadeConfig with admin controls"* && "${log}" != *"Ignoring admin settings"* ]] || { echo "the Antigravity CLI did not take /etc/antigravity/admin_settings.json" >&2; exit 1; }; } \
+   && echo "agy: took /etc/antigravity/admin_settings.json" \
+   && rm -rf "${HOME}"; \
+    fi \
+ && python3 -I -c 'import os, pwd, sys; pw = pwd.getpwnam("agy"); os.setgroups(os.getgrouplist("agy", pw.pw_gid)); os.setgid(pw.pw_gid); os.setuid(pw.pw_uid); paths = ["/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec"] + [os.path.join(d, n) for top in ("/etc/antigravity", "/opt/board/antigravity", "/opt/board/runner/exec") for d, ds, fs in os.walk(top) for n in ds + fs]; left = [p for p in paths if os.access(p, os.W_OK)]; sys.exit("agy can write " + " ".join(left[:5]) if left else 0)' \
+ && { /opt/board/runner/exec/board-agy-refuse -I -c 'print(1)' 2>/dev/null; test $? -eq 126 || { echo "board-agy-refuse does not refuse" >&2; exit 1; }; }
+
+# No workspace token in the image, whatever the file that held it was called. A
+# token file put by mistake into a folder this image copies (the runner's programs, the template, the
+# CLIs' fixed files) fails the build here, naming the file and never its content.
+RUN if grep -rsEIl 'bw_[A-Za-z0-9_-]{43}' /opt/board /etc/board /etc/claude-code /etc/codex /etc/github-copilot /etc/antigravity /etc/opencode 2>/dev/null; then echo "the files named above hold a workspace token's form: a token was in the folder this image is built from; move it out (compose.workspace.yaml reads it from workspace-token beside it, which every build leaves out) and build again" >&2; exit 1; fi
+
+# No HOME here: each user gets its own from the start program or from docker exec --user. Every
+# program finds the workspace's database without being told (PGHOST, PGDATABASE), and libpq
+# refuses a listener that is not the database server's own user (PGREQUIREPEER); BOARD_FILES is
+# the file space. The Antigravity CLI's workflow tool is told to use a program that refuses,
+# also in a terminal of scripts/ws (the runner sets it for every start of agy too).
+ENV WORKSPACE_DIR=/workspace \
+    BOARD_TEMPLATE_DIR=/opt/board/workspace-template \
+    ANTIGRAVITY_PYTHON=/opt/board/runner/exec/board-agy-refuse \
+    PGHOST=/run/board/db \
+    PGDATABASE=board \
+    PGREQUIREPEER=db \
+    BOARD_FILES=/files
+
+WORKDIR /workspace
+ENTRYPOINT ["/opt/board/runner/exec/board-start"]
+CMD ["node", "/opt/board/runner/dist/main.js"]

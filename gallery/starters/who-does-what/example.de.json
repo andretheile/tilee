@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "id": "w1", "text": "Müll rausbringen", "for": null, "done": false },
+    { "id": "w2", "text": "Pflanzen gießen", "for": null, "done": true },
+    { "id": "w3", "text": "Paket beim Nachbarn abholen", "for": null, "done": false },
+    { "id": "w4", "text": "Geschenk für Oma kaufen", "for": null, "done": false },
+    { "id": "w5", "text": "Bad putzen", "for": null, "done": false }
+  ]
+}

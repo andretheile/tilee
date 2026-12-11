@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Running",
+  "description": "Runs from Garmin (table runs, filled by the Garmin sync): km per week for the last 12 weeks against the weekly goal, weekly pace, the last 5 runs. Data document: { weeklyGoalKm, updatedAt }; the runs come from the queries.",
+  "size": { "w": 6, "h": 5 },
+  "dataVersion": 1,
+  "queries": {
+    "weeks": {
+      "sql": "select to_char(date_trunc('week', start_time at time zone $2), 'YYYY-MM-DD') as week, round(sum(distance_m) / 1000.0, 1) as km, count(*) as runs, round(sum(duration_s) / nullif(sum(distance_m) / 1000.0, 0)) as pace_s from runs where start_time >= ($1::date)::timestamp at time zone $2 group by 1 order by 1",
+      "params": ["date", "text"]
+    },
+    "recent": {
+      "sql": "select start_time, name, distance_m, duration_s, avg_hr from runs order by start_time desc limit $1::int",
+      "params": ["number"]
+    },
+    "year": {
+      "sql": "select round(sum(distance_m) / 1000.0) as km, count(*) as runs from runs where start_time >= $1",
+      "params": ["date"]
+    }
+  }
+}

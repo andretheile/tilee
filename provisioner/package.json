@@ -1,0 +1,24 @@
+{
+  "name": "@tilee/provisioner",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The provisioner: makes and removes workspaces when the hub asks, with the Docker socket, no network and its own settings",
+  "bin": {
+    "board-provisioner": "./dist/main.js"
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

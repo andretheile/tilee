@@ -1,0 +1,147 @@
+[
+  {
+    "id": "parcels",
+    "en": { "title": "Parcels on their way", "text": "Every parcel announced in your mail, with the carrier, the expected day and a tracking link.", "ask": "Show me the parcels I'm waiting for, read from the shipping emails in my inbox: what it is, the carrier, the expected day and a link to track it. Put one into Now on the day it arrives.", "needs": "Your mailbox, connected for reading" },
+    "de": { "title": "Pakete unterwegs", "text": "Jedes Paket aus deinen Versandmails, mit Paketdienst, voraussichtlichem Tag und Link zur Sendungsverfolgung.", "ask": "Zeig mir die Pakete, auf die ich warte, aus den Versandmails in meinem Postfach: was es ist, der Paketdienst, der voraussichtliche Tag und ein Link zur Sendungsverfolgung. Am Liefertag soll es in „Jetzt“ stehen.", "needs": "Dein Postfach, zum Lesen verbunden" }
+  },
+  {
+    "id": "mail-tasks",
+    "en": { "title": "To-dos from my mail", "text": "What people asked you to do by email, with who asked and by when.", "ask": "Go through my emails of the last two weeks and list what people asked me to do, with who asked and by when. Every morning, add what came in overnight.", "needs": "Your mailbox, connected for reading, and a morning routine" },
+    "de": { "title": "Aufgaben aus meinen Mails", "text": "Worum dich Leute per Mail gebeten haben, mit wer und bis wann.", "ask": "Geh meine Mails der letzten zwei Wochen durch und schreib auf, worum mich jemand gebeten hat, mit wem und bis wann. Jeden Morgen soll dazukommen, was über Nacht reinkam.", "needs": "Dein Postfach, zum Lesen verbunden, und eine Routine am Morgen" }
+  },
+  {
+    "id": "price-rises",
+    "en": { "title": "Price rises and renewals", "text": "Letters about higher prices, renewals and new terms, spotted in your mail before the deadline to object.", "ask": "Watch my inbox for emails about price increases, contract renewals and changed terms. List each with the provider, the old and new price and the last day I can object or cancel, and add it to my contracts tile.", "needs": "Your mailbox, connected for reading" },
+    "de": { "title": "Preiserhöhungen und Verlängerungen", "text": "Mails über höhere Preise, Verlängerungen und neue Bedingungen, gefunden, bevor die Widerspruchsfrist endet.", "ask": "Behalte mein Postfach im Blick: Mails über Preiserhöhungen, Vertragsverlängerungen und geänderte Bedingungen. Zeig jede mit Anbieter, altem und neuem Preis und dem letzten Tag für Widerspruch oder Kündigung, und trag sie in meine Verträge ein.", "needs": "Dein Postfach, zum Lesen verbunden" }
+  },
+  {
+    "id": "bank-subscriptions",
+    "en": { "title": "Subscriptions hiding in my account", "text": "Every charge that comes back each month or year, found in your bank statement.", "ask": "Here is a CSV export of my current account for the last year. Find every payment that repeats monthly, quarterly or yearly, show what it costs me a month in total, and mark the ones that aren't in my contracts tile yet.", "needs": "A CSV export of your account, attached in the chat" },
+    "de": { "title": "Abos auf meinem Konto", "text": "Alles, was jeden Monat oder jedes Jahr abgebucht wird, aus deinem Kontoauszug gesucht.", "ask": "Hier ist ein CSV-Export meines Girokontos vom letzten Jahr. Such alle Zahlungen, die sich monatlich, vierteljährlich oder jährlich wiederholen, zeig, was sie mich zusammen im Monat kosten, und markier die, die noch nicht in meinen Verträgen stehen.", "needs": "Ein CSV-Export deines Kontos, im Chat angehängt" }
+  },
+  {
+    "id": "my-day",
+    "en": { "title": "Today at a glance", "text": "Today's appointments next to what is due, so the whole day fits on one tile.", "ask": "Show today's appointments from my calendar next to the tasks and deadlines due today from my other tiles. Put the next appointment into Now an hour before it starts.", "needs": "Your calendar, connected" },
+    "de": { "title": "Mein Tag", "text": "Die Termine von heute neben dem, was heute fällig ist, damit der ganze Tag auf eine Kachel passt.", "ask": "Zeig meine Termine von heute aus dem Kalender neben den Aufgaben und Fristen, die heute auf meinen anderen Kacheln fällig sind. Den nächsten Termin eine Stunde vorher in „Jetzt“.", "needs": "Dein Kalender, verbunden" }
+  },
+  {
+    "id": "running-week",
+    "en": { "title": "My running week", "text": "This week's runs from your sports watch against your plan, with distance and pace.", "ask": "Show my running week: each run from my watch with distance, time and pace, and how far I am from this week's plan of 35 km. On Sunday evening, compare the week with the one before.", "needs": "Your sports watch's account (Garmin, Strava or similar), connected" },
+    "de": { "title": "Meine Laufwoche", "text": "Die Läufe dieser Woche von deiner Sportuhr gegen deinen Plan, mit Strecke und Tempo.", "ask": "Zeig meine Laufwoche: jeden Lauf von meiner Uhr mit Strecke, Zeit und Tempo und wie weit ich vom Wochenplan von 35 km weg bin. Sonntagabend den Vergleich mit der Woche davor.", "needs": "Das Konto deiner Sportuhr (Garmin, Strava oder ähnlich), verbunden" }
+  },
+  {
+    "id": "portfolio-drift",
+    "en": { "title": "Portfolio drift", "text": "How far your holdings have moved from the mix you chose, and which part is past your line.", "ask": "My target is 70 % world equities, 20 % emerging markets and 10 % bonds. Show how far my portfolio is from that, with prices updated every evening, and put it into Now when a part is more than 5 points off.", "needs": "Your holdings, typed in or as an export from your bank; prices from a public source" },
+    "de": { "title": "Depot-Abweichung", "text": "Wie weit dein Depot von der Aufteilung abweicht, die du gewählt hast, und welcher Teil über deiner Grenze liegt.", "ask": "Mein Ziel sind 70 % Aktien Welt, 20 % Schwellenländer und 10 % Anleihen. Zeig, wie weit mein Depot davon weg ist, mit Kursen jeden Abend, und setz es in „Jetzt“, wenn ein Teil mehr als 5 Punkte abweicht.", "needs": "Deine Positionen, eingetippt oder als Export deiner Bank; Kurse aus einer öffentlichen Quelle" }
+  },
+  {
+    "id": "bins",
+    "en": { "title": "Which bin goes out tomorrow", "text": "The collection days for your street, with tomorrow's bin in Now the evening before.", "ask": "Show which bin is collected next at my address, from my council's collection calendar, and put it into Now the evening before: black, brown, yellow or paper.", "needs": "Your street and the collection calendar (a calendar link or the PDF)" },
+    "de": { "title": "Welche Tonne morgen raus muss", "text": "Die Abfuhrtermine für deine Straße, und am Abend davor steht die Tonne in „Jetzt“.", "ask": "Zeig, welche Tonne als Nächstes bei mir abgeholt wird, aus dem Abfuhrkalender meiner Stadt, und setz sie am Abend vorher in „Jetzt“: Restmüll, Bio, Gelber Sack oder Papier.", "needs": "Deine Straße und der Abfuhrkalender (ein Kalender-Link oder das PDF)" }
+  },
+  {
+    "id": "departures",
+    "en": { "title": "Next departures from my stop", "text": "The next buses and trains from your stop, with delays, so you know when to leave.", "ask": "Show the next departures from my stop for the coming 30 minutes, with delays, and how many minutes I have until I need to leave the house (I need 6 minutes to the stop).", "needs": "Your stop, and a timetable service for your area" },
+    "de": { "title": "Abfahrten an meiner Haltestelle", "text": "Die nächsten Busse und Bahnen an deiner Haltestelle, mit Verspätung, damit du weißt, wann du losmusst.", "ask": "Zeig die nächsten Abfahrten an meiner Haltestelle für die kommenden 30 Minuten, mit Verspätungen, und wie viele Minuten ich noch habe, bis ich losmuss (ich brauche 6 Minuten zur Haltestelle).", "needs": "Deine Haltestelle und ein Fahrplandienst für deine Gegend" }
+  },
+  {
+    "id": "pull-requests",
+    "en": { "title": "Pull requests waiting for me", "text": "Reviews you were asked for and your own open pull requests, with how long each has waited.", "ask": "Show the pull requests on GitHub that wait for my review and my own open ones with the state of their checks, oldest first. Put one into Now when it has waited more than two days.", "needs": "A GitHub token that can read your repositories" },
+    "de": { "title": "Pull Requests für mich", "text": "Reviews, um die du gebeten wurdest, und deine eigenen offenen Pull Requests, mit Wartezeit.", "ask": "Zeig die Pull Requests auf GitHub, die auf mein Review warten, und meine eigenen offenen mit dem Stand ihrer Checks, die ältesten zuerst. Wenn einer länger als zwei Tage wartet, in „Jetzt“.", "needs": "Ein GitHub-Token, das deine Repositories lesen darf" }
+  },
+  {
+    "id": "servers-up",
+    "en": { "title": "Are my servers up?", "text": "A green or red light for each of your sites, checked every few minutes, with the last outage.", "ask": "Check every five minutes whether my sites answer, show each one green or red with its response time and when it was last down, and put a site into Now while it is down.", "needs": "The addresses to check" },
+    "de": { "title": "Laufen meine Server?", "text": "Grün oder Rot für jede deiner Seiten, alle paar Minuten geprüft, mit dem letzten Ausfall.", "ask": "Prüf alle fünf Minuten, ob meine Seiten antworten, zeig jede grün oder rot mit Antwortzeit und wann sie zuletzt weg war, und setz eine Seite in „Jetzt“, solange sie nicht erreichbar ist.", "needs": "Die Adressen, die geprüft werden sollen" }
+  },
+  {
+    "id": "school-letters",
+    "en": { "title": "Dates from school and nursery", "text": "Trips, closures and things to bring, picked out of the letters from school and nursery.", "ask": "Read the emails from my children's school and nursery, and list every date in them: trips, closed days, parents' evenings and what to bring. Put tomorrow's into Now in the evening.", "needs": "Your mailbox, connected for reading" },
+    "de": { "title": "Termine aus Kita und Schule", "text": "Ausflüge, Schließtage und was mitmuss, aus den Elternbriefen von Kita und Schule.", "ask": "Lies die Mails von Kita und Schule meiner Kinder und schreib jeden Termin darin auf: Ausflüge, Schließtage, Elternabende und was mitgebracht werden muss. Was morgen ansteht, abends in „Jetzt“.", "needs": "Dein Postfach, zum Lesen verbunden" }
+  },
+  {
+    "id": "solar",
+    "en": { "title": "What my solar panels made", "text": "Today's yield from your balcony or roof panels, and how much of it you used yourself.", "ask": "Show what my solar panels produced today, this month and this year, with a curve for today, and how much that saved me at 32 cents a kilowatt hour.", "needs": "Access to your inverter (its local address or its maker's account)" },
+    "de": { "title": "Was mein Balkonkraftwerk bringt", "text": "Der Ertrag deiner Solarmodule heute, und wie viel davon du selbst verbraucht hast.", "ask": "Zeig, was meine Solarmodule heute, diesen Monat und dieses Jahr erzeugt haben, mit einer Kurve für heute, und wie viel mir das bei 32 Cent pro Kilowattstunde gespart hat.", "needs": "Zugang zu deinem Wechselrichter (seine Adresse im Heimnetz oder das Konto beim Hersteller)" }
+  },
+  {
+    "id": "cheap-power-hours",
+    "en": { "title": "Cheapest hours for electricity", "text": "Today's and tomorrow's hourly prices on a dynamic tariff, with the cheapest hours marked.", "ask": "I'm on a dynamic electricity tariff. Show the hourly prices for today and tomorrow and mark the three cheapest hours, so I know when to run the washing machine and charge the car.", "needs": "A dynamic tariff and where its prices can be read" },
+    "de": { "title": "Günstige Stromstunden", "text": "Die Stundenpreise von heute und morgen bei einem dynamischen Tarif, die günstigsten markiert.", "ask": "Ich habe einen dynamischen Stromtarif. Zeig die Stundenpreise für heute und morgen und markier die drei günstigsten Stunden, damit ich weiß, wann die Waschmaschine laufen und das Auto laden soll.", "needs": "Ein dynamischer Tarif und eine Stelle, an der seine Preise stehen" }
+  },
+  {
+    "id": "bridge-days",
+    "en": { "title": "Public holidays and bridge days", "text": "The coming public holidays of your federal state, and the days off that give the most free days.", "ask": "Show the public holidays of the coming twelve months for Bavaria and where a day or two of leave would make the longest stretch off, most free days per day of leave first.", "needs": null },
+    "de": { "title": "Feiertage und Brückentage", "text": "Die nächsten Feiertage deines Bundeslands und die Urlaubstage, die am meisten freie Tage bringen.", "ask": "Zeig die Feiertage der nächsten zwölf Monate für Bayern und wo ein oder zwei Urlaubstage die längste freie Zeit ergeben, die mit den meisten freien Tagen pro Urlaubstag zuerst.", "needs": null }
+  },
+  {
+    "id": "tax-receipts",
+    "en": { "title": "Receipts for the tax return", "text": "Everything worth claiming, collected through the year: tradespeople, donations, work things.", "ask": "Make a tile where I note receipts for my tax return through the year, grouped like the German return asks (tradespeople, donations, work equipment, health), with a total per group and where each receipt is.", "needs": null },
+    "de": { "title": "Belege für die Steuer", "text": "Alles, was sich absetzen lässt, übers Jahr gesammelt: Handwerker, Spenden, Arbeitsmittel.", "ask": "Bau mir eine Kachel, in der ich übers Jahr Belege für die Steuererklärung notiere, sortiert wie in der Erklärung (Handwerkerleistungen, Spenden, Arbeitsmittel, Krankheitskosten), mit Summe je Gruppe und wo der Beleg liegt.", "needs": null }
+  },
+  {
+    "id": "meal-plan",
+    "en": { "title": "Dinners for the week", "text": "A plan for each evening that turns into a shopping list with one tap.", "ask": "Make a meal plan for the week: one dinner per day that I can swap around, and a button that puts the missing ingredients onto my shopping list.", "needs": null },
+    "de": { "title": "Essensplan für die Woche", "text": "Ein Plan für jeden Abend, der mit einem Tipp zur Einkaufsliste wird.", "ask": "Bau mir einen Essensplan für die Woche: ein Abendessen pro Tag, das ich verschieben kann, und einen Knopf, der die fehlenden Zutaten auf meine Einkaufsliste setzt.", "needs": null }
+  },
+  {
+    "id": "plants",
+    "en": { "title": "Plants to water", "text": "Each plant with how often it needs water, and today's round at the top.", "ask": "Track my houseplants: each with how often it needs water, a tap when I've watered it, and the ones that are due today at the top. In Now on Saturday mornings if any are overdue.", "needs": null },
+    "de": { "title": "Pflanzen gießen", "text": "Jede Pflanze mit ihrem Gießrhythmus, und oben die Runde für heute.", "ask": "Behalte meine Zimmerpflanzen im Blick: jede mit ihrem Gießrhythmus, ein Tipp, wenn ich gegossen habe, und oben die, die heute dran sind. Samstagmorgens in „Jetzt“, wenn welche überfällig sind.", "needs": null }
+  },
+  {
+    "id": "medicine",
+    "en": { "title": "Medicines and refills", "text": "A tick for each dose, and how many days the pack lasts before you need a new prescription.", "ask": "Make a tile for my medicines: a tick per dose each day, how many tablets are left in each pack, and when I need a new prescription, a week before it runs out.", "needs": null },
+    "de": { "title": "Medikamente und Rezepte", "text": "Ein Haken pro Einnahme, und wie lange die Packung noch reicht, bevor ein neues Rezept fällig ist.", "ask": "Bau mir eine Kachel für meine Medikamente: ein Haken pro Einnahme am Tag, wie viele Tabletten noch in jeder Packung sind, und wann ich ein neues Rezept brauche, eine Woche bevor sie leer ist.", "needs": null }
+  },
+  {
+    "id": "baby-log",
+    "en": { "title": "Baby log", "text": "Feeds, naps and nappies with one tap each, shared between both parents.", "ask": "Make a baby log we both use: one tap for a feed, a nap or a nappy, the time since the last feed in large type, and today's totals. Both of us need to be able to tap it on our phones.", "needs": null },
+    "de": { "title": "Baby-Tagebuch", "text": "Stillen, Schlafen und Wickeln mit je einem Tipp, geteilt zwischen beiden Eltern.", "ask": "Bau ein Baby-Tagebuch, das wir beide benutzen: ein Tipp fürs Stillen, Schlafen oder Wickeln, groß die Zeit seit dem letzten Stillen und die Summen von heute. Wir müssen beide am Handy tippen können.", "needs": null }
+  },
+  {
+    "id": "fuel-log",
+    "en": { "title": "Fuel log", "text": "What the car uses per 100 km and costs per month, from the receipts you type in.", "ask": "Make a fuel log: at each fill-up I type in the litres, the price and the mileage, and it shows what the car uses per 100 km, what it costs per month, and a chart over the year.", "needs": null },
+    "de": { "title": "Tankbuch", "text": "Was das Auto auf 100 km braucht und im Monat kostet, aus den Tankbelegen, die du eintippst.", "ask": "Bau ein Tankbuch: Bei jedem Tanken tippe ich Liter, Preis und Kilometerstand ein, und es zeigt den Verbrauch auf 100 km, die Kosten im Monat und eine Kurve übers Jahr.", "needs": null }
+  },
+  {
+    "id": "overtime",
+    "en": { "title": "Hours and overtime", "text": "Start and end of each working day, and your overtime balance for the week and the month.", "ask": "Track my working hours: a tap when I start and when I stop, breaks subtracted, my 39-hour week as the target, and the overtime balance for this week and this month.", "needs": null },
+    "de": { "title": "Arbeitszeit und Überstunden", "text": "Beginn und Ende jedes Arbeitstags, und dein Überstundenkonto für Woche und Monat.", "ask": "Erfass meine Arbeitszeit: ein Tipp bei Beginn und bei Feierabend, Pausen abgezogen, meine 39-Stunden-Woche als Soll, und das Überstundenkonto für diese Woche und diesen Monat.", "needs": null }
+  },
+  {
+    "id": "reading-list",
+    "en": { "title": "Books I'm reading", "text": "What you are reading now with the page you are on, and the pile of what comes next.", "ask": "Make a reading list: the books I'm reading with the page I'm on and how far that is, the ones I want to read next, and the ones I finished this year with a rating.", "needs": null },
+    "de": { "title": "Was ich lese", "text": "Was du gerade liest, mit der Seite, auf der du bist, und dem Stapel, der als Nächstes kommt.", "ask": "Bau eine Leseliste: die Bücher, die ich gerade lese, mit der Seite und wie weit das ist, die, die ich als Nächstes lesen will, und die, die ich dieses Jahr fertig gelesen habe, mit Bewertung.", "needs": null }
+  },
+  {
+    "id": "daylight",
+    "en": { "title": "Daylight", "text": "Sunrise, sunset and how many minutes of light the day gains or loses, worked out for your town.", "ask": "Show today's sunrise and sunset for Hamburg, how long the day is, and how many minutes it gains or loses each day, with a curve of the whole year and today marked.", "needs": null },
+    "de": { "title": "Tageslicht", "text": "Sonnenaufgang, Sonnenuntergang und wie viele Minuten Licht der Tag gewinnt oder verliert, für deinen Ort berechnet.", "ask": "Zeig Sonnenaufgang und -untergang für Hamburg, wie lang der Tag ist und wie viele Minuten er täglich gewinnt oder verliert, mit einer Kurve übers Jahr und heute markiert.", "needs": null }
+  },
+  {
+    "id": "exchange-rate",
+    "en": { "title": "Exchange rate for my trip", "text": "Today's rate for the currency of your trip, with what your budget is worth there.", "ask": "I'm going to Norway in March. Show today's euro to krone rate from the European Central Bank, how it moved over the last three months, and what my 1,500 € travel budget is worth there.", "needs": null },
+    "de": { "title": "Wechselkurs für die Reise", "text": "Der Kurs von heute für die Währung deiner Reise, und was dein Budget dort wert ist.", "ask": "Ich fahre im März nach Norwegen. Zeig den heutigen Kurs Euro zu Krone von der Europäischen Zentralbank, wie er sich in den letzten drei Monaten bewegt hat, und was meine 1.500 € Reisekasse dort wert sind.", "needs": null }
+  },
+  {
+    "id": "packing-list",
+    "en": { "title": "Packing list", "text": "A list you reuse for every trip, ticked off while packing and reset for the next one.", "ask": "Make a packing list I can reuse: sections for clothes, toiletries, papers and tech, things I only need for some trips marked as such, and a button to untick everything for the next trip.", "needs": null },
+    "de": { "title": "Packliste", "text": "Eine Liste für jede Reise, beim Packen abgehakt und für die nächste wieder zurückgesetzt.", "ask": "Bau eine Packliste, die ich immer wieder nehmen kann: Abschnitte für Kleidung, Bad, Papiere und Technik, was ich nur für manche Reisen brauche, als solches markiert, und ein Knopf, der für die nächste Reise alles zurücksetzt.", "needs": null }
+  },
+  {
+    "id": "school-holidays",
+    "en": { "title": "School holidays", "text": "The next school holidays in your federal state, and how many weeks until each.", "ask": "Show the school holidays of North Rhine-Westphalia for this school year and the next, how many weeks until the next ones, and put them into Now a week before they start.", "needs": null },
+    "de": { "title": "Schulferien", "text": "Die nächsten Schulferien in deinem Bundesland, und wie viele Wochen es noch bis dahin sind.", "ask": "Zeig die Schulferien in Nordrhein-Westfalen für dieses und das nächste Schuljahr, wie viele Wochen es noch bis zu den nächsten sind, und eine Woche vorher in „Jetzt“.", "needs": null }
+  },
+  {
+    "id": "family-board",
+    "en": { "title": "Notes for the whole family", "text": "A shared pinboard: notes anyone in the family can add, with the newest on top.", "ask": "Make a family pinboard we all can write on: short notes with who wrote them, the newest on top, and a note can be pinned so it stays at the top until someone takes it down.", "needs": null },
+    "de": { "title": "Pinnwand für die Familie", "text": "Eine gemeinsame Pinnwand: Notizen, die jede und jeder aus der Familie dazuschreiben kann, die neuste oben.", "ask": "Bau eine Familien-Pinnwand, auf die wir alle schreiben können: kurze Notizen mit wer sie geschrieben hat, die neueste oben, und eine Notiz lässt sich anpinnen, damit sie oben bleibt, bis jemand sie abnimmt.", "needs": null }
+  },
+  {
+    "id": "weight",
+    "en": { "title": "Weight and steps", "text": "Your weight as a calm weekly average, next to the steps from your phone or watch.", "ask": "Show my weight from my smart scale as a seven-day average with a line over the last three months, and my daily steps beside it. No praise, no warnings, just the numbers.", "needs": "Your scale's or watch's account, connected" },
+    "de": { "title": "Gewicht und Schritte", "text": "Dein Gewicht als ruhiger Wochenschnitt, neben den Schritten von Handy oder Uhr.", "ask": "Zeig mein Gewicht von der Waage als Sieben-Tage-Schnitt mit einer Linie über die letzten drei Monate, daneben meine Schritte pro Tag. Kein Lob, keine Warnungen, nur die Zahlen.", "needs": "Das Konto deiner Waage oder Uhr, verbunden" }
+  }
+]

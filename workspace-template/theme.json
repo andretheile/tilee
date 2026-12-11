@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "mode": "light",
+  "style": "contrast",
+  "fontSize": "medium",
+  "density": "comfortable",
+  "background": { "kind": "gradient", "preset": "mist" },
+  "tileOpacity": 1,
+  "accent": "#57534e"
+}

@@ -1,0 +1,58 @@
+{
+  "description": "TEST VALUES ONLY. A login code encrypted as the page encrypts one for the runner. Every key, id and code here was made up for this file and protects nothing. Made with Web Crypto by runner/scripts/login-code-vector.mjs; the runner decrypts it with node:crypto (runner/src/login-crypto.ts).",
+  "scheme": {
+    "curve": "P-256",
+    "sharedSecret": "ECDH(page private key, runner public key), 32 bytes",
+    "kdf": "HKDF-SHA-256, salt empty, info \"board-login-code\", 32 bytes",
+    "cipher": "AES-256-GCM, 12-byte iv, additional data = login id as UTF-8, ciphertext = encrypted bytes followed by the 16-byte tag",
+    "encoding": "JWK for keys; base64url without padding for iv, ciphertext and the intermediate values"
+  },
+  "testOnly": true,
+  "runnerKey": {
+    "privateJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "ZVFbuH9SUMobhvKKlRP58MM7Ry_vY219cnUesvfydqI",
+      "y": "GFY-g2JgGA177snQKbDdCuWAi4eSgemf5U_mCGwJTjk",
+      "d": "TkR8lPjZo9tAUIRqHE6Y7UmBpYyrLtnmczJTo6xMBHA"
+    },
+    "publicJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "ZVFbuH9SUMobhvKKlRP58MM7Ry_vY219cnUesvfydqI",
+      "y": "GFY-g2JgGA177snQKbDdCuWAi4eSgemf5U_mCGwJTjk"
+    }
+  },
+  "pageKey": {
+    "privateJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "zXqTqEjcoAaC1nuuYOjoYam8i0Aujz8xvIyZkk114aE",
+      "y": "ZRtS1UX7_c9U1622zrH66WBu4uNclR2QIOzSYYLt3TE",
+      "d": "U-q30lVLMSH7QzfZzLz2GvgKOm0CVzko3Bck6TlwZGU"
+    },
+    "publicJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "zXqTqEjcoAaC1nuuYOjoYam8i0Aujz8xvIyZkk114aE",
+      "y": "ZRtS1UX7_c9U1622zrH66WBu4uNclR2QIOzSYYLt3TE"
+    }
+  },
+  "login": "lg_TEST_ONLY_7f3a9c2e",
+  "code": "TEST-ONLY-made-up-code-4b1d9e#test-only-state-2c7f",
+  "iv": "YSACJ6RmL2G-6f9D",
+  "intermediate": {
+    "sharedSecret": "a-cDT6qC2RzsRc8pEvH4JRC1jF6sogMnRQHI5pPc1Uk",
+    "aesKey": "iMS8GsaGrsYKKhnJEYpHV0QhJIiTNkoO70bJUegnmV4"
+  },
+  "request": {
+    "ephemeralKey": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "zXqTqEjcoAaC1nuuYOjoYam8i0Aujz8xvIyZkk114aE",
+      "y": "ZRtS1UX7_c9U1622zrH66WBu4uNclR2QIOzSYYLt3TE"
+    },
+    "iv": "YSACJ6RmL2G-6f9D",
+    "ciphertext": "YDL1A-0ODqafFu5Z6GftmVSfGkx8hG2wdZToWHjzTmySAAWY2XGYdbtnYx2PF8InQLOWAseZA_HwPqeLHqjdANoS"
+  }
+}

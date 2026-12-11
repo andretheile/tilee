@@ -1,0 +1,16 @@
+#!/bin/sh
+# The administrator's look at the Redis server of compose.redis.yaml (docker/README.md, "Redis"), and
+# its health check: valkey-cli (or redis-cli) as the user look, which reads and never writes.
+#
+#   docker exec -it board-redis sh /opt/board-redis/look               commands one after another
+#   docker exec board-redis sh /opt/board-redis/look info memory       one command
+#
+# The password goes from its file into the client's environment (VALKEYCLI_AUTH, REDISCLI_AUTH), where
+# only this container's user can read it, never into an argument that `ps` or `docker inspect` shows.
+set -eu
+secret=/run/board-redis/redis-password
+cli=$(command -v valkey-cli || command -v redis-cli) || { echo "look: no valkey-cli or redis-cli in this image" >&2; exit 1; }
+VALKEYCLI_AUTH=$(cat "$secret")
+REDISCLI_AUTH=$VALKEYCLI_AUTH
+export VALKEYCLI_AUTH REDISCLI_AUTH
+exec "$cli" --no-auth-warning --user look "$@"

@@ -1,0 +1,28 @@
+{
+  "en": {
+    "tasks": "Tasks",
+    "nothingToDo": "Nothing to do",
+    "addBelow": "Add a task below.",
+    "addTask": "Add a task",
+    "newTask": "New task",
+    "open": "{n} open",
+    "clearDone": "Clear {n} done",
+    "listEmpty": "This list is empty.",
+    "deleteTask": "Delete {text}",
+    "lastChangedBy": "Last changed by {name}",
+    "couldNotSave": "Could not save: {reason}"
+  },
+  "de": {
+    "tasks": "Aufgaben",
+    "nothingToDo": "Nichts zu tun",
+    "addBelow": "Trag unten eine Aufgabe ein.",
+    "addTask": "Aufgabe eintragen",
+    "newTask": "Neue Aufgabe",
+    "open": "{n} offen",
+    "clearDone": "{n} erledigte entfernen",
+    "listEmpty": "Diese Liste ist leer.",
+    "deleteTask": "{text} löschen",
+    "lastChangedBy": "Zuletzt geändert von {name}",
+    "couldNotSave": "Nicht gespeichert: {reason}"
+  }
+}

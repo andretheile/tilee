@@ -1,0 +1,26 @@
+# Telegram: the server's one bot, through which each account that pairs
+# a chat with it is told things on its phone and writes to its assistant. It is used together with
+# compose.yaml (and a proxy variant), by naming it in COMPOSE_FILE in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.telegram.yaml
+#
+# Without this file nothing of it is active, and Settings shows no Telegram.
+#
+# The bot's token is never in .env or in the environment: it is the file ./telegram-token next to
+# this file, mode 600, owned by the user whose id is the hub's user's in its container (1000), mounted
+# read-only; Compose refuses to start the hub while it is missing. The hub only ever talks to
+# api.telegram.org, outbound, and gives Telegram no address of its own (no webhook). docker/README.md,
+# "Telegram", says how to make the bot and the file.
+
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      TELEGRAM_TOKEN_FILE: /run/secrets/telegram-token
+    volumes:
+      - type: bind
+        source: ./telegram-token
+        target: /run/secrets/telegram-token
+        read_only: true
+        bind:
+          create_host_path: false

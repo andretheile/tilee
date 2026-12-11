@@ -1,0 +1,16 @@
+# The extensions the workspace's database gets: one name per line,
+# created by runner/exec/board-db as db at every start. Only extensions the image ships can be
+# named (PostgreSQL's own contrib modules are in it); the roles board_rw and board_ro can add none
+# themselves. None by default. To allow one, add its name here, rebuild the image and recreate the
+# workspaces, for example:
+#
+#   pg_trgm
+#
+# An extension's script runs as db with the schema public on its search path,
+# where a function or an operator of the workspace could take the place of one it calls. So one is
+# made only while the schema public holds nothing of the workspace (a new workspace's database);
+# otherwise the log says db.extension-skipped. For a workspace that has tables already: dump it
+# (scripts/backup), remove the workspace (scripts/remove-workspace <handle>, keeping the volumes),
+# delete its database volume (docker volume rm board-ws-<handle>-db), add it again
+# (scripts/add-workspace <handle>, which makes the extension in the new, empty database), and put
+# the dump back (scripts/restore-database <handle> <dump>).

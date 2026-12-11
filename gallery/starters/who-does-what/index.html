@@ -1,0 +1,310 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 14px/1.4 var(--board-font);
+  }
+  .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .count { color: var(--board-muted); font-size: 12px; }
+  .link {
+    border: 0; padding: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 12px; color: var(--board-accent);
+  }
+  .hint { margin: 0; font-size: 12px; color: var(--board-muted); }
+  ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li {
+    display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px;
+    border-bottom: 1px solid var(--board-border);
+  }
+  li:last-child { border-bottom: 0; }
+  .check {
+    flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
+    display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none;
+    color: var(--board-accent-fg);
+  }
+  .check svg { width: 11px; height: 11px; visibility: hidden; }
+  .check[aria-checked="true"] { background: var(--board-accent); border-color: var(--board-accent); }
+  .check[aria-checked="true"] svg { visibility: visible; }
+  .check:disabled { cursor: default; opacity: 0.6; }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .text { overflow-wrap: anywhere; }
+  li.done .text { color: var(--board-muted); text-decoration: line-through; }
+  .meta { font-size: 11.5px; color: var(--board-muted); overflow-wrap: anywhere; }
+  .meta .who { color: var(--board-accent); }
+  .delete {
+    flex: none; opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
+    background: none; color: var(--board-muted); font: inherit; font-size: 18px; line-height: 20px;
+  }
+  li:hover .delete, .delete:focus-visible { opacity: 1; }
+  .delete:hover { color: var(--board-fg); background: var(--board-bg); }
+  @media (hover: none) { .delete { opacity: 1; } }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .empty {
+    flex: 1; display: grid; place-content: center; gap: 2px; text-align: center;
+    color: var(--board-muted);
+  }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .add { display: flex; gap: 6px; }
+  input, select {
+    min-width: 0; padding: 8px 10px; outline: none;
+    font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  input { flex: 1; }
+  select { flex: 0 1 9em; }
+  input:focus, select:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .add, body.read-only .delete { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 170px) { .bar, .hint, .meta { display: none; } li { padding: 4px; } }
+  @media (max-height: 120px) { .add, #empty-hint { display: none; } }
+  @media (max-width: 260px) { select { display: none; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" hidden>
+  <span class="count" id="count"></span>
+  <button class="link" id="clear" type="button" hidden></button>
+</div>
+<p class="hint" id="hint" hidden></p>
+<ul id="list" aria-label="{{t.tasks}}"></ul>
+<div class="empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="error" id="error" role="status" hidden></div>
+<form class="add" id="add" autocomplete="off">
+  <input id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
+  <select id="for" aria-label="{{t.forWhom}}" hidden></select>
+</form>
+<script>
+  // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "for": string | null, "done"?: boolean } ] }
+  // "id" is given when an item is made and never derived from its place; "for" is the id this tile
+  // has for the person a to-do is for (one of board.people: never a handle), or null for anyone.
+  // What this tile keeps in its data goes wherever its data goes: a page, a public link, a copy.
+  //
+  // Who did a to-do is not data: anyone who may change the data could write any name into it. Where
+  // the tile knows its people (its owner switched it on, and each person said
+  // whether it may show their name), a to-do is done when someone marked it: a mark under the to-do's
+  // id, which only that person sets or clears, holding the to-do's text as they saw it. The board
+  // vouches for whose a mark is and what it holds; a mark whose text is no longer the to-do's counts
+  // for an earlier wording, not for this one. Where the tile does not know its people (a page, a
+  // preview, before its owner switched it on), "done" in the data stands in, as in the plain to-do
+  // list, and says nobody's name.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  let stored = [];   // the list as the board last delivered it
+  let items = [];    // what the view shows: stored, plus own changes still on their way
+  let pending = [];  // own changes on their way (board.update)
+  let loaded = false;
+  let errorTimer;
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  // board.people is null where the tile does not know its people.
+  const knows = () => Array.isArray(board.people);
+  const me = () => (knows() ? board.me : null);
+  // The owner, or someone unnamed who might be: they try to clear everyone's marks; a named non-owner does not.
+  const mayBeOwner = () => knows() && (!me() || me().owner === true);
+  const person = (id) => (knows() ? board.people.find((p) => p.id === id) : null) || null;
+  const allMarks = (item) => (knows() && item.id && board.marks && board.marks[item.id]) || [];
+  // A mark counts for this to-do only while it holds the to-do's text as it is now.
+  const holds = (mark, item) => Boolean(mark.value) && typeof mark.value === 'object' && mark.value.text === item.text;
+  const marksOf = (item) => allMarks(item).filter((m) => holds(m, item));
+  const earlier = (item) => allMarks(item).filter((m) => !holds(m, item));
+  const isDone = (item) => (knows() ? marksOf(item).length > 0 : item.done === true);
+  const ticked = (item) => (knows() ? Boolean(me()) && marksOf(item).some((m) => m.by.id === me().id) : item.done === true);
+  const names = (list) => list.length <= 1 ? (list[0] || '') : fill(T.and, { a: list.slice(0, -1).join(', '), b: list[list.length - 1] });
+  // Keys with marks whose to-do is gone: not shown; the owner clears them with the next clear.
+  const orphans = () => (knows() && board.marks ? Object.keys(board.marks).filter((key) => !items.some((i) => i.id === key)) : []);
+
+  // Never changes `data`. An item without an id has none until the next change gives it one.
+  function normalize(data) {
+    const raw = data && Array.isArray(data.items) ? data.items : [];
+    return raw
+      .filter((i) => i && typeof i.text === 'string')
+      .map((i) => ({ id: typeof i.id === 'string' && i.id ? i.id : null, text: i.text, for: typeof i.for === 'string' ? i.for : null, done: i.done === true }));
+  }
+  // Every change gives the items that have no id one of their own.
+  const withIds = (list) => list.map((i) => (i.id ? i : { ...i, id: newId() }));
+
+  // Every change of the data is a function of the current list that returns a new list.
+  const add = (item) => (list) => (list.some((i) => i.id === item.id) ? list : [...list, item]);
+  const setDone = (id, done) => (list) => list.map((i) => (i.id === id ? { ...i, done } : i));
+  const remove = (ids) => (list) => list.filter((i) => !ids.includes(i.id));
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function failed(err) {
+    const code = err && err.code;
+    if (code === 'no_press' || code === 'too_fast') return showError(T.noPress);
+    if (code === 'unnamed') return showError(T.unnamed);
+    if (code === 'not_owner') return showError(T.notOwner);
+    showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+  }
+
+  function row(item) {
+    const li = document.createElement('li');
+    li.className = isDone(item) ? 'done' : '';
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'check';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', String(ticked(item)));
+    check.setAttribute('aria-label', fill(knows() ? T.tick : T.tickPlain, { text: item.text }));
+    check.innerHTML = CHECK;
+    // With its people: only a person with a name ticks, and only for themself; an item without an id
+    // waits for its id. Without: whoever may edit.
+    check.disabled = knows() ? !me() || !item.id : board.readOnly;
+    check.addEventListener('click', () => tick(item));
+    const body = document.createElement('div');
+    body.className = 'body';
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = item.text;
+    body.append(text);
+    const meta = [];
+    if (item.for) {
+      const who = person(item.for);
+      meta.push(who ? (me() && who.id === me().id ? T.forYou : fill(T.forName, { name: who.name })) : T.forSomeone);
+    }
+    const by = marksOf(item).map((m) => m.by.name);
+    if (by.length > 0) meta.push(fill(T.doneBy, { names: names(by) }));
+    const before = earlier(item).map((m) => m.by.name);
+    if (before.length > 0) meta.push(fill(T.earlierWording, { names: names(before) }));
+    if (meta.length > 0) {
+      const line = document.createElement('span');
+      line.className = 'meta';
+      line.textContent = meta.join(' · ');
+      body.append(line);
+    }
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete';
+    del.textContent = '×';
+    del.setAttribute('aria-label', fill(T.deleteTask, { text: item.text }));
+    del.addEventListener('click', () => drop(item.id ? [item.id] : [], item));
+    li.append(check, body, del);
+    return li;
+  }
+
+  function options() {
+    const select = $('for');
+    const people = knows() ? board.people : [];
+    select.hidden = people.length === 0 || board.readOnly;
+    const wanted = [['', T.anyone], ...people.map((p) => [p.id, p.name])];
+    const now = [...select.options].map((o) => [o.value, o.textContent]);
+    if (JSON.stringify(now) === JSON.stringify(wanted)) return;
+    const chosen = select.value;
+    select.replaceChildren(...wanted.map(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      return option;
+    }));
+    select.value = wanted.some(([value]) => value === chosen) ? chosen : '';
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    $('list').replaceChildren(...items.map(row));
+    const done = items.filter(isDone).length;
+    $('bar').hidden = items.length === 0;
+    $('count').textContent = fill(T.open, { n: items.length - done });
+    // Clearing what is done takes it out of the data (whoever may edit), and everyone's marks of it
+    // (the owner, named or not); marks of to-dos that are gone go with the owner's next clear.
+    const stale = mayBeOwner() ? orphans().length : 0;
+    $('clear').hidden = board.readOnly || (done === 0 && stale === 0);
+    $('clear').textContent = done > 0 ? fill(T.clearDone, { n: done }) : T.tidy;
+    $('list').hidden = items.length === 0;
+    $('empty').hidden = !loaded || items.length > 0;
+    $('empty-hint').textContent = board.readOnly ? T.listEmpty : T.addBelow;
+    $('hint').hidden = !(knows() && !me());
+    $('hint').textContent = T.unnamed;
+    options();
+  }
+
+  function show() {
+    items = pending.reduce((list, own) => own.fn(list), stored);
+    render();
+  }
+
+  // Own changes go out one after another, so that two quick taps never compete for the same version.
+  let queue = Promise.resolve();
+  function inTurn(send) {
+    const sent = queue.then(send);
+    queue = sent.catch(() => {});
+    return sent;
+  }
+
+  // Optimistic: show the change at once, then store it; on failure go back to what is stored and say so.
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const own = { fn, stored: false };
+    pending.push(own);
+    show();
+    return inTurn(() => board.update((data) => ({ items: withIds(fn(normalize(data))) })))
+      .then(() => { own.stored = true; })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+      });
+  }
+
+  // A tick: with its people, the person's own mark, set or cleared in this press, holding the text
+  // they saw; without, "done" in the data.
+  function tick(item) {
+    if (!knows()) return change(setDone(item.id, !item.done));
+    if (!item.id) return;
+    const call = ticked(item) ? board.clearMark(item.id) : board.setMark(item.id, { text: item.text });
+    call.then(render, failed);
+  }
+
+  // Taking items out of the data; and, in the same press, everyone's marks of them and of to-dos that
+  // are gone, by the owner (one change, however many keys). Someone who is not the owner is told
+  // nothing of the marks: they stay until the owner's next clear.
+  function drop(ids, one) {
+    const keys = [...ids, ...(mayBeOwner() ? orphans() : [])];
+    if (keys.length > 0 && mayBeOwner()) board.clearMarks(keys).catch((err) => { if (!err || err.code !== 'not_owner') failed(err); });
+    change(one && !one.id ? (list) => list.filter((i) => i !== list.find((x) => !x.id && x.text === one.text)) : remove(ids));
+  }
+
+  $('clear').addEventListener('click', () => drop(items.filter((i) => isDone(i) && i.id).map((i) => i.id)));
+
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('input').value.trim();
+    if (!text) return;
+    $('input').value = '';
+    const forWhom = $('for').hidden ? null : $('for').value || null;
+    change(add({ id: newId(), text, for: forWhom, done: false }));
+    $('list').scrollTop = $('list').scrollHeight;
+  });
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    // An own change that was stored is in this data (rarely: in the next).
+    pending = pending.filter((own) => !own.stored);
+    show();
+  });
+  // Older boards have neither; the list works without them.
+  if (typeof board.onPeople === 'function') board.onPeople(render);
+  if (typeof board.onMarks === 'function') board.onMarks(render);
+</script>
+</body>
+</html>

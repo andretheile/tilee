@@ -1,0 +1,470 @@
+// The shell origin: hub API and, in production, the built shell.
+
+import { registerChannelRoutes } from './channels-api.ts';
+import { shownRevision } from './given-files.ts';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
+import { registerAccountRoutes } from './account-api.ts';
+import { registerAdminRoutes } from './admin-api.ts';
+import { ADMIN_STREAM } from './invitations.ts';
+import { registerOnboardingRoutes } from './onboarding-api.ts';
+import { registerAgentRoutes } from './agents-api.ts';
+import { registerCheckRoutes } from './checks-api.ts';
+import { registerAssetRoutes } from './assets-api.ts';
+import { registerGivenFileRoutes } from './given-files-api.ts';
+import { registerEditRoutes } from './edit-api.ts';
+import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
+import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
+import { registerChatRoutes } from './chat-api.ts';
+import { registerConnectRoutes } from './connect-api.ts';
+import { registerQueryRoutes } from './db-api.ts';
+import { registerTablesAndKeptRoutes } from './tables-and-kept.ts';
+import { registerJobRoutes } from './jobs-api.ts';
+import { registerEmbedRoutes } from './embed-api.ts';
+import { libraryFinder, registerLibraryRoutes } from './library-api.ts';
+import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './context.ts';
+import { shellHostGuard } from './hosts.ts';
+import { ownerFull, writeData } from './data-write.ts';
+import { apiError, baseParam } from './http.ts';
+import { boardNow } from './now.ts';
+import { registerNowRoutes } from './now-api.ts';
+import { registerPageRoutes } from './pages-api.ts';
+import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
+import { BusyError } from './workers.ts';
+import { LeftoverFolderError } from './account-stands.ts';
+import { RateLimiter } from './limiter.ts';
+
+/** Widget data a workspace writes, per account and minute. */
+const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
+import { registerPushIntake, registerPushRoutes } from './push-api.ts';
+import { registerRoutineRoutes } from './routines-api.ts';
+import { registerSecretRoutes } from './secrets-api.ts';
+import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
+import { isEmptyAudience } from './sharing.ts';
+import { registerSharingRoutes } from './sharing-api.ts';
+import { registerPeopleRoutes } from './people-api.ts';
+import { sendPageBuild } from './page-build.ts';
+import { madeForPeople, peopleInfo, whosePage } from './people.ts';
+import { sessionStream } from './session-streams.ts';
+import { connectionOf, sseHead, sseResponse } from './sse.ts';
+import { isPageRoute, serveShell } from './static.ts';
+import {
+  BOARD_VIEWS,
+  WIDGET_NAME_PATTERN,
+  type BoardResponse,
+  type BoardView,
+  type CheckResponse,
+  type Problem,
+  type PutDataResponse,
+  type RefreshStatus,
+  type WidgetInfo,
+} from './shared/types.ts';
+import { registerUploadRoutes } from './uploads-api.ts';
+import { registerWorkspaceRoutes } from './workspace-api.ts';
+import { registerSiteRoutes } from './sites-api.ts';
+import { registerExportRoutes } from './export-api.ts';
+import { ownSiteInfo, siteProblems } from './site-server.ts';
+import { tilePages } from './tile-libraries.ts';
+import type { WorkspaceSnapshot } from './workspace.ts';
+import { registerProjectRoutes } from './projects-api.ts';
+
+const MAX_ERROR_REPORT_BYTES = 64 * 1024;
+/** What `GET /api/check` says of an error a published widget's page reported. */
+export const PUBLISHED_ERROR_TEXT = "its page reported an error while it ran; the widget is published by its source, whose text is not shown";
+
+const NOT_RUN_YET: RefreshStatus = { ok: null, lastRun: null, lastSuccess: null, nextRun: null, message: '' };
+
+const errorReportSchema = z.object({
+  widget: z.string().regex(WIDGET_NAME_PATTERN),
+  message: z.string().transform((s) => s.slice(0, 2000)),
+  stack: z
+    .string()
+    .optional()
+    .transform((s) => (s ?? '').slice(0, 8000)),
+  view: z.enum(BOARD_VIEWS as [BoardView, ...BoardView[]]).optional(),
+});
+
+export function createShellApp(ctx: HubContext): Hono<Env> {
+  const { config, boards } = ctx;
+  const app = new Hono<Env>();
+
+  // The provisioner's paths are served on the Unix socket alone
+  // (provisioner-api.ts); here they do not exist, before anything else is looked at.
+  // Before the API's `no-store` below, so it sends that header itself: every answer under /api/ has it.
+  const noProvisioner = (c: Context) => {
+    c.header('Cache-Control', 'no-store');
+    return apiError(c, 404, 'not_found', `no endpoint ${c.req.method} ${c.req.path}`);
+  };
+  // A source's token opens its three publish paths and nothing else,
+  // on every path of this app, before anything else is looked at.
+  app.use('*', sourceTokenGuard((c, message) => apiError(c, 403, 'token_not_allowed', message)));
+  app.all('/api/provisioner', noProvisioner);
+  app.all('/api/provisioner/*', noProvisioner);
+
+  app.use('*', shellHostGuard(config));
+  // No path that needs no sign-in takes a token of this board, so that
+  // a run cannot hand anything to another user through the hub. Before everything else, the push
+  // intake and the limits of the public paths included.
+  app.use('*', boardTokenGuard(ctx, (c, message) => apiError(c, 403, 'token_not_allowed', message)));
+
+  app.use('/api/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+  // Public links: the limit applies before anything else is looked at. One
+  // table of client addresses for every public path, the page of a handle included.
+  const limiter = publicLimiter();
+  const guard = publicGuard(ctx, limiter);
+  app.use('/api/public/*', guard);
+  app.use('/p/*', guard);
+  // Pages are anonymous paths too, limited the same way.
+  app.use('/api/pages/*', guard);
+  app.use('/api/explore', guard);
+  // The probe of a check is a public path too.
+  app.use('/api/probe/*', guard);
+  // Push addresses: a public path judged by its token alone, before the
+  // sign-in check, so that no cookie, bearer token or Origin sent with a push is looked at.
+  registerPushIntake(app, ctx, guard);
+  // A source's publish: judged by its own token alone, with the same guard.
+  registerPublishIntake(app, ctx, guard);
+  app.use('/api/*', authMiddleware(ctx, apiError));
+
+  // With REDIS_URL, not healthy while the server is away, so that the
+  // proxy sends requests to another process; it says no more than that to anyone.
+  app.get('/api/health', (c) => (ctx.shared.health().ok ? c.json({ ok: true }) : c.json({ ok: false }, 503)));
+
+  registerAccountRoutes(app, ctx);
+  // Invitations from the page and the first visit.
+  registerAdminRoutes(app, ctx);
+  registerOnboardingRoutes(app, ctx);
+  registerWorkspaceRoutes(app, ctx);
+  // The runner's upload of the workspace's sites.
+  registerSiteRoutes(app, ctx);
+  // Taking one's tiles along: the person's download, and the runner's files for it.
+  registerExportRoutes(app, ctx);
+  // External repository projects and owner-approved updates.
+  registerProjectRoutes(app, ctx);
+  // Before sharing and pages: their read-only catch-alls would answer a widget's query.
+  registerQueryRoutes(app, ctx);
+  // The tables an assistant may write, and the kept originals.
+  registerTablesAndKeptRoutes(app, ctx);
+  registerJobRoutes(app, ctx);
+  // What a workspace (its token or a run's) writes is held to a rate, its own widgets' data and the
+  // data of widgets others share with its user in one count, taken before the body is read; a
+  // person's own writes are not.
+  const workspaceDataWrites = new RateLimiter(WORKSPACE_DATA_WRITES_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
+  const workspaceWriteRate = (c: Context<Env>): Response | null => {
+    const writer = c.get('auth');
+    if ((writer !== 'token' && writer !== 'run') || workspaceDataWrites.take(c.get('user'))) return null;
+    c.header('Retry-After', String(Math.max(1, Math.ceil(workspaceDataWrites.retryAfterMs(c.get('user')) / 1000))));
+    return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
+  };
+  registerSharingRoutes(app, ctx, workspaceWriteRate);
+  // A tile that knows its people.
+  registerPeopleRoutes(app, ctx);
+  registerPublicRoutes(app, ctx);
+  registerPageRoutes(app, ctx);
+  registerAgentRoutes(app, ctx);
+  registerCheckRoutes(app, ctx);
+  // Before the chat's own routes: files attached to a message.
+  registerUploadRoutes(app, ctx);
+  registerChatRoutes(app, ctx);
+  registerChannelRoutes(app, ctx);
+  registerNowRoutes(app, ctx);
+  registerRoutineRoutes(app, ctx);
+  registerAssetRoutes(app, ctx);
+  registerGivenFileRoutes(app, ctx);
+  registerEditRoutes(app, ctx);
+  registerSecretRoutes(app, ctx);
+  registerConnectRoutes(app, ctx);
+  registerPushRoutes(app, ctx);
+  // Settings' sources and the runner's way to what they publish.
+  registerSourceRoutes(app, ctx);
+  // Finding one's own widgets by meaning, and the library's entries beside them.
+  registerEmbedRoutes(app, ctx, libraryFinder(ctx));
+  // The library and the gallery.
+  registerLibraryRoutes(app, ctx);
+
+  /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
+  const viewParam = (c: Context<Env>): BoardView | Response => {
+    const view = c.req.query('view');
+    if (!ctx.server || view === undefined) return 'draft';
+    if ((BOARD_VIEWS as readonly string[]).includes(view)) return view as BoardView;
+    return apiError(c, 400, 'invalid_view', 'view is "draft" or "published"');
+  };
+
+  app.get('/api/board', async (c) => {
+    const user = c.get('user');
+    const view = viewParam(c);
+    if (typeof view !== 'string') return view;
+    const snapshot = await boards.load(user, view);
+    // The Now zone is data, shown as board.now.
+    const board = { ...snapshot.board, now: boardNow(ctx, user) };
+    const statuses = ctx.server ? ctx.server.records.refreshStatus(user) : {};
+    const kept = ctx.server ? ctx.server.routines.byWidget(user) : new Map();
+    // The user's own tiles that know their people, and those the share dialog
+    // offers the switch for, decided on the published board in either view.
+    const switched = ctx.server ? ctx.server.people.switches(user) : new Map();
+    const publishedWidgets = ctx.server ? ((await ctx.server.snapshots.get(user, 'published'))?.snapshot.widgets ?? {}) : {};
+    const widgets: Record<string, WidgetInfo> = {};
+    for (const [name, widget] of Object.entries(snapshot.widgets)) {
+      // A widget's pictures are part of what its frame shows.
+      const info: WidgetInfo = { manifest: widget.manifest, revision: shownRevision(ctx.server?.givenFiles, user, name, widget.revision), url: widgetUrl(ctx, user, name, view) };
+      // An embed frames its address once the user allowed its host.
+      if (widget.manifest.kind === 'embed' && widget.manifest.embed) {
+        const embed = ctx.server ? embedInfo(ctx.server, user, widget.manifest) : null;
+        info.embed = embed ?? { url: widget.manifest.embed.url, host: new URL(widget.manifest.embed.url).host, allowed: false };
+        info.url = info.embed.allowed ? info.embed.url : '';
+      }
+      // A site is shown at its owner's address of this view; its own state is in the revision.
+      if (widget.manifest.kind === 'site' && ctx.server) Object.assign(info, await ownSiteInfo(ctx, user, view, widget.manifest, widget.revision));
+      if (ctx.server && widget.manifest.refresh) info.refresh = statuses[name] ?? NOT_RUN_YET;
+      // The routine that keeps it current.
+      const routine = kept.get(name);
+      if (routine) {
+        info.routine = { id: routine.id, title: routine.title, enabled: routine.enabled, approved: routine.approved, lastRun: routine.lastRun, nextRun: routine.nextRun };
+        // It came due and waits for its turn behind another routine's run.
+        if (routine.waitingSince) info.routine.waitingSince = routine.waitingSince;
+      }
+      const people = switched.has(name) ? peopleInfo(ctx, user, name, user) : undefined;
+      if (people) info.people = people;
+      const published = publishedWidgets[name]?.manifest;
+      if (published && madeForPeople(published)) {
+        const { author } = whosePage(ctx, user, name, published);
+        info.peopleOffer = author ? { author } : {};
+      }
+      widgets[name] = info;
+    }
+    // Widgets other users share, referenced as @owner/name.
+    const references = await resolveReferences(ctx, user, board);
+    Object.assign(widgets, references.widgets);
+    const body: BoardResponse = {
+      appName: config.appName,
+      mode: config.mode,
+      user,
+      widgetOrigin: config.widgetOrigin,
+      board,
+      theme: snapshot.theme,
+      widgets,
+      problems: [...snapshot.problems, ...references.problems, ...(await siteProblems(ctx, user, view, snapshot)), ...(await libraryProblems(ctx, user, view, snapshot))],
+    };
+    if (ctx.server) {
+      body.view = view;
+      body.hasUnpublishedChanges = await ctx.server.snapshots.differ(user);
+      body.workspace = workspaceStatus(ctx.server, user);
+      body.frameHosts = await boardFrameHosts(ctx, user);
+      body.pages = config.pages;
+      if (ctx.server.proposals) body.galleryProposals = true;
+    }
+    return c.json(body);
+  });
+
+  /** Validates `:widget` and checks that it exists in the user's workspace. */
+  const widgetParam = async (c: Context<Env>): Promise<string | Response> => {
+    const name = c.req.param('widget') ?? '';
+    if (!WIDGET_NAME_PATTERN.test(name)) {
+      return apiError(c, 400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
+    }
+    if (!(await boards.widgetExists(c.get('user'), name))) {
+      return apiError(c, 404, 'unknown_widget', `there is no widget "${name}" in the workspace (widgets/${name}/)`);
+    }
+    return name;
+  };
+
+  app.get('/api/data/:widget', async (c) => {
+    const name = await widgetParam(c);
+    if (typeof name !== 'string') return name;
+    // The owner sees who changed it, editors included.
+    return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
+  });
+
+  /**
+   * Whether the request may write `name` of its own user, right now:
+   * its authentication still holds, and a run token may write a widget that is shared only as
+   * auth.ts decides: a builder's and an assistant's in a chat may, a routine's only where the user
+   * let it. Asked before the body is read and again at the moment of the write.
+   */
+  const ownRight = (c: Context<Env>, name: string): Response | null => {
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const user = c.get('user');
+    if (c.get('auth') === 'run' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
+      const run = c.get('run');
+      const routine = run?.routine ? ctx.server.routines.get(user, run.routine) : null;
+      if (!run || !runTokenMayWriteShared(run, routine, name)) {
+        return apiError(
+          c,
+          403,
+          'shared_widget',
+          routine
+            ? `"${name}" is shared, and the user has not let the routine "${routine.title}" write it; ask with "wantsWrites" (bin/board routine add --wants-write ${name})`
+            : `"${name}" is shared, and the routine of this run is gone, so it may not change its data`,
+        );
+      }
+    }
+    return null;
+  };
+
+  app.put('/api/data/:widget', async (c) => {
+    const tooMany = workspaceWriteRate(c);
+    if (tooMany) return tooMany;
+    const name = await widgetParam(c);
+    if (typeof name !== 'string') return name;
+    const base = baseParam(c);
+    if (base instanceof Response) return base;
+    const user = c.get('user');
+    // A person in a browser is recorded as who changed it; a script or an agent is not. Local mode
+    // cannot tell the two apart, so it records nobody.
+    const by = c.get('auth') === 'session' ? user : null;
+    const written = await writeData(ctx, c, { owner: user, widget: name, by, base, named: true, right: () => ownRight(c, name), full: ownerFull });
+    if (written instanceof Response) return written;
+    // A script that changed rows says so by writing the widget's data, and the
+    // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
+    // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the
+    // widget gets the new rows. A write from the page changes no database and keeps them.
+    if (c.get('auth') === 'token' || c.get('auth') === 'run') ctx.server?.queries.forget(user);
+    return c.json(written satisfies PutDataResponse);
+  });
+
+  app.get('/api/events', (c) => {
+    if (c.req.method === 'HEAD') return sseHead();
+    const user = c.get('user');
+    // The stream belongs to its session: it ends when the session ends or no
+    // longer acts for this account, and a person has at most 12 at once.
+    const owned = sessionStream(ctx.sessionStreams, { person: c.get('actor') || user, session: c.get('session') ?? '', account: user, counted: true });
+    return sseResponse({
+      signal: c.req.raw.signal,
+      cut: connectionOf(c),
+      subscribe: (send, close, sendMany) => {
+        const release = owned.attach(close);
+        // Which page the hub serves, for a page that was loaded from another build.
+        sendPageBuild(config, send);
+        const sessionHash = c.get('session');
+        const enrichEvent = (event: import('./shared/types.ts').HubEvent): import('./shared/types.ts').HubEvent => {
+          if (!ctx.server || event.event !== 'chat' || !('message' in event.data)) return event;
+          const msg = event.data.message;
+          if (msg.role !== 'agent' && msg.notice !== 'told') return event;
+          const files = ctx.server.givenFiles.resolveRefsForChat(user, msg.text, sessionHash, ctx.server.sealer, config.widgetOrigin);
+          if (files.length === 0) return event;
+          return { event: 'chat', data: { ...event.data, message: { ...msg, files } } };
+        };
+        const deliver = (event: import('./shared/types.ts').HubEvent) => send(enrichEvent(event));
+        const deliverMany = (events: readonly import('./shared/types.ts').HubEvent[]) => sendMany(events.map(enrichEvent));
+        // Events the bus hands on together go out as one piece.
+        const unsubscribe = ctx.bus.subscribe(user, deliver, () => close(), deliverMany);
+        // A page of a session of the account wakes its workspace,
+        // and nothing sleeps while one is open; a token's stream counts for neither.
+        const closed = c.get('auth') === 'session' ? ctx.server?.sleep.pageOpened(user) : undefined;
+        // An administrator's streams hear `invitations` too: being one is the
+        // person's, also while the session acts for a page account.
+        const person = c.get('actor');
+        const admin = ctx.server && ctx.server.invitations.isAdmin(person) ? ctx.server.adminBus.subscribe(ADMIN_STREAM, send, () => close()) : null;
+        return () => {
+          unsubscribe();
+          admin?.();
+          release();
+          closed?.();
+        };
+      },
+      onKeepalive: owned.keepalive,
+      open: ctx.openStreams,
+    });
+  });
+
+  // Problems and runtime errors of the draft: what the agent is working on.
+  app.get('/api/check', async (c) => {
+    const user = c.get('user');
+    const snapshot = await boards.load(user, 'draft');
+    const revisions = Object.fromEntries(Object.entries(snapshot.widgets).map(([name, w]) => [name, w.revision]));
+    // Of an error a published widget's page reported, the agent learns
+    // that there was one and when, never its text, which is the source's.
+    const runtimeErrors = ctx.runtimeErrors.list(errorScope(user, 'draft'), revisions).map((e) => {
+      const source = snapshot.widgets[e.widget]?.manifest.published?.source;
+      return source ? { ...e, message: PUBLISHED_ERROR_TEXT, stack: '', source } : e;
+    });
+    // The agent sees which references on its board, and in its Now zone, are not shared with its user.
+    const board = { ...snapshot.board, now: boardNow(ctx, user) };
+    const problems = [
+      ...snapshot.problems,
+      ...(await resolveReferences(ctx, user, board)).problems,
+      ...(await siteProblems(ctx, user, 'draft', snapshot)),
+      ...(await libraryProblems(ctx, user, 'draft', snapshot)),
+    ];
+    const body: CheckResponse = {
+      ok: !problems.some((p) => p.level === 'error') && runtimeErrors.length === 0,
+      problems,
+      runtimeErrors,
+      viewers: ctx.bus.count(user),
+    };
+    return c.json(body);
+  });
+
+  app.post(
+    '/api/widget-errors',
+    bodyLimit({
+      maxSize: MAX_ERROR_REPORT_BYTES,
+      onError: (c) => apiError(c, 413, 'payload_too_large', 'error reports must be at most 64 KB'),
+    }),
+    async (c) => {
+      let raw: unknown;
+      try {
+        raw = await c.req.json();
+      } catch {
+        return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+      }
+      const parsed = errorReportSchema.safeParse(raw);
+      if (!parsed.success) {
+        return apiError(c, 400, 'invalid_body', 'expected { "widget": "<name>", "message": "...", "stack": "..." }');
+      }
+      const user = c.get('user');
+      const view = ctx.server ? (parsed.data.view ?? 'draft') : 'draft';
+      const revision = await boards.revision(user, parsed.data.widget, view);
+      const { widget, message, stack } = parsed.data;
+      ctx.runtimeErrors.add(errorScope(user, view), { widget, message, stack }, revision);
+      return c.json({ ok: true });
+    },
+  );
+
+  app.all('/api/*', (c) => apiError(c, 404, 'not_found', `no endpoint ${c.req.method} ${c.req.path}`));
+
+  // In dev mode Vite serves the shell before requests reach this app. The page of a handle is a
+  // public path like the page's API: the same limit, in the same table.
+  if (!config.dev) {
+    const limitPage = pageRouteLimit(ctx, limiter);
+    app.get('*', (c, next) => (isPageRoute(c.req.path) ? limitPage(c, next) : next()));
+    app.get('*', serveShell(ctx));
+  }
+
+  app.notFound((c) => apiError(c, 404, 'not_found', 'not found'));
+  app.onError((error, c) => {
+    // The workers had too much of this kind waiting, or the task ran past its time.
+    if (error instanceof BusyError) return apiError(c, 503, 'busy', error.message);
+    // An account not made because a
+    // leftover folder could not be moved aside; its one line is in the log already.
+    if (error instanceof LeftoverFolderError) return apiError(c, 500, 'internal_error', 'internal error');
+    console.error(error);
+    return apiError(c, 500, 'internal_error', 'internal error');
+  });
+
+  return app;
+}
+
+/**
+ * What a view's tile pages lack of their libraries, as problems on
+ * their pages. The owner's board and check also read again what the view names when it was read from
+ * another state of it, and fetch what is due (tile-libraries.ts). Nothing with TILE_LIBRARIES=direct.
+ */
+async function libraryProblems(ctx: HubContext, user: string, view: BoardView, snapshot: WorkspaceSnapshot): Promise<Problem[]> {
+  if (ctx.libraries.mode === 'direct') return [];
+  if (ctx.server) {
+    const loaded = await ctx.server.snapshots.get(user, view);
+    return loaded ? ctx.libraries.board(user, view, loaded.digest, tilePages(loaded)) : [];
+  }
+  const pages = new Map<string, string>();
+  for (const [name, widget] of Object.entries(snapshot.widgets)) {
+    if (widget.manifest.kind === 'embed' || widget.manifest.kind === 'site') continue;
+    const html = await ctx.boards.html(user, name, view);
+    if (html !== null) pages.set(name, html);
+  }
+  return ctx.libraries.board(user, view, null, pages);
+}

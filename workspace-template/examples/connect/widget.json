@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "Training",
+  "description": "This week's training from Example Fitness, a made-up service that needs a sign-in. Data: { updatedAt, days: [{ date, minutes, kind }] }",
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "1h", "secrets": ["EXAMPLE_CLIENT_ID", "EXAMPLE_CLIENT_SECRET", "EXAMPLE_REFRESH_TOKEN"] },
+  "connect": { "command": "./connect.mjs", "title": "Connect Example Fitness", "secrets": ["EXAMPLE_CLIENT_ID", "EXAMPLE_CLIENT_SECRET", "EXAMPLE_REFRESH_TOKEN"] }
+}

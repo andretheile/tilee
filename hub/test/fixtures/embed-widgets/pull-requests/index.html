@@ -1,0 +1,202 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .lead { display: flex; align-items: baseline; gap: 10px; }
+  .big { font-size: clamp(28px, 10vmin, 44px); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big.zero { color: var(--board-success); }
+  .lead-text { min-width: 0; }
+  .lead-text b { display: block; font-weight: 600; }
+  .lead-text span { color: var(--board-muted); font-size: 12px; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 12px; align-content: start; margin: 0 -4px; padding: 0 4px; }
+  h2 {
+    margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--board-muted); display: flex; justify-content: space-between;
+  }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--board-border); }
+  li:last-child { border-bottom: 0; }
+  .checks { width: 8px; height: 8px; border-radius: 50%; background: var(--board-border); align-self: center; }
+  .checks.success { background: var(--board-success); }
+  .checks.failure { background: var(--board-danger); }
+  .checks.pending { background: var(--board-warning); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .checks.pending { animation: none; } }
+  .title { color: var(--board-fg); text-decoration: none; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title:hover { color: var(--board-accent); }
+  li.draft .title { color: var(--board-muted); }
+  .state {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+    background: var(--board-bg); color: var(--board-muted);
+  }
+  .state.approved { background: color-mix(in srgb, var(--board-success) 16%, var(--board-surface)); color: var(--board-success); }
+  .state.changes_requested { background: color-mix(in srgb, var(--board-danger) 14%, var(--board-surface)); color: var(--board-danger); }
+  .state.waiting { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-accent); }
+  .meta { grid-column: 2 / -1; font-size: 11px; color: var(--board-muted); display: flex; gap: 0 8px; flex-wrap: wrap; }
+  .meta .old { color: var(--board-warning); }
+  .meta .plus { color: var(--board-success); }
+  .meta .minus { color: var(--board-danger); }
+  .none { color: var(--board-muted); font-size: 12px; padding: 4px 0; }
+  .foot { font-size: 11px; color: var(--board-muted); }
+  .foot.stale { color: var(--board-warning); }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty svg { width: 32px; height: 32px; fill: none; stroke: var(--board-muted); stroke-width: 1.6; stroke-linecap: round; }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  body.is-empty > :not(.empty) { display: none; }
+  body:not(.is-empty) > .empty { display: none; }
+  @media (max-height: 240px) { .meta, .foot { display: none; } li { padding: 4px 0; } }
+  @media (max-height: 150px) { .scroll { display: none; } body { justify-content: center; } }
+  @media (max-width: 320px) { .state { display: none; } li { grid-template-columns: 10px minmax(0, 1fr); } }
+</style>
+</head>
+<body class="is-empty">
+<section class="lead">
+  <div class="big" id="big">0</div>
+  <div class="lead-text"><b id="lead-title"></b><span id="lead-sub"></span></div>
+</section>
+<div class="scroll">
+  <section>
+    <h2><span>Review requested</span><span id="review-n"></span></h2>
+    <ul id="review"></ul>
+  </section>
+  <section>
+    <h2><span>Mine</span><span id="mine-n"></span></h2>
+    <ul id="mine"></ul>
+  </section>
+</div>
+<div class="foot" id="foot"></div>
+<div class="empty">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M6 7.7v8.6M18 16.3V9.5a3 3 0 0 0-3-3h-4M12.5 4.5l-2 2 2 2"/></svg>
+  <strong>No pull requests yet</strong>
+  <span id="empty-text">They appear after the first refresh from GitHub.</span>
+</div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs from the GitHub search API (token in GITHUB_TOKEN):
+  // { "fetchedAt": ISO time, "login": string,
+  //   "review": [ PR ],     // open, review requested from me
+  //   "mine":   [ PR ] }    // open, authored by me
+  // PR: { "repo": "owner/name", "number": number, "title": string, "url": string, "author": string,
+  //       "createdAt": ISO, "updatedAt": ISO, "draft"?: boolean,
+  //       "checks": "success" | "failure" | "pending" | null,
+  //       "review": "approved" | "changes_requested" | "commented" | "pending" | null,
+  //       "additions"?: number, "deletions"?: number, "comments"?: number }
+  const $ = (id) => document.getElementById(id);
+  const OLD_DAYS = 3;   // a review request older than this is highlighted
+
+  const CHECK_NAMES = { success: 'Checks passed', failure: 'Checks failed', pending: 'Checks running' };
+  const STATE_NAMES = { approved: 'Approved', changes_requested: 'Changes', commented: 'Commented', pending: 'Waiting' };
+
+  function age(iso) {
+    const ms = Date.now() - Date.parse(iso);
+    if (!Number.isFinite(ms)) return '';
+    const h = ms / 3600e3;
+    if (h < 1) return `${Math.max(1, Math.round(ms / 60000))}m`;
+    if (h < 24) return `${Math.round(h)}h`;
+    const d = Math.floor(h / 24);
+    return d < 14 ? `${d}d` : `${Math.floor(d / 7)}w`;
+  }
+  const days = (iso) => (Date.now() - Date.parse(iso)) / 864e5;
+  const list = (v) => (Array.isArray(v) ? v.filter((p) => p && typeof p.title === 'string') : []);
+
+  function span(className, text) {
+    const s = document.createElement('span');
+    if (className) s.className = className;
+    s.textContent = text;
+    return s;
+  }
+
+  function row(pr, kind) {
+    const li = document.createElement('li');
+    if (pr.draft) li.className = 'draft';
+    const dot = span(`checks ${pr.checks || ''}`, '');
+    dot.title = CHECK_NAMES[pr.checks] || 'No checks';
+    dot.setAttribute('aria-label', dot.title);
+    const a = document.createElement('a');
+    a.className = 'title';
+    a.textContent = pr.title;
+    a.title = pr.title;
+    if (typeof pr.url === 'string' && pr.url.startsWith('https://')) { a.href = pr.url; a.target = '_blank'; a.rel = 'noopener'; }
+
+    // Review state: for my own PRs what reviewers said; for requests, whether I still have to act.
+    let state = pr.review || null;
+    if (kind === 'review' && (!state || state === 'commented' || state === 'pending')) state = 'waiting';
+    const label = pr.draft ? 'Draft' : state === 'waiting' ? 'You' : STATE_NAMES[state] || '';
+    const pill = span(`state ${pr.draft ? '' : state || ''}`, label);
+    if (!label) pill.hidden = true;
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const [owner, repo] = String(pr.repo || '').split('/');
+    meta.append(span('', `${repo || owner || ''}#${pr.number ?? '?'}`));
+    if (kind === 'review' && pr.author) meta.append(span('', pr.author));
+    const opened = span(kind === 'review' && days(pr.createdAt) > OLD_DAYS ? 'old' : '', age(pr.createdAt));
+    opened.title = pr.createdAt ? `Opened ${new Date(pr.createdAt).toLocaleString('en-GB')}` : '';
+    meta.append(opened);
+    if (typeof pr.additions === 'number' && typeof pr.deletions === 'number') {
+      meta.append(span('plus', `+${pr.additions}`), span('minus', `−${pr.deletions}`));
+    }
+    if (pr.comments) meta.append(span('', `${pr.comments} comment${pr.comments === 1 ? '' : 's'}`));
+    li.append(dot, a, pill, meta);
+    return li;
+  }
+
+  function fill(id, prs, kind, none) {
+    const ul = $(id);
+    if (!prs.length) {
+      const li = document.createElement('li');
+      li.className = 'none';
+      li.style.display = 'block';
+      li.textContent = none;
+      ul.replaceChildren(li);
+      return;
+    }
+    ul.replaceChildren(...prs.map((pr) => row(pr, kind)));
+  }
+
+  board.onData((data) => {
+    const ok = data && (Array.isArray(data.review) || Array.isArray(data.mine));
+    document.body.classList.toggle('is-empty', !ok);
+    if (!ok) {
+      $('empty-text').textContent = data == null ? 'They appear after the first refresh from GitHub.' : 'The data does not have the expected shape.';
+      return;
+    }
+    // Oldest request first: that is the one keeping someone waiting longest.
+    const review = list(data.review).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    // Mine: what needs me first (failed checks, changes requested), then the rest by last update.
+    const urgency = (p) => (p.checks === 'failure' || p.review === 'changes_requested' ? 0 : p.draft ? 2 : 1);
+    const mine = list(data.mine).sort((a, b) => urgency(a) - urgency(b) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+
+    const waiting = review.filter((p) => !p.draft);
+    $('big').textContent = String(waiting.length);
+    $('big').classList.toggle('zero', waiting.length === 0);
+    $('lead-title').textContent = waiting.length ? 'waiting for your review' : 'Nothing to review';
+    const oldest = waiting[0];
+    const needsMe = mine.filter((p) => urgency(p) === 0).length;
+    const sub = [];
+    if (oldest) sub.push(`oldest ${age(oldest.createdAt)}`);
+    if (needsMe) sub.push(`${needsMe} of yours need${needsMe === 1 ? 's' : ''} work`);
+    else if (mine.length) sub.push(`${mine.length} of yours open`);
+    $('lead-sub').textContent = sub.join(' · ');
+
+    $('review-n').textContent = review.length ? String(review.length) : '';
+    $('mine-n').textContent = mine.length ? String(mine.length) : '';
+    fill('review', review, 'review', 'No review requests.');
+    fill('mine', mine, 'mine', 'No open pull requests.');
+
+    const foot = $('foot');
+    const stale = data.fetchedAt && Date.now() - Date.parse(data.fetchedAt) > 2 * 3600e3;
+    foot.textContent = data.fetchedAt ? `${data.login ? `@${data.login} · ` : ''}updated ${age(data.fetchedAt)} ago` : '';
+    foot.classList.toggle('stale', Boolean(stale));
+  });
+</script>
+</body>
+</html>

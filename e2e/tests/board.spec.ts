@@ -1,0 +1,298 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { resolveTheme } from '../../hub/src/shared/theme.ts';
+import { validateTheme } from '../../hub/src/validate.ts';
+import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
+
+const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
+const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
+
+async function putData(request: APIRequestContext, name: string, data: unknown): Promise<void> {
+  const res = await request.put(`/api/data/${name}`, { data: JSON.stringify(data), headers: { 'Content-Type': 'application/json' } });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
+async function check(request: APIRequestContext) {
+  return (await (await request.get('/api/check')).json()) as {
+    ok: boolean;
+    problems: { level: string; file: string; message: string }[];
+    runtimeErrors: { widget: string; message: string; stack: string; at: string }[];
+  };
+}
+
+/** Marks the page so a later check can prove it was not reloaded. */
+async function markPage(page: Page): Promise<void> {
+  await page.evaluate(() => ((window as unknown as { __marker: number }).__marker = 42));
+}
+async function expectSamePage(page: Page): Promise<void> {
+  expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBe(42);
+}
+
+// Tests share one hub per worker and run in file order; each one uses its own widgets.
+test('a widget shows its data inside its frame', async ({ page, request }) => {
+  await putData(request, 'echo', { text: 'hello from the hub' });
+  await page.goto('/');
+  await expect(page.locator('.board-title')).toHaveText('Test board');
+  await expect(frame(page, 'echo').locator('#value')).toHaveText('hello from the hub');
+  // The real SDK was injected and the frame is sandboxed with the hub's flags.
+  const iframe = page.locator(`${pinned('echo')} iframe`);
+  await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
+  await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
+  // Agents, sign-in and chat exist in server mode only.
+  await expect(page.getByRole('button', { name: 'Chat' })).toHaveCount(0);
+  await expect(page.locator('.expiry-banner, .chat-panel')).toHaveCount(0);
+});
+
+test('PUT /api/data updates the tile without a reload', async ({ page, request }) => {
+  await putData(request, 'echo', { text: 'first' });
+  await page.goto('/');
+  await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+  const value = frame(page, 'echo').locator('#value');
+  await expect(value).toHaveText('first');
+  const instance = await frame(page, 'echo').locator('#instance').textContent();
+  await markPage(page);
+
+  await putData(request, 'echo', { text: 'second' });
+  await expect(value).toHaveText('second');
+  await expectSamePage(page);
+  // Same widget document too: the data arrived by message, not by reloading the frame.
+  await expect(frame(page, 'echo').locator('#instance')).toHaveText(instance ?? '');
+});
+
+test('editing index.html on disk reloads that tile', async ({ page, hub }) => {
+  await page.goto('/');
+  await expect(frame(page, 'editable').locator('#version')).toHaveText('version 1');
+  const echoInstance = await frame(page, 'echo').locator('#instance').textContent();
+  await markPage(page);
+
+  const file = path.join(hub.workspace, 'widgets/editable/index.html');
+  await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace('version 1', 'version 2'));
+
+  await expect(frame(page, 'editable').locator('#version')).toHaveText('version 2');
+  await expectSamePage(page);
+  // Only that tile reloaded.
+  await expect(frame(page, 'echo').locator('#instance')).toHaveText(echoInstance ?? '');
+});
+
+test('board.setData inside a widget persists across a page reload', async ({ page, request }) => {
+  await page.goto('/');
+  const count = frame(page, 'counter').locator('#count');
+  await expect(count).toHaveText(/^\d+$/);
+  const start = Number(await count.textContent());
+
+  await frame(page, 'counter').locator('#increment').click();
+  await expect(frame(page, 'counter').locator('#status')).toHaveText(`saved ${start + 1}`);
+  await frame(page, 'counter').locator('#increment').click();
+  await expect(count).toHaveText(String(start + 2));
+
+  const stored = await (await request.get('/api/data/counter')).json();
+  expect(stored.data).toEqual({ count: start + 2 });
+
+  await page.reload();
+  await expect(frame(page, 'counter').locator('#count')).toHaveText(String(start + 2));
+});
+
+test('a widget cannot reach the hub API or the shell page', async ({ page, request, hub }) => {
+  await putData(request, 'probe', { hubUrl: hub.url });
+  const healthCalls: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/health')) healthCalls.push(req.url());
+  });
+  await page.goto('/');
+  const probe = frame(page, 'probe');
+  await expect(probe.locator('#parent')).toHaveText('threw SecurityError');
+  await expect(probe.locator('#fetch')).toHaveText('blocked TypeError');
+  await expect(probe.locator('#storage')).toHaveText('threw SecurityError');
+  expect(healthCalls).toEqual([]);
+});
+
+test('a broken widget.json gives an error tile while the others render', async ({ page, request }) => {
+  await putData(request, 'echo', { text: 'still fine' });
+  await page.goto('/');
+  const broken = page.locator(pinned('broken'));
+  await expect(broken).toHaveAttribute('data-state', 'error');
+  await expect(broken).toContainText("This tile can't be shown");
+  await expect(broken).toContainText('title is required');
+  await expect(broken.locator('iframe')).toHaveCount(0);
+  await expect(frame(page, 'echo').locator('#value')).toHaveText('still fine');
+  await expect(frame(page, 'counter').locator('#count')).toHaveText(/^\d+$/);
+});
+
+test('breaking and fixing a manifest while the page is open', async ({ page, hub }) => {
+  await page.goto('/');
+  const tile = page.locator(pinned('fragile'));
+  await expect(frame(page, 'fragile').locator('#state')).toHaveText('fragile is fine');
+  await markPage(page);
+
+  const manifest = path.join(hub.workspace, 'widgets/fragile/widget.json');
+  const original = await fs.readFile(manifest, 'utf8');
+  await fs.writeFile(manifest, '{ "version": 1, "title": ');
+  await expect(tile).toHaveAttribute('data-state', 'error');
+  await expect(tile).toContainText('is not valid JSON');
+  await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
+
+  await fs.writeFile(manifest, original);
+  await expect(tile).toHaveAttribute('data-state', 'ok');
+  await expect(frame(page, 'fragile').locator('#state')).toHaveText('fragile is fine');
+  await expectSamePage(page);
+});
+
+test('a runtime error thrown by a widget shows up in GET /api/check', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page.locator(`${pinned('thrower')} .tile-alert`)).toBeVisible();
+  await expect
+    .poll(async () => (await check(request)).runtimeErrors.find((e) => e.widget === 'thrower')?.message)
+    .toContain('thrower: deliberate failure');
+  const report = await check(request);
+  expect(report.ok).toBe(false);
+});
+
+test('runtime errors are dropped when the widget changes', async ({ page, request, hub }) => {
+  await page.goto('/');
+  await expect.poll(async () => (await check(request)).runtimeErrors.some((e) => e.widget === 'thrower')).toBe(true);
+  const file = path.join(hub.workspace, 'widgets/thrower/index.html');
+  await fs.writeFile(file, '<!doctype html><p id="fixed">fixed</p>');
+  await expect(frame(page, 'thrower').locator('#fixed')).toHaveText('fixed');
+  expect((await check(request)).runtimeErrors.filter((e) => e.widget === 'thrower')).toEqual([]);
+});
+
+test('a frame that navigates away is replaced by an error tile', async ({ page, request }) => {
+  await putData(request, 'wanderer', null);
+  await page.goto('/');
+  await expect(frame(page, 'wanderer').locator('#state')).toHaveText('staying home');
+  await putData(request, 'wanderer', { wander: true });
+  const tile = page.locator(pinned('wanderer'));
+  await expect(tile).toHaveAttribute('data-state', 'error');
+  await expect(tile).toContainText('This tile stopped');
+  await putData(request, 'wanderer', null);
+  await tile.getByRole('button', { name: 'Reload' }).click();
+  await expect(frame(page, 'wanderer').locator('#state')).toHaveText('staying home');
+});
+
+test('the shell answers board:ready only once per frame', async ({ page }) => {
+  await page.goto('/');
+  const pinger = frame(page, 'pinger');
+  await expect(pinger.locator('#done')).toHaveText('done');
+  await expect(pinger.locator('#inits')).toHaveText('1');
+});
+
+test('pages opened on 127.0.0.1 are sent to PUBLIC_ORIGIN and widgets render there', async ({ page, request, hub }) => {
+  await putData(request, 'echo', { text: 'canonical' });
+  const loopback = hub.url.replace('//localhost:', '//127.0.0.1:');
+  await page.goto(`${loopback}/widget/echo?from=loopback`);
+  await expect(page).toHaveURL(`${hub.url}/widget/echo?from=loopback`);
+  await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('canonical');
+  // API calls on the other address still work.
+  expect((await request.get(`${loopback}/api/health`)).status()).toBe(200);
+});
+
+test('the Now zone shows captions and hides entries past their until', async ({ page, request }) => {
+  // A request without the page's origin is the agent in the folder: the builder.
+  const until = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const res = await request.put('/api/now', {
+    data: { entries: [{ widget: 'echo', reason: 'Testing the Now zone', until: until(3_600_000) }, { widget: 'counter', reason: 'Ends soon', until: until(5_000) }] },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  await page.goto('/');
+  const now = page.locator('section[aria-label="Now"]');
+  await expect(now.locator('[data-widget="echo"]')).toBeVisible();
+  await expect(now.locator('.now-by')).toHaveText(['by the builder', 'by the builder']);
+  await expect(now.locator('[data-widget="counter"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(now.locator('.now-reason-text')).toHaveText(['Testing the Now zone']);
+  await expect(now.locator('.now-by')).toHaveText(['by the builder']);
+});
+
+test('a widget has its own page', async ({ page, request }) => {
+  await putData(request, 'echo', { text: 'full view' });
+  await page.goto('/');
+  await page.locator(pinned('echo')).hover();
+  await page.locator(`${pinned('echo')} a[aria-label="Open Echo"]`).click();
+  await expect(page).toHaveURL(/\/widget\/echo$/);
+  await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
+  await page.getByRole('link', { name: 'Test board' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  // Direct load of the route (the hub falls back to the shell).
+  await page.goto('/widget/echo');
+  await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
+});
+
+test('the problems panel lists the workspace problems', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.problems-button').click();
+  const panel = page.getByRole('complementary', { name: 'Workspace problems' });
+  await expect(panel).toContainText('widgets/broken/widget.json');
+  await expect(panel).toContainText('title is required');
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
+test('theme tokens reach the shell and the widgets, in light and dark', async ({ page }) => {
+  // The fixture's theme.json names atelier: its travertine page colour; its danger colour is
+  // atelier's, kept at AA.
+  const fixture = validateTheme(JSON.parse(await fs.readFile(path.join(FIXTURE_WORKSPACE, 'theme.json'), 'utf8')), []);
+  expect(fixture.style).toBe('atelier');
+  for (const [scheme, bg, danger] of [
+    ['light', '#eeebe4', resolveTheme(fixture, false).danger],
+    ['dark', '#141311', resolveTheme(fixture, true).danger],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/');
+    await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
+    const shellBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--board-bg').trim());
+    expect(shellBg).toBe(bg);
+    const echo = page.frames().find((f) => f.url().includes('/w/local/echo/'));
+    expect(echo).toBeDefined();
+    const vars = await echo!.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return { bg: style.getPropertyValue('--board-bg').trim(), danger: style.getPropertyValue('--board-danger').trim(), scheme: style.colorScheme };
+    });
+    expect(vars).toEqual({ bg, danger, scheme });
+  }
+});
+
+test('narrow screens stack the tiles in y, then x order', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
+  const order = ['echo', 'counter', 'editable', 'probe', 'broken', 'thrower', 'fragile', 'wanderer', 'pinger'];
+  const boxes = [];
+  for (const name of order) boxes.push(await page.locator(pinned(name)).boundingBox());
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i]!.x).toBe(boxes[0]!.x);
+    expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+  }
+});
+
+test('the hub serves the widget with its security headers', async ({ request, hub }) => {
+  const res = await request.get(`${hub.widgetOrigin}/w/local/echo/`);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-security-policy']).toContain(`frame-ancestors ${hub.url}`);
+  // Not no-store: the browser that asked may keep it and
+  // asks again before every use, by the name of its version; no shared cache keeps it.
+  expect(res.headers()['cache-control']).toBe('private, no-cache');
+  expect(res.headers()['vary']).toBe('Accept-Encoding');
+  const etag = res.headers()['etag'];
+  expect(etag).toMatch(/^"[0-9a-f]{24}(-(zstd|br|gzip))?"$/);
+  const again = await request.get(`${hub.widgetOrigin}/w/local/echo/`, { headers: { 'if-none-match': etag! } });
+  expect(again.status()).toBe(304);
+  const html = await res.text();
+  expect(html.indexOf('data-board-sdk')).toBeLessThan(html.indexOf('Math.random'));
+  expect(html).not.toContain('__BOARD_SDK_CONFIG__');
+});
+
+test('local mode shows no account interface, and account links show the board', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.board-title')).toHaveText('Test board');
+  await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
+  await expect(page.locator('.account-button, .history-button, .ws-offline, .unpublished, .tile-refresh')).toHaveCount(0);
+  // Sharing exists in server mode only.
+  await expect(page.locator('.shared-link, .share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
+  for (const path of ['/invite/abc', '/reset/abc', '/shared', '/lists']) {
+    await page.goto(path);
+    await expect(page.locator('.board-title')).toHaveText('Test board');
+    await expect(page.locator('.auth-card')).toHaveCount(0);
+  }
+  expect((await page.request.get('/api/me')).ok()).toBe(true);
+  expect((await page.request.post('/api/session', { data: {} })).status()).toBe(404);
+});

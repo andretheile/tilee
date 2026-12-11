@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { DEFAULT_THEME, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
+import { BoardClient, boardWithEdits, type ClientState } from './client.ts';
+import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
+import { ForgotPage, SignupPage } from './components/Mail.tsx';
+import { NoticePage } from './components/Notices.tsx';
+import { SignInDialog } from './components/Agents.tsx';
+import { ConnectDialog } from './components/Connect.tsx';
+import { Backdrop } from './components/Backdrop.tsx';
+import { Board } from './components/Board.tsx';
+import { ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
+import { ExploreView } from './components/Explore.tsx';
+import { FullView } from './components/FullView.tsx';
+import { GalleryView } from './components/Gallery.tsx';
+import { HelpPage } from './components/Help.tsx';
+import { PageView } from './components/PageView.tsx';
+import { PublicPage } from './components/PublicPage.tsx';
+import { ListsView, SharedFullView, SharedView } from './components/Sharing.tsx';
+import { WelcomePage } from './components/Welcome.tsx';
+import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
+import { holdReload } from './page-build.ts';
+import { t, useLanguage } from './i18n/index.ts';
+
+const client = new BoardClient();
+/** The look while a board loads: the standard look in the system's light or dark. */
+const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
+const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
+const INVITE_ROUTE = /^\/invite\/([A-Za-z0-9_-]{1,100})\/?$/;
+const RESET_ROUTE = /^\/reset\/([A-Za-z0-9_-]{1,100})\/?$/;
+const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
+const SHARED_ROUTE = /^\/shared\/?$/;
+const SHARED_WIDGET_ROUTE = /^\/shared\/([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
+const LISTS_ROUTE = /^\/lists\/?$/;
+const EXPLORE_ROUTE = /^\/explore\/?$/;
+/** The gallery, for signed-in accounts of the server. */
+const GALLERY_ROUTE = /^\/gallery\/?$/;
+/**
+ * The operator's texts, the privacy notice, the imprint and the
+ * terms of use, each at its addresses (the latter two with a German twin). Then the pages for a
+ * forgotten password and for open sign-up.
+ */
+const OPERATOR_TEXT_ROUTES = OPERATOR_TEXTS.map((text) => ({ text, route: new RegExp(`^/(?:${OPERATOR_TEXT_ADDRESSES[text].join('|')})/?$`) }));
+const FORGOT_ROUTE = /^\/forgot\/?$/;
+const SIGNUP_ROUTE = /^\/signup\/?$/;
+/** The help, at its address and its German twin. */
+const HELP_ROUTE = /^\/(?:help|hilfe)\/?$/;
+/** A page: one segment that is a handle and not a path of the shell. */
+const PAGE_ROUTE = /^\/([a-z0-9][a-z0-9_-]{0,39})\/?$/;
+
+export function App() {
+  // The whole page renders again in the other language when it changes.
+  useLanguage();
+  return (
+    <>
+      <ReachBanner />
+      <PageBuildNotice />
+      <Routes />
+    </>
+  );
+}
+
+function Routes() {
+  const path = usePath();
+  const publicToken = PUBLIC_ROUTE.exec(path)?.[1];
+  // A public link needs no account: it never starts the signed-in client.
+  if (publicToken) return <PublicPage key={publicToken} token={publicToken} />;
+  // Pages need no account either; a signed-in visitor's board is only used to put widgets on it.
+  if (EXPLORE_ROUTE.test(path)) return <ExploreView />;
+  // The operator's texts are anyone's, signed in or not, and start no board.
+  const notice = OPERATOR_TEXT_ROUTES.find(({ route }) => route.test(path))?.text;
+  if (notice) return <NoticePage key={notice} notice={notice} client={client} />;
+  // So is the help.
+  if (HELP_ROUTE.test(path)) return <HelpPage client={client} />;
+  const handle = PAGE_ROUTE.exec(path)?.[1];
+  if (handle && !isReservedHandle(handle)) return <PageView key={handle} handle={handle} client={client} />;
+  return <BoardApp path={path} />;
+}
+
+function BoardApp({ path }: { path: string }) {
+  const raw = useSyncExternalStore(client.subscribe, client.getState);
+  // Edits on their way and the Look panel's preview show at once.
+  const edited = useMemo(() => boardWithEdits(raw), [raw]);
+  const state = useMemo(() => (edited === raw.board ? raw : { ...raw, board: edited }), [raw, edited]);
+  // Signed out, there is no board to wait for: the standard look shows as it is. Until a board's own
+  // theme is known, the page shows the standard look's plain page in the system's light or dark, so
+  // that a dark board never opens on a light page.
+  const known = Boolean(state.board) || state.auth === 'signed-out';
+  const tokens = useThemeTokens(state.board?.theme ?? (known ? undefined : WAITING_THEME));
+  useApplyTheme(tokens, known, !state.board && state.auth === 'signed-out');
+  const route = WIDGET_ROUTE.exec(path);
+  const widgetName = route?.[1];
+  const invite = INVITE_ROUTE.exec(path)?.[1];
+  const reset = RESET_ROUTE.exec(path)?.[1];
+  const sharedWidget = SHARED_WIDGET_ROUTE.exec(path);
+
+  useEffect(() => {
+    client.start();
+    return () => client.stop();
+  }, []);
+  // A page with something unsent waits for the person's reload (page-build.ts).
+  useEffect(() => holdReload(client.waitsUnsent), []);
+
+  const board = state.board;
+  const sharingPage = board?.mode === 'server' && (SHARED_ROUTE.test(path) || LISTS_ROUTE.test(path) || GALLERY_ROUTE.test(path) || sharedWidget);
+  // The first visit: /welcome instead of the board while it is ahead, and the
+  // board again at / once it is over.
+  const welcome = state.welcome !== null;
+  useEffect(() => {
+    if (invite || reset) return;
+    if (welcome && path !== '/welcome') navigate('/welcome', { replace: true });
+    else if (!welcome && state.onboarding && path === '/welcome') navigate('/', { replace: true });
+  }, [welcome, state.onboarding, path, invite, reset]);
+  useEffect(() => {
+    if (!board || sharingPage) return;
+    const widgetTitle = widgetName ? board.widgets[widgetName]?.manifest.title ?? widgetName : null;
+    document.title = [widgetTitle, board.board.title, board.appName].filter(Boolean).join(' · ');
+  }, [board, widgetName, sharingPage]);
+
+  // Invite and reset links exist in server mode only. A signed-out answer means server mode; a
+  // local hub never has accounts, so there these addresses show the board.
+  const server = state.auth === 'signed-out' || board?.mode === 'server';
+  // Signed out there is no board: the pages show the standard look whole, its background too.
+  const standard = state.auth === 'signed-out' ? <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} /> : null;
+  const withStandard = (page: React.ReactNode) => (
+    <>
+      {standard}
+      {page}
+    </>
+  );
+  if (invite && server) return withStandard(<InvitePage key={invite} code={invite} client={client} />);
+  if (reset && server) return withStandard(<ResetPage key={reset} code={reset} client={client} />);
+  // Forgotten password and open sign-up, without a session.
+  if (state.auth === 'signed-out' && FORGOT_ROUTE.test(path)) return withStandard(<ForgotPage client={client} />);
+  if (state.auth === 'signed-out' && SIGNUP_ROUTE.test(path)) return withStandard(<SignupPage client={client} />);
+  if (state.auth === 'signed-out') return withStandard(<SignInPage client={client} />);
+
+  if (!board) {
+    return (
+      <div className="page">
+        <div className="status-screen">
+          {state.loadError ? (
+            <>
+              <p className="status-title">{t("Can't reach the hub")}</p>
+              <p className="status-text">{state.loadError}</p>
+              <button type="button" className="button" onClick={() => void client.refreshBoard()}>
+                {t('Try again')}
+              </button>
+            </>
+          ) : (
+            <p className="status-text status-loading">{t('Loading the board…')}</p>
+          )}
+          <ConnectionIndicator connection={state.connection} />
+        </div>
+      </div>
+    );
+  }
+
+  // Nothing of the board before it is known whether the first visit is ahead.
+  if (board.mode === 'server' && state.onboarding === null) {
+    return (
+      <div className="page">
+        <div className="status-screen">
+          <p className="status-text status-loading">{t('Loading the board…')}</p>
+        </div>
+      </div>
+    );
+  }
+  // /welcome shows the guided sign-in as a page of its own.
+  if (board.mode === 'server' && state.welcome) return <WelcomePage board={board} state={state} client={client} />;
+
+  // The guided sign-in shows over whatever page is open, also after a reload.
+  const signIn = board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
+  // So does a widget's connect script.
+  const connect = board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
+  return (
+    <>
+      <Page path={path} widgetName={widgetName} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+      {signIn}
+      {connect}
+    </>
+  );
+}
+
+interface PageProps {
+  path: string;
+  widgetName: string | undefined;
+  sharedWidget: RegExpExecArray | null;
+  board: NonNullable<ClientState['board']>;
+  tokens: ThemeTokens;
+  state: ClientState;
+}
+
+function Page({ path, widgetName, sharedWidget, board, tokens, state }: PageProps) {
+  // Sharing exists in server mode only.
+  if (board.mode === 'server') {
+    if (SHARED_ROUTE.test(path)) return <SharedView board={board} tokens={tokens} state={state} client={client} />;
+    if (sharedWidget) {
+      const [, owner = '', name = ''] = sharedWidget;
+      return <SharedFullView key={`${owner}/${name}`} owner={owner} name={name} board={board} tokens={tokens} state={state} client={client} />;
+    }
+    if (LISTS_ROUTE.test(path)) return <ListsView board={board} state={state} client={client} />;
+    if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} client={client} />;
+  }
+  if (widgetName) {
+    return <FullView name={widgetName} board={board} tokens={tokens} client={client} state={state} />;
+  }
+  return <Board board={board} tokens={tokens} client={client} state={state} />;
+}

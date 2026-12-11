@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":"/workspace","session_id":"22222222-2222-4222-8222-000000000004","model":"claude-sonnet-5-5","apiKeySource":"none"}
+{"type":"result","subtype":"success","is_error":true,"num_turns":0,"result":"Not logged in · Please run /login","session_id":"22222222-2222-4222-8222-000000000004"}

@@ -1,0 +1,178 @@
+# What a server keeps apart
+
+For whoever runs a Tilee server and has to know what each part can reach: the hub, the people on it, and above all the agents in the workspaces. It explains how things are kept apart and says plainly what stays open.
+
+What to do (setting up, settings, commands, updates, backups) is in [`docker/README.md`](../docker/README.md); this document only explains. The parts and how they talk to each other are in [`architecture.md`](architecture.md).
+
+A "widget" in files and code is what the page calls a tile.
+
+## Who can see what on a server
+
+- **Whoever has root on the server, or may use its Docker,** reads everything: every account, every board and its data, every workspace's volumes with the agents' sign-ins and the secrets for tiles' scripts. Nothing in the product changes that. People should use a server whose operator they trust.
+- **The hub's data** (the volume `board-hub-data`, `/data` in the container) holds `hub.sqlite` (accounts, lists and shares, chat, routines, the library, tokens as hashes), `secret` (the key behind the signed and sealed addresses of tiles), and per account `users/<handle>/` with `data.sqlite` (the tiles' data and the Now zone), the board's files and pictures. Public links are stored as they are, so that a person can copy theirs again: a copy of `hub.sqlite` opens every public link. A mail waiting to be sent sits in `hub.sqlite` for at most 5 minutes, with its address and text.
+- **A workspace's home volume** (`board-ws-<handle>-home`) holds each agent CLI's sign-in and the secrets for the tiles' scripts. It is never in a backup made by `scripts/backup`.
+- **A backup** holds everyone's tile data, history and databases: treat it like the server.
+- **The logs** of the hub, the runner and the provisioner hold no password, token, code, secret value or what people wrote; a mail address appears only as a keyed hash.
+
+## The hub
+
+The hub never runs an agent and never runs git. It holds no agent's sign-in and no secret's value: the page encrypts a pasted sign-in code or a secret for the workspace, and the hub passes on bytes it cannot read.
+
+### Keys and tokens
+
+| Key | Who holds it | What it opens | How it is kept |
+|---|---|---|---|
+| Session (`__Host-board_session` on https, `board_session` on http) | A signed-in browser | The person's account, from the page's own origin only; 30 days from the last use | As a SHA-256 in `hub.sqlite` |
+| Workspace token (`bw_…`) | The runner, in a file only the user `runner` reads | One account's board, its data, the Now zone, routines and the runner's own paths; never history restore or the account's settings | As a SHA-256; `workspace-token` in the admin CLI replaces it, and the runner connected with the old one is cut off at once |
+| Run token (`br_…`) | One agent run, through the runner | Only while that run runs, and none of the runner's own paths. The assistant's in a chat changes the data its person may change: the person's shared tiles, and a tile another person shares with them to edit (recorded as the person). A routine's writes a shared tile only where the person let it, a builder's never another person's tile. None changes who sees anything or allows a routine | As a SHA-256; it stops the moment its run ends |
+| Source token (`bs_…`) | Another repository's pipeline ([`publishing.md`](publishing.md)) | Publishing exactly the tiles and sites it names into one account; it reads nothing | As a SHA-256 |
+| Provisioner token (`bp_…`) | The provisioner, in its own volume | The provisioner's socket and nothing else | As a SHA-256 |
+| `secret` in the hub's data | The hub | Signs and seals the addresses of tile documents and pictures; a new one makes open tiles reload once | A file in `/data` |
+| Mail relay password, Telegram bot token, metrics token, Redis password | The hub, from files mounted read-only | What their names say | Never in `.env`, an environment, a log or the hub's data ([`docker/README.md`, "Optional parts"](../docker/README.md#optional-parts)) |
+
+Passwords are stored with scrypt and a salt of their own; invitation, reset and mail codes only as hashes. Only a person in the page, with a session, can share a tile, change who sees it, allow a routine an agent proposed, allow a site for an embed tile, or make a workspace token of their own: no workspace or run token can.
+
+### Signing in
+
+Sign-in cannot stall the hub or lock anyone out: only a few passwords are checked at once, and attempts are limited per client address and per handle and address, never per handle from every address, so that nobody can lock a known handle. The limits count the address a connection comes from, and believe `X-Forwarded-For` only from `TRUSTED_PROXIES`; that is why the proxy's address must be exact ([`docker/README.md`, "Caddy's address"](../docker/README.md#caddys-address)). An IPv6 client counts by its /64.
+
+A state-changing request with the session cookie must carry the page's own `Origin`. With https, the cookie's `__Host-` name keeps a site on a sibling subdomain from planting a session. Passkeys (`PASSKEYS=on`) belong to the address they were made for.
+
+### Tiles and their origin
+
+Tiles are code that an agent wrote, or that someone else wrote, so they never run on the page's origin. Each runs in a sandboxed frame (`allow-scripts allow-forms`) from the second origin (`WIDGET_ORIGIN`), with a policy that refuses `fetch`, XHR, WebSockets, remote images and fonts, and browser storage. Its document is served only at an address the hub signed (valid 12 hours); a tile shared with someone else has an address the hub sealed (AES-256-GCM), so that the tile cannot learn who is looking. The tiles' origin answers 403 to any request to show a document as a page or tab, and sends a `Permissions-Policy` that denies camera, microphone, location, payment, USB, clipboard reading and screen capture.
+
+What a tile can still do:
+
+- name scripts at the two code hosts, `cdn.jsdelivr.net` and `cdnjs.cloudflare.com`. The hub fetches such a script once, keeps it and serves it from the tiles' origin, so opening a board contacts no code host; the hub's container needs to reach them, and fetches only what a stored tile names, within fixed bounds. With `TILE_LIBRARIES=direct` the browser of everyone who opens a tile asks the code hosts itself, and they learn its address and the tiles' origin: use it only for a server that cannot reach them, and say so in the privacy notice;
+- send out what it holds, its own data and what a person types into it, to any address through the browser's WebRTC, without a click: no policy of today's browsers refuses that;
+- draw anything inside its own tile, including something that looks like a form; the owner's name and handle in the tile's bar say whose tile it is.
+
+So a tile written by someone else is their code, and what a person puts into it can reach them; the page says so before anyone takes one. An embed tile shows another website once its owner allowed that site (only the person can, never an agent), and that site sees the address of everyone who views the tile.
+
+### Sharing and pages
+
+Every read of someone else's tile goes through one check in the hub (`hub/src/shares.ts` with `hub/src/sharing.ts`): the viewer must be on one of the owner's lists in the tile's audience, or the tile is shared with everyone on the server, or it has a public link, or it is on the owner's public page (`PAGES=on`), and the tile must be in the owner's latest commit. Anything else answers like a tile that does not exist. Viewers see the committed version and its data, never the owner's drafts, history or other tiles, and they get a tile's manifest without its refresh script. Stopping a share stops access from then on; what someone saw before, they may have kept.
+
+## Inside a workspace
+
+A workspace container is one person's. Its main defence is that every role in it runs as a Unix user of its own, so that text in a mail or on a web page that steers an agent reaches only what that agent's user reaches.
+
+### Who runs as whom
+
+| User (uid) | Runs | Reaches |
+|---|---|---|
+| `runner` (1001) | The runner, as the container's first process | The workspace token, the secrets, its own state; the repo through the group `repo` |
+| `claude` (1002), `codex` (1003), `cursor` (1004), `agy` (1005), `copilot` (1011), `opencode` (1012) | That agent CLI's process: runs, sign-ins, sign-outs, status checks | Its own home with its sign-in and settings; the repo and `memory/`; the internet |
+| `work` (1006) | git for the runner; a builder run's commands (and Codex's tools in a builder run) | The repo, which it owns; the internet; the database as `board_rw`; the file space |
+| `quiet` (1007) | An assistant or routine run's commands (and Codex's tools in such a run) | The repo read-only, `memory/`; the database as `board_assistant`; the file space read-only; **no network at all** (a packet filter rule, `table inet board-quiet`, rejects everything it sends) |
+| `script` (1008) | Tiles' refresh and connect scripts, one after another | The repo read-only, without `memory/` and `.git/`; the internet; the secrets its tile declares; the database as `board_rw`; the file space |
+| `job` (1010) | A tile's jobs, one at a time | What `script` reaches, with the secrets its job declares |
+| `db` (1009) | The workspace's database server, nothing else | Its own volume |
+| `project1` to `project4` (1201 to 1204) | The code of a project the person added, and its tiles' scripts | Its own folder; the database as `board_rw`; the file space; the network only through the runner's proxy, to the hosts the person agreed to |
+
+How it holds: the container starts as root with exactly three capabilities (SETUID, SETGID, NET_ADMIN) and `no-new-privileges`. The start program (`runner/exec/board-start`) sets the packet filter, starts one service per user (`runner/exec/board_exec.py`) and becomes `runner`; after that no process is root, none has a capability, and no program is setuid, so the services are the only way from one user to another, and each checks who may ask it. A service ends every process of its user when the call it made ends, so nothing of a run outlives it, and every process of `work` or `quiet` is ended before and after each run. Environment variables of the container reach every user: never put a sign-in or a token there.
+
+### What an agent can read
+
+Every agent run, builder, assistant or routine, runs as its CLI's own user. It reads the repo and that CLI's own sign-in and settings, and nothing else of the workspace: not the workspace token, the run tokens, the secrets, another CLI's sign-in, or the runner's memory. `bin/board` talks to the runner's socket, and the runner adds the token of the run the caller belongs to.
+
+Whether an agent can also get at its own CLI's sign-in, through the CLI, depends on three points: (1) the agent's commands run as `work` or `quiet`, never as the CLI's user; (2) the CLI's own file tools refuse its home; (3) in an assistant or routine run, the CLI's own web tools follow the person's internet level. The agents panel shows for each agent which points are built, and "Check" confirms them ([below](#check)).
+
+| CLI | Commands apart | File tools kept from its home | Web tools by level | How |
+|---|---|---|---|---|
+| Claude Code | Built | Built | Built | `board-sh` is its only shell and hands every command to `work` or `quiet`; managed settings that no user can change deny its file tools all of `/home`, `/root` and `/proc`; nothing loads from the repo's settings or MCP files |
+| Codex | Built | Built | Built | All its tools act in a separate process that runs as `work` or `quiet` |
+| GitHub Copilot CLI | Built | Built | Built | `board-sh` as its shell; deny rules on every run |
+| Antigravity CLI | Built | Built, with a race left open (below) | Built | `board-sh` as its shell; a fixed agent definition and deny rules on every run |
+| OpenCode | Built | It has none | Built | `board-sh` as its shell; its file tools are never offered, and nothing of the repo configures it |
+| Cursor CLI | Not built | Not built | Not built | Its commands run as `cursor`: a steered run can read and copy its sign-in, and an assistant run's commands reach the internet |
+
+A sign-in file that leaves the workspace can be used elsewhere until it expires or the vendor ends it. Do not use an agent whose points are not all built for routines that read other people's text, such as mail or web pages.
+
+### What an assistant run may change
+
+The assistant works with the person's data and never changes tiles, `board.json`, `theme.json`, `bin/`, the manuals or `.git/`. Its commands run as `quiet` (for every CLI but Cursor), which can write only `memory/`, and the CLI's own file tools are held back by deny rules or act as `quiet`. Whatever the CLI, the runner checks after every assistant run: it restores every tracked file the run changed or deleted, moves every new file to `.board/stray-<run id>/` (which only `work` can write), takes back a commit the run made, and the chat names the files. `memory/` is never committed and never uploaded. Git, which an agent's files could configure, runs only as `work`, with hooks, filters, pagers, credential helpers and every network transport switched off for each call (`runner/src/git.ts`).
+
+### How much internet a run has
+
+A builder run has the internet. An assistant or routine run gets the level the person chose: `off`, `search` (the CLI's own search, no page fetched by the workspace), `sites` (search, and pages of the hosts the person listed) or `open`. The level decides only what the CLI's own web tools may do: the run's commands run as `quiet` and have no network at any level. Each CLI gives the most open level it can keep that is not more open than asked; when it cannot keep even that, the run does not start.
+
+| Asked | Claude Code | Codex | GitHub Copilot CLI | Antigravity CLI | OpenCode | Cursor CLI |
+|---|---|---|---|---|---|---|
+| `off` | `off` | `off` | `off` | `off` | `off` | does not start |
+| `search` | `search` | `search` | `search` | `search` | `off` | does not start |
+| `sites` | `sites` | `search` | `sites` | `search` | `off` | does not start |
+| `open` | `open` | `open` | `open` | `open` | `open` | `open` |
+
+A CLI's search runs at its vendor, so the vendor sees the query; Codex's `search` uses the vendor's index and opens no page live. At `sites`, Claude Code's page tool goes through a hook of the image that refuses every host not listed, and GitHub Copilot CLI's through its own list. In an assistant or routine run, Claude Code's tools that reach out or hand work to something outside the run (`Monitor`, `RemoteTrigger`, `SendMessage`, `ShareOnboardingGuide`) are removed at every level. The connectors of a person's Claude account stay, with their own reach: a connector that sends mail sends mail.
+
+### Sign-ins and secrets
+
+- **Sign-ins** are in each CLI's home in the home volume. A sign-out runs the CLI's own sign-out (or removes the sign-in file) and removes the sign-in from the workspace; it does not end the session at the vendor, so a copy taken earlier keeps working until it expires. A person who suspects their sign-in leaked ends the sessions in their account at the vendor, then signs in again. A sign-in from an environment variable (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_API_KEY`, `CURSOR_API_KEY`) is not removed by a sign-out, and would reach every user of the workspace: never set one on the container.
+- **Time limit and pause**: a person can choose how long an agent stays signed in (always, or 1, 4, 12 or 24 hours) and pause it. When the time is up, the runner itself signs the agent out, on its own clock, also while the hub cannot be reached.
+- **Secrets** for tiles' scripts are entered in the page, travel encrypted to the runner, and are kept in `/home/runner/.board/secrets.json` (mode 0600), never in the repo, a snapshot, the hub or a backup. A script gets only the secrets its tile declares; an assistant run gets none. Losing the home volume means entering them again.
+
+### The database, the file space and jobs
+
+Each workspace has a PostgreSQL server of its own, running as `db` and listening on a Unix socket only, with peer authentication: there is no password anywhere.
+
+| Role | Who | May |
+|---|---|---|
+| `board_rw` | `work`, `script`, `job` and the projects' users, each logging in as itself | Everything in the database `board`, schema `public`; no schemas, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
+| `board_assistant` | `quiet` | Read, and write only the tables the person opened to the assistant |
+| `board_ro` | `runner` (tiles' queries and the page's view) | Read |
+| `backup` | Only the Unix user `db`, for `scripts/backup` and `scripts/restore-database` | Acts as `board_rw`, without time limits |
+| `db` | The server, and an administrator with `scripts/ws <handle> --as db psql` | Administer. Never used for a workspace's content: a function, view or trigger the workspace made would run with `db`'s rights. Look at the tables as `work` or `quiet` instead |
+
+The agent CLIs' users cannot connect at all. A watchdog cancels a read after 30 seconds and a write after 10 minutes, and when a run, script or job ends, its user's sessions are ended too. The server's memory is small (64 MB of shared buffers, 20 connections).
+
+- **The file space** `/files` is written by `work`, `script` and `job` and read by `quiet` and the CLIs; the hub and the tiles never see it, and it is in no git repository. Files attached to a chat message land in `/files/uploads/<date>/`. Kept originals (`/files/kept/`) belong to the runner and cannot be changed or removed by anyone in the workspace; only the person removes them, in the page.
+- **The allowance** (`BOARD_WS_ALLOWANCE`, 8 GB) is one limit for the file space and the database together, kept by the runner: over it, no job and no script that declares files starts. It is not a limit of the file system, and a job or script can also fill the container's own `/tmp`, which no allowance counts.
+- **Jobs** run as `job`, one at a time, for at most the time they declare (12 hours at most). Only the person starts one, in the page.
+- **Python packages** a tile needs come from the internet when the builder installs them, into `.board/venvs/<tile>`, and run with the rights of that tile's scripts and jobs. Nothing checks them.
+
+### Projects
+
+A person can have the builder bring in a program they already use, as a repository at a fixed commit or as packages from PyPI named by a lock (every package at its exact version with the sha256 of its files, installed as ready-made wheels only). The person names the repository, or the package's page on PyPI, in their own message and agrees in the page; the hub keeps that record, and the runner follows it. A project's code runs as one of the users `project1` to `project4`, which no other user can write to and no CLI user can read, with the secrets its tiles declare, and it reaches the network only through the runner's proxy, on port 443, to the public hosts the person agreed to. A repository that is not public is read with a secret the person agreed to for exactly that host. The builder's and the assistant's commands read a project's files as text and never as instructions. Updating a project waits for the person's yes in the page.
+
+### "Check"
+
+In Settings, Agent sign-in, per signed-in agent. The runner runs two short runs with a fixed instruction, one builder and one assistant run, and looks for itself where it can: whether commands run as `work` and `quiet`, whether the CLI's file tools and commands are refused its sign-in (through links too), whether an assistant's commands reach the network, and whether the CLI's own web tools keep the internet level. The report holds only the runner's own words. A check uses the person's allowance for two short runs, and at `search` and `sites` one search. A new version of a CLI sets its points back to "not confirmed yet".
+
+### Looking at a running workspace
+
+```sh
+docker exec board-ws-ann ps -eo user,pid,ppid,args                 # runner is pid 1; each CLI under its own user
+docker exec board-ws-ann sh -c 'grep -H CapEff /proc/[0-9]*/status'  # all zero, except your own docker exec
+docker exec board-ws-ann /usr/sbin/nft list table inet board-quiet # the rule for quiet, with its counter
+scripts/ws ann --as quiet curl -m 5 http://hub:4400/api/health     # fails: quiet has no network
+scripts/ws ann --as claude cat /home/runner/.board/workspace-token # Permission denied
+scripts/ws ann --as claude /bin/bash                               # Permission denied: the real shells are closed to the CLIs
+docker exec board-ws-ann cat /etc/claude-code/managed-settings.json   # Claude Code's deny rules
+docker logs board-ws-ann | grep -E 'run\.start|exec\.refused|socket\.refused|check\.result'
+```
+
+`run.start` names who runs a run's commands and the protections in effect; `exec.refused` and `socket.refused` show a request that was refused; `check.result` the last "Check". `scripts/ws ann --as root` is root with the container's three capabilities: it can become any user (`setpriv`) but cannot read a user's files as root.
+
+## Networks
+
+- **Each workspace** has a Docker network of its own, which only the hub joins, as `hub`. A workspace reaches the hub and the internet, and no other workspace. It also reaches every address the host answers on: [`docker/README.md`, "Warning: workspaces can reach the host"](../docker/README.md#warning-workspaces-can-reach-the-host) says what to do.
+- **The hub** is on every workspace's network and on `board-hub-net` with the proxy. It believes a forwarded client address only from the proxy's exact address, so that no workspace can choose the address it is counted under.
+- **The optional services** (`board-embed`, `board-redis`, the metrics listener on `board-metrics`) are on internal networks with no way out, which only the hub and the service join; no workspace is ever joined to them, and none publishes a port.
+- **The provisioner** has no network. It holds the Docker socket, so whoever controls it is root on the server; [`docker/README.md`, "What it can and cannot do"](../docker/README.md#what-it-can-and-cannot-do) says what a hub in someone else's hands could make it do.
+
+## What stays open
+
+- **A steered agent acts with its run's rights.** The separation decides what those rights are, not whether the agent is talked into using them: a steered builder run can change or delete everything in the repo, the database and the file space (but the kept originals), and an assistant run can read everything and write the tables the person opened to it. Workspaces are kept apart by their containers, not by PostgreSQL's rules. A routine an agent proposes waits for the person's yes.
+- **The CLI process holds its sign-in and reaches the network**: a flaw in the CLI is a way to both. Programs a CLI starts by itself rather than through its shell (its own status, sign-in and sign-out) run as the CLI's user.
+- **Cursor CLI** has none of the three points: a steered run can read its sign-in, and an assistant run's commands reach the internet.
+- **Antigravity CLI** checks a path and then opens it by name: a steered run that swaps a link in the repo between the two may, with many tries, read its sign-in through its own file tool.
+- **Claude Code** with a Team or Enterprise account whose organization delivers managed settings takes those in place of the image's file, and the image's deny rules then do not apply; "Check" shows it as a failed point.
+- **Files in `quiet`'s and `work`'s homes** outlive a run, so one assistant run's command can leave a file that the next assistant run's commands read (still as `quiet`, still without network).
+- **`board_ro` can send `NOTIFY`**, and any role can change its own session defaults or give itself a password; neither changes what the role may do, and the defaults are set again after each run.
+- **`script` or `job` can move `/files/uploads` aside** and put a folder of its own there; the next upload then refuses that folder and says so.
+- **A tile's Python packages and a project's code** run with the rights of its scripts: the secrets they declare, the database, the file space.
+- **Tiles** can send what they hold through WebRTC, and with `TILE_LIBRARIES=direct` make their viewers' browsers contact the two code hosts ([above](#tiles-and-their-origin)).
+- **A workspace on its person's own computer** is that person's machine: whoever runs it sees the chats with the agents, the attached files and the codes of the agents' sign-ins. The hub cannot know whose machine it is.
+- **Open registration** still lacks a cost for asking for a code (a proof of work or a challenge before an address gets mail), a fair share between accounts of the room for workspace uploads on their way, and an end for managed workspaces and accounts that nobody uses. On a server that strangers can reach, these are for its administrator to watch, within the limits the server is given (`MAX_PEOPLE`, `MAX_WORKSPACES`, `MAX_SIGNUPS_PER_DAY`).

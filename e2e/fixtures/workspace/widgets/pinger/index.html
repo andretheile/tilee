@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><style>html,body{margin:0}body{padding:10px 14px;font:14px/1.4 var(--board-font);color:var(--board-fg)}p{margin:0 0 4px}</style></head>
+<body>
+<p id="inits">0</p>
+<p id="done">waiting</p>
+<script>
+  // Counts board:init messages, then asks for a second one: the shell must answer only once.
+  var inits = 0;
+  window.addEventListener('message', function (event) {
+    if (event.data && event.data.type === 'board:init') {
+      inits++;
+      document.getElementById('inits').textContent = String(inits);
+    }
+  });
+  var asked = false;
+  board.onData(function () {
+    if (asked) return;
+    asked = true;
+    window.parent.postMessage({ type: 'board:ready' }, '*');
+    window.parent.postMessage({ type: 'board:ready' }, '*');
+    setTimeout(function () { document.getElementById('done').textContent = 'done'; }, 600);
+  });
+</script>
+</body>
+</html>

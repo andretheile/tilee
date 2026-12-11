@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .today {
+    padding: 10px 12px; border-radius: calc(var(--board-radius, 14px) * 0.7);
+    background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface));
+    box-shadow: var(--board-shadow);
+  }
+  .kicker { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .dish-now { font-size: clamp(17px, 6vmin, 26px); font-weight: 650; line-height: 1.2; margin-top: 2px; overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .chip {
+    border: 1px solid var(--board-border); border-radius: 999px; padding: 2px 9px; cursor: pointer;
+    font: inherit; font-size: 12px; background: var(--board-surface); color: var(--board-fg);
+  }
+  .chip.have { color: var(--board-muted); text-decoration: line-through; background: none; }
+  .chip:disabled { cursor: default; }
+
+  .week { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  .day {
+    display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+    padding: 5px 2px; border-bottom: 1px solid var(--board-border);
+  }
+  .day:last-child { border-bottom: 0; }
+  .day.is-today .name { color: var(--board-accent); font-weight: 650; }
+  .day.past { opacity: 0.55; }
+  .day.drag-over { background: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface)); }
+  .day.dragging { opacity: 0.4; }
+  .name { font-size: 12px; color: var(--board-muted); line-height: 1.2; }
+  .name b { display: block; font-size: 13px; color: var(--board-fg); font-weight: 600; }
+  .dish { cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dish.none { color: var(--board-muted); font-style: italic; }
+  .moves { display: flex; gap: 2px; }
+  .move {
+    width: 24px; height: 24px; border: 0; border-radius: 6px; padding: 0; cursor: pointer;
+    background: none; color: var(--board-muted); font: inherit; font-size: 12px;
+  }
+  .move:hover { background: var(--board-bg); color: var(--board-fg); }
+  .move:disabled { visibility: hidden; }
+  .grip { cursor: grab; color: var(--board-muted); user-select: none; padding: 0 2px; }
+
+  .edit { grid-column: 2 / -1; display: grid; gap: 4px; }
+  input, textarea {
+    width: 100%; min-width: 0; padding: 6px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--board-accent); }
+  input::placeholder { color: var(--board-muted); }
+  textarea { resize: none; height: 96px; font-size: 12px; }
+
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .btn {
+    padding: 6px 12px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5); cursor: pointer;
+    font: inherit; font-size: 12px; background: var(--board-accent); color: var(--board-accent-fg);
+  }
+  .btn.quiet { background: var(--board-bg); color: var(--board-fg); border: 1px solid var(--board-border); }
+  .note { font-size: 12px; color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  body.read-only .moves, body.read-only .grip, body.read-only .actions .btn:not(#missing) { display: none; }
+  body.read-only .dish { cursor: default; }
+  button:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  @media (max-width: 300px) { .day { grid-template-columns: 34px minmax(0, 1fr) auto; } .name span { display: none; } }
+  @media (max-height: 360px) { .chips, #shopping { display: none !important; } }
+  @media (max-height: 240px) { .week, .actions { display: none; } .today { flex: 1; display: grid; align-content: center; } }
+</style>
+</head>
+<body>
+<section class="today" id="today">
+  <div class="kicker" id="today-label">Was koche ich heute</div>
+  <div class="dish-now" id="today-dish">–</div>
+  <div class="chips" id="today-chips"></div>
+</section>
+<ul class="week" id="week" aria-label="Wochenplan"></ul>
+<div class="empty" id="empty" hidden><strong>Noch kein Plan</strong><span>Hier stehen bald sieben Abendessen, Montag bis Sonntag.</span></div>
+<div class="actions">
+  <button class="btn quiet" id="missing" type="button">Was fehlt noch?</button>
+  <span class="note" id="note"></span>
+</div>
+<textarea id="shopping" readonly hidden aria-label="Fehlende Zutaten"></textarea>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Daten (dataVersion 1):
+  // { "weekOf": "YYYY-MM-DD",                       // Montag der geplanten Woche
+  //   "days": [ { "dish": string,                   // genau 7 Einträge, Index 0 = Montag
+  //               "ingredients": [ { "name": string, "have": boolean } ] } ] }
+  // Leere Tage haben "dish": "" und keine Zutaten.
+  const $ = (id) => document.getElementById(id);
+  const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  const EMPTY_DAY = { dish: '', ingredients: [] };
+
+  let stored = null;
+  let loaded = false;
+  let pending = [];
+  let editing = -1;    // Index des Tages, der gerade bearbeitet wird
+  let dragFrom = -1;
+  let errorTimer;
+
+  // Lokales Datum, nicht UTC.
+  const iso = (d) => d.toLocaleDateString('en-CA');
+  const weekdayIndex = (d) => (d.getDay() + 6) % 7;   // Montag = 0
+  function mondayOf(date) {
+    const d = new Date(date);
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - weekdayIndex(d));
+    return d;
+  }
+
+  // Liefert immer genau 7 Tage; ändert `data` nicht.
+  function normalize(data) {
+    const raw = Array.isArray(data?.days) ? data.days : [];
+    const days = DAYS.map((_, i) => {
+      const d = raw[i] || EMPTY_DAY;
+      const ingredients = Array.isArray(d.ingredients) ? d.ingredients : [];
+      return {
+        dish: typeof d.dish === 'string' ? d.dish : '',
+        ingredients: ingredients
+          .map((x) => (typeof x === 'string' ? { name: x, have: false } : x))
+          .filter((x) => x && typeof x.name === 'string' && x.name.trim())
+          .map((x) => ({ name: x.name.trim(), have: x.have === true })),
+      };
+    });
+    return { weekOf: typeof data?.weekOf === 'string' ? data.weekOf : iso(mondayOf(new Date())), days };
+  }
+
+  // Änderungen als Funktionen der aktuellen Daten (board.update ruft sie ggf. mehrfach auf).
+  const swap = (a, b) => (d) => {
+    const days = d.days.slice();
+    [days[a], days[b]] = [days[b], days[a]];
+    return { ...d, days };
+  };
+  const setDay = (i, dish, names) => (d) => {
+    const old = d.days[i];
+    const ingredients = names.map((name) => ({
+      name, have: old.ingredients.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.have),
+    }));
+    return { ...d, days: d.days.map((day, n) => (n === i ? { dish, ingredients } : day)) };
+  };
+  const toggleHave = (i, name) => (d) => ({
+    ...d,
+    days: d.days.map((day, n) => (n !== i ? day : {
+      ...day, ingredients: day.ingredients.map((x) => (x.name === name ? { ...x, have: !x.have } : x)),
+    })),
+  });
+
+  const view = () => pending.reduce((d, own) => own.fn(d), normalize(stored));
+
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn };
+    pending.push(own);
+    render();
+    const write = typeof board.update === 'function'
+      ? board.update((data) => fn(normalize(data)))
+      : board.setData(fn(normalize(stored)));
+    write
+      .then((value) => { if (value !== undefined) stored = value; })
+      .catch((err) => showError(`Nicht gespeichert: ${err?.message || err}`))
+      .finally(() => { pending = pending.filter((p) => p !== own); render(); });
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  // Welcher Tag des Plans ist heute? -1, wenn der Plan für eine andere Woche gilt.
+  function todayIndex(plan) {
+    const now = new Date();
+    return iso(mondayOf(now)) === plan.weekOf ? weekdayIndex(now) : -1;
+  }
+
+  function dayRow(day, i, plan, current) {
+    const li = el('li', 'day');
+    if (i === current) li.classList.add('is-today');
+    if (current > -1 && i < current) li.classList.add('past');
+    const date = new Date(`${plan.weekOf}T12:00:00`);
+    date.setDate(date.getDate() + i);
+    const name = el('div', 'name');
+    name.append(el('b', '', DAYS[i].slice(0, 2)), el('span', '', date.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })));
+    li.append(name);
+
+    if (editing === i) {
+      const form = el('form', 'edit');
+      const dish = el('input');
+      dish.value = day.dish;
+      dish.placeholder = 'Gericht';
+      dish.maxLength = 120;
+      const ing = el('input');
+      ing.value = day.ingredients.map((x) => x.name).join(', ');
+      ing.placeholder = 'Zutaten, mit Komma getrennt';
+      form.append(dish, ing);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const names = [...new Set(ing.value.split(',').map((s) => s.trim()).filter(Boolean))];
+        editing = -1;
+        change(setDay(i, dish.value.trim(), names));
+      });
+      form.addEventListener('keydown', (event) => { if (event.key === 'Escape') { editing = -1; render(); } });
+      // Enter im zweiten Feld speichert auch; ein unsichtbarer Submit-Button macht das möglich.
+      const submit = el('button');
+      submit.type = 'submit';
+      submit.hidden = true;
+      form.append(submit);
+      li.append(form);
+      setTimeout(() => dish.focus(), 0);
+      return li;
+    }
+
+    const dish = el('div', day.dish ? 'dish' : 'dish none', day.dish || 'noch offen');
+    dish.title = day.ingredients.length ? day.ingredients.map((x) => x.name).join(', ') : '';
+    dish.addEventListener('click', () => { if (!board.readOnly) { editing = i; render(); } });
+    const moves = el('div', 'moves');
+    const up = el('button', 'move', '▲');
+    up.type = 'button';
+    up.disabled = i === 0;
+    up.setAttribute('aria-label', `${DAYS[i]} mit ${DAYS[i - 1] || ''} tauschen`);
+    up.addEventListener('click', () => change(swap(i, i - 1)));
+    const down = el('button', 'move', '▼');
+    down.type = 'button';
+    down.disabled = i === 6;
+    down.setAttribute('aria-label', `${DAYS[i]} mit ${DAYS[i + 1] || ''} tauschen`);
+    down.addEventListener('click', () => change(swap(i, i + 1)));
+    const grip = el('span', 'grip', '⋮⋮');
+    grip.setAttribute('aria-hidden', 'true');
+    moves.append(up, down, grip);
+    li.append(dish, moves);
+
+    // Drag & Drop: einen Tag auf einen anderen ziehen tauscht die beiden.
+    li.draggable = !board.readOnly;
+    li.addEventListener('dragstart', (event) => {
+      dragFrom = i;
+      li.classList.add('dragging');
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(i));
+    });
+    li.addEventListener('dragend', () => { dragFrom = -1; li.classList.remove('dragging'); });
+    li.addEventListener('dragover', (event) => { if (dragFrom > -1 && dragFrom !== i) { event.preventDefault(); li.classList.add('drag-over'); } });
+    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+    li.addEventListener('drop', (event) => {
+      event.preventDefault();
+      li.classList.remove('drag-over');
+      const from = dragFrom;
+      dragFrom = -1;
+      if (from > -1 && from !== i) change(swap(from, i));
+    });
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const empty = loaded && stored == null && pending.length === 0;
+    $('empty').hidden = !empty;
+    $('today').hidden = empty;
+    $('week').hidden = empty;
+    $('missing').hidden = empty;
+    if (empty) { $('shopping').hidden = true; $('note').textContent = ''; return; }
+
+    const plan = view();
+    const current = todayIndex(plan);
+    $('week').replaceChildren(...plan.days.map((day, i) => dayRow(day, i, plan, current)));
+
+    if (current > -1) {
+      const day = plan.days[current];
+      $('today-label').textContent = `Was koche ich heute · ${DAYS[current]}`;
+      $('today-dish').textContent = day.dish || 'Noch nichts geplant';
+      $('today-chips').replaceChildren(...day.ingredients.map((x) => {
+        const chip = el('button', x.have ? 'chip have' : 'chip', x.name);
+        chip.type = 'button';
+        chip.disabled = board.readOnly === true;
+        chip.title = x.have ? 'Ist da' : 'Fehlt noch – antippen, wenn da';
+        chip.addEventListener('click', () => change(toggleHave(current, x.name)));
+        return chip;
+      }));
+      $('note').textContent = '';
+    } else {
+      $('today-label').textContent = 'Was koche ich heute';
+      $('today-dish').textContent = 'Kein Plan für diese Woche';
+      $('today-chips').replaceChildren();
+      const from = new Date(`${plan.weekOf}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+      $('note').textContent = `Plan für die Woche ab ${from}`;
+    }
+    if (!$('shopping').hidden) $('shopping').value = missingText(plan, current);
+  }
+
+  // Fehlende Zutaten ab heute (oder für die ganze Woche, wenn der Plan nicht diese Woche ist), zusammengefasst.
+  function missingText(plan, current) {
+    const from = Math.max(0, current);
+    const counts = new Map();
+    for (let i = from; i < 7; i++) {
+      for (const x of plan.days[i].ingredients) {
+        if (x.have) continue;
+        const key = x.name.toLowerCase();
+        const entry = counts.get(key) || { name: x.name, days: [] };
+        entry.days.push(DAYS[i].slice(0, 2));
+        counts.set(key, entry);
+      }
+    }
+    if (counts.size === 0) return 'Alles da. Es fehlt nichts.';
+    const range = from === 6 ? DAYS[6] : `${DAYS[from].slice(0, 2)}–So`;
+    const lines = [...counts.values()]
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+      .map((e) => `- ${e.name}${e.days.length > 1 ? ` (${e.days.length}×: ${e.days.join(', ')})` : ` (${e.days[0]})`}`);
+    return `Fehlt noch (${range}):\n${lines.join('\n')}`;
+  }
+
+  $('missing').addEventListener('click', () => {
+    const box = $('shopping');
+    box.hidden = !box.hidden;
+    $('missing').textContent = box.hidden ? 'Was fehlt noch?' : 'Liste schließen';
+    if (box.hidden) return;
+    const plan = view();
+    box.value = missingText(plan, todayIndex(plan));
+    box.focus();
+    box.select();   // zum Kopieren markiert
+  });
+
+  board.onData((data) => {
+    stored = data;
+    loaded = true;
+    render();
+  });
+  // Um Mitternacht wechselt "heute".
+  setInterval(() => { if (editing < 0) render(); }, 15 * 60 * 1000);
+</script>
+</body>
+</html>

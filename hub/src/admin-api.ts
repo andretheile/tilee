@@ -1,0 +1,226 @@
+// The administrators' paths: the invitations with the places of the server,
+// making and withdrawing one, and trying again to make a workspace; the workspaces of deleted
+// accounts that wait to be removed by hand, with "Removed"; where the server
+// has terms of use, who has not accepted them; and, on a server with an account at the gallery's
+// host, the tiles proposed for everyone: each one opened, sent, declined and merged.
+//
+// Every path needs a session (auth.ts: a token gets 403 `token_not_allowed`, as on every session
+// path), and a session whose person is one of ADMINS (invitations.ts), also while it acts for a page
+// account; anyone else gets 403 `not_admin`. Server mode only: a local hub has no such paths.
+//
+// The link of a new invitation is in the answer that made it and nowhere else: the hub keeps only the
+// hash of its code, and neither the code nor the note ever goes to a log.
+
+import type { Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { normalizeHandle, type InvitationRecord } from './accounts.ts';
+import type { Env } from './auth.ts';
+import type { HubContext, ServerParts } from './context.ts';
+import { removeCommand } from './deletions.ts';
+import { apiError, readCapped } from './http.ts';
+import { reportedRecently } from './provisioning.ts';
+import { checkInvitationNote } from './shared/names.ts';
+import { TERMS_LIST_SHOWN, type AdminProposalFull, type Invitation, type InvitationsResponse, type NewInvitationResponse, type ProposalsResponse } from './shared/types.ts';
+import { isPlainObject } from './validate.ts';
+import { CONTROL_OR_BIDI } from './library-check.ts';
+import { previewUrl } from './library-api.ts';
+import { parsedExample } from './library.ts';
+import { PROPOSAL_LIMITS, type ProposalOutcome } from './gallery-proposals.ts';
+
+const NOTE_BODY_MAX = 4096;
+
+/** An invitation as the administrators' list shows it: its account's workspace and AI once used. */
+function invitationView(server: ServerParts, record: InvitationRecord): Invitation {
+  const used = record.state === 'used' && record.account !== null;
+  return {
+    id: record.id,
+    note: record.note,
+    createdAt: record.createdAt,
+    expiresAt: record.expiresAt,
+    state: record.state,
+    endedAt: record.endedAt,
+    madeBy: record.madeBy,
+    handle: record.handle,
+    account: record.account,
+    workspace: used ? server.onboarding.workspace(record.account!.id) : null,
+    agentConnected: used ? server.onboarding.agentConnected(record.account!.id) : null,
+  };
+}
+
+export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
+  if (!ctx.server) return;
+  const server: ServerParts = ctx.server;
+  const { config } = ctx;
+
+  // Only an administrator gets past here. A token never reaches this (auth.ts: a session path).
+  app.use('/api/admin/*', async (c, next) => {
+    if (c.get('auth') !== 'session' || !server.invitations.isAdmin(c.get('actor'))) {
+      return apiError(c, 403, 'not_admin', 'only the administrators of this server may do this');
+    }
+    return next();
+  });
+
+  const list = (): InvitationsResponse => {
+    const terms = server.texts.terms;
+    return {
+      places: server.accounts.places(config.maxWorkspaces),
+      registration: config.registration,
+      invitations: server.accounts.invitations().map((record) => invitationView(server, record)),
+      removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
+      // Who has not accepted the terms the server has now; only where it has them.
+      ...(terms ? { terms: server.accounts.personsWithoutTerms(terms.hash, TERMS_LIST_SHOWN) } : {}),
+    };
+  };
+
+  app.get('/api/admin/invitations', (c) => c.json(list()));
+
+  app.post(
+    '/api/admin/invitations',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      // `{ "note"? }`; an empty body is an invitation without a note.
+      const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
+      let raw: unknown = {};
+      if (text.trim()) {
+        try {
+          raw = JSON.parse(text);
+        } catch {
+          return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+        }
+      }
+      if (!isPlainObject(raw) || Object.keys(raw).some((key) => key !== 'note')) return apiError(c, 400, 'invalid_note', 'the body is { "note" }, the note optional');
+      if (raw.note !== undefined && raw.note !== null && typeof raw.note !== 'string') return apiError(c, 400, 'invalid_note', 'note is text');
+      const note = checkInvitationNote(raw.note as string | null | undefined);
+      if (!note.ok) return apiError(c, 400, 'invalid_note', note.message);
+      const made = server.accounts.createInvitation({
+        handle: null,
+        note: note.note,
+        madeBy: c.get('actor'),
+        total: config.maxWorkspaces,
+        registration: config.registration,
+      });
+      if (!made.ok) {
+        if (made.reason === 'registration_closed') return apiError(c, 409, 'registration_closed', 'invitations are switched off on this server (REGISTRATION=closed)');
+        return apiError(c, 409, 'no_places_left', `all ${config.maxWorkspaces} places are taken (MAX_WORKSPACES)`);
+      }
+      server.invitations.changed();
+      const body: NewInvitationResponse = { invitation: invitationView(server, made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
+      return c.json(body, 201);
+    },
+  );
+
+  app.delete('/api/admin/invitations/:id', (c) => {
+    const result = server.accounts.withdrawInvitation(c.req.param('id') ?? '');
+    if (result === 'unknown') return apiError(c, 404, 'unknown_invitation', 'there is no such invitation');
+    if (result === 'ended') return apiError(c, 409, 'invitation_ended', 'this invitation was used, withdrawn or ran out already');
+    // The mail codes sent for the invitation stop with it.
+    server.codes?.endInvitation(result.id);
+    server.invitations.changed();
+    return c.json({ invitation: invitationView(server, result) });
+  });
+
+  // An administrator removed the workspace of a deleted account on the server.
+  app.delete('/api/admin/workspace-removals/:handle', (c) => {
+    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const removed = server.deletions.workspaceRemoved(handle, c.get('actor'));
+    if (removed === 'unknown') return apiError(c, 404, 'unknown_removal', 'no workspace of this handle waits to be removed');
+    if (removed !== 'removed') {
+      // Which machine, when it last reported, and whether its
+      // provisioner counts as connected; when it does not, the admin CLI's command that forgets its report.
+      const connected = (server.provisioning?.connectedTo(removed.listed) ?? false) || reportedRecently(removed.reportedAt, Date.now());
+      return c.json(
+        {
+          error: { code: 'workspace_still_listed', message: `the provisioner of "${removed.listed}" still reports this workspace on its machine; it is removed when its report no longer names it` },
+          machine: removed.listed,
+          reportedAt: removed.reportedAt,
+          connected,
+          command: connected ? null : `forget-inventory ${removed.listed}`,
+        },
+        409,
+      );
+    }
+    return c.json(list());
+  });
+
+  // --- tiles proposed for everyone ------------------------------------------------------------
+
+  const proposals = server.proposals;
+  if (proposals) {
+    /** What a send, a decline or a merge came to, as the page reads it. */
+    const outcome = (c: Context<Env>, result: ProposalOutcome, failed: 'send_failed' | 'merge_failed'): Response => {
+      if (result.ok) return c.json({ proposal: result.proposal });
+      if (result.code === 'unknown') return apiError(c, 404, 'unknown_proposal', 'there is no such proposal');
+      if (result.code === 'busy') return apiError(c, 503, 'busy', 'the hub is busy with other judgments; try again in a moment');
+      if (result.code === 'failed') return c.json({ error: { code: failed, message: `the gallery's host did not do it (${result.failure.code}${result.failure.status ? ` ${result.failure.status}` : ''})` }, failure: result.failure, proposal: result.proposal }, 409);
+      const message = result.code === 'sending' ? 'it is being sent now' : result.code === 'not_sent' ? 'it is not sent and open at the gallery' : 'it does not wait for an answer';
+      return c.json({ error: { code: result.code, message }, state: result.state ?? null }, 409);
+    };
+
+    app.get('/api/admin/proposals', (c) => c.json({ account: proposals.account(), proposals: proposals.list() } satisfies ProposalsResponse));
+
+    app.get('/api/admin/proposals/:id', (c) => {
+      const found = proposals.one(c.req.param('id') ?? '');
+      if (!found) return apiError(c, 404, 'unknown_proposal', 'there is no such proposal');
+      const { user: _owner, ...proposal } = found;
+      const lang = server.accounts.language(c.get('user')) ?? 'en';
+      const session = c.get('session');
+      const body: AdminProposalFull = {
+        ...proposal,
+        example: parsedExample(found.files.find((f) => f.path === 'example.json')?.content ?? 'null'),
+        ...(session ? { preview: previewUrl(server, config.widgetOrigin, c.get('user'), session, 'q', found.id, found.hash.slice(0, 16), lang) } : {}),
+      };
+      return c.json(body);
+    });
+
+    app.post('/api/admin/proposals/:id/send', async (c) => outcome(c, await proposals.send(c.req.param('id') ?? ''), 'send_failed'));
+
+    app.post('/api/admin/proposals/:id/merge', async (c) => outcome(c, await proposals.merge(c.req.param('id') ?? ''), 'merge_failed'));
+
+    app.post(
+      '/api/admin/proposals/:id/decline',
+      bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+      async (c) => {
+        // `{ "reason"? }`: a sentence for the person, plain text, or none.
+        const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
+        let raw: unknown = {};
+        if (text.trim()) {
+          try {
+            raw = JSON.parse(text);
+          } catch {
+            return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+          }
+        }
+        if (!isPlainObject(raw) || Object.keys(raw).some((key) => key !== 'reason')) return apiError(c, 400, 'invalid_reason', 'the body is { "reason" }, the reason optional');
+        if (raw.reason !== undefined && raw.reason !== null && typeof raw.reason !== 'string') return apiError(c, 400, 'invalid_reason', 'reason is text');
+        const reason = typeof raw.reason === 'string' ? raw.reason.trim() : '';
+        if (reason.length > PROPOSAL_LIMITS.reason || CONTROL_OR_BIDI.test(reason)) {
+          return apiError(c, 400, 'invalid_reason', `a reason is plain text on one line, at most ${PROPOSAL_LIMITS.reason} characters`);
+        }
+        return outcome(c, proposals.decline(c.req.param('id') ?? '', reason || null), 'send_failed');
+      },
+    );
+  }
+
+  /**
+   * Queues `create` again for an account whose last one failed for good. Without
+   * PROVISIONER_SOCKET there is no provisioner and no job of any account to judge, so an account that
+   * exists is answered `no_provisioner` before `not_failed`.
+   */
+  app.post('/api/admin/workspaces/:handle/retry', (c: Context<Env>) => {
+    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    if (!server.accounts.user(handle)) return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
+    const provisioning = server.provisioning;
+    if (!provisioning) {
+      return apiError(
+        c,
+        409,
+        'no_provisioner',
+        `this server has no provisioner (PROVISIONER_SOCKET is not set): make the workspace on the server with scripts/add-workspace ${handle}`,
+      );
+    }
+    const result = provisioning.retry(handle);
+    if (result.ok) return c.json({ job: result.job }, 202);
+    if (result.reason === 'unknown_account') return apiError(c, 404, 'unknown_account', `there is no account "${handle}"`);
+    return apiError(c, 409, 'not_failed', 'the last try to make this workspace has not failed: it is still going, it ended well, or there was none');
+  });
+}

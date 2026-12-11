@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Stimmungstagebuch",
+  "description": "Mood diary: every evening a mood from 1 to 5 and a few sentences, with a month heat map",
+  "size": { "w": 6, "h": 5 },
+  "dataVersion": 1
+}

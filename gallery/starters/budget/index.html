@@ -1,0 +1,456 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* What is left this month, large; how much a day; whether spending keeps pace. */
+  .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .amount { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .of { color: var(--board-muted); }
+  body.over .amount { color: var(--board-danger); }
+  .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 3px; min-width: 0; }
+  .chip { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); }
+  .chip.under { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
+  .chip.behind { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
+
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: baseline;
+    width: 100%; padding: 5px 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: none; text-align: left; cursor: pointer;
+  }
+  button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  div.row { cursor: default; }
+  .name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .figures { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--board-muted); }
+  .figures b { color: var(--board-fg); font-weight: 600; }
+  .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
+  .meter span { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
+  li.over .meter span { background: var(--board-danger); }
+  li.over .figures b { color: var(--board-danger); }
+  h3 { margin: 10px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--board-muted); }
+  .recent .when { color: var(--board-muted); margin-right: 6px; }
+
+  .foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .add, .link {
+    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600;
+  }
+  .add:hover { border-color: var(--board-accent); }
+  .link { border-color: transparent; color: var(--board-muted); font-weight: 400; }
+  .link:hover { color: var(--board-fg); }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .empty .add { margin-top: 6px; color: var(--board-fg); }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  input {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); }
+  /* The categories of an expense: radio buttons that look like chips; the arrow keys move between them. */
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 4px; }
+  .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+  .choice { position: relative; padding: 3px 10px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; }
+  .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+  .choice:has(input:checked) { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  body.read-only .foot { display: none; }
+
+  @media (max-height: 230px) { .scroll { display: none; } }
+  @media (max-height: 170px) { .foot, .empty span, .empty svg, #perday { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; gap: 0; }
+    .line, .empty .add { display: none; }
+    .amount { font-size: 22px; }
+    .total { flex-wrap: nowrap; }
+    .of { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-width: 260px) { .link { display: none; } }
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <div class="total"><span class="amount" id="amount">–</span><span class="of" id="of"></span></div>
+  <div class="line"><span id="perday"></span><span class="chip" id="pace" hidden></span></div>
+</header>
+<div class="scroll" id="scroll">
+  <ul id="cats" aria-label="{{t.categories}}"></ul>
+  <h3 id="recent-title">{{t.recent}}</h3>
+  <ul class="recent" id="recent" aria-labelledby="recent-title"></ul>
+</div>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+  <button class="add" id="empty-add" type="button">{{t.addCategory}}</button>
+</div>
+<div class="foot" id="foot">
+  <button class="add" id="add" type="button">{{t.addExpense}}</button>
+  <button class="link" id="add-category" type="button">{{t.addCategory}}</button>
+</div>
+
+<form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="expense-title"></h2>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldAmount}}</span><input id="e-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input id="e-date" type="date" required></label>
+  </div>
+  <fieldset><legend>{{t.fieldCategory}}</legend><div class="choices" id="e-categories"></div></fieldset>
+  <label class="field"><span>{{t.fieldNote}}</span><input id="e-note" maxlength="60" placeholder="{{t.fieldNoteExample}}"></label>
+  <div class="error" id="expense-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="e-delete">{{t.delete}}</button>
+  </div>
+</form>
+
+<form class="sheet" id="category-sheet" hidden autocomplete="off" novalidate>
+  <h2 id="category-title"></h2>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldName}}</span><input id="c-name" maxlength="30" required placeholder="{{t.fieldNameExample}}"></label>
+    <label class="field"><span>{{t.fieldLimit}}</span><input id="c-limit" type="number" min="0" step="1" inputmode="decimal" required></label>
+  </div>
+  <div class="error" id="category-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="c-delete">{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "categories": [ { "id": string, "name": string, "limit": number } ],   euros a month
+  //   "expenses": [ { "id": string, "date": "YYYY-MM-DD", "amount": number, "category": string, "note"?: string } ] }
+  //
+  // How it calculates (the same rule for an agent that reads this data), in whole cents:
+  // - The month is the viewer's calendar month; only its expenses count. The budget is the sum of
+  //   the categories' limits; what is left is the budget minus what was spent.
+  // - A day: what is left shared out over the days left, today included, rounded down, so that
+  //   following it never spends more than is left.
+  // - The pace: spending evenly, by the end of today the month would have used budget x day / days
+  //   in the month; the difference to what was spent is "under" or "over plan".
+  // - An expense whose category is gone still counts, as "Other".
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const RECENT = 8;          // expenses listed under the categories
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  // "one|other" strings: the form for n, by the language's plural rules, with n and other values put in.
+  const plural = (text, n, values = {}) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n, ...values });
+  };
+
+  // ------------------------------------------------------------ the calculation
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+  const cents = (euros) => (typeof euros === 'number' && Number.isFinite(euros) ? Math.round(euros * 100) : 0);
+  function daysInMonth(day) {
+    const [y, m] = day.split('-').map(Number);
+    return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }
+  /** The days of this month still to come, today included. */
+  const daysLeft = (day) => daysInMonth(day) - Number(day.slice(8, 10)) + 1;
+
+  /** The month of `day` in numbers, all in cents. */
+  function summary(categories, expenses, day) {
+    const month = day.slice(0, 7);
+    const budget = categories.reduce((sum, c) => sum + Math.max(0, cents(c.limit)), 0);
+    const mine = expenses.filter((e) => isDate(e.date) && e.date.slice(0, 7) === month);
+    const spent = mine.reduce((sum, e) => sum + cents(e.amount), 0);
+    const left = budget - spent;
+    const remaining = daysLeft(day);
+    const expected = Math.round((budget * Number(day.slice(8, 10))) / daysInMonth(day));
+    const known = new Set(categories.map((c) => c.id));
+    const per = categories.map((c) => {
+      const used = mine.filter((e) => e.category === c.id).reduce((sum, e) => sum + cents(e.amount), 0);
+      return { id: c.id, name: c.name, limit: Math.max(0, cents(c.limit)), spent: used, over: used > Math.max(0, cents(c.limit)) };
+    });
+    const other = mine.filter((e) => !known.has(e.category)).reduce((sum, e) => sum + cents(e.amount), 0);
+    return {
+      budget, spent, left, daysLeft: remaining,
+      perDay: left > 0 ? Math.floor(left / remaining) : 0,
+      pace: expected - spent,   // positive: under plan
+      categories: per, other,
+      expenses: mine,
+    };
+  }
+
+  // ------------------------------------------------------------ data
+  let categories = [];
+  let expenses = [];
+  let loaded = false;
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  const listOf = (value, test) => (Array.isArray(value) ? value : []).filter((x) => x && typeof x === 'object' && test(x));
+  const withIds = (list, prefix) => list.map((x, i) => ({ ...x, id: String(x.id ?? `${prefix}-${i}`) }));
+  const categoriesOf = (data) => withIds(listOf(asObject(data).categories, (c) => typeof c.name === 'string'), 'category');
+  const expensesOf = (data) => withIds(listOf(asObject(data).expenses, (e) => typeof e.amount === 'number'), 'expense');
+
+  // Every change is a function of the current lists; other fields of the data are kept.
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), ...change({ categories: categoriesOf(data), expenses: expensesOf(data) }) });
+    return board.update(next);
+  }
+
+  // ------------------------------------------------------------ showing it
+  // Whole euros where it is a sum to steer by: what is left rounded down, an overspend rounded up.
+  const euros = (c, round = Math.round) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, minimumFractionDigits: 0 }).format(round(c / 100));
+  const exact = (c) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR' }).format(c / 100);
+  const number = (c) => new Intl.NumberFormat(T.locale, { maximumFractionDigits: 0 }).format(Math.round(c / 100));
+  const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+
+  /** A list row; a button that opens its form, or plain for a viewer and where there is nothing to open. */
+  function row(onOpen) {
+    const li = document.createElement('li');
+    const el = document.createElement(board.readOnly || !onOpen ? 'div' : 'button');
+    el.className = 'row';
+    if (el.tagName === 'BUTTON') {
+      el.type = 'button';
+      el.addEventListener('click', onOpen);
+    }
+    li.append(el);
+    return [li, el];
+  }
+  const span = (className, text) => {
+    const s = document.createElement('span');
+    s.className = className;
+    s.textContent = text;
+    return s;
+  };
+
+  function categoryRow(c) {
+    const [li, el] = row(c.id ? () => openCategory(c) : null);   // "Other" is not a category to change
+    if (c.over) li.className = 'over';
+    el.dataset.id = c.id;
+    const figures = span('figures', '');
+    const used = document.createElement('b');
+    used.textContent = number(c.spent);
+    figures.append(used, ` / ${euros(c.limit)}`);
+    const meter = span('meter', '');
+    const bar = span('', '');
+    bar.style.width = `${c.limit ? Math.min(100, (c.spent / c.limit) * 100) : c.spent ? 100 : 0}%`;
+    meter.append(bar);
+    el.append(span('name', c.name), figures, meter);
+    el.setAttribute('aria-label', fill(c.over ? T.categoryOver : T.categoryLabel, { name: c.name, spent: exact(c.spent), limit: euros(c.limit) }));
+    return li;
+  }
+
+  function expenseRow(e) {
+    const [li, el] = row(() => openExpense(e));
+    el.dataset.id = e.id;
+    const name = span('name', '');
+    const category = categories.find((c) => c.id === e.category)?.name ?? T.other;
+    name.append(span('when', shortDate(e.date)), e.note ? `${e.note} · ${category}` : category);
+    el.append(name, span('figures', exact(cents(e.amount))));
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const s = summary(categories, expenses, day);
+    const empty = loaded && categories.length === 0;
+    $('empty').hidden = !empty;
+    for (const id of ['top', 'scroll', 'foot']) $(id).hidden = empty || !loaded;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    $('empty-add').hidden = board.readOnly === true;
+    if (empty || !loaded) return;
+    document.body.classList.toggle('over', s.left < 0);
+    $('amount').textContent = s.left >= 0 ? euros(s.left, Math.floor) : euros(-s.left, Math.ceil);
+    $('of').textContent = fill(s.left >= 0 ? T.leftOf : T.overBudget, { budget: euros(s.budget) });
+    $('perday').textContent = s.left > 0 ? plural(T.perDay, s.daysLeft, { amount: euros(s.perDay, Math.floor) }) : T.nothingLeft;
+    const pace = Math.round(s.pace / 100);
+    $('pace').hidden = s.budget === 0;
+    $('pace').className = `chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
+    $('pace').textContent = pace === 0 ? T.onPlan : fill(pace > 0 ? T.underPlan : T.overPlan, { amount: euros(Math.abs(s.pace)) });
+    const rows = s.categories.map(categoryRow);
+    if (s.other) rows.push(categoryRow({ id: '', name: T.other, limit: 0, spent: s.other, over: false }));
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    $('cats').replaceChildren(...rows);
+    const recent = [...s.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, RECENT);
+    $('recent').replaceChildren(...recent.map(expenseRow));
+    $('recent-title').hidden = recent.length === 0;
+    focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
+  }
+
+  // ------------------------------------------------------------ the forms
+  let editing = null;      // the expense or category being changed, or null for a new one
+  let armed = false;       // the delete button was pressed once and waits for a second press
+  let opener = null;       // where the focus goes back to
+  let focusNext = null;    // a row to focus as soon as it is shown
+
+  function focusRow(id) {
+    if (!id) return;
+    const el = document.querySelector(`.row[data-id="${CSS.escape(id)}"]`);
+    if (el) {
+      el.focus();
+      focusNext = null;
+    }
+  }
+  function openSheet(id, from) {
+    if (board.readOnly) return;
+    opener = from || document.activeElement;
+    armed = false;
+    for (const b of document.querySelectorAll('.delete')) {
+      b.classList.remove('armed');
+      b.textContent = T.delete;
+      b.hidden = !editing;
+    }
+    for (const e of document.querySelectorAll('.error')) e.hidden = true;
+    $(id).hidden = false;
+    $(id).querySelector('input').focus();
+  }
+  /** Closes the forms; the focus goes to the row of `id` (just saved), else to where the form was opened. */
+  function closeSheets(id) {
+    $('expense-sheet').hidden = true;
+    $('category-sheet').hidden = true;
+    editing = null;
+    const back = opener && opener.isConnected && !opener.closest('[hidden]') ? opener : $('add').closest('[hidden]') ? $('empty-add') : $('add');
+    back.focus();
+    focusNext = id || null;
+    focusRow(focusNext);
+  }
+  function sheetError(id, message) {
+    $(id).textContent = message;
+    $(id).hidden = false;
+  }
+  function submit(form, errorId, change, id) {
+    const buttons = [...form.querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    save(change)
+      .then(() => closeSheets(id))
+      .catch((err) => sheetError(errorId, fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  /** Two presses delete: the board has no confirm(). */
+  function confirmDelete(button) {
+    if (armed) return true;
+    armed = true;
+    button.classList.add('armed');
+    button.textContent = T.deleteSure;
+    return false;
+  }
+
+  function openExpense(e, from) {
+    editing = e;
+    $('expense-title').textContent = e ? T.editExpense : T.addExpense;
+    $('e-amount').value = e ? (cents(e.amount) / 100).toFixed(2) : '';
+    $('e-date').value = e && isDate(e.date) ? e.date : today();
+    $('e-note').value = e?.note ?? '';
+    const chosen = e ? e.category : categories[0]?.id;
+    $('e-categories').replaceChildren(...categories.map((c) => {
+      const label = document.createElement('label');
+      label.className = 'choice';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'category';
+      input.value = c.id;
+      input.checked = c.id === chosen;
+      label.append(input, span('', c.name));
+      return label;
+    }));
+    openSheet('expense-sheet', from);
+  }
+
+  $('expense-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const amount = Math.round(Number($('e-amount').value) * 100) / 100;
+    if ($('e-amount').value === '' || !Number.isFinite(amount) || amount <= 0) return sheetError('expense-error', T.needAmount);
+    const date = $('e-date').value;
+    if (!isDate(date)) return sheetError('expense-error', T.needDate);
+    const category = $('e-categories').querySelector('input:checked')?.value;
+    if (!category) return sheetError('expense-error', T.needCategory);
+    const fields = { date, amount, category };
+    const note = $('e-note').value.trim();
+    if (note) fields.note = note;
+    const isEdit = Boolean(editing);
+    const id = isEdit ? editing.id : newId();   // made once, outside the change
+    submit($('expense-sheet'), 'expense-error', ({ expenses: list }) => ({
+      expenses: isEdit ? list.map((x) => (x.id === id ? { ...Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'note')), id, ...fields } : x)) : [...list, { id, ...fields }],
+    }), id);
+  });
+
+  $('e-delete').addEventListener('click', () => {
+    if (!editing || !confirmDelete($('e-delete'))) return;
+    const id = editing.id;
+    submit($('expense-sheet'), 'expense-error', ({ expenses: list }) => ({ expenses: list.filter((x) => x.id !== id) }));
+  });
+
+  function openCategory(c, from) {
+    editing = c ? categories.find((x) => x.id === c.id) : null;
+    $('category-title').textContent = editing ? T.editCategory : T.addCategory;
+    $('c-name').value = editing ? editing.name : '';
+    $('c-limit').value = editing ? String(cents(editing.limit) / 100) : '';
+    openSheet('category-sheet', from);
+  }
+
+  $('category-sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('c-name').value.trim();
+    if (!name) return sheetError('category-error', T.needName);
+    const limit = Math.round(Number($('c-limit').value) * 100) / 100;
+    if ($('c-limit').value === '' || !Number.isFinite(limit) || limit < 0) return sheetError('category-error', T.needLimit);
+    const isEdit = Boolean(editing);
+    const id = isEdit ? editing.id : newId();   // made once, outside the change
+    submit($('category-sheet'), 'category-error', ({ categories: list }) => ({
+      categories: isEdit ? list.map((c) => (c.id === id ? { ...c, name, limit } : c)) : [...list, { id, name, limit }],
+    }), id);
+  });
+
+  $('c-delete').addEventListener('click', () => {
+    if (!editing || !confirmDelete($('c-delete'))) return;
+    const id = editing.id;   // its expenses stay, and count as "Other"
+    submit($('category-sheet'), 'category-error', ({ categories: list }) => ({ categories: list.filter((c) => c.id !== id) }));
+  });
+
+  for (const button of document.querySelectorAll('.cancel')) button.addEventListener('click', () => closeSheets());
+  for (const sheet of document.querySelectorAll('.sheet')) sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeSheets(); });
+  $('add').addEventListener('click', () => openExpense(null, $('add')));
+  $('add-category').addEventListener('click', () => openCategory(null, $('add-category')));
+  $('empty-add').addEventListener('click', () => openCategory(null, $('empty-add')));
+
+  board.onData((data) => {
+    categories = categoriesOf(data);
+    expenses = expensesOf(data);
+    loaded = true;
+    render();
+  });
+  setInterval(render, 30 * 60 * 1000);   // a new day, and a new month, without anybody touching the board
+</script>
+</body>
+</html>

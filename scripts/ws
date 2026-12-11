@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Opens a shell in a user's workspace. With a command, runs
+# that instead. Each user of the workspace sees only what that user may see:
+#
+#   scripts/ws <handle>                          as `work`, in /workspace: the repo and git, no login
+#   scripts/ws <handle> --as claude claude auth login
+#   scripts/ws <handle> --as codex codex login --device-auth
+#   scripts/ws <handle> --as copilot copilot login --device-code
+#   scripts/ws <handle> --as agy agy
+#   scripts/ws <handle> --as opencode opencode auth login   (OpenCode's keys)
+#                                                as Claude Code's, Codex's, GitHub Copilot CLI's or the
+#                                                Antigravity CLI's user, in its home: sign in by hand.
+#                                                These four users have no shell, so name the
+#                                                command; for cursor a shell
+#                                                opens (`agent login`)
+#   scripts/ws <handle> --as runner|quiet|script|job the other users, to look at what they can reach
+#   scripts/ws <handle> --as db psql             the database as its administrator: only
+#                                                for repairs; no agent or script ever runs as db
+#   scripts/ws <handle> --drop-empty-database    checks that the workspace's database holds nothing
+#                                                of its own and removes its files; it
+#                                                closes the database for a moment, and refuses while
+#                                                a widget declares it
+#   scripts/ws <handle> --as root                the administrator: root with the container's rights,
+#                                                which can become any user (setpriv) but read no
+#                                                user's files as root
+#   scripts/ws <handle> [--as <user>] <command> ...   for example: scripts/ws ann git log --oneline
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+fi
+handle="$1"
+shift
+
+# Drop a workspace's database only when the database itself confirms it holds
+# nothing made since its set-up. board-db closes it for the look and the removal. A widget that declares the database (queries, or "database": true on its refresh, a job or
+# its connect script) would have it made again at once, so the drop is refused while one does; the
+# manifests are read as work, inside the container.
+if [[ "${1:-}" == "--drop-empty-database" ]]; then
+  [[ $# -eq 1 ]] || die "--drop-empty-database takes no other arguments"
+  check_handle "$handle"
+  set_names "$handle"
+  container_running "$CONTAINER" || die "workspace \"$handle\" is not running ($CONTAINER); start it first so the database can be checked"
+  declaring="$(docker exec --user work "$CONTAINER" python3 -I -c '
+import json, os, re
+base = "/workspace/widgets"
+found = []
+for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
+        continue
+    try:
+        with open(os.path.join(base, name, "widget.json"), "rb") as f:
+            m = json.loads(f.read(1048576))
+    except (OSError, ValueError):
+        continue
+    if not isinstance(m, dict) or m.get("kind") in ("embed", "site"):
+        continue
+    q = m.get("queries")
+    needs = isinstance(q, dict) and len(q) > 0
+    for key in ("refresh", "connect"):
+        v = m.get(key)
+        needs = needs or (isinstance(v, dict) and v.get("database") is True)
+    jobs = m.get("jobs")
+    if isinstance(jobs, dict):
+        needs = needs or any(isinstance(j, dict) and j.get("database") is True for j in jobs.values())
+    if needs:
+        found.append(name)
+print(" ".join(found))
+')" || die "the widgets' manifests of \"$handle\" could not be read, so nothing was dropped"
+  if [[ -n "$declaring" ]]; then
+    die "refused: the widgets $declaring declare the database (queries, or \"database\": true); it would be made again at once. Nothing was dropped."
+  fi
+  exec docker exec --user db "$CONTAINER" /opt/board/runner/exec/board-db drop-empty
+fi
+
+user=work
+if [[ "${1:-}" == "--as" ]]; then
+  [[ $# -ge 2 ]] || die "--as needs a user: work, claude, codex, cursor, agy, copilot, opencode, runner, quiet, script, job, db or root"
+  user="$2"
+  shift 2
+fi
+case "$user" in
+  work) home=/home/work; dir=/workspace ;;
+  claude | codex | cursor | agy | copilot | opencode | runner | quiet | script | job) home="/home/$user"; dir="/home/$user" ;;
+  db) home=/var/lib/board/db; dir=/ ;;
+  root) home=/root; dir=/ ;;
+  *) die "\"$user\" is not a user of the workspace: work, claude, codex, cursor, agy, copilot, opencode, runner, quiet, script, job, db or root" ;;
+esac
+check_handle "$handle"
+set_names "$handle"
+container_running "$CONTAINER" || die "workspace \"$handle\" is not running ($CONTAINER); create it with scripts/add-workspace $handle"
+
+# A terminal only when there is one, so the script also works in pipes.
+if [[ -t 0 && -t 1 ]]; then tty=(--interactive --tty); else tty=(--interactive); fi
+as=(--user "$user" --workdir "$dir" --env "HOME=$home" --env "USER=$user" --env "LOGNAME=$user")
+
+if [[ $# -eq 0 ]]; then
+  # The users of Claude Code, Codex, GitHub Copilot CLI and the
+  # Antigravity CLI may run no real shell, so that a CLI falling back to one fails.
+  if [[ "$user" == claude ]]; then
+    die "Claude Code's user has no shell. Name the command, for example: scripts/ws $handle --as claude claude auth login"
+  fi
+  if [[ "$user" == codex ]]; then
+    die "Codex's user has no shell. Name the command, for example: scripts/ws $handle --as codex codex login --device-auth"
+  fi
+  if [[ "$user" == copilot ]]; then
+    die "GitHub Copilot CLI's user has no shell. Name the command, for example: scripts/ws $handle --as copilot copilot login --device-code"
+  fi
+  if [[ "$user" == agy ]]; then
+    die "The Antigravity CLI's user has no shell. Name the command, for example: scripts/ws $handle --as agy agy"
+  fi
+  if [[ "$user" == opencode ]]; then
+    die "OpenCode's user has no shell. Name the command, for example: scripts/ws $handle --as opencode opencode auth login"
+  fi
+  exec docker exec "${tty[@]}" "${as[@]}" "$CONTAINER" bash --login
+fi
+exec docker exec "${tty[@]}" "${as[@]}" "$CONTAINER" "$@"

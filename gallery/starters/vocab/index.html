@@ -1,0 +1,421 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 2px; }
+  section { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .btn { padding: 7px 16px; border: 1px solid var(--board-border); border-radius: 999px; background: var(--board-surface); cursor: pointer; font-weight: 600; }
+  .btn.primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow); }
+  .link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--board-accent); font-size: 12px; }
+  .muted { color: var(--board-muted); }
+
+  /* At rest: how many are due, a start button, the five boxes. */
+  .rest { flex: 1; }
+  .big { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .count { font-size: clamp(30px, 14vmin, 56px); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+  .label { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rest .btn { align-self: flex-start; }
+  .boxes { flex: 1; min-height: 56px; max-height: 140px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; align-items: end; }
+  .box { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; }
+  .box b { font-size: 11px; font-weight: 600; }
+  .box i { width: 100%; max-width: 34px; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--board-accent) 55%, var(--board-surface)); }
+  .box:last-child i { background: var(--board-accent); }   /* box 5: as good as learned */
+  .box span { color: var(--board-muted); font-size: 11px; }
+
+  /* A session: the card in the middle, the answer under it. */
+  .session { flex: 1; }
+  .top { display: flex; align-items: baseline; gap: 10px; color: var(--board-muted); font-size: 12px; }
+  .top .left { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card {
+    flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 10px; text-align: center;
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.8); box-shadow: var(--board-shadow);
+  }
+  .front { font-size: clamp(18px, 8vmin, 28px); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .back { font-size: clamp(14px, 5vmin, 18px); color: var(--board-accent); overflow-wrap: anywhere; }
+  .answers { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linejoin: round; }
+  .foot { display: flex; }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  input { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  input:focus { border-color: var(--board-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+
+  body.read-only .foot, body.read-only #start, body.read-only #edit, body.in-session .foot { display: none; }
+
+  @media (max-height: 260px) { .boxes { display: none; } }
+  @media (max-height: 170px) {
+    .rest .line, body:not(.is-empty) .foot, .empty span, .empty svg, .top .link { display: none; }
+    .rest { gap: 8px; }
+    .card { padding: 4px; }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    .rest .btn, .foot, .top, .answers, .back { display: none !important; }
+    .count { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+<section class="rest" id="rest">
+  <div class="big"><span class="count" id="due"></span><span class="label" id="due-label"></span></div>
+  <div class="line muted" id="deck"></div>
+  <button class="btn primary" id="start" type="button">{{t.start}}</button>
+  <div class="boxes" id="boxes" role="img"></div>
+</section>
+
+<section class="session" id="session" hidden>
+  <div class="top"><span class="left" id="left"></span><button class="link" id="edit" type="button">{{t.edit}}</button><button class="link" id="stop" type="button">{{t.stop}}</button></div>
+  <div class="card" aria-live="polite">
+    <div class="front" id="front"></div>
+    <div class="back" id="back" hidden></div>
+  </div>
+  <div class="answers">
+    <button class="btn primary" id="show" type="button">{{t.show}}</button>
+    <button class="btn" id="no" type="button" hidden>{{t.notYet}}</button>
+    <button class="btn primary" id="yes" type="button" hidden>{{t.knewIt}}</button>
+  </div>
+</section>
+
+<section class="session" id="finished" hidden>
+  <div class="card">
+    <div class="front" id="finished-title">{{t.finished}}</div>
+    <div class="muted" id="finished-text"></div>
+  </div>
+  <div class="answers"><button class="btn primary" id="done" type="button">{{t.done}}</button></div>
+</section>
+
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+<div class="foot"><button class="btn" id="add" type="button">{{t.add}}</button></div>
+
+<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+  <h2 id="sheet-title"></h2>
+  <label class="field"><span id="front-label">{{t.fieldFront}}</span><input id="f-front" maxlength="120"></label>
+  <label class="field"><span id="back-label">{{t.fieldBack}}</span><input id="f-back" maxlength="120"></label>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="btn primary" type="submit">{{t.save}}</button>
+    <button class="btn" type="button" id="cancel">{{t.cancel}}</button>
+    <button class="btn delete" type="button" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "deck"?: { "from": string, "to": string },        the languages, for the labels only
+  //   "cards": [ { "id": string, "front": string, "back": string,
+  //                "box": 1 to 5, "due": "YYYY-MM-DD" } ] }
+  //
+  // Leitner boxes, the same rule for an agent that reads this data: a card is due when "due" is
+  // today or earlier (or missing). "Knew it" moves it up one box, at most to 5, and makes it due
+  // again after that box's interval: 1, 2, 4, 8 or 16 days. "Not yet" puts it back into box 1,
+  // due today, so it comes again in the same session after the others.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const INTERVALS = [1, 2, 4, 8, 16];   // days until a card in box 1 … 5 is due again
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+
+  // ------------------------------------------------------------ dates and boxes
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const addDays = (s, n) => new Date((toDays(s) + n) * DAY).toISOString().slice(0, 10);
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+
+  const boxOf = (card) => Math.min(5, Math.max(1, Math.floor(Number(card.box)) || 1));
+  const isDue = (card, day) => !isDate(card.due) || card.due <= day;
+  /** The card after an answer on `day`. */
+  function answered(card, knew, day) {
+    const box = knew ? Math.min(5, boxOf(card) + 1) : 1;
+    return { ...card, box, due: knew ? addDays(day, INTERVALS[box - 1]) : day };
+  }
+  /** The next card of a session: due, shown least often in it so far, then the longest due, the lowest box. */
+  function pick(cards, day, shown) {
+    return cards
+      .map((card, i) => ({ card, i }))
+      .filter(({ card }) => isDue(card, day))
+      .sort((a, b) => (shown.get(a.card.id) || 0) - (shown.get(b.card.id) || 0)
+        || (isDate(a.card.due) ? a.card.due : '').localeCompare(isDate(b.card.due) ? b.card.due : '')
+        || boxOf(a.card) - boxOf(b.card) || a.i - b.i)[0]?.card ?? null;
+  }
+
+  // ------------------------------------------------------------ data
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function cardsOf(data) {
+    const list = asObject(data).cards;
+    return (Array.isArray(list) ? list : [])
+      .filter((c) => c && typeof c.front === 'string' && typeof c.back === 'string')
+      .map((c, i) => ({ ...c, id: String(c.id ?? `card-${i}`) }));
+  }
+  // This frame's own changes go out one after another, so that they never compete with each other
+  // for the same version (and keep their order); a change someone else made meanwhile is still
+  // taken in by board.update.
+  let queue = Promise.resolve();
+  const inTurn = (send) => {
+    const sent = queue.then(send, send);
+    queue = sent.catch(() => {});
+    return sent;
+  };
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), cards: change(cardsOf(data)) });
+    return inTurn(() => board.update(next));
+  }
+
+  // An answer moves on at once and is stored behind it (as in the to-do starter).
+  let stored = [];
+  let deck = null;
+  let pending = [];
+  let loaded = false;
+  let errorTimer;
+  const cards = () => pending.reduce((list, own) => own.change(list), stored);
+
+  function change(fn) {
+    if (board.readOnly) return Promise.resolve();
+    const own = { change: fn, seen: [], stored: false };
+    pending.push(own);
+    render();
+    return save(fn)
+      .then((value) => {
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        if (!own.seen.includes(own.json)) return;
+        pending = pending.filter((p) => p !== own);
+        render();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        render();
+        showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+        throw err;
+      });
+  }
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  // ------------------------------------------------------------ a session
+  // Only on this screen, never stored: which card is up, whether its answer shows, how often each came.
+  let session = null;   // { shown: Map, reviewed, current, revealed, finished }
+
+  function next() {
+    const card = pick(cards(), today(), session.shown);
+    session.current = card ? card.id : null;
+    session.revealed = false;
+    session.finished = !card;
+    if (card) session.shown.set(card.id, (session.shown.get(card.id) || 0) + 1);
+    render();
+    $(card ? 'show' : 'done').focus();
+  }
+  $('start').addEventListener('click', () => {
+    session = { shown: new Map(), reviewed: 0 };
+    next();
+  });
+  $('show').addEventListener('click', () => {
+    session.revealed = true;
+    render();
+    $('yes').focus();
+  });
+  function answer(knew) {
+    const id = session.current;
+    const day = today();
+    session.reviewed++;
+    change((list) => list.map((c) => (c.id === id ? answered(c, knew, day) : c))).catch(() => {});
+    next();
+  }
+  $('yes').addEventListener('click', () => answer(true));
+  $('no').addEventListener('click', () => answer(false));
+  const stop = () => {
+    session = null;
+    render();
+    ($('start').offsetParent ? $('start') : $('add')).focus();
+  };
+  $('stop').addEventListener('click', stop);
+  $('done').addEventListener('click', stop);
+
+  // ------------------------------------------------------------ showing it
+  function render() {
+    const day = today();
+    const list = cards();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const empty = loaded && list.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    const current = session && !session.finished ? list.find((c) => c.id === session.current) : null;
+    if (session && !session.finished && !current) return next();   // deleted meanwhile: on to the next
+    $('rest').hidden = empty || Boolean(session);
+    document.body.classList.toggle('in-session', Boolean(session));
+    $('session').hidden = !current;
+    $('finished').hidden = !(session && session.finished);
+    const due = list.filter((c) => isDue(c, day));
+
+    // At rest.
+    $('due').textContent = loaded ? String(due.length) : '';
+    $('due-label').textContent = loaded ? T.dueToday : '';
+    const later = list.filter((c) => !isDue(c, day)).map((c) => c.due).sort();
+    const parts = [];
+    if (deck) parts.push(fill(T.deck, { from: deck.from, to: deck.to }));
+    parts.push(plural(T.cardsInAll, list.length));
+    if (!due.length && later.length) {
+      const first = later[0];
+      parts.unshift(fill(T.nextDue, { n: later.filter((d) => d === first).length, when: new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(toDays(first) - toDays(day), 'day') }));
+    }
+    $('deck').textContent = parts.join(' · ');
+    $('start').hidden = !due.length;
+    const counts = [1, 2, 3, 4, 5].map((b) => list.filter((c) => boxOf(c) === b).length);
+    const most = Math.max(1, ...counts);
+    $('boxes').setAttribute('aria-label', `${T.boxes}: ${counts.map((n, i) => `${i + 1}: ${n}`).join(', ')}`);
+    $('boxes').replaceChildren(...counts.map((n, i) => {
+      const box = document.createElement('div');
+      box.className = 'box';
+      const num = document.createElement('b');
+      num.textContent = String(n);
+      const bar = document.createElement('i');
+      bar.style.height = `${Math.round((n / most) * 70)}%`;
+      const label = document.createElement('span');
+      label.textContent = fill(T.box, { n: i + 1 });
+      box.append(num, bar, label);
+      return box;
+    }));
+
+    // In a session.
+    if (current) {
+      $('left').textContent = plural(T.left, due.length);
+      $('front').textContent = current.front;
+      $('back').textContent = current.back;
+      $('back').hidden = !session.revealed;
+      $('show').hidden = session.revealed;
+      $('no').hidden = !session.revealed;
+      $('yes').hidden = !session.revealed;
+    }
+    if (session && session.finished) {
+      $('finished-text').textContent = plural(T.reviewed, session.reviewed);
+    }
+  }
+
+  // ------------------------------------------------------------ the form
+  let editing = null;
+  let armed = false;
+  let opener = null;
+
+  function openSheet(card) {
+    if (board.readOnly) return;
+    opener = document.activeElement;
+    editing = card;
+    armed = false;
+    $('sheet-title').textContent = card ? T.editTitle : T.addTitle;
+    $('front-label').textContent = deck ? fill(T.fieldFrontIn, { lang: deck.from }) : T.fieldFront;
+    $('back-label').textContent = deck ? fill(T.fieldBackIn, { lang: deck.to }) : T.fieldBack;
+    $('f-front').value = card ? card.front : '';
+    $('f-back').value = card ? card.back : '';
+    $('delete').hidden = !card;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    $('sheet-error').hidden = true;
+    $('sheet').hidden = false;
+    $('f-front').focus();
+  }
+  function closeSheet() {
+    $('sheet').hidden = true;
+    editing = null;
+    const back = opener && opener.offsetParent ? opener : session && !session.finished ? $('show') : $('add');
+    (back.offsetParent ? back : $('add')).focus();
+  }
+  function submit(fn, then) {
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    change(fn)
+      .then(() => { closeSheet(); then?.(); })
+      .catch((err) => {
+        $('sheet-error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+        $('sheet-error').hidden = false;
+      })
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const front = $('f-front').value.trim();
+    const back = $('f-back').value.trim();
+    if (!front || !back) {
+      $('sheet-error').textContent = T.needBoth;
+      $('sheet-error').hidden = false;
+      return;
+    }
+    if (editing) {
+      const id = editing.id;
+      submit((list) => list.map((c) => (c.id === id ? { ...c, front, back } : c)));
+    } else {
+      // A new card starts in box 1 and is due at once. The id is made once, outside the change.
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const day = today();
+      submit((list) => [...list, { id, front, back, box: 1, due: day }]);
+    }
+  });
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    submit((list) => list.filter((c) => c.id !== id));
+  });
+  $('cancel').addEventListener('click', closeSheet);
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('add').addEventListener('click', () => openSheet(null));
+  $('edit').addEventListener('click', () => openSheet(cards().find((c) => c.id === session?.current) ?? null));
+
+  board.onData((data) => {
+    stored = cardsOf(data);
+    const d = asObject(data).deck;
+    deck = d && typeof d.from === 'string' && typeof d.to === 'string' ? d : null;
+    loaded = true;
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);
+    render();
+  });
+  setInterval(() => { if (!session) render(); }, 30 * 60 * 1000);   // cards fall due as days pass
+</script>
+</body>
+</html>

@@ -1,0 +1,247 @@
+// Chat: the user's messages and runs in two conversations with a
+// session, the runner's run events with its workspace token, and the assistant's build suggestion
+// with its run token. Every route acts for c.get('user'); a run id from the request only narrows a
+// lookup that is already keyed by that user, and a run token only reaches its own run.
+
+import type { Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
+import type { Env } from './auth.ts';
+import { CHAT_TEXT_MAX, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
+import type { HubContext, ServerParts } from './context.ts';
+import { apiError, sayingError, readBody } from './http.ts';
+import type { Sentence } from './said.ts';
+import { checkRunEvents, EVENTS_BODY_MAX, EVENTS_INLINE_BYTES, type RunEventsCheck } from './run-events.ts';
+import { refuseUpload, uploadRefusal } from './uploads-api.ts';
+import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
+import { transferOf } from './workers.ts';
+import {
+  AGENT_LABELS,
+  CONVERSATIONS,
+  DEFAULT_CONVERSATION,
+  isConversation,
+  type ChannelName,
+  type ChatAttachment,
+  type ChatCommandResponse,
+  type ChatResponse,
+  type Conversation,
+  type PostMessageResponse,
+} from './shared/types.ts';
+
+const conversation = z
+  .string({ error: 'conversation is "assistant" or "builder"' })
+  .refine(isConversation, { error: 'conversation is "assistant" or "builder"' })
+  .optional();
+
+const messageSchema = z.object({
+  text: z.string({ error: 'text is required' }),
+  conversation,
+  // The ids of files uploaded for this message, and the previews the page made of its pictures.
+  attachments: z
+    .array(z.string({ error: 'an attachment is the id of an upload' }), { error: 'attachments is a list of upload ids' })
+    .optional(),
+  previews: z.record(z.string(), z.unknown(), { error: 'previews is an object of upload id to data URL' }).optional(),
+  // Sent again with the same key after a lost answer, a message is stored and run once.
+  key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, { error: 'key is 8 to 64 letters, digits, "-" and "_"' }).optional(),
+});
+const newConversationSchema = z.object({ conversation });
+const suggestionSchema = z.object({
+  request: z
+    .string({ error: 'request is required' })
+    .trim()
+    .min(1, { error: 'request must not be empty' })
+    .refine((s) => [...s].length <= SUGGESTION_MAX, { error: `request may have at most ${SUGGESTION_MAX} characters` }),
+});
+
+/** Reads an optional JSON body: none, or an empty one, is `{}`. */
+async function optionalBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
+  const text = await c.req.text();
+  if (!text.trim()) return schema.parse({});
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+  }
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const issue = parsed.error.issues[0];
+  const where = issue?.path.length ? `${issue.path.map(String).join('.')}: ` : '';
+  return apiError(c, 400, 'invalid_body', `${where}${issue?.message ?? 'invalid body'}`);
+}
+
+/** What became of a message (submitMessage): stored, and a run queued or a command answered; or refused, with why. */
+type Submitted =
+  | { ok: true; status: 200 | 202; body: PostMessageResponse | ChatCommandResponse }
+  | { ok: false; status: 400 | 409 | 429; code: string; message: string; said?: Sentence };
+
+/**
+ * A message to a conversation, after its text and files were checked: a command of the hub's is
+ * answered (it starts no run), a sleeping workspace is woken and the message waits for it, and it is
+ * refused while nothing could run it or its queue is full; otherwise it is stored and its run queued.
+ * The board's route and a channel (as if typed on the board) both come
+ * here, so that what holds for one holds for the other. `channel` marks where it came from.
+ */
+export async function submitMessage(
+  server: ServerParts,
+  user: string,
+  input: { conversation: Conversation; text: string; attachments: ChatAttachment[]; key: string | null; channel?: ChannelName },
+): Promise<Submitted> {
+  const { conversation: chat, text, attachments, key } = input;
+  const channel = input.channel ?? null;
+  // The hub's own commands start no run, so they work while the workspace is offline.
+  if (attachments.length === 0) {
+    const command = server.chat.command(user, chat, text, server.agents.active(user), key, channel);
+    if (command) return { ok: true, status: 200, body: command satisfies ChatCommandResponse };
+  } else if (server.chat.isCommand(text)) {
+    return { ok: false, status: 400, code: 'command_with_attachments', message: 'a command of the board takes no files; send the files in a message of their own' };
+  }
+  // A sleeping workspace is woken, and the message waits for it.
+  await server.sleep.awake(user, 'chat');
+  // The same message sent again while it waited (the page lost its answer) was taken by
+  // the copy that went first; this one gets its answer, as after a restart.
+  const taken = key ? server.chat.byKey(user, key) : null;
+  if (taken) return { ok: true, status: taken.run === null ? 200 : 202, body: taken };
+  if (!server.triggers.isOnline(user)) {
+    return { ok: false, status: 409, code: 'workspace_offline', message: 'the workspace is not connected; start it and try again' };
+  }
+  const ready = server.agents.ready(user);
+  if (!ready.ok && ready.reason === 'no_active_agent') {
+    return { ok: false, status: 409, code: 'no_active_agent', message: 'connect an agent and choose it for the chat first' };
+  }
+  // Paused, or the time the user chose is up, also once the runner has signed it out for that:
+  // nothing that needs the model starts. Before not_signed_in, which stays
+  // for an agent that was never signed in or that the user signed out.
+  const unavailable = ready.agent ? server.access.unavailable(user, ready.agent) : null;
+  if (unavailable) return { ok: false, status: 409, code: 'agent_unavailable', message: unavailable.message.text, said: unavailable.message };
+  if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_LABELS[ready.agent ?? 'claude']} again first` };
+  if (server.chat.queued(user, chat) >= QUEUE_MAX) {
+    return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };
+  }
+  const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel);
+  // The files wait for the runner now, a day at most (uploads.ts).
+  if (attachments.length > 0) server.uploads.name(user, attachments.map((a) => a.id), posted.message.id);
+  return { ok: true, status: 202, body: posted satisfies PostMessageResponse };
+}
+
+export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
+  if (!ctx.server) return;
+  const server: ServerParts = ctx.server;
+  const limit = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${maxSize} bytes`) });
+  const unknownRun = (c: Context) => apiError(c, 404, 'unknown_run', 'there is no such run');
+  const ended = (c: Context) => apiError(c, 409, 'run_ended', 'this run is already over');
+
+  app.get('/api/chat', (c) => {
+    const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
+    if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', `conversation is ${CONVERSATIONS.map((n) => `"${n}"`).join(' or ')}`);
+    const user = c.get('user');
+    const sessionHash = c.get('session');
+    const state = server.chat.state(user, asked);
+    const messages = state.messages.map((message) => {
+      if (message.role !== 'agent' && message.notice !== 'told') return message;
+      const files = server.givenFiles.resolveRefsForChat(user, message.text, sessionHash, server.sealer, ctx.config.widgetOrigin);
+      return files.length > 0 ? { ...message, files } : message;
+    });
+    return c.json({ ...state, messages } satisfies ChatResponse);
+  });
+
+  // The text, and the previews of up to 5 pictures of 64 KB each.
+  app.post('/api/chat/messages', limit(512 * 1024), async (c) => {
+    const body = await readBody(c, messageSchema);
+    if (body instanceof Response) return body;
+    const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
+    const text = body.text.trim();
+    const ids = body.attachments ?? [];
+    // A message with files only is a message.
+    if (!text && ids.length === 0) return apiError(c, 400, 'empty_message', 'write something first');
+    if ([...text].length > CHAT_TEXT_MAX) {
+      return apiError(c, 400, 'message_too_long', `a message may have at most ${CHAT_TEXT_MAX.toLocaleString('en')} characters`);
+    }
+    if (ids.length > UPLOADS_PER_MESSAGE) return apiError(c, 400, 'too_many_attachments', `a message may carry at most ${UPLOADS_PER_MESSAGE} files`);
+    if (new Set(ids).size !== ids.length) return apiError(c, 400, 'invalid_body', 'a file is attached to a message once');
+    const user = c.get('user');
+    const key = body.key ?? null;
+    // Already here: the page did not get the answer (the hub restarted). The same answer again.
+    const earlier = key ? server.chat.byKey(user, key) : null;
+    if (earlier) return c.json(earlier, earlier.run === null ? 200 : 202);
+    // The files: the user's own, uploaded for a message and not yet named by one; a preview only for
+    // a picture, and only what the page makes of it (uploads.ts, validPreview).
+    let attachments: ChatAttachment[] = [];
+    if (ids.length > 0) {
+      const refusal = uploadRefusal(server, user);
+      if (refusal && refusal !== 'workspace_offline') return refuseUpload(c, refusal);
+      const found = server.uploads.unnamed(user, ids);
+      if (!found) return apiError(c, 400, 'unknown_upload', 'a file of this message is not waiting at the hub any more (it may have waited more than an hour); attach it again');
+      const previews = body.previews ?? {};
+      for (const id of Object.keys(previews)) if (!ids.includes(id)) return apiError(c, 400, 'invalid_preview', 'a preview is for a file of this message');
+      attachments = [];
+      for (const upload of found) {
+        const preview = previews[upload.id];
+        if (preview !== undefined && (!upload.type.startsWith('image/') || !validPreview(preview))) {
+          return apiError(c, 400, 'invalid_preview', 'a preview is a PNG, JPEG or WebP data URL of at most 64 KB, of a picture');
+        }
+        attachments.push({ ...upload, ...(preview !== undefined ? { preview: preview as string } : {}) });
+      }
+    }
+    const submitted = await submitMessage(server, user, { conversation: chat, text, attachments, key });
+    if (submitted.ok) return c.json(submitted.body, submitted.status);
+    return submitted.said ? sayingError(c, submitted.status, submitted.code, submitted.said) : apiError(c, submitted.status, submitted.code, submitted.message);
+  });
+
+  app.post('/api/chat/runs/:id/cancel', (c) => {
+    const result = server.chat.cancel(c.get('user'), c.req.param('id') ?? '');
+    if (!result.ok) return result.reason === 'not_found' ? unknownRun(c) : ended(c);
+    return c.json({ run: result.run, stopping: result.stopping }, result.stopping ? 202 : 200);
+  });
+
+  app.post('/api/chat/new', limit(1024), async (c) => {
+    const body = await optionalBody(c, newConversationSchema);
+    if (body instanceof Response) return body;
+    const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
+    return c.json({ message: server.chat.newConversation(c.get('user'), chat) });
+  });
+
+  // --- the runner's side -------------------------------------------------------------------
+
+  app.post('/api/workspace/runs/:run/events', limit(EVENTS_BODY_MAX), async (c) => {
+    // The runner's own path: a run token is refused before this (auth.ts).
+    const body = new Uint8Array(await c.req.arrayBuffer());
+    const user = c.get('user');
+    const run = c.req.param('run') ?? '';
+    // The batches of a run go on in the order their bodies came, while a
+    // large one is read and checked in a worker (run-events.ts), with the answers the route gave when
+    // it did this on the main loop.
+    const turn = server.chat.turn(user, run);
+    try {
+      const checked = body.byteLength <= EVENTS_INLINE_BYTES ? checkRunEvents(body) : await ctx.workers.run<RunEventsCheck>('events', { body }, transferOf(body));
+      if (!checked.ok) return apiError(c, checked.status, checked.code, checked.message);
+      await turn.ready;
+      const result = ctx.bus.sliced(user, () => server.chat.events(user, run, checked.events));
+      if (result === 'not_found') return unknownRun(c);
+      if (result === 'ended') return ended(c);
+      // Answered once the open streams have them; they are handed on in slices (events.ts).
+      await ctx.bus.settled(user);
+      return c.json({ ok: true });
+    } finally {
+      turn.done();
+    }
+  });
+
+  // --- the assistant's side ------------------------------------------
+
+  app.post('/api/workspace/runs/:run/suggestion', limit(16 * 1024), async (c) => {
+    const run = c.get('run');
+    if (c.get('auth') !== 'run' || !run) {
+      return apiError(c, 403, 'run_token_required', 'a build suggestion comes from an assistant run, with its run token');
+    }
+    // A run token reaches its own run only.
+    if (c.req.param('run') !== run.id) return unknownRun(c);
+    const body = await readBody(c, suggestionSchema);
+    if (body instanceof Response) return body;
+    const result = server.chat.suggest(c.get('user'), run.id, body.request);
+    if (result === 'not_found') return unknownRun(c);
+    if (result === 'ended') return ended(c);
+    return c.json({ ok: true });
+  });
+}

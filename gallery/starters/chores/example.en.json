@@ -1,0 +1,19 @@
+{
+  "people": [
+    { "id": "alex", "name": "Alex" },
+    { "id": "jordan", "name": "Jordan" },
+    { "id": "sophie", "name": "Sophie" }
+  ],
+  "chores": [
+    { "id": "c1", "name": "Bathroom", "every": { "n": 1, "unit": "weeks" }, "start": "@week-6w", "order": ["alex", "jordan", "sophie"],
+      "done": [{ "period": "@week-1w", "by": "sophie", "at": "@week-2d" }] },
+    { "id": "c2", "name": "Kitchen floor", "every": { "n": 1, "unit": "weeks" }, "start": "@week-4w", "order": ["jordan", "sophie", "alex"],
+      "done": [{ "period": "@week", "by": "sophie", "at": "@today" }, { "period": "@week-1w", "by": "jordan", "at": "@week-1d" }] },
+    { "id": "c3", "name": "Bins and recycling", "every": { "n": 1, "unit": "weeks" }, "start": "@week-9w", "order": ["sophie", "alex", "jordan"],
+      "done": [{ "period": "@week-2w", "by": "alex", "at": "@week-9d" }] },
+    { "id": "c4", "name": "Water the plants", "every": { "n": 3, "unit": "days" }, "start": "@today-10d", "order": ["jordan", "alex"],
+      "done": [{ "period": "@today-1d", "by": "alex", "at": "@today" }, { "period": "@today-4d", "by": "jordan", "at": "@today-3d" }] },
+    { "id": "c5", "name": "Clear out the fridge", "every": { "n": 1, "unit": "months" }, "start": "@month-3m", "order": ["alex", "jordan", "sophie"],
+      "done": [{ "period": "@month-1m", "by": "sophie", "at": "@month-1m+20d" }] }
+  ]
+}

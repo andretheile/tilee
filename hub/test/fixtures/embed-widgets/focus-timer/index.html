@@ -1,0 +1,271 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; align-items: center; justify-content: center; gap: clamp(12px, 5vw, 28px); overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .dial { position: relative; flex: none; width: min(46vw, calc(100vh - 2 * var(--board-gap, 16px)), 200px); aspect-ratio: 1; }
+  .dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .dial .track { fill: none; stroke: var(--board-border); stroke-width: 6; }
+  .dial .arc { fill: none; stroke: var(--board-accent); stroke-width: 6; stroke-linecap: round; }
+  body.break .dial .arc { stroke: var(--board-success); }
+  .face { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
+  .clock { font-size: clamp(22px, 12vmin, 44px); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .phase { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  body.break .phase { color: var(--board-success); }
+  body.paused .clock { color: var(--board-muted); }
+  body.ding .dial { animation: ding 0.6s ease-in-out 4; }
+  @keyframes ding { 50% { transform: scale(1.04); } }
+
+  .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .today { display: flex; align-items: baseline; gap: 6px; }
+  .today b { font-size: clamp(22px, 9vmin, 34px); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .today span { color: var(--board-muted); }
+  .cycle { display: flex; gap: 5px; align-items: center; }
+  .cycle i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--board-accent); }
+  .cycle i.on { background: var(--board-accent); }
+  .cycle span { margin-left: 4px; font-size: 11px; color: var(--board-muted); white-space: nowrap; }
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; }
+  .controls button {
+    padding: 7px 14px; cursor: pointer; border-radius: 999px; font-weight: 600;
+    border: 1px solid var(--board-border); background: var(--board-bg);
+  }
+  .controls .main { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); min-width: 76px; }
+  .controls button:disabled { opacity: 0.4; cursor: default; }
+  .week { display: flex; gap: 4px; align-items: flex-end; height: 30px; }
+  .week div { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 14px; height: 100%; justify-content: flex-end; }
+  .week .b { width: 100%; min-height: 2px; border-radius: 2px; background: var(--board-accent); opacity: 0.45; }
+  .week .now .b { opacity: 1; }
+  .week span { font-size: 9px; line-height: 1; color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  button:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 2px; }
+  body.read-only .controls { display: none; }
+
+  @media (max-width: 330px) { body { flex-direction: column; gap: 8px; } .week { display: none; } .dial { width: min(70vw, 55vh); } }
+  @media (max-height: 230px) { .week { display: none; } }
+  @media (max-height: 150px) { .cycle { display: none; } .controls button:not(.main) { display: none; } }
+</style>
+</head>
+<body class="paused">
+<div class="dial">
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="track" cx="50" cy="50" r="45"/>
+    <circle class="arc" id="arc" cx="50" cy="50" r="45" stroke-dasharray="282.74" stroke-dashoffset="0"/>
+  </svg>
+  <div class="face">
+    <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
+    <div class="phase" id="phase">Focus</div>
+  </div>
+</div>
+<div class="side">
+  <div class="today"><b id="count">0</b><span id="count-label">pomodoros today</span></div>
+  <div class="cycle" id="cycle" title="Long break after every 4"></div>
+  <div class="controls">
+    <button class="main" id="start" type="button">Start</button>
+    <button id="reset" type="button">Reset</button>
+    <button id="skip" type="button" title="Go to the next phase without counting this one">Skip</button>
+  </div>
+  <div class="week" id="week" aria-label="Pomodoros, last 7 days"></div>
+  <div class="error" id="error" role="status" hidden></div>
+</div>
+<script>
+  // Data (dataVersion 1):
+  // { "timer": { "phase": "focus" | "short" | "long", "running": boolean,
+  //              "endsAt"?: ISO time,     // while running
+  //              "left"?: seconds },      // while paused
+  //   "cycle": number,                    // focus sessions since the last long break
+  //   "days": { "YYYY-MM-DD": number },   // finished focus sessions per local day (last 60 days)
+  //   "settings"?: { "focus": 25, "short": 5, "long": 15, "every": 4 } }   // minutes
+  // The timer lives in the data, so it keeps running on reload and shows the same on every device.
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = { focus: 25, short: 5, long: 15, every: 4 };
+  const LABELS = { focus: 'Focus', short: 'Short break', long: 'Long break' };
+  const CIRC = 2 * Math.PI * 45;
+  const KEEP_DAYS = 60;
+  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' });
+
+  let stored = null;
+  let pending = [];
+  let completing = null;   // endsAt of the phase this tile is closing, so it is closed once
+  let audio = null;
+  let errorTimer;
+
+  const key = (d) => d.toLocaleDateString('en-CA');
+  const today = () => key(new Date());
+  function settingsOf(d) {
+    const s = { ...DEFAULTS, ...(d && d.settings) };
+    for (const k of Object.keys(DEFAULTS)) if (!(Number(s[k]) > 0)) s[k] = DEFAULTS[k];
+    return s;
+  }
+  function timerOf(d) {
+    const t = d && d.timer ? d.timer : {};
+    return { phase: LABELS[t.phase] ? t.phase : 'focus', running: t.running === true && Boolean(t.endsAt), endsAt: t.endsAt || null, left: Number.isFinite(t.left) ? t.left : null };
+  }
+  const full = (d, phase) => settingsOf(d)[phase] * 60;
+  function remaining(d) {
+    const t = timerOf(d);
+    if (t.running) return Math.max(0, (Date.parse(t.endsAt) - Date.now()) / 1000);
+    return t.left ?? full(d, t.phase);
+  }
+  const view = () => pending.reduce((d, own) => own.fn(d), stored);
+
+  // Changes: data in, new data out; the argument is never changed.
+  const start = (now) => (d) => ({ ...(d || {}), timer: { phase: timerOf(d).phase, running: true, endsAt: new Date(now + remaining(d) * 1000).toISOString() } });
+  const pause = (d) => (timerOf(d).running ? { ...d, timer: { phase: timerOf(d).phase, running: false, left: Math.round(remaining(d)) } } : d);
+  const reset = (d) => ({ ...(d || {}), timer: { phase: timerOf(d).phase, running: false, left: full(d, timerOf(d).phase) } });
+
+  // Ends the current phase. `counted` adds a pomodoro; after focus the break starts by itself,
+  // after a break focus waits for Start. Only acts if the phase is still the one that was seen.
+  const advance = (endsAt, counted, now) => (d) => {
+    const data = d || {};
+    const t = timerOf(data);
+    if (endsAt && t.endsAt !== endsAt) return data;   // another tile or device was faster
+    const s = settingsOf(data);
+    const days = {};
+    const cutoff = key(new Date(now - KEEP_DAYS * 86400e3));
+    for (const [k, v] of Object.entries(data.days || {})) if (k >= cutoff) days[k] = v;
+    let cycle = Number(data.cycle) || 0;
+    let next;
+    if (t.phase === 'focus') {
+      if (counted) {
+        const day = key(new Date(now));
+        days[day] = (days[day] || 0) + 1;
+        cycle += 1;
+      }
+      next = cycle >= s.every ? 'long' : 'short';
+      if (next === 'long') cycle = 0;
+      const base = endsAt ? Date.parse(endsAt) : now;
+      return { ...data, days, cycle, timer: { phase: next, running: true, endsAt: new Date(Math.max(base, now - 60e3) + s[next] * 60e3).toISOString() } };
+    }
+    return { ...data, days, cycle, timer: { phase: 'focus', running: false, left: s.focus * 60 } };
+  };
+
+  function fmt(sec) {
+    const s = Math.ceil(sec);
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function render() {
+    const d = view();
+    const t = timerOf(d);
+    const s = settingsOf(d);
+    const left = remaining(d);
+    const total = full(d, t.phase);
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    document.body.classList.toggle('break', t.phase !== 'focus');
+    document.body.classList.toggle('paused', !t.running);
+    $('clock').textContent = fmt(left);
+    $('phase').textContent = t.running || left < total ? LABELS[t.phase] : `${LABELS[t.phase]} · ${s[t.phase]} min`;
+    $('arc').setAttribute('stroke-dashoffset', String(CIRC * (1 - Math.min(1, left / total))));
+    $('start').textContent = t.running ? 'Pause' : left < total ? 'Resume' : t.phase === 'focus' ? 'Start' : 'Start break';
+    $('reset').disabled = !t.running && left >= total;
+
+    const n = (d && d.days && d.days[today()]) || 0;
+    $('count').textContent = String(n);
+    $('count-label').textContent = n === 1 ? 'pomodoro today' : 'pomodoros today';
+    const cycle = Number(d && d.cycle) || 0;
+    const dots = Array.from({ length: s.every }, (_, i) => {
+      const dot = document.createElement('i');
+      if (i < cycle) dot.className = 'on';
+      return dot;
+    });
+    const hint = document.createElement('span');
+    hint.textContent = t.phase === 'long' ? 'long break' : `${s.every - cycle} to long break`;
+    $('cycle').replaceChildren(...dots, hint);
+
+    const counts = [];
+    for (let i = 6; i >= 0; i--) {
+      const day = new Date();
+      day.setDate(day.getDate() - i);
+      counts.push([day, (d && d.days && d.days[key(day)]) || 0]);
+    }
+    const max = Math.max(1, ...counts.map(([, c]) => c));
+    $('week').replaceChildren(...counts.map(([day, c], i) => {
+      const col = document.createElement('div');
+      if (i === 6) col.className = 'now';
+      col.title = `${day.toLocaleDateString('en-GB', { weekday: 'long' })}: ${c}`;
+      const bar = document.createElement('i');
+      bar.className = 'b';
+      bar.style.height = `${Math.round((c / max) * 20)}px`;
+      const label = document.createElement('span');
+      label.textContent = weekday.format(day);
+      col.append(bar, label);
+      return col;
+    }));
+
+    // Time is up: close the phase, once.
+    if (t.running && left <= 0 && completing !== t.endsAt && !board.readOnly) {
+      completing = t.endsAt;
+      ding();
+      change(advance(t.endsAt, true, Date.now()));
+    }
+  }
+
+  function ding() {
+    document.body.classList.remove('ding');
+    void document.body.offsetWidth;
+    document.body.classList.add('ding');
+    setTimeout(() => document.body.classList.remove('ding'), 2600);
+    try {
+      if (!audio) return;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.2, audio.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.8);
+      osc.connect(gain).connect(audio.destination);
+      osc.start();
+      osc.stop(audio.currentTime + 0.85);
+    } catch { /* no sound, the ring still pulses */ }
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, stored: false };
+    pending.push(own);
+    render();
+    const write = typeof board.update === 'function' ? board.update(fn) : board.setData(fn(stored));
+    write
+      .then(() => { own.stored = true; })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        completing = null;
+        render();
+        showError(`Could not save: ${err && err.message ? err.message : err}`);
+      });
+  }
+
+  $('start').addEventListener('click', () => {
+    // The browser allows sound only after a click, so the audio context is made here.
+    try { audio = audio || new AudioContext(); } catch { audio = null; }
+    change(timerOf(view()).running ? pause : start(Date.now()));
+  });
+  $('reset').addEventListener('click', () => change(reset));
+  $('skip').addEventListener('click', () => change(advance(null, false, Date.now())));
+
+  board.onData((data) => {
+    stored = data;
+    pending = pending.filter((p) => !p.stored);
+    render();
+  });
+  setInterval(render, 500);
+</script>
+</body>
+</html>

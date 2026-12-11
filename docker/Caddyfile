@@ -1,0 +1,34 @@
+# TLS reverse proxy in front of the hub (compose.proxy.yaml). The two hostnames and the contact
+# address come from the environment; see .env.example. Caddy gets and renews the certificates by
+# itself, keeps the original Host header, and passes event streams through without buffering.
+# It trusts no proxy in front of itself, so it replaces any X-Forwarded-For a client sends with
+# the client's own address; the hub believes that header because the connection comes from
+# Caddy's fixed address (TRUSTED_PROXIES in compose.proxy.yaml).
+{
+	email {$ACME_EMAIL}
+}
+
+#
+# Compression. The hub compresses two kinds of answer itself: the
+# files of the page's build (from the .zst, .br and .gz files the build made beside them) and widget
+# documents. Caddy's `encode` does zstd and gzip (Brotli only with a plugin, which this image lacks)
+# and passes an answer the hub compressed as it is. On the board's host it compresses /assets/ and
+# nothing else: never an answer of /api/, the page's HTML or an event stream, which can hold a secret
+# beside text that someone else chose. On the widgets' host it compresses what the hub sent as it is:
+# a widget document of more than 64 KB until the hub's worker has compressed it, a site's files, the
+# refusals; none of them holds a secret, and no event stream is served there.
+
+# The board: the page shell and the API.
+{$BOARD_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	@assets path /assets/*
+	encode @assets zstd gzip
+	reverse_proxy hub:4400
+}
+
+# Widget documents, on their own origin.
+{$WIDGET_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+	reverse_proxy hub:4401
+}

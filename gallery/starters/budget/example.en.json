@@ -1,0 +1,35 @@
+{
+  "categories": [
+    {"id": "food", "name": "Groceries", "limit": 450},
+    {"id": "out", "name": "Eating out", "limit": 150},
+    {"id": "move", "name": "Getting around", "limit": 120},
+    {"id": "fun", "name": "Going out", "limit": 120},
+    {"id": "care", "name": "Toiletries", "limit": 60},
+    {"id": "clothes", "name": "Clothes", "limit": 100}
+  ],
+  "expenses": [
+    {"id": "e1", "date": "@today", "amount": 6.8, "category": "food", "note": "Bakery"},
+    {"id": "e2", "date": "@today-1d", "amount": 84.35, "category": "food", "note": "Weekly shop"},
+    {"id": "e3", "date": "@today-2d", "amount": 24.0, "category": "fun", "note": "Cinema with Sam"},
+    {"id": "e4", "date": "@today-3d", "amount": 61.2, "category": "move", "note": "Petrol"},
+    {"id": "e5", "date": "@today-4d", "amount": 38.5, "category": "out", "note": "Pizza with Priya"},
+    {"id": "e6", "date": "@today-6d", "amount": 17.85, "category": "care", "note": "Chemist"},
+    {"id": "e7", "date": "@today-7d", "amount": 23.4, "category": "food", "note": "Farmers' market"},
+    {"id": "e8", "date": "@today-8d", "amount": 91.1, "category": "food", "note": "Weekly shop"},
+    {"id": "e9", "date": "@today-9d", "amount": 42.0, "category": "out", "note": "Birthday dinner"},
+    {"id": "e10", "date": "@today-10d", "amount": 89.0, "category": "clothes", "note": "Winter coat, on sale"},
+    {"id": "e11", "date": "@today-11d", "amount": 11.6, "category": "out", "note": "Coffee and cake"},
+    {"id": "e12", "date": "@today-13d", "amount": 39.0, "category": "fun", "note": "Concert ticket"},
+    {"id": "e13", "date": "@today-14d", "amount": 78.95, "category": "food", "note": "Weekly shop"},
+    {"id": "e14", "date": "@today-16d", "amount": 46.3, "category": "out", "note": "Sushi"},
+    {"id": "e15", "date": "@today-17d", "amount": 29.9, "category": "move", "note": "Train to Leipzig"},
+    {"id": "e16", "date": "@today-19d", "amount": 32.7, "category": "food", "note": "Organic shop"},
+    {"id": "e17", "date": "@today-20d", "amount": 18.0, "category": "fun", "note": "Book"},
+    {"id": "e18", "date": "@today-21d", "amount": 88.4, "category": "food", "note": "Weekly shop"},
+    {"id": "e19", "date": "@today-23d", "amount": 34.8, "category": "out", "note": "Brunch"},
+    {"id": "e20", "date": "@today-25d", "amount": 12.45, "category": "care", "note": "Toothpaste, shampoo"},
+    {"id": "e21", "date": "@today-26d", "amount": 19.3, "category": "food", "note": "Bakery and market"},
+    {"id": "e22", "date": "@today-29d", "amount": 82.1, "category": "food", "note": "Weekly shop"},
+    {"id": "e23", "date": "@today-33d", "amount": 58.4, "category": "move", "note": "Petrol"}
+  ]
+}

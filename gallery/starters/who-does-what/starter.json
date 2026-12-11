@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["tasks", "family", "shared", "people", "chores", "flatshare"],
+  "people": true,
+  "en": {
+    "title": "Who does what",
+    "description": "To-dos for a family or a flatshare, each for someone or for anyone. Shared with a list and allowed to know its people, everyone ticks off their own, and the board vouches for who ticked what."
+  },
+  "de": {
+    "title": "Wer macht was",
+    "description": "Aufgaben für eine Familie oder eine WG, jede für jemanden oder für alle. Mit einer Liste geteilt und mit ihren Menschen bekannt gemacht, hakt jede und jeder die eigenen ab, und das Board bürgt dafür, wer was abgehakt hat."
+  }
+}

@@ -1,0 +1,1199 @@
+// Wires the hub together: data store, the Now zone, event bus, workspace watchers (local mode) or
+// accounts, snapshots, runner connections, agents, sign-ins, chat and routines (server mode), and
+// the two listeners.
+
+import { ChannelHub } from './channels.ts';
+import type { TelegramTimes } from './telegram.ts';
+import type { Duty } from './shared-state/types.ts';
+import http from 'node:http';
+import path from 'node:path';
+import { getRequestListener } from '@hono/node-server';
+import type { Hono } from 'hono';
+import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
+import { clearLeftoverFolders, registerAccountCheck, sweepLeftovers } from './account-stands.ts';
+import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
+import { Passkeys } from './passkeys.ts';
+import { AgentAccessStore } from './agent-access.ts';
+import { CheckHub, probeOrigins } from './checks.ts';
+import { UploadStore } from './uploads.ts';
+import { AgentStore } from './agents.ts';
+import { AssetStore } from './assets.ts';
+import { GivenFileStore } from './given-files.ts';
+import { PictureLane } from './picture-lane.ts';
+import { createShellApp } from './api.ts';
+import type { Env } from './auth.ts';
+import { folderBoards, snapshotBoards } from './boards.ts';
+import { ChatHub } from './chat.ts';
+import { reported } from './said.ts';
+import { BusyNowFile } from './busy.ts';
+import { ConnectHub } from './connects.ts';
+import { DEFAULT_UPLOADS_LIMIT_MB, LOCAL_USER, type HubConfig } from './config.ts';
+import { PairingNotices } from './pairing.ts';
+import { RunnerUploads } from './runner-uploads.ts';
+import { TileExports, type ExportBounds } from './export.ts';
+import { isProtected, workspaceStatus, type HubContext, type PageSignal, type ServerParts } from './context.ts';
+import { isApiPath, shellDecision } from './hosts.ts';
+import { EmbedClient, EmbedIndex } from './embed.ts';
+import { searchLimiter } from './embed-api.ts';
+import { Gallery, LibraryStore } from './library.ts';
+import { CopyJudge, librarySource, TakeWaits } from './library-api.ts';
+import { GalleryHub, type GalleryFetchOptions } from './galleries.ts';
+import type { HOST_LIMITS } from './gallery-host.ts';
+import { GalleryProposals } from './gallery-proposals.ts';
+import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
+import { DEFAULT_GALLERIES } from './gallery-settings.ts';
+import { boardCameToHub, bringBackBoards, HubBoards } from './hub-board.ts';
+import { EventBus } from './events.ts';
+import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
+import { LoginHub } from './logins.ts';
+import { ModelSettings } from './models.ts';
+import { NowZone } from './now.ts';
+import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
+import { addressKey } from './addresses.ts';
+import { CodeHub } from './codes.ts';
+import { MAIL_STATUS_FILE, MailHub, mailNotices, wakeFailedNotice, type MailTimes } from './mail.ts';
+import { adminMail } from './mail-texts.ts';
+import { OnboardingHub } from './onboarding.ts';
+import { PageStore } from './pages.ts';
+import { servedPageBuild, withPageBuild } from './page-build.ts';
+import { createProvisionerApp, listenOnSocket } from './provisioner-api.ts';
+import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
+import { PushStore } from './push.ts';
+import { JobHub } from './jobs.ts';
+import { AssistantGrantStore } from './assistant-grants.ts';
+import { TablesAndKeptHub } from './tables-and-kept.ts';
+import { QueryHub } from './queries.ts';
+import { UsageStore } from './usage.ts';
+import { RoutineHub } from './routines.ts';
+import { RuntimeErrorLog } from './runtime-errors.ts';
+import { SecretReports } from './secret-reports.ts';
+import { SessionStreams } from './session-streams.ts';
+import { sdkSource } from './sdk.ts';
+import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
+import { PeopleStore } from './people.ts';
+import { SharingStore } from './sharing.ts';
+import { type BoardView, type PublicEvent } from './shared/types.ts';
+import { SnapshotStore } from './snapshots.ts';
+import { DataStore } from './store.ts';
+import { TriggerHub } from './triggers.ts';
+import { WorkspaceWatcher } from './watcher.ts';
+import { createWidgetApp } from './widget-server.ts';
+import { createSiteParts } from './site-server.ts';
+import { WorkspaceRecords } from './workspace-records.ts';
+import { SleepHub, type SleepTimes } from './sleep.ts';
+import { heldNow, holdReason } from './workspace-hold.ts';
+import { HubWorkers, type KindLimit, type TaskKind } from './workers.ts';
+import { LOAD_FILE, LoadMonitor, type LoadCounts } from './load.ts';
+import { createMetricsServer, HubMetrics } from './metrics.ts';
+import { METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
+import { logOperatorTexts, readOperatorTexts } from './operator-texts.ts';
+import { SharedLink } from './shared-state/link.ts';
+import { BODY_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, uploadTimeout } from './http.ts';
+import { SourceStore } from './sources.ts';
+import { PublishHub } from './publish.ts';
+import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
+import { ProjectHub } from './projects.ts';
+
+export interface Hub {
+  readonly config: HubConfig;
+  readonly context: HubContext;
+  readonly shellApp: Hono<Env>;
+  readonly widgetApp: Hono;
+  readonly metrics: HubMetrics;
+  /** Bound host and port of the internal `/metrics` listener when enabled and started; null otherwise. */
+  metricsAddress(): { host: string; port: number } | null;
+  /** Starts watching workspaces (local mode) and listening on both ports. */
+  start(): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface HubOptions {
+  /** The times of deleting an account (tests shorten them). */
+  deletionTimes?: Partial<DeletionTimes>;
+  /** Tests only: told after each step of a deletion; `stop` stops this hub's work on it there. */
+  deletionAfterStep?: (user: string, step: DeletionStep) => 'stop' | void;
+  /** The downloads' bounds in time and memory (tests make them small). */
+  exportBounds?: Partial<ExportBounds>;
+  /** How long a trigger may wait for the runner's answer (tests shorten it). */
+  triggerTimeoutMs?: number;
+  /** How often a connected runner's token is checked (tests shorten it). */
+  tokenCheckMs?: number;
+  /** After how long without an event a run is given up (tests shorten it). */
+  runStaleMs?: number;
+  /** How often the hub looks for such runs (tests shorten it). */
+  runSweepMs?: number;
+  /** How long a sign-in may run, and how long the hub then waits for the runner (tests shorten both). */
+  loginLimitMs?: number;
+  loginGraceMs?: number;
+  /** How long a check of an agent may take before it is given up (tests shorten it). */
+  checkTimeoutMs?: number;
+  /** Where the hub logs that a sign-in or a connection started and ended (tests listen). */
+  log?: (line: string) => void;
+  /** How long a connect script may run, and how long the hub then waits for the runner (tests shorten both). */
+  connectLimitMs?: number;
+  connectGraceMs?: number;
+  /** The clock of the routines and the Now zone (tests move it instead of waiting). */
+  now?: () => number;
+  /** How often the hub looks for routines that are due; 0 starts no timer (tests call tick()). */
+  routineTickMs?: number;
+  /** How long the hub waits for a whole request with a body of JSON (tests shorten it). */
+  bodyTimeoutMs?: number;
+  /** How long it waits for a whole request that takes a file (tests shorten it). */
+  uploadTimeoutMs?: number;
+  /** How often the hub looks for jobs that outlived their limit; 0 starts no timer (tests call sweep()). */
+  jobSweepMs?: number;
+  /** How often the hub deletes files attached to a message that waited too long; 0 starts no timer (tests call sweep()). */
+  uploadSweepMs?: number;
+  /** The limits of files attached to a chat message, per file and waiting per user (tests make them smaller). */
+  uploadMaxBytes?: number;
+  uploadsWaitingMaxBytes?: number;
+  /** Limits and retention for files given from a workspace (tests shorten/shrink them). */
+  givenFileMaxBytes?: number;
+  givenFileTtlMs?: number;
+  givenSweepMs?: number;
+  /** How long a given file's body has to arrive (tests make it short). */
+  giveBodyMs?: number;
+  /** The drawing process's code, and its time (tests). */
+  pictureChildUrl?: URL;
+  pictureTimeoutMs?: number;
+  /** How long the runner has to take a widget and a site (tests). */
+  publishAnswerMs?: { widget: number; site: number };
+  /** How long a body has to arrive whole (tests). */
+  publishBodyMs?: { widget: number; data: number; site: number };
+  /** How long the hub waits for the answer to a widget's query (tests shorten it). */
+  queryWaitMs?: number;
+  /** How much a user's kept answers of queries may take (tests make it smaller). */
+  answersBudgetBytes?: number;
+  /** The limits of the jobs that make workspaces (tests shorten them). */
+  provisionTimes?: Partial<ProvisionTimes>;
+  /** How often the hub looks for jobs the admin CLI queued; 0 starts no timer (tests call sync()). */
+  provisionSyncMs?: number;
+  /** How the hub reaches the embedding service (tests give a stand-in), and whether its index runs by itself. */
+  embedFetch?: typeof fetch;
+  embedTimers?: boolean;
+  /** Where the gallery's starters and ideas are (tests give their own). */
+  galleryDir?: string;
+  galleryIdeas?: string;
+  /** The build's copy of the product's gallery of shared ideas (tests give their own). */
+  galleryShared?: string;
+  /**
+   * How the hub fetches galleries. Tests only, in code: an address
+   * policy, a lookup and an authority for their stand-in, and shorter times. Without it the hub
+   * fetches from public addresses only, with the name server's answers and the system's authorities;
+   * no setting of the environment reaches this.
+   */
+  galleryFetch?: GalleryFetchOptions;
+  /** Tests only, in code: the fetch and the bounds of the requests to the gallery's host (their stand-in is at GALLERY_API_URL). */
+  galleryHost?: { fetch?: typeof fetch; limits?: Partial<typeof HOST_LIMITS> };
+  /**
+   * How the hub fetches a tile's libraries. `hosts` (main.ts): the two
+   * code hosts at their own addresses, public addresses only. A test gives its stand-in in code: the
+   * two base addresses, an address policy, a lookup and an authority. Without it nothing is fetched,
+   * so that no test ever reaches the real hosts; no setting of the environment reaches this.
+   */
+  libraryFetch?: LibraryFetch;
+  /** Tests only: smaller bounds for a tile's libraries, and when their collector runs after start() and how often. */
+  libraryBounds?: Partial<LibraryBounds>;
+  libraryCollect?: { firstMs?: number; everyMs?: number };
+  /** The times of the mail queue (tests shorten them). */
+  mailTimes?: Partial<MailTimes>;
+  /** Further authorities the SMTP client trusts: the tests' stand-in relay. */
+  mailCa?: string | Buffer | (string | Buffer)[];
+  /** The times of Telegram's loop (tests shorten them). */
+  telegramTimes?: Partial<TelegramTimes>;
+  /** How long a channel's message waits for a runner that is not connected (tests shorten it). */
+  telegramOfflineWaitMs?: number;
+  /** Whether the hub checks the relay when it starts; tests may leave it to themselves. */
+  mailCheck?: boolean;
+  /** How a code's challenge looks its address up after the answer (tests may run it at once). */
+  codesLater?: (task: () => void) => void;
+  /** The limits of the workers' tasks (tests make them smaller). */
+  workerLimits?: Partial<Record<TaskKind, Partial<KindLimit>>>;
+  /** Tests only: the workers' tasks on the main loop, and the boards' events handed on at once (hub/test/main-loop.test.ts measures the difference). */
+  workersInline?: boolean;
+  /** The times of workspaces that sleep (tests shorten them, and tickMs 0 starts no timer). */
+  sleepTimes?: Partial<SleepTimes>;
+  /** When the collector of snapshot files first runs after start(), and how often after (tests shorten both). */
+  snapshotCollect?: { firstMs?: number; everyMs?: number };
+}
+
+/** A revoked or replaced workspace token ends its runner's trigger stream within this time. */
+export const TOKEN_CHECK_MS = 2000;
+
+/** Sign-in attempts per client address in the window, and password hashes at once. */
+export const SIGN_IN_ATTEMPTS = 30;
+const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+export const PASSWORD_CHECKS = 2;
+
+function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
+  const db = openHubDb(config.dataDir);
+  const secret = loadOrCreateSecret(config.dataDir);
+  // A retired handle is taken, for every way an account is made.
+  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret));
+  accounts.prune();
+  const log = options.log ?? ((line: string) => console.error(line));
+  // A new account never takes over a folder.
+  accounts.beforeMade((user) => clearLeftoverFolders(config.dataDir, user, log));
+  // What a made account's step moved
+  // aside and nothing removed yet (a stop in between, the admin CLI's process that ended) goes now.
+  void sweepLeftovers(config.dataDir, log);
+  // Only persons are administrators. Said once, at start.
+  for (const handle of config.admins) {
+    const account = accounts.user(handle);
+    if (account?.kind === 'page') log(`ADMINS names "${handle}", a page account: ignored, only persons are administrators`);
+    else if (!account) log(`ADMINS names "${handle}", which has no account yet`);
+  }
+  // The first time a runner is heard from, its workspace is there.
+  const records = new WorkspaceRecords(db, Date.now, (user) => parts.onboarding.workspaceChanged(user));
+  // Mail and codes, only while mail is set up; the privacy notice, read once.
+  const mail = config.mail
+    ? new MailHub({
+        settings: config.mail,
+        db,
+        appName: config.appName,
+        publicOrigin: config.publicOrigin,
+        refKey: addressKey(secret),
+        log,
+        now: options.now,
+        times: options.mailTimes,
+        ca: options.mailCa,
+        statusFile: path.join(config.dataDir, MAIL_STATUS_FILE),
+      })
+    : null;
+  if (mail && !config.privacyFile) log('mail.no-privacy-notice: mail is set up and PRIVACY_FILE is not, so no page that asks for an address links a privacy notice');
+  // A server open to anyone without an imprint,
+  // or without terms of use, starts, and says so at every start. An account made
+  // before a text's addresses were reserved keeps its handle, the address is the text's, and the start
+  // names the account.
+  logOperatorTexts(config, accounts, log);
+  const triggers = new TriggerHub({
+    timeoutMs: options.triggerTimeoutMs,
+    onOutcome: (user, outcome, record, timedOut) => {
+      switch (record.type) {
+        // Sign-ins and runs report their own progress, as `login` and `chat` events.
+        case 'login-start':
+          parts.logins.startAnswered(user, record, outcome.ok, reported(outcome.message, outcome.messageSaid), timedOut);
+          return;
+        case 'login-cancel':
+        case 'connect-cancel':
+          return;
+        // A connection reports its own progress too, as `connect` events.
+        case 'connect-start':
+          parts.connects.startAnswered(user, record, outcome.ok, reported(outcome.message, outcome.messageSaid), timedOut);
+          return;
+        // How long an agent is available: the runner also reads it whenever it
+        // reconnects, so there is nothing for the page to show about one answer.
+        case 'access-set':
+        case 'pause':
+        case 'resume':
+          if (!outcome.ok || timedOut) (options.log ?? console.error)(`${record.type} for ${user}/${record.agent ?? ''}: ${outcome.message || 'not answered'}`);
+          return;
+        case 'agent-run':
+        case 'run-cancel':
+          parts.chat.triggerAnswered(user, record, outcome.ok, reported(outcome.message, outcome.messageSaid), timedOut);
+          return;
+        // The runner is ready to sleep, or in the middle of something.
+        case 'sleep':
+          parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
+          return;
+        // A take stores the example as the copy's first data, then tells the page.
+        case 'library-take':
+          parts.takes.answered(user, outcome);
+          return;
+        // A check reports by itself; a refusal ends it.
+        case 'agent-check':
+          parts.checks.answered(user, record, outcome.ok, reported(outcome.message, outcome.messageSaid), timedOut);
+          return;
+        default:
+          bus.publish(user, { event: 'trigger', data: outcome });
+      }
+    },
+    onPresence: (user, online) => {
+      // A runner that connects is awake, whatever the hub believed.
+      parts.sleep.presence(user, online);
+      bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) });
+      // Waiting messages go out once the runner is back; a sign-in cannot go on without it.
+      if (online) {
+        parts.chat.dispatch(user);
+        // A channel's message that waited for the runner goes on.
+        parts.channels.runnerBack(user);
+        // What a source published while the workspace slept goes now.
+        parts.publishes.dispatch(user);
+      }
+      else {
+        parts.logins.workspaceOffline(user);
+        parts.connects.workspaceOffline(user);
+        // The runner's key went with it: a new runner makes a new one.
+        parts.secretReports.offline(user);
+        // Queries it was asked are not answered any more; widgets get their last answers.
+        parts.queries.offline(user);
+      }
+    },
+  });
+  const models = new ModelSettings(db);
+  const access = new AgentAccessStore(db, options.now);
+  const chat = new ChatHub({
+    db,
+    triggers,
+    models,
+    onSettings: (user) => {
+      bus.publish(user, { event: 'models', data: {} });
+      // `/web` may change the assistant's level, which "Check"'s third point is about.
+      bus.publish(user, { event: 'agents', data: {} });
+    },
+    publish: (user, event) => bus.publish(user, { event: 'chat', data: event }),
+    onRunEnded: (user, run) => {
+      parts.routines.runEnded(user, run);
+      // An answer to a channel's message goes back there, a routine's result where its `tell` says.
+      parts.channels.runEnded(user, run);
+    },
+    proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    // A run its widget asked for also only while that is still allowed.
+    routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
+    // A routine runs only once allowed, so its level is what the user allowed.
+    routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
+    internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
+    // While a check of an agent is going, the user's runs wait, and while the
+    // workspace gets ready to sleep or its stop is under way.
+    held: (user) => parts.checks.going(user) !== null || parts.sleep.holds(user),
+    // The hub's own check before a run starts: paused, or its time is up.
+    unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
+    // Every run is told the person's language, when they chose one.
+    language: (user) => accounts.language(user),
+    // The files of a message that are still here for the runner to fetch.
+    uploads: (user, attachments) => parts.uploads.present(user, attachments),
+    // `first` is true until the account's first chat message.
+    onUserMessage: (user) => parts.onboarding.messageSent(user),
+    staleMs: options.runStaleMs,
+    sweepMs: options.runSweepMs,
+  });
+  const agents = new AgentStore(db);
+  const usage = new UsageStore(db, options.now);
+  const adminBus = new EventBus();
+  // What is in progress only in this process's memory, for `hub admin busy`.
+  const busyNow = new BusyNowFile({
+    dataDir: config.dataDir,
+    read: () => [
+      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
+      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
+      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
+      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
+    ],
+    log,
+  });
+  const invitations = new InvitationHub({
+    accounts,
+    admins: config.admins,
+    publish: () => adminBus.publish(ADMIN_STREAM, { event: 'invitations', data: {} }),
+  });
+  const parts: ServerParts = {
+    db,
+    accounts,
+    // Only where the administrator switched passkeys on.
+    passkeys: config.passkeys
+      ? new Passkeys({ db, accounts, appName: config.appName, publicOrigin: config.publicOrigin, algorithms: config.passkeys.algorithms, now: options.now, log, secret })
+      : null,
+    records,
+    // A stored snapshot is read and validated in a worker.
+    snapshots: new SnapshotStore(config.dataDir, {
+      load: (target) => workers.run('snapshot-load', target),
+      maxCacheBytes: config.snapshotCacheBytes,
+      log,
+    }),
+    assets: new AssetStore(config.dataDir),
+    givenFiles: new GivenFileStore({
+      db,
+      dataDir: config.dataDir,
+      // One limit for all that an account's workspace keeps on the hub.
+      limitBytes: config.uploadsLimitBytes ?? DEFAULT_UPLOADS_LIMIT_MB * 1024 * 1024,
+      othersBytes: async (user) => {
+        const usage = await parts.runnerUploads.usage(user);
+        return usage.total - usage.of({ kind: 'given' });
+      },
+      maxFileBytes: options.givenFileMaxBytes,
+      ttlMs: options.givenFileTtlMs,
+      arrivingBytes: config.givenArrivingBytes,
+      bytesPerDay: config.givenBytesPerDay,
+      bodyMs: options.giveBodyMs,
+      now: options.now,
+      sweepMs: options.givenSweepMs,
+    }),
+    pictures: new PictureLane({ log: options.log ?? ((line) => console.error(line)), childUrl: options.pictureChildUrl, timeoutMs: options.pictureTimeoutMs }),
+    signer: new UrlSigner(secret),
+    // Whether pages exist is read on every check, so that "off" means off everywhere.
+    sharing: new SharingStore(db, Date.now, () => config.pages),
+    // A yes that ends leaves no name on the tile's data.
+    people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => void store.forgetWriters(owner, widget, persons) }),
+    sealer: new Sealer(secret),
+    publicBus: new EventBus<PublicEvent>(),
+    publicClients: new OpenCounts(),
+    pages: new PageStore(db, Date.now, () => config.pages),
+    pageBus: new EventBus<PageSignal>(),
+    pageClients: new OpenCounts(),
+    maxPageAccounts: config.maxPageAccounts,
+    // The sign-in limits, bounded by refusing, never by forgetting (limiter.ts): at most
+    // 10,000 addresses and 50,000 handle-and-address pairs inside their window at once.
+    signInAttempts: new RateLimiter(SIGN_IN_ATTEMPTS, SIGN_IN_WINDOW_MS, Date.now, 10_000),
+    signInFailures: new FailureLimiter(5, SIGN_IN_WINDOW_MS, Date.now, 50_000),
+    passwordChecks: new ConcurrencyLimit(PASSWORD_CHECKS),
+    tokenCheckMs: options.tokenCheckMs ?? TOKEN_CHECK_MS,
+    triggers,
+    agents,
+    models,
+    access,
+    chat,
+    routines: new RoutineHub({
+      db,
+      accounts,
+      agents,
+      access,
+      chat,
+      triggers,
+      publish: (user) => {
+        bus.publish(user, { event: 'routines', data: {} });
+        // The board carries the routine of each widget.
+        bus.publish(user, { event: 'board', data: {} });
+      },
+      // A routine due while its workspace sleeps runs as always, after the wake.
+      sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
+      now: options.now,
+      tickMs: options.routineTickMs,
+      log: options.log ?? ((line) => console.error(line)),
+    }),
+    checks: new CheckHub({
+      db,
+      triggers,
+      // "Check"'s third point follows the assistant's level of internet.
+      internet: (user) => models.internetForRun(user, 'assistant'),
+      // The addresses that can be seen from outside, with a public name or two.
+      probe: probeOrigins(config.publicOrigin, config.widgetOrigin),
+      now: options.now,
+      timeoutMs: options.checkTimeoutMs,
+      log: options.log,
+      changed: (user, ended) => {
+        bus.publish(user, { event: 'agents', data: {} });
+        // Runs that waited for the check go now.
+        if (ended) chat.dispatch(user);
+      },
+    }),
+    logins: new LoginHub({
+      triggers,
+      publish: (user, event) => bus.publish(user, { event: 'login', data: event }),
+      onSignedIn: (user, agent) => {
+        chat.signedIn(user, agent);
+        // A sign-in that ends well ends the first visit, with a greeting.
+        parts.onboarding.signedIn(user, agent);
+        // The end of a guided sign-in is when the hub learns of it; the
+        // runner's report follows. The only signed-in agent answers the chat at once.
+        parts.agents.chooseIfOnly(user, { alsoSignedIn: agent });
+        // The time of "Stay signed in" starts at the end of a guided sign-in.
+        // Also for a sign-in made while the agent was already signed in: it is a new sign-in.
+        triggers.send(user, { type: 'access-set', agent, ...access.startCounting(user, agent) });
+        bus.publish(user, { event: 'agents', data: {} });
+      },
+      limitMs: options.loginLimitMs,
+      graceMs: options.loginGraceMs,
+      log: options.log,
+      changed: () => busyNow.changed(),
+    }),
+    secretReports: new SecretReports(db),
+    connects: new ConnectHub({
+      triggers,
+      publish: (user, event) => bus.publish(user, { event: 'connect', data: event }),
+      limitMs: options.connectLimitMs,
+      graceMs: options.connectGraceMs,
+      log: options.log,
+      changed: () => busyNow.changed(),
+    }),
+    push: new PushStore(db),
+    usage,
+    queries: new QueryHub({
+      triggers,
+      store,
+      // A database for widgets needs separate users and a runner that has one, which it says by
+      // reporting its usage.
+      available: (owner) =>
+        // A board kept on the hub has no workspace, and so no database yet.
+        accounts.user(owner)?.workspaceMode === 'hub'
+          ? { ok: false, reason: 'no_workspace' }
+          : !isProtected(parts, owner)
+            ? { ok: false, reason: 'not_protected' }
+            : usage.get(owner)
+              ? { ok: true }
+              : { ok: false, reason: 'no_database' },
+      now: options.now,
+      waitMs: options.queryWaitMs,
+      // A viewer's query without a stored answer may wake a sleeping workspace, for others than its account at most once in 10 minutes.
+      wake: async (owner, own) => parts.sleep.viewerMayWake(owner, own) && (await parts.sleep.awake(owner, own ? 'query' : 'viewer')),
+      // What everyone but the owner can tell, where the workspace sleeps.
+      sleeps: (owner) => parts.sleep.possible(owner),
+    }),
+    tablesAndKept: new TablesAndKeptHub({ store: new AssistantGrantStore(db, options.now), triggers, publish: (user, event) => bus.publish(user, { event, data: {} }), now: options.now }),
+    jobs: new JobHub({
+      db,
+      triggers,
+      publish: (user) => bus.publish(user, { event: 'jobs', data: {} }),
+      now: options.now,
+      sweepMs: options.jobSweepMs,
+    }),
+    uploads: new UploadStore({
+      db,
+      dataDir: config.dataDir,
+      now: options.now,
+      sweepMs: options.uploadSweepMs,
+      maxBytes: options.uploadMaxBytes,
+      waitingMaxBytes: options.uploadsWaitingMaxBytes,
+    }),
+    invitations,
+    adminBus,
+    onboarding: new OnboardingHub({
+      db,
+      accounts,
+      agents,
+      chat,
+      online: (user) => triggers.isOnline(user),
+      lastSeen: (user) => records.lastSeen(user),
+      publish: (user, view) => bus.publish(user, { event: 'onboarding', data: view }),
+      invitationsChanged: () => invitations.changed(),
+      // The state of the account's latest create job, once there is one.
+      setup: (user) => parts.provisioning?.setup(user) ?? null,
+    }),
+    provisioning: null,
+    // Set right below, once provisioning is known.
+    sleep: null as unknown as SleepHub,
+    // Only with EMBED_URL. It reads the published snapshots and its own table.
+    embed: config.embedUrl
+      ? new EmbedIndex({
+          db,
+          snapshots: { get: (user, view) => parts.snapshots.get(user, view) },
+          client: new EmbedClient(config.embedUrl, options.embedFetch),
+          users: () => accounts.users().map((u) => u.id),
+          log,
+          timers: options.embedTimers,
+          // The library's entries and starters, compared for every asker.
+          library: librarySource(() => parts),
+          workers,
+        })
+      : null,
+    searchLimiter: searchLimiter(),
+    library: new LibraryStore({ db, gallery: new Gallery({ appName: config.appName, dir: options.galleryDir, ideasFile: options.galleryIdeas, log }), now: options.now }),
+    // The galleries the hub follows; the build's copy is read at start(), and
+    // the rounds run in the process that holds the duty `galleries`.
+    galleries: new GalleryHub({
+      db,
+      settings: config.galleries ?? DEFAULT_GALLERIES,
+      workers,
+      buildDir: options.galleryShared,
+      fetch: options.galleryFetch,
+      log,
+      now: options.now,
+      changed: () => {
+        for (const user of bus.users()) bus.publish(user, { event: 'library', data: {} });
+        parts.embed?.libraryChanged();
+      },
+    }),
+    proposals: config.galleryAccount
+      ? new GalleryProposals({
+          db,
+          settings: config.galleryAccount,
+          judge: (input) => parts.galleries.judgeFolder(input),
+          judgeProject: (input) => parts.galleries.judgeProjectFolder(input),
+          hubHost: new URL(config.publicOrigin).host,
+          admins: () => config.admins,
+          publish: (users) => {
+            for (const user of users) bus.publish(user, { event: 'library', data: {} });
+          },
+          entryExists: (id) => parts.library.entry(id) !== null,
+          log,
+          now: options.now,
+          fetch: options.galleryHost?.fetch,
+          hostLimits: options.galleryHost?.limits,
+        })
+      : null,
+    takes: new TakeWaits({ changed: () => busyNow.changed() }),
+    hubBoards: new HubBoards(config.dataDir, options.now),
+    busyNow,
+    judge: new CopyJudge(workers),
+    mail,
+    // Channels. Telegram polls and sends only while this process holds the duty (start()).
+    channels: new ChannelHub({
+      db,
+      accounts,
+      secret,
+      appName: config.appName,
+      telegram: config.telegram ?? null,
+      mail,
+      server: () => parts,
+      publish: (user) => bus.publish(user, { event: 'channels', data: {} }),
+      log,
+      now: options.now,
+      times: options.telegramTimes,
+      offlineWaitMs: options.telegramOfflineWaitMs,
+    }),
+    codes: mail ? new CodeHub({ secret, accounts, mail, log, registration: () => config.registration, now: options.now, later: options.codesLater }) : null,
+    texts: readOperatorTexts(config),
+    // What a person is told of a workspace of their own and a managed one on request.
+    pairing: new PairingNotices({
+      accounts,
+      mail: () => mail,
+      chat: () => parts.chat,
+      changed: (user) => bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) }),
+      log,
+      now: options.now,
+    }),
+    // Runner uploads on their way in, and what an account's uploads keep.
+    runnerUploads: new RunnerUploads({
+      dataDir: config.dataDir,
+      db,
+      limitBytes: config.uploadsLimitBytes ?? DEFAULT_UPLOADS_LIMIT_MB * 1024 * 1024,
+      onRefused: (user, holds, limit) => parts.pairing.uploadsRefused(user, holds, limit),
+      givenBytes: (user) => parts.givenFiles.usedBytes(user),
+    }),
+    // A person's downloads of their tiles.
+    tileExports: new TileExports(options.now, options.exportBounds),
+    // The sites the runners upload, kept beside the snapshots.
+    sites: createSiteParts(config.dataDir, secret),
+    // Sources, and what they publish on its way into the workspaces.
+    sources: new SourceStore(db, accounts, options.now),
+    publishes: new PublishHub({
+      dataDir: config.dataDir,
+      triggers,
+      holds: (user) => parts.sleep.holds(user),
+      answerMs: options.publishAnswerMs,
+      arrivingBytes: config.publishArrivingBytes,
+      largestBodyBytes: PUBLISH_SITE_BODY_MAX_BYTES,
+      bodyMs: options.publishBodyMs,
+      changed: () => busyNow.changed(),
+      log,
+    }),
+    // External repository projects and owner-approved update requests.
+    projects: new ProjectHub({
+      db,
+      triggers,
+      publish: (user) => bus.publish(user, { event: 'projects', data: {} }),
+      now: options.now,
+    }),
+    // Set in createHub, once the context it works on exists.
+    deletions: null as unknown as AccountDeletions,
+  };
+  // Nothing is in progress yet; a file a hub before this one left behind is replaced.
+  busyNow.write();
+  if (config.passkeyAlgorithmsIgnored) log('passkeys.off PASSKEY_ALGORITHMS is set and ignored: PASSKEYS is off');
+  // A hub that starts under another address says so in its log and to
+  // the administrator (ADMIN_MAIL), once for each change.
+  const moved = parts.passkeys?.started() ?? null;
+  if (moved) {
+    if (mail?.settings.adminMail) {
+      mail.queueText('passkeys-address', mail.settings.adminMail, adminMail('passkeys-address', { app: config.appName, old: moved.changedFrom, new: parts.passkeys!.rpId, passkeys: String(moved.passkeys), accounts: String(moved.accounts) }));
+    } else log('mail.no-admin-mail passkeys-address');
+  }
+  // At start, the index's vectors of entries and starters that are gone (withdrawn or hidden while the index was away) go.
+  const cleared = parts.library.clearLeftovers();
+  if (cleared > 0) log(`library.vectors-cleared ${cleared}`);
+  // Without PROVISIONER_SOCKET nothing of the provisioning is active: no job is queued, none is looked at.
+  if (config.provisionerSocket) {
+    parts.provisioning = new ProvisionHub({
+      db,
+      accounts,
+      appName: config.appName,
+      publicOrigin: config.publicOrigin,
+      changed: (handle) => parts.onboarding.workspaceChanged(handle),
+      mark: (handle) => parts.secretReports.setMarked(handle, true),
+      online: (handle) => triggers.isOnline(handle),
+      notify: mailNotices(log, mail, accounts),
+      log,
+      now: options.now,
+      times: options.provisionTimes,
+      syncMs: options.provisionSyncMs,
+      // What a start or a stop did, and every inventory, go to the sleeping workspaces.
+      sleepJobEnded: (row, ok, code) => parts.sleep.jobEnded(row, ok, code),
+      inventoryArrived: (machine, inventory) => parts.sleep.inventory(machine, inventory),
+      // No job of a workspace while its archive is written or read.
+      held: (handle) => {
+        const hold = heldNow(config.dataDir, handle);
+        return hold ? holdReason(hold) : null;
+      },
+      // A request for a managed workspace that ended without one.
+      requestEnded: (handle, why, move) => {
+        // The board is the hub's again; the mark went with the move. In the
+        // account's queue, which this call joins at once, before any edit that comes after it.
+        parts.hubBoards.cameToHub(handle, move);
+        parts.pairing.requestEnded(handle, why);
+      },
+      // A removal of a deleted account's workspace ended.
+      removeEnded: (row, ok, code) => parts.deletions.removeEnded(row, ok, code),
+    });
+  }
+  // Workspaces that sleep. Without a provisioner it never acts, and everything
+  // behaves as without sleeping (status() is undefined, awake() answers whether the runner is connected).
+  parts.sleep = new SleepHub({
+    db,
+    dataDir: config.dataDir,
+    triggers,
+    provisioning: parts.provisioning,
+    times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
+    inProgress: () => [
+      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
+      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
+      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
+      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
+    ],
+    checking: (user) => parts.checks.going(user) !== null,
+    whileAsleep: async (user) => {
+      const draft = await parts.snapshots.get(user, 'draft');
+      const names = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh?.whileAsleep === true).map(([name]) => name);
+      if (names.length === 0) return { any: false, next: null };
+      const statuses = records.refreshStatus(user);
+      const times = names.map((name) => statuses[name]?.nextRun).filter((t): t is string => typeof t === 'string').map((t) => Date.parse(t)).filter((t) => Number.isFinite(t));
+      return { any: true, next: times.length > 0 ? Math.min(...times) : null };
+    },
+    awakeAgain: (user) => {
+      chat.dispatch(user);
+      parts.publishes.dispatch(user);
+    },
+    publish: (user) => bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) }),
+    notify: mailNotices(log, mail, accounts),
+    wakeFailedNotice: (handle, code, message) => wakeFailedNotice(config.appName, handle, code, message),
+    log,
+    now: options.now,
+  });
+  return parts;
+}
+
+interface ViteLike {
+  middlewares: (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void;
+  close(): Promise<void>;
+}
+
+export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
+  // Events are handed on in slices; all at once with the work inline (tests).
+  const bus = new EventBus({ slices: !options.workersInline });
+  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now });
+  // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
+  let metricsRef: HubMetrics | null = null;
+  // Started with the hub (start), or as a task needs one before; ended with it.
+  const workers = new HubWorkers({
+    size: config.workers,
+    limits: options.workerLimits,
+    log: options.log,
+    inline: options.workersInline,
+    onTaskDuration: (kind, ms) => metricsRef?.recordWorkerTaskDuration(kind, ms),
+  });
+  const server = config.mode === 'server' ? createServerParts(config, bus, options, store, workers) : null;
+  // What `hub admin load` reads, every account's counts together. All of
+  // it is in memory but the workspaces' states, which are read from the database when a report is made.
+  const memoryCounts = (): Omit<LoadCounts, 'sleep'> => {
+    const triggers = server?.triggers.counts() ?? { runners: 0, waiting: 0 };
+    return {
+      streams: { board: bus.count(), pages: server?.pageBus.count() ?? 0, public: server?.publicBus.count() ?? 0, admin: server?.adminBus.count() ?? 0 },
+      runners: triggers.runners,
+      triggers: triggers.waiting,
+      index: server?.embed ? { accounts: server.embed.pending, working: server.embed.working } : null,
+      mail: server?.mail ? server.mail.waiting : null,
+      workers: workers.size,
+      tasks: workers.stats(),
+      // The picture lane, a queue of its own beside the workers.
+      pictures: server ? server.pictures.stats() : null,
+      files: server ? { ...server.givenFiles.answers } : null,
+    };
+  };
+  const load = new LoadMonitor({
+    file: path.join(config.dataDir, LOAD_FILE),
+    log: options.log ?? ((line) => console.error(line)),
+    // How many workspaces are awake, asleep and waking.
+    counts: () => ({ ...memoryCounts(), sleep: server?.provisioning ? server.sleep.counts() : null }),
+  });
+  // A scrape reads memory only; the workspaces' states as the load report last
+  // read them, on its 10-second timer (none before the hub's start).
+  const metrics = new HubMetrics({
+    counts: () => ({ loop: load.watch.delay(), ...memoryCounts(), sleep: load.last()?.sleep ?? null }),
+    snapshots: server ? () => server.snapshots.stats() : undefined,
+    hubBoards: server ? () => server.hubBoards.stats() : undefined,
+  });
+  metricsRef = metrics;
+  // The hub's database in server mode; a file of its own in local mode, opened when first needed.
+  const libraries = new TileLibraries({
+    mode: config.tileLibraries ?? 'hub',
+    db: server ? () => server.db : () => openLocalLibraryDb(config.dataDir),
+    ownsDb: !server,
+    dir: path.join(config.dataDir, 'tile-libraries'),
+    workers,
+    fetch: options.libraryFetch,
+    log: options.log ?? ((line) => console.error(line)),
+    bounds: options.libraryBounds,
+    ...(server
+      ? {
+          storedView: async (user: string, view: BoardView) => {
+            const loaded = await server.snapshots.get(user, view);
+            return loaded ? { digest: loaded.digest, html: tilePages(loaded) } : null;
+          },
+          // Nothing is fetched for an account suspended or being deleted.
+          paused: (user: string) => server.accounts.suspended(user),
+          // What only such accounts name is neither served nor kept.
+          active: notSuspended,
+          // A suspension, or a mark of deletion, made by any
+          // process, starts a collector's round, which drops what only such accounts name.
+          suspensions: () => {
+            const marks = server.db
+              .prepare(
+                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
+              )
+              .get() as { n: number; at: string; d: number; dat: string };
+            return `${marks.n} ${marks.at} ${marks.d} ${marks.dat}`;
+          },
+        }
+      : {}),
+  });
+  server?.snapshots.whenStored((user, view, current) => libraries.stored(user, view, current.digest, tilePages(current)));
+  const context: HubContext = {
+    config,
+    store,
+    nowZone: new NowZone(store, options.now),
+    bus,
+    runtimeErrors: new RuntimeErrorLog(),
+    openStreams: new Set(),
+    // Local mode has one user and no sessions: its streams always hold.
+    sessionStreams: new SessionStreams(server ? (hash) => server.accounts.sessionActs(hash) : () => ({ person: LOCAL_USER, account: LOCAL_USER })),
+    boards: server ? snapshotBoards(server.snapshots) : folderBoards(config),
+    server,
+    workers,
+    load,
+    // The client is loaded and connects at start(), with REDIS_URL only.
+    shared: new SharedLink(config.redis, options.log ?? ((line) => console.error(line))),
+    libraries,
+  };
+  // The provisioner's way back to the hub (a request that ended) reaches the board.
+  server?.hubBoards.whenBoardComesToHub((user, move) => boardCameToHub(context, user, move));
+  // Accounts being deleted. A hub that stopped in the middle of one goes on from
+  // where it was, and an account a restored backup brought back is deleted again.
+  if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
+  // Every write into an account's folders asks whether it still stands.
+  const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};
+  // When an account is deleted, a download being made for it ends, and the hour's count goes.
+  if (server) server.deletions.alsoForget((user) => server.tileExports.forget(user));
+  // When an account is deleted, the fetches of tile libraries waiting for it are let go.
+  server?.deletions.alsoForget((user) => libraries.forget(user));
+  const shellApp = createShellApp(context);
+  const widgetApp = createWidgetApp(context);
+  server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
+  const watchers: WorkspaceWatcher[] = [];
+  const servers: http.Server[] = [];
+  let metricsServer: http.Server | null = null;
+  let vite: ViteLike | null = null;
+  let telegramDuty: Duty | null = null;
+  let snapshotDuty: Duty | null = null;
+  let galleryDuty: Duty | null = null;
+  let libraryDuty: Duty | null = null;
+
+  const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
+    new Promise((resolve, reject) => {
+      httpServer.once('error', reject);
+      httpServer.listen(port, host, () => {
+        httpServer.off('error', reject);
+        resolve();
+      });
+    });
+
+  return {
+    config,
+    context,
+    shellApp,
+    widgetApp,
+    metrics,
+
+    metricsAddress() {
+      if (!metricsServer || !metricsServer.listening) return null;
+      const addr = metricsServer.address();
+      if (!addr || typeof addr === 'string') return null;
+      return { host: addr.address, port: addr.port };
+    },
+
+    async start() {
+      // Checked before anything starts, whoever made the config: the
+      // listener for Prometheus on any address but a loopback one needs the token file.
+      const metricsHost = config.metricsHost ?? METRICS_DEFAULT_HOST;
+      const metricsHash = config.metricsPort !== undefined && config.metricsPort !== null ? metricsTokenHash(metricsHost, config.metricsTokenFile) : null;
+      // Fails loudly here, not on the first widget request, if the SDK file is broken.
+      sdkSource();
+      workers.start();
+      load.start();
+      // Whether pictures can be drawn here, said once in the log (and by `hub admin load`).
+      void server?.pictures.check();
+      await context.shared.start();
+      // A board that came back to the hub and was not brought back yet.
+      bringBackBoards(context);
+      // Server mode never reads a workspace folder.
+      for (const [user, dir] of server ? [] : Object.entries(config.workspaces)) {
+        const watcher = new WorkspaceWatcher(dir, {
+          board: () => context.bus.publish(user, { event: 'board', data: {} }),
+          widget: (name, revision) => {
+            // A changed widget starts clean.
+            context.runtimeErrors.dropWidget(user, name);
+            context.bus.publish(user, { event: 'widget', data: { name, revision } });
+          },
+        });
+        await watcher.start();
+        watchers.push(watcher);
+      }
+
+      const listener = getRequestListener(shellApp.fetch);
+      // How long the hub waits for a request's body. Node's server
+      // gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS), and its
+      // headers at most BODY_TIMEOUT_MS, checked every second; a request with a body that is not a
+      // file has BODY_TIMEOUT_MS from its headers on (bodyDeadline). Each ends in a 408 of the
+      // hub's. A stream is not affected: its request has no body and is complete with its headers.
+      const bodyTimeout = options.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
+      const uploadLimit = Math.max(options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS, bodyTimeout);
+      const serverOptions: http.ServerOptions = {
+        requestTimeout: uploadLimit,
+        headersTimeout: bodyTimeout,
+        connectionsCheckingInterval: Math.max(50, Math.min(1000, Math.floor(bodyTimeout / 2))),
+      };
+      const honoShell = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+        bodyDeadline(req, res, bodyTimeout, uploadLimit);
+        void listener(req, res);
+      };
+      const shellServer = http.createServer(serverOptions, (req, res) => {
+        res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
+        const url = req.url ?? '/';
+        if (!vite || isApiPath(url.split('?')[0] ?? '/')) {
+          void honoShell(req, res);
+          return;
+        }
+        // Dev mode: Vite serves the pages, so the Host rules of the shell app apply here first.
+        const decision = shellDecision(config, req.headers.host, url);
+        if (decision.kind === 'unknown-host') {
+          res.writeHead(421, { 'Content-Type': 'text/plain; charset=utf-8' }).end(`Unknown host "${decision.host}"`);
+        } else if (decision.kind === 'redirect') {
+          res.writeHead(307, { Location: decision.location }).end();
+        } else {
+          // Like the built shell (static.ts): no page of a board is for search engines.
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+          vite.middlewares(req, res, () => void honoShell(req, res));
+        }
+      });
+      const widgetListener = getRequestListener(widgetApp.fetch);
+      const widgetServer = http.createServer(serverOptions, (req, res) => {
+        res.once('finish', () => metrics.recordHttpResponse('widget', res.statusCode));
+        void widgetListener(req, res);
+      });
+      for (const s of [shellServer, widgetServer]) s.on('clientError', answerClientError);
+      servers.push(shellServer, widgetServer);
+
+      // The third listener, the provisioner's Unix socket, before the
+      // two TCP ones, so that a hub that cannot listen there refuses to start before anything is up.
+      const provisioning = server?.provisioning;
+      if (server && provisioning && config.provisionerSocket) {
+        const socketApp = createProvisionerApp(context, provisioning, server.tokenCheckMs);
+        const socketListener = getRequestListener(socketApp.fetch);
+        const socketServer = http.createServer(serverOptions, (req, res) => {
+          bodyDeadline(req, res, bodyTimeout, uploadLimit);
+          void socketListener(req, res);
+        });
+        socketServer.on('clientError', answerClientError);
+        await listenOnSocket(socketServer, config.provisionerSocket, options.log ?? ((line) => console.error(line)));
+        servers.push(socketServer);
+      }
+
+      // The listener for Prometheus, apart from both origins.
+      if (config.metricsPort !== undefined && config.metricsPort !== null) {
+        const mServer = createMetricsServer(metrics, serverOptions, metricsHash);
+        mServer.on('clientError', answerClientError);
+        await listen(mServer, config.metricsPort, metricsHost);
+        metricsServer = mServer;
+        servers.push(mServer);
+      }
+
+      if (config.dev) vite = await startVite(config, shellServer);
+
+      // The relay is checked at start, without sending anything; the
+      // hub starts whatever the answer (mail.ready, or mail.unreachable and mail down for 5 minutes).
+      if (server?.mail && options.mailCheck !== false) void server.mail.check();
+
+      // The gallery's account: whose token it is and whether it may write, asked once at start (at
+      // most once a minute, whichever process asks), so that `hub admin galleries` can say it.
+      server?.proposals?.checkAccount();
+
+      // Telegram is polled and sent to by one process only: the one that holds the duty `telegram`.
+      // Losing it stops the loop at once; another process takes it within seconds, and the offset in
+      // the database says where it goes on.
+      if (server?.channels.telegramSetUp) {
+        const channels = server.channels;
+        telegramDuty = context.shared.state().duties.hold('telegram', {
+          acquired: (lease) => channels.start(lease.signal),
+          lost: () => void channels.stop(),
+        });
+      }
+
+      // The collector of snapshot files runs by itself, in one process;
+      // what it removes no view links, so a second one at the same time would do no harm.
+      if (server) {
+        const snapshots = server.snapshots;
+        snapshotDuty = context.shared.state().duties.hold('snapshots', {
+          acquired: (lease) => void snapshots.collectEvery(lease.signal, options.snapshotCollect),
+          lost: () => {},
+        });
+      }
+
+      // The build's copy of the product's gallery, judged in the workers (every
+      // process reads it: it is the build's); the galleries with an address are fetched by one process.
+      if (server) {
+        const galleries = server.galleries;
+        void galleries.loadBuild();
+        galleryDuty = context.shared.state().duties.hold('galleries', {
+          acquired: (lease) => galleries.start(lease.signal),
+          lost: () => {},
+        });
+      }
+
+      // The collector of a tile's libraries, and the round that tries again what
+      // failed for a while, in one process; every process fetches for the accounts it serves.
+      if (libraries.mode === 'hub') {
+        libraryDuty = context.shared.state().duties.hold('libraries', {
+          acquired: (lease) => libraries.start(lease.signal, options.libraryCollect),
+          lost: () => {},
+        });
+      }
+
+      await listen(shellServer, config.port);
+      await listen(widgetServer, config.widgetPort);
+    },
+
+    async close() {
+      metricsServer = null;
+      context.server?.deletions.close();
+      const channelsClosed = context.server?.channels.close();
+      await telegramDuty?.stop();
+      telegramDuty = null;
+      await snapshotDuty?.stop();
+      snapshotDuty = null;
+      await galleryDuty?.stop();
+      galleryDuty = null;
+      context.server?.galleries.close();
+      await libraryDuty?.stop();
+      libraryDuty = null;
+      libraries.close();
+      context.server?.triggers.close();
+      // The downloads' waits and sends end before the database closes.
+      context.server?.tileExports.close();
+      context.server?.logins.close();
+      context.server?.checks.close();
+      context.server?.connects.close();
+      context.server?.chat.close();
+      context.server?.routines.close();
+      context.server?.queries.close();
+      context.server?.jobs.close();
+      context.server?.uploads.close();
+      context.server?.givenFiles.close();
+      await context.server?.pictures.close();
+      context.server?.publishes.close();
+      context.server?.invitations.close();
+      context.server?.provisioning?.close();
+      context.server?.sleep.close();
+      context.server?.embed?.close();
+      context.server?.codes?.close();
+      // The tries that run end, or wait a moment for the relay, before the database closes.
+      const mailClosed = context.server?.mail?.close();
+      context.server?.busyNow.close();
+      for (const close of [...context.openStreams]) close();
+      await Promise.all(watchers.map((w) => w.close()));
+      watchers.length = 0;
+      await vite?.close();
+      vite = null;
+      await Promise.all(
+        servers.map(
+          (server) =>
+            new Promise<void>((resolve) => {
+              if (!server.listening) return resolve();
+              server.close(() => resolve());
+              server.closeAllConnections();
+            }),
+        ),
+      );
+      servers.length = 0;
+      await load.close();
+      await context.shared.close();
+      await workers.close();
+      await mailClosed;
+      await channelsClosed;
+      context.store.close();
+      unregisterAccountCheck();
+      if (context.server) {
+        try {
+          context.server.db.close();
+        } catch {
+          // Already closed.
+        }
+      }
+    },
+  };
+}
+
+/**
+ * A request with a body that is not a file (http.ts, uploadTimeout) gets `timeoutMs` for it, from its
+ * headers on: after that it is answered as Node answers its own request timeout (answerClientError),
+ * which also ends the connection, so the handler waiting for the body stops there.
+ */
+function bodyDeadline(req: http.IncomingMessage, res: http.ServerResponse, bodyTimeoutMs: number, uploadLimitMs: number): void {
+  const declared = req.headers['content-length'];
+  const hasBody = (declared !== undefined && declared !== '0') || req.headers['transfer-encoding'] !== undefined;
+  // A file has the time of its path (http.ts, UPLOAD_PATHS); the longest is Node's own limit.
+  const upload = uploadTimeout(req.method, req.url);
+  const timeoutMs = upload === null ? bodyTimeoutMs : Math.min(upload, uploadLimitMs);
+  if (!hasBody || req.complete || (upload !== null && timeoutMs >= uploadLimitMs)) return;
+  const timer = setTimeout(() => {
+    if (req.complete) return;
+    answerClientError(Object.assign(new Error('the request body took too long'), { code: 'ERR_HTTP_REQUEST_TIMEOUT' }), req.socket);
+  }, timeoutMs);
+  timer.unref();
+  const clear = (): void => clearTimeout(timer);
+  req.once('end', clear);
+  req.once('close', clear);
+  res.once('close', clear);
+}
+
+/**
+ * A request the HTTP server gave up on before the hub saw it whole: Node's own answer, except that
+ * a body that took too long gets the hub's JSON error, so that the page shows it as an answer of the
+ * hub and not as a hub that is down (shell/src/reach.ts).
+ */
+function answerClientError(error: Error & { code?: string }, socket: import('node:stream').Duplex): void {
+  const response = (socket as { _httpMessage?: { headersSent?: boolean } })._httpMessage;
+  if (error.code !== 'ECONNRESET' && socket.writable && !response?.headersSent) {
+    if (error.code === 'ERR_HTTP_REQUEST_TIMEOUT') {
+      const body = JSON.stringify({ error: { code: 'request_timeout', message: 'the request took too long to arrive (30 seconds, 3 minutes for a picture, 15 minutes for a file); try again, on a better connection if you can' } });
+      socket.write(`HTTP/1.1 408 Request Timeout\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`);
+    } else if (error.code === 'HPE_HEADER_OVERFLOW') {
+      socket.write('HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n');
+    } else {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    }
+  }
+  socket.destroy(error);
+}
+
+/** Dev mode: the shell is served by Vite inside the hub, so everything is on one port with HMR. */
+async function startVite(config: HubConfig, server: http.Server): Promise<ViteLike> {
+  const { createServer } = await import('vite');
+  return createServer({
+    root: config.shellSourceDir,
+    configFile: `${config.shellSourceDir}/vite.config.ts`,
+    appType: 'spa',
+    // The page knows its build here too (page-build.ts).
+    plugins: [
+      {
+        name: 'page-build',
+        transformIndexHtml: async (html: string) => {
+          const build = await servedPageBuild(config);
+          return build ? withPageBuild(html, build) : html;
+        },
+      },
+    ],
+    server: {
+      middlewareMode: { server },
+      ws: { server },
+      // Hosts are checked before Vite sees a request (shellDecision); this keeps the HMR socket working on PUBLIC_ORIGIN.
+      allowedHosts: [new URL(config.publicOrigin).hostname],
+    },
+  });
+}

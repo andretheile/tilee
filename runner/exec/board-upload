@@ -1,0 +1,233 @@
+#!/usr/bin/python3 -IB
+# The writer of a file the user attached to a chat message. The runner fetches the file from the hub
+# and hands it to this program, which the work service starts as work, by its full path, as it
+# starts the repo's helper (runner/exec/board-repo): the runner never writes the file space with its
+# own rights. work cannot open the runner's home (mode 700), so even a mistake here could not reach
+# the runner's secrets or its token.
+#
+#   board-upload '<request JSON>'   < the file's bytes
+#
+# The request: {"files": "/files", "date": "YYYY-MM-DD", "name": "<name>", "size": <bytes>}. The
+# name is already made safe by the runner (runner/src/uploads.ts); this program refuses one that is
+# not (a folder part, a leading dot, control characters, too long). It prints one JSON line:
+# {"ok": true, "path": "/files/uploads/<date>/<name>", "size": n} or {"ok": false, "code", "message"}.
+#
+# What it does, and never anything else:
+#   - /files is opened as it is and must be the mounted file space (root's, the group files', a
+#     mount point); a test passes another folder, which must be a real one.
+#   - uploads/ and <date>/ in it are opened without following a link, each relative to the folder
+#     before it. A missing one is made, mode 2755: work may make, move and remove what is in it;
+#     script and job (the group files) and every other user read only. One that is a link, or no
+#     real folder, or another user's, is refused; one of work's own is set to 2755 if it is not.
+#   - The bytes go into a new file of a random name in <date>/ (created exclusively, never
+#     following a link), mode 0644, and must be exactly `size` bytes and at most 25 MB; otherwise the
+#     file is removed and nothing is left. Then it gets its name by a hard link, which never replaces
+#     anything: when the name is taken, -2, -3, ... is added before the extension.
+#
+# Nothing outside /files/uploads/<date>/ can be reached, whatever the name: the name is one part,
+# and every folder on the way is a descriptor opened without following a link.
+
+import errno
+import json
+import os
+import re
+import stat
+import sys
+
+MAX_SIZE = 25 * 1024 * 1024
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FOLDER_MODE = 0o2755
+FILE_MODE = 0o644
+NAME_CHARS = 100
+NAME_BYTES = 240
+DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+CHUNK = 1 << 20
+
+
+class Refused(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def mounted(path):
+    try:
+        with open('/proc/self/mountinfo') as f:
+            return any(len(line.split()) > 4 and line.split()[4] == path for line in f)
+    except OSError:
+        return False
+
+
+def files_group():
+    try:
+        import grp
+        return grp.getgrnam('files').gr_gid
+    except (ImportError, KeyError):
+        return None
+
+
+def open_root(path):
+    if not isinstance(path, str) or not path.startswith('/') or '\0' in path:
+        raise Refused('EINVAL', 'the file space must be an absolute path')
+    try:
+        fd = os.open(path, DIR_FLAGS)
+    except OSError as e:
+        raise Refused('ENOENT' if e.errno == errno.ENOENT else 'ELOOP' if e.errno in (errno.ELOOP, errno.ENOTDIR) else 'EIO', f'{path} is not a folder that can be opened: {e.strerror}') from e
+    if path == '/files':
+        st = os.fstat(fd)
+        if not mounted('/files') or st.st_uid != 0 or st.st_gid != files_group():
+            os.close(fd)
+            raise Refused('ENOTMOUNTED', '/files is not the prepared file space (a volume of its own, root\'s and the group files\')')
+    return fd
+
+
+def folder_in(parent, name, shown):
+    """The folder `name` in `parent`, made when missing, refused when it is not a real folder of this user's."""
+    try:
+        os.mkdir(name, 0o755, dir_fd=parent)
+    except FileExistsError:
+        pass
+    st = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if stat.S_ISLNK(st.st_mode):
+        raise Refused('ELOOP', f'{shown} is a link, not a folder; nothing was written through it')
+    if not stat.S_ISDIR(st.st_mode):
+        raise Refused('ENOTDIR', f'{shown} is not a folder')
+    try:
+        fd = os.open(name, DIR_FLAGS, dir_fd=parent)
+    except OSError as e:
+        raise Refused('ELOOP' if e.errno in (errno.ELOOP, errno.ENOTDIR) else 'EIO', f'{shown} cannot be opened as a folder: {e.strerror}') from e
+    st = os.fstat(fd)
+    if st.st_uid != os.geteuid():
+        os.close(fd)
+        try:
+            import pwd
+            owner = pwd.getpwuid(st.st_uid).pw_name
+        except (ImportError, KeyError):
+            owner = f'uid {st.st_uid}'
+        raise Refused('EPERM', f'{shown} belongs to {owner}, not to {owner_name()}: move it aside, and the next upload makes a new one')
+    if stat.S_IMODE(st.st_mode) != FOLDER_MODE:
+        os.fchmod(fd, FOLDER_MODE)
+    return fd
+
+
+def owner_name():
+    try:
+        import pwd
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except (ImportError, KeyError):
+        return f'uid {os.geteuid()}'
+
+
+def check_name(name):
+    if not isinstance(name, str) or not name:
+        raise Refused('EINVAL', 'a file needs a name')
+    if '/' in name or '\0' in name or name in ('.', '..') or name.startswith('.') or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        raise Refused('EINVAL', f'not a name the runner makes: {name!r:.120}')
+    if len(name) > NAME_CHARS or len(name.encode('utf-8')) > NAME_BYTES:
+        raise Refused('EINVAL', f'the name is longer than {NAME_CHARS} characters')
+
+
+def numbered(name, n):
+    """`name` with -n added before its extension, still at most NAME_CHARS characters and NAME_BYTES bytes."""
+    if n == 1:
+        return name
+    dot = name.rfind('.')
+    stem, ext = (name[:dot], name[dot:]) if 0 < dot and len(name) - dot <= 16 else (name, '')
+    suffix = f'-{n}'
+    while stem and (len(stem + suffix + ext) > NAME_CHARS or len((stem + suffix + ext).encode('utf-8')) > NAME_BYTES):
+        stem = stem[:-1]
+    stem = stem.rstrip(' ') or 'upload'
+    return stem + suffix + ext
+
+
+def receive(folder, size):
+    """The bytes from stdin in a new file of a random name in `folder`; its name, once all `size` bytes are there."""
+    tmp = f'.board-upload-{os.urandom(8).hex()}.part'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=folder)
+    try:
+        total = 0
+        stdin = sys.stdin.buffer
+        while True:
+            chunk = stdin.read(min(CHUNK, size + 1 - total)) if total <= size else b''
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > size or total > MAX_SIZE:
+                raise Refused('EFBIG', f'more than the {size} bytes the hub named' if total > size else 'larger than 25 MB')
+            view = memoryview(chunk)
+            while view:
+                view = view[os.write(fd, view):]
+        if total != size:
+            raise Refused('EIO', f'only {total} of the {size} bytes the hub named arrived')
+        os.fchmod(fd, FILE_MODE)
+        os.fsync(fd)
+    except BaseException:
+        os.close(fd)
+        try:
+            os.unlink(tmp, dir_fd=folder)
+        except OSError:
+            pass
+        raise
+    os.close(fd)
+    return tmp
+
+
+def place(folder, tmp, name):
+    """Gives the received file its name without replacing anything; returns the name it got."""
+    try:
+        for n in range(1, 1000):
+            candidate = numbered(name, n)
+            try:
+                os.link(tmp, candidate, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+                return candidate
+            except FileExistsError:
+                continue
+        raise Refused('EEXIST', f'no free name for {name}')
+    finally:
+        try:
+            os.unlink(tmp, dir_fd=folder)
+        except OSError:
+            pass
+
+
+def main():
+    os.umask(0o022)
+    try:
+        req = json.loads(sys.argv[1]) if len(sys.argv) == 2 else None
+        if not isinstance(req, dict):
+            raise Refused('EINVAL', 'usage: board-upload \'{"files", "date", "name", "size"}\' < bytes')
+        date, name, size = req.get('date'), req.get('name'), req.get('size')
+        if not isinstance(date, str) or not DATE.match(date):
+            raise Refused('EINVAL', 'the date must be YYYY-MM-DD')
+        if type(size) is not int or size < 0:
+            raise Refused('EINVAL', 'the size must be a whole number of bytes')
+        if size > MAX_SIZE:
+            raise Refused('EFBIG', 'larger than 25 MB')
+        check_name(name)
+        root = open_root(req.get('files'))
+        try:
+            uploads = folder_in(root, 'uploads', f'{req["files"]}/uploads')
+            try:
+                day = folder_in(uploads, date, f'{req["files"]}/uploads/{date}')
+                try:
+                    tmp = receive(day, size)
+                    got = place(day, tmp, name)
+                finally:
+                    os.close(day)
+            finally:
+                os.close(uploads)
+        finally:
+            os.close(root)
+        out = {'ok': True, 'path': f'{req["files"].rstrip("/")}/uploads/{date}/{got}', 'name': got, 'size': size}
+    except Refused as e:
+        out = {'ok': False, 'code': e.code, 'message': str(e)}
+    except OSError as e:
+        out = {'ok': False, 'code': errno.errorcode.get(e.errno or 0, 'EIO'), 'message': e.strerror or str(e)}
+    except (ValueError, TypeError) as e:
+        out = {'ok': False, 'code': 'EINVAL', 'message': f'a bad request: {e}'}
+    sys.stdout.write(json.dumps(out) + '\n')
+    return 0 if out['ok'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

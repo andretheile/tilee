@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Now playing",
+  "description": "What's playing on Spotify right now",
+  "size": { "w": 4, "h": 2 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "1m", "secrets": ["SPOTIFY_REFRESH_TOKEN"] }
+}

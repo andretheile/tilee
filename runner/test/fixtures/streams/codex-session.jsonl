@@ -1,0 +1,15 @@
+{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Planning** the reply"}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'bin/board check'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.updated","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'bin/board check'","aggregated_output":"partial","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'bin/board check'","aggregated_output":"TOOL OUTPUT must not leak","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"/workspace/widgets/weather/index.html","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"widgets/a/index.html","kind":"add"},{"path":"widgets/a/widget.json","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_4","type":"mcp_tool_call","server":"calendar","tool":"list_events","arguments":{"day":"today"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.started","item":{"id":"item_5","type":"web_search","query":"rain radar api","action":{"type":"search","query":"rain radar api"}}}
+{"type":"item.started","item":{"id":"item_6","type":"todo_list","items":[{"text":"check","completed":false}]}}
+{"type":"item.completed","item":{"id":"item_7","type":"error","message":"non-fatal: a skill could not be loaded"}}
+{"type":"item.completed","item":{"id":"item_8","type":"agent_message","text":"Checking the board."}}
+{"type":"item.completed","item":{"id":"item_9","type":"agent_message","text":"The weather widget now shows the wind."}}
+{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50,"reasoning_output_tokens":20}}

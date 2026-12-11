@@ -1,0 +1,618 @@
+#!/usr/bin/env bash
+# Updates the workspaces of this machine to a workspace image, one after another. Run on the server
+# by an administrator, after the hub (scripts/up) and after building
+# the image: it never builds and never moves a tag, it takes the image it is given.
+#
+#   scripts/update-workspaces                         every workspace, to board-workspace:latest
+#   scripts/update-workspaces --image <image>         to that image (also the one before, to go back)
+#   scripts/update-workspaces --only ann --only bob   only these, still in the order of their names
+#   scripts/update-workspaces --dry-run               what it would do for each, with its limits and
+#                                                     whether it is busy; changes nothing
+#   scripts/update-workspaces --wait <minutes>        how long busy workspaces are tried again (10)
+#
+# It goes through the workspace containers (board-ws-<handle>) in the order of their names. For each:
+#   - one that runs the image already, on the runtime it is to have, is skipped, and one that is not
+#     running is left as it is;
+#   - it asks the hub whether the workspace is in use (hub admin busy: an agent run, a job, a sign-in
+#     or a connection in progress, a take that waits, a routine due within 2 minutes); a busy one goes
+#     to the end of the list;
+#   - it notes which agents are signed in (hub admin agents);
+#   - it recreates the workspace with scripts/add-workspace <handle> --recreate, with the limits its
+#     container has now (memory, processors, processes, the allowance of its file space and database)
+#     and, for one the provisioner made (label board.provisioned=<machine>), --managed <machine>, so
+#     that its labels stay; and with the runtime it runs under, unless BOARD_WS_RUNTIME
+#     names one: then every workspace is to have that one, and one on another is recreated even
+#     when it runs the image already (BOARD_WS_RUNTIME=runc puts them back on Docker's default);
+#   - it waits until the runner is connected and has reported its agents, and compares the sign-ins.
+#
+# It stops at the first workspace that does not come back within 3 minutes, or that has lost a
+# sign-in it had, says which and what it found, and touches no further workspace (exit code 5). The
+# workspaces done so far stay on the new image; the image before is still there for --image. An
+# agent whose time the person chose ran out meanwhile is not a lost sign-in.
+#
+# Busy workspaces are tried again once the others are done, every 30 seconds for --wait minutes;
+# those still busy then are left as they are and named (exit code 4). It prints one line per
+# workspace as it goes and a summary at the end, and of other programs' words never a token or a
+# control character.
+#
+# A workspace that sleeps (its container is stopped and the hub says it is asleep, hub
+# admin workspaces) is updated too, or it would wake on the old image: before anything else the
+# script wakes it through the hub (hub admin wake), all such at once, and then updates it as any
+# other, leaving it to fall asleep again by itself. One that does not wake is named and left as it is,
+# as is a container stopped for another reason (the hub does not say it sleeps).
+#
+# While it works, the provisioner (BOARD_PROVISIONER_CONTAINER, default board-provisioner), when it
+# runs and is not paused, is paused, so that none of its creates runs beside the update, and resumed
+# at the end, however the script ends; one that was paused already stays paused. --dry-run pauses
+# nothing.
+#
+# Exit codes: 0 done, 1 it could not begin (the hub, the image, a runtime Docker does not have, the
+# hub's admin CLI, a provisioner that does not pause), 2 a wrong argument (or a BOARD_WS_RUNTIME that
+# is no runtime's name), 4 some left busy, 5 stopped at a workspace.
+#
+# For tests only: BOARD_UPDATE_BACK_SECONDS (180), BOARD_UPDATE_RETRY_SECONDS (30) and
+# BOARD_UPDATE_POLL_SECONDS (2).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+BACK_SECONDS="${BOARD_UPDATE_BACK_SECONDS:-180}"
+RETRY_SECONDS="${BOARD_UPDATE_RETRY_SECONDS:-30}"
+POLL_SECONDS="${BOARD_UPDATE_POLL_SECONDS:-2}"
+
+usage() {
+  sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+usage_error() {
+  printf '%s: %s\n' "$(basename "$0")" "$*" >&2
+  exit 2
+}
+
+image="board-workspace:latest"
+only=()
+dry_run=0
+wait_minutes=10
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
+  case "$arg" in
+    --image)
+      [[ $# -gt 0 ]] || usage_error "--image needs an image, such as board-workspace:latest"
+      image="$1"
+      shift
+      [[ "$image" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$ ]] || usage_error "\"$image\" is not an image reference such as board-workspace:latest"
+      ;;
+    --only)
+      [[ $# -gt 0 ]] || usage_error "--only needs a handle"
+      [[ "$1" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ && "$1" != local ]] || usage_error "\"$1\" is not a handle"
+      only+=("$1")
+      shift
+      ;;
+    --dry-run) dry_run=1 ;;
+    --wait)
+      [[ $# -gt 0 ]] || usage_error "--wait needs a number of minutes"
+      [[ "$1" =~ ^[0-9]{1,4}([.][0-9]{1,3})?$ ]] || usage_error "\"$1\" is not a number of minutes such as 10 or 0.5"
+      wait_minutes="$1"
+      shift
+      ;;
+    -h | --help) usage ;;
+    *) usage_error "unknown argument $arg (see --help)" ;;
+  esac
+done
+# Whole seconds of --wait, from minutes that may have a fraction.
+wait_seconds=$((10#${wait_minutes%%.*} * 60))
+if [[ "$wait_minutes" == *.* ]]; then
+  fraction="${wait_minutes#*.}000"
+  wait_seconds=$((wait_seconds + 10#${fraction:0:3} * 60 / 1000))
+fi
+# The runtime every workspace is to have, when BOARD_WS_RUNTIME names one.
+want_runtime="${BOARD_WS_RUNTIME:-}"
+if [[ -n "$want_runtime" && ! "$want_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+  usage_error "BOARD_WS_RUNTIME is not a runtime name such as runc (letters, digits, . _ and -)"
+fi
+
+# The hub's admin CLI, in the hub's container, as the other scripts ask it.
+admin() {
+  docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@"
+}
+
+# What may be printed of other programs' words: never a token, and nothing but
+# printable ASCII, the tab and the line end. A control character (an escape sequence, say) would
+# reach the administrator's terminal and act there; nothing of what the hub, Docker and the scripts
+# say here is other than ASCII.
+printable() {
+  LC_ALL=C sed -E 's/(bw|bp|br)_[A-Za-z0-9_-]{16,}/\1_.../g' | LC_ALL=C tr -d '\000-\010\013-\037\177-\377'
+}
+
+# The lines on standard input, the empty ones left out, as one line with $1 between them; what the
+# lines hold is left as it is.
+join_lines() {
+  local separator="$1" line joined=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -n "$line" ]] || continue
+    joined="${joined:+$joined$separator}$line"
+  done
+  printf '%s\n' "$joined"
+}
+
+# A line of this script's, which may hold words of other programs: printed through printable.
+say() {
+  printf '%s\n' "$1" | printable
+}
+
+# A time as Docker and the hub write it (UTC, with a fraction or none) as a string that sorts as
+# the time does: digits only, the fraction to nine places. Empty for anything else.
+time_key() {
+  local re='^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.([0-9]{1,9}))?Z$'
+  [[ "${1:-}" =~ $re ]] || return 0
+  local fraction="${BASH_REMATCH[8]}000000000"
+  echo "${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}${fraction:0:9}"
+}
+
+# A number of bytes as a size Docker and add-workspace read, in the largest unit that holds it
+# exactly; 0 stays 0 (no limit).
+human_size() {
+  local bytes="$1"
+  if ((bytes == 0)); then echo 0
+  elif ((bytes % (1024 * 1024 * 1024 * 1024) == 0)); then echo "$((bytes / (1024 * 1024 * 1024 * 1024)))t"
+  elif ((bytes % (1024 * 1024 * 1024) == 0)); then echo "$((bytes / (1024 * 1024 * 1024)))g"
+  elif ((bytes % (1024 * 1024) == 0)); then echo "$((bytes / (1024 * 1024)))m"
+  elif ((bytes % 1024 == 0)); then echo "$((bytes / 1024))k"
+  else echo "$bytes"; fi
+}
+
+# Docker's NanoCpus as --cpus takes it: 2000000000 is 2, 1500000000 is 1.5; 0 stays 0 (no limit).
+cpus_text() {
+  local nano="$1" whole fraction
+  whole=$((nano / 1000000000))
+  fraction="$(printf '%09d' $((nano % 1000000000)))"
+  while [[ "$fraction" == *0 ]]; do fraction="${fraction%0}"; done
+  echo "$whole${fraction:+.$fraction}"
+}
+
+# ------------------------------------------------------------------ before anything
+
+container_running "$HUB_CONTAINER" || { printf '%s: %s\n' "$(basename "$0")" "the hub container $HUB_CONTAINER is not running; start it with: scripts/up" >&2; exit 1; }
+image_id="$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)" \
+  || die "image $image not found; build it with: docker build -f docker/workspace.Dockerfile -t $image . (this script builds nothing)"
+short_id="${image_id#sha256:}"
+image_text="$image (${short_id:0:12})"
+if [[ -n "$want_runtime" ]]; then
+  docker_has_runtime "$want_runtime" \
+    || die "runtime \"$want_runtime\" (BOARD_WS_RUNTIME) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
+fi
+# The hub's admin CLI must answer before anything is done (`busy` without a handle lists the
+# workspaces in use).
+if ! probe="$(admin busy 2>&1)"; then
+  die "the hub's admin CLI cannot say which workspaces are in use ($(head -n 1 <<<"$probe" | printable)); nothing was changed"
+fi
+
+# The workspace containers, as the provisioner counts them: board-ws-<handle> with board.workspace=<handle>;
+# in the order of their names. One of that name without any such label is named and left alone.
+handles=()
+while IFS= read -r name; do
+  [[ "$name" =~ ^board-ws-([a-z0-9][a-z0-9_-]{0,39})$ ]] || continue
+  handle="${BASH_REMATCH[1]}"
+  [[ "$handle" != local ]] || continue
+  label="$(container_label "$name" "$WORKSPACE_LABEL" || true)"
+  if [[ -z "$label" ]]; then
+    say "$name: carries no label $WORKSPACE_LABEL, so it is no workspace container; left as it is" >&2
+    continue
+  fi
+  [[ "$label" == "$handle" ]] || continue
+  handles+=("$handle")
+done < <(docker container ls --all --format '{{.Names}}' | LC_ALL=C sort)
+if [[ ${#only[@]} -gt 0 ]]; then
+  for wanted in "${only[@]}"; do
+    found=0
+    for handle in ${handles[@]+"${handles[@]}"}; do
+      if [[ "$handle" == "$wanted" ]]; then found=1; fi
+    done
+    [[ "$found" == 1 ]] || die "there is no workspace container board-ws-$wanted on this machine; nothing was changed"
+  done
+  chosen=()
+  for handle in ${handles[@]+"${handles[@]}"}; do
+    for wanted in "${only[@]}"; do
+      if [[ "$handle" == "$wanted" ]]; then chosen+=("$handle"); break; fi
+    done
+  done
+  handles=()
+  if [[ ${#chosen[@]} -gt 0 ]]; then handles=("${chosen[@]}"); fi
+fi
+if [[ ${#handles[@]} -eq 0 ]]; then
+  echo "There is no workspace container on this machine."
+  exit 0
+fi
+if [[ "$dry_run" == 1 ]]; then
+  say "A dry run: nothing is changed. ${#handles[@]} workspace(s), to $image_text:"
+else
+  say "Updating ${#handles[@]} workspace(s) to $image_text, one after another:"
+fi
+
+# The workspaces that sleep, by the hub's word, among those whose container is not
+# running. They are woken first, before the provisioner is paused, since a paused provisioner
+# starts nothing: all at once, as the hub takes such requests up in one round; each waits for the
+# hub's answer (up to 90 seconds).
+asleep=()
+woken=()
+not_woken=()
+not_woken_why=()
+listed="$(admin workspaces 2>&1)" \
+  || die "the hub's admin CLI cannot say which workspaces sleep ($(head -n 1 <<<"$listed" | printable)); nothing was changed"
+for handle in "${handles[@]}"; do
+  container_running "board-ws-$handle" && continue
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^${handle}\ +(asleep|waking|falling_asleep)\  ]]; then
+      asleep+=("$handle")
+      break
+    fi
+  done <<<"$listed"
+done
+is_asleep() {
+  local h
+  for h in ${asleep[@]+"${asleep[@]}"}; do [[ "$h" != "$1" ]] || return 0; done
+  return 1
+}
+if [[ ${#asleep[@]} -gt 0 && "$dry_run" == 1 ]]; then
+  for handle in "${asleep[@]}"; do say "$handle: asleep: would be woken through the hub first (hub admin wake), then updated as the others"; done
+elif [[ ${#asleep[@]} -gt 0 ]]; then
+  say "Waking the workspaces that sleep, through the hub, before the update: ${asleep[*]}"
+  wake_pids=()
+  wake_outs=()
+  for handle in "${asleep[@]}"; do
+    out="$(mktemp)"
+    wake_outs+=("$out")
+    admin wake "$handle" >"$out" 2>/dev/null &
+    wake_pids+=("$!")
+  done
+  for i in "${!asleep[@]}"; do
+    handle="${asleep[$i]}"
+    woke=0
+    wait "${wake_pids[$i]}" && woke=1
+    answer="$(tail -n 1 "${wake_outs[$i]}" | printable)"
+    rm -f "${wake_outs[$i]}"
+    if [[ "$woke" == 1 ]]; then
+      woken+=("$handle")
+      say "$handle: asleep: woken through the hub ($answer); it is updated in its turn and falls asleep again by itself"
+    else
+      not_woken+=("$handle")
+      not_woken_why+=("$handle: ${answer:-the hub did not answer}")
+      say "$handle: asleep, and could not be woken (${answer:-the hub did not answer}); left as it is"
+    fi
+  done
+fi
+
+# No create of the provisioner's runs beside the update. A provisioner that runs
+# and is not paused is paused now and resumed at the end, however the script ends (the trap: also
+# after exit codes 4 and 5, a failure, and a signal); one that was paused already stays paused. Its
+# own answer to `pause` says which it was ("Paused already."), in the same step.
+PROVISIONER_CONTAINER="${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"
+paused_it=0
+resume_provisioner() {
+  [[ "$paused_it" == 1 ]] || return 0
+  paused_it=0
+  local said
+  if said="$(docker exec "$PROVISIONER_CONTAINER" board-provisioner resume 2>&1)"; then
+    say "Resumed the provisioner ($PROVISIONER_CONTAINER): $(head -n 1 <<<"$said")"
+  else
+    say "Warning: the provisioner could not be resumed ($(head -n 1 <<<"$said")); resume it: docker exec $PROVISIONER_CONTAINER board-provisioner resume" >&2
+  fi
+}
+if [[ "$dry_run" != 1 ]] && container_running "$PROVISIONER_CONTAINER"; then
+  trap resume_provisioner EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  said="$(docker exec "$PROVISIONER_CONTAINER" board-provisioner pause 2>&1)" \
+    || die "the provisioner ($PROVISIONER_CONTAINER) runs and could not be paused, so nothing was changed: $(head -n 1 <<<"$said" | printable)"
+  if [[ "$said" == "Paused already."* ]]; then
+    say "The provisioner ($PROVISIONER_CONTAINER) was paused already, and stays paused"
+  else
+    paused_it=1
+    say "Paused the provisioner ($PROVISIONER_CONTAINER), so that none of its creates runs beside the update; it is resumed at the end"
+  fi
+fi
+
+# ------------------------------------------------------------------ one workspace
+
+updated=()
+current=()
+not_running=()
+no_account=()
+busy_now=()
+busy_why=()
+stopped=""
+stopped_why=""
+
+# The reasons a workspace is busy, as one line, from what `busy` printed.
+reasons_line() {
+  printable | join_lines '; '
+}
+
+# Looks at the workspace of $1 and, unless --dry-run, updates it. Sets OUTCOME to updated, current,
+# not-running, no-account, busy (WHY says why) or stopped (WHY says what it found), and prints the
+# workspace's line, except for one still busy on a later try ($2 = again).
+update_one() {
+  local handle="$1" again="${2:-}" container="board-ws-$1"
+  OUTCOME=""
+  WHY=""
+  if ! container_running "$container"; then
+    # One that sleeps was woken above, or said so; one stopped for another reason is left alone.
+    if is_asleep "$handle"; then
+      OUTCOME=not-woken
+      return 0
+    fi
+    OUTCOME=not-running
+    say "$handle: not running; left as it is"
+    return 0
+  fi
+  local running_image
+  running_image="$(docker container inspect -f '{{.Image}}' "$container" 2>/dev/null || true)"
+  # The runtime it runs under (Docker names its default runc; empty here) and the one it
+  # is to have: BOARD_WS_RUNTIME's, or else its own. Another runtime counts as another image does
+  # (else BOARD_WS_RUNTIME would move no workspace that runs the image).
+  local current_runtime="" target_runtime=""
+  # One that cannot be read is no default: the update
+  # stops at that workspace and leaves it as it is.
+  if ! current_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$container" 2>/dev/null)"; then
+    OUTCOME=stopped
+    WHY="the runtime of $container could not be read; it was left as it is"
+    say "$handle: stopped: $WHY"
+    return 0
+  fi
+  if [[ "$current_runtime" == "<no value>" || "$current_runtime" == runc ]]; then current_runtime=""; fi
+  target_runtime="$current_runtime"
+  if [[ -n "$want_runtime" ]]; then
+    target_runtime="$want_runtime"
+    if [[ "$target_runtime" == runc ]]; then target_runtime=""; fi
+  fi
+  if [[ "$running_image" == "$image_id" && "$target_runtime" == "$current_runtime" ]]; then
+    OUTCOME=current
+    say "$handle: runs $image_text already${current_runtime:+, on the runtime $current_runtime}"
+    return 0
+  fi
+
+  # Whether the hub says the workspace is in use, right before it is recreated.
+  local said code=0
+  said="$(admin busy "$handle" 2>&1)" || code=$?
+  if [[ "$code" == 1 && "$said" == *"there is no user"* ]]; then
+    OUTCOME=no-account
+    say "$handle: the hub has no account of this handle; left as it is"
+    return 0
+  fi
+  local busy=""
+  if [[ "$code" == 3 ]]; then busy="$(reasons_line <<<"$said")"
+  elif [[ "$code" != 0 ]]; then busy="the hub could not say whether it is in use: $(head -n 1 <<<"$said" | printable)"; fi
+  # Not while an archive of it is written or read; it waits as a busy one does.
+  local held hcode=0
+  held="$(admin hold "$handle" --check 2>&1)" || hcode=$?
+  if [[ "$hcode" == 3 ]]; then busy="${busy:+$busy; }$(tail -n 1 <<<"$held" | printable)"; fi
+
+  # The sign-ins before.
+  local agents_before before=() line
+  if ! agents_before="$(admin agents "$handle" 2>&1)"; then
+    busy="${busy:+$busy; }the hub could not say which of its agents are signed in: $(head -n 1 <<<"$agents_before" | printable)"
+  fi
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^([a-z]+)\ signed-in( |$) ]]; then before+=("${BASH_REMATCH[1]}"); fi
+  done <<<"$agents_before"
+
+  # The limits it has now, read from Docker, and the allowance it was given (BOARD_ALLOWANCE).
+  local limits memory nano pids allowance="" managed
+  limits="$(docker container inspect -f '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}' "$container" 2>/dev/null)" || limits=""
+  read -r memory nano pids <<<"$limits"
+  [[ "$memory" =~ ^[0-9]+$ ]] || memory=0
+  [[ "$nano" =~ ^[0-9]+$ ]] || nano=0
+  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=-1
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^BOARD_ALLOWANCE=([0-9]+)$ ]]; then allowance="${BASH_REMATCH[1]}"; fi
+  done < <(docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container")
+  managed="$(container_label "$container" "$PROVISIONED_LABEL" || true)"
+  local limits_env=(BOARD_WORKSPACE_IMAGE="$image" BOARD_WS_MEMORY="$(human_size "$memory")" BOARD_WS_CPUS="$(cpus_text "$nano")" BOARD_WS_PIDS="$pids")
+  local text="memory $(human_size "$memory"), cpus $(cpus_text "$nano"), pids $pids"
+  if [[ "$memory" == 0 ]]; then text="${text/memory 0/memory none}"; fi
+  if [[ "$nano" == 0 ]]; then text="${text/cpus 0/cpus none}"; fi
+  if [[ "$pids" == -1 ]]; then text="${text/pids -1/pids none}"; fi
+  if [[ -n "$allowance" ]]; then
+    limits_env+=(BOARD_WS_ALLOWANCE="$(human_size "$allowance")")
+    text="$text, allowance $(human_size "$allowance")"
+  else
+    text="$text, allowance add-workspace's own (the container has none)"
+  fi
+  # The runtime as BOARD_WS_RUNTIME gave it (runc too); without it add-workspace --recreate keeps the
+  # container's own itself, and says so.
+  if [[ -n "$want_runtime" ]]; then limits_env+=(BOARD_WS_RUNTIME="$want_runtime"); fi
+  if [[ "$target_runtime" != "$current_runtime" ]]; then
+    local default_text="Docker's default" to_text from_text
+    to_text="${target_runtime:-runc, $default_text}"
+    from_text="${current_runtime:-$default_text}"
+    text="$text, runtime $to_text (it runs under $from_text now)"
+  elif [[ -n "$target_runtime" ]]; then
+    text="$text, runtime $target_runtime"
+  fi
+  local args=("$handle" --recreate --no-wait)
+  if [[ -n "$managed" ]]; then
+    args+=(--managed "$managed")
+    text="$text, managed $managed"
+  fi
+  local signed="none"
+  if [[ ${#before[@]} -gt 0 ]]; then signed="${before[*]}"; fi
+
+  if [[ "$dry_run" == 1 ]]; then
+    OUTCOME=dry
+    local busy_text="no"
+    if [[ -n "$busy" ]]; then busy_text="yes ($busy)"; fi
+    say "$handle: would recreate it from ${running_image:0:19} with $text; signed in: $signed; busy: $busy_text"
+    return 0
+  fi
+  if [[ -n "$busy" ]]; then
+    OUTCOME=busy
+    WHY="$busy"
+    if [[ "$again" != again ]]; then say "$handle: busy ($busy); tried again when the others are done"; fi
+    return 0
+  fi
+
+  # Recreated by add-workspace, which stops the old container first. Its words
+  # are kept for a failure; they hold no token.
+  local log started_at started code=0
+  log="$(env "${limits_env[@]}" "$here/add-workspace" "${args[@]}" </dev/null 2>&1)" || code=$?
+  if [[ "$code" != 0 ]]; then
+    OUTCOME=stopped
+    WHY="scripts/add-workspace ${args[*]} ended with exit code $code: $(tail -n 4 <<<"$log" | printable | join_lines ' / ')"
+    say "$handle: stopped: $WHY"
+    return 0
+  fi
+  started_at="$(docker container inspect -f '{{.State.StartedAt}}' "$container" 2>/dev/null || true)"
+  started="$(time_key "$started_at")"
+  local began=$SECONDS deadline=$((SECONDS + BACK_SECONDS)) connected=0 reported="" now_agents="" lost=() out_of_time=() agent ok logs
+  while :; do
+    # Read whole, not piped into grep -q: a log longer than the pipe would end docker logs early.
+    if [[ "$connected" == 0 ]]; then
+      logs="$(docker logs "$container" 2>&1 || true)"
+      if [[ "$logs" == *triggers.connected* ]]; then connected=1; fi
+    fi
+    reported=""
+    lost=()
+    out_of_time=()
+    if now_agents="$(admin agents "$handle" 2>/dev/null)"; then
+      line="$(head -n 1 <<<"$now_agents")"
+      if [[ "$line" =~ ^reported\ (.+)$ ]]; then
+        local key
+        key="$(time_key "${BASH_REMATCH[1]}")"
+        if [[ -n "$key" && -n "$started" && ! "$key" < "$started" ]]; then reported=1; fi
+      fi
+      for agent in ${before[@]+"${before[@]}"}; do
+        ok=0
+        while IFS= read -r line; do
+          if [[ "$line" =~ ^$agent\ signed-in( |$) ]]; then ok=1; fi
+          if [[ "$ok" == 0 && "$line" =~ ^$agent\ .*\ time-up( |$) ]]; then ok=2; fi
+        done <<<"$now_agents"
+        if [[ "$ok" == 0 ]]; then lost+=("$agent"); fi
+        if [[ "$ok" == 2 ]]; then out_of_time+=("$agent"); fi
+      done
+    fi
+    if [[ "$connected" == 1 && -n "$reported" && ${#lost[@]} -eq 0 ]]; then break; fi
+    if ((SECONDS >= deadline)); then
+      OUTCOME=stopped
+      if ! container_running "$container"; then
+        WHY="did not come back within $BACK_SECONDS s: its container is not running ($(docker logs --tail 3 "$container" 2>&1 | printable | join_lines ' / '))"
+      elif [[ "$connected" == 0 ]]; then
+        WHY="did not come back within $BACK_SECONDS s: its runner has not connected to the hub (docker logs $container)"
+      elif [[ -z "$reported" ]]; then
+        WHY="did not come back within $BACK_SECONDS s: its runner connected, and has reported no agents since it started"
+      else
+        local states=() a
+        for a in "${lost[@]}"; do states+=("$a ($(grep -E "^$a " <<<"$now_agents" | cut -d' ' -f2- || echo 'not reported'))"); done
+        WHY="lost a sign-in it had: ${states[*]}; it runs $image_text now, and the person signs in again, or it goes back with --image"
+      fi
+      say "$handle: stopped: $WHY"
+      return 0
+    fi
+    sleep "$POLL_SECONDS"
+  done
+  OUTCOME=updated
+  local note=""
+  if [[ ${#out_of_time[@]} -gt 0 ]]; then note="; the time chosen for ${out_of_time[*]} ran out meanwhile"; fi
+  say "$handle: updated in $((SECONDS - began)) s, with $text; signed in as before: $signed$note"
+}
+
+# Records the outcome of the workspace of $1; returns 1 when the run must stop.
+note_outcome() {
+  case "$OUTCOME" in
+    updated) updated+=("$1") ;;
+    current) current+=("$1") ;;
+    not-running) not_running+=("$1") ;;
+    not-woken) ;;
+    no-account) no_account+=("$1") ;;
+    stopped)
+      stopped="$1"
+      stopped_why="$WHY"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# ------------------------------------------------------------------ the list, then the busy ones
+
+later=()
+untouched=()
+for handle in "${handles[@]}"; do
+  if [[ -n "$stopped" ]]; then untouched+=("$handle"); continue; fi
+  update_one "$handle"
+  if [[ "$OUTCOME" == busy ]]; then
+    later+=("$handle")
+    continue
+  fi
+  note_outcome "$handle" || true
+done
+if [[ -n "$stopped" && ${#later[@]} -gt 0 ]]; then
+  untouched+=("${later[@]}")
+  later=()
+fi
+
+if [[ ${#later[@]} -gt 0 ]]; then
+  retry_deadline=$((SECONDS + wait_seconds))
+  say "Trying the busy ones again now and every $RETRY_SECONDS s for $wait_minutes minute(s): ${later[*]}"
+  first=1
+  while [[ ${#later[@]} -gt 0 && -z "$stopped" ]]; do
+    if [[ "$first" == 0 ]]; then
+      ((SECONDS + RETRY_SECONDS <= retry_deadline)) || break
+      sleep "$RETRY_SECONDS"
+    fi
+    first=0
+    still=()
+    # The reasons of the last try are the ones the summary names.
+    busy_why=()
+    for handle in "${later[@]}"; do
+      if [[ -n "$stopped" ]]; then untouched+=("$handle"); continue; fi
+      update_one "$handle" again
+      if [[ "$OUTCOME" == busy ]]; then
+        still+=("$handle")
+        busy_why+=("$handle: $WHY")
+        continue
+      fi
+      note_outcome "$handle" || true
+    done
+    later=()
+    if [[ ${#still[@]} -gt 0 ]]; then later=("${still[@]}"); fi
+  done
+  if [[ -n "$stopped" && ${#later[@]} -gt 0 ]]; then
+    untouched+=("${later[@]}")
+    later=()
+  fi
+  if [[ ${#later[@]} -gt 0 ]]; then busy_now=("${later[@]}"); fi
+fi
+
+# ------------------------------------------------------------------ the summary
+
+echo
+if [[ "$dry_run" == 1 ]]; then
+  echo "Nothing was changed (--dry-run)."
+  exit 0
+fi
+say "Summary:"
+if [[ ${#updated[@]} -gt 0 ]]; then say "  updated to $image_text: ${updated[*]}"; fi
+if [[ ${#current[@]} -gt 0 ]]; then say "  on it already: ${current[*]}"; fi
+if [[ ${#woken[@]} -gt 0 ]]; then say "  asleep, woken through the hub for the update (they fall asleep again by themselves): ${woken[*]}"; fi
+if [[ ${#not_woken[@]} -gt 0 ]]; then
+  say "  asleep, and could not be woken, left as they are:"
+  for entry in "${not_woken_why[@]}"; do say "    $entry"; done
+fi
+if [[ ${#not_running[@]} -gt 0 ]]; then say "  not running, left as they are: ${not_running[*]}"; fi
+if [[ ${#no_account[@]} -gt 0 ]]; then say "  without an account in the hub, left as they are: ${no_account[*]}"; fi
+if [[ ${#busy_now[@]} -gt 0 ]]; then
+  say "  still busy after $wait_minutes minute(s), left as they are:"
+  for entry in "${busy_why[@]}"; do say "    $entry"; done
+fi
+if [[ -n "$stopped" ]]; then
+  say "  stopped at $stopped: $stopped_why"
+  if [[ ${#untouched[@]} -gt 0 ]]; then say "  not touched: ${untouched[*]}"; fi
+  exit 5
+fi
+if [[ ${#busy_now[@]} -gt 0 ]]; then exit 4; fi
+exit 0

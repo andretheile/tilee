@@ -1,0 +1,235 @@
+// Taking an entry of the library: the trigger `library-take`. The hub sends the entry's files; the
+// runner needs no copy of the gallery. The runner takes the trigger as it takes everything from
+// outside: it checks every part of it before anything is written, takes only the files an entry may
+// hold (but example.json, whose content the hub stores as the widget's first data itself), each
+// within its limit, and puts them into `widgets/<name>/` for a name that is free, never over or into
+// an existing folder.
+//
+// The new commit is made from git's objects, as a widget's restore is (restore.ts): HEAD's tree with
+// the new folder in it, and for a take that places its tile, board.json with the tile in the first
+// free spot. `refresh.*`, `connect.*` and `job.*` become executable (a connect script runs
+// only when the person presses Connect, and could not run at all otherwise), nothing else. A script
+// that came with an entry then runs like any widget's script: as the script user, or as the user of
+// the project it names, with the secrets its widget declares and the user has set, and none until then.
+//
+// Whatever the hub sent, a widget.json that declares queries or an embed is refused. One that names
+// a project is taken only when the trigger names the same project and this runner's own record has
+// it as packages at the lock the trigger names (the hub set it up first, on the person's yes); only
+// then may it have jobs. The files are exactly index.html, widget.json and the scripts widget.json
+// names, at most one refresh.*, one connect.* and one job.*, as the hub counts them.
+
+import type { Git } from './git.ts';
+import { WIDGET_NAME } from './limits.ts';
+import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from './board-rules.ts';
+import { say, type Said, type Sentence } from './said.ts';
+import { groupWritable } from './tooling.ts';
+
+// What a take may bring, and its sizes, are rules the hub applies to a take into a board that
+// lives on the hub too: board-rules.ts, one text with the hub's.
+export { TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, candidate, entryShapeProblem } from './board-rules.ts';
+const AVOID_MAX = 1000;
+const TITLE_MAX = 80;
+const ERROR_MAX = 300;
+
+export interface TakeRequest {
+  entry: string;
+  /** The project of packages the entry goes with, as the hub named it: its name and its lock's sha256. */
+  project: { name: string; lockSha256: string } | null;
+  version: number | null;
+  title: string;
+  name: string;
+  avoid: ReadonlySet<string>;
+  files: Array<{ path: string; content: string }>;
+  place: boolean;
+}
+
+interface TakeResult {
+  ok: boolean;
+  message: string;
+  messageSaid?: Said;
+  /** The name the widget got. */
+  widget?: string;
+  commit?: string;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** One line of at most 80 characters, without control characters. */
+function cleanTitle(value: unknown, fallback: string): string {
+  const text = typeof value === 'string' ? [...value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, TITLE_MAX).join('').trim() : '';
+  return text || fallback;
+}
+
+/**
+ * The trigger, checked whole. Every fault is a sentence for the builder in English (a malformed
+ * trigger is the hub's or a developer's mistake, not the person's), and nothing is written then.
+ * `packagesAt` is this runner's own record: the sha256 of the lock of a project of packages by its
+ * name, null for any other name.
+ */
+export function parseTake(trigger: Record<string, unknown>, packagesAt: (name: string) => string | null = () => null): TakeRequest | { error: string } {
+  const name = trigger.name;
+  if (typeof name !== 'string' || !WIDGET_NAME.test(name)) return { error: 'library-take needs "name" to be a widget name' };
+  // An entry (le_), a starter (st_) or an idea of a gallery the hub follows (gi_).
+  if (typeof trigger.entry !== 'string' || !/^(?:le_[A-Za-z0-9_-]{12}|st_[a-z0-9][a-z0-9-]{0,39}|gi_(?:product|g[0-9a-f]{10})_[a-z0-9][a-z0-9-]{0,39})$/.test(trigger.entry)) return { error: 'library-take needs "entry" to be an entry id' };
+  const version = trigger.version === undefined || trigger.version === null ? null : trigger.version;
+  if (version !== null && (typeof version !== 'number' || !Number.isInteger(version) || version < 1)) return { error: 'library-take needs "version" to be a whole number' };
+  const avoidList = trigger.avoid === undefined ? [] : trigger.avoid;
+  if (!Array.isArray(avoidList) || avoidList.length > AVOID_MAX) return { error: `library-take needs "avoid" to be a list of at most ${AVOID_MAX} names` };
+  const avoid = new Set(avoidList.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)));
+  if (trigger.place !== undefined && typeof trigger.place !== 'boolean') return { error: 'library-take needs "place" to be true or false' };
+  let project: TakeRequest['project'] = null;
+  if (trigger.project !== undefined && trigger.project !== null) {
+    const p = trigger.project;
+    if (!isObj(p) || typeof p.name !== 'string' || typeof p.lockSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(p.lockSha256)) return { error: 'library-take needs "project" to be { "name", "lockSha256" } or nothing' };
+    project = { name: p.name, lockSha256: p.lockSha256 };
+  }
+  const files = trigger.files;
+  if (!Array.isArray(files) || files.length < 1 || files.length > TAKE_MAX_FILES) return { error: `library-take needs "files": 1 to ${TAKE_MAX_FILES} files` };
+  const out: Array<{ path: string; content: string }> = [];
+  let total = 0;
+  for (const [i, file] of files.entries()) {
+    if (!isObj(file) || typeof file.path !== 'string' || typeof file.content !== 'string') return { error: `library-take: files[${i}] must be { "path", "content" }` };
+    // Only the names a taken widget may have, so no folder, no "..", no absolute path, no example.json.
+    if (!TAKE_FILE.test(file.path)) return { error: `library-take: "${file.path.slice(0, 80)}" is not a file a taken widget may have (index.html, widget.json, refresh.*, connect.* or job.*)` };
+    if (out.some((f) => f.path === file.path)) return { error: `library-take: ${file.path} is there twice` };
+    const size = Buffer.byteLength(file.content);
+    if (size > TAKE_FILE_MAX_BYTES) return { error: `library-take: ${file.path} is larger than 256 KB` };
+    total += size;
+    out.push({ path: file.path, content: file.content });
+  }
+  if (total > TAKE_TOTAL_MAX_BYTES) return { error: 'library-take: the files are larger than 512 KB together' };
+  if (!out.some((f) => f.path === 'index.html') || !out.some((f) => f.path === 'widget.json')) return { error: 'library-take needs index.html and widget.json' };
+  // A project only as the trigger names it and this runner's record has it, as packages at that lock.
+  const vouch = (named: string) => project !== null && named === project.name && packagesAt(named) === project.lockSha256;
+  const shape = entryShapeProblem(out, vouch);
+  if (shape) return { error: `library-take: ${shape}` };
+  return { entry: trigger.entry, project, version, title: cleanTitle(trigger.title, name), name, avoid, files: out, place: trigger.place !== false };
+}
+
+export interface TreeRecord {
+  mode: string;
+  type: string;
+  oid: string;
+  name: string;
+}
+
+export async function readTree(git: Git, tree: string): Promise<TreeRecord[]> {
+  const out = await git.text(['ls-tree', '-z', '--full-tree', tree]);
+  const records: TreeRecord[] = [];
+  for (const record of out.split('\0')) {
+    const tab = record.indexOf('\t');
+    if (tab < 0) continue;
+    const [mode = '', type = '', oid = ''] = record.slice(0, tab).split(' ');
+    records.push({ mode, type, oid, name: record.slice(tab + 1) });
+  }
+  return records;
+}
+
+async function mktree(git: Git, records: readonly TreeRecord[]): Promise<string> {
+  const input = records.map((r) => `${r.mode} ${r.type} ${r.oid}\t${r.name}\0`).join('');
+  return (await git.text(['mktree', '-z'], input)).trim();
+}
+
+const result = (ok: boolean, sentence: Sentence, extra: Partial<TakeResult> = {}): TakeResult => ({ ok, message: sentence.text, ...(sentence.said ? { messageSaid: sentence.said } : {}), ...extra });
+
+/** The size in widget.json, when it has one the board can use. */
+function sizeOf(files: TakeRequest['files']): { w: number; h: number } | null {
+  return manifestSize(files.find((f) => f.path === 'widget.json')?.content);
+}
+
+/**
+ * Writes the entry into the repository as one commit "Add widgets/<name>/ from the library", by
+ * the folder it went to and never by its title, which another account wrote and the agent reads in
+ * git log. The caller holds the git lock. A failure moves no ref; the
+ * objects written before it are harmless.
+ */
+export async function takeEntry(git: Git, take: TakeRequest): Promise<TakeResult> {
+  const head = await git.head();
+  if (!head) return result(false, say('take.no_commits'));
+  try {
+    const headTree = (await git.text(['rev-parse', `${head}^{tree}`])).trim();
+    const root = await readTree(git, headTree);
+    const widgetsEntry = root.find((r) => r.name === 'widgets' && r.type === 'tree');
+    const widgets = widgetsEntry ? await readTree(git, widgetsEntry.oid) : [];
+    const inHead = new Set(widgets.map((r) => r.name));
+
+    // A free name: not one the hub keeps data or history for, not in HEAD, nothing in the folder.
+    const names: string[] = [];
+    for (let n = 1; n <= TAKE_MAX_TRIES; n++) {
+      const name = candidate(take.name, n);
+      if (name && !names.includes(name)) names.push(name);
+    }
+    const open = names.filter((name) => !take.avoid.has(name) && !inHead.has(name));
+    const stats = open.length ? await git.files.batch(open.map((name) => ({ op: 'stat', path: `widgets/${name}` }))) : [];
+    const name = open.find((_, i) => stats[i]?.ok === true && stats[i]?.type === 'missing');
+    if (!name) return result(false, say('take.no_name', { name: take.name }));
+
+    // The folder, from objects: refresh.*, connect.* and job.* executable, everything else not.
+    const records: TreeRecord[] = [];
+    for (const file of take.files) {
+      const oid = (await git.text(['hash-object', '-w', '--stdin'], file.content)).trim();
+      const script = file.path.startsWith('refresh.') || file.path.startsWith('connect.') || file.path.startsWith('job.');
+      records.push({ mode: script ? '100755' : '100644', type: 'blob', oid, name: file.path });
+    }
+    const folder = await mktree(git, records);
+    const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== name), { mode: '040000', type: 'tree', oid: folder, name }]);
+
+    const rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    const placed = take.place ? await placeTile(git, root, rootRecords, name, sizeOf(take.files)) : { records: rootRecords, unplaced: false, later: false };
+    const message = `Add widgets/${name}/ from the library`; // said-ignore: a commit message
+    const commit = await commitTree(git, head, placed.records, message, 'library');
+    let unplaced = placed.unplaced;
+    if (placed.later && !(await placeLater(git, name, sizeOf(take.files)))) unplaced = true;
+    if (unplaced) return result(true, say('take.unplaced', { title: take.title }), { widget: name, commit });
+    return { ok: true, message: '', widget: name, commit };
+  } catch (error) {
+    const text = ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
+    return result(false, say('take.failed', { error: text }));
+  }
+}
+
+
+/**
+ * The tile of a new widget (a take, and a source's first publish of a widget or a site): in the
+ * same commit while board.json has no change of its own in the folder, in the
+ * first free spot; otherwise `later`, into the folder's board.json after the commit, for the next
+ * commit to take. `root` is HEAD's tree, `records` the new commit's root so far.
+ */
+export async function placeTile(git: Git, root: readonly TreeRecord[], records: TreeRecord[], name: string, size: { w: number; h: number } | null): Promise<{ records: TreeRecord[]; unplaced: boolean; later: boolean }> {
+  const boardEntry = root.find((r) => r.name === 'board.json' && r.type === 'blob');
+  const committed = boardEntry ? (await git.readBlobs([boardEntry.oid])).get(boardEntry.oid) : undefined;
+  const working = await git.files.read('board.json').catch(() => ({ type: 'other' as const }));
+  const clean = committed !== undefined && working.type === 'file' && working.data.equals(committed);
+  if (clean && boardEntry) {
+    const board = withTile(committed.toString('utf8'), name, size);
+    if (board === null) return { records, unplaced: true, later: false };
+    if (board === 'pinned') return { records, unplaced: false, later: false };
+    const blob = (await git.text(['hash-object', '-w', '--stdin'], board)).trim();
+    return { records: records.filter((r) => r.name !== 'board.json').concat({ ...boardEntry, oid: blob }), unplaced: false, later: false };
+  }
+  return working.type === 'file' ? { records, unplaced: false, later: true } : { records, unplaced: true, later: false };
+}
+
+/** board.json as it is now in the folder, its other changes kept, with the tile; false when it could not be placed. */
+export async function placeLater(git: Git, name: string, size: { w: number; h: number } | null): Promise<boolean> {
+  const now = await git.files.read('board.json').catch(() => ({ type: 'other' as const }));
+  const board = now.type === 'file' ? withTile(now.data.toString('utf8'), name, size) : null;
+  if (board === null || now.type !== 'file') return false;
+  if (board !== 'pinned') await git.files.write('board.json', board, groupWritable(now.mode & 0o777));
+  return true;
+}
+
+/**
+ * A commit of `records` on `head`, put into the index and the folder as a restore is: a two-tree
+ * read-tree refuses to overwrite anything that changed meanwhile, and HEAD moves only if it still
+ * points where it did. Returns the new commit.
+ */
+export async function commitTree(git: Git, head: string, records: readonly TreeRecord[], message: string, reflog: string): Promise<string> {
+  const tree = await mktree(git, records);
+  const identity = await git.identityArgs();
+  const commit = (await git.text([...identity, 'commit-tree', tree, '-p', head, '-m', message])).trim();
+  await git.run(['update-index', '-q', '--refresh']);
+  await git.text(['read-tree', '-m', '-u', head, commit]);
+  await git.text(['update-ref', '-m', `${reflog}: ${message}`, 'HEAD', commit, head]);
+  return commit;
+}

@@ -1,0 +1,103 @@
+# Architecture
+
+For a contributor: the parts of Tilee, what talks to what, where trust ends, and where each part lives in the tree. What a person sees is a **tile**; files, code and the API say `widget`.
+
+## The parts
+
+| Part | What it does | Where |
+|---|---|---|
+| Hub | The server: accounts, sessions, boards, tile data, sharing, chat, routines, the gallery, publishing, mail and Telegram. Serves the page and the API on one port (4400) and the tiles' documents on a second origin (4401). SQLite through `node:sqlite`. Never runs an agent or git | `hub/src/` (`main.ts`, `hub.ts` wires it together) |
+| Page | The web page: the board, chat, settings, gallery, sharing. React, built with Vite; in development the hub runs Vite inside itself | `shell/src/` |
+| Tile SDK | `window.board` inside every tile document: its data, its writes, the theme | `hub/src/sdk/widget-sdk.js` |
+| Workspace | One person's Docker container: their board as a git repository, their agent CLIs, a PostgreSQL database, a file space | `docker/workspace.Dockerfile` |
+| Runner | The program in a workspace that talks to the hub: uploads the board, runs agents, refresh scripts and jobs, answers the hub's requests | `runner/src/` (`runner.ts`; one adapter per agent CLI in `agents/`) |
+| Workspace helpers | The start program, the services that run things as each Unix user, the shell shim, the database supervisor, the volume preparation | `runner/exec/` |
+| Workspace template | What a new workspace's repository starts from: the agents' manuals (`AGENTS.md`, `manual/`, `ASSISTANT.md`), `bin/board`, example tiles | `workspace-template/` |
+| Provisioner | Makes, stops and starts workspace containers for the hub; the only part that holds the Docker socket | `provisioner/src/` |
+| Embedding service | Turns tiles and searches into vectors, for search by meaning | `embed/` |
+| Gallery | The starters, ideas in words, and the copy of the shared gallery | `gallery/` |
+| Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
+| Server scripts and images | Starting the hub, making and updating workspaces, backups; the Dockerfiles and their fixed configurations | `scripts/`, `docker/`, `compose*.yaml` |
+| Browser tests | Playwright against the built hub, with a fake runner | `e2e/` |
+
+The hub runs in one of two modes: `local`, one user and no sign-in, the board read from a folder on the same machine (what `pnpm dev` starts); and `server`, with accounts, where the board comes only from what each workspace's runner uploads.
+
+## What talks to what
+
+```mermaid
+flowchart LR
+    Browser["Browser"] -->|HTTPS| Proxy["Proxy (Caddy or Traefik)"]
+    Proxy --> Page["Hub :4400<br/>page and API"]
+    Proxy --> TileOrigin["Hub :4401<br/>tile documents, sites"]
+    Page --- Data[("hub.sqlite,<br/>users/&lt;handle&gt;/")]
+    TileOrigin --- Data
+    Runner["Runner in a workspace<br/>(on the server or the person's computer)"] -->|"HTTPS, or http://hub:4400 on its own network"| Page
+    Provisioner["Provisioner"] -->|Unix socket| Page
+    Provisioner -->|Docker socket| Docker["Docker"]
+    Page -->|internal network| Embed["Embedding service"]
+    Page -->|internal network| Redis["Redis (optional)"]
+    Page -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
+    CI["Another repository's CI"] -->|"PUT /api/publish/…"| Proxy
+```
+
+- **The page** talks to the hub's API with its session cookie, and gets live updates on one event stream (`GET /api/events`). It never talks to a workspace.
+- **A tile** runs in a sandboxed frame from the second origin. It talks only to the page, by `postMessage`, through the SDK; the page reads and writes its data at the hub. The tile never sees the session or who is looking.
+- **A runner** always connects to the hub, never the other way round. It holds a stream open (`GET /api/workspace/triggers`) on which the hub sends requests (a chat message, a sign-in, a restore, a query of a tile), answers each (`POST /api/workspace/triggers/:id/result`), and uploads the board's files (`PUT /api/workspace/snapshot/draft` and `…/published`) and its history. While the stream is open, the workspace is online. On a server a workspace reaches the hub at `http://hub:4400` on its own Docker network; a workspace on a person's own computer uses HTTPS.
+- **The provisioner** connects to the hub's third listener, a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
+- **The hub** reaches out only to the embedding service and Redis on internal networks, to a mail relay, to Telegram, and to the galleries it follows.
+
+## Where the data is
+
+| Data | Where |
+|---|---|
+| Accounts, lists and shares, chat, routines, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/accounts.ts` |
+| A tile's data and the Now zone | `users/<handle>/data.sqlite` |
+| The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
+| A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
+| The board's source and its history | The workspace's git repository (volume `board-ws-<handle>-repo`) |
+| Agents' sign-ins, secrets for tiles' scripts | The workspace's home volume, never the hub |
+| The workspace's own tables and big files | Its database volume and file space |
+
+An account's board lives in one of three places: on the hub alone, with no workspace; in a workspace of the person's own; or in a workspace the server made. The hub edits a board itself only in the first case; otherwise every change goes through the runner and becomes a commit.
+
+## Where trust ends
+
+1. **The page and the tiles.** A tile is code an agent or a stranger wrote. It runs on another origin, in a sandbox, under a policy that refuses network access, and gets its data only through the page. Its document is served only at an address the hub signed or sealed (`hub/src/widget-server.ts`).
+2. **The hub and every workspace.** What a runner sends is input from a machine the hub does not control, possibly a stranger's computer. A workspace token acts for one account and reaches only the workspace's paths; an agent run gets a run token that ends with the run and may only what its kind of run may (`hub/src/auth.ts`): in a chat, the assistant changes the data its person may change, no more. Who sees what is decided in one place (`hub/src/shares.ts` with `hub/src/sharing.ts`), and only a person with a session can change it (`hub/src/auth.ts`).
+3. **Inside a workspace.** The runner, each agent CLI, the commands of builder and assistant runs, the scripts, the jobs, the database and each project run as Unix users of their own, so that a steered agent reaches only what its user reaches. The start program (`runner/exec/board-start`) gives up every right before anything else runs; the services in `runner/exec/board_exec.py` are the only way from one user to another. [`operator-guide.md`](operator-guide.md) describes it for operators.
+4. **The hub and the provisioner.** The provisioner holds the Docker socket and takes from the hub only a job's kind, a handle and a token; image, limits, mounts and commands come from its own settings and scripts.
+5. **The hub and the outside.** A gallery's ideas, a publish from another repository, a mail address and a Telegram message are a stranger's input: each is checked before the hub keeps or shows it.
+6. **The server's operator** can read everything on the server. Nothing in the product protects people from the person who runs their server.
+
+## Two flows
+
+### A message to the builder
+
+```mermaid
+sequenceDiagram
+    actor Owner as Person (page)
+    participant Hub
+    participant Runner
+    participant Agent as Agent CLI
+    actor Viewer as Someone the tile is shared with
+
+    Owner->>Hub: POST /api/chat/messages (builder)
+    Hub-->>Runner: request on the trigger stream, with a run token
+    Runner->>Agent: start the CLI as its own user, with the message and AGENTS.md
+    loop While the agent works
+        Agent->>Agent: edits tiles (its commands run as work)
+        Runner->>Hub: PUT /api/workspace/snapshot/draft
+        Hub-->>Owner: event: the board changed (the draft, seen only by its owner)
+        Runner->>Hub: POST /api/workspace/runs/:run/events (what the agent is doing)
+    end
+    Runner->>Runner: git commit
+    Runner->>Hub: PUT /api/workspace/snapshot/published, PUT /api/workspace/history
+    Hub-->>Owner: the answer and the new history entry
+    Hub-->>Viewer: event: the shared tile changed (only now, and only if shared)
+```
+
+An assistant run goes the same way with these differences: its commands run as `quiet`, without network; it may change only the tiles' data, the Now zone, routines and its notes; and the runner puts back any other file it changed (`runner/src/guard.ts`). A routine is an assistant run that the hub's scheduler starts (`hub/src/routines.ts`).
+
+### A refresh script
+
+The runner starts a tile's `refresh.mjs` on the schedule in its `widget.json` (`runner/src/scheduler.ts`), as the user `script`, with only the secrets that tile declares. The script fetches what it needs and writes the tile's data through `bin/board`, which talks to the runner's socket (`runner/src/board-socket.ts`); the runner passes the write on to the hub with the workspace token, which never leaves it, and the hub sends the new data to every page that may see the tile. No AI model is involved.

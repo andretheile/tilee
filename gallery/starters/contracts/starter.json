@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["contracts", "cancel", "notice-period", "deadlines", "money", "insurance"],
+  "en": {
+    "title": "Contracts and cancel-by dates",
+    "description": "Your contracts with what they cost a month and the last day to cancel each one, worked out from the end of term and the notice period you enter. The next 30 days are marked."
+  },
+  "de": {
+    "title": "Verträge und Kündigungsfristen",
+    "description": "Deine Verträge mit den Kosten im Monat und dem letzten Tag, an dem du kündigen kannst, berechnet aus Laufzeitende und Kündigungsfrist, die du einträgst. Die nächsten 30 Tage sind markiert."
+  }
+}

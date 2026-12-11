@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+// The product's gallery of shared ideas, from the command line. A gallery's folder holds its ideas
+// in tiles/<name>/, the projects of packages they name in projects/<name>/ and, at its top, nothing
+// else but its own files (GALLERY_OWN). It judges ideas and projects with the hub's own code
+// (hub/src/gallery-idea.ts and gallery-project.ts, imported as they are), so that what it passes a
+// hub lists and what a hub would leave out it fails. It only reads and parses their files: nothing
+// of them is ever run. It has no network code: every path is a folder here.
+//
+//   node gallery/shared.mjs check                       the copy in gallery/shared: every idea, its
+//                                                       index.json current, its source.json well formed
+//   node gallery/shared.mjs check --dir <folder>        a checkout of the gallery's repository (or a
+//                                                       proposed change to it): every idea, nothing at
+//                                                       its top but the repository's own, and no
+//                                                       index.json, which is made when it is published
+//   node gallery/shared.mjs check --dir <folder> --published
+//                                                       a published gallery: its index.json current
+//   node gallery/shared.mjs index <folder> [--out <folder>]
+//                                                       checks the ideas and projects and writes
+//                                                       index.json; with --out, they and index.json go there
+//   node gallery/shared.mjs pull <checkout> [--into <folder>] [--repository <address>]
+//                                                       renews the copy (gallery/shared) from a clean
+//                                                       checkout of the gallery's repository at its
+//                                                       commit: checks it, replaces the ideas and
+//                                                       projects, writes index.json and source.json
+//
+// `pnpm gallery:check`, `pnpm gallery:index` and `pnpm gallery:pull` run these. Exit 0 when all is
+// well, 1 on a fault (each on a line of its own), 2 on a wrong call.
+
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
+import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
+
+export const GALLERY_DIR = path.dirname(fileURLToPath(import.meta.url));
+/** The copy of the product's gallery that every build carries. */
+export const SHARED_DIR = path.join(GALLERY_DIR, 'shared');
+
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * What a gallery's folder may hold at its top beside tiles/ and projects/: the repository's own files, and what
+ * starts with a dot (.git, .github, .nojekyll). A published gallery has index.json there too, and the
+ * product's copy index.json and source.json.
+ */
+export const GALLERY_OWN = ['README.md', 'LICENSE'];
+const BESIDE = { checkout: [INDEX_JSON], published: [INDEX_JSON], copy: [INDEX_JSON, SOURCE_JSON] };
+
+/** What is at the top of a gallery's folder that is not its own: each a fault that says where an idea belongs. */
+export function topFaults(dir, mode) {
+  const own = new Set([TILES_DIR, PROJECTS_DIR, ...GALLERY_OWN, ...BESIDE[mode]]);
+  const faults = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (entry.name.startsWith('.') || own.has(entry.name)) continue;
+    faults.push(
+      entry.isDirectory()
+        ? `${entry.name}/ is at the top of the gallery: an idea's folder belongs in ${TILES_DIR}/ (${TILES_DIR}/${entry.name}/), a project's in ${PROJECTS_DIR}/, and nothing else is at the top`
+        : `${entry.name} is at the top of the gallery, which holds only ${[TILES_DIR + '/', PROJECTS_DIR + '/', ...GALLERY_OWN].join(', ')} and what starts with a dot: an idea's files belong in ${TILES_DIR}/<name>/`,
+    );
+  }
+  return faults;
+}
+class UsageError extends Error {}
+
+/** source.json: where the copy came from. `repository` an https address or empty, `commit` a commit or empty. */
+export function readSource(dir) {
+  const file = path.join(dir, SOURCE_JSON);
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { source: null, fault: `${SOURCE_JSON} is missing or not JSON: it names the gallery's repository and the commit the copy was made from` };
+  }
+  const keys = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.keys(raw).sort().join(',') : '';
+  if (keys !== 'commit,repository' || typeof raw.repository !== 'string' || typeof raw.commit !== 'string') {
+    return { source: null, fault: `${SOURCE_JSON} must be { "repository": "<https address or empty>", "commit": "<commit or empty>" }` };
+  }
+  if (raw.repository !== '' && !/^https:\/\/[^\s@?#]+$/.test(raw.repository)) return { source: null, fault: `${SOURCE_JSON}: "repository" must be an https address without credentials, or empty` };
+  if (raw.commit !== '' && !COMMIT.test(raw.commit)) return { source: null, fault: `${SOURCE_JSON}: "commit" must be a full commit id, or empty` };
+  return { source: { repository: raw.repository, commit: raw.commit }, fault: null };
+}
+
+export function sourceText(source) {
+  return `${JSON.stringify({ repository: source.repository, commit: source.commit }, null, 2)}\n`;
+}
+
+/**
+ * Checks a gallery's folder. `mode`: `copy` (gallery/shared: index.json current, source.json well
+ * formed), `checkout` (the gallery's repository: no index.json), `published` (index.json current).
+ */
+export function checkFolder(dir, mode) {
+  const result = checkGalleryFolder(dir, { product: true });
+  const faults = [...topFaults(dir, mode), ...result.faults];
+  const indexFile = path.join(dir, INDEX_JSON);
+  const hasIndex = fs.existsSync(indexFile);
+  if (mode === 'checkout') {
+    if (hasIndex) faults.push(`${INDEX_JSON} is in the folder: it is made when the gallery is published, never committed to the gallery's repository`);
+  } else if (!hasIndex) {
+    faults.push(`${INDEX_JSON} is missing: make it with pnpm gallery:index`);
+  } else if (fs.readFileSync(indexFile, 'utf8') !== result.index) {
+    faults.push(`${INDEX_JSON} is not current: it must name exactly the ideas and projects of the folder, every file with its hash (pnpm gallery:index)`);
+  }
+  if (mode === 'copy') {
+    const { fault } = readSource(dir);
+    if (fault) faults.push(fault);
+  }
+  return { ...result, faults };
+}
+
+/** Copies one idea's or project's folder: its regular files only (checkGalleryFolder refused anything else). */
+function copyFolder(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    if (entry.isFile()) fs.copyFileSync(path.join(from, entry.name), path.join(to, entry.name));
+  }
+}
+
+/** Removes the ideas and projects of a copy (its tiles/ and projects/) and its index.json; its other files stay. */
+function clearIdeas(dir) {
+  fs.rmSync(path.join(dir, TILES_DIR), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, PROJECTS_DIR), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, INDEX_JSON), { force: true });
+}
+
+/** Copies the ideas and projects a check passed from one gallery's folder into another. */
+function copyAll(checked, from, to) {
+  for (const idea of checked.ideas) copyFolder(path.join(from, TILES_DIR, idea.name), path.join(to, TILES_DIR, idea.name));
+  for (const project of checked.projects) copyFolder(path.join(from, PROJECTS_DIR, project.name), path.join(to, PROJECTS_DIR, project.name));
+}
+
+/**
+ * Checks the ideas and projects of `dir` (a checkout, or the copy) and writes index.json; with
+ * `out`, a folder of tiles/, projects/ and index.json, ready to be served.
+ */
+export function writeIndex(dir, out = dir) {
+  const checked = checkGalleryFolder(dir, { product: true });
+  const result = { ...checked, faults: [...topFaults(dir, 'copy'), ...checked.faults] };
+  if (result.faults.length > 0) return { ...result, written: false };
+  if (path.resolve(out) !== path.resolve(dir)) {
+    fs.mkdirSync(out, { recursive: true });
+    if (fs.readdirSync(out).some((name) => !name.startsWith('.'))) throw new UsageError(`${out} is not empty: the ideas go into an empty folder`);
+    copyAll(result, dir, out);
+  }
+  fs.writeFileSync(path.join(out, INDEX_JSON), result.index);
+  return { ...result, written: true };
+}
+
+/** git in a checkout, with nothing of the checkout's own configuration that runs a command. */
+function git(dir, ...args) {
+  return execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * Renews the copy from a checkout of the gallery's repository: the checkout must be clean, so
+ * that the copy is exactly its commit; its ideas must pass the check; then the copy's ideas are
+ * replaced, index.json is made and source.json names the commit. `repository` keeps the copy's own
+ * when not given.
+ */
+export function pull(checkout, { into = SHARED_DIR, repository } = {}) {
+  let commit;
+  try {
+    commit = git(checkout, 'rev-parse', '--verify', 'HEAD^{commit}');
+  } catch {
+    return { faults: [`${checkout} is not a checkout of a git repository with a commit`], notes: [] };
+  }
+  if (!COMMIT.test(commit)) return { faults: [`${checkout}: its commit is not a commit id (${commit.slice(0, 80)})`], notes: [] };
+  const changed = git(checkout, 'status', '--porcelain', '--ignored', '--untracked-files=all');
+  if (changed) return { faults: [`${checkout} has files that are not its commit (git status shows them): the copy must be exactly a commit`], notes: [] };
+  const checked = checkFolder(checkout, 'checkout');
+  if (checked.faults.length > 0) return checked;
+  if (fs.existsSync(into) && !fs.existsSync(path.join(into, SOURCE_JSON)) && fs.readdirSync(into).length > 0) {
+    return { faults: [`${into} has no ${SOURCE_JSON}: it is not a copy of the gallery, and nothing in it was changed`], notes: [] };
+  }
+  const before = fs.existsSync(into) ? readSource(into).source : null;
+  const source = { repository: repository ?? before?.repository ?? '', commit };
+  if (source.repository !== '' && !/^https:\/\/[^\s@?#]+$/.test(source.repository)) throw new UsageError('--repository must be an https address without credentials');
+  fs.mkdirSync(into, { recursive: true });
+  clearIdeas(into);
+  copyAll(checked, checkout, into);
+  fs.writeFileSync(path.join(into, INDEX_JSON), checked.index);
+  fs.writeFileSync(path.join(into, SOURCE_JSON), sourceText(source));
+  return { ...checked, commit, faults: [] };
+}
+
+function main(argv) {
+  const [command, ...rest] = argv;
+  const flags = new Map();
+  const positional = [];
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (arg === '--published') flags.set(arg, true);
+    else if (arg === '--dir' || arg === '--out' || arg === '--into' || arg === '--repository') {
+      if (rest[i + 1] === undefined) throw new UsageError(`${arg} needs a value`);
+      flags.set(arg, rest[++i]);
+    } else if (arg.startsWith('--')) throw new UsageError(`unknown option ${arg}`);
+    else positional.push(arg);
+  }
+  const report = (result, done) => {
+    for (const note of result.notes ?? []) process.stderr.write(`note: ${note}\n`);
+    if (result.faults.length > 0) {
+      process.stderr.write(`${result.faults.join('\n')}\n`);
+      return 1;
+    }
+    process.stdout.write(`${done}\n`);
+    return 0;
+  };
+  if (command === 'check') {
+    if (positional.length > 0) throw new UsageError('check takes no folder of its own: give it with --dir');
+    const dir = flags.get('--dir');
+    const mode = dir === undefined ? 'copy' : flags.get('--published') ? 'published' : 'checkout';
+    const result = checkFolder(dir ?? SHARED_DIR, mode);
+    return report(result, `${result.ideas.length} shared ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'} in ${path.relative(process.cwd(), dir ?? SHARED_DIR) || '.'}: no faults`);
+  }
+  if (command === 'index') {
+    if (positional.length !== 1) throw new UsageError('index needs the folder of the ideas');
+    const result = writeIndex(positional[0], flags.get('--out') ?? positional[0]);
+    return report(result, `wrote ${path.join(flags.get('--out') ?? positional[0], INDEX_JSON)} with ${result.ideas.length} ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'}`);
+  }
+  if (command === 'pull') {
+    if (positional.length !== 1) throw new UsageError('pull needs the path of a checkout of the gallery\'s repository');
+    const result = pull(positional[0], { into: flags.get('--into') ?? SHARED_DIR, repository: flags.get('--repository') });
+    return report(result, `the copy in ${flags.get('--into') ?? 'gallery/shared'} is now the gallery at ${result.commit}, ${result.ideas?.length ?? 0} ideas, ${result.projects?.length ?? 0} projects`);
+  }
+  throw new UsageError('usage: node gallery/shared.mjs check [--dir <folder> [--published]] | index <folder> [--out <folder>] | pull <checkout> [--into <folder>] [--repository <address>]');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 2;
+  }
+}

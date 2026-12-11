@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; align-items: center; gap: 14px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  .cover {
+    flex: none; height: 100%; max-height: 180px; aspect-ratio: 1; object-fit: cover;
+    border-radius: calc(var(--board-radius, 14px) * 0.5); background: var(--board-bg); box-shadow: var(--board-shadow);
+  }
+  .cover.none { display: grid; place-items: center; color: var(--board-muted); }
+  .cover.none svg { width: 40%; height: 40%; }
+  .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .state { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-accent); }
+  .state.paused { color: var(--board-muted); }
+  .track { font-size: clamp(15px, 6vmin, 22px); font-weight: 650; line-height: 1.2; color: var(--board-fg); text-decoration: none; }
+  a.track:hover { text-decoration: underline; }
+  .track, .artist, .album { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { font-weight: 500; }
+  .album { color: var(--board-muted); font-size: 12px; }
+  .progress { margin-top: 6px; height: 4px; border-radius: 2px; background: var(--board-border); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--board-accent); }
+  .times { display: flex; justify-content: space-between; color: var(--board-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .empty { flex: 1; text-align: center; color: var(--board-muted); }
+  .empty strong { display: block; color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-height: 110px) { .album, .times { display: none; } }
+  @media (max-width: 260px) { .cover { display: none; } }
+</style>
+</head>
+<body>
+<img class="cover" id="cover" alt="" hidden>
+<div class="cover none" id="no-cover" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="17" r="3"/><circle cx="18" cy="15" r="3"/><path d="M10 17V5l11-2v12"/></svg></div>
+<div class="info" id="info" hidden>
+  <span class="state" id="state"></span>
+  <a class="track" id="track" target="_blank" rel="noopener"></a>
+  <span class="artist" id="artist"></span>
+  <span class="album" id="album"></span>
+  <div class="progress"><i id="bar"></i></div>
+  <div class="times"><span id="pos"></span><span id="dur"></span></div>
+</div>
+<div class="empty" id="empty"><strong>Nothing playing</strong><span id="empty-text">Your current Spotify track shows up here.</span></div>
+<script>
+  // Data (dataVersion 1), written by refresh.mjs from Spotify's /v1/me/player/currently-playing:
+  // { "isPlaying": boolean, "fetchedAt": ISO time,
+  //   "track"?: string, "artists"?: [string], "album"?: string,
+  //   "cover"?: "data:image/jpeg;base64,...",     // 64 px album art, inlined by the script
+  //   "durationMs"?: number, "progressMs"?: number, "url"?: "https://open.spotify.com/track/..." }
+  // The progress bar runs on locally between refreshes.
+  const $ = (id) => document.getElementById(id);
+  let data = null;
+
+  const clock = (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  function position() {
+    if (!data || typeof data.progressMs !== 'number') return 0;
+    const fetched = Date.parse(data.fetchedAt);
+    const run = data.isPlaying && !Number.isNaN(fetched) ? Date.now() - fetched : 0;
+    return Math.min(data.durationMs || Infinity, data.progressMs + run);
+  }
+
+  function tick() {
+    if (!data || !data.durationMs) { $('bar').style.width = '0'; $('pos').textContent = ''; $('dur').textContent = ''; return; }
+    const pos = position();
+    $('bar').style.width = `${(pos / data.durationMs) * 100}%`;
+    $('pos').textContent = clock(pos);
+    $('dur').textContent = clock(data.durationMs);
+  }
+
+  function render() {
+    const has = Boolean(data && data.track);
+    $('info').hidden = !has;
+    $('empty').hidden = has;
+    const art = has && typeof data.cover === 'string' && data.cover.startsWith('data:image/');
+    $('cover').hidden = !art;
+    $('no-cover').hidden = !has || art;
+    if (!has) {
+      $('empty-text').textContent = data ? 'Spotify is paused or closed.' : 'Your current Spotify track shows up here.';
+      return;
+    }
+    if (art && $('cover').src !== data.cover) $('cover').src = data.cover;
+    const fetched = Date.parse(data.fetchedAt);
+    const stale = Number.isNaN(fetched) || Date.now() - fetched > 15 * 60 * 1000;
+    $('state').textContent = data.isPlaying && !stale ? 'Now playing' : stale ? 'Last played' : 'Paused';
+    $('state').className = `state${data.isPlaying && !stale ? '' : ' paused'}`;
+    $('track').textContent = data.track;
+    if (typeof data.url === 'string' && data.url.startsWith('https://open.spotify.com/')) $('track').href = data.url;
+    else $('track').removeAttribute('href');
+    $('artist').textContent = Array.isArray(data.artists) ? data.artists.join(', ') : '';
+    $('album').textContent = data.album || '';
+    $('cover').alt = data.album ? `Cover of ${data.album}` : '';
+    tick();
+  }
+
+  board.onData((value) => { data = value; render(); });
+  setInterval(() => { if (data && data.isPlaying) tick(); }, 1000);
+  setInterval(render, 60 * 1000);   // "Last played" once the data gets old
+</script>
+</body>
+</html>

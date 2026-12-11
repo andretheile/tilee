@@ -1,0 +1,21 @@
+# The privacy notice: shown at /privacy and linked from every page that
+# asks for an e-mail address. It is used together with compose.mail.yaml, by naming it in
+# COMPOSE_FILE in .env:
+#
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.mail.yaml:compose.privacy.yaml
+#
+# The notice is the file ./privacy.md next to this file (Markdown, at most 256 KB), mounted
+# read-only; the hub reads it when it starts, so after a change run scripts/up. Without this file
+# there is no notice and no link, and the hub's log says so at every start while mail is set up.
+
+services:
+  hub:
+    environment:
+      PRIVACY_FILE: /run/board/privacy.md
+    volumes:
+      - type: bind
+        source: ./privacy.md
+        target: /run/board/privacy.md
+        read_only: true
+        bind:
+          create_host_path: false

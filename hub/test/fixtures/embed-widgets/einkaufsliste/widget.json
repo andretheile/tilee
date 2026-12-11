@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "Einkaufsliste",
+  "description": "Einkaufsliste nach Abteilungen sortiert, zum Abhaken. Data: { items: [{ id, text, aisle, done }], order? }",
+  "size": { "w": 3, "h": 5 },
+  "dataVersion": 1
+}

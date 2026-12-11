@@ -1,0 +1,300 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+  button { font: inherit; color: inherit; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .score { font-size: clamp(20px, 7vmin, 30px); font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+  .score small { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--board-muted); }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-accent); }
+
+  .grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; row-gap: 6px; }
+  .row { display: grid; align-items: center; column-gap: 3px; grid-template-columns: minmax(64px, 1fr) repeat(14, minmax(10px, 20px)) 38px; }
+  .row.head span { font-size: 10px; color: var(--board-muted); text-align: center; }
+  .row.head span.today { color: var(--board-accent); font-weight: 600; }
+  .row.head span:last-child { text-align: right; }
+  .name { min-width: 0; padding-right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell { width: 100%; aspect-ratio: 1; padding: 0; cursor: pointer; border: 1px solid var(--board-border); border-radius: 4px; background: var(--board-bg); }
+  .cell.on { background: var(--board-accent); border-color: var(--board-accent); }
+  .cell.today:not(.on) { border: 1.5px solid var(--board-accent); }
+  .cell:disabled { cursor: default; }
+  .streak { text-align: right; font-size: 11px; color: var(--board-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .streak b { font-size: 14px; font-weight: 600; color: var(--board-fg); }
+  .streak.live b { color: var(--board-accent); }
+
+  .edit, .edit-list { display: flex; flex-direction: column; gap: 6px; }
+  .edit { flex: 1; min-height: 0; overflow-y: auto; }
+  .edit-row { display: flex; gap: 6px; align-items: center; }
+  input {
+    flex: 1; min-width: 0; padding: 6px 9px; outline: none; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); }
+  input::placeholder { color: var(--board-muted); }
+  .remove { flex: none; border: 0; background: none; cursor: pointer; padding: 2px 7px; border-radius: 6px; color: var(--board-muted); font-size: 18px; line-height: 1; }
+  .remove:hover { color: var(--board-danger); background: var(--board-bg); }
+  .hint { font-size: 11px; color: var(--board-muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .error { font-size: 12px; color: var(--board-danger); }
+  body.read-only .link, body.read-only .add-first { display: none; }
+  [hidden] { display: none !important; }
+
+  /* Narrow tiles: only the last 7 days. */
+  @media (max-width: 380px) { .row { grid-template-columns: minmax(56px, 1fr) repeat(7, minmax(10px, 20px)) 34px; } .row .old { display: none; } }
+  @media (max-height: 170px) { .top { display: none; } }
+  @media (max-height: 120px) { .row.head { display: none; } .grid { row-gap: 3px; } }
+</style>
+</head>
+<body>
+<div class="top" id="top" hidden>
+  <div class="score" id="score"></div>
+  <button class="link" id="toggle" type="button">Edit</button>
+</div>
+<div class="grid" id="grid" aria-label="Habits, last 14 days"></div>
+<div class="edit" id="edit" hidden>
+  <div class="edit-list" id="edit-list"></div>
+  <form class="edit-row" id="add" autocomplete="off">
+    <input id="new-name" maxlength="40" placeholder="New habit, e.g. Walk 30 min" aria-label="New habit">
+  </form>
+  <div class="hint">Removing a habit also removes its history.</div>
+</div>
+<div class="empty" id="empty" hidden>
+  <strong>No habits yet</strong>
+  <span id="empty-hint">Add the habits you want to keep, then tick them off each day.</span>
+  <button class="link add-first" id="add-first" type="button">Add habits</button>
+</div>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "habits": [ { "id": string, "name": string, "done": ["YYYY-MM-DD", ...] } ] }
+  // "done" lists the local dates on which the habit was ticked; only the last KEEP_DAYS days are kept.
+  // Example: echo '{"habits":[{"id":"read","name":"Read 20 pages","done":[]}]}' | bin/board data set habit-tracker -
+  const $ = (id) => document.getElementById(id);
+  const LOCALE = 'en-GB';
+  const DAYS = 14;
+  const KEEP_DAYS = 400;
+
+  let stored = [];    // habits as the board last delivered them
+  let habits = [];    // what the view shows: stored plus own changes on their way
+  let pending = [];
+  let loaded = false;
+  let editing = false;
+  let errorTimer;
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const key = (d) => d.toLocaleDateString('en-CA');
+  function shift(days) {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);            // noon, so a DST change never skips a day
+    d.setDate(d.getDate() + days);
+    return d;
+  }
+  const today = () => key(shift(0));
+  const weekday = new Intl.DateTimeFormat(LOCALE, { weekday: 'narrow' });
+  const longDay = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+
+  function normalize(data) {
+    const raw = data && Array.isArray(data.habits) ? data.habits : [];
+    return raw
+      .filter((h) => h && typeof h.name === 'string')
+      .map((h, n) => ({
+        id: String(h.id ?? `habit-${n}`),
+        name: h.name,
+        done: Array.isArray(h.done) ? h.done.filter((d) => typeof d === 'string') : [],
+      }));
+  }
+
+  // Consecutive days up to today. If today is not ticked yet, the streak up to yesterday still counts.
+  function streak(done) {
+    const set = new Set(done);
+    let offset = set.has(today()) ? 0 : -1;
+    let n = 0;
+    while (set.has(key(shift(offset)))) { n++; offset--; }
+    return n;
+  }
+
+  // Changes are functions of the list that return a new list. They are idempotent, so running one
+  // again on newer data (board.update does that) is harmless.
+  const setDay = (id, day, on) => (list) => {
+    const cutoff = key(shift(-KEEP_DAYS));
+    return list.map((h) => {
+      if (h.id !== id) return h;
+      const rest = h.done.filter((d) => d !== day && d >= cutoff);
+      return { ...h, done: on ? [...rest, day].sort() : rest };
+    });
+  };
+  const addHabit = (habit) => (list) => (list.some((h) => h.id === habit.id) ? list : [...list, habit]);
+  const rename = (id, name) => (list) => list.map((h) => (h.id === id ? { ...h, name } : h));
+  const removeHabit = (id) => (list) => list.filter((h) => h.id !== id);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function renderGrid() {
+    const days = [];
+    for (let i = DAYS - 1; i >= 0; i--) days.push(shift(-i));
+    const t = today();
+    const head = el('div', 'row head');
+    head.append(el('span'));
+    days.forEach((d, i) => head.append(el('span', [i < DAYS - 7 && 'old', key(d) === t && 'today'].filter(Boolean).join(' '), weekday.format(d))));
+    head.append(el('span', '', 'streak'));
+
+    const rows = habits.map((h) => {
+      const set = new Set(h.done);
+      const row = el('div', 'row');
+      const name = el('div', 'name', h.name);
+      name.title = h.name;
+      row.append(name);
+      days.forEach((d, i) => {
+        const day = key(d);
+        const on = set.has(day);
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = ['cell', on && 'on', day === t && 'today', i < DAYS - 7 && 'old'].filter(Boolean).join(' ');
+        cell.setAttribute('aria-pressed', String(on));
+        cell.setAttribute('aria-label', `${h.name}, ${longDay.format(d)}`);
+        cell.title = `${longDay.format(d)}${on ? ' · done' : ''}`;
+        cell.disabled = board.readOnly === true;
+        cell.addEventListener('click', () => change(setDay(h.id, day, !on)));
+        row.append(cell);
+      });
+      const n = streak(h.done);
+      const s = el('div', 'streak' + (set.has(t) && n > 0 ? ' live' : ''));
+      s.title = `${n}-day streak`;
+      s.append(el('b', '', String(n)), 'd');
+      row.append(s);
+      return row;
+    });
+    $('grid').replaceChildren(head, ...rows);
+  }
+
+  function renderEdit() {
+    // Do not rebuild while a name is being typed: that would take the cursor away.
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && $('edit-list').contains(active)) return;
+    $('edit-list').replaceChildren(...habits.map((h) => {
+      const row = el('div', 'edit-row');
+      const input = el('input');
+      input.value = h.name;
+      input.maxLength = 40;
+      input.setAttribute('aria-label', `Rename ${h.name}`);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+      input.addEventListener('change', () => {
+        const name = input.value.trim();
+        if (name && name !== h.name) change(rename(h.id, name));
+        else input.value = h.name;
+      });
+      const del = el('button', 'remove', '×');
+      del.type = 'button';
+      del.setAttribute('aria-label', `Remove ${h.name}`);
+      del.addEventListener('click', () => change(removeHabit(h.id)));
+      row.append(input, del);
+      return row;
+    }));
+  }
+
+  function render() {
+    const readOnly = board.readOnly === true;
+    document.body.classList.toggle('read-only', readOnly);
+    if (readOnly) editing = false;
+    const has = habits.length > 0;
+    $('top').hidden = !has && !editing;
+    $('grid').hidden = !has || editing;
+    $('edit').hidden = !editing;
+    $('empty').hidden = !loaded || has || editing;
+    $('empty-hint').textContent = readOnly ? 'No habits are tracked here yet.' : 'Add the habits you want to keep, then tick them off each day.';
+    $('toggle').textContent = editing ? 'Done' : 'Edit';
+    const t = today();
+    const doneToday = habits.filter((h) => h.done.includes(t)).length;
+    const best = Math.max(0, ...habits.map((h) => streak(h.done)));
+    $('score').textContent = `${doneToday}/${habits.length}`;
+    $('score').append(el('small', '', best > 1 ? `today · best streak ${best} days` : 'today'));
+    if (editing) renderEdit();
+    else if (has) renderGrid();
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  function show() {
+    habits = pending.reduce((list, own) => own.fn(list), stored);
+    render();
+  }
+
+  // Optimistic: show the change at once, then store it. On failure go back to what is stored.
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, stored: false };
+    pending.push(own);
+    show();
+    const write = typeof board.update === 'function'
+      ? board.update((data) => ({ ...(data || {}), habits: fn(normalize(data)) }))
+      : board.setData({ habits: fn(stored) });
+    write
+      .then((value) => {
+        own.stored = true;
+        // Its data may have come back through onData already; then there is nothing left to wait for.
+        if (value && JSON.stringify(normalize(value)) === JSON.stringify(stored)) {
+          pending = pending.filter((p) => p !== own);
+          show();
+        }
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        showError(`Could not save: ${err && err.message ? err.message : err}`);
+      });
+  }
+
+  $('toggle').addEventListener('click', () => {
+    editing = !editing;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    render();
+    if (editing) $('new-name').focus();
+  });
+  $('add-first').addEventListener('click', () => { editing = true; render(); $('new-name').focus(); });
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('new-name').value.trim();
+    if (!name) return;
+    $('new-name').value = '';
+    change(addHabit({ id: newId(), name, done: [] }));
+  });
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    pending = pending.filter((p) => !p.stored);   // stored changes are part of this data now
+    show();
+  });
+
+  // After midnight the grid moves one day on, even if nothing new arrives.
+  let shownDay = today();
+  setInterval(() => {
+    if (today() === shownDay) return;
+    shownDay = today();
+    render();
+  }, 60 * 1000);
+</script>
+</body>
+</html>

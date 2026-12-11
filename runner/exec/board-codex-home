@@ -1,0 +1,33 @@
+#!/usr/bin/python3 -IB
+# Codex's home, set by the runner before every run. The runner has the `codex` service start this
+# program by its full path, so it runs as Codex's own user. It
+#
+#   - writes Codex's configuration file (config.toml) and its environments file (environments.toml)
+#     with the fixed content of the image (/opt/board/codex/, from docker/codex/): no notify
+#     program, no MCP servers, no hooks, no providers or addresses of its own, no profiles; the
+#     bridge as the only environment;
+#   - removes what would make Codex run a program or send its login elsewhere: .env (variables Codex
+#     loads into its own environment at start), hooks.json, rules/ and plugins/;
+#   - never opens the login (auth.json) or anything else in that folder.
+#
+# How it follows no link, and what it refuses: board_home.py, which board-copilot-home shares.
+# A ~/.codex that is not a real folder (a link left by an earlier run, whose commands ran as codex)
+# is refused, and the run with it.
+#
+#   board-codex-home [--home <folder>] [--source <folder>]
+#
+# prints {"written": [...], "removed": [...]} and exits 0, or says why not and exits 3. --home and
+# --source are for the tests on one machine; the runner passes neither.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_home  # noqa: E402
+
+SOURCE = '/opt/board/codex'
+WRITTEN = ('config.toml', 'environments.toml')
+REMOVED = ('.env', 'hooks.json', 'rules', 'plugins')
+
+if __name__ == '__main__':
+    sys.exit(board_home.main('board-codex-home', sys.argv[1:], '.codex', SOURCE, WRITTEN, REMOVED, label='Codex'))

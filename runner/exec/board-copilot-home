@@ -1,0 +1,44 @@
+#!/usr/bin/python3 -IB
+# GitHub Copilot CLI's home, set by the runner before every run, as board-codex-home does for Codex.
+# The runner has the `copilot` service start this program by its full path, so it runs as the CLI's
+# own user. It
+#
+#   - writes the CLI's user settings (settings.json), its list of MCP servers (mcp-config.json) and of
+#     language servers (lsp-config.json) with the fixed content of the image (/opt/board/copilot/,
+#     from docker/copilot/): no update, no session sync, no memory, no question to the user, no IDE,
+#     no hooks, no MCP and no language servers, no variables of its own for the programs it starts;
+#   - removes what would make the CLI run a program, take instructions or settings that the image
+#     did not give, or send its login elsewhere: the user's hooks, custom agents (which may name MCP
+#     servers), skills, extensions, plugins and their data, personal instructions, model providers,
+#     saved approvals, MCP logins and secrets, IDE lock files, and every copy of the CLI's code that it
+#     would run in place of the image's (the package caches in ~/.copilot/pkg and ~/.cache/copilot/pkg;
+#     the image's copy is in a folder nobody can write);
+#   - never opens the state file that holds the login (config.json), nor the conversations
+#     (session-state/, session-store.db), nor the CLI's logs.
+#
+# Which names the CLI reads in its home: `copilot help config` ("Files and directories") and
+# `copilot help environment` of 1.0.116, docs.github.com cli-config-dir-reference,
+# and the program's own package loader (it runs the newest copy it finds in those caches unless
+# updates are off). How it follows no link: board_home.py. A ~/.copilot that is not a real folder is
+# refused, and the run with it.
+#
+#   board-copilot-home [--home <folder>] [--source <folder>]
+#
+# prints {"written": [...], "removed": [...]} and exits 0, or says why not and exits 3.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_home  # noqa: E402
+
+SOURCE = '/opt/board/copilot'
+WRITTEN = ('settings.json', 'mcp-config.json', 'lsp-config.json')
+REMOVED = ('hooks', 'agents', 'skills', 'extensions', 'installed-plugins', 'plugin-data', 'copilot-instructions.md',
+           'instructions', 'providers.json', 'permissions-config.json', 'mcp-oauth-config', 'mcp-secrets', 'ide', 'pkg')
+# ~/.agents/skills is read as personal skills ("unless COPILOT_HOME points elsewhere"); the package
+# cache below ~/.cache is the CLI's default one.
+REMOVED_IN_HOME = ('.agents', '.cache/copilot/pkg')
+
+if __name__ == '__main__':
+    sys.exit(board_home.main('board-copilot-home', sys.argv[1:], '.copilot', SOURCE, WRITTEN, REMOVED, REMOVED_IN_HOME, label='GitHub Copilot CLI'))

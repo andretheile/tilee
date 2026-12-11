@@ -1,0 +1,25 @@
+{
+  "deck": {"from": "German", "to": "English"},
+  "cards": [
+    {"id": "v1", "front": "die Kündigungsfrist", "back": "notice period (to cancel a contract)", "box": 1, "due": "@today"},
+    {"id": "v2", "front": "der Bescheid", "back": "official letter with a decision", "box": 1, "due": "@today-1d"},
+    {"id": "v3", "front": "die Nebenkosten", "back": "service charges on top of the rent", "box": 2, "due": "@today"},
+    {"id": "v4", "front": "die Anmeldung", "back": "registering your address", "box": 1, "due": "@today"},
+    {"id": "v5", "front": "der Zählerstand", "back": "meter reading", "box": 2, "due": "@today-2d"},
+    {"id": "v6", "front": "die Steuererklärung", "back": "tax return", "box": 3, "due": "@today"},
+    {"id": "v7", "front": "der Termin", "back": "appointment", "box": 1, "due": "@today-3d"},
+    {"id": "v8", "front": "die Kaution", "back": "deposit (for a flat)", "box": 2, "due": "@today"},
+    {"id": "v9", "front": "die Hausordnung", "back": "house rules", "box": 3, "due": "@today+2d"},
+    {"id": "v10", "front": "der Personalausweis", "back": "ID card", "box": 4, "due": "@today+5d"},
+    {"id": "v11", "front": "die Krankmeldung", "back": "sick note", "box": 2, "due": "@today+1d"},
+    {"id": "v12", "front": "das Finanzamt", "back": "tax office", "box": 5, "due": "@today+12d"},
+    {"id": "v13", "front": "die Mülltrennung", "back": "sorting the rubbish", "box": 3, "due": "@today+3d"},
+    {"id": "v14", "front": "die Überweisung", "back": "bank transfer", "box": 4, "due": "@today+7d"},
+    {"id": "v15", "front": "der Feierabend", "back": "the end of the working day", "box": 5, "due": "@today+9d"},
+    {"id": "v16", "front": "Bescheid sagen", "back": "to let someone know", "box": 1, "due": "@today+1d"},
+    {"id": "v17", "front": "der Beleg", "back": "receipt", "box": 2, "due": "@today+2d"},
+    {"id": "v18", "front": "die Frist", "back": "deadline", "box": 3, "due": "@today+4d"},
+    {"id": "v19", "front": "das Bürgeramt", "back": "citizens' office", "box": 4, "due": "@today+6d"},
+    {"id": "v20", "front": "Wie bitte?", "back": "Sorry, what did you say?", "box": 5, "due": "@today+15d"}
+  ]
+}

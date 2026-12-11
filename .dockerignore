@@ -1,0 +1,30 @@
+# Build context for every image built from the repository root. BuildKit reads the Dockerfile's own
+# file instead (docker/hub.Dockerfile.dockerignore, docker/workspace.Dockerfile.dockerignore,
+# docker/provisioner.Dockerfile.dockerignore, docker/embed.Dockerfile.dockerignore); Docker's classic
+# builder, which `docker build` falls back to without the buildx plugin, reads only this one. Keep the
+# five in step: today all of them exclude the same paths.
+**/node_modules
+**/dist
+**/.git
+data
+dev-workspace
+e2e
+**/test-results
+**/playwright-report
+**/*.log
+**/.DS_Store
+**/.env
+**/.env.*
+workspace-template/.board
+**/__pycache__
+# The relay's password, the privacy notice, the imprint and the terms of use on a server
+# (compose.mail.yaml, compose.privacy.yaml, compose.imprint.yaml, compose.terms.yaml).
+smtp-password
+telegram-token
+gallery-app-key.pem
+metrics-token
+privacy.md
+imprint.md
+terms.md
+# The workspace token of a workspace on one's own computer (compose.workspace.yaml).
+workspace-token

@@ -1,0 +1,1426 @@
+#!/usr/bin/python3 -I
+# A project's own steps, run as the project's own user (project1 to project4) by that user's exec
+# service, which only the runner may ask. The runner never touches a project's folder with its own
+# rights: every git command on it, every build of its environment and every look into it is this
+# program, as that user.
+#
+#   board-project <op>        one JSON object on standard input (the op's arguments), one on
+#                             standard output (its answer); exit 0 when the answer says what happened
+#
+# The slot: the folder of the project's user (/var/lib/board/projects/project<n>, that user's own, and
+# the group project-read's to read, which work and quiet are in). In it:
+#
+#   repo/    the checkout at the commit the person agreed to, without a git folder (no git
+#            configuration lies where work or quiet could read it, so that
+#            none of the project's can ever run as them); its commit is in commit
+#   commit   the commit of repo/, written by install
+#   env/     its Python environment, made from its lock file (Node's modules are in repo/node_modules)
+#
+# A project of packages from PyPI has no checkout and no commit. In its slot:
+#
+#   packages.lock     the lock its environment is built from (every line name==version --hash=sha256:…)
+#   packages.sha256   the sha256 of that lock, written only once env/ is whole: what state answers
+#   env/              its Python environment: exactly the packages of the lock, nothing of the image's
+#   home/    the HOME of its processes (0700): caches, what its code keeps
+#   tmp/     its TMPDIR (0700)
+#   stage/   a fetch in progress: always made new, never one that the project's code could write
+#
+# What it holds to, whatever a repository holds:
+#
+# - git runs with no system or global configuration, a configuration of the repository that this
+#   program wrote into a folder it made empty, and on the command line: no hooks, no fsmonitor, https
+#   only, no submodules, no LFS, no credential helper, objects checked as they arrive (fsck), a pack
+#   kept as one file; through the runner's proxy, which lets this user reach the repository's host
+#   alone and only at a public address (the proxy checks every connection, a redirect's too).
+# - Every program it starts gets limits: the size of a file it writes, its processor time, open
+#   files, and for git its memory; and the whole op a time limit, after which its process group ends.
+# - What a remote server says is never passed on: an op that fails answers with a sentence of its own.
+# - The output of an environment's build is the project's own text: it is passed on cut to its end,
+#   for the builder to read as text from outside.
+
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import board_exec  # noqa: E402  (disk_use)
+
+COMMIT = re.compile(r'^[0-9a-f]{40}([0-9a-f]{24})?$')
+NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
+MiB = 1024 * 1024
+# What one fetch may write (the pack is one file), and what a checkout may be.
+PACK_MAX = 256 * MiB
+TREE_MAX = 512 * MiB
+TREE_FILES_MAX = 50_000
+# A commit that is no tag's must be among the last this many of the default branch.
+HEAD_DEPTH = 1000
+# An update counts commits up to this depth; beyond it the page says so.
+COMPARE_DEPTH = 1000
+SUBJECTS_MAX = 200
+FILES_MAX = 300
+LOCK_DIFF_MAX = 64 * 1024
+REFS_MAX = 4 * MiB
+FETCH_SECONDS = 240
+ENV_SECONDS = 15 * 60
+ENV_FILE_MAX = 512 * MiB
+ENV_LOG_MAX = 4000
+# bin/board project diff: what one answer may hold of a change (the rest is said, never sent).
+DIFF_MAX = 512 * 1024
+# No op holds the runner's queue of projects longer than this, whatever the folder holds.
+OP_SECONDS = {'prepare': 30, 'clear': 120, 'head': 10, 'state': 10, 'du': 60, 'resolve': FETCH_SECONDS + 30,
+              'fetch': FETCH_SECONDS + 30, 'inspect': 90, 'compare': 150, 'diff': 150, 'install': FETCH_SECONDS + 60,
+              'drop-stage': 120, 'env': ENV_SECONDS + 60, 'lock': 30, 'packages': ENV_SECONDS + 60}
+# A lock of packages (PACKAGE_LOCK_MAX_BYTES and _LINES of the request's description), and the most
+# an op's arguments may be: a lock with room for the rest.
+PACKAGE_LOCK_MAX_BYTES = 192 * 1024
+PACKAGE_LOCK_MAX_LINES = 300
+ARGS_MAX = PACKAGE_LOCK_MAX_BYTES + 64 * 1024
+LOCK_FILES = ('requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
+LICENCE_NAMES = re.compile(r'^(licen[cs]e|copying|unlicen[cs]e)([.-][a-z0-9.-]+)?$', re.I)
+GIT_ENV_KEEP = ('PATH', 'LANG')
+
+
+class Refused(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def answer(obj):
+    sys.stdout.write(json.dumps(obj) + '\n')
+    sys.stdout.flush()
+
+
+# --------------------------------------------------------------------------- the slot
+
+def slot_dir(args):
+    slot = args.get('slot')
+    if not isinstance(slot, str) or not os.path.isabs(slot):
+        raise Refused('bad_request', 'the slot must be an absolute path')
+    st = os.lstat(slot)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise Refused('bad_slot', f'{slot} is not a folder of this user')
+    return slot
+
+
+def private_dir(path):
+    """A folder of this user that nobody else may enter (made when missing, closed when open)."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        os.mkdir(path, 0o700)
+        st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+        raise Refused('bad_slot', f'{path} is not a folder of this user')
+    os.chmod(path, 0o700)
+
+
+def remove(path):
+    if not os.path.lexists(path):
+        return
+    if os.path.isdir(path) and not os.path.islink(path):
+        # A checkout may hold folders without the right to write (git's own objects, a package's).
+        for root, dirs, _files in os.walk(path):
+            for d in dirs:
+                p = os.path.join(root, d)
+                if not os.path.islink(p):
+                    try:
+                        os.chmod(p, 0o700)
+                    except OSError:
+                        pass
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        os.unlink(path)
+
+
+def op_prepare(args):
+    slot = slot_dir(args)
+    private_dir(os.path.join(slot, 'home'))
+    private_dir(os.path.join(slot, 'tmp'))
+    return {'ok': True}
+
+
+def op_clear(args):
+    """A slot given up keeps nothing for the project that comes next."""
+    slot = slot_dir(args)
+    for entry in os.listdir(slot):
+        remove(os.path.join(slot, entry))
+    private_dir(os.path.join(slot, 'home'))
+    private_dir(os.path.join(slot, 'tmp'))
+    left = [e for e in os.listdir(slot) if e not in ('home', 'tmp')]
+    return {'ok': not left, **({'left': left[:5]} if left else {})}
+
+
+def op_head(args):
+    """The commit the checkout is at, as install wrote it; null when there is none (or no checkout)."""
+    slot = slot_dir(args)
+    if not os.path.isdir(os.path.join(slot, 'repo')):
+        return {'ok': True, 'commit': None}
+    try:
+        with open(os.path.join(slot, 'commit'), 'rb') as f:
+            head = f.read(200).decode('ascii', 'replace').strip()
+    except OSError:
+        return {'ok': True, 'commit': None}
+    return {'ok': True, 'commit': head if COMMIT.match(head) else None}
+
+
+def installed_lock(slot):
+    """The sha256 of the lock whose environment is whole (packages.sha256), or None."""
+    if not os.path.isfile(os.path.join(slot, 'packages.lock')):
+        return None
+    try:
+        with open(os.path.join(slot, 'packages.sha256'), 'rb') as f:
+            mark = f.read(100).decode('ascii', 'replace').strip()
+    except OSError:
+        return None
+    return mark if SHA256_HEX.match(mark) else None
+
+
+def op_state(args):
+    """
+    The commit of the checkout, or the lock of the packages, and which environment it has: what the
+    runner compares with the record.
+    """
+    head = op_head(args)
+    slot = slot_dir(args)
+    env = None
+    if os.path.isfile(os.path.join(slot, 'env', 'pyvenv.cfg')):
+        env = 'python'
+    elif os.path.isdir(os.path.join(slot, 'repo', 'node_modules')):
+        env = 'node'
+    return {'ok': True, 'commit': head['commit'], 'lock': installed_lock(slot), 'env': env}
+
+
+def op_du(args):
+    slot = slot_dir(args)
+    used = board_exec.disk_use(slot)
+    return {'ok': True, 'bytes': used['bytes'], 'truncated': used['truncated']}
+
+
+# --------------------------------------------------------------------------- limits and processes
+
+def limiter(fsize, cpu, memory=None, nofile=1024):
+    def set_limits():
+        os.setsid()
+        resource.setrlimit(resource.RLIMIT_FSIZE, (fsize, fsize))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (nofile, nofile))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        if memory is not None and sys.platform != 'darwin':
+            resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        os.umask(0o022)
+    return set_limits
+
+
+class Clock:
+    def __init__(self, seconds):
+        self.deadline = time.monotonic() + seconds
+
+    def left(self):
+        return self.deadline - time.monotonic()
+
+
+def run(argv, env, cwd, clock, limits, out_max=REFS_MAX, input_bytes=None):
+    """
+    Runs argv in a session of its own with `limits`; ends its whole process group when the op's
+    time is up. Returns (code, stdout up to out_max bytes, the end of stderr); what comes beyond
+    out_max is read and dropped (its length counts: more than out_max gives out_max + 1 bytes), so
+    that this process holds a bounded amount whatever the program prints. Raises Refused('timeout').
+    """
+    import selectors
+    if clock.left() <= 1:
+        raise Refused('timeout', 'the step took longer than it may')
+    proc = subprocess.Popen(argv, env=env, cwd=cwd, stdin=subprocess.PIPE if input_bytes is not None else subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=limits, close_fds=True)
+    if input_bytes is not None:
+        try:
+            proc.stdin.write(input_bytes)
+        except OSError:
+            pass
+        proc.stdin.close()
+    out, err, more = bytearray(), bytearray(), False
+    sel = selectors.DefaultSelector()
+    sel.register(proc.stdout, selectors.EVENT_READ)
+    sel.register(proc.stderr, selectors.EVENT_READ)
+    try:
+        open_ = 2
+        while open_:
+            left = clock.left()
+            if left <= 0:
+                raise Refused('timeout', 'the step took longer than it may')
+            for key, _ in sel.select(timeout=min(left, 1.0)):
+                chunk = os.read(key.fileobj.fileno(), 65536)
+                if not chunk:
+                    sel.unregister(key.fileobj)
+                    open_ -= 1
+                elif key.fileobj is proc.stdout:
+                    room = out_max - len(out)
+                    out += chunk[:max(room, 0)]
+                    more = more or len(chunk) > room
+                else:
+                    err += chunk
+                    del err[:-8000]
+        try:
+            proc.wait(timeout=max(clock.left(), 0.1))
+        except subprocess.TimeoutExpired:
+            raise Refused('timeout', 'the step took longer than it may') from None
+    finally:
+        sel.close()
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        if proc.returncode is None:
+            proc.wait()
+    return proc.returncode, bytes(out) + (b'\0' if more else b''), bytes(err)
+
+
+# --------------------------------------------------------------------------- git
+
+def git_env(args, slot, credential=None):
+    env = {k: os.environ[k] for k in GIT_ENV_KEEP if k in os.environ}
+    env.setdefault('PATH', '/usr/bin:/bin')
+    proxy = args.get('proxy')
+    env.update({
+        'HOME': os.path.join(slot, 'home'),
+        'TMPDIR': os.path.join(slot, 'tmp'),
+        'LANG': 'C',
+        'LC_ALL': 'C',
+        'GIT_CONFIG_NOSYSTEM': '1',
+        'GIT_CONFIG_GLOBAL': os.devnull,
+        'GIT_TERMINAL_PROMPT': '0',
+        'GIT_ASKPASS': '/bin/false',
+        'SSH_ASKPASS': '/bin/false',
+        'GIT_ATTR_NOSYSTEM': '1',
+        'GIT_NO_REPLACE_OBJECTS': '1',
+        'GIT_LFS_SKIP_SMUDGE': '1',
+        'GIT_PROTOCOL_FROM_USER': '0',
+        'GIT_ALLOW_PROTOCOL': 'https',
+        'NO_PROXY': '',
+        'no_proxy': '',
+    })
+    if isinstance(proxy, str) and proxy:
+        env['https_proxy'] = env['HTTPS_PROXY'] = env['http_proxy'] = env['HTTP_PROXY'] = proxy
+    ca = args.get('ca')
+    if isinstance(ca, str) and ca:
+        env['GIT_SSL_CAINFO'] = ca
+    if credential:
+        # Only for this one address's host, over https (the address is https and nothing
+        # else is allowed), in the environment of this git alone; no other process of this user
+        # runs meanwhile (the runner holds the project's turn).
+        import base64
+        token = base64.b64encode(f'{credential["user"]}:{credential["password"]}'.encode()).decode()
+        env['GIT_CONFIG_COUNT'] = '1'
+        env['GIT_CONFIG_KEY_0'] = f'http.{credential["prefix"]}.extraHeader'
+        env['GIT_CONFIG_VALUE_0'] = f'Authorization: Basic {token}'
+    return env
+
+
+GIT_ARGS = [
+    '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+    '-c', 'http.followRedirects=initial', '-c', 'http.sslVerify=true',
+    '-c', 'credential.helper=', '-c', 'core.askPass=/bin/false',
+    '-c', 'fetch.recurseSubmodules=false', '-c', 'submodule.recurse=false',
+    '-c', 'fetch.unpackLimit=1', '-c', 'transfer.unpackLimit=1',
+    '-c', 'fetch.fsckObjects=true', '-c', 'transfer.fsckObjects=true',
+    '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'fetch.writeCommitGraph=false',
+    '-c', 'core.attributesFile=/dev/null', '-c', 'core.excludesFile=/dev/null',
+    '-c', 'core.autocrlf=false', '-c', 'core.symlinks=true', '-c', 'core.protectNTFS=true', '-c', 'core.protectHFS=true',
+    '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.process=', '-c', 'filter.lfs.required=false',
+    '-c', 'init.defaultBranch=main', '-c', 'advice.detachedHead=false', '-c', 'safe.directory=*',
+]
+
+
+def git_limits():
+    return limiter(fsize=PACK_MAX, cpu=FETCH_SECONDS, memory=3 * 1024 * MiB)
+
+
+def git(cwd, argv, env, clock, out_max=REFS_MAX, check=True, what='git'):
+    code, out, err = run(['git', *GIT_ARGS, *argv], env, cwd, clock, git_limits(), out_max)
+    if check and code != 0:
+        # The server's words stay here (the log of nobody); the caller says what failed.
+        raise Refused('git_failed', what)
+    return code, out
+
+
+def address(args):
+    url = args.get('url')
+    if not isinstance(url, str) or not re.match(r'^https://[a-z0-9.-]+(:443)?/[A-Za-z0-9._~/-]+$', url) or '..' in url:
+        raise Refused('bad_request', 'the address must be https://<host>/<path>')
+    return url
+
+
+def credential_of(args, url):
+    c = args.get('credential')
+    if not c:
+        return None
+    host = url.split('/')[2].split(':')[0]
+    if not isinstance(c, dict) or c.get('host') != host or not isinstance(c.get('password'), str):
+        raise Refused('bad_request', 'a credential is given only for the host of the address')
+    return {'user': c.get('user') or 'x-access-token', 'password': c['password'], 'prefix': f'https://{host}/'}
+
+
+def fresh_stage(slot, env, clock, url, object_format):
+    stage = os.path.join(slot, 'stage')
+    remove(stage)
+    os.mkdir(stage, 0o750)
+    git(stage, ['init', '-q', f'--object-format={object_format}'], env, clock, what='the checkout could not be made')
+    # The repository's own configuration, written whole by this program: nothing else in it.
+    with open(os.path.join(stage, '.git', 'config'), 'w') as f:
+        f.write('[core]\n\trepositoryformatversion = 1\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = false\n'
+                f'[extensions]\n\tobjectformat = {object_format}\n'
+                f'[remote "origin"]\n\turl = {url}\n')
+    # git init's sample hooks go; the folder stays empty (hooks never run: core.hooksPath is /dev/null).
+    hooks = os.path.join(stage, '.git', 'hooks')
+    remove(hooks)
+    os.mkdir(hooks, 0o755)
+    return stage
+
+
+def ls_remote(stage, url, env, clock):
+    """The repository's HEAD and tags: {name: commit}, peeled tags winning; bounded in size."""
+    _, out = git(stage, ['ls-remote', '--symref', 'origin', 'HEAD', 'refs/tags/*', 'refs/heads/*'], env, clock, what='the repository could not be reached')
+    if len(out) >= REFS_MAX:
+        raise Refused('too_large', 'the repository has more branches and tags than are looked at')
+    refs, peeled = {}, {}
+    for line in out.decode('utf-8', 'replace').splitlines():
+        parts = line.split('\t')
+        if len(parts) != 2 or line.startswith('ref:'):
+            continue
+        sha, ref = parts
+        if not COMMIT.match(sha):
+            continue
+        if ref.endswith('^{}'):
+            peeled[ref[:-3]] = sha
+        else:
+            refs[ref] = sha
+    refs.update(peeled)
+    return refs
+
+
+def has_commit(stage, sha, env, clock):
+    code, _ = git(stage, ['cat-file', '-e', f'{sha}^{{commit}}'], env, clock, check=False)
+    return code == 0
+
+
+def op_resolve(args):
+    """
+    A tag becomes its commit; a branch is refused; a full commit is taken as it is (and
+    checked to belong in op_fetch). Answers {commit, how: 'tag' | 'commit'}.
+    """
+    slot = slot_dir(args)
+    url = address(args)
+    ref = args.get('ref')
+    if not isinstance(ref, str) or not ref or ref.startswith('-') or len(ref) > 200 or not re.match(r'^[A-Za-z0-9._/+-]+$', ref):
+        raise Refused('bad_ref', 'name a full commit or a tag')
+    clock = Clock(FETCH_SECONDS)
+    env = git_env(args, slot, credential_of(args, url))
+    if COMMIT.match(ref):
+        return {'ok': True, 'commit': ref, 'how': 'commit'}
+    stage = fresh_stage(slot, env, clock, url, 'sha1')
+    try:
+        refs = ls_remote(stage, url, env, clock)
+    finally:
+        remove(stage)
+    tag = refs.get(f'refs/tags/{ref}')
+    if tag:
+        return {'ok': True, 'commit': tag, 'how': 'tag'}
+    if f'refs/heads/{ref}' in refs or ref in ('HEAD', 'main', 'master') or ref.startswith('refs/heads/'):
+        raise Refused('branch', f'"{ref}" is a branch: a project is pinned to a commit or a tag, never a branch')
+    raise Refused('no_ref', f'"{ref}" is neither a full commit nor a tag of this repository')
+
+
+def op_fetch(args):
+    """
+    Fetches `commit` (and `also`, for a comparison) into a stage
+    made new, checks that the commit is there under its full id, and that it belongs to the
+    repository: the peeled commit of one of its tags, or among the last HEAD_DEPTH commits of its
+    default branch. A fork's commit that the host would serve under the original's address is
+    neither. Answers {ok, via: 'tag' | 'head', depthFrom: commits fetched below the commit}.
+    """
+    slot = slot_dir(args)
+    url = address(args)
+    commit = args.get('commit')
+    if not isinstance(commit, str) or not COMMIT.match(commit):
+        raise Refused('bad_request', 'a full commit is needed')
+    also = [c for c in (args.get('also') or []) if isinstance(c, str) and COMMIT.match(c)][:2]
+    depth = args.get('depth') if isinstance(args.get('depth'), int) and 1 <= args.get('depth') <= COMPARE_DEPTH + 1 else 1
+    clock = Clock(FETCH_SECONDS)
+    env = git_env(args, slot, credential_of(args, url))
+    stage = fresh_stage(slot, env, clock, url, 'sha256' if len(commit) == 64 else 'sha1')
+    refs = ls_remote(stage, url, env, clock)
+    via = 'tag' if commit in {sha for ref, sha in refs.items() if ref.startswith('refs/tags/')} else None
+    if via is None:
+        # Within the last HEAD_DEPTH commits of the default branch.
+        git(stage, ['fetch', '-q', '--no-tags', f'--depth={HEAD_DEPTH}', 'origin', 'HEAD'], env, clock, what='the repository\'s main line could not be fetched')
+        _, head = git(stage, ['rev-parse', 'FETCH_HEAD'], env, clock)
+        head = head.decode().strip()
+        if has_commit(stage, commit, env, clock):
+            code, _ = git(stage, ['merge-base', '--is-ancestor', commit, head], env, clock, check=False)
+            if code == 0:
+                via = 'head'
+    if via is None:
+        remove(stage)
+        raise Refused('not_reachable', f'this commit is neither a tag of the repository nor among the last {HEAD_DEPTH} commits of its main line (a fork\'s commit can be served under another address)')
+    git(stage, ['fetch', '-q', '--no-tags', f'--depth={depth}', 'origin', commit], env, clock, what='the commit could not be fetched')
+    for other in also:
+        if not has_commit(stage, other, env, clock):
+            git(stage, ['fetch', '-q', '--no-tags', '--depth=1', 'origin', other], env, clock, check=False)
+    code, out = git(stage, ['rev-parse', '--verify', '--end-of-options', f'{commit}^{{commit}}'], env, clock, check=False)
+    if code != 0 or out.decode().strip() != commit:
+        remove(stage)
+        raise Refused('missing', 'the fetched repository does not hold this commit under its full id')
+    return {'ok': True, 'via': via, 'present': {c: has_commit(stage, c, env, clock) for c in also}}
+
+
+def stage_of(slot):
+    stage = os.path.join(slot, 'stage')
+    if not os.path.isdir(os.path.join(stage, '.git')):
+        raise Refused('no_stage', 'nothing was fetched')
+    return stage
+
+
+def tree_size(stage, commit, env, clock):
+    _, out = git(stage, ['ls-tree', '-r', '-l', '-z', '--end-of-options', commit], env, clock, out_max=64 * MiB)
+    if len(out) > 64 * MiB:
+        # More entries than are looked at: larger than a project may be, whatever they hold.
+        return TREE_MAX + 1, TREE_FILES_MAX + 1
+    total = files = 0
+    for entry in out.split(b'\0'):
+        if not entry:
+            continue
+        meta = entry.split(b'\t', 1)[0].split()
+        if len(meta) == 4 and meta[1] == b'blob':
+            files += 1
+            total += int(meta[3]) if meta[3].isdigit() else 0
+        elif len(meta) >= 2 and meta[1] == b'commit':
+            files += 1  # a submodule: never followed
+    return total, files
+
+
+def show(stage, commit, path, env, clock, limit=256 * 1024):
+    code, out = git(stage, ['show', '--no-textconv', '--end-of-options', f'{commit}:{path}'], env, clock, out_max=limit, check=False)
+    return out.decode('utf-8', 'replace') if code == 0 else None
+
+
+def licence(stage, commit, env, clock, names):
+    """The licence as the repository states it: its file and first line, or its manifest's field."""
+    found = None
+    for name in names:
+        if LICENCE_NAMES.match(name):
+            text = show(stage, commit, name, env, clock, 16 * 1024) or ''
+            line = next((l.strip() for l in text.splitlines() if l.strip()), '')
+            found = {'file': name[:100], 'line': clean(line, 160)}
+            break
+    spdx = None
+    pkg = show(stage, commit, 'package.json', env, clock, 256 * 1024)
+    if pkg:
+        try:
+            value = json.loads(pkg).get('license')
+            spdx = value if isinstance(value, str) else None
+        except (ValueError, AttributeError):
+            pass
+    if spdx is None:
+        pyproject = show(stage, commit, 'pyproject.toml', env, clock, 256 * 1024)
+        if pyproject:
+            try:
+                import tomllib
+                project = tomllib.loads(pyproject).get('project', {})
+                value = project.get('license')
+                spdx = value if isinstance(value, str) else value.get('text') if isinstance(value, dict) else None
+            except (ValueError, AttributeError, TypeError):
+                pass
+    return {**(found or {}), **({'spdx': clean(spdx, 80)} if isinstance(spdx, str) and spdx.strip() else {})} or None
+
+
+# What no text from a repository shows as it is (Unicode's control
+# and format characters, the line and paragraph separators, the tag characters), range for range the
+# list HIDDEN_RANGES of hub/src/shared/project-request.ts (runner/test/projects-hub.test.ts holds them equal).
+HIDDEN = [
+    (0x0000, 0x001f), (0x007f, 0x009f), (0x00ad, 0x00ad), (0x0600, 0x0605), (0x061c, 0x061c), (0x06dd, 0x06dd),
+    (0x070f, 0x070f), (0x0890, 0x0891), (0x08e2, 0x08e2), (0x180e, 0x180e), (0x200b, 0x200f), (0x2028, 0x202e),
+    (0x2060, 0x2064), (0x2066, 0x206f), (0xfeff, 0xfeff), (0xfff9, 0xfffb), (0x110bd, 0x110bd), (0x110cd, 0x110cd),
+    (0x13430, 0x1343f), (0x1bca0, 0x1bca3), (0x1d173, 0x1d17a), (0xe0000, 0xe007f),
+]
+
+
+def hidden_class(keep):
+    parts = []
+    for a, b in HIDDEN:
+        start = a
+        for c in range(a, b + 2):
+            if c == b + 1 or c in keep:
+                if start <= c - 1:
+                    parts.append(re.escape(chr(start)) if start == c - 1 else re.escape(chr(start)) + '-' + re.escape(chr(c - 1)))
+                start = c + 1
+    return re.compile('[' + ''.join(parts) + ']')
+
+
+HIDDEN_IN_TEXT = hidden_class((0x09, 0x0a))
+HIDDEN_IN_LINE = hidden_class(())
+HIDDEN_RUN = re.compile(HIDDEN_IN_LINE.pattern + '+')
+
+
+def card_text(text):
+    """
+    A text of the repository's own that is shown whole (the lock
+    files' change, a project's diff): every hidden character but a line feed and a tab written out as
+    its code, as hub/src/shared/project-request.ts's cleanCardText does.
+    """
+    return HIDDEN_IN_TEXT.sub(lambda m: '<U+%04X>' % ord(m.group(0)), text)
+
+
+def lock_hashed(stage, commit, env, clock, locks):
+    """
+    Whether every package the lock file the build will
+    use names carries a hash (pip's --hash, uv.lock's hash, npm's and Yarn's integrity or checksum).
+    True only then; a lock file the helper cannot read as its kind says no.
+    """
+    for name in locks:
+        if name in ('requirements.lock', 'requirements.txt'):
+            text = show(stage, commit, name, env, clock, 512 * 1024) or ''
+            try:
+                lines = checked_requirements(text.encode('utf-8'))
+            except Refused:
+                return False
+            return all('--hash=' in line for line in lines)
+        if name == 'uv.lock':
+            return uv_hashed(show(stage, commit, name, env, clock, 4 * MiB) or '')
+        if name == 'package-lock.json':
+            return npm_hashed(show(stage, commit, name, env, clock, 16 * MiB) or '')
+        if name == 'yarn.lock':
+            return yarn_hashed(show(stage, commit, name, env, clock, 16 * MiB) or '')
+    return False
+
+
+def uv_hashed(text):
+    """Every package from an index has a hash for its source distribution or for each of its wheels."""
+    try:
+        import tomllib
+        lock = tomllib.loads(text)
+    except (ValueError, TypeError):
+        return False
+    for p in lock.get('package', []) if isinstance(lock.get('package'), list) else []:
+        src = p.get('source') if isinstance(p, dict) else None
+        if not isinstance(src, dict) or 'registry' not in src:
+            continue  # the project itself, or a path: nothing is downloaded for it
+        wheels = p.get('wheels') if isinstance(p.get('wheels'), list) else []
+        sdist = p.get('sdist') if isinstance(p.get('sdist'), dict) else {}
+        if not ((wheels and all(isinstance(w, dict) and w.get('hash') for w in wheels)) or sdist.get('hash')):
+            return False
+    return True
+
+
+def npm_hashed(text):
+    """package-lock.json: every package npm fetches carries an integrity (lockfile 2 and 3 by "packages", 1 by "dependencies")."""
+    try:
+        lock = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(lock, dict):
+        return False
+    packages = lock.get('packages')
+    if isinstance(packages, dict):
+        for key, entry in packages.items():
+            if key == '' or not isinstance(entry, dict) or entry.get('link') or entry.get('inBundle'):
+                continue
+            if not entry.get('integrity'):
+                return False
+        return True
+
+    def walk(deps):
+        for entry in (deps or {}).values():
+            if not isinstance(entry, dict):
+                return False
+            if not entry.get('bundled') and not entry.get('integrity'):
+                return False
+            if not walk(entry.get('dependencies')):
+                return False
+        return True
+    return walk(lock.get('dependencies')) if isinstance(lock.get('dependencies'), (dict, type(None))) else False
+
+
+def yarn_hashed(text):
+    """yarn.lock: in Yarn 1 every entry that is fetched ("resolved") has an "integrity"; in Yarn 2 and later every entry but the workspace's has a "checksum"."""
+    berry = '__metadata:' in text
+    blocks, current = [], []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        if not line.startswith((' ', '\t')):
+            if current:
+                blocks.append(current)
+            current = [line]
+        else:
+            current.append(line.strip())
+    if current:
+        blocks.append(current)
+    for block in blocks:
+        head, body = block[0], block[1:]
+        if berry:
+            if head.startswith('__metadata') or any(l.startswith('resolution:') and '@workspace:' in l for l in body):
+                continue
+            if not any(l.startswith('checksum:') for l in body):
+                return False
+        elif any(l.startswith('resolved ') for l in body) and not any(l.startswith('integrity ') for l in body):
+            return False
+    return True
+
+
+def clean(text, limit):
+    """A line of the repository's (a subject, a path, a licence's line): hidden characters become a space; cut by code points, as the hub counts."""
+    text = HIDDEN_RUN.sub(' ', str(text)).strip()
+    return text[:limit]
+
+
+def op_inspect(args):
+    """What the page shows before the person's yes: when, which licence, which lock file, how large."""
+    slot = slot_dir(args)
+    commit = args.get('commit')
+    if not isinstance(commit, str) or not COMMIT.match(commit):
+        raise Refused('bad_request', 'a full commit is needed')
+    stage = stage_of(slot)
+    clock = Clock(60)
+    env = git_env(args, slot)
+    size, files = tree_size(stage, commit, env, clock)
+    _, out = git(stage, ['ls-tree', '--name-only', '-z', '--end-of-options', commit], env, clock, out_max=MiB)
+    names = [n.decode('utf-8', 'replace') for n in out.split(b'\0') if n]
+    _, when = git(stage, ['show', '-s', '--format=%cI', '--end-of-options', commit], env, clock)
+    locks = [n for n in LOCK_FILES if n in names]
+    return {
+        'ok': True,
+        'bytes': size,
+        'fileCount': files,
+        'hashed': lock_hashed(stage, commit, env, clock, locks),
+        'tooLarge': size > TREE_MAX or files > TREE_FILES_MAX,
+        'committedAt': when.decode().strip()[:40],
+        'licence': licence(stage, commit, env, clock, names),
+        'locks': locks,
+    }
+
+
+def op_compare(args):
+    """
+    From which commit to which, the real number of commits between them and their
+    subjects (as fetched here, never as anyone said), the files changed, and the lock files' change,
+    whole or cut with where the rest is. A new commit that does not continue the old one is said.
+    """
+    slot = slot_dir(args)
+    old, new = args.get('from'), args.get('to')
+    if not all(isinstance(c, str) and COMMIT.match(c) for c in (old, new)):
+        raise Refused('bad_request', 'two full commits are needed')
+    stage = stage_of(slot)
+    clock = Clock(120)
+    env = git_env(args, slot)
+    if not has_commit(stage, old, env, clock):
+        return {'ok': True, 'history': 'gone', 'commits': None}
+    _, count_all = git(stage, ['rev-list', '--count', '--end-of-options', new], env, clock)
+    reached_bottom = int(count_all.decode().strip() or '0') <= COMPARE_DEPTH
+    code, _ = git(stage, ['merge-base', '--is-ancestor', old, new], env, clock, check=False)
+    if code == 0:
+        history = 'continues'
+        _, count = git(stage, ['rev-list', '--count', '--end-of-options', f'{old}..{new}'], env, clock)
+        commits = int(count.decode().strip() or '0')
+        _, log = git(stage, ['log', '--no-decorate', '--format=%H%x09%s', f'-n{SUBJECTS_MAX}', '--end-of-options', f'{old}..{new}'], env, clock, out_max=MiB)
+        subjects = []
+        for line in log.decode('utf-8', 'replace').splitlines():
+            sha, _, subject = line.partition('\t')
+            if COMMIT.match(sha):
+                subjects.append({'commit': sha, 'subject': clean(subject, 200)})
+    else:
+        # Not an ancestor: rewritten (a force-push, a replaced repository), or beyond the depth.
+        history = 'rewritten' if reached_bottom else 'unknown'
+        commits = None
+        subjects = []
+    _, names = git(stage, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--numstat', '-z', '--end-of-options', old, new], env, clock, out_max=8 * MiB)
+    files = []
+    parts = names.split(b'\0')
+    for part in parts:
+        if not part:
+            continue
+        fields = part.split(b'\t', 2)
+        if len(fields) == 3:
+            added, removed, path = fields
+            files.append({'path': clean(path.decode('utf-8', 'replace'), 300), 'added': int(added) if added.isdigit() else None, 'removed': int(removed) if removed.isdigit() else None})
+    _, tree = git(stage, ['ls-tree', '--name-only', '-z', '--end-of-options', new], env, clock, out_max=MiB)
+    _, old_tree = git(stage, ['ls-tree', '--name-only', '-z', '--end-of-options', old], env, clock, out_max=MiB)
+    present = {n.decode('utf-8', 'replace') for n in (tree + b'\0' + old_tree).split(b'\0') if n}
+    locks = [n for n in LOCK_FILES if n in present]
+    lock_diff = b''
+    if locks:
+        _, lock_diff = git(stage, ['diff', '--no-ext-diff', '--no-textconv', '--end-of-options', old, new, '--', *locks], env, clock, out_max=32 * MiB)
+    lock_text = card_text(lock_diff.decode('utf-8', 'replace'))
+    return {
+        'ok': True,
+        'history': history,
+        'commits': commits,
+        'subjects': subjects,
+        'subjectsMore': max(0, (commits or 0) - len(subjects)),
+        'changed': files[:FILES_MAX],
+        'changedMore': max(0, len(files) - FILES_MAX),
+        'lockFiles': locks,
+        'lockDiff': lock_text[:LOCK_DIFF_MAX] if lock_text else None,
+        'lockDiffBytes': len(lock_diff),
+        'lockDiffCut': len(lock_text) > LOCK_DIFF_MAX,
+    }
+
+
+def op_install(args):
+    """Puts the stage's commit in place of the checkout, after checking its size."""
+    slot = slot_dir(args)
+    commit = args.get('commit')
+    if not isinstance(commit, str) or not COMMIT.match(commit):
+        raise Refused('bad_request', 'a full commit is needed')
+    stage = stage_of(slot)
+    clock = Clock(FETCH_SECONDS)
+    env = git_env(args, slot)
+    size, files = tree_size(stage, commit, env, clock)
+    if size > TREE_MAX or files > TREE_FILES_MAX:
+        remove(stage)
+        raise Refused('too_large', f'the commit holds {files} files and {size // MiB} MB; a project may hold at most {TREE_FILES_MAX} files and {TREE_MAX // MiB} MB')
+    # The commit is a full hexadecimal id (checked above), never an option; git before 2.44 takes no
+    # --end-of-options in checkout.
+    git(stage, ['checkout', '-q', '--detach', '--force', commit], env, clock, what='the commit could not be checked out')
+    code, out = git(stage, ['rev-parse', 'HEAD'], env, clock, check=False)
+    if code != 0 or out.decode().strip() != commit:
+        raise Refused('missing', 'the checkout is not at the commit')
+    # The checkout keeps no git folder. A git configuration there
+    # could be read by work and quiet (the group of the slot), and a git that they ran in the folder
+    # would run what it names as them; what anyone needs of git is this program's (diff), as the
+    # project's user, in a stage of its own.
+    remove(os.path.join(stage, '.git'))
+    if os.path.lexists(os.path.join(stage, '.git')):
+        raise Refused('missing', 'the checkout\'s git folder could not be removed')
+    repo = os.path.join(slot, 'repo')
+    mark = os.path.join(slot, 'commit')
+    old = os.path.join(slot, f'old-{os.getpid()}')
+    remove(mark)
+    if os.path.lexists(repo):
+        os.rename(repo, old)
+    os.rename(stage, repo)
+    remove(old)
+    os.chmod(repo, 0o755)
+    written = os.path.join(slot, f'commit.{os.getpid()}')
+    with open(written, 'w') as f:
+        f.write(commit + '\n')
+    os.chmod(written, 0o640)
+    os.rename(written, mark)
+    return {'ok': True, 'commit': commit}
+
+
+PATHSPEC = re.compile(r'^[A-Za-z0-9._/@+-]{1,200}$')
+
+
+def op_diff(args):
+    """
+    bin/board project diff: the change from one commit to another
+    as git shows it, for the builder to read as text from the repository, without running git in the
+    project's folder. Both commits are in the stage (fetch). Paths, when named, are plain names of the
+    repository, never options. The text is cut at DIFF_MAX, and its control characters and those that
+    change the direction of text are written out as their codes.
+    """
+    slot = slot_dir(args)
+    old, new = args.get('from'), args.get('to')
+    if not all(isinstance(c, str) and COMMIT.match(c) for c in (old, new)):
+        raise Refused('bad_request', 'two full commits are needed')
+    paths = args.get('paths') or []
+    if not isinstance(paths, list) or len(paths) > 20 or not all(isinstance(p, str) and PATHSPEC.match(p) and not p.startswith(('-', '/')) and '..' not in p.split('/') for p in paths):
+        raise Refused('bad_request', 'name at most 20 files of the repository, by their paths')
+    stage = stage_of(slot)
+    clock = Clock(120)
+    env = git_env(args, slot)
+    for c in (old, new):
+        if not has_commit(stage, c, env, clock):
+            raise Refused('missing', f'the commit {c[:12]} could not be fetched')
+    # Paths are names, never patterns or magic (":(top)", "*").
+    env['GIT_LITERAL_PATHSPECS'] = '1'
+    _, out = git(stage, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--end-of-options', old, new, '--', *paths],
+                 env, clock, out_max=DIFF_MAX, what='the change could not be shown')
+    cut = len(out) > DIFF_MAX
+    text = card_text(out[:DIFF_MAX].decode('utf-8', 'replace'))
+    return {'ok': True, 'text': text, 'cut': cut}
+
+
+def op_drop_stage(args):
+    slot = slot_dir(args)
+    remove(os.path.join(slot, 'stage'))
+    return {'ok': True}
+
+
+# --------------------------------------------------------------------------- the environment
+
+# A hash is an algorithm pip knows and hexadecimal digits, nothing more
+# (pip repeats a hash it cannot match in its error, which reaches the builder).
+HASH_OPTION = re.compile(r'^--hash=(sha256|sha384|sha512):[0-9a-fA-F]{32,128}$')
+REQUIREMENT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9._,-]+\])?==[A-Za-z0-9._+!-]+$')
+
+
+CODING = re.compile(rb'^[ \t\f]*#.*?coding[:=]')
+
+
+def checked_requirements(raw):
+    """
+    The lines of a requirements file as pip must read them, checked: UTF-8 without a
+    byte-order mark and without a coding line (pip would read the file in that coding, and what is a
+    comment here could be a package there), every line a package with its exact version. These lines,
+    and nothing else, are what pip is given.
+    """
+    if raw.startswith((b'\xef\xbb\xbf', b'\xff\xfe', b'\xfe\xff')):
+        raise Refused('loose', 'the file starts with a byte-order mark: pip could read it otherwise than it is checked here')
+    if any(CODING.match(line) for line in raw.split(b'\n')[:2]):
+        raise Refused('loose', 'the file names a coding of its own in its first lines: pip would read it in that coding, otherwise than it is checked here')
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        raise Refused('loose', 'the file is not UTF-8') from None
+    return pinned_requirements(text, keep=True)
+
+
+def pinned_requirements(text, keep=False):
+    """Every line a package with its exact version (hashes and markers allowed); the line of the first that is not."""
+    count = 0
+    kept = []
+    logical = re.sub(r'\\\r?\n', ' ', text)
+    for number, raw in enumerate(logical.splitlines(), 1):
+        line = re.sub(r'(^|\s)#.*$', '', raw).strip()
+        if not line:
+            continue
+        spec, *options = re.split(r'\s+(?=--)', line)
+        if spec.startswith('-'):
+            raise Refused('loose', f'line {number}: "{clean(line, 60)}" is an option, not a package with its version')
+        if any(not HASH_OPTION.match(o) for o in options):
+            raise Refused('loose', f'line {number}: only --hash=<algorithm>:<hex digits> may follow a package')
+        name_version = spec.split(';', 1)[0].strip()
+        if not REQUIREMENT.match(name_version):
+            raise Refused('loose', f'line {number}: "{clean(name_version, 60)}" has no exact version (package==version)')
+        count += 1
+        kept.append(' '.join([spec.strip(), *options]))
+    return kept if keep else count
+
+
+def declares_no_dependencies(repo):
+    """A pyproject.toml whose project names no package (then an empty lock file is enough)."""
+    path = os.path.join(repo, 'pyproject.toml')
+    if os.path.exists(os.path.join(repo, 'setup.py')) or not os.path.exists(path):
+        return False
+    try:
+        import tomllib
+        with open(path, 'rb') as f:
+            project = tomllib.load(f).get('project', {})
+    except (OSError, ValueError):
+        return False
+    deps = project.get('dependencies', [])
+    return isinstance(deps, list) and not deps and 'dependencies' not in project.get('dynamic', [])
+
+
+def detect_lock(repo):
+    """Which lock file, refused when there is none, it has loose versions, or nothing it names can be installed here."""
+    exists = lambda n: os.path.isfile(os.path.join(repo, n)) and not os.path.islink(os.path.join(repo, n))  # noqa: E731
+    for name in ('requirements.lock', 'requirements.txt'):
+        if exists(name):
+            with open(os.path.join(repo, name), 'rb') as f:
+                count = len(checked_requirements(f.read(512 * 1024)))
+            if count == 0 and not declares_no_dependencies(repo):
+                raise Refused('no_lock', f'{name} names no package, and the project does not say that it needs none (pyproject.toml without dependencies)')
+            return 'python', name
+    if exists('uv.lock'):
+        return 'python', 'uv.lock'
+    if exists('package-lock.json'):
+        return 'node', 'package-lock.json'
+    if exists('yarn.lock'):
+        return 'node', 'yarn.lock'
+    if exists('pnpm-lock.yaml'):
+        raise Refused('unsupported', 'pnpm-lock.yaml: pnpm is not in this workspace; a project with package-lock.json or yarn.lock is')
+    raise Refused('no_lock', 'no lock file: a project needs requirements.txt (or requirements.lock) with exact versions, uv.lock, package-lock.json or yarn.lock')
+
+
+UV_CONVERT = r'''
+import json, sys, tomllib
+from pip._vendor.packaging.markers import Marker
+from pip._vendor.packaging.utils import canonicalize_name
+lock = tomllib.load(open(sys.argv[1], "rb"))
+packages = {}
+for p in lock.get("package", []):
+    packages.setdefault(canonicalize_name(p["name"]), []).append(p)
+roots = [p for ps in packages.values() for p in ps if isinstance(p.get("source"), dict) and (p["source"].get("editable") == "." or p["source"].get("virtual") == ".")]
+if len(roots) != 1:
+    sys.exit("uv.lock: the project itself is not found in it")
+def ok(marker, extra=""):
+    return not marker or Marker(marker).evaluate({"extra": extra})
+want, todo, out = {}, [(roots[0], ())], []
+while todo:
+    pkg, extras = todo.pop()
+    deps = list(pkg.get("dependencies", []))
+    for e in extras:
+        deps += pkg.get("optional-dependencies", {}).get(e, [])
+    for d in deps:
+        if not ok(d.get("marker")):
+            continue
+        name = canonicalize_name(d["name"])
+        choices = [p for p in packages.get(name, []) if "version" not in d or p.get("version") == d["version"]]
+        if len(choices) != 1:
+            sys.exit(f"uv.lock: {d['name']} cannot be told apart")
+        p = choices[0]
+        src = p.get("source", {})
+        if src.get("registry") not in ("https://pypi.org/simple", "https://pypi.org/simple/"):
+            sys.exit(f"uv.lock: {p['name']} does not come from PyPI ({next(iter(src), 'no source')})")
+        key = (name, p["version"])
+        new_extras = tuple(sorted(set(d.get("extra", [])) - set(want.get(key, ()))))
+        if key in want and not new_extras:
+            continue
+        want[key] = tuple(sorted(set(want.get(key, ())) | set(new_extras)))
+        todo.append((p, new_extras))
+for (name, version) in sorted(want):
+    p = next(q for q in packages[name] if q["version"] == version)
+    hashes = [w["hash"] for w in p.get("wheels", []) if "hash" in w] + ([p["sdist"]["hash"]] if "hash" in p.get("sdist", {}) else [])
+    if not hashes:
+        sys.exit(f"uv.lock: {p['name']} has no hash")
+    out.append(f"{p['name']}=={version} " + " ".join(f"--hash={h}" for h in hashes))
+print("\n".join(out))
+'''
+
+
+def console_scripts(repo, env_dir):
+    """The project's own commands ([project.scripts]), made without running its build."""
+    path = os.path.join(repo, 'pyproject.toml')
+    try:
+        import tomllib
+        with open(path, 'rb') as f:
+            scripts = tomllib.load(f).get('project', {}).get('scripts', {})
+    except (OSError, ValueError):
+        return []
+    made = []
+    python = os.path.join(env_dir, 'bin', 'python')
+    for name, target in list(scripts.items())[:20] if isinstance(scripts, dict) else []:
+        if not isinstance(name, str) or not re.match(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$', name) or not isinstance(target, str):
+            continue
+        # The environment's own programs are never replaced by a command of the project's.
+        if re.match(r'^(python|pip|activate|Activate|deactivate)', name):
+            continue
+        m = re.match(r'^([A-Za-z_][A-Za-z0-9_.]*)\s*:\s*([A-Za-z_][A-Za-z0-9_.]*)$', target.strip())
+        if not m:
+            continue
+        module, func = m.groups()
+        dest = os.path.join(env_dir, 'bin', name)
+        with open(dest, 'w') as f:
+            f.write(f'#!{python}\nimport sys\nfrom {module} import {func.split(".")[0]} as _entry\n'
+                    + ''.join(f'_entry = _entry.{part}\n' for part in func.split('.')[1:])
+                    + 'sys.exit(_entry())\n')
+        os.chmod(dest, 0o755)
+        made.append(name)
+    return made
+
+
+COMMAND = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
+
+
+def node_commands(repo):
+    """
+    The project's own commands, as its package.json names them ("bin"),
+    never a dependency's. Each is a path inside the checkout; the runner decides which go on an
+    assistant's search path.
+    """
+    try:
+        with open(os.path.join(repo, 'package.json'), 'rb') as f:
+            pkg = json.loads(f.read(256 * 1024))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(pkg, dict):
+        return []
+    declared = pkg.get('bin')
+    name = pkg.get('name')
+    if isinstance(declared, str) and isinstance(name, str):
+        declared = {name.split('/')[-1]: declared}
+    if not isinstance(declared, dict):
+        return []
+    out = []
+    for command, target in list(declared.items())[:20]:
+        if not isinstance(command, str) or not COMMAND.match(command) or not isinstance(target, str):
+            continue
+        rel = os.path.normpath(target)
+        if os.path.isabs(rel) or rel == '..' or rel.startswith('../') or rel.startswith('.git'):
+            continue
+        out.append({'name': command, 'path': os.path.join('repo', rel)})
+    return out
+
+
+def env_vars(args, slot):
+    env = {k: os.environ[k] for k in GIT_ENV_KEEP if k in os.environ}
+    env.setdefault('PATH', '/usr/local/bin:/usr/bin:/bin')
+    env.update(HOME=os.path.join(slot, 'home'), TMPDIR=os.path.join(slot, 'tmp'), LANG='C.UTF-8', NO_PROXY='', no_proxy='',
+               PIP_DISABLE_PIP_VERSION_CHECK='1', PIP_NO_INPUT='1', PIP_CONFIG_FILE=os.devnull, PYTHONNOUSERSITE='1',
+               npm_config_userconfig=os.devnull, npm_config_globalconfig=os.devnull, npm_config_update_notifier='false',
+               npm_config_fund='false', npm_config_audit='false', NODE_OPTIONS='--max-old-space-size=1536')
+    proxy = args.get('proxy')
+    if isinstance(proxy, str) and proxy:
+        env['https_proxy'] = env['HTTPS_PROXY'] = env['http_proxy'] = env['HTTP_PROXY'] = proxy
+        env['NODE_USE_ENV_PROXY'] = '1'
+    ca = args.get('ca')
+    if isinstance(ca, str) and ca:
+        env['PIP_CERT'] = ca
+        env['NODE_EXTRA_CA_CERTS'] = ca
+        env['npm_config_cafile'] = ca
+    return env
+
+
+def op_env(args):
+    """
+    The project's environment from its lock file, as the project's user, through the proxy
+    (the package index and the project's hosts), with limits. Answers {kind, lockFile, scripts, log}.
+    """
+    slot = slot_dir(args)
+    repo = os.path.join(slot, 'repo')
+    if not os.path.isdir(repo):
+        raise Refused('missing', 'the project is not fetched yet')
+    kind, lock = detect_lock(repo)
+    clock = Clock(ENV_SECONDS)
+    env = env_vars(args, slot)
+    limits = limiter(fsize=ENV_FILE_MAX, cpu=ENV_SECONDS, nofile=4096)
+    log = []
+
+    def step(argv, cwd, what, input_bytes=None):
+        code, out, err = run(argv, env, cwd, clock, limits, out_max=MiB, input_bytes=input_bytes)
+        log.append(out.decode('utf-8', 'replace') + err.decode('utf-8', 'replace'))
+        if code != 0:
+            raise Refused('env_failed', what)
+        return out
+
+    try:
+        if kind == 'python':
+            target = os.path.join(slot, 'env')
+            building = os.path.join(slot, 'env.new')
+            remove(building)
+            step([args.get('python') or 'python3', '-m', 'venv', '--system-site-packages', building], slot, 'the Python environment could not be made')
+            pip = os.path.join(building, 'bin', 'pip')
+            index = args.get('index') or 'https://pypi.org/simple'
+            if lock == 'uv.lock':
+                raw = step([os.path.join(building, 'bin', 'python'), '-I', '-c', UV_CONVERT, os.path.join(repo, 'uv.lock')], repo, 'uv.lock could not be read')
+            else:
+                with open(os.path.join(repo, lock), 'rb') as f:
+                    raw = f.read(512 * 1024)
+            # Pip gets the lines checked here, written by this program, and nothing else.
+            lines = checked_requirements(raw)
+            if lines:
+                req_file = os.path.join(slot, 'tmp', 'requirements.checked.txt')
+                with open(req_file, 'w', encoding='utf-8') as f:
+                    f.write('\n'.join(lines) + '\n')
+                hashed = all('--hash=' in line for line in lines)
+                if any('--hash=' in line for line in lines) and not hashed:
+                    raise Refused('loose', 'some packages carry a hash and some do not: pip takes all or none')
+                step([pip, 'install', '--no-deps', '--only-binary=:all:', '--index-url', index, '--progress-bar', 'off', *(['--require-hashes'] if hashed else []), '-r', req_file], repo,
+                     f'the packages {lock} names could not be installed (only wheels are installed: building one from source would run its code)')
+            # The project itself: on the path, without running its build (its own commands are made below).
+            site = subprocess.run([os.path.join(building, 'bin', 'python'), '-I', '-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])'],
+                                  capture_output=True, text=True, env=env, timeout=60).stdout.strip()
+            if site and os.path.isdir(site):
+                with open(os.path.join(site, 'board-project.pth'), 'w') as f:
+                    f.write(f'{repo}\n' + (f'{os.path.join(repo, "src")}\n' if os.path.isdir(os.path.join(repo, 'src')) else ''))
+            scripts = console_scripts(repo, building)
+            remove(target)
+            os.rename(building, target)
+            # The scripts name the environment's python by the folder they were made in.
+            for name in scripts:
+                p = os.path.join(target, 'bin', name)
+                with open(p) as f:
+                    text = f.read()
+                with open(p, 'w') as f:
+                    f.write(text.replace(building, target, 1))
+            # A venv names its own folder in its activation scripts and pyvenv.cfg; neither matters here.
+            commands = [{'name': name, 'path': os.path.join('env', 'bin', name)} for name in scripts]
+            return {'ok': True, 'kind': kind, 'lockFile': lock, 'scripts': scripts, 'commands': commands, 'log': tail(log)}
+        # Node: in the checkout, without lifecycle scripts, without the project's own configuration.
+        registry = args.get('registry') or 'https://registry.npmjs.org/'
+        env['npm_config_registry'] = registry
+        if lock == 'package-lock.json':
+            step(['npm', 'ci', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund', f'--registry={registry}'], repo, 'npm ci failed')
+        else:
+            env['YARN_CACHE_FOLDER'] = os.path.join(slot, 'home', '.yarn-cache')
+            step(['yarn', 'install', '--frozen-lockfile', '--ignore-scripts', '--non-interactive', '--no-default-rc', '--production', f'--registry={registry}'], repo, 'yarn install failed')
+        commands = node_commands(repo)
+        return {'ok': True, 'kind': kind, 'lockFile': lock, 'scripts': [c['name'] for c in commands], 'commands': commands, 'log': tail(log)}
+    except Refused as e:
+        return {'ok': False, 'code': e.code, 'error': e.message, 'kind': kind, 'lockFile': lock, 'log': tail(log)}
+
+
+def tail(parts):
+    """
+    The end of a build's own output, for the builder as the project's text: cleaned by the shared
+    list (card_text: what does not show as itself is written out as its code, a line feed and a tab
+    aside), so that only a line feed starts a line, which the runner marks with "| ". Cut from its
+    end after the cleaning, at a line's start where one is near.
+    """
+    text = card_text(''.join(parts))[-ENV_LOG_MAX:]
+    cut = text.find('\n')
+    return text[cut + 1:] if 0 <= cut < 200 and len(text) >= ENV_LOG_MAX else text
+
+
+def op_lock(args):
+    """Before an environment: which lock file the checkout has, or why it has none that counts (packages: their lock)."""
+    slot = slot_dir(args)
+    repo = os.path.join(slot, 'repo')
+    if not os.path.isdir(repo) and os.path.isfile(os.path.join(slot, 'packages.lock')):
+        return {'ok': True, 'kind': 'python', 'lockFile': 'packages.lock'}
+    if not os.path.isdir(repo):
+        raise Refused('missing', 'the project is not fetched yet')
+    kind, lock = detect_lock(repo)
+    return {'ok': True, 'kind': kind, 'lockFile': lock}
+
+
+# --------------------------------------------------------------------------- packages from PyPI
+
+SHA256_HEX = re.compile(r'^[0-9a-f]{64}$')
+# One line of a lock, as PACKAGE_LOCK_LINE of the request's description (hub/src/shared/project-request.ts).
+PACKAGE_LOCK_LINE = re.compile(r'^([A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?)==([A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?)((?: --hash=sha256:[0-9a-f]{64})+)$')
+
+
+def package_key(name):
+    """A package's name as PyPI compares names."""
+    return re.sub(r'[-_.]+', '-', name.lower())
+
+
+def checked_lock(text, sha256, main):
+    """
+    The lock as the runner handed it, checked again here, as the project's user: its sha256 is the
+    one the person's yes names, it is within its bounds, every line is name==version with one or more
+    sha256 hashes and nothing else, each package once, and the main package is one of them. Returns
+    its packages as (name, version).
+    """
+    if not isinstance(text, str) or not text or not isinstance(sha256, str) or not SHA256_HEX.match(sha256):
+        raise Refused('bad_request', 'a lock and its sha256 are needed')
+    raw = text.encode('utf-8')
+    if len(raw) > PACKAGE_LOCK_MAX_BYTES:
+        raise Refused('loose', f'the lock is larger than {PACKAGE_LOCK_MAX_BYTES // 1024} KB')
+    import hashlib
+    if hashlib.sha256(raw).hexdigest() != sha256:
+        raise Refused('loose', 'the lock is not the one the person agreed to (its sha256 differs)')
+    lines = (text[:-1] if text.endswith('\n') else text).split('\n')
+    if len(lines) > PACKAGE_LOCK_MAX_LINES:
+        raise Refused('loose', f'the lock names more than {PACKAGE_LOCK_MAX_LINES} packages')
+    packages, seen = [], set()
+    for number, line in enumerate(lines, 1):
+        m = PACKAGE_LOCK_LINE.match(line)
+        if not m:
+            raise Refused('loose', f'line {number} of the lock is not name==version followed by --hash=sha256:<64 hex digits>')
+        key = package_key(m.group(1))
+        if key in seen:
+            raise Refused('loose', f'line {number} of the lock names {m.group(1)} a second time')
+        seen.add(key)
+        packages.append((m.group(1), m.group(2)))
+    if not isinstance(main, str) or package_key(main) not in seen:
+        raise Refused('loose', 'the main package is not a line of the lock')
+    return packages
+
+
+def site_packages(env_dir):
+    """The environment's own folder of packages (a venv's lib/pythonX.Y/site-packages)."""
+    lib = os.path.join(env_dir, 'lib')
+    for name in sorted(os.listdir(lib)) if os.path.isdir(lib) else []:
+        site = os.path.join(lib, name, 'site-packages')
+        if re.match(r'^python3\.[0-9]+$', name) and os.path.isdir(site) and not os.path.islink(site):
+            return site
+    return None
+
+
+def main_commands(env_dir, main, version):
+    """
+    The main package's own commands: the console scripts its installed metadata names
+    (entry_points.txt of its .dist-info, read as a file, no code of it run), those pip made in the
+    environment's bin. Never another package's.
+    """
+    import configparser
+    site = site_packages(env_dir)
+    if not site:
+        return []
+    for entry in sorted(os.listdir(site)):
+        info = os.path.join(site, entry)
+        if not entry.endswith('.dist-info') or not os.path.isdir(info) or os.path.islink(info):
+            continue
+        try:
+            with open(os.path.join(info, 'METADATA'), 'rb') as f:
+                head = f.read(64 * 1024).decode('utf-8', 'replace')
+        except OSError:
+            continue
+        name = re.search(r'^Name:[ \t]*(\S+)[ \t]*$', head, re.M)
+        found = re.search(r'^Version:[ \t]*(\S+)[ \t]*$', head, re.M)
+        if not name or package_key(name.group(1)) != package_key(main) or not found or found.group(1) != version:
+            continue
+        points = os.path.join(info, 'entry_points.txt')
+        if not os.path.isfile(points) or os.path.islink(points):
+            return []
+        parser = configparser.ConfigParser(interpolation=None, delimiters=('=',), strict=False)
+        parser.optionxform = str
+        try:
+            with open(points, 'rb') as f:
+                parser.read_string(f.read(64 * 1024).decode('utf-8', 'replace'))
+        except configparser.Error:
+            return []
+        names = list(parser['console_scripts'].keys())[:20] if parser.has_section('console_scripts') else []
+        out = []
+        for command in names:
+            if not COMMAND.match(command) or re.match(r'^(python|pip|activate|Activate|deactivate)', command):
+                continue
+            made = os.path.join(env_dir, 'bin', command)
+            if os.path.isfile(made) and not os.path.islink(made):
+                out.append(command)
+        return out
+    return []
+
+
+def moved_scripts(building, target):
+    """
+    pip's scripts in bin name the environment's python by the folder they were made in; they name the
+    folder they will be in. Only a first line that is that folder's python is changed.
+    """
+    bin_dir = os.path.join(building, 'bin')
+    old = f'#!{building}/bin/'.encode()
+    for name in os.listdir(bin_dir):
+        p = os.path.join(bin_dir, name)
+        if os.path.islink(p) or not os.path.isfile(p) or os.path.getsize(p) > MiB:
+            continue
+        with open(p, 'rb') as f:
+            text = f.read()
+        if text.startswith(old):
+            mode = os.stat(p).st_mode & 0o777
+            with open(p, 'wb') as f:
+                f.write(f'#!{target}/bin/'.encode() + text[len(old):])
+            os.chmod(p, mode)
+
+
+def write_file(slot, name, text, mode=0o640):
+    """A file of the slot, written whole under another name first and then put in place."""
+    written = os.path.join(slot, f'{name}.{os.getpid()}')
+    with open(written, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.chmod(written, mode)
+    os.rename(written, os.path.join(slot, name))
+
+
+def op_packages(args):
+    """
+    A project of packages: its lock checked again here, its environment built beside the one in
+    force (env.new), as the project's user, through the proxy to the package index alone. pip gets
+    the lock's own lines and installs exactly them: no dependency of its own (--no-deps), wheels only
+    (--only-binary: building one would run its code), each file against a hash of its line
+    (--require-hashes), no configuration (PIP_CONFIG_FILE is the null device, the environment is this
+    program's), no cache, no index but the one given. Only when that succeeded does the new
+    environment take the old one's place, with its lock; packages.sha256 is written last. When it
+    failed, the old lock and environment stay as they were. Answers {commands, log}.
+    """
+    slot = slot_dir(args)
+    lock = args.get('lock')
+    sha = args.get('sha256')
+    main = args.get('package')
+    packages = checked_lock(lock, sha, main)
+    version = next(v for n, v in packages if package_key(n) == package_key(main))
+    clock = Clock(ENV_SECONDS)
+    env = env_vars(args, slot)
+    limits = limiter(fsize=ENV_FILE_MAX, cpu=ENV_SECONDS, nofile=4096)
+    log = []
+    target = os.path.join(slot, 'env')
+    building = os.path.join(slot, 'env.new')
+    staged = os.path.join(slot, 'packages.lock.new')
+
+    def step(argv, what):
+        code, out, err = run(argv, env, slot, clock, limits, out_max=MiB)
+        log.append(out.decode('utf-8', 'replace') + err.decode('utf-8', 'replace'))
+        if code != 0:
+            raise Refused('env_failed', what)
+
+    private_dir(os.path.join(slot, 'home'))
+    private_dir(os.path.join(slot, 'tmp'))
+    # What a build that was stopped left goes first.
+    for entry in os.listdir(slot):
+        if entry.startswith('env.old-'):
+            remove(os.path.join(slot, entry))
+    remove(building)
+    remove(staged)
+    try:
+        write_file(slot, 'packages.lock.new', lock)
+        # Its own environment: nothing of the image's packages is on its path. -I: nothing of the
+        # slot's folder (where its code writes) is on the path of the python that makes it.
+        step([args.get('python') or 'python3', '-I', '-m', 'venv', building], 'the Python environment could not be made')
+        index = args.get('index') or 'https://pypi.org/simple'
+        ca = args.get('ca')
+        step([os.path.join(building, 'bin', 'python'), '-I', '-m', 'pip', 'install', '--no-deps', '--only-binary=:all:', '--require-hashes',
+              '--no-cache-dir', '--no-input', '--disable-pip-version-check', '--progress-bar', 'off', '--index-url', index,
+              *(['--cert', ca] if isinstance(ca, str) and ca else []), '-r', staged],
+             'the packages of the lock could not be installed (only ready-made packages are installed, each checked against its hash)')
+        commands = main_commands(building, main, version)
+        moved_scripts(building, target)
+        # The swap: packages.sha256 goes first and comes last, so that a swap that stops half way is
+        # never taken for a whole environment (the runner builds it again).
+        remove(os.path.join(slot, 'packages.sha256'))
+        old = os.path.join(slot, f'env.old-{os.getpid()}')
+        if os.path.lexists(target):
+            os.rename(target, old)
+        os.rename(building, target)
+        os.rename(staged, os.path.join(slot, 'packages.lock'))
+        remove(old)
+        # What a repository of this name left (a project that was removed and added again) goes.
+        remove(os.path.join(slot, 'repo'))
+        remove(os.path.join(slot, 'commit'))
+        write_file(slot, 'packages.sha256', sha + '\n')
+        return {'ok': True, 'kind': 'python', 'lockFile': 'packages.lock', 'scripts': commands,
+                'commands': [{'name': c, 'path': os.path.join('env', 'bin', c)} for c in commands], 'log': tail(log)}
+    except Refused as e:
+        remove(building)
+        remove(staged)
+        return {'ok': False, 'code': e.code, 'error': e.message, 'log': tail(log)}
+    except OSError:
+        remove(building)
+        remove(staged)
+        raise
+
+
+OPS = {
+    'prepare': op_prepare, 'clear': op_clear, 'head': op_head, 'state': op_state, 'du': op_du,
+    'resolve': op_resolve, 'fetch': op_fetch, 'inspect': op_inspect, 'compare': op_compare,
+    'install': op_install, 'drop-stage': op_drop_stage, 'env': op_env, 'lock': op_lock, 'diff': op_diff,
+    'packages': op_packages,
+}
+
+
+def out_of_time(_signum, _frame):
+    raise Refused('timeout', 'the step took longer than it may')
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0] not in OPS:
+        print('usage: board-project ' + '|'.join(OPS) + ' (arguments as JSON on standard input)', file=sys.stderr)
+        return 2
+    if os.getuid() == 0:
+        print('board-project: runs as a project\'s user, never as root', file=sys.stderr)
+        return 2
+    os.umask(0o022)
+    try:
+        args = json.loads(sys.stdin.read(ARGS_MAX) or '{}')
+        if not isinstance(args, dict):
+            raise ValueError
+    except ValueError:
+        answer({'ok': False, 'code': 'bad_request', 'error': 'the arguments are not a JSON object'})
+        return 0
+    # Every op has a time limit, also those that only walk the folder (clear, du).
+    signal.signal(signal.SIGALRM, out_of_time)
+    signal.alarm(OP_SECONDS.get(argv[0], 60))
+    try:
+        answer(OPS[argv[0]](args))
+    except Refused as e:
+        answer({'ok': False, 'code': e.code, 'error': e.message})
+    except OSError as e:
+        answer({'ok': False, 'code': 'os_error', 'error': f'{e.strerror or e}'[:200]})
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,122 @@
+// Whether the hub answers right now. While the hub is replaced (an upgrade takes a few seconds), the
+// reverse proxy in front of it answers for it: a 404, 502, 503 or 504 with a plain-text or HTML
+// body, or no answer at all. None of that is an answer of the hub, and none of it is ever shown as
+// the outcome of what the user did.
+//
+// The hub's own answers are JSON: a success, or `{ "error": { "code", "message" } }`. Anything
+// else marks the hub as unreachable; the shell then asks `/api/health` with a growing pause until
+// it answers, shows one banner meanwhile (ReachBanner), and lets everything that waits go again:
+// reads retry quietly, writes that are safe to repeat are sent again, and a chat message is sent
+// again with the key it had, so that the hub stores it once even if it arrived the first time.
+
+import { t } from './i18n/index.ts';
+
+/** The hub did not answer: the server is restarting, or the network is gone. */
+export class UnreachableError extends Error {
+  constructor() {
+    super(t('The server is restarting. Nothing was changed yet; it is tried again when it is back.'));
+    this.name = 'UnreachableError';
+  }
+}
+
+let down = false;
+let probing = false;
+const listeners = new Set<() => void>();
+let waiters: (() => void)[] = [];
+
+function notify(): void {
+  for (const listener of [...listeners]) listener();
+}
+
+/** For useSyncExternalStore: true while the hub does not answer. */
+export const hubDown = (): boolean => down;
+
+export function subscribeReach(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const PROBE_FIRST_MS = 750;
+const PROBE_MAX_MS = 8000;
+
+/** Marks the hub as unreachable and starts asking `/api/health` until it answers. */
+function markDown(): void {
+  if (!down) {
+    down = true;
+    notify();
+  }
+  if (probing) return;
+  probing = true;
+  let pause = PROBE_FIRST_MS;
+  const probe = async (): Promise<void> => {
+    let back = false;
+    try {
+      const res = await fetch('/api/health', { cache: 'no-store', headers: { Accept: 'application/json' } });
+      back = res.ok && isJson(res) && ((await res.json()) as { ok?: unknown }).ok === true;
+    } catch {
+      back = false;
+    }
+    if (back) {
+      probing = false;
+      markUp();
+      return;
+    }
+    pause = Math.min(pause * 1.6, PROBE_MAX_MS);
+    window.setTimeout(() => void probe(), pause);
+  };
+  window.setTimeout(() => void probe(), PROBE_FIRST_MS);
+}
+
+function markUp(): void {
+  if (down) {
+    down = false;
+    notify();
+  }
+  const ready = waiters;
+  waiters = [];
+  for (const resolve of ready) resolve();
+}
+
+/** Resolves once the hub answers again (at once when it does now). */
+export function whenBack(): Promise<void> {
+  if (!down) return Promise.resolve();
+  return new Promise((resolve) => waiters.push(resolve));
+}
+
+function isJson(res: Response): boolean {
+  return /^application\/json\b/i.test(res.headers.get('content-type') ?? '');
+}
+
+/**
+ * fetch, telling the hub's own answers from everything else. A network failure, and an error status
+ * without the hub's JSON error body, mark the hub as unreachable and throw UnreachableError; any
+ * answer of the hub (also an error) is returned as it is.
+ */
+export async function hubFetch(input: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(input, init);
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') throw error;
+    markDown();
+    throw new UnreachableError();
+  }
+  if (res.ok || isJson(res)) {
+    if (down && res.ok) markUp();
+    return res;
+  }
+  markDown();
+  throw new UnreachableError();
+}
+
+/** A read: it waits for the hub quietly, as long as it takes, and is asked again. */
+export async function hubGet(input: string, init?: RequestInit): Promise<Response> {
+  for (;;) {
+    try {
+      return await hubFetch(input, init);
+    } catch (error) {
+      if (!(error instanceof UnreachableError)) throw error;
+      await whenBack();
+    }
+  }
+}

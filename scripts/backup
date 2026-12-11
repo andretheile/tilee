@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Writes dated archives of the hub's data volume and of every workspace's repo volume (the board's
+# files and its git history), and a dump of every workspace's database, into <target folder>/<UTC
+# date and time>/, with a SHA256SUMS file.
+#
+#   scripts/backup /srv/backups/board
+#   scripts/backup /srv/backups/board --files    also the file spaces, into
+#                                                <target folder>/files/<volume>/, copying only what
+#                                                is new or changed since the last time
+#   scripts/backup /srv/backups/board ann bob    only these workspaces (and the hub's data)
+#
+# The workspaces' home volumes (board-ws-*-home) are never included: they hold the agent CLIs'
+# logins. Nor are the widgets' Python environments in a repo (.board/venvs), which `bin/board venv`
+# makes again from each widget's requirements.txt. Each container is paused for the seconds its volume is read, so that the hub's SQLite
+# files and a workspace's git repository are copied in a consistent state. A workspace's database
+# is dumped by its own server (pg_dump as backup, through the container: what the workspace made),
+# which needs no pause; a workspace that is not running gets an archive of its stopped
+# database volume instead. The target folder, everything in it and every archive are readable only
+# by the user who runs this script.
+#
+# Settings (environment): BOARD_HUB_VOLUME (default board-hub-data), BOARD_BACKUP_IMAGE (an image
+# with sh and tar, default board-hub:latest); the file spaces are copied with BOARD_WORKSPACE_IMAGE.
+# A database comes back with scripts/restore-database; the rest is restored by hand: see
+# docker/README.md.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+HUB_VOLUME="${BOARD_HUB_VOLUME:-board-hub-data}"
+BACKUP_IMAGE="${BOARD_BACKUP_IMAGE:-board-hub:latest}"
+
+with_files=0
+target_arg=""
+only=()
+bad=0
+for arg in "$@"; do
+  case "$arg" in
+    --files) with_files=1 ;;
+    -*) bad=1 ;;
+    *) if [[ -z "$target_arg" ]]; then target_arg="$arg"; else check_handle "$arg"; only+=("$arg"); fi ;;
+  esac
+done
+if [[ -z "$target_arg" || "$bad" == 1 ]]; then
+  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+fi
+# The volumes of one kind (repo, db, files) of the workspaces to back up: all, or those named.
+workspace_volumes() {
+  local kind="$1" volume handle
+  while IFS= read -r volume; do
+    [[ -n "$volume" ]] || continue
+    handle="${volume#board-ws-}"
+    handle="${handle%-"$kind"}"
+    if [[ ${#only[@]} -gt 0 ]]; then
+      local wanted=0 h
+      for h in "${only[@]}"; do [[ "$h" == "$handle" ]] && wanted=1; done
+      [[ "$wanted" == 1 ]] || continue
+    fi
+    printf '%s\n' "$volume"
+  done < <(docker volume ls --format '{{.Name}}' | grep -E "^board-ws-.+-$kind\$" | sort || true)
+}
+mkdir -p "$target_arg"
+target="$(cd "$target_arg" && pwd)"
+# mkdir -p leaves an existing folder's rights as they are, so they are set here.
+chmod 700 "$target" 2>/dev/null || die "cannot make $target readable only by you; use a folder you own"
+docker image inspect "$BACKUP_IMAGE" >/dev/null 2>&1 || die "image $BACKUP_IMAGE not found; run scripts/up first, or set BOARD_BACKUP_IMAGE"
+
+stamp="$(date -u +%Y-%m-%dT%H%M%SZ)"
+dir="$target/$stamp"
+mkdir -m 700 "$dir"
+owner="$(id -u):$(id -g)"
+
+paused=""
+unpause() {
+  if [[ -n "$paused" ]]; then docker unpause "$paused" >/dev/null 2>&1 || true; fi
+  paused=""
+}
+trap unpause EXIT
+
+# Archives one volume into $dir/<volume>.tar.gz, with the volume mounted read-only in a container
+# that has no network. It runs as root so that it can read every file; the archive is written with
+# mode 0600 and then given to the user who runs this script.
+archive() {
+  local volume="$1" container="$2"
+  [[ "$volume" != *-home ]] || die "refusing to archive $volume: home volumes hold agent logins"
+  if [[ -n "$container" ]] && container_running "$container"; then
+    docker pause "$container" >/dev/null
+    paused="$container"
+  fi
+  docker run --rm --network none --user 0 --entrypoint sh \
+    --mount "type=volume,source=$volume,target=/source,readonly" \
+    --mount "type=bind,source=$dir,target=/backup" \
+    "$BACKUP_IMAGE" -c 'umask 077 && tar -czf "/backup/$1.tar.gz" --exclude=./.board/venvs -C /source . && chown "$2" "/backup/$1.tar.gz" && chmod 600 "/backup/$1.tar.gz"' sh "$volume" "$owner"
+  unpause
+  chmod 600 "$dir/$volume.tar.gz"
+  echo "  $volume.tar.gz ($(du -h "$dir/$volume.tar.gz" | cut -f1))"
+}
+
+echo "Backing up into $dir"
+count=0
+if volume_exists "$HUB_VOLUME"; then
+  archive "$HUB_VOLUME" "$HUB_CONTAINER"
+  count=$((count + 1))
+else
+  echo "  (no hub volume $HUB_VOLUME)" >&2
+fi
+
+# Repo volumes only, by name: board-ws-<handle>-repo.
+while IFS= read -r volume; do
+  [[ -n "$volume" ]] || continue
+  handle="${volume#board-ws-}"
+  handle="${handle%-repo}"
+  archive "$volume" "board-ws-$handle"
+  count=$((count + 1))
+done < <(workspace_volumes repo)
+
+# Each workspace's database, dumped by its own server while it runs; the files of a
+# stopped server otherwise. A volume that was looked at and is empty holds no database and is
+# skipped; one that cannot be looked at counts as holding one, so that its dump or archive is tried
+# and a failure is said as such.
+while IFS= read -r volume; do
+  [[ -n "$volume" ]] || continue
+  handle="${volume#board-ws-}"
+  handle="${handle%-db}"
+  set_names "$handle"
+  presence="$(database_presence "$volume" "$BACKUP_IMAGE" || true)"
+  if [[ "$presence" == absent ]]; then
+    echo "  $volume: no database yet (skipped)"
+    continue
+  fi
+  if container_running "$CONTAINER"; then
+    out="$dir/$volume.dump"
+    if dump_database >"$out" 2>"$dir/.dump-error"; then
+      chmod 600 "$out"
+      rm -f "$dir/.dump-error"
+      echo "  $volume.dump ($(du -h "$out" | cut -f1), by the workspace's own server)"
+    else
+      rm -f "$out"
+      echo "  $volume: the dump failed: $(head -c 300 "$dir/.dump-error")" >&2
+      rm -f "$dir/.dump-error"
+      echo "  (its database is not in this backup; start the workspace, or back up the stopped volume)" >&2
+      continue
+    fi
+  else
+    archive "$volume" ""
+    echo "  ($volume was not running: these are the files of the stopped server)"
+  fi
+  count=$((count + 1))
+done < <(workspace_volumes db)
+
+[[ "$count" -gt 0 ]] || die "nothing to back up"
+
+# The file spaces, only when asked, into a copy per volume that each run brings up to
+# date: what is new or changed is copied, what was deleted stays in the copy. Read-only, without a
+# network, as root so that every file can be read; the copy then belongs to the user who runs this.
+if [[ "$with_files" == 1 ]]; then
+  docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 || die "image $WORKSPACE_IMAGE not found; it copies the file spaces (set BOARD_WORKSPACE_IMAGE)"
+  mkdir -p -m 700 "$target/files"
+  chmod 700 "$target/files"
+  while IFS= read -r volume; do
+    [[ -n "$volume" ]] || continue
+    mkdir -p -m 700 "$target/files/$volume"
+    # Kept originals (/files/kept/) are taken first before the rest of /files.
+    docker run --rm --network none --user 0 --entrypoint sh \
+      --mount "type=volume,source=$volume,target=/source,readonly" \
+      --mount "type=bind,source=$target/files/$volume,target=/copy" \
+      "$WORKSPACE_IMAGE" -c 'umask 077 && { if [ -d /source/kept ] && [ ! -L /source/kept ]; then mkdir -p /copy/kept && cp -a --update=older --no-preserve=ownership /source/kept/. /copy/kept/; fi; } && cp -a --update=older --no-preserve=ownership /source/. /copy/ && chown -R -h "$1" /copy && chmod -R go-rwx /copy' sh "$owner"
+    echo "  $volume -> files/$volume ($(du -sh "$target/files/$volume" | cut -f1) in the copy)"
+  done < <(workspace_volumes files)
+else
+  echo "  (the file spaces are left out; scripts/backup <folder> --files copies them)"
+fi
+
+(
+  cd "$dir"
+  set -- *.tar.gz *.dump
+  files=()
+  for f in "$@"; do [[ -e "$f" ]] && files+=("$f"); done
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -- ${files[@]+"${files[@]}"}; else shasum -a 256 -- ${files[@]+"${files[@]}"}; fi
+) >"$dir/SHA256SUMS"
+chmod 600 "$dir/SHA256SUMS"
+
+# Nothing in the new folder may be readable by anyone else.
+wide="$(find "$dir" \( -type d ! -perm 700 \) -o \( -type f ! -perm 600 \) | head -n 3)"
+[[ -z "$wide" ]] || die "readable by others: $wide"
+echo "Wrote $count archive(s) and SHA256SUMS, readable only by you. Copy the folder off this server, together with .env."

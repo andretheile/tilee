@@ -1,0 +1,405 @@
+// Server mode: the First steps card at the top of a person's own board. It looks like a tile, but the
+// page draws it: it is not in board.json, not handed to a workspace, not shared and not on a page. It
+// says what the board is, and leads through four steps: a ready-made tile, a workspace, the AI, and the
+// first tile of one's own. Each step's state comes from what the page already knows of the account.
+//
+// It shows by itself while the account is not past the first steps and the person has not hidden it;
+// "Hide" is kept in this browser for the account (first-steps.ts), and the account menu's "First steps"
+// shows it again. An account is past them once its board has a tile, its workspace is ready and the
+// person has written to the builder, whether or not an AI is connected now (the chat says what to do
+// about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
+//
+// The page is read by people without technical knowledge: plain sentences, with the server's own
+// name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
+
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { AGENT_LABELS, AGENT_NAMES, type AgentName, type BoardResponse, type WorkspaceSetup } from '@tilee/hub/shared';
+import { errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
+import { firstStepsMark, keepFirstStepsMark, type FirstStepsMark } from '../first-steps.ts';
+import { linkTo } from '../hooks.ts';
+import { t } from '../i18n/index.ts';
+import { HELP_PATH } from './Foot.tsx';
+import { SpinnerIcon } from './icons.tsx';
+import { Step, type StepState } from './Steps.tsx';
+import { WorkspaceStrip } from './Welcome.tsx';
+import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
+import { settingsPlace } from '../settings-place.ts';
+
+/**
+ * Where the account's workspace is, for the second step:
+ * - `ready`: it has connected; `own`, it runs on the person's own computer;
+ * - `making`: the server makes it (the strip of /welcome says how far it is);
+ * - `waiting`: a token of the person's own was made, and no workspace has connected with it yet;
+ * - `ask`, `full`: the board is on the hub, and the server makes workspaces on request, with a place
+ *   left or without; `failed`, a request of the account ended without a workspace;
+ * - `own-only`: the board is on the hub, and the server takes workspaces on people's own computers only;
+ * - `none`: the board is on the hub, and the server offers this account no way to a workspace;
+ * - `loading`: not known yet.
+ */
+export type WorkspaceStep =
+  | { kind: 'ready'; own: boolean }
+  | { kind: 'making'; setup: WorkspaceSetup }
+  | { kind: 'waiting' }
+  | { kind: 'ask' | 'full'; failed: boolean }
+  | { kind: 'own-only' | 'none' | 'loading' };
+
+export interface Steps {
+  /** The board has a tile. */
+  tile: boolean;
+  workspace: WorkspaceStep;
+  /** The agent the workspace reports as installed and signed in; null without one, undefined while not known. */
+  agent: AgentName | null | undefined;
+  /** The person has written to the builder; undefined while not known. */
+  asked: boolean | undefined;
+  /** Past the first steps: a tile, a ready workspace and a message to the builder, with or without a connected AI. */
+  past: boolean;
+  /** Every step is done, the AI's too. */
+  done: boolean;
+  /** Enough is known to tell whether the account is past the first steps. */
+  known: boolean;
+}
+
+/** The step of the workspace, from the account's mode, the first visit's view and the pairing. */
+function workspaceStep(board: BoardResponse, state: ClientState): WorkspaceStep {
+  const mode = state.workspaceMode;
+  const seen = Boolean(board.workspace?.online || board.workspace?.lastSeen);
+  const setup = state.onboarding?.workspace ?? null;
+  if (mode === null) return { kind: 'loading' };
+  // Only a runner that connected says so: right after a token was made, the first visit's view may still be the hub's.
+  if (mode === 'byo') return seen ? { kind: 'ready', own: true } : { kind: 'waiting' };
+  if (mode === 'provisioned') {
+    if (!setup) return { kind: 'loading' };
+    // `ready` without a job and without a runner is what the hub says of a board on the hub: an account
+    // that has just asked for a workspace, before its first visit's view is asked again.
+    if (setup.state === 'ready' && (seen || setup.requestedAt !== null)) return { kind: 'ready', own: false };
+    if (setup.state === 'ready' || setup.state === 'none') {
+      return { kind: 'making', setup: { ...setup, state: 'queued', requestedAt: state.workspacePairing?.request?.requestedAt ?? setup.requestedAt } };
+    }
+    return { kind: 'making', setup };
+  }
+  // The board is on the hub.
+  const serverMode = state.mailOptions?.workspaceMode;
+  if (!serverMode) return { kind: 'loading' };
+  if (!offersOwnWorkspace(state)) return { kind: 'none' };
+  const pairing = state.workspacePairing;
+  if (!pairing) return { kind: 'loading' };
+  const failed = setup?.state === 'failed';
+  if (pairing.managedAvailable) return { kind: pairing.managedSlotsLeft > 0 ? 'ask' : 'full', failed };
+  return { kind: 'own-only' };
+}
+
+/** The server is making the account's workspace: asked for, and its create has not failed. */
+function beingMade(step: WorkspaceStep): boolean {
+  return step.kind === 'making' && step.setup.state !== 'failed';
+}
+
+/** The same, for the page's head: its mark then says that the workspace is being set up. */
+export function workspaceBeingMade(board: BoardResponse, state: ClientState): boolean {
+  return beingMade(workspaceStep(board, state));
+}
+
+/** The state of every step, from what the page knows of the account. */
+export function firstSteps(board: BoardResponse, state: ClientState): Steps {
+  const tile = board.board.now.length + board.board.pinned.length > 0;
+  const workspace = workspaceStep(board, state);
+  const ready = workspace.kind === 'ready';
+  const agents = state.agents;
+  const signedIn = agents ? AGENT_NAMES.filter((name) => agents.agents[name]?.installed === true && agents.agents[name]?.signedIn === true) : [];
+  const agent = !ready ? null : !agents ? undefined : ((agents.active && signedIn.includes(agents.active) ? agents.active : signedIn[0]) ?? null);
+  const builder = state.chats.builder;
+  // Known once the workspace is ready, whether or not an AI is connected now.
+  const asked = !ready ? false : builder ? builder.messages.some((message) => message.role === 'user') : undefined;
+  const past = tile && ready && asked === true;
+  const done = past && Boolean(agent);
+  // No tile settles it, and so does a workspace not ready, or the builder's conversation once it is.
+  const known = !tile || (workspace.kind !== 'loading' && (!ready || asked !== undefined));
+  return { tile, workspace, agent, asked, past, done, known };
+}
+
+interface UseFirstStepsOptions {
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  /** The card may be shown here: the person's own board, not acting for a page account, not arranging. */
+  eligible: boolean;
+  /** The card was asked for: the board closes what covers it. */
+  onAsked: () => void;
+}
+
+export interface FirstStepsCard {
+  steps: Steps;
+  shown: boolean;
+  /** What to put the focus on, once the card shows: its heading or the workspace's step. */
+  focus: { part: FirstStepsPart; n: number } | null;
+  hide: () => void;
+}
+
+/** Whether the card shows, what it knows, and what the board asks of it. */
+export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFirstStepsOptions): FirstStepsCard {
+  const handle = board.user ?? '';
+  const [mark, setMark] = useState<FirstStepsMark | null>(() => (handle ? firstStepsMark(handle) : null));
+  // Asked for in this load: shown whatever the mark says, until hidden.
+  const [opened, setOpened] = useState(false);
+  // Shown by itself in this load: it stays, also once its last step is done.
+  const [shownOnce, setShownOnce] = useState(false);
+  const [focus, setFocus] = useState<{ part: FirstStepsPart; n: number } | null>(null);
+  const steps = firstSteps(board, state);
+  const wanted = eligible && (mark === null || opened);
+  const shown = eligible && (opened || shownOnce || (mark === null && steps.known && !steps.past));
+
+  useEffect(() => {
+    if (shown && !opened) setShownOnce(true);
+  }, [shown, opened]);
+
+  // Past the first steps: kept, so that a later load asks nothing for the card.
+  useEffect(() => {
+    if (eligible && handle && mark === null && steps.past) {
+      keepFirstStepsMark(handle, 'done');
+      setMark('done');
+    }
+  }, [eligible, handle, mark, steps.past]);
+
+  // What the second step needs: the pairing, on a server that offers a workspace to a board on the hub.
+  const needsPairing = wanted && state.workspaceMode === 'hub' && offersOwnWorkspace(state) && state.workspacePairing === null;
+  useEffect(() => {
+    if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
+  }, [client, needsPairing]);
+  // What the fourth step needs: the builder's conversation, once the workspace is ready.
+  const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats.builder === null;
+  useEffect(() => {
+    if (needsChat) void client.loadChat('builder');
+  }, [client, needsChat]);
+
+  // Asked for (the account menu, a sentence for an account without a workspace): shown again, and no
+  // longer hidden on later loads.
+  const ask = state.firstStepsAsked;
+  useEffect(() => {
+    if (!ask || !handle) return;
+    client.takeFirstSteps(ask.n);
+    if (firstStepsMark(handle) === 'hidden') keepFirstStepsMark(handle, null);
+    setMark(firstStepsMark(handle));
+    setOpened(true);
+    setFocus(ask);
+    onAsked();
+  }, [ask, handle, client, onAsked]);
+
+  const hide = useCallback(() => {
+    keepFirstStepsMark(handle, 'hidden');
+    setMark('hidden');
+    setOpened(false);
+    setShownOnce(false);
+    setFocus(null);
+    // The focus goes to the account menu, which brings the card back.
+    document.querySelector<HTMLElement>('.account-button')?.focus();
+  }, [handle]);
+
+  return { steps, shown, focus, hide };
+}
+
+interface FirstStepsProps {
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  card: FirstStepsCard;
+  onAgents: () => void;
+  onWorkspaceSettings: () => void;
+  /** Opens the chat on the builder. */
+  onBuilder: () => void;
+}
+
+export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSettings, onBuilder }: FirstStepsProps) {
+  const { steps, focus } = card;
+  const app = board.appName;
+  const headingId = useId();
+  const howId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const workspaceRef = useRef<HTMLHeadingElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Asked for: the heading, or the workspace's step, takes the focus, which brings it into view.
+  useEffect(() => {
+    if (!focus) return;
+    (focus.part === 'workspace' ? workspaceRef : headingRef).current?.focus();
+  }, [focus]);
+
+  const ws = steps.workspace;
+  const states: StepState[] = [
+    steps.tile ? 'done' : 'open',
+    ws.kind === 'ready' ? 'done' : beingMade(ws) || ws.kind === 'waiting' ? 'going' : ws.kind === 'none' || ws.kind === 'making' ? 'blocked' : 'open',
+    steps.agent ? 'done' : ws.kind !== 'ready' ? 'blocked' : 'open',
+    steps.asked ? 'done' : !steps.agent ? 'blocked' : 'open',
+  ];
+  // The next step stands out: the first that is neither done nor waits for another.
+  const next = states.findIndex((s) => s === 'open' || s === 'going');
+
+  const requestWorkspace = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await client.requestManagedWorkspace();
+    } catch (failure) {
+      setError(errorSentence(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const button = (n: number) => (n === next ? 'button button-small button-primary' : 'button button-small');
+  // The way to a workspace on one's own computer: beside the request, or in its place.
+  const ownComputer = (only: boolean) =>
+    only ? (
+      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+        {t('Use your own computer')}
+      </button>
+    ) : (
+      <button type="button" className="link-button" onClick={onWorkspaceSettings}>
+        {t('Or use your own computer')}
+      </button>
+    );
+  const sleep = board.workspace?.sleep;
+
+  return (
+    <section className="first-steps" aria-labelledby={headingId} data-testid="first-steps">
+      <div className="tile-bar first-steps-bar">
+        <h2 className="tile-title" id={headingId} tabIndex={-1} ref={headingRef}>
+          {t('First steps')}
+        </h2>
+        <button type="button" className="button button-small" title={t('First steps, in the account menu, brings it back.')} onClick={card.hide}>
+          {t('Hide')}
+        </button>
+      </div>
+      <div className="first-steps-body">
+        <p className="first-steps-lead">
+          {t('Your board is made of tiles: small pages for your day, such as a list, the weather or a budget. Ready-made tiles work at once. Tiles of your own are built by your own AI, in your workspace.')}
+        </p>
+        {steps.done && (
+          <p className="first-steps-lead" role="status">
+            {t('Everything is set up.')}
+          </p>
+        )}
+        <ol className="first-steps-list" aria-label={t('Steps')}>
+          <Step n={1} state={states[0]!} next={next === 0} title={t('Put a ready-made tile on your board')}>
+            <p>{t('The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.')}</p>
+            <div className="first-step-actions">
+              <a className={button(0)} href="/gallery" onClick={linkTo('/gallery')}>
+                {t('Open the gallery')}
+              </a>
+            </div>
+          </Step>
+
+          <Step n={2} state={states[1]!} next={next === 1} title={t('Get your workspace')} headingRef={workspaceRef} reason={ws.kind === 'none' ? t('{app} offers no workspace to this account at the moment. Ask the person who runs it.', { app }) : null}>
+            <p>{t('Your workspace is a private place where your AI builds your tiles and where their small scripts run.')}</p>
+            {ws.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
+            {ws.kind === 'ready' && (
+              <p>
+                {ws.own ? t('It is ready, and runs on your own computer.') : t('It is ready, and runs on the server of {app}.', { app })}{' '}
+                {!ws.own && sleep?.possible && sleep.on && t('It sleeps while you are away and wakes when you come back.')}
+              </p>
+            )}
+            {ws.kind === 'making' && <WorkspaceStrip workspace={ws.setup} appName={app} mailed={Boolean(state.address && state.mailOptions?.codes)} />}
+            {ws.kind === 'waiting' && (
+              <>
+                <p>{t('Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
+                <div className="first-step-actions">
+                  <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                    {t('Open the workspace settings')}
+                  </button>
+                </div>
+              </>
+            )}
+            {(ws.kind === 'ask' || ws.kind === 'full') && (
+              <>
+                {ws.failed && <p>{t("The workspace you asked for couldn't be made.")}</p>}
+                {ws.kind === 'ask' ? (
+                  <>
+                    <p>{ws.failed ? t('You can ask for one again.') : t('{app} makes one for you on its server.', { app })}</p>
+                    <div className="first-step-actions">
+                      <button type="button" className={button(1)} disabled={busy} onClick={() => void requestWorkspace()}>
+                        {busy && <SpinnerIcon size={12} />}
+                        {t('Get a workspace on this server')}
+                      </button>
+                      {ownComputer(false)}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p>{t('{app} has no place left for a new workspace right now. You can run one on your own computer instead.', { app })}</p>
+                    <div className="first-step-actions">{ownComputer(true)}</div>
+                  </>
+                )}
+              </>
+            )}
+            {ws.kind === 'own-only' && (
+              <>
+                <p>{t('On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.', { app, place: settingsPlace('workspace') })}</p>
+                <div className="first-step-actions">
+                  <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                    {t('Open the workspace settings')}
+                  </button>
+                </div>
+              </>
+            )}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+          </Step>
+
+          <Step n={3} state={states[2]!} next={next === 2} title={t('Connect your AI')} reason={states[2] === 'blocked' ? t('Possible once your workspace is ready.') : null}>
+            {steps.agent ? (
+              <p>{t('{agent} is connected', { agent: AGENT_LABELS[steps.agent] })}</p>
+            ) : (
+              <p>
+                {t('{app} has no AI of its own.', { app })}{' '}
+                {t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app })}
+              </p>
+            )}
+            {states[2] !== 'blocked' && (
+              <div className="first-step-actions">
+                <button type="button" className={button(2)} onClick={onAgents}>
+                  {t('Choose your AI')}
+                </button>
+              </div>
+            )}
+          </Step>
+
+          <Step n={4} state={states[3]!} next={next === 3} title={t('Ask for your first tile')} reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}>
+            <p>{t('The builder builds what you describe in your own words and puts it on your board.')}</p>
+            {states[3] !== 'blocked' && (
+              <div className="first-step-actions">
+                <button type="button" className={button(3)} onClick={onBuilder}>
+                  {t('Write to the builder')}
+                </button>
+              </div>
+            )}
+            {states[3] === 'open' && (
+              <div className="first-step-examples" role="group" aria-label={t('Examples')}>
+                {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((text) => (
+                  // Into the builder's input; nothing is sent.
+                  <button key={text} type="button" className="chat-suggest" onClick={() => client.askBuilder(text)}>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Step>
+        </ol>
+
+        <div className="first-steps-how" role="group" aria-labelledby={howId}>
+          <h3 className="first-steps-how-title" id={howId}>
+            {t('How it works')}
+          </h3>
+          <ul>
+            <li>{t('The chat has two conversations: the builder changes your tiles and how your board looks; the assistant answers about your data and your day, and can update your data and what is in Now, but never changes your tiles.')}</li>
+            <li>{t('Tiles keep themselves current with small scripts, not with AI.')}</li>
+            <li>{t('Share a single tile instead of your whole board.')}</li>
+          </ul>
+          <a href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
+            {t('More in the help')}
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}

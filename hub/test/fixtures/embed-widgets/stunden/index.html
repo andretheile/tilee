@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<script>
+/*! dayjs v1.11.13 | MIT */
+!function(t,e){"object"==typeof exports&&"undefined"!=typeof module?module.exports=e():"function"==typeof define&&define.amd?define(e):(t="undefined"!=typeof globalThis?globalThis:t||self).dayjs=e()}(this,(function(){"use strict";var t=1e3,e=6e4,n=36e5,r="millisecond",i="second",s="minute",u="hour",a="day",o="week",c="month",f="quarter",h="year",d="date",l="Invalid Date",$=/^(\d{4})[-/]?(\d{1,2})?[-/]?(\d{0,2})[Tt\s]*(\d{1,2})?:?(\d{1,2})?:?(\d{1,2})?[.:]?(\d+)?$/,y=/\[([^\]]+)]|Y{1,4}|M{1,4}|D{1,2}|d{1,4}|H{1,2}|h{1,2}|a|A|m{1,2}|s{1,2}|Z{1,2}|SSS/g,M={name:"en",weekdays:"Sunday_Monday_Tuesday_Wednesday_Thursday_Friday_Saturday".split("_"),months:"January_February_March_April_May_June_July_August_September_October_November_December".split("_"),ordinal:function(t){var e=["th","st","nd","rd"],n=t%100;return"["+t+(e[(n-20)%10]||e[n]||e[0])+"]"}},m=function(t,e,n){var r=String(t);return!r||r.length>=e?t:""+Array(e+1-r.length).join(n)+t},v={s:m,z:function(t){var e=-t.utcOffset(),n=Math.abs(e),r=Math.floor(n/60),i=n%60;return(e<=0?"+":"-")+m(r,2,"0")+":"+m(i,2,"0")},m:function t(e,n){if(e.date()<n.date())return-t(n,e);var r=12*(n.year()-e.year())+(n.month()-e.month()),i=e.clone().add(r,c),s=n-i<0,u=e.clone().add(r+(s?-1:1),c);return+(-(r+(n-i)/(s?i-u:u-i))||0)},a:function(t){return t<0?Math.ceil(t)||0:Math.floor(t)},p:function(t){return{M:c,y:h,w:o,d:a,D:d,h:u,m:s,s:i,ms:r,Q:f}[t]||String(t||"").toLowerCase().replace(/s$/,"")},u:function(t){return void 0===t}},g="en",D={};D[g]=M;var p="$isDayjsObject",S=function(t){return t instanceof _||!(!t||!t[p])},w=function t(e,n,r){var i;if(!e)return g;if("string"==typeof e){var s=e.toLowerCase();D[s]&&(i=s),n&&(D[s]=n,i=s);var u=e.split("-");if(!i&&u.length>1)return t(u[0])}else{var a=e.name;D[a]=e,i=a}return!r&&i&&(g=i),i||!r&&g},O=function(t,e){if(S(t))return t.clone();var n="object"==typeof e?e:{};return n.date=t,n.args=arguments,new _(n)},b=v;b.l=w,b.i=S,b.w=function(t,e){return O(t,{locale:e.$L,utc:e.$u,x:e.$x,$offset:e.$offset})};var _=function(){function M(t){this.$L=w(t.locale,null,!0),this.parse(t),this.$x=this.$x||t.x||{},this[p]=!0}var m=M.prototype;return m.parse=function(t){this.$d=function(t){var e=t.date,n=t.utc;if(null===e)return new Date(NaN);if(b.u(e))return new Date;if(e instanceof Date)return new Date(e);if("string"==typeof e&&!/Z$/i.test(e)){var r=e.match($);if(r){var i=r[2]-1||0,s=(r[7]||"0").substring(0,3);return n?new Date(Date.UTC(r[1],i,r[3]||1,r[4]||0,r[5]||0,r[6]||0,s)):new Date(r[1],i,r[3]||1,r[4]||0,r[5]||0,r[6]||0,s)}}return new Date(e)}(t),this.init()},m.init=function(){var t=this.$d;this.$y=t.getFullYear(),this.$M=t.getMonth(),this.$D=t.getDate(),this.$W=t.getDay(),this.$H=t.getHours(),this.$m=t.getMinutes(),this.$s=t.getSeconds(),this.$ms=t.getMilliseconds()},m.$utils=function(){return b},m.isValid=function(){return!(this.$d.toString()===l)},m.isSame=function(t,e){var n=O(t);return this.startOf(e)<=n&&n<=this.endOf(e)},m.isAfter=function(t,e){return O(t)<this.startOf(e)},m.isBefore=function(t,e){return this.endOf(e)<O(t)},m.$g=function(t,e,n){return b.u(t)?this[e]:this.set(n,t)},m.unix=function(){return Math.floor(this.valueOf()/1e3)},m.valueOf=function(){return this.$d.getTime()},m.startOf=function(t,e){var n=this,r=!!b.u(e)||e,f=b.p(t),l=function(t,e){var i=b.w(n.$u?Date.UTC(n.$y,e,t):new Date(n.$y,e,t),n);return r?i:i.endOf(a)},$=function(t,e){return b.w(n.toDate()[t].apply(n.toDate("s"),(r?[0,0,0,0]:[23,59,59,999]).slice(e)),n)},y=this.$W,M=this.$M,m=this.$D,v="set"+(this.$u?"UTC":"");switch(f){case h:return r?l(1,0):l(31,11);case c:return r?l(1,M):l(0,M+1);case o:var g=this.$locale().weekStart||0,D=(y<g?y+7:y)-g;return l(r?m-D:m+(6-D),M);case a:case d:return $(v+"Hours",0);case u:return $(v+"Minutes",1);case s:return $(v+"Seconds",2);case i:return $(v+"Milliseconds",3);default:return this.clone()}},m.endOf=function(t){return this.startOf(t,!1)},m.$set=function(t,e){var n,o=b.p(t),f="set"+(this.$u?"UTC":""),l=(n={},n[a]=f+"Date",n[d]=f+"Date",n[c]=f+"Month",n[h]=f+"FullYear",n[u]=f+"Hours",n[s]=f+"Minutes",n[i]=f+"Seconds",n[r]=f+"Milliseconds",n)[o],$=o===a?this.$D+(e-this.$W):e;if(o===c||o===h){var y=this.clone().set(d,1);y.$d[l]($),y.init(),this.$d=y.set(d,Math.min(this.$D,y.daysInMonth())).$d}else l&&this.$d[l]($);return this.init(),this},m.set=function(t,e){return this.clone().$set(t,e)},m.get=function(t){return this[b.p(t)]()},m.add=function(r,f){var d,l=this;r=Number(r);var $=b.p(f),y=function(t){var e=O(l);return b.w(e.date(e.date()+Math.round(t*r)),l)};if($===c)return this.set(c,this.$M+r);if($===h)return this.set(h,this.$y+r);if($===a)return y(1);if($===o)return y(7);var M=(d={},d[s]=e,d[u]=n,d[i]=t,d)[$]||1,m=this.$d.getTime()+r*M;return b.w(m,this)},m.subtract=function(t,e){return this.add(-1*t,e)},m.format=function(t){var e=this,n=this.$locale();if(!this.isValid())return n.invalidDate||l;var r=t||"YYYY-MM-DDTHH:mm:ssZ",i=b.z(this),s=this.$H,u=this.$m,a=this.$M,o=n.weekdays,c=n.months,f=n.meridiem,h=function(t,n,i,s){return t&&(t[n]||t(e,r))||i[n].slice(0,s)},d=function(t){return b.s(s%12||12,t,"0")},$=f||function(t,e,n){var r=t<12?"AM":"PM";return n?r.toLowerCase():r};return r.replace(y,(function(t,r){return r||function(t){switch(t){case"YY":return String(e.$y).slice(-2);case"YYYY":return b.s(e.$y,4,"0");case"M":return a+1;case"MM":return b.s(a+1,2,"0");case"MMM":return h(n.monthsShort,a,c,3);case"MMMM":return h(c,a);case"D":return e.$D;case"DD":return b.s(e.$D,2,"0");case"d":return String(e.$W);case"dd":return h(n.weekdaysMin,e.$W,o,2);case"ddd":return h(n.weekdaysShort,e.$W,o,3);case"dddd":return o[e.$W];case"H":return String(s);case"HH":return b.s(s,2,"0");case"h":return d(1);case"hh":return d(2);case"a":return $(s,u,!0);case"A":return $(s,u,!1);case"m":return String(u);case"mm":return b.s(u,2,"0");case"s":return String(e.$s);case"ss":return b.s(e.$s,2,"0");case"SSS":return b.s(e.$ms,3,"0");case"Z":return i}return null}(t)||i.replace(":","")}))},m.utcOffset=function(){return 15*-Math.round(this.$d.getTimezoneOffset()/15)},m.diff=function(r,d,l){var $,y=this,M=b.p(d),m=O(r),v=(m.utcOffset()-this.utcOffset())*e,g=this-m,D=function(){return b.m(y,m)};switch(M){case h:$=D()/12;break;case c:$=D();break;case f:$=D()/3;break;case o:$=(g-v)/6048e5;break;case a:$=(g-v)/864e5;break;case u:$=g/n;break;case s:$=g/e;break;case i:$=g/t;break;default:$=g}return l?$:b.a($)},m.daysInMonth=function(){return this.endOf(c).$D},m.$locale=function(){return D[this.$L]},m.locale=function(t,e){if(!t)return this.$L;var n=this.clone(),r=w(t,e,!0);return r&&(n.$L=r),n},m.clone=function(){return b.w(this.$d,this)},m.toDate=function(){return new Date(this.valueOf())},m.toJSON=function(){return this.isValid()?this.toISOString():null},m.toISOString=function(){return this.$d.toISOString()},m.toString=function(){return this.$d.toUTCString()},M}(),k=_.prototype;return O.prototype=k,[["$ms",r],["$s",i],["$m",s],["$H",u],["$W",a],["$M",c],["$y",h],["$D",d]].forEach((function(t){k[t[1]]=function(e){return this.$g(e,t[0],t[1])}})),O.extend=function(t,e){return t.$i||(t(e,_,O),t.$i=!0),O},O.locale=w,O.isDayjs=S,O.unix=function(t){return O(1e3*t)},O.en=D[g],O.Ls=D,O.p={},O}));
+</script>
+<script>
+  // German locale for dayjs, the parts this widget uses (from dayjs/locale/de).
+  dayjs.locale({
+    name: 'de',
+    weekdays: ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'],
+    weekdaysShort: ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'],
+    weekdaysMin: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
+    months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+    monthsShort: ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'],
+    ordinal: (n) => `${n}.`,
+    weekStart: 1,
+    formats: { LTS: 'HH:mm:ss', LT: 'HH:mm', L: 'DD.MM.YYYY', LL: 'D. MMMM YYYY', LLL: 'D. MMMM YYYY HH:mm', LLLL: 'dddd, D. MMMM YYYY HH:mm' },
+  });
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  input, select, button { font: inherit; }
+  input, select {
+    min-width: 0; width: 100%; padding: 6px 8px; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  .btn {
+    padding: 6px 12px; cursor: pointer; font-weight: 600; white-space: nowrap;
+    border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: var(--board-accent); color: var(--board-accent-fg);
+  }
+  .btn.quiet { background: none; color: var(--board-fg); border: 1px solid var(--board-border); font-weight: 500; }
+  .btn:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 2px; }
+  .muted { color: var(--board-muted); }
+
+  /* Timer */
+  .timer {
+    padding: 10px 12px; border-radius: calc(var(--board-radius, 14px) * 0.6);
+    background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface)); border: 1px solid var(--board-border);
+  }
+  .timer.running { background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface)); border-color: var(--board-accent); box-shadow: var(--board-glow); }
+  .run { display: flex; align-items: center; gap: 12px; }
+  .elapsed { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1; }
+  .run .what { flex: 1; min-width: 0; }
+  .run .what b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run .what span { color: var(--board-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .start { display: grid; grid-template-columns: 1fr 1fr 1.3fr auto; gap: 6px; }
+
+  /* Month */
+  .month { display: flex; align-items: center; gap: 6px; }
+  .month .name { font-weight: 600; min-width: 120px; text-align: center; }
+  .month .total { margin-left: auto; text-align: right; }
+  .month .total b { font-size: 16px; font-weight: 650; }
+  .nav { border: 0; background: none; color: var(--board-muted); cursor: pointer; font-size: 16px; padding: 0 6px; }
+  .nav:disabled { opacity: 0.3; cursor: default; }
+
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--board-border); }
+  .tabs button {
+    border: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-muted);
+    padding: 4px 9px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--board-fg); font-weight: 600; border-bottom-color: var(--board-accent); }
+  .panel { flex: 1; min-height: 0; overflow-y: auto; }
+  .panel[hidden] { display: none; }
+
+  /* Overview */
+  .client-row { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--board-border); align-items: baseline; }
+  .client-row .n { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .client-row .h, .client-row .a { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .client-row .a { font-weight: 600; min-width: 90px; }
+  .client-row .meter { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--board-border); overflow: hidden; }
+  .client-row .meter i { display: block; height: 100%; background: var(--board-accent); }
+  .client-row .projects { grid-column: 1 / -1; font-size: 12px; color: var(--board-muted); }
+
+  /* Entries */
+  .day-head { margin: 10px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--board-muted); display: flex; justify-content: space-between; }
+  .day-head:first-child { margin-top: 2px; }
+  .entry { display: grid; grid-template-columns: 1fr auto auto; gap: 0 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--board-border); }
+  .entry .t { min-width: 0; }
+  .entry .t b { font-weight: 600; }
+  .entry .t span { display: block; color: var(--board-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry .d { font-variant-numeric: tabular-nums; }
+  .del { border: 0; background: none; color: var(--board-muted); cursor: pointer; font-size: 15px; padding: 0 2px; opacity: 0; }
+  .entry:hover .del, .del:focus-visible { opacity: 1; }
+  @media (hover: none) { .del { opacity: 1; } }
+  .manual { display: grid; grid-template-columns: 120px 1fr 1fr 80px; gap: 6px; padding: 8px 0 4px; }
+  .manual .note { grid-column: 1 / 4; }
+
+  /* Invoice */
+  .inv-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .inv-head select { flex: 1; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 600; font-size: 11px; color: var(--board-muted); padding: 4px 6px; border-bottom: 1px solid var(--board-border); position: sticky; top: 0; background: var(--board-surface); }
+  td { padding: 4px 6px; border-bottom: 1px solid var(--board-border); vertical-align: top; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tfoot td { border-bottom: 0; }
+  tfoot tr.sum td { font-weight: 650; border-top: 2px solid var(--board-fg); }
+  .inv-note { font-size: 11px; color: var(--board-muted); margin-top: 6px; }
+
+  /* Clients */
+  .client-edit { display: grid; grid-template-columns: 1fr 90px auto; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--board-border); }
+  .client-edit .projects { grid-column: 1 / -1; }
+  .client-edit .rate { display: flex; align-items: center; gap: 4px; }
+  .settings { display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; padding-top: 10px; }
+
+  .empty { padding: 18px 0; text-align: center; color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  .toast { font-size: 12px; color: var(--board-success); }
+  body.read-only .start, body.read-only .run .btn, body.read-only .manual, body.read-only .del,
+  body.read-only [data-tab="clients"] { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) {
+    .start { grid-template-columns: 1fr 1fr; }
+    .start .note { grid-column: 1 / 2; }
+    .manual { grid-template-columns: 1fr 1fr; }
+    .manual .note { grid-column: 1 / -1; }
+    .client-row .a { min-width: 0; }
+  }
+  @media (max-height: 360px) { .tabs, .panel { display: none; } }
+  @media (max-height: 230px) { .month { display: none; } }
+</style>
+</head>
+<body>
+<section class="timer" id="timer">
+  <div class="run" id="run" hidden>
+    <span class="elapsed" id="elapsed">0:00:00</span>
+    <span class="what"><b id="run-what"></b><span id="run-note"></span></span>
+    <button class="btn" type="button" id="stop">Stopp</button>
+  </div>
+  <form class="start" id="start" autocomplete="off">
+    <select id="s-client" aria-label="Kunde"></select>
+    <input id="s-project" list="s-projects" placeholder="Projekt" aria-label="Projekt">
+    <input class="note" id="s-note" placeholder="Was machst du?" aria-label="Tätigkeit">
+    <button class="btn" type="submit">Start</button>
+    <datalist id="s-projects"></datalist>
+  </form>
+</section>
+<section class="month">
+  <button class="nav" type="button" id="prev" aria-label="Voriger Monat">‹</button>
+  <span class="name" id="month-name"></span>
+  <button class="nav" type="button" id="next" aria-label="Nächster Monat">›</button>
+  <span class="total"><b id="month-amount">–</b> <span class="muted" id="month-hours"></span></span>
+</section>
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+  <button type="button" role="tab" data-tab="entries" aria-selected="false">Einträge</button>
+  <button type="button" role="tab" data-tab="invoice" aria-selected="false">Rechnung</button>
+  <button type="button" role="tab" data-tab="clients" aria-selected="false">Kunden</button>
+</nav>
+<section class="panel" id="p-overview"></section>
+<section class="panel" id="p-entries" hidden>
+  <form class="manual" id="manual" autocomplete="off">
+    <input type="date" id="m-date" aria-label="Datum">
+    <select id="m-client" aria-label="Kunde"></select>
+    <input id="m-project" list="m-projects" placeholder="Projekt" aria-label="Projekt">
+    <input id="m-duration" placeholder="1:30" aria-label="Dauer (h:mm oder Stunden)">
+    <input class="note" id="m-note" placeholder="Tätigkeit" aria-label="Tätigkeit">
+    <button class="btn quiet" type="submit">Nachtragen</button>
+    <datalist id="m-projects"></datalist>
+  </form>
+  <div id="entry-list"></div>
+</section>
+<section class="panel" id="p-invoice" hidden>
+  <div class="inv-head">
+    <select id="i-client" aria-label="Kunde für die Rechnung"></select>
+    <button class="btn quiet" type="button" id="copy">Als Tabelle kopieren</button>
+  </div>
+  <div id="invoice"></div>
+</section>
+<section class="panel" id="p-clients" hidden>
+  <div id="client-list"></div>
+  <form class="client-edit" id="new-client" autocomplete="off">
+    <input id="c-name" placeholder="Neuer Kunde" aria-label="Name des Kunden">
+    <span class="rate"><input id="c-rate" inputmode="decimal" placeholder="€/h" aria-label="Stundensatz"></span>
+    <button class="btn quiet" type="submit">Anlegen</button>
+  </form>
+  <div class="settings">
+    <span class="muted">Umsatzsteuer in % (0 = Kleinunternehmer)</span><input id="set-vat" inputmode="decimal">
+    <span class="muted">Abrechnen in Schritten von … Minuten</span><input id="set-round" inputmode="numeric">
+  </div>
+</section>
+<div class="error" id="error" role="status" hidden></div>
+<script>
+  // Data (dataVersion 1):
+  // { "clients": [ { "id": string, "name": string, "rate": number,             // € per hour, net
+  //                  "projects": [ string ], "archived"?: boolean } ],
+  //   "entries": [ { "id": string, "clientId": string, "project": string,
+  //                  "date": "YYYY-MM-DD", "minutes": number, "note": string } ],
+  //   "running": { "clientId": string, "project": string, "note": string, "startedAt": ISO time } | null,
+  //   "settings": { "vat": number, "roundTo": number } }                         // VAT in %, rounding in minutes
+  // Billing rounds every entry up to the next "roundTo" minutes; the timer itself stores exact minutes.
+  const $ = (id) => document.getElementById(id);
+  const DEFAULTS = { vat: 19, roundTo: 15 };
+  const eur = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(v);
+  const hrs = (min) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(min / 60);
+  const hm = (min) => `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+  const dec = (s) => Number(String(s).trim().replace(',', '.'));
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  let stored = normalize(null);
+  let pending = [];
+  let loaded = false;
+  let month = dayjs().format('YYYY-MM');
+  let tab = 'overview';
+  let invoiceClient = '';
+  let errorTimer;
+
+  function normalize(data) {
+    const clients = (data && Array.isArray(data.clients) ? data.clients : [])
+      .filter((c) => c && typeof c.name === 'string')
+      .map((c, n) => ({ id: String(c.id ?? `c${n}`), name: c.name, rate: Number(c.rate) || 0,
+        projects: Array.isArray(c.projects) ? c.projects.filter((p) => typeof p === 'string') : [], archived: c.archived === true }));
+    const entries = (data && Array.isArray(data.entries) ? data.entries : [])
+      .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && Number(e.minutes) > 0)
+      .map((e, n) => ({ id: String(e.id ?? `e${n}`), clientId: String(e.clientId ?? ''), project: e.project || '',
+        date: e.date, minutes: Math.round(Number(e.minutes)), note: e.note || '' }));
+    const r = data && data.running;
+    const running = r && r.startedAt && !Number.isNaN(Date.parse(r.startedAt)) ? { clientId: String(r.clientId ?? ''), project: r.project || '', note: r.note || '', startedAt: r.startedAt } : null;
+    const s = (data && data.settings) || {};
+    const settings = { vat: Number.isFinite(Number(s.vat)) ? Number(s.vat) : DEFAULTS.vat, roundTo: Math.max(1, Math.round(Number(s.roundTo) || DEFAULTS.roundTo)) };
+    return { clients, entries, running, settings };
+  }
+
+  const view = () => pending.reduce((s, fn) => fn(s), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData(stored).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => fn(normalize(data)))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function message(text, cls = 'error') {
+    $('error').textContent = text;
+    $('error').className = cls;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+  const failed = (err) => message(`Nicht gespeichert: ${err && err.message ? err.message : err}`);
+
+  // "1:30", "1,5", "90m", "2h" -> minutes
+  function parseDuration(text) {
+    const t = String(text).trim().toLowerCase().replace(/\s/g, '');
+    let m;
+    if ((m = /^(\d+):([0-5]?\d)$/.exec(t))) return Number(m[1]) * 60 + Number(m[2]);
+    if ((m = /^(\d+)m(in)?$/.exec(t))) return Number(m[1]);
+    if ((m = /^(\d+(?:[.,]\d+)?)h?$/.exec(t))) return Math.round(dec(m[1]) * 60);
+    return NaN;
+  }
+
+  const billable = (min, roundTo) => (roundTo > 1 ? Math.ceil(min / roundTo) * roundTo : min);
+  const clientOf = (s, id) => s.clients.find((c) => c.id === id) || { id, name: 'Unbekannter Kunde', rate: 0, projects: [] };
+
+  // Changes, as functions of the current data
+  const addProject = (clients, clientId, project) => clients.map((c) => (c.id === clientId && project && !c.projects.includes(project) ? { ...c, projects: [...c.projects, project] } : c));
+  const stopTimer = (at) => (s) => {
+    if (!s.running) return s;
+    const minutes = Math.max(1, Math.round((Date.parse(at) - Date.parse(s.running.startedAt)) / 60000));
+    const entry = { id: `t-${s.running.startedAt}`, clientId: s.running.clientId, project: s.running.project,
+      date: dayjs(s.running.startedAt).format('YYYY-MM-DD'), minutes, note: s.running.note };
+    return { ...s, running: null, entries: s.entries.some((e) => e.id === entry.id) ? s.entries : [...s.entries, entry] };
+  };
+  const startTimer = (run) => (s) => {
+    const stopped = stopTimer(run.startedAt)(s);   // a running timer stops when the next one starts
+    return { ...stopped, running: run, clients: addProject(stopped.clients, run.clientId, run.project) };
+  };
+  const addEntry = (entry) => (s) => (s.entries.some((e) => e.id === entry.id) ? s
+    : { ...s, entries: [...s.entries, entry], clients: addProject(s.clients, entry.clientId, entry.project) });
+  const removeEntry = (id) => (s) => ({ ...s, entries: s.entries.filter((e) => e.id !== id) });
+  const addClient = (client) => (s) => (s.clients.some((c) => c.id === client.id) ? s : { ...s, clients: [...s.clients, client] });
+  const updateClient = (id, patch) => (s) => ({ ...s, clients: s.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  const updateSettings = (patch) => (s) => ({ ...s, settings: { ...s.settings, ...patch } });
+
+  // ---- Rendering -------------------------------------------------------------------------------
+  function fillClientSelect(select, clients, keep) {
+    const active = clients.filter((c) => !c.archived);
+    const value = keep ?? select.value;
+    select.replaceChildren(...active.map((c) => new Option(`${c.name}${c.rate ? ` · ${eur(c.rate)}/h` : ''}`, c.id)));
+    if (!active.length) select.append(new Option('Erst einen Kunden anlegen', ''));
+    if (active.some((c) => c.id === value)) select.value = value;
+  }
+
+  function fillProjects(list, s, clientId) {
+    $(list).replaceChildren(...clientOf(s, clientId).projects.map((p) => new Option(p)));
+  }
+
+  function tickTimer() {
+    const r = view().running;
+    if (!r) return;
+    const secs = Math.max(0, dayjs().diff(dayjs(r.startedAt), 'second'));
+    $('elapsed').textContent = `${Math.floor(secs / 3600)}:${String(Math.floor(secs / 60) % 60).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  }
+
+  function renderTimer(s) {
+    const r = s.running;
+    $('timer').classList.toggle('running', Boolean(r));
+    $('run').hidden = !r;
+    $('start').hidden = Boolean(r);
+    if (r) {
+      const c = clientOf(s, r.clientId);
+      $('run-what').textContent = [c.name, r.project].filter(Boolean).join(' · ');
+      $('run-note').textContent = `${r.note ? `${r.note} · ` : ''}seit ${dayjs(r.startedAt).format('HH:mm')}${c.rate ? ` · ${eur(c.rate)}/h` : ''}`;
+      tickTimer();
+    } else {
+      fillClientSelect($('s-client'), s.clients);
+      fillProjects('s-projects', s, $('s-client').value);
+    }
+  }
+
+  function monthEntries(s) {
+    return s.entries.filter((e) => e.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  }
+
+  function sums(s, entries) {
+    const by = new Map();
+    for (const e of entries) {
+      const row = by.get(e.clientId) || { client: clientOf(s, e.clientId), minutes: 0, billed: 0, projects: new Map() };
+      row.minutes += e.minutes;
+      row.billed += billable(e.minutes, s.settings.roundTo);
+      row.projects.set(e.project || 'Ohne Projekt', (row.projects.get(e.project || 'Ohne Projekt') || 0) + e.minutes);
+      by.set(e.clientId, row);
+    }
+    return [...by.values()].map((r) => ({ ...r, amount: (r.billed / 60) * r.client.rate })).sort((a, b) => b.amount - a.amount || b.minutes - a.minutes);
+  }
+
+  function renderOverview(s, rows) {
+    const box = $('p-overview');
+    if (!rows.length) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = s.clients.length ? `Im ${dayjs(`${month}-01`).format('MMMM')} noch keine Zeiten erfasst.` : 'Leg unter „Kunden“ deinen ersten Kunden mit Stundensatz an.';
+      box.replaceChildren(div);
+      return;
+    }
+    const max = Math.max(...rows.map((r) => r.minutes));
+    box.replaceChildren(...rows.map((r) => {
+      const div = document.createElement('div');
+      div.className = 'client-row';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = r.client.name;
+      const h = document.createElement('span'); h.className = 'h muted'; h.textContent = `${hrs(r.minutes)} h`;
+      const a = document.createElement('span'); a.className = 'a'; a.textContent = r.client.rate ? eur(r.amount) : 'kein Satz';
+      const meter = document.createElement('span'); meter.className = 'meter';
+      const fill = document.createElement('i'); fill.style.width = `${(r.minutes / max) * 100}%`; meter.append(fill);
+      const projects = document.createElement('span'); projects.className = 'projects';
+      projects.textContent = [...r.projects.entries()].sort((x, y) => y[1] - x[1]).map(([p, m]) => `${p} ${hm(m)}`).join(' · ');
+      div.append(n, h, a, meter, projects);
+      return div;
+    }));
+  }
+
+  function renderEntries(s, entries) {
+    fillClientSelect($('m-client'), s.clients);
+    fillProjects('m-projects', s, $('m-client').value);
+    if (!$('m-date').value) $('m-date').value = dayjs().format('YYYY-MM-DD');
+    const box = $('entry-list');
+    if (!entries.length) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = 'Keine Einträge in diesem Monat.';
+      box.replaceChildren(div);
+      return;
+    }
+    const nodes = [];
+    let day = null;
+    for (const e of entries) {
+      if (e.date !== day) {
+        day = e.date;
+        const total = entries.filter((x) => x.date === day).reduce((sum, x) => sum + x.minutes, 0);
+        const head = document.createElement('div');
+        head.className = 'day-head';
+        const l = document.createElement('span'); l.textContent = dayjs(day).format('dd, D. MMMM');
+        const r = document.createElement('span'); r.textContent = hm(total);
+        head.append(l, r);
+        nodes.push(head);
+      }
+      const c = clientOf(s, e.clientId);
+      const row = document.createElement('div');
+      row.className = 'entry';
+      const t = document.createElement('span'); t.className = 't';
+      const b = document.createElement('b'); b.textContent = c.name;
+      t.append(b, e.project ? ` · ${e.project}` : '');
+      if (e.note) { const n = document.createElement('span'); n.textContent = e.note; t.append(n); }
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = hm(e.minutes);
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', `Eintrag ${c.name} ${hm(e.minutes)} löschen`);
+      del.addEventListener('click', () => change(removeEntry(e.id)));
+      row.append(t, d, del);
+      nodes.push(row);
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  // The invoice table: one row per entry, oldest first, rounded as billed.
+  function invoiceRows(s, entries) {
+    const c = clientOf(s, invoiceClient);
+    const rows = entries.filter((e) => e.clientId === invoiceClient).sort((a, b) => a.date.localeCompare(b.date))
+      .map((e) => { const m = billable(e.minutes, s.settings.roundTo); return { date: dayjs(e.date).format('DD.MM.YYYY'), project: e.project, note: e.note, minutes: m, amount: (m / 60) * c.rate }; });
+    const net = rows.reduce((sum, r) => sum + r.amount, 0);
+    const vat = net * (s.settings.vat / 100);
+    return { client: c, rows, net, vat, gross: net + vat, minutes: rows.reduce((sum, r) => sum + r.minutes, 0) };
+  }
+
+  function renderInvoice(s, entries) {
+    const used = [...new Set(entries.map((e) => e.clientId))];
+    const select = $('i-client');
+    select.replaceChildren(...used.map((id) => new Option(clientOf(s, id).name, id)));
+    if (!used.includes(invoiceClient)) invoiceClient = used[0] || '';
+    select.value = invoiceClient;
+    $('copy').disabled = !invoiceClient;
+    const box = $('invoice');
+    if (!invoiceClient) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = 'Für diesen Monat gibt es noch nichts abzurechnen.';
+      box.replaceChildren(div);
+      return;
+    }
+    const inv = invoiceRows(s, entries);
+    const table = document.createElement('table');
+    const cell = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; return el; };
+    const head = document.createElement('thead');
+    const hr = document.createElement('tr');
+    hr.append(cell('th', 'Datum'), cell('th', 'Projekt'), cell('th', 'Tätigkeit'), cell('th', 'Std.', 'num'), cell('th', 'Betrag', 'num'));
+    head.append(hr);
+    const body = document.createElement('tbody');
+    for (const r of inv.rows) {
+      const tr = document.createElement('tr');
+      tr.append(cell('td', r.date), cell('td', r.project || '–'), cell('td', r.note || ''), cell('td', hrs(r.minutes), 'num'), cell('td', eur(r.amount), 'num'));
+      body.append(tr);
+    }
+    const foot = document.createElement('tfoot');
+    const line = (label, value, cls = '') => {
+      const tr = document.createElement('tr');
+      tr.className = cls;
+      const l = cell('td', label); l.colSpan = 3;
+      tr.append(l, cell('td', cls === 'first' ? hrs(inv.minutes) : '', 'num'), cell('td', value, 'num'));
+      return tr;
+    };
+    foot.append(line(`Summe netto (${eur(inv.client.rate)}/h)`, eur(inv.net), 'first'));
+    if (s.settings.vat > 0) {
+      foot.append(line(`zzgl. ${s.settings.vat.toLocaleString('de-DE')} % USt.`, eur(inv.vat)));
+      foot.append(line('Gesamtbetrag', eur(inv.gross), 'sum'));
+    } else {
+      foot.append(line('Gesamtbetrag', eur(inv.net), 'sum'));
+    }
+    table.append(head, body, foot);
+    const note = document.createElement('p');
+    note.className = 'inv-note';
+    note.textContent = `${inv.client.name}, Leistungszeitraum ${dayjs(`${month}-01`).format('MMMM YYYY')}. Abgerechnet in Schritten von ${s.settings.roundTo} Minuten.${s.settings.vat === 0 ? ' Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.' : ''}`;
+    box.replaceChildren(table, note);
+  }
+
+  function renderClients(s) {
+    $('client-list').replaceChildren(...s.clients.map((c) => {
+      const row = document.createElement('div');
+      row.className = 'client-edit';
+      const name = document.createElement('input');
+      name.value = c.name;
+      name.setAttribute('aria-label', 'Name');
+      name.addEventListener('change', () => { if (name.value.trim()) change(updateClient(c.id, { name: name.value.trim() })); });
+      const rateBox = document.createElement('span'); rateBox.className = 'rate';
+      const rate = document.createElement('input');
+      rate.inputMode = 'decimal';
+      rate.value = c.rate ? String(c.rate).replace('.', ',') : '';
+      rate.placeholder = '€/h';
+      rate.setAttribute('aria-label', `Stundensatz ${c.name}`);
+      rate.addEventListener('change', () => { const v = dec(rate.value); if (v >= 0) change(updateClient(c.id, { rate: v })); else message('Stundensatz bitte als Zahl, z. B. 85'); });
+      rateBox.append(rate);
+      const archive = document.createElement('button');
+      archive.type = 'button';
+      archive.className = 'btn quiet';
+      archive.textContent = c.archived ? 'Aktivieren' : 'Archivieren';
+      archive.addEventListener('click', () => change(updateClient(c.id, { archived: !c.archived })));
+      const projects = document.createElement('input');
+      projects.className = 'projects';
+      projects.value = c.projects.join(', ');
+      projects.placeholder = 'Projekte, durch Komma getrennt';
+      projects.setAttribute('aria-label', `Projekte von ${c.name}`);
+      projects.addEventListener('change', () => change(updateClient(c.id, { projects: [...new Set(projects.value.split(',').map((p) => p.trim()).filter(Boolean))] })));
+      if (c.archived) row.style.opacity = '0.6';
+      row.append(name, rateBox, archive, projects);
+      return row;
+    }));
+    if (document.activeElement !== $('set-vat')) $('set-vat').value = String(s.settings.vat).replace('.', ',');
+    if (document.activeElement !== $('set-round')) $('set-round').value = String(s.settings.roundTo);
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const s = view();
+    renderTimer(s);
+    const m = dayjs(`${month}-01`);
+    $('month-name').textContent = m.format('MMMM YYYY');
+    $('next').disabled = month >= dayjs().format('YYYY-MM');
+    const entries = monthEntries(s);
+    const rows = sums(s, entries);
+    const minutes = rows.reduce((sum, r) => sum + r.minutes, 0);
+    $('month-amount').textContent = loaded ? eur(rows.reduce((sum, r) => sum + r.amount, 0)) : '–';
+    $('month-hours').textContent = minutes ? `· ${hrs(minutes)} h` : '';
+    for (const name of ['overview', 'entries', 'invoice', 'clients']) $(`p-${name}`).hidden = name !== tab;
+    document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === tab)));
+    if (tab === 'overview') renderOverview(s, rows);
+    if (tab === 'entries') renderEntries(s, entries);
+    if (tab === 'invoice') renderInvoice(s, entries);
+    if (tab === 'clients') renderClients(s);
+  }
+
+  // ---- Events ------------------------------------------------------------------------------------
+  document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click', () => { tab = t.dataset.tab; render(); }));
+  $('prev').addEventListener('click', () => { month = dayjs(`${month}-01`).subtract(1, 'month').format('YYYY-MM'); render(); });
+  $('next').addEventListener('click', () => { month = dayjs(`${month}-01`).add(1, 'month').format('YYYY-MM'); render(); });
+  $('s-client').addEventListener('change', () => fillProjects('s-projects', view(), $('s-client').value));
+  $('m-client').addEventListener('change', () => fillProjects('m-projects', view(), $('m-client').value));
+  $('i-client').addEventListener('change', () => { invoiceClient = $('i-client').value; render(); });
+
+  $('start').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const clientId = $('s-client').value;
+    if (!clientId) { tab = 'clients'; render(); return message('Leg zuerst einen Kunden an.'); }
+    change(startTimer({ clientId, project: $('s-project').value.trim(), note: $('s-note').value.trim(), startedAt: new Date().toISOString() }));
+    $('s-note').value = '';
+  });
+
+  $('stop').addEventListener('click', () => change(stopTimer(new Date().toISOString())));
+
+  $('manual').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const minutes = parseDuration($('m-duration').value);
+    const clientId = $('m-client').value;
+    if (!clientId) return message('Leg zuerst einen Kunden an.');
+    if (!(minutes > 0) || minutes > 24 * 60) return message('Dauer bitte als 1:30, 1,5 oder 90m eintragen.');
+    const date = $('m-date').value || dayjs().format('YYYY-MM-DD');
+    change(addEntry({ id: newId(), clientId, project: $('m-project').value.trim(), date, minutes, note: $('m-note').value.trim() }));
+    for (const id of ['m-duration', 'm-note']) $(id).value = '';
+    if (!date.startsWith(month)) month = date.slice(0, 7);
+  });
+
+  $('new-client').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('c-name').value.trim();
+    if (!name) return;
+    const rate = dec($('c-rate').value || '0');
+    change(addClient({ id: newId(), name, rate: rate >= 0 ? rate : 0, projects: [] }));
+    $('c-name').value = '';
+    $('c-rate').value = '';
+  });
+
+  $('set-vat').addEventListener('change', () => { const v = dec($('set-vat').value); if (v >= 0 && v <= 30) change(updateSettings({ vat: v })); else message('USt. bitte zwischen 0 und 30 %.'); });
+  $('set-round').addEventListener('change', () => { const v = Math.round(dec($('set-round').value)); if (v >= 1 && v <= 60) change(updateSettings({ roundTo: v })); else message('Schritte bitte zwischen 1 und 60 Minuten.'); });
+
+  // Tab-separated, so it pastes into a spreadsheet or the invoice template as a table.
+  $('copy').addEventListener('click', async () => {
+    const s = view();
+    const inv = invoiceRows(s, monthEntries(s));
+    const lines = [['Datum', 'Projekt', 'Tätigkeit', 'Stunden', 'Betrag'].join('\t'),
+      ...inv.rows.map((r) => [r.date, r.project, r.note, hrs(r.minutes), eur(r.amount)].join('\t')),
+      ['', '', 'Summe netto', hrs(inv.minutes), eur(inv.net)].join('\t')];
+    if (s.settings.vat > 0) lines.push(['', '', `USt. ${s.settings.vat} %`, '', eur(inv.vat)].join('\t'), ['', '', 'Gesamt', '', eur(inv.gross)].join('\t'));
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      message('Tabelle kopiert.', 'toast');
+    } catch {
+      // The board frame may not allow the clipboard: select the table instead, so Cmd+C works.
+      const range = document.createRange();
+      range.selectNodeContents($('invoice').querySelector('table'));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      message('Tabelle markiert – mit Strg+C / Cmd+C kopieren.', 'toast');
+    }
+  });
+
+  board.onData((data) => { stored = normalize(data); loaded = true; render(); });
+  setInterval(tickTimer, 1000);
+</script>
+</body>
+</html>

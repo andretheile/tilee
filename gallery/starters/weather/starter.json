@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 3 },
+  "dataVersion": 1,
+  "tags": ["weather", "forecast", "rain", "temperature"],
+  "refresh": { "command": "./refresh.mjs", "every": "30m" },
+  "en": {
+    "title": "Weather",
+    "description": "The weather now, the next 24 hours and the week, from Open-Meteo, a free forecast service that needs no key. Set the place at the top of refresh.mjs."
+  },
+  "de": {
+    "title": "Wetter",
+    "description": "Das Wetter jetzt, die nächsten 24 Stunden und die Woche, von Open-Meteo, einem freien Wetterdienst ohne Schlüssel. Den Ort stellst du oben in refresh.mjs ein."
+  }
+}

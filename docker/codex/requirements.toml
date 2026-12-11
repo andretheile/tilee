@@ -1,0 +1,23 @@
+# What an administrator pins for Codex. The image installs
+# this as /etc/codex/requirements.toml, root's and readable by all; Codex's own configuration, the
+# user's or a project's, cannot override it (codex-rs config/src/config_requirements.rs at
+# rust-v0.172.0; learn.chatgpt.com/docs/enterprise/managed-configuration).
+#
+# No path rule (permissions.filesystem.deny_read): it would demand Codex's own sandbox, which needs
+# user namespaces that a workspace container does not have. What Codex's tools may touch is decided
+# by the user they run as (its environment runs as work or quiet).
+
+# Only hooks from here, of which there are none: no hook of the user, of a project or of a plugin runs.
+allow_managed_hooks_only = true
+# The image is the update channel.
+check_for_update_on_startup = false
+# No MCP server at all, also none that an environment's own configuration names. The account's
+# connectors (apps) are not MCP servers of this list and stay, as for Claude Code.
+mcp_servers = {}
+
+[features]
+hooks = false
+plugins = false
+memories = false
+browser_use = false
+computer_use = false

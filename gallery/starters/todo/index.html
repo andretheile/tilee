@@ -1,0 +1,220 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 14px/1.4 var(--board-font);
+  }
+  .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .count { color: var(--board-muted); font-size: 12px; }
+  .link {
+    border: 0; padding: 0; background: none; cursor: pointer;
+    font: inherit; font-size: 12px; color: var(--board-accent);
+  }
+  ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li {
+    display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px;
+    border-bottom: 1px solid var(--board-border);
+  }
+  li:last-child { border-bottom: 0; }
+  .check {
+    flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
+    display: grid; place-items: center; cursor: pointer;
+    border: 1.5px solid var(--board-muted); border-radius: 50%; background: none;
+    color: var(--board-accent-fg);
+  }
+  .check svg { width: 11px; height: 11px; visibility: hidden; }
+  li.done .check { background: var(--board-accent); border-color: var(--board-accent); }
+  li.done .check svg { visibility: visible; }
+  .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li.done .text { color: var(--board-muted); text-decoration: line-through; }
+  .delete {
+    flex: none; opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
+    background: none; color: var(--board-muted); font: inherit; font-size: 18px; line-height: 20px;
+  }
+  li:hover .delete, .delete:focus-visible { opacity: 1; }
+  .delete:hover { color: var(--board-fg); background: var(--board-bg); }
+  @media (hover: none) { .delete { opacity: 1; } }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  .empty {
+    flex: 1; display: grid; place-content: center; gap: 2px; text-align: center;
+    color: var(--board-muted);
+  }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .add { display: flex; }
+  input {
+    flex: 1; min-width: 0; padding: 8px 10px; outline: none;
+    font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  input:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  .error { font-size: 12px; color: var(--board-danger); }
+  .by { font-size: 11px; color: var(--board-muted); }
+  body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
+  body.read-only .check { cursor: default; }
+  [hidden] { display: none !important; }
+  @media (max-height: 170px) { .bar, .by { display: none; } li { padding: 4px; } }
+  @media (max-height: 120px) { .add, #empty-hint { display: none; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" hidden>
+  <span class="count" id="count"></span>
+  <button class="link" id="clear" type="button" hidden></button>
+</div>
+<ul id="list" aria-label="{{t.tasks}}"></ul>
+<div class="empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="by" id="by" hidden></div>
+<div class="error" id="error" role="status" hidden></div>
+<form class="add" id="add" autocomplete="off">
+  <input id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
+</form>
+<script>
+  // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "done": boolean } ] }
+  // The agent may write this too, for example: bin/board data set todo items.json
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  let stored = [];   // the list as the board last delivered it
+  let items = [];    // what the view shows: stored, plus own changes still on their way
+  let pending = [];  // own changes on their way (board.update)
+  let loaded = false;
+  let errorTimer;
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  // Never changes `data`. An item without an id gets one from its place, the same on every call.
+  function normalize(data) {
+    const raw = data && Array.isArray(data.items) ? data.items : [];
+    return raw
+      .filter((i) => i && typeof i.text === 'string')
+      .map((i, n) => ({ id: String(i.id ?? `item-${n}`), text: i.text, done: i.done === true }));
+  }
+
+  // Every change is a function of the current list that returns a new list. With board.update it
+  // runs again on newer data when someone else changed the list meanwhile, so nobody's change is lost.
+  const add = (item) => (list) => (list.some((i) => i.id === item.id) ? list : [...list, item]);
+  const setDone = (id, done) => (list) => list.map((i) => (i.id === id ? { ...i, done } : i));
+  const remove = (id) => (list) => list.filter((i) => i.id !== id);
+  const clearDone = (list) => list.filter((i) => !i.done);
+
+  function row(item) {
+    const li = document.createElement('li');
+    li.className = item.done ? 'done' : '';
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'check';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', String(item.done));
+    check.setAttribute('aria-label', item.text);
+    check.innerHTML = CHECK;
+    check.disabled = board.readOnly;
+    check.addEventListener('click', () => change(setDone(item.id, !item.done)));
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = item.text;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'delete';
+    del.textContent = '×';
+    del.setAttribute('aria-label', fill(T.deleteTask, { text: item.text }));
+    del.addEventListener('click', () => change(remove(item.id)));
+    li.append(check, text, del);
+    return li;
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    $('list').replaceChildren(...items.map(row));
+    const done = items.filter((i) => i.done).length;
+    const open = items.length - done;
+    $('bar').hidden = items.length === 0;
+    $('count').textContent = fill(T.open, { n: open });
+    $('clear').hidden = done === 0 || board.readOnly;
+    $('clear').textContent = fill(T.clearDone, { n: done });
+    $('list').hidden = items.length === 0;
+    $('empty').hidden = !loaded || items.length > 0;
+    $('empty-hint').textContent = board.readOnly ? T.listEmpty : T.addBelow;
+    const by = board.by;   // who changed the list last
+    $('by').hidden = !(by && by.name) || board.byMe;
+    $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+  }
+
+  function showError(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+
+  const failed = (err) => showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+
+  function show() {
+    items = pending.reduce((list, own) => own.fn(list), stored);
+    render();
+  }
+
+  // Own changes go out one after another, so that two quick taps never compete for the same
+  // version and are stored in their order; someone else's change is still taken in by board.update.
+  let queue = Promise.resolve();
+  function inTurn(send) {
+    const sent = queue.then(send);
+    queue = sent.catch(() => {});   // a failed change does not hold up the next one
+    return sent;
+  }
+
+  // Optimistic update: show the change at once, then store it. On failure, go back to what is
+  // stored and say so.
+  function change(fn) {
+    if (board.readOnly) return;
+    const own = { fn, seen: [], stored: false };
+    pending.push(own);
+    show();
+    inTurn(() => board.update((data) => ({ items: fn(normalize(data)) })))
+      .then((value) => {
+        // Stored. It stays on top until its data comes back through onData: maybe that happened already.
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        if (!own.seen.includes(own.json)) return;
+        pending = pending.filter((p) => p !== own);
+        show();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+      });
+  }
+
+  $('clear').addEventListener('click', () => change(clearDone));
+
+  $('add').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = $('input').value.trim();
+    if (!text) return;
+    $('input').value = '';
+    change(add({ id: newId(), text, done: false }));
+    $('list').scrollTop = $('list').scrollHeight;
+  });
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    // Someone else's change appears at once, with own changes that are still on their way on top.
+    const json = JSON.stringify(data);
+    for (const own of pending) own.seen.push(json);
+    pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
+    show();
+  });
+</script>
+</body>
+</html>

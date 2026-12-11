@@ -1,0 +1,974 @@
+// Validation of the workspace files. Every function here is total: it returns
+// usable values plus a list of problems, and never throws on bad input.
+
+import { problemOf, say } from './said.ts';
+import { z } from 'zod';
+import { normalizeHexColor, STYLE_PRESETS, themeBase } from './shared/theme.ts';
+import {
+  BACKGROUND_BLUR_MAX,
+  BOARD_MAX_WIDGETS,
+  BACKGROUND_DIM_MAX,
+  countTiles,
+  GRADIENT_PRESETS,
+  GRID_COLUMNS,
+  GROUP_TITLE_MAX,
+  MAX_SECRETS,
+  SUB_TILE_MODES,
+  THEME_FONT_SIZES,
+  THEME_FONTS,
+  THEME_PALETTES,
+  THEME_STYLES,
+  TILE_OPACITY_MIN,
+  WIDGET_NAME_PATTERN,
+  WIDGET_REF_PATTERN,
+  embedHost,
+  isLibraryId,
+  JOB_LIMIT_DEFAULT,
+  JOB_LIMIT_MAX_MS,
+  JOB_NAME_PATTERN,
+  JOBS_MAX,
+  QUERIES_MAX,
+  QUERY_NAME_PATTERN,
+  QUERY_PARAM_KINDS,
+  QUERY_PARAMS_MAX,
+  QUERY_SQL_MAX,
+  projectNameProblem,
+  secretNameProblem,
+  type BoardFile,
+  type PinnedEntry,
+  type Problem,
+  type SubTileEntry,
+  type SubTileMode,
+  type ThemeBackground,
+  type ThemeFile,
+  type ThemeFont,
+  type QueryParamKind,
+  type WidgetConnect,
+  type WidgetFrom,
+  type PublishedFrom,
+  publishedFromOf,
+  type WidgetJob,
+  type WidgetManifest,
+  type WidgetQuery,
+} from './shared/types.ts';
+import { sqlShapeProblem } from './sql-shape.ts';
+import { hiddenCharacterIn } from './shared/project-request.ts';
+import { readAsk } from './shared/job-ask.ts';
+import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
+
+export const DEFAULT_BOARD_TITLE = 'My board';
+const DEFAULT_WIDGET_SIZE = { w: 4, h: 3 } as const;
+/** A site's tile is a page: the whole width and room to read, unless its manifest says otherwise. */
+const DEFAULT_SITE_SIZE = { w: 12, h: 8 } as const;
+const MAX_ROWS = 48;
+
+type Issue = z.core.$ZodIssue;
+
+// ---------------------------------------------------------------------------------------------
+// Small schema helpers with messages written for the agent that has to fix the file.
+
+function expected(what: string) {
+  return { error: (issue: { input?: unknown }) => (issue.input === undefined ? 'is required' : `must be ${what}`) };
+}
+
+function integer(min: number, max: number) {
+  return z
+    .number(expected('a number'))
+    .int({ error: 'must be an integer' })
+    .min(min, { error: `must be at least ${min}` })
+    .max(max, { error: `must be at most ${max}` });
+}
+
+/** A widget of this workspace, or a reference `@<owner>/<name>` to one someone shares. */
+const widgetName = z
+  .string(expected('a widget name'))
+  .refine((value) => WIDGET_NAME_PATTERN.test(value) || WIDGET_REF_PATTERN.test(value), {
+    error:
+      'must be a widget name (lowercase letters, digits and hyphens, at most 40 characters) or a shared widget such as "@alex/shopping"',
+  });
+
+/**
+ * A tile: in `pinned`, in a main tile's `subTiles` and in `page.pinned` alike. A main tile's own
+ * fields (`groupTitle`, `subMode`, `subTiles`) are read one by one beside it,
+ * so that a wrong one never hides the tile.
+ */
+const pinnedEntrySchema = z
+  .object(
+    {
+      widget: widgetName,
+      x: integer(0, GRID_COLUMNS - 1),
+      y: integer(0, 10_000),
+      w: integer(1, GRID_COLUMNS),
+      h: integer(1, MAX_ROWS),
+    },
+    expected('an object'),
+  )
+  .refine((entry) => entry.x + entry.w <= GRID_COLUMNS, {
+    error: `x + w must be at most ${GRID_COLUMNS}`,
+  });
+
+const everyPattern = /^([1-9][0-9]*)([mhd])$/;
+
+const manifestSchema = z.object(
+  {
+    version: z.literal(1, { error: 'must be 1' }).optional(),
+    title: z
+      .string(expected('a string'))
+      .trim()
+      .min(1, { error: 'must not be empty' })
+      .max(80, { error: 'must be at most 80 characters' }),
+    description: z.string(expected('a string')).max(500, { error: 'must be at most 500 characters' }).optional(),
+    size: z.object({ w: integer(1, GRID_COLUMNS), h: integer(1, MAX_ROWS) }, expected('an object')).optional(),
+    dataVersion: integer(1, 1_000_000).optional(),
+    refresh: z
+      .object(
+        {
+          command: z.string(expected('a string')).min(1, { error: 'must not be empty' }),
+          every: z
+            .string(expected('a string'))
+            .regex(everyPattern, { error: 'must be a number followed by m, h or d, at least 1m (e.g. "15m")' }),
+          // Checked by secretList() below: a bad list is a warning, not a widget that cannot be shown.
+          secrets: z.unknown().optional(),
+          // Checked below, for the same reason.
+          whileAsleep: z.unknown().optional(),
+          // Checked below, for the same reason.
+          database: z.unknown().optional(),
+        },
+        expected('an object'),
+      )
+      .optional(),
+    // Checked by connectOf() below, for the same reason.
+    connect: z.unknown().optional(),
+    // Checked by queriesOf() and jobsOf() below: a bad query or job is
+    // left out with a problem, and the widget is still shown.
+    queries: z.unknown().optional(),
+    jobs: z.unknown().optional(),
+    // Checked by setupOf() below, against the connect script, jobs and secrets it names.
+    setup: z.unknown().optional(),
+    // Where a copy taken from the library came from; checked by
+    // fromOf() below, a bad one is a warning.
+    from: z.unknown().optional(),
+    // True or left out; anything else is a warning below, and ignored.
+    people: z.unknown().optional(),
+    kind: z.enum(['widget', 'embed', 'site'], { error: 'must be "widget", "embed" or "site"' }).optional(),
+    // The folder under sites/ that a site's tile shows.
+    site: z
+      .string(expected('a site name'))
+      .regex(WIDGET_NAME_PATTERN, { error: 'must be the name of a folder under sites/: lowercase letters, digits and hyphens, at most 40 characters' })
+      .optional(),
+    embed: z
+      .object(
+        {
+          url: z
+            .string(expected('a string'))
+            .max(2048, { error: 'must be at most 2048 characters' })
+            .refine((url) => embedHost(url) !== null, { error: 'must be an https address such as "https://example.org/"' }),
+        },
+        expected('an object'),
+      )
+      .optional(),
+    // The project this widget wraps, by its name in the workspace.
+    project: z
+      .string(expected('a project name'))
+      .refine((v) => projectNameProblem(v) === null, {
+        error: 'must be the name of a project of the workspace (lower-case letters, digits and _, starting with a letter, at most 32 characters)',
+      })
+      .optional(),
+  },
+  expected('an object'),
+);
+
+const quoted = (values: readonly string[]) =>
+  values.length === 1 ? `"${values[0]}"` : `${values.slice(0, -1).map((v) => `"${v}"`).join(', ')} or "${values.at(-1)}"`;
+
+const fraction = (min: number, max: number) =>
+  z
+    .number({ error: `must be a number from ${min} to ${max}` })
+    .min(min, { error: `must be from ${min} to ${max}` })
+    .max(max, { error: `must be from ${min} to ${max}` });
+
+const backgroundSchema = z.discriminatedUnion(
+  'kind',
+  [
+    z.strictObject({ kind: z.literal('none') }, { error: 'none takes no other fields' }),
+    z.strictObject(
+      {
+        kind: z.literal('gradient'),
+        preset: z.enum(GRADIENT_PRESETS, { error: `must be ${quoted(GRADIENT_PRESETS)}` }),
+        dim: fraction(0, BACKGROUND_DIM_MAX).optional(),
+        blur: fraction(0, BACKGROUND_BLUR_MAX).optional(),
+      },
+      { error: 'a gradient is { "kind": "gradient", "preset", "dim", "blur" }' },
+    ),
+    z.strictObject(
+      {
+        kind: z.literal('image'),
+        dim: fraction(0, BACKGROUND_DIM_MAX).optional(),
+        blur: fraction(0, BACKGROUND_BLUR_MAX).optional(),
+      },
+      { error: 'an image is { "kind": "image", "dim", "blur" }' },
+    ),
+  ],
+  { error: 'must be { "kind": "none" }, { "kind": "gradient", "preset" } or { "kind": "image" }' },
+);
+
+const themeFields = {
+  mode: z.enum(['auto', 'light', 'dark'], { error: 'must be "auto", "light" or "dark"' }),
+  style: z.enum(THEME_STYLES, { error: `must be ${quoted(THEME_STYLES)}` }),
+  palette: z.enum(THEME_PALETTES, { error: `must be ${quoted(THEME_PALETTES)}` }),
+  accent: z.string({ error: 'must be a hex colour such as "#4f7cff"' }).refine((v) => normalizeHexColor(v) !== null, {
+    error: 'must be a hex colour such as "#4f7cff"',
+  }),
+  radius: z.number({ error: 'must be a number from 0 to 24' }).min(0, { error: 'must be from 0 to 24' }).max(24, {
+    error: 'must be from 0 to 24',
+  }),
+  font: z.enum(THEME_FONTS as [ThemeFont, ...ThemeFont[]], { error: `must be ${quoted(THEME_FONTS)}` }),
+  fontSize: z.enum(THEME_FONT_SIZES, { error: `must be ${quoted(THEME_FONT_SIZES)}` }),
+  density: z.enum(['comfortable', 'compact'], { error: 'must be "comfortable" or "compact"' }),
+  background: backgroundSchema,
+  tileOpacity: fraction(TILE_OPACITY_MIN, 1),
+};
+
+// ---------------------------------------------------------------------------------------------
+
+function formatPath(segments: readonly PropertyKey[]): string {
+  let out = '';
+  for (const segment of segments) {
+    if (typeof segment === 'number') out += `[${segment}]`;
+    else out += out ? `.${String(segment)}` : String(segment);
+  }
+  return out;
+}
+
+function joinPath(prefix: string, rest: string): string {
+  if (!prefix) return rest;
+  if (!rest) return prefix;
+  return rest.startsWith('[') ? prefix + rest : `${prefix}.${rest}`;
+}
+
+/** One message per field, so a value that fails several checks is reported once. */
+function issueMessages(issues: readonly Issue[], prefix = ''): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const issue of issues) {
+    const where = joinPath(prefix, formatPath(issue.path));
+    if (seen.has(where)) continue;
+    seen.add(where);
+    out.push(where ? `${where} ${issue.message}` : issue.message);
+  }
+  return out;
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * How many unknown fields of one object are named one by one; the rest are counted in one more
+ * warning. A file of a few thousand made-up fields would otherwise be as many problems, on every
+ * answer that carries the board.
+ */
+const UNKNOWN_FIELDS_NAMED = 10;
+
+function warnUnknownKeys(
+  value: Record<string, unknown>,
+  known: readonly string[],
+  file: string,
+  prefix: string,
+  problems: Problem[],
+): void {
+  let unknown = 0;
+  for (const key of Object.keys(value)) {
+    if (known.includes(key) || key.startsWith('$')) continue;
+    unknown += 1;
+    if (unknown <= UNKNOWN_FIELDS_NAMED) {
+      problems.push(problemOf('warning', file, say('problem.unknown_field', { field: joinPath(prefix, key.slice(0, 80)) })));
+    }
+  }
+  if (unknown > UNKNOWN_FIELDS_NAMED) {
+    const n = unknown - UNKNOWN_FIELDS_NAMED;
+    problems.push(problemOf('warning', file, prefix ? say('problem.more_fields_in', { n, where: prefix }) : say('problem.more_fields', { n })));
+  }
+}
+
+/** How many problems of one file are listed; the rest are counted in one more problem. */
+const PROBLEMS_PER_FILE = 40;
+
+/**
+ * At most PROBLEMS_PER_FILE problems per file, in their order, and then one that says how many more
+ * there are, at the level of the worst of them. What a runner uploads decides how many problems
+ * there can be, and they go out with every board.
+ */
+export function capProblems(problems: readonly Problem[]): Problem[] {
+  const shown = new Map<string, number>();
+  const hidden = new Map<string, { count: number; error: boolean }>();
+  const out: Problem[] = [];
+  for (const problem of problems) {
+    const count = shown.get(problem.file) ?? 0;
+    if (count < PROBLEMS_PER_FILE) {
+      shown.set(problem.file, count + 1);
+      out.push(problem);
+      continue;
+    }
+    const more = hidden.get(problem.file) ?? { count: 0, error: false };
+    more.count += 1;
+    more.error ||= problem.level === 'error';
+    hidden.set(problem.file, more);
+  }
+  for (const [file, more] of hidden) {
+    out.push(problemOf(more.error ? 'error' : 'warning', file, say('problem.more_problems', { n: more.count })));
+  }
+  return out;
+}
+
+/** Parses JSON text. On failure, records a problem and returns undefined. */
+export function parseJson(text: string, file: string, problems: Problem[]): unknown {
+  try {
+    return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch (error) {
+    problems.push(problemOf('error', file, say('problem.invalid_json', { error: (error as Error).message })));
+    return undefined;
+  }
+}
+
+function checkVersion(raw: Record<string, unknown>, file: string, problems: Problem[]): void {
+  // version is optional and defaults to 1; any other value is a format this hub does not know.
+  if (raw.version !== undefined && raw.version !== 1) {
+    problems.push(problemOf('error', file, say('problem.version', { found: String(JSON.stringify(raw.version)) })));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// board.json
+
+interface WidgetPresence {
+  /** Every directory under widgets/ with a valid name. */
+  dirs: ReadonlySet<string>;
+}
+
+/** `board.now` stays empty: the hub fills it from the Now data. */
+export function validateBoard(raw: unknown, presence: WidgetPresence, problems: Problem[]): BoardFile {
+  const file = 'board.json';
+  const board: BoardFile = { version: 1, title: DEFAULT_BOARD_TITLE, now: [], pinned: [] };
+  if (!isPlainObject(raw)) {
+    problems.push(problemOf('error', file, say('problem.not_object')));
+    return board;
+  }
+  warnUnknownKeys(raw, ['version', 'title', 'pinned', 'page'], file, '', problems);
+  checkVersion(raw, file, problems);
+
+  if (raw.title === undefined) {
+    problems.push(problemOf('warning', file, say('problem.title_missing', { title: DEFAULT_BOARD_TITLE })));
+  } else if (typeof raw.title !== 'string' || raw.title.trim() === '') {
+    problems.push(problemOf('error', file, say('problem.title_empty')));
+  } else {
+    board.title = raw.title.trim().slice(0, 120);
+  }
+
+  // pinned. An arrangement that names a widget twice or has too many tiles is not laid out: the board shows no
+  // tiles, and its problem says why; the page then has no order to follow either.
+  if (raw.pinned !== undefined) board.pinned = validateTiles(raw.pinned, 'pinned', presence, problems, true) ?? [];
+
+  // page: the page's own arrangement, the owner's own widgets only. One that
+  // cannot be laid out is left out, and the page follows the board's order.
+  if (raw.page !== undefined && raw.page !== null) {
+    if (!isPlainObject(raw.page) || !Array.isArray(raw.page.pinned)) {
+      problems.push({ level: 'error', file, message: 'page must be { "pinned": [...] }; the page follows the board\'s order' });
+    } else {
+      warnUnknownKeys(raw.page, ['pinned'], file, 'page', problems);
+      const pinned = validateTiles(raw.page.pinned, 'page.pinned', presence, problems, false);
+      if (pinned) board.page = { pinned };
+    }
+  }
+
+  return board;
+}
+
+/**
+ * A list of tiles: each one valid, inside the grid and not overlapping an earlier one. References to
+ * other people's widgets are allowed on the board, never on the page: a page shows its owner's own.
+ *
+ * An arrangement names each widget at most once and has at most as many tiles as a board may have
+ * widgets, whoever sends it. One that breaks this is a problem of the
+ * board and is not laid out: null. More tiles than that are refused before any tile is looked at,
+ * so that what it costs never depends on how many tiles a file holds. On the board a main tile's
+ * sub-tiles count with the tiles: the lists are counted, valid or not, before any
+ * entry of them is looked at.
+ */
+function validateTiles(raw: unknown, key: string, presence: WidgetPresence, problems: Problem[], references: boolean): PinnedEntry[] | null {
+  const file = 'board.json';
+  const zone = key === 'pinned' ? 'board' : 'page';
+  // Sub-tiles are the board's: the page's own arrangement has none, so there the
+  // three fields are unknown fields like any other, warned about and ignored.
+  const withSubTiles = key === 'pinned';
+  const notLaidOut = zone === 'board' ? 'the board is not laid out until' : "the page follows the board's order until";
+  if (Array.isArray(raw) && raw.length > BOARD_MAX_WIDGETS) {
+    problems.push({
+      level: 'error',
+      file,
+      message: `${key} has ${raw.length} tiles but a ${zone} shows at most ${BOARD_MAX_WIDGETS} widgets; ${notLaidOut} ${key} has at most ${BOARD_MAX_WIDGETS} tiles, one per widget`,
+    });
+    return null;
+  }
+  if (withSubTiles && Array.isArray(raw)) {
+    const count = countTiles(raw);
+    if (count > BOARD_MAX_WIDGETS) {
+      problems.push({
+        level: 'error',
+        file,
+        message: `${key} has ${count} tiles including sub-tiles but a ${zone} shows at most ${BOARD_MAX_WIDGETS} widgets; ${notLaidOut} ${key} has at most ${BOARD_MAX_WIDGETS} tiles including sub-tiles, one per widget`,
+      });
+      return null;
+    }
+  }
+  const tiles: PinnedEntry[] = [];
+  /** Where each widget was named first, as a tile or a sub-tile. */
+  const named = new Map<string, string>();
+  let twice = false;
+  const unknownWidget = (where: string, name: string): void => {
+    // A reference is checked against the shares when the board is served (shares.ts).
+    if (WIDGET_REF_PATTERN.test(name)) return;
+    if (!presence.dirs.has(name)) {
+      problems.push(problemOf('error', file, say('problem.unknown_widget', { where, name })));
+    }
+  };
+  /** A widget named a second time: the arrangement is not laid out. */
+  const again = (where: string, widget: string): boolean => {
+    const first = named.get(widget);
+    if (first === undefined) {
+      named.set(widget, where);
+      return false;
+    }
+    problems.push({
+      level: 'error',
+      file,
+      message: `${where} is "${widget}" again (also ${first}); a widget has one tile on the ${zone}, so ${notLaidOut} it is there once`,
+    });
+    twice = true;
+    return true;
+  };
+  /** One tile of a list; null when it is not shown (its problems are added). At most BOARD_MAX_WIDGETS of them get here. */
+  const tileOf = (entry: unknown, where: string, known: readonly string[]): PinnedEntry | null => {
+    const parsed = pinnedEntrySchema.safeParse(entry);
+    if (!parsed.success) {
+      for (const message of issueMessages(parsed.error.issues, where)) {
+        problems.push({ level: 'error', file, message: `${message}; the tile is not shown` });
+      }
+      return null;
+    }
+    if (isPlainObject(entry)) warnUnknownKeys(entry, known, file, where, problems);
+    return parsed.data;
+  };
+  {
+    if (!Array.isArray(raw)) {
+      problems.push({ level: 'error', file, message: `${key} must be an array` });
+    } else {
+      const placed: { entry: PinnedEntry; index: number }[] = [];
+      raw.forEach((entry: unknown, index) => {
+        const where = `${key}[${index}]`;
+        const tile = tileOf(entry, where, withSubTiles ? MAIN_TILE_FIELDS : TILE_FIELDS);
+        if (!tile) return;
+        if (!references && WIDGET_REF_PATTERN.test(tile.widget)) {
+          problems.push(problemOf('error', file, say('problem.not_own_on_page', { where, name: tile.widget })));
+          return;
+        }
+        const clash = placed.find(({ entry: other }) => overlaps(tile, other));
+        if (clash) {
+          problems.push(problemOf('error', file, say('problem.overlaps', { where, name: tile.widget, other: `${key}[${clash.index}]`, otherName: clash.entry.widget })));
+          return;
+        }
+        // Only a tile that would be shown names its widget: one dropped above does not count.
+        if (again(where, tile.widget)) return;
+        unknownWidget(where, tile.widget);
+        const out: PinnedEntry = { widget: tile.widget, x: tile.x, y: tile.y, w: tile.w, h: tile.h };
+        if (withSubTiles && isPlainObject(entry)) {
+          // A wrong title or way of showing is left out with a warning; the tile and its sub-tiles stay.
+          // Both belong to a main tile: on a tile without a list of sub-tiles they are left out with a
+          // warning too, and beside a list of which no sub-tile is shown (its errors say why) silently.
+          const subs = entry.subTiles;
+          const listed = Array.isArray(subs) && subs.length > 0;
+          const noList = subs === undefined || (Array.isArray(subs) && subs.length === 0);
+          let title: string | undefined;
+          let mode: SubTileMode | undefined;
+          for (const field of ['groupTitle', 'subMode'] as const) {
+            const value = entry[field];
+            if (value === undefined) continue;
+            if (noList) {
+              problems.push({ level: 'warning', file, message: `${where}.${field} is read only on a main tile, one with sub-tiles; it is ignored` });
+            } else if (!listed) {
+              // subTiles is not a list: its own error says so.
+            } else if (field === 'groupTitle') {
+              const trimmed = typeof value === 'string' ? value.trim() : '';
+              if (trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX) title = trimmed;
+              else problems.push({ level: 'warning', file, message: `${where}.groupTitle must be a text of 1 to ${GROUP_TITLE_MAX} characters; it is ignored` });
+            } else if ((SUB_TILE_MODES as readonly unknown[]).includes(value)) {
+              mode = value as SubTileMode;
+            } else {
+              problems.push({ level: 'warning', file, message: `${where}.subMode must be "drill" or "tabs"; it is ignored` });
+            }
+          }
+          if (subs !== undefined && !Array.isArray(subs)) {
+            problems.push({ level: 'error', file, message: `${where}.subTiles must be an array of tiles; its sub-tiles are not shown` });
+          } else if (Array.isArray(subs)) {
+            // One level deep: a sub-tile's own subTiles is an unknown field, warned about and ignored.
+            const subPlaced: { entry: SubTileEntry; index: number }[] = [];
+            const kept: SubTileEntry[] = [];
+            subs.forEach((rawSub: unknown, subIndex) => {
+              const subWhere = `${where}.subTiles[${subIndex}]`;
+              const sub = tileOf(rawSub, subWhere, TILE_FIELDS);
+              if (!sub) return;
+              const subClash = subPlaced.find(({ entry: other }) => overlaps(sub, other));
+              if (subClash) {
+                problems.push(problemOf('error', file, say('problem.overlaps', { where: subWhere, name: sub.widget, other: `${where}.subTiles[${subClash.index}]`, otherName: subClash.entry.widget })));
+                return;
+              }
+              if (again(subWhere, sub.widget)) return;
+              unknownWidget(subWhere, sub.widget);
+              const subOut: SubTileEntry = { widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h };
+              subPlaced.push({ entry: subOut, index: subIndex });
+              kept.push(subOut);
+            });
+            if (kept.length > 0) {
+              if (title !== undefined) out.groupTitle = title;
+              if (mode !== undefined) out.subMode = mode;
+              out.subTiles = kept;
+            }
+          }
+        }
+        placed.push({ entry: out, index });
+        tiles.push(out);
+      });
+    }
+  }
+  return twice ? null : tiles;
+}
+
+/** The fields of a tile; a main tile on the board has three more. */
+const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'] as const;
+const MAIN_TILE_FIELDS = [...TILE_FIELDS, 'groupTitle', 'subMode', 'subTiles'] as const;
+
+function overlaps(a: SubTileEntry, b: SubTileEntry): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// ---------------------------------------------------------------------------------------------
+// theme.json
+
+export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
+  const file = 'theme.json';
+  if (!isPlainObject(raw)) {
+    problems.push(problemOf('error', file, say('problem.theme_not_object')));
+    return themeBase(undefined);
+  }
+  // The file's fields over the base its style decides (themeBase): a style it names, or the standard look.
+  const named = themeFields.style.safeParse(raw.style);
+  const theme: ThemeFile = themeBase(named.success ? named.data : undefined);
+  warnUnknownKeys(raw, ['version', ...Object.keys(themeFields)], file, '', problems);
+  checkVersion(raw, file, problems);
+
+  const field = <K extends keyof typeof themeFields>(key: K, apply: (value: z.infer<(typeof themeFields)[K]>) => void) => {
+    if (raw[key] === undefined) return;
+    const parsed = themeFields[key].safeParse(raw[key]);
+    if (parsed.success) apply(parsed.data as z.infer<(typeof themeFields)[K]>);
+    else {
+      const issue = parsed.error.issues[0];
+      const where = issue?.path.length ? `${key}.${formatPath(issue.path)}` : key;
+      // The base's value; palette, and accent, radius and font where the base has none, are the style's own.
+      const base = theme[key as keyof ThemeFile];
+      const own = key === 'accent' || key === 'radius' || key === 'font' ? STYLE_PRESETS[theme.style][key as 'accent' | 'radius' | 'font'] : undefined;
+      const fallback =
+        key === 'palette'
+          ? "using the style's own"
+          : base !== undefined
+            ? `using ${JSON.stringify(base)}`
+            : `using the style's own, ${JSON.stringify(own)}`;
+      problems.push({ level: 'error', file, message: `${where} ${issue?.message ?? 'is invalid'}; ${fallback}` });
+    }
+  };
+  field('mode', (v) => (theme.mode = v));
+  field('style', (v) => (theme.style = v));
+  field('palette', (v) => (theme.palette = v));
+  field('accent', (v) => {
+    const accent = normalizeHexColor(v);
+    if (accent) theme.accent = accent;
+  });
+  field('radius', (v) => (theme.radius = v));
+  field('font', (v) => (theme.font = v));
+  field('fontSize', (v) => (theme.fontSize = v));
+  field('density', (v) => (theme.density = v));
+  field('background', (v) => (theme.background = normalizeBackground(v as ThemeBackground)));
+  field('tileOpacity', (v) => (theme.tileOpacity = v));
+  return theme;
+}
+
+/** dim and blur only when they say something; the background otherwise as given. */
+function normalizeBackground(background: ThemeBackground): ThemeBackground {
+  if (background.kind === 'none') return { kind: 'none' };
+  const extra: { dim?: number; blur?: number } = {};
+  if (background.dim !== undefined) extra.dim = background.dim;
+  if (background.blur !== undefined) extra.blur = background.blur;
+  return background.kind === 'gradient' ? { kind: 'gradient', preset: background.preset, ...extra } : { kind: 'image', ...extra };
+}
+
+type ThemeCheck = { ok: true; theme: ThemeFile } | { ok: false; message: string };
+
+/**
+ * A whole theme object sent from the page: the same rules as theme.json, but
+ * strict, since nothing has to be shown from it: any problem, an unknown field included, refuses it.
+ */
+export function checkThemeBody(raw: unknown): ThemeCheck {
+  const problems: Problem[] = [];
+  const theme = validateTheme(raw, problems);
+  const first = problems[0];
+  if (first) return { ok: false, message: first.message.replace(/; using .*$/, '') };
+  return { ok: true, theme };
+}
+
+// ---------------------------------------------------------------------------------------------
+// widgets/<name>/widget.json
+
+/** Returns the normalized manifest, or null when the widget cannot be shown. */
+export function validateManifest(raw: unknown, file: string, problems: Problem[]): WidgetManifest | null {
+  if (!isPlainObject(raw)) {
+    problems.push(problemOf('error', file, say('problem.not_object')));
+    return null;
+  }
+  const parsed = manifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
+    return null;
+  }
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people'], file, '', problems);
+
+  const data = parsed.data;
+  // Only the manifest's word that the tile is made for it; it switches nothing on.
+  if (data.people !== undefined && data.people !== true) problems.push(problemOf('warning', file, say('problem.people_not_true')));
+  else if (data.people === true && (data.kind === 'embed' || data.kind === 'site')) problems.push(problemOf('warning', file, say('problem.people_kind')));
+  // A site shows the files of sites/<site>/: it needs that name, and like an
+  // embed it has no document and no data of its own.
+  if (data.kind === 'site') {
+    if (!data.site) {
+      problems.push(problemOf('error', file, say('problem.site_no_name')));
+      return null;
+    }
+    if (data.embed) problems.push(problemOf('warning', file, say('problem.embed_not_read')));
+    if (data.refresh || data.connect !== undefined || data.queries !== undefined || data.jobs !== undefined) {
+      problems.push(problemOf('warning', file, say('problem.site_no_data')));
+    }
+    if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site };
+    if (data.description !== undefined) manifest.description = data.description;
+    return manifest;
+  }
+  if (data.site !== undefined) problems.push(problemOf('warning', file, say('problem.site_not_read')));
+  // An embed shows another site: it needs its address, and has no data to refresh.
+  if (data.kind === 'embed' && !data.embed) {
+    problems.push(problemOf('error', file, say('problem.embed_no_url')));
+    return null;
+  }
+  if (data.kind !== 'embed' && data.embed) {
+    problems.push(problemOf('warning', file, say('problem.embed_not_read')));
+  }
+  if (data.kind === 'embed' && data.refresh) {
+    problems.push(problemOf('warning', file, say('problem.embed_refresh')));
+  }
+  if (data.kind === 'embed' && data.connect !== undefined) {
+    problems.push(problemOf('warning', file, say('problem.embed_connect')));
+  }
+  if (data.kind === 'embed' && (data.queries !== undefined || data.jobs !== undefined)) {
+    problems.push(problemOf('warning', file, say('problem.embed_queries')));
+  }
+  const manifest: WidgetManifest = {
+    version: 1,
+    title: data.title,
+    size: data.size ?? { ...DEFAULT_WIDGET_SIZE },
+    dataVersion: data.dataVersion ?? 1,
+  };
+  if (data.description !== undefined) manifest.description = data.description;
+  const from = fromOf(data.from, file, problems);
+  if (from && 'source' in from) manifest.published = from;
+  else if (from) manifest.from = from;
+  if (data.kind === 'embed' && data.embed) {
+    manifest.kind = 'embed';
+    manifest.embed = { url: data.embed.url };
+    if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
+    return manifest;
+  }
+  if (data.project !== undefined) manifest.project = data.project;
+  if (data.people === true) manifest.people = true;
+  if (data.refresh !== undefined) {
+    const { command, every } = data.refresh;
+    const secrets = secretList(data.refresh.secrets, 'refresh.secrets', file, problems);
+    manifest.refresh = secrets.length > 0 ? { command, every, secrets } : { command, every };
+    // The script also runs while nobody looks, waking a sleeping workspace.
+    const whileAsleep = data.refresh.whileAsleep;
+    if (whileAsleep === true) manifest.refresh.whileAsleep = true;
+    else if (whileAsleep !== undefined && whileAsleep !== false) {
+      problems.push({ level: 'warning', file, message: 'refresh.whileAsleep must be true (the script also runs while nobody looks at the board, waking a sleeping workspace for it) or false; it is ignored' });
+    }
+    // The script uses the workspace database, so the runner ensures it exists first.
+    const database = data.refresh.database;
+    if (database !== undefined && typeof database !== 'boolean') {
+      problems.push({ level: 'warning', file, message: 'refresh.database must be true (the script uses the workspace database) or false; the workspace does not run the script until it is' });
+    }
+  }
+  const connect = connectOf(data.connect, `Connect ${data.title}`.slice(0, 60), file, problems);
+  if (connect) manifest.connect = connect;
+  const queries = queriesOf(data.queries, file, problems);
+  if (queries) manifest.queries = queries;
+  const jobs = jobsOf(data.jobs, file, problems);
+  if (jobs) manifest.jobs = jobs;
+  const setup = setupOf(data.setup, manifest, file, problems);
+  if (setup) manifest.setup = setup;
+  return manifest;
+}
+
+const SETUP_NOT_READ = 'setup is read only for a tile with a page of its own; it is ignored';
+
+/**
+ * `setup`: at most six steps in order, each `{ "id", "title", "does" }`, where `does` names the
+ * connect script, a job or a secret that the same widget.json declares. A list with a step that is
+ * not one is left out whole with an error, so that the page never shows steps out of their order.
+ */
+function setupOf(raw: unknown, manifest: WidgetManifest, file: string, problems: Problem[]): WidgetSetupStep[] | null {
+  if (raw === undefined) return null;
+  const left = (why: string) => {
+    problems.push({ level: 'error', file, message: `${why}; setup is left out` });
+    return null;
+  };
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return left('setup must be a list of steps, such as [{ "id": "signin", "title": "Sign in to Example", "does": "connect" }]');
+  }
+  if (raw.length > SETUP_STEPS_MAX) return left(`setup may name at most ${SETUP_STEPS_MAX} steps`);
+  const secrets = new Set([...(manifest.refresh?.secrets ?? []), ...(manifest.connect?.secrets ?? []), ...Object.values(manifest.jobs ?? {}).flatMap((j) => j.secrets ?? [])]);
+  const steps: WidgetSetupStep[] = [];
+  for (const [i, step] of raw.entries()) {
+    const where = `setup[${i}]`;
+    if (!isPlainObject(step)) return left(`${where} must be { "id", "title", "does" }`);
+    warnUnknownKeys(step, ['id', 'title', 'does'], file, where, problems);
+    if (typeof step.id !== 'string' || !SETUP_ID_PATTERN.test(step.id)) {
+      return left(`${where}.id must be a short lower-case name: letters, digits and -, starting with a letter, at most 24 characters`);
+    }
+    if (steps.some((s) => s.id === step.id)) return left(`${where}.id "${step.id}" is named twice`);
+    const title = typeof step.title === 'string' ? step.title.trim() : '';
+    if (!title || [...title].length > SETUP_TITLE_MAX || hiddenCharacterIn(title)) {
+      return left(`${where}.title must be plain text of 1 to ${SETUP_TITLE_MAX} characters, without hidden characters`);
+    }
+    const action = setupAction(step.does);
+    if (!action) return left(`${where}.does must be "connect", "job:<name>" or "secret:<NAME>"`);
+    if (action.kind === 'connect' && !manifest.connect) return left(`${where}.does is "connect", but widget.json declares no connect script`);
+    if (action.kind === 'job' && !manifest.jobs?.[action.job]) return left(`${where}.does names the job "${action.job.slice(0, 40)}", which widget.json does not declare`);
+    if (action.kind === 'secret' && !secrets.has(action.name)) {
+      return left(`${where}.does names the secret ${action.name.slice(0, 64)}, which no script of widget.json declares`);
+    }
+    steps.push({ id: step.id, title, does: step.does as SetupDoes });
+  }
+  return steps;
+}
+
+/**
+ * `queries`: per name, one statement that reads and the kinds of its
+ * parameters. A query that is not one is left out with an error, so that `bin/board check` fails
+ * and names it, and the widget is still shown; asking for it then answers `unknown_query`. What the
+ * shape check cannot see, the database's reading role keeps out (sql-shape.ts).
+ */
+function queriesOf(raw: unknown, file: string, problems: Problem[]): Record<string, WidgetQuery> | null {
+  if (raw === undefined) return null;
+  const example = '{ "weeks": { "sql": "select ... where day >= $1", "params": ["date"] } }';
+  if (!isPlainObject(raw)) {
+    problems.push({ level: 'error', file, message: `queries must be an object of named queries, such as ${example}; they are left out` });
+    return null;
+  }
+  const names = Object.keys(raw);
+  if (names.length > QUERIES_MAX) {
+    problems.push({ level: 'error', file, message: `queries may name at most ${QUERIES_MAX} queries; they are left out` });
+    return null;
+  }
+  const out: Record<string, WidgetQuery> = {};
+  for (const name of names) {
+    const where = `queries.${name.slice(0, 40)}`;
+    const left = (why: string) => problems.push({ level: 'error', file, message: `${where} ${why}; the query is left out` });
+    if (!QUERY_NAME_PATTERN.test(name)) {
+      problems.push({ level: 'error', file, message: `${JSON.stringify(name.slice(0, 40))} is not a query name: lower case letters, digits and "_", starting with a letter, at most 40; the query is left out` });
+      continue;
+    }
+    const query = raw[name];
+    if (!isPlainObject(query)) {
+      left(`must be { "sql": "select ...", "params": [...] }`);
+      continue;
+    }
+    const extra = Object.keys(query).find((key) => key !== 'sql' && key !== 'params');
+    if (extra !== undefined) {
+      left(`has ${JSON.stringify(extra.slice(0, 40))}, which a query does not have: only "sql" and "params"`);
+      continue;
+    }
+    if (typeof query.sql !== 'string' || !query.sql.trim()) {
+      left('needs "sql": one statement of text');
+      continue;
+    }
+    if (query.sql.length > QUERY_SQL_MAX) {
+      left(`has more than ${QUERY_SQL_MAX} characters of SQL`);
+      continue;
+    }
+    const params = query.params ?? [];
+    if (!Array.isArray(params) || params.length > QUERY_PARAMS_MAX || !params.every((kind) => (QUERY_PARAM_KINDS as readonly unknown[]).includes(kind))) {
+      left(`"params" must be a list of at most ${QUERY_PARAMS_MAX} kinds, each "text", "number", "date" or "boolean", in the order of $1, $2, ...`);
+      continue;
+    }
+    const shape = sqlShapeProblem(query.sql, params.length);
+    if (shape) {
+      left(`cannot be a widget's query: ${shape}`);
+      continue;
+    }
+    out[name] = { sql: query.sql, params: params as QueryParamKind[] };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+const JOB_LIMIT_PATTERN = /^([1-9][0-9]*)([mh])$/;
+
+/** A job's limit in milliseconds, or null when it is not one (at most 12 hours). */
+export function jobLimitMs(limit: string): number | null {
+  const match = JOB_LIMIT_PATTERN.exec(limit);
+  if (!match) return null;
+  const ms = Number(match[1]) * (match[2] === 'h' ? 3_600_000 : 60_000);
+  return ms <= JOB_LIMIT_MAX_MS ? ms : null;
+}
+
+/**
+ * `jobs`: per name, the command, a title for the tile, the secrets it gets,
+ * how long it may run, at most 12 hours, and the one question the person answers at its start. A
+ * job that is not one is left out with an error.
+ */
+function jobsOf(raw: unknown, file: string, problems: Problem[]): Record<string, WidgetJob> | null {
+  if (raw === undefined) return null;
+  if (!isPlainObject(raw)) {
+    problems.push({ level: 'error', file, message: 'jobs must be an object of named jobs, such as { "backfill": { "command": "./backfill.mjs", "title": "Import everything", "limit": "6h" } }; they are left out' });
+    return null;
+  }
+  const names = Object.keys(raw);
+  if (names.length > JOBS_MAX) {
+    problems.push({ level: 'error', file, message: `jobs may name at most ${JOBS_MAX} jobs; they are left out` });
+    return null;
+  }
+  const out: Record<string, WidgetJob> = {};
+  for (const name of names) {
+    const where = `jobs.${name.slice(0, 40)}`;
+    const left = (why: string) => problems.push({ level: 'error', file, message: `${where} ${why}; the job is left out` });
+    if (!JOB_NAME_PATTERN.test(name)) {
+      problems.push({ level: 'error', file, message: `${JSON.stringify(name.slice(0, 40))} is not a job name: lower case letters, digits and "-", starting with a letter, at most 40; the job is left out` });
+      continue;
+    }
+    const job = raw[name];
+    if (!isPlainObject(job)) {
+      left('must be { "command": "./backfill.mjs", "title", "secrets", "limit" }');
+      continue;
+    }
+    warnUnknownKeys(job, ['command', 'title', 'secrets', 'limit', 'database', 'ask'], file, where, problems);
+    if (job.database !== undefined && typeof job.database !== 'boolean') {
+      problems.push({ level: 'warning', file, message: `${where}.database must be true (the job uses the workspace database) or false; the workspace does not start the job until it is` });
+    }
+    if (typeof job.command !== 'string' || !job.command.trim()) {
+      left('needs "command", such as "./backfill.mjs"');
+      continue;
+    }
+    if (typeof job.title !== 'string' || !job.title.trim()) {
+      left('needs "title": what the tile offers to start, such as "Import everything since 2020"');
+      continue;
+    }
+    const limit = job.limit === undefined ? JOB_LIMIT_DEFAULT : job.limit;
+    if (typeof limit !== 'string' || jobLimitMs(limit) === null) {
+      left('has a "limit" that is not a number followed by m or h of at most 12 hours, such as "6h"');
+      continue;
+    }
+    // One question the person answers at the start (job-ask.ts).
+    const asked = job.ask === undefined ? null : readAsk(job.ask);
+    if (asked && 'problem' in asked) {
+      problems.push({ level: 'error', file, message: `${where}.${asked.problem.field} ${asked.problem.rule}; the job is left out` });
+      continue;
+    }
+    const secrets = secretList(job.secrets, `${where}.secrets`, file, problems);
+    const title = job.title.trim().replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 80);
+    out[name] = { command: job.command.trim(), title, ...(secrets.length > 0 ? { secrets } : {}), limit, ...(asked ? { ask: asked.ask } : {}) };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * The secrets a script declares: valid names only, each once. A name that is
+ * not allowed, or a list that is not one, is a warning; the runner refuses to run such a script and
+ * says why, and the widget can still be shown.
+ */
+/**
+ * `from`: `{ "entry", "version", "by" }`; or, for a widget a source
+ * published, `{ "source", "version" }`; anything else is ignored with a warning.
+ */
+function fromOf(raw: unknown, file: string, problems: Problem[]): WidgetFrom | PublishedFrom | null {
+  if (raw === undefined) return null;
+  if (isPlainObject(raw) && raw.source !== undefined) {
+    const mark = publishedFromOf(raw);
+    if (mark) return mark;
+    problems.push({ level: 'warning', file, message: 'from must be { "source": "<name>", "version": "<word>" }, as a publish writes it; it is ignored' });
+    return null;
+  }
+  if (
+    !isPlainObject(raw) ||
+    !isLibraryId(raw.entry) ||
+    !Number.isInteger(raw.version) ||
+    (raw.version as number) < 1 ||
+    (raw.version as number) > 1_000_000 ||
+    typeof raw.by !== 'string' ||
+    raw.by.length > 120 ||
+    (raw.project !== undefined && (!Number.isInteger(raw.project) || (raw.project as number) < 1 || (raw.project as number) > 1_000_000)) ||
+    Object.keys(raw).some((key) => key !== 'entry' && key !== 'version' && key !== 'by' && key !== 'project')
+  ) {
+    problems.push({ level: 'warning', file, message: 'from must be { "entry": "<id>", "version": <number>, "by": "<name>", "project": <number> }, as a take from the library writes it, "project" only for a gallery\'s project; it is ignored' });
+    return null;
+  }
+  return { entry: raw.entry, version: raw.version as number, by: raw.by, ...(raw.project !== undefined ? { project: raw.project as number } : {}) };
+}
+
+function secretList(raw: unknown, where: string, file: string, problems: Problem[]): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    problems.push({ level: 'warning', file, message: `${where} must be a list of secret names, such as ["WEATHER_API_KEY"]; it is ignored` });
+    return [];
+  }
+  if (raw.length > MAX_SECRETS) {
+    problems.push({ level: 'warning', file, message: `${where} may name at most ${MAX_SECRETS} secrets; it is ignored` });
+    return [];
+  }
+  const names: string[] = [];
+  for (const name of raw) {
+    const problem = secretNameProblem(name);
+    if (problem) {
+      problems.push({ level: 'warning', file, message: `${where}: ${JSON.stringify(String(name).slice(0, 64))} is not used. ${problem}` });
+      continue;
+    }
+    if (!names.includes(name as string)) names.push(name as string);
+  }
+  return names;
+}
+
+/** `connect`: `command`, an optional `title`, and the secrets it declares. */
+function connectOf(raw: unknown, fallbackTitle: string, file: string, problems: Problem[]): WidgetConnect | null {
+  if (raw === undefined) return null;
+  if (!isPlainObject(raw) || typeof raw.command !== 'string' || !raw.command.trim()) {
+    problems.push({ level: 'warning', file, message: 'connect must be { "command": "./connect.mjs", "title", "secrets" }; it is ignored' });
+    return null;
+  }
+  warnUnknownKeys(raw, ['command', 'title', 'secrets', 'database'], file, 'connect', problems);
+  // The script uses the workspace database, so the runner makes it first.
+  if (raw.database !== undefined && typeof raw.database !== 'boolean') {
+    problems.push({ level: 'warning', file, message: 'connect.database must be true (the script uses the workspace database) or false; the workspace does not run the script until it is' });
+  }
+  let title = fallbackTitle;
+  if (typeof raw.title === 'string' && raw.title.trim()) {
+    title = raw.title.trim().replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 60);
+  } else if (raw.title !== undefined) {
+    problems.push({ level: 'warning', file, message: `connect.title must be a short text, such as "Connect Strava"; "${fallbackTitle}" is shown instead` });
+  }
+  const secrets = secretList(raw.secrets, 'connect.secrets', file, problems);
+  return secrets.length > 0 ? { command: raw.command.trim(), title, secrets } : { command: raw.command.trim(), title };
+}
+

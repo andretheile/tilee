@@ -1,0 +1,28 @@
+{
+  "name": "@tilee/runner",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The workspace runner: uploads the board to the hub, runs refresh scripts, carries out restores, reports, signs in and runs the agent CLIs as builder and assistant, keeps a workspace's tooling current, keeps its secrets and runs connect scripts",
+  "bin": {
+    "board-runner": "./dist/main.js"
+  },
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json",
+    "mock-hub": "node test/mock-hub-cli.ts",
+    "login-code-vector": "node scripts/login-code-vector.mjs --write",
+    "drive-mock-hub": "node test/drive-mock-hub.ts",
+    "secret-vector": "node scripts/secret-vector.mjs --write"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

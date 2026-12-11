@@ -1,0 +1,57 @@
+#!/usr/bin/python3 -IB
+# The Antigravity CLI's login, as the runner sees it. The runner has the `agy` service start this
+# program by its full path, so it runs as the CLI's own user, in its home. The login is one file,
+# ~/.gemini/antigravity-cli/antigravity-oauth-token, which agy 1.5.17 writes with
+# AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true (mode 0600, JSON of the form {"auth_method", "token":
+# {"access_token", "token_type", "refresh_token", "expiry"}, ...}). A sign-out inside an interactive
+# session rewrites the file and keeps some fields, so "signed in" means a refresh token that is not
+# empty, not that the file is there.
+#
+#   board-agy-login status [--home <folder>]     whether the file holds what a login needs
+#   board-agy-login sign-out [--home <folder>]   removes that one file
+#
+# What it prints, how it follows no link and what a sign-out removes: board_login.py, which
+# board-copilot-login shares. The answers of status:
+#
+#   {"state": "signed-in", "stamp": "<16 hex digits>"}
+#   {"state": "signed-out", "why": "no-file" | "no-refresh-token"}
+#   {"state": "unknown", "why": "<a fixed word>"}     not-json, not-an-object, token-not-an-object,
+#                                                     refresh-token-not-text, too-big, not-a-file,
+#                                                     not-a-folder, link, not-own, unreadable
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_login  # noqa: E402
+
+# A login file is a few hundred bytes; anything this big is not one.
+MAX_BYTES = 64 * 1024
+
+
+def decide(data):
+    login, why = board_login.json_object(data)
+    if why:
+        return {'state': 'unknown', 'why': why}
+    token = login.get('token')
+    if token is None:
+        return {'state': 'signed-out', 'why': 'no-refresh-token'}
+    if not isinstance(token, dict):
+        return {'state': 'unknown', 'why': 'token-not-an-object'}
+    refresh = token.get('refresh_token')
+    login = token = None
+    if refresh is None or refresh == '':
+        return {'state': 'signed-out', 'why': 'no-refresh-token'}
+    if not isinstance(refresh, str):
+        return {'state': 'unknown', 'why': 'refresh-token-not-text'}
+    if not refresh.strip():
+        return {'state': 'signed-out', 'why': 'no-refresh-token'}
+    refresh = None
+    return {'state': 'signed-in'}
+
+
+# The folders below the home and the file, as agy 1.5.17 names them.
+LOGIN = board_login.Login('board-agy-login', ('.gemini', 'antigravity-cli'), 'antigravity-oauth-token', MAX_BYTES, decide)
+
+if __name__ == '__main__':
+    sys.exit(board_login.main(LOGIN, sys.argv[1:]))

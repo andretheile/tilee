@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: center; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .wheel-box { position: relative; height: 100%; min-height: 0; display: grid; place-items: center; }
+  svg { width: 100%; height: 100%; max-height: 100%; cursor: pointer; }
+  .seg { fill: var(--board-accent); stroke: var(--board-surface); stroke-width: 1.5; }
+  .seg.s0 { fill-opacity: 0.85; } .seg.s1 { fill-opacity: 0.5; } .seg.s2 { fill-opacity: 0.25; }
+  .name { font-size: 11px; font-weight: 600; fill: var(--board-fg); dominant-baseline: middle; text-anchor: middle; }
+  .seg.s0 + .name { fill: var(--board-accent-fg); }
+  .hub { fill: var(--board-surface); stroke: var(--board-border); stroke-width: 2; }
+  .pointer { fill: var(--board-fg); }
+  .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .label { color: var(--board-muted); font-size: 12px; }
+  .result { font-size: clamp(24px, 11vmin, 48px); font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+  .spin {
+    align-self: flex-start; padding: 8px 18px; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+    background: var(--board-accent); color: var(--board-accent-fg); border-radius: calc(var(--board-radius, 14px) * 0.6);
+  }
+  .spin:disabled { opacity: 0.5; cursor: default; }
+  ol { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
+  li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-top: 1px solid var(--board-border); }
+  li span:first-child { color: var(--board-muted); }
+  .empty { grid-column: 1 / -1; text-align: center; color: var(--board-muted); }
+  .empty strong { display: block; color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  @media (max-width: 300px) { body { grid-template-columns: 1fr; } .wheel-box { display: none; } }
+  @media (max-height: 220px) { ol, .label { display: none; } }
+</style>
+</head>
+<body>
+<div class="wheel-box" id="wheel-box"><svg id="svg" viewBox="-104 -112 208 216" role="img" aria-label="Glücksrad"></svg></div>
+<section class="side" id="side">
+  <span class="label" id="label">Heute kocht …</span>
+  <span class="result" id="result">?</span>
+  <button class="spin" id="spin" type="button">Drehen</button>
+  <ol id="history" aria-label="Letzte Ziehungen"></ol>
+</section>
+<div class="empty" id="empty" hidden><strong>Noch keine Namen</strong>Sobald Namen da sind, entscheidet hier das Rad, wer kocht.</div>
+<script>
+  // Daten (dataVersion 1):
+  // { "names": [ string ],                                        // wer mitkocht
+  //   "history": [ { "date": "YYYY-MM-DD", "name": string } ] }   // neueste zuerst, höchstens 30
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const SPIN_MS = 4200;
+  let data = null, angle = 0, spinning = false;
+
+  const names = () => (data && Array.isArray(data.names) ? data.names.filter((n) => typeof n === 'string' && n.trim()) : []);
+  const history = () => (data && Array.isArray(data.history) ? data.history.filter((h) => h && h.name && h.date) : []);
+  const el = (name, attrs, text) => { const n = document.createElementNS(NS, name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); if (text) n.textContent = text; return n; };
+  const point = (deg, r) => { const t = ((deg - 90) * Math.PI) / 180; return [r * Math.cos(t), r * Math.sin(t)]; };   // 0° = oben, im Uhrzeigersinn
+
+  function drawWheel() {
+    const list = names(), n = list.length, seg = 360 / n;
+    const wheel = el('g', { id: 'wheel', transform: `rotate(${angle})` });
+    list.forEach((name, i) => {
+      const [x0, y0] = point(i * seg, 96), [x1, y1] = point((i + 1) * seg, 96);
+      const d = n === 1 ? 'M0 -96 A96 96 0 1 1 -0.01 -96 Z' : `M0 0 L${x0} ${y0} A96 96 0 ${seg > 180 ? 1 : 0} 1 ${x1} ${y1} Z`;
+      const shade = i === n - 1 && n > 1 && i % 3 === 0 ? 1 : i % 3;   // letztes Segment nie gleich hell wie das erste
+      wheel.append(el('path', { class: `seg s${shade}`, d }));
+      const mid = i * seg + seg / 2;
+      const label = name.length > 12 ? `${name.slice(0, 11)}…` : name;
+      wheel.append(el('text', { class: 'name', transform: `rotate(${mid - 90}) translate(58 0)` }, label));
+    });
+    $('svg').replaceChildren(wheel, el('circle', { class: 'hub', r: 12 }), el('path', { class: 'pointer', d: 'M-8 -110 L8 -110 L0 -92 Z' }));
+  }
+
+  function renderHistory() {
+    const fmt = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    $('history').replaceChildren(...history().slice(0, 5).map((h) => {
+      const li = document.createElement('li');
+      const a = document.createElement('span'); a.textContent = fmt(h.date);
+      const b = document.createElement('span'); b.textContent = h.name;
+      li.append(a, b);
+      return li;
+    }));
+  }
+
+  function render() {
+    const has = names().length > 0;
+    $('empty').hidden = has || data === undefined;
+    $('wheel-box').hidden = !has;
+    $('side').hidden = !has;
+    if (!has) return;
+    if (!spinning) drawWheel();
+    const today = new Date().toLocaleDateString('en-CA');
+    const picked = history().find((h) => h.date === today);
+    if (!spinning) {
+      $('label').textContent = picked ? 'Heute kocht' : 'Heute kocht …';
+      $('result').textContent = picked ? picked.name : '?';
+      $('spin').textContent = picked ? 'Nochmal drehen' : 'Drehen';
+    }
+    $('spin').disabled = spinning || names().length < 2;
+    renderHistory();
+  }
+
+  function spin() {
+    const list = names();
+    if (spinning || list.length < 2) return;
+    const seg = 360 / list.length;
+    const target = Math.floor(Math.random() * list.length);
+    // Mitte des Ziel-Segments unter den Zeiger, mit etwas Zufall innerhalb des Segments
+    const mid = target * seg + seg / 2 + (Math.random() - 0.5) * seg * 0.6;
+    const start = angle;
+    const end = start + 5 * 360 + ((((-mid - start) % 360) + 360) % 360);
+    const t0 = performance.now();
+    spinning = true;
+    $('label').textContent = 'Das Rad dreht sich …';
+    $('result').textContent = '…';
+    render();
+    const frame = (now) => {
+      const p = Math.min(1, (now - t0) / SPIN_MS);
+      angle = start + (end - start) * (1 - Math.pow(1 - p, 3));   // langsam auslaufen
+      $('wheel').setAttribute('transform', `rotate(${angle})`);
+      if (p < 1) return requestAnimationFrame(frame);
+      angle %= 360;
+      spinning = false;
+      const name = list[target];
+      const date = new Date().toLocaleDateString('en-CA');
+      $('label').textContent = 'Heute kocht';
+      $('result').textContent = name;
+      $('spin').textContent = 'Nochmal drehen';
+      $('spin').disabled = false;
+      if (board.readOnly) return;
+      // Ein Ergebnis pro Tag: nochmal drehen ersetzt das von heute
+      const entry = { date, name };
+      const write = (d) => ({ ...(d || {}), history: [entry, ...((d && Array.isArray(d.history) ? d.history : []).filter((h) => h && h.date !== date))].slice(0, 30) });
+      (typeof board.update === 'function' ? board.update(write) : board.setData(write(data)))
+        .catch(() => { $('label').textContent = 'Nicht gespeichert – heute kocht'; });
+    };
+    requestAnimationFrame(frame);
+  }
+
+  $('spin').addEventListener('click', spin);
+  $('svg').addEventListener('click', spin);
+  data = undefined;   // bis die ersten Daten kommen
+  board.onData((value) => { data = value; render(); });
+</script>
+</body>
+</html>

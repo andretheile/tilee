@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "size": { "w": 3, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["tasks", "list", "shared"],
+  "en": {
+    "title": "To-do",
+    "description": "A to-do list you tick off right on the board. Shared with edit rights, several people can add and tick at the same time without undoing each other."
+  },
+  "de": {
+    "title": "Aufgaben",
+    "description": "Eine Aufgabenliste zum Abhaken, direkt auf dem Board. Geteilt mit Bearbeitungsrecht können mehrere gleichzeitig eintragen und abhaken, ohne sich gegenseitig etwas zu überschreiben."
+  }
+}

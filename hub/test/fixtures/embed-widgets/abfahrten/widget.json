@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "Abfahrten Ostkreuz",
+  "description": "Nächste Abfahrten an S Ostkreuz mit Linie, Richtung, Minuten und Verspätung; refresh.mjs holt sie jede Minute von v6.bvg.transport.rest",
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "refresh": { "command": "./refresh.mjs", "every": "1m" }
+}

@@ -1,0 +1,19 @@
+{
+  "people": [
+    { "id": "sam", "name": "Sam" },
+    { "id": "priya", "name": "Priya" },
+    { "id": "tom", "name": "Tom" },
+    { "id": "ellie", "name": "Ellie" }
+  ],
+  "expenses": [
+    { "id": "e1", "date": "@today-9d", "what": "Holiday flat, two nights", "amount": 360, "paidBy": "priya" },
+    { "id": "e2", "date": "@today-9d", "what": "Petrol there and back", "amount": 64.2, "paidBy": "tom" },
+    { "id": "e3", "date": "@today-8d", "what": "Supermarket run", "amount": 52.75, "paidBy": "sam" },
+    { "id": "e4", "date": "@today-8d", "what": "Dinner at the harbour", "amount": 118.4, "paidBy": "ellie" },
+    { "id": "e5", "date": "@today-7d", "what": "Boat hire", "amount": 48, "paidBy": "tom", "split": ["sam", "tom", "ellie"] },
+    { "id": "e6", "date": "@today-7d", "what": "Ice creams", "amount": 11.6, "paidBy": "sam" }
+  ],
+  "settlements": [
+    { "id": "s1", "date": "@today-5d", "from": "sam", "to": "priya", "amount": 50 }
+  ]
+}

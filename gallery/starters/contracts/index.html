@@ -1,0 +1,521 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  /* The monthly total, large, and one line under it. */
+  .total { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .amount { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .per { color: var(--board-muted); white-space: nowrap; }
+  .summary { color: var(--board-muted); margin-top: 2px; }
+  .summary b { color: var(--board-fg); font-weight: 600; }
+  /* The next deadline on its own, for tiles too small for the list: when, then what. */
+  .next { display: none; align-items: baseline; gap: 8px; min-width: 0; margin: 0; font-weight: 600; }
+  .next .chip { margin-left: 0; }
+  .next .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  ul { list-style: none; margin: 0 -6px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li + li { border-top: 1px solid var(--board-border); }
+  .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: baseline;
+    width: 100%; padding: 7px 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: none; text-align: left; cursor: pointer;
+  }
+  button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
+  div.row { cursor: default; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .provider { color: var(--board-muted); font-weight: 400; }
+  .price { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--board-muted); }
+  .when .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip {
+    flex: none; margin-left: auto; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); color: var(--board-fg);
+  }
+  /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7. */
+  .soon .chip { background: color-mix(in srgb, var(--board-warning) 18%, var(--board-surface)); }
+  .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
+  li.soon .when, li.urgent .when { color: var(--board-fg); }
+  li.quiet .name, li.quiet .price { color: var(--board-muted); }
+  li.ended .price { text-decoration: line-through; }
+
+  .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .add {
+    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
+    background: var(--board-surface); font-weight: 600;
+  }
+  .add:hover { border-color: var(--board-accent); }
+  .hint { min-width: 0; color: var(--board-muted); font-size: 11.5px; line-height: 1.3; }
+
+  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The form to add or change a contract covers the tile and scrolls. */
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: 14px; }
+  .field { display: grid; gap: 3px; min-width: 0; }
+  .field > span { color: var(--board-muted); font-size: 12px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; }
+  input, select {
+    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus, select:focus { border-color: var(--board-accent); }
+  .check { display: flex; align-items: center; gap: 8px; }
+  .check input { width: auto; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
+  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
+  .actions .delete { margin-left: auto; color: var(--board-danger); }
+  .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .error { color: var(--board-danger); font-size: 12px; }
+
+  body.read-only .add { display: none; }
+  body.is-empty .top, body.is-empty .hint { display: none; }
+
+  /* Smaller tiles drop the secondary parts first. */
+  @media (max-height: 260px) { .hint { display: none; } }
+  @media (max-height: 200px) { .summary { display: none; } }
+  @media (max-height: 170px) {
+    ul, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    body:not(.is-empty) .next { display: flex; }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; gap: 2px; }
+    .top, .foot { display: none; }
+    .next { font-size: 14px; }
+  }
+  @media (max-width: 280px) { .provider { display: none; } }
+  @media (max-width: 230px) { .row .price { display: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="total"><span class="amount" id="total">–</span><span class="per">{{t.perMonth}}</span></div>
+  <div class="summary" id="summary"></div>
+</header>
+<p class="next" id="next"></p>
+<ul id="list" aria-label="{{t.contracts}}"></ul>
+<div class="empty" id="empty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>
+  <strong>{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+</div>
+<div class="foot">
+  <button class="add" id="add" type="button">{{t.add}}</button>
+  <span class="hint">{{t.calculatedHint}}</span>
+</div>
+
+<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+  <h2 id="sheet-title"></h2>
+  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldProvider}}</span><input id="f-provider" maxlength="60"></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldPrice}}</span><input id="f-price" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldPer}}</span><select id="f-per">
+      <option value="month">{{t.perMonthOption}}</option>
+      <option value="quarter">{{t.perQuarterOption}}</option>
+      <option value="year">{{t.perYearOption}}</option>
+    </select></label>
+  </div>
+  <label class="field"><span>{{t.fieldEnd}}</span><input id="f-end" type="date" required></label>
+  <div class="pair">
+    <label class="field"><span>{{t.fieldNotice}}</span><input id="f-notice" type="number" min="0" max="999" step="1" inputmode="numeric"></label>
+    <label class="field"><span>{{t.fieldNoticeUnit}}</span><select id="f-notice-unit">
+      <option value="days">{{t.unitDays}}</option>
+      <option value="weeks">{{t.unitWeeks}}</option>
+      <option value="months">{{t.unitMonths}}</option>
+    </select></label>
+  </div>
+  <label class="field"><span>{{t.fieldRenews}}</span><select id="f-renews"></select></label>
+  <label class="check"><input id="f-cancelled" type="checkbox"><span>{{t.fieldCancelled}}</span></label>
+  <label class="field"><span>{{t.fieldNote}}</span><input id="f-note" maxlength="120"></label>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="primary" type="submit">{{t.save}}</button>
+    <button type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1):
+  // { "contracts": [ {
+  //     "id": string,
+  //     "name": string,                      what it is: "Mobile", "Car insurance"
+  //     "provider"?: string,
+  //     "price"?: number, "per"?: "month" | "quarter" | "year",   in euros; the tile shows it per month
+  //     "end": "YYYY-MM-DD",                 the last day of the current term, as the contract says
+  //     "notice": { "n": number, "unit": "days" | "weeks" | "months" },
+  //     "renews": { "n": number, "unit": "days" | "weeks" | "months" } | null,
+  //                                          how long it runs on when nobody cancels in time;
+  //                                          null: it then runs until cancelled, any day with the notice
+  //     "cancelled"?: boolean,               notice was given: it ends on "end"
+  //     "note"?: string
+  // } ] }
+  //
+  // How the cancel-by date is worked out (the same rule for an agent that reads this data):
+  // the notice must arrive by the day before (end + 1 day - notice). So a term ending 31 Dec with
+  // one month's notice must be cancelled by 30 Nov; with 6 weeks, by 19 Nov. When the date has
+  // passed and the contract renews, the next term counts: end + renews, again and again, each
+  // counted from the first end so that month ends do not drift. Where a month lacks the day
+  // (30 March minus one month), the earlier date is taken, so the date shown is never too late.
+  // The tile only calculates from what was typed in, and says so.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const SOON_DAYS = 30;      // marked: a cancel-by date within this many days
+  const URGENT_DAYS = 7;     // marked more strongly
+  const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
+  const $ = (id) => document.getElementById(id);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  // "one|other" strings: the form for n, by the language's plural rules.
+  const plural = (text, n) => {
+    const [one, other = one] = text.split('|');
+    return fill(new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other, { n });
+  };
+
+  // ------------------------------------------------------------ dates
+  // Dates are "YYYY-MM-DD" and are counted as whole days in UTC, so that summer time never moves a day.
+  const DAY = 86400000;
+  const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const toDays = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+  const fromDays = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+  const addDays = (s, n) => fromDays(toDays(s) + n);
+  function addMonths(s, n) {
+    const [y, m, d] = s.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1 + n, 1));
+    const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+    first.setUTCDate(Math.min(d, last));   // 31 March - 1 month: 28 (or 29) February
+    return first.toISOString().slice(0, 10);
+  }
+  function shift(s, period, sign) {
+    const n = sign * Math.max(0, Math.floor(Number(period.n) || 0));
+    if (period.unit === 'months') return addMonths(s, n);
+    return addDays(s, period.unit === 'weeks' ? 7 * n : n);
+  }
+  const today = () => new Date().toLocaleDateString('en-CA');   // the viewer's local date
+
+  /** The last day on which notice can arrive for a term that ends on `end`. */
+  function cancelBy(end, notice) {
+    return addDays(shift(addDays(end, 1), notice, -1), -1);
+  }
+
+  /**
+   * Where a contract stands on `day`: { state, cancelBy?, termEnd?, renewed? }, state one of
+   * "deadline" (a cancel-by date to keep), "anytime" (runs until cancelled), "ending" (cancelled,
+   * not over yet), "ended", "nodate".
+   */
+  function standing(c, day) {
+    if (!isDate(c.end)) return { state: 'nodate' };
+    if (c.cancelled) return c.end >= day ? { state: 'ending', termEnd: c.end } : { state: 'ended', termEnd: c.end };
+    const notice = c.notice || { n: 0, unit: 'days' };
+    const first = cancelBy(c.end, notice);
+    if (first >= day) return { state: 'deadline', cancelBy: first, termEnd: c.end, renewed: false };
+    const renews = c.renews;
+    if (!renews || !(Number(renews.n) > 0)) return { state: 'anytime', notice };
+    // Each later term counted from the first one: start of term k = start + k * renews.
+    const start = addDays(c.end, 1);
+    for (let k = 1; k < 5000; k++) {
+      const termEnd = addDays(shift(start, { n: renews.n * k, unit: renews.unit }, 1), -1);
+      const by = cancelBy(termEnd, notice);
+      if (by >= day) return { state: 'deadline', cancelBy: by, termEnd, renewed: true };
+    }
+    return { state: 'nodate' };
+  }
+
+  // ------------------------------------------------------------ money, in whole cents
+  const DIVISOR = { month: 1, quarter: 3, year: 12 };
+  const priceOf = (c) => (typeof c.price === 'number' && c.price >= 0 ? c.price : 0);
+  /** What a contract costs a month, rounded to the cent; the total is the sum of these, so it adds up. */
+  const monthlyCents = (price, per) => Math.round((price * 100) / (DIVISOR[per] || 1));
+  const yearlyCents = (price, per) => Math.round((price * 100 * 12) / (DIVISOR[per] || 1));
+  const money = (cents, whole) => new Intl.NumberFormat(T.locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(cents / 100);
+
+  // ------------------------------------------------------------ data
+  const ORDER = { deadline: 0, anytime: 1, ending: 2, nodate: 3, ended: 4 };
+  let contracts = [];
+  let loaded = false;
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  function contractsOf(data) {
+    const list = asObject(data).contracts;
+    return (Array.isArray(list) ? list : [])
+      .filter((c) => c && typeof c === 'object' && typeof c.name === 'string')
+      .map((c, i) => ({ ...c, id: String(c.id ?? `contract-${i}`) }));
+  }
+
+  // Every change is a function of the current list. board.update runs it again on newer data when
+  // someone else changed the list meanwhile; other fields of the data are kept as they are.
+  function save(change) {
+    const next = (data) => ({ ...asObject(data), contracts: change(contractsOf(data)) });
+    return board.update(next);
+  }
+
+  // ------------------------------------------------------------ showing it
+  const dateFmt = () => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const longDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${s}T00:00:00Z`));
+  const shortDate = (s) => dateFmt().format(new Date(`${s}T00:00:00Z`));
+  const relative = (days) => new Intl.RelativeTimeFormat(T.locale, { numeric: 'auto' }).format(days, 'day');
+  const UNIT_WORDS = { days: T.unitDay, weeks: T.unitWeek, months: T.unitMonth };   // "{n} day|{n} days"
+  const period = (p) => plural(UNIT_WORDS[p.unit] || T.unitDay, Number(p.n) || 0);
+
+  function rowFor(c, s, day) {
+    const li = document.createElement('li');
+    const days = s.cancelBy ? toDays(s.cancelBy) - toDays(day) : null;
+    if (days !== null && days <= URGENT_DAYS) li.className = 'urgent';
+    else if (days !== null && days <= SOON_DAYS) li.className = 'soon';
+    else if (s.state === 'ending' || s.state === 'ended' || s.state === 'nodate') li.className = `quiet ${s.state}`;
+    const row = document.createElement(board.readOnly ? 'div' : 'button');
+    row.className = 'row';
+    row.dataset.id = c.id;
+    if (!board.readOnly) {
+      row.type = 'button';
+      row.addEventListener('click', () => openSheet(c));
+    }
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = c.name;
+    if (c.provider) {
+      const provider = document.createElement('span');
+      provider.className = 'provider';
+      provider.textContent = ` · ${c.provider}`;
+      name.append(provider);
+    }
+    const price = document.createElement('span');
+    price.className = 'price';
+    price.textContent = priceOf(c) ? fill(T.pricePerMonth, { price: money(monthlyCents(priceOf(c), c.per)) }) : '';
+    const when = document.createElement('span');
+    when.className = 'when';
+    const text = document.createElement('span');
+    text.className = 'text';
+    let chip = null;
+    let detail;
+    if (s.state === 'deadline') {
+      text.textContent = fill(T.cancelBy, { date: shortDate(s.cancelBy) });
+      chip = relative(days);
+      detail = fill(c.renews && Number(c.renews.n) > 0 ? T.detailRenews : T.detailRunsOn, {
+        end: longDate(s.termEnd), notice: period(c.notice || { n: 0, unit: 'days' }), renews: c.renews ? period(c.renews) : '',
+      });
+    } else if (s.state === 'anytime') {
+      text.textContent = fill(T.anytime, { notice: period(s.notice) });
+      detail = text.textContent;
+    } else if (s.state === 'ending') {
+      text.textContent = fill(T.ending, { date: shortDate(s.termEnd) });
+      detail = text.textContent;
+    } else if (s.state === 'ended') {
+      text.textContent = fill(T.ended, { date: shortDate(s.termEnd) });
+      detail = text.textContent;
+    } else {
+      text.textContent = T.noDate;
+      detail = T.noDate;
+    }
+    when.append(text);
+    if (chip) {
+      const span = document.createElement('span');
+      span.className = 'chip';
+      span.textContent = chip;
+      when.append(span);
+    }
+    row.title = detail;
+    row.setAttribute('aria-label', [c.name, c.provider, price.textContent, detail].filter(Boolean).join(', '));
+    row.append(name, price, when);
+    li.append(row);
+    return li;
+  }
+
+  function render() {
+    const day = today();
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const rows = contracts
+      .map((c) => ({ c, s: standing(c, day) }))
+      .sort((a, b) => ORDER[a.s.state] - ORDER[b.s.state] || (a.s.cancelBy || a.s.termEnd || '').localeCompare(b.s.cancelBy || b.s.termEnd || '') || a.c.name.localeCompare(b.c.name));
+    const running = rows.filter((r) => r.s.state !== 'ended');
+    const monthly = running.reduce((sum, r) => sum + monthlyCents(priceOf(r.c), r.c.per), 0);
+    const yearly = running.reduce((sum, r) => sum + yearlyCents(priceOf(r.c), r.c.per), 0);
+    const soon = rows.filter((r) => r.s.state === 'deadline' && toDays(r.s.cancelBy) - toDays(day) <= SOON_DAYS);
+    const empty = loaded && rows.length === 0;
+    document.body.classList.toggle('is-empty', empty);
+    $('total').textContent = loaded ? money(monthly) : '–';
+    $('summary').replaceChildren();
+    if (rows.length) {
+      const due = document.createElement('b');
+      due.textContent = soon.length ? plural(T.dueSoon, soon.length) : T.nothingDue;
+      $('summary').append(due, ` · ${fill(T.perYear, { amount: money(yearly, true) })}`);
+    }
+    const first = rows.find((r) => r.s.state === 'deadline');
+    $('next').replaceChildren();
+    if (first) {
+      const days = toDays(first.s.cancelBy) - toDays(day);
+      $('next').className = `next ${days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : ''}`;
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = relative(days);
+      const what = document.createElement('span');
+      what.className = 'what';
+      what.textContent = first.c.name;
+      $('next').append(chip, what);
+      $('next').title = fill(T.next, { name: first.c.name, date: shortDate(first.s.cancelBy), when: relative(days) });
+    }
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    $('list').replaceChildren(...rows.map((r) => rowFor(r.c, r.s, day)));
+    focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
+    $('list').hidden = rows.length === 0;
+    $('empty').hidden = !empty;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+  }
+
+  // ------------------------------------------------------------ the form
+  let editing = null;      // the contract being changed, or null for a new one
+  let armed = false;       // the delete button was pressed once and waits for a second press
+  let focusNext = null;    // a row to focus as soon as it is shown (a saved contract may arrive after the answer)
+
+  function focusRow(id) {
+    if (!id) return;
+    const row = document.querySelector(`#list .row[data-id="${CSS.escape(id)}"]`);
+    if (row) {
+      row.focus();
+      focusNext = null;
+    }
+  }
+
+  function renewOptions(current) {
+    const choices = [...RENEW_CHOICES];
+    if (current && !choices.some((p) => p.n === current.n && p.unit === current.unit)) choices.push(current);
+    const options = choices.map((p) => new Option(fill(T.renewsFor, { period: period(p) }), `${p.n} ${p.unit}`));
+    options.push(new Option(T.runsUntilCancelled, 'none'));
+    $('f-renews').replaceChildren(...options);
+    $('f-renews').value = current ? `${current.n} ${current.unit}` : 'none';
+  }
+
+  function openSheet(c) {
+    if (board.readOnly) return;
+    editing = c;
+    armed = false;
+    $('sheet-title').textContent = c ? T.editTitle : T.addTitle;
+    $('f-name').value = c ? c.name : '';
+    $('f-provider').value = c?.provider ?? '';
+    $('f-price').value = c && typeof c.price === 'number' ? c.price.toFixed(2) : '';
+    $('f-per').value = c?.per && DIVISOR[c.per] ? c.per : 'month';
+    $('f-end').value = c && isDate(c.end) ? c.end : '';
+    $('f-notice').value = String(c?.notice?.n ?? 1);
+    $('f-notice-unit').value = c?.notice?.unit ?? 'months';
+    renewOptions(c ? c.renews ?? null : { n: 12, unit: 'months' });
+    $('f-cancelled').checked = c?.cancelled === true;
+    $('f-note').value = c?.note ?? '';
+    $('delete').hidden = !c;
+    $('delete').classList.remove('armed');
+    $('delete').textContent = T.delete;
+    $('sheet-error').hidden = true;
+    $('sheet').hidden = false;
+    $('f-name').focus();
+  }
+
+  /** Closes the form; the focus goes to the row of `id` (the contract just opened or saved), else to "Add". */
+  function closeSheet(id = editing && editing.id) {
+    $('sheet').hidden = true;
+    editing = null;
+    $('add').focus();
+    focusNext = id || null;
+    focusRow(focusNext);
+  }
+
+  function sheetError(message) {
+    $('sheet-error').textContent = message;
+    $('sheet-error').hidden = false;
+  }
+
+  function readSheet() {
+    const name = $('f-name').value.trim();
+    if (!name) return sheetError(T.needName), null;
+    const end = $('f-end').value;
+    if (!isDate(end)) return sheetError(T.needEnd), null;
+    const n = Math.floor(Number($('f-notice').value));
+    if (!Number.isFinite(n) || n < 0) return sheetError(T.needNotice), null;
+    const contract = { name, end, notice: { n, unit: $('f-notice-unit').value } };
+    const provider = $('f-provider').value.trim();
+    if (provider) contract.provider = provider;
+    const price = $('f-price').value === '' ? null : Math.round(Number($('f-price').value) * 100) / 100;
+    if (price !== null) {
+      if (!Number.isFinite(price) || price < 0) return sheetError(T.needPrice), null;
+      contract.price = price;
+      contract.per = $('f-per').value;
+    }
+    const renews = $('f-renews').value;
+    if (renews === 'none') contract.renews = null;
+    else {
+      const [rn, unit] = renews.split(' ');
+      contract.renews = { n: Number(rn), unit };
+    }
+    if ($('f-cancelled').checked) contract.cancelled = true;
+    const note = $('f-note').value.trim();
+    if (note) contract.note = note;
+    return contract;
+  }
+
+  function submit(change, id) {
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    save(change)
+      .then(() => closeSheet(id))
+      .catch((err) => sheetError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err })))
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  }
+
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = readSheet();
+    if (!fields) return;
+    if (editing) {
+      const id = editing.id;
+      // Replace the fields the form shows; keep anything else an agent may have stored on it.
+      const known = ['name', 'provider', 'price', 'per', 'end', 'notice', 'renews', 'cancelled', 'note'];
+      submit((list) => list.map((c) => (c.id === id ? { ...Object.fromEntries(Object.entries(c).filter(([k]) => !known.includes(k))), id, ...fields } : c)), id);
+    } else {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made once, outside the change
+      submit((list) => [...list, { id, ...fields }], id);
+    }
+  });
+
+  $('delete').addEventListener('click', () => {
+    if (!editing) return;
+    if (!armed) {   // the board has no confirm(): the first press asks, the second deletes
+      armed = true;
+      $('delete').classList.add('armed');
+      $('delete').textContent = T.deleteSure;
+      return;
+    }
+    const id = editing.id;
+    submit((list) => list.filter((c) => c.id !== id), null);
+  });
+
+  $('cancel').addEventListener('click', () => closeSheet());
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('add').addEventListener('click', () => openSheet(null));
+
+  board.onData((data) => {
+    contracts = contractsOf(data);
+    loaded = true;
+    render();   // an open form keeps what it showed; saving it replaces that contract by its id
+  });
+  // A new day moves the dates on, also while nobody touches the board.
+  setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>

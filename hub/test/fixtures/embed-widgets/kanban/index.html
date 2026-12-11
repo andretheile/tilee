@@ -1,0 +1,550 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.35 var(--board-font);
+  }
+
+  /* Narrow tiles show one column at a time, chosen with these tabs. */
+  .tabs { display: none; gap: 2px; padding: 2px; border-radius: 999px; background: var(--board-bg); }
+  .tabs button {
+    flex: 1; border: 0; padding: 4px 8px; border-radius: 999px; cursor: pointer;
+    font: inherit; font-size: 12px; font-weight: 600; color: var(--board-muted); background: none; white-space: nowrap;
+  }
+  .tabs button[aria-selected="true"] { background: var(--board-surface); color: var(--board-fg); box-shadow: var(--board-shadow); }
+  .tabs button.over { color: var(--board-warning); }
+
+  .board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .column {
+    display: flex; flex-direction: column; min-height: 0; gap: 6px; padding: 8px;
+    border-radius: calc(var(--board-radius, 14px) * 0.7);
+    background: var(--board-bg);
+  }
+  .column.full { background: color-mix(in srgb, var(--board-warning) 8%, var(--board-bg)); }
+  .column.drop-ok { outline: 2px dashed color-mix(in srgb, var(--board-accent) 50%, transparent); outline-offset: -2px; }
+  .column.drop-no { outline: 2px dashed var(--board-warning); outline-offset: -2px; }
+  .col-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 0 2px; }
+  .col-name { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  .col-count { font-size: 11px; color: var(--board-muted); font-variant-numeric: tabular-nums; }
+  .col-count.at { color: var(--board-warning); font-weight: 600; }
+  .col-count.over { color: var(--board-danger); font-weight: 600; }
+  .cards { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+
+  .card {
+    position: relative; display: grid; gap: 6px; padding: 8px 9px 7px 12px; cursor: grab;
+    border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: var(--board-surface); border: 1px solid var(--board-border); box-shadow: var(--board-shadow);
+  }
+  .card::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 2px 2px 0;
+    background: var(--board-border);
+  }
+  .card.t0::before { background: color-mix(in srgb, var(--board-accent) 90%, var(--board-surface)); }
+  .card.t1::before { background: color-mix(in srgb, var(--board-accent) 60%, var(--board-surface)); }
+  .card.t2::before { background: color-mix(in srgb, var(--board-accent) 38%, var(--board-surface)); }
+  .card.t3::before { background: color-mix(in srgb, var(--board-accent) 20%, var(--board-surface)); }
+  .card.dragging { opacity: 0.35; }
+  .card.is-done .title { color: var(--board-muted); text-decoration: line-through; }
+  .title { overflow-wrap: anywhere; cursor: text; }
+  .title-input {
+    width: 100%; padding: 3px 5px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-accent); border-radius: 5px; outline: none;
+  }
+  .card-foot { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+  .label {
+    border: 0; padding: 1px 7px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 11px;
+    background: var(--board-bg); color: var(--board-muted);
+  }
+  .label.t0 { background: color-mix(in srgb, var(--board-accent) 85%, var(--board-surface)); color: var(--board-accent-fg); }
+  .label.t1 { background: color-mix(in srgb, var(--board-accent) 50%, var(--board-surface)); color: var(--board-fg); }
+  .label.t2 { background: color-mix(in srgb, var(--board-accent) 28%, var(--board-surface)); color: var(--board-fg); }
+  .label.t3 { background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface)); color: var(--board-fg); }
+  .label.none { background: none; border: 1px dashed var(--board-border); }
+  .age { font-size: 11px; color: var(--board-muted); }
+  .age.long { color: var(--board-warning); }
+  .spacer { flex: 1; }
+  .icon {
+    width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; cursor: pointer; opacity: 0;
+    display: grid; place-items: center; background: none; color: var(--board-muted); font: inherit; font-size: 14px;
+  }
+  .icon:hover { background: var(--board-bg); color: var(--board-fg); }
+  .icon:disabled { visibility: hidden; }
+  .card:hover .icon, .card:focus-within .icon { opacity: 1; }
+  @media (hover: none) { .icon { opacity: 1; } }
+  .drop-mark { height: 3px; border-radius: 2px; background: var(--board-accent); flex: none; }
+
+  .add input {
+    width: 100%; padding: 7px 9px; font: inherit; color: var(--board-fg); background: var(--board-surface);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); outline: none;
+  }
+  .add input:focus { border-color: var(--board-accent); }
+  .add input::placeholder { color: var(--board-muted); }
+  .link { border: 0; padding: 0 2px; background: none; cursor: pointer; font: inherit; font-size: 11px; color: var(--board-accent); text-align: left; }
+  .col-empty { font-size: 12px; color: var(--board-muted); padding: 6px 2px; }
+
+  .status { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; min-height: 16px; }
+  .error { color: var(--board-danger); }
+  .by { color: var(--board-muted); font-size: 11px; }
+  .empty { flex: 1; display: grid; place-content: center; gap: 2px; text-align: center; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  [hidden] { display: none !important; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  body.read-only .add, body.read-only .icon, body.read-only .link { display: none; }
+  body.read-only .card { cursor: default; }
+  body.read-only .label, body.read-only .title { cursor: default; }
+
+  body.narrow .tabs { display: flex; }
+  body.narrow .board { grid-template-columns: minmax(0, 1fr); }
+  body.narrow .column:not(.active) { display: none; }
+  body.narrow .col-head { display: none; }
+  @media (max-height: 260px) { .card-foot .age { display: none; } .card { padding: 5px 8px 5px 11px; gap: 3px; } }
+  @media (max-height: 180px) { .add, .status { display: none; } .card-foot { display: none; } }
+</style>
+</head>
+<body>
+<div class="tabs" id="tabs" role="tablist" aria-label="Columns"></div>
+<div class="board" id="board"></div>
+<div class="empty" id="empty" hidden><strong>The board is empty</strong><span id="empty-hint">Add a first card to To do.</span></div>
+<div class="status"><span class="error" id="error" role="status"></span><span class="by" id="by"></span></div>
+<script>
+  // Data (dataVersion 1):
+  // { "wipLimit": number,                                   // most cards allowed in "doing" (default 3)
+  //   "labels": [ { "id": string, "name": string } ],       // tinted from the accent by their position
+  //   "cards": [ { "id": string, "title": string,
+  //                "column": "todo" | "doing" | "done",
+  //                "order": number,                         // position within its column, 0 at the top
+  //                "label"?: label id,
+  //                "created": "YYYY-MM-DD",
+  //                "since"?: "YYYY-MM-DD" } ] }              // the day it moved into its current column
+  // Typing "#bug" in a new card picks the label named "bug".
+  const $ = (id) => document.getElementById(id);
+  const COLUMNS = [
+    { id: 'todo', name: 'To do' },
+    { id: 'doing', name: 'Doing' },
+    { id: 'done', name: 'Done' },
+  ];
+  const DEFAULT_LABELS = [
+    { id: 'feature', name: 'feature' },
+    { id: 'bug', name: 'bug' },
+    { id: 'chore', name: 'chore' },
+    { id: 'idea', name: 'idea' },
+  ];
+  const DEFAULT_WIP = 3;
+  const DONE_SHOWN = 12;          // older done cards fold away
+  const LONG_IN_DOING = 5;        // days; highlights cards that got stuck
+
+  let stored = normalize(null);   // as the board last delivered it
+  let view = stored;              // stored plus own changes on their way
+  let pending = [];
+  let saving = 0;
+  let loaded = false;
+  let me = null;
+  let activeCol = 'todo';         // narrow tiles: the column on show
+  let showAllDone = false;
+  let editing = null;             // { id, draft } while a title is being edited
+  let drag = null;                // { id, from } while a card is dragged
+  let renderLater = false;
+  let errorTimer;
+
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const daysSince = (iso) => Math.floor((Date.parse(`${today()}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 864e5);
+  const byOrder = (a, b) => a.order - b.order || a.created.localeCompare(b.created);
+
+  // Never changes `data`; fills in what is missing the same way on every call.
+  function normalize(data) {
+    const labels = Array.isArray(data?.labels) && data.labels.length
+      ? data.labels.filter((l) => l && typeof l.id === 'string').map((l) => ({ id: l.id, name: String(l.name ?? l.id) }))
+      : DEFAULT_LABELS;
+    const cards = (Array.isArray(data?.cards) ? data.cards : [])
+      .filter((c) => c && typeof c.title === 'string')
+      .map((c, n) => {
+        const card = {
+          id: String(c.id ?? `card-${n}`),
+          title: c.title,
+          column: COLUMNS.some((col) => col.id === c.column) ? c.column : 'todo',
+          order: typeof c.order === 'number' ? c.order : n,
+          created: typeof c.created === 'string' ? c.created : '2000-01-01',
+        };
+        if (typeof c.label === 'string' && labels.some((l) => l.id === c.label)) card.label = c.label;
+        if (typeof c.since === 'string') card.since = c.since;
+        return card;
+      });
+    const wip = Number(data?.wipLimit);
+    return { wipLimit: Number.isInteger(wip) && wip > 0 ? wip : DEFAULT_WIP, labels, cards };
+  }
+
+  const inColumn = (b, col) => b.cards.filter((c) => c.column === col).sort(byOrder);
+
+  // Every change is a function of the current board that returns a new board.
+  const addCard = (card) => (b) => {
+    if (b.cards.some((c) => c.id === card.id)) return b;
+    const top = inColumn(b, 'todo');
+    const order = top.length ? top[top.length - 1].order + 1 : 0;
+    return { ...b, cards: [...b.cards, { ...card, order }] };
+  };
+  const moveCard = (id, to, index, day) => (b) => {
+    const card = b.cards.find((c) => c.id === id);
+    if (!card) return b;
+    const rest = b.cards.filter((c) => c.id !== id);
+    const target = rest.filter((c) => c.column === to).sort(byOrder);
+    const moved = { ...card, column: to };
+    if (card.column !== to) moved.since = day;
+    const at = index == null ? target.length : Math.max(0, Math.min(target.length, index));
+    target.splice(at, 0, moved);
+    const orders = new Map(target.map((c, n) => [c.id, n]));
+    return {
+      ...b,
+      cards: rest.filter((c) => c.column !== to).concat(target.map((c) => ({ ...c, order: orders.get(c.id) }))),
+    };
+  };
+  const setTitle = (id, title) => (b) => ({ ...b, cards: b.cards.map((c) => (c.id === id ? { ...c, title } : c)) });
+  const cycleLabel = (id) => (b) => ({
+    ...b,
+    cards: b.cards.map((c) => {
+      if (c.id !== id) return c;
+      const i = b.labels.findIndex((l) => l.id === c.label);
+      const next = { ...c };
+      if (i + 1 < b.labels.length) next.label = b.labels[i + 1].id; else delete next.label;
+      return next;
+    }),
+  });
+  const removeCard = (id) => (b) => ({ ...b, cards: b.cards.filter((c) => c.id !== id) });
+  const clearDone = (b) => ({ ...b, cards: b.cards.filter((c) => c.column !== 'done') });
+
+  function showError(message) {
+    $('error').textContent = message;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').textContent = ''; }, 5000);
+  }
+  const failed = (err) => showError(`Could not save: ${err && err.message ? err.message : err}`);
+  const learn = (by) => { if (by && typeof board.byMe !== 'boolean') me = by.id; };
+
+  function show() {
+    view = pending.reduce((b, own) => own.fn(b), stored);
+    // Rebuilding the DOM would cancel a drag or throw away a title being typed: wait for them.
+    if (drag || editing) { renderLater = true; return; }
+    render();
+  }
+
+  // Optimistic update, as in widgets/todo: show at once, store, fall back on failure.
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') return save(fn(view));
+    const own = { fn, seen: [], stored: false };
+    pending.push(own);
+    show();
+    board.update((data) => fn(normalize(data)))
+      .then((value) => {
+        own.stored = true;
+        own.json = JSON.stringify(value);
+        const back = own.seen.find((s) => s.json === own.json);
+        if (!back) return;
+        learn(back.by);
+        pending = pending.filter((p) => p !== own);
+        show();
+      })
+      .catch((err) => {
+        pending = pending.filter((p) => p !== own);
+        show();
+        failed(err);
+      });
+  }
+
+  function save(next) {
+    view = next;
+    render();
+    saving++;
+    board.setData(next)
+      .then(() => { stored = next; })
+      .catch((err) => { view = stored; render(); failed(err); })
+      .finally(() => { saving--; });
+  }
+
+  // Doing has a limit: moving another card in is refused with a short note.
+  function canEnter(col, cardId) {
+    if (col !== 'doing') return true;
+    const card = view.cards.find((c) => c.id === cardId);
+    if (card && card.column === 'doing') return true;
+    return inColumn(view, 'doing').length < view.wipLimit;
+  }
+  function move(id, to, index) {
+    if (!canEnter(to, id)) {
+      showError(`Doing is at its limit of ${view.wipLimit}. Finish something first.`);
+      return;
+    }
+    change(moveCard(id, to, index, today()));
+  }
+
+  function labelTint(id) {
+    const i = view.labels.findIndex((l) => l.id === id);
+    return i < 0 ? '' : `t${i % 4}`;
+  }
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function iconButton(text, label, onClick) {
+    const b = el('button', 'icon', text);
+    b.type = 'button';
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.addEventListener('click', (event) => { event.stopPropagation(); onClick(); });
+    return b;
+  }
+
+  function cardItem(card, colIndex) {
+    const li = el('li', `card ${labelTint(card.label)}`);
+    if (card.column === 'done') li.classList.add('is-done');
+    li.dataset.id = card.id;
+
+    if (editing && editing.id === card.id) {
+      const input = el('input', 'title-input');
+      input.value = editing.draft;
+      input.maxLength = 200;
+      input.setAttribute('aria-label', 'Card title');
+      input.addEventListener('input', () => { editing.draft = input.value; });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') input.blur();
+        if (event.key === 'Escape') { editing = null; render(); }
+      });
+      input.addEventListener('blur', () => {
+        if (!editing) return;
+        const title = editing.draft.trim();
+        editing = null;
+        if (title && title !== card.title) change(setTitle(card.id, title)); else render();
+      });
+      li.append(input);
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+    } else {
+      const title = el('div', 'title', card.title);
+      title.addEventListener('dblclick', () => {
+        if (board.readOnly) return;
+        editing = { id: card.id, draft: card.title };
+        render();
+      });
+      li.append(title);
+    }
+
+    const foot = el('div', 'card-foot');
+    const label = view.labels.find((l) => l.id === card.label);
+    const chip = el('button', label ? `label ${labelTint(card.label)}` : 'label none', label ? label.name : '+ label');
+    chip.type = 'button';
+    chip.title = board.readOnly ? '' : 'Change label';
+    chip.disabled = board.readOnly === true;
+    if (!label && board.readOnly) chip.hidden = true;
+    chip.addEventListener('click', () => change(cycleLabel(card.id)));
+    foot.append(chip);
+    if (card.column === 'doing' && card.since) {
+      const n = daysSince(card.since);
+      if (n > 0) foot.append(el('span', n >= LONG_IN_DOING ? 'age long' : 'age', `${n}d`));
+    }
+    foot.append(el('span', 'spacer'));
+    const left = iconButton('←', `Move to ${COLUMNS[colIndex - 1]?.name ?? ''}`, () => move(card.id, COLUMNS[colIndex - 1].id));
+    left.disabled = colIndex === 0;
+    const right = iconButton('→', `Move to ${COLUMNS[colIndex + 1]?.name ?? ''}`, () => move(card.id, COLUMNS[colIndex + 1].id));
+    right.disabled = colIndex === COLUMNS.length - 1;
+    const del = iconButton('×', `Delete ${card.title}`, () => change(removeCard(card.id)));
+    foot.append(left, right, del);
+    li.append(foot);
+
+    // Drag and drop between and within columns.
+    li.draggable = !board.readOnly && !(editing && editing.id === card.id);
+    li.addEventListener('dragstart', (event) => {
+      drag = { id: card.id, from: card.column };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', card.id);
+      requestAnimationFrame(() => li.classList.add('dragging'));
+    });
+    li.addEventListener('dragend', () => {
+      li.classList.remove('dragging');
+      drag = null;
+      clearDropMarks();
+      if (renderLater) render();
+    });
+    return li;
+  }
+
+  function clearDropMarks() {
+    document.querySelectorAll('.drop-mark').forEach((m) => m.remove());
+    document.querySelectorAll('.column').forEach((c) => c.classList.remove('drop-ok', 'drop-no'));
+  }
+
+  // Index among the column's cards (without the dragged one) where the pointer would drop.
+  function dropIndex(list, y) {
+    const cards = [...list.querySelectorAll('.card')].filter((c) => c.dataset.id !== drag?.id);
+    const i = cards.findIndex((c) => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    return { index: i < 0 ? cards.length : i, before: i < 0 ? null : cards[i] };
+  }
+
+  function columnBox(col, colIndex) {
+    const section = el('section', 'column');
+    section.dataset.col = col.id;
+    if (col.id === activeCol) section.classList.add('active');
+    const all = inColumn(view, col.id);
+    const head = el('div', 'col-head');
+    head.append(el('span', 'col-name', col.name));
+    const count = el('span', 'col-count', col.id === 'doing' ? `${all.length} / ${view.wipLimit}` : String(all.length));
+    if (col.id === 'doing') {
+      if (all.length > view.wipLimit) { count.classList.add('over'); section.classList.add('full'); }
+      else if (all.length === view.wipLimit) { count.classList.add('at'); section.classList.add('full'); }
+      count.title = `Work-in-progress limit: ${view.wipLimit}`;
+    }
+    head.append(count);
+    section.append(head);
+
+    const list = el('ul', 'cards');
+    list.setAttribute('aria-label', col.name);
+    let cards = all;
+    if (col.id === 'done') cards = all.slice().reverse();   // newest done first
+    const hidden = col.id === 'done' && !showAllDone ? Math.max(0, cards.length - DONE_SHOWN) : 0;
+    if (hidden) cards = cards.slice(0, DONE_SHOWN);
+    list.append(...cards.map((c) => cardItem(c, colIndex)));
+    if (!all.length) list.append(el('li', 'col-empty', col.id === 'doing' ? 'Drag a card here to start it.' : col.id === 'done' ? 'Nothing finished yet.' : 'Nothing planned.'));
+    section.append(list);
+
+    if (col.id === 'done' && (hidden || showAllDone) && all.length > DONE_SHOWN) {
+      const more = el('button', 'link', showAllDone ? 'Show fewer' : `${hidden} older`);
+      more.type = 'button';
+      more.addEventListener('click', () => { showAllDone = !showAllDone; render(); });
+      section.append(more);
+    }
+    if (col.id === 'done' && all.length) {
+      const clear = el('button', 'link', `Clear ${all.length} done`);
+      clear.type = 'button';
+      clear.addEventListener('click', () => change(clearDone));
+      section.append(clear);
+    }
+    if (col.id === 'todo') section.append(addForm());
+
+    // The done column shows newest first, so a drop there always lands on top.
+    list.addEventListener('dragover', (event) => {
+      if (!drag) return;
+      const ok = canEnter(col.id, drag.id);
+      section.classList.toggle('drop-ok', ok);
+      section.classList.toggle('drop-no', !ok);
+      if (!ok) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('.drop-mark').forEach((m) => m.remove());
+      if (col.id === 'done') return;
+      const { before } = dropIndex(list, event.clientY);
+      const mark = el('li', 'drop-mark');
+      if (before) list.insertBefore(mark, before); else list.append(mark);
+    });
+    list.addEventListener('dragleave', (event) => {
+      if (list.contains(event.relatedTarget)) return;
+      section.classList.remove('drop-ok', 'drop-no');
+      list.querySelectorAll('.drop-mark').forEach((m) => m.remove());
+    });
+    list.addEventListener('drop', (event) => {
+      event.preventDefault();
+      if (!drag) return;
+      const id = drag.id;
+      const index = col.id === 'done' ? null : dropIndex(list, event.clientY).index;
+      clearDropMarks();
+      if (!canEnter(col.id, id)) { showError(`Doing is at its limit of ${view.wipLimit}.`); return; }
+      change(moveCard(id, col.id, index, today()));
+    });
+    return section;
+  }
+
+  let draft = '';   // the add field keeps its text across re-renders
+  function addForm() {
+    const form = el('form', 'add');
+    form.autocomplete = 'off';
+    const input = el('input');
+    input.id = 'add-input';
+    input.maxLength = 200;
+    input.placeholder = 'Add a card… (#bug)';
+    input.setAttribute('aria-label', 'New card');
+    input.value = draft;
+    input.addEventListener('input', () => { draft = input.value; });
+    form.append(input);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      let text = input.value.trim();
+      if (!text) return;
+      // A "#name" anywhere picks the label of that name and is taken out of the title.
+      let label;
+      text = text.replace(/(^|\s)#([\p{L}\d_-]+)/u, (all, space, name) => {
+        const found = view.labels.find((l) => l.name.toLowerCase() === name.toLowerCase() || l.id === name.toLowerCase());
+        if (!found) return all;
+        label = found.id;
+        return space;
+      }).trim();
+      if (!text) return;
+      draft = '';
+      const card = { id: newId(), title: text, column: 'todo', created: today(), since: today() };
+      if (label) card.label = label;
+      change(addCard(card));
+      setTimeout(() => $('add-input')?.focus(), 0);
+    });
+    return form;
+  }
+
+  function renderTabs() {
+    $('tabs').replaceChildren(...COLUMNS.map((col) => {
+      const n = inColumn(view, col.id).length;
+      const b = el('button', '', col.id === 'doing' ? `${col.name} ${n}/${view.wipLimit}` : `${col.name} ${n}`);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(col.id === activeCol));
+      if (col.id === 'doing' && n >= view.wipLimit) b.classList.add('over');
+      b.addEventListener('click', () => { activeCol = col.id; render(); });
+      return b;
+    }));
+  }
+
+  function render() {
+    renderLater = false;
+    const ro = board.readOnly === true;
+    document.body.classList.toggle('read-only', ro);
+    document.body.classList.toggle('narrow', NARROW.matches);
+    const focusedAdd = document.activeElement && document.activeElement.id === 'add-input';
+    const scroll = [...document.querySelectorAll('.cards')].map((l) => l.scrollTop);
+    const empty = loaded && view.cards.length === 0 && ro;
+    $('empty').hidden = !empty;
+    $('board').hidden = empty;
+    $('empty-hint').textContent = 'Nothing on this board yet.';
+    renderTabs();
+    $('board').replaceChildren(...COLUMNS.map(columnBox));
+    document.querySelectorAll('.cards').forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
+    if (focusedAdd) $('add-input')?.focus();
+
+    const by = board.by;
+    const mine = typeof board.byMe === 'boolean' ? board.byMe : Boolean(by) && by.id === me;
+    $('by').textContent = by && by.name && !mine && !ro ? `Last changed by ${by.name}` : '';
+  }
+
+  board.onData((data) => {
+    stored = normalize(data);
+    loaded = true;
+    const json = JSON.stringify(data);
+    const by = board.by || null;
+    for (const own of pending) {
+      if (own.json === json) learn(by);
+      own.seen.push({ json, by });
+    }
+    pending = pending.filter((own) => !own.stored);
+    if (saving === 0) show();
+  });
+
+  const NARROW = window.matchMedia('(max-width: 480px)');
+  NARROW.addEventListener('change', () => render());
+  // "3d in doing" moves on with the calendar.
+  setInterval(() => { if (!editing && !drag) render(); }, 60 * 60 * 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+// Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, served
+// with the policy the hub gives a widget's page, with the hub's real widget SDK put in before its
+// scripts (hub/src/sdk.ts) and the board's real theme tokens (hub/src/shared/theme.ts). The page
+// around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
+// data and its version, refuses a write whose base is not the stored version (409 `changed`, as
+// the hub does), delivers every stored value to every frame of that widget, and records every
+// write, every error a frame reports and every request that tried to leave. It does not check for
+// a gesture before a write, as the shell does for someone else's widget: Playwright's
+// own calls into a page count as one. The tests check something stronger: a starter that is only
+// shown writes nothing at all.
+//
+// Playwright comes from the repository root. Without its Chromium these tests are skipped.
+
+import { chromium } from '@playwright/test';
+import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
+import { themeBase, themeTokenSet } from '../../hub/src/shared/theme.ts';
+import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
+
+export const SHELL_ORIGIN = 'http://shell.test';
+export const WIDGET_ORIGIN = 'http://widgets.test';
+// Scripts come from the tiles' origin's mirror of the two code hosts, never from a
+// code host; the mirror is not served here, so a starter that names a code host's script is a request
+// that tried to leave, and its test fails.
+export const CSP = `default-src 'none'; script-src 'unsafe-inline' ${scriptSources(WIDGET_ORIGIN, 'hub')}; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ${SHELL_ORIGIN}`;
+
+/** The day the tests live on, unless a test says otherwise: a Friday, late in a month. */
+export const TODAY = '2026-11-27';
+export const NOW = new Date('2026-11-27T09:30:00+01:00');
+export const TIME_ZONE = 'Europe/Berlin';
+
+// ---------------------------------------------------------------- tile sizes
+
+// The shell's grid (shell/src/styles.css): 12 columns and rows of 88 px, a gap of 16 px, a title
+// bar of 36 px (44 px on a touch screen) and a border of 1 px. A board 1,200 px wide is a window
+// of 1,280 px; a phone of 360 px shows one column of 328 px.
+const ROW = 88;
+const GAP = 16;
+const BOARD_WIDTH = 1200;
+const PHONE_WIDTH = 328;
+
+/** The frame of a tile w by h on a wide board. */
+export function tileFrame({ w, h }) {
+  const column = (BOARD_WIDTH - 11 * GAP) / 12;
+  return { width: Math.floor(w * column + (w - 1) * GAP) - 2, height: h * ROW + (h - 1) * GAP - 36 - 2 };
+}
+
+/** The sizes every starter is checked at: its own, the smallest tile (2 by 1), and its own height on a phone. */
+export function sizesFor(size) {
+  return {
+    own: tileFrame(size),
+    smallest: tileFrame({ w: 2, h: 1 }),
+    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2 },
+  };
+}
+
+// ---------------------------------------------------------------- themes
+
+export function themeSet(mode, theme = {}) {
+  // The theme's fields over what its style, or the standard look, gives (as validateTheme lays them).
+  return themeTokenSet({ ...themeBase(theme.style), ...theme, mode });
+}
+export const tokens = (mode, theme = {}) => themeSet(mode, theme)[mode];
+
+// ---------------------------------------------------------------- the stand-in shell
+
+const FAKE_SHELL = String.raw`
+window.fakeShell = (() => {
+  const frames = new Map();    // name -> { el, cfg, answered }
+  const widgets = new Map();   // widget -> { data, updatedAt, by, version }
+  // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [] };
+  let hold = false;
+  const queue = [];
+  const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+  const later = (fn) => setTimeout(fn, 0);
+  const stateFor = (f) => {
+    const w = widgets.get(f.cfg.widget);
+    return { data: clone(w.data), updatedAt: w.updatedAt, by: w.by, byMe: Boolean(w.by && f.cfg.user && w.by.id === f.cfg.user.id) };
+  };
+  const post = (f, message) => f.el.contentWindow && f.el.contentWindow.postMessage(message, '*');
+  // Given only to a frame whose tile knows its people (cfg.people: { list, me, owner }).
+  const peopleFor = (f) => (f.cfg.people ? { people: { people: clone(f.cfg.people.list), me: f.cfg.people.me, marks: clone(widgets.get(f.cfg.widget).marks) } } : {});
+  const deliver = (widget) => {
+    for (const g of frames.values()) if (g.cfg.widget === widget && g.answered) post(g, { type: 'board:data', ...stateFor(g) });
+  };
+
+  function add(cfg) {
+    if (!widgets.has(cfg.widget)) {
+      const has = cfg.data !== undefined && cfg.data !== null;
+      widgets.set(cfg.widget, { data: has ? clone(cfg.data) : null, updatedAt: has ? 't0' : null, by: cfg.by || null, version: 0, marks: {} });
+    }
+    const el = document.createElement('iframe');
+    el.name = cfg.name;
+    el.title = cfg.title || cfg.name;
+    el.setAttribute('sandbox', 'allow-scripts allow-forms');
+    el.referrerPolicy = 'no-referrer';
+    el.style.cssText = 'display:block;border:0;width:' + cfg.width + 'px;height:' + cfg.height + 'px;background:transparent';
+    el.src = cfg.url;
+    (cfg.into ? document.querySelector(cfg.into) : document.body).append(el);
+    frames.set(cfg.name, { el, cfg, answered: false });
+  }
+
+  function store(f, m) {
+    const w = widgets.get(f.cfg.widget);
+    if ('base' in m && (m.base === '' ? null : m.base ?? null) !== w.updatedAt) {
+      log.refused++;
+      log.unanswered++;
+      const s = stateFor(f);
+      later(() => { post(f, { type: 'board:set-data-result', id: m.id, ok: false, error: 'changed', code: 'changed', ...s }); log.unanswered--; });
+      return;
+    }
+    w.version++;
+    log.stored++;
+    log.unanswered++;
+    w.data = clone(m.data);
+    w.updatedAt = 't' + w.version;
+    w.by = f.cfg.user || null;
+    const updatedAt = w.updatedAt;
+    later(() => {
+      deliver(f.cfg.widget);
+      later(() => { post(f, { type: 'board:set-data-result', id: m.id, ok: true, updatedAt }); log.unanswered--; });
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    const f = [...frames.values()].find((x) => x.el.contentWindow === event.source);
+    const m = event.data;
+    if (!f || !m || typeof m.type !== 'string') return;
+    switch (m.type) {
+      case 'board:ready':
+        if (f.answered) return;
+        f.answered = true;
+        post(f, { type: 'board:init', name: f.cfg.widget, theme: f.cfg.theme, readOnly: Boolean(f.cfg.readOnly), ...stateFor(f), ...peopleFor(f) });
+        break;
+      // A mark of the person looking, only right after their press on this frame.
+      case 'board:mark': {
+        const w = widgets.get(f.cfg.widget);
+        const answer = (result) => later(() => post(f, { type: 'board:mark-result', id: m.id, ...result }));
+        log.marks.push({ frame: f.cfg.name, key: m.key, clear: m.clear || null });
+        if (!f.cfg.people) { answer({ ok: false, error: 'no people', code: 'no_people' }); break; }
+        const pressed = navigator.userActivation && navigator.userActivation.isActive && document.activeElement === f.el;
+        if (!pressed) { answer({ ok: false, error: 'no press', code: 'no_press' }); break; }
+        const me = f.cfg.people.list.find((p) => p.id === f.cfg.people.me);
+        if (m.keys) {
+          // Several keys cleared as one change: everyone's (the owner's), or one's own.
+          if (m.clear === 'all' && !f.cfg.people.owner) { answer({ ok: false, error: 'not the owner', code: 'not_owner' }); break; }
+          const keys = {};
+          for (const key of m.keys) {
+            const rest = m.clear === 'all' ? [] : (w.marks[key] || []).filter((x) => !me || x.by.id !== me.id);
+            if (rest.length > 0) w.marks[key] = rest;
+            else delete w.marks[key];
+            keys[key] = clone(w.marks[key] || []);
+          }
+          answer({ ok: true, marks: keys[m.key] || [], keys });
+          for (const g of frames.values()) if (g.cfg.widget === f.cfg.widget && g.answered && g.cfg.people) for (const key of m.keys) post(g, { type: 'board:marks', key, marks: keys[key] });
+          break;
+        }
+        if (m.clear === 'all') {
+          if (!f.cfg.people.owner) { answer({ ok: false, error: 'not the owner', code: 'not_owner' }); break; }
+          delete w.marks[m.key];
+        } else {
+          if (!me) { answer({ ok: false, error: 'unnamed', code: 'unnamed' }); break; }
+          const rest = (w.marks[m.key] || []).filter((x) => x.by.id !== me.id);
+          if (m.clear !== 'mine') rest.push({ by: { id: me.id, name: me.name }, value: clone(m.value), at: new Date().toISOString() });
+          if (rest.length > 0) w.marks[m.key] = rest;
+          else delete w.marks[m.key];
+        }
+        const marks = clone(w.marks[m.key] || []);
+        answer({ ok: true, marks });
+        for (const g of frames.values()) if (g.cfg.widget === f.cfg.widget && g.answered && g.cfg.people) post(g, { type: 'board:marks', key: m.key, marks });
+        break;
+      }
+      case 'board:set-data': {
+        const entry = { frame: f.cfg.name, data: clone(m.data), hasBase: 'base' in m, base: m.base };
+        log.writes.push(entry);
+        if (f.cfg.readOnly) {
+          post(f, { type: 'board:set-data-result', id: m.id, ok: false, error: 'This widget is read-only here.' });
+          break;
+        }
+        if (f.cfg.failNext) {
+          const message = f.cfg.failNext;
+          f.cfg.failNext = null;
+          later(() => post(f, { type: 'board:set-data-result', id: m.id, ok: false, error: message }));
+          break;
+        }
+        if (hold === true || hold === f.cfg.name) queue.push([f, m]);
+        else store(f, m);
+        break;
+      }
+      case 'board:error':
+        log.errors.push({ frame: f.cfg.name, message: String(m.message), stack: String(m.stack || '') });
+        break;
+      case 'board:open-link':
+        log.links.push({ frame: f.cfg.name, url: m.url });
+        break;
+    }
+  });
+
+  return {
+    add,
+    log,
+    stored: (widget) => clone(widgets.get(widget).data),
+    marks: (widget) => clone(widgets.get(widget).marks),
+    version: (widget) => widgets.get(widget).updatedAt,
+    /** A change from elsewhere: another person, a script, an agent. */
+    change(widget, data, by) {
+      const w = widgets.get(widget);
+      w.version++;
+      w.data = clone(data);
+      w.updatedAt = 't' + w.version;
+      w.by = by || null;
+      deliver(widget);
+    },
+    theme(name, theme) {
+      const f = frames.get(name);
+      f.cfg.theme = theme;
+      post(f, { type: 'board:theme', theme });
+    },
+    hold(value) { hold = value; },
+    release() { hold = false; queue.splice(0).forEach(([f, m]) => store(f, m)); },
+    queued: () => queue.length,
+    failNext(name, message) { frames.get(name).cfg.failNext = message; },
+    ready: (name) => frames.get(name).answered,
+  };
+})();`;
+
+function shellPage(extraHead = '', body = '') {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}body{background:#7a7a7a}</style>${extraHead}</head><body>${body}<script>${FAKE_SHELL}</script></body></html>`;
+}
+
+/** The page as the hub serves it: the tiles' origin in place of a code host's, the SDK first, configured for this frame's widget. */
+export function served(html, { widget, mode = 'light', theme = {} }) {
+  const tag = sdkScriptTag({ name: widget, shellOrigin: SHELL_ORIGIN, theme: themeSet(mode, theme) });
+  return injectSdk(replaceHosts(html, WIDGET_ORIGIN, 'hub'), tag);
+}
+
+let browserPromise = null;
+/** One Chromium for the whole run, or null when Playwright's browser is not installed. */
+export function browser() {
+  browserPromise ??= chromium.launch().catch(() => null);
+  return browserPromise;
+}
+export async function closeBrowser() {
+  const b = await browserPromise;
+  browserPromise = null;
+  await b?.close();
+}
+
+/**
+ * A page with the stand-in shell and the given frames. Each frame: `{ html, widget, data, mode,
+ * width, height, user, readOnly }`; frames of the same widget share its data.
+ * Returns helpers; `close()` ends it and throws when a frame reported an error or anything tried
+ * to load from elsewhere.
+ */
+export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, locale = 'en-GB', head = '', body = '', viewport, colorScheme = 'light' } = {}) {
+  const b = await browser();
+  if (!b) return null;
+  const context = await b.newContext({ timezoneId: timeZone, locale, viewport: viewport ?? { width: 1400, height: 1000 }, colorScheme });
+  await context.clock.setFixedTime(now);
+  const page = await context.newPage();
+  const outside = [];
+  const consoleErrors = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  const docs = new Map();
+  for (const [name, f] of Object.entries(frames)) docs.set(name, served(f.html, { widget: f.widget ?? 'starter', mode: f.mode ?? 'light', theme: f.theme }));
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === SHELL_ORIGIN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: shellPage(head, body) });
+    const m = url.origin === WIDGET_ORIGIN && /^\/w\/([^/]+)\/$/.exec(url.pathname);
+    if (m && docs.has(m[1])) {
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        headers: { 'Content-Security-Policy': CSP, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
+        body: docs.get(m[1]),
+      });
+    }
+    outside.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(`${SHELL_ORIGIN}/`);
+  for (const [name, f] of Object.entries(frames)) {
+    await page.evaluate((cfg) => window.fakeShell.add(cfg), {
+      name,
+      widget: f.widget ?? 'starter',
+      url: `${WIDGET_ORIGIN}/w/${name}/`,
+      width: f.width ?? 400,
+      height: f.height ?? 300,
+      theme: tokens(f.mode ?? 'light', f.theme),
+      readOnly: f.readOnly === true,
+      user: f.user ?? { id: 'u_owner', name: 'Owner' },
+      data: f.data ?? null,
+      title: f.title,
+      into: f.into,
+      people: f.people,
+    });
+  }
+  for (const name of Object.keys(frames)) await page.waitForFunction((n) => window.fakeShell.ready(n), name);
+  // Let every frame draw what board:init delivered.
+  for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  const shell = (expr, arg) => page.evaluate(expr, arg);
+  return {
+    page,
+    context,
+    frame: (name) => page.frame({ name }),
+    locator: (name) => page.frameLocator(`iframe[name="${name}"]`),
+    shell,
+    writes: () => shell(() => window.fakeShell.log.writes),
+    // The stored data, once every write the shell took in is answered and every frame has handled
+    // its answer: a test that sees its change stored may go on as the person would (a form that
+    // closes on the answer has closed).
+    stored: async (widget = 'starter') => {
+      await until(() => shell(() => window.fakeShell.log.unanswered === 0), { message: 'every write answered' });
+      for (const name of Object.keys(frames)) await page.frame({ name }).evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+      return shell((w) => window.fakeShell.stored(w), widget);
+    },
+    log: () => shell(() => window.fakeShell.log),
+    setTheme: async (name, mode, theme = {}) => {
+      await shell(([n, t]) => window.fakeShell.theme(n, t), [name, tokens(mode, theme)]);
+      await page.frame({ name }).evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    },
+    problems: async () => {
+      const log = await shell(() => window.fakeShell.log);
+      return [
+        ...log.errors.map((e) => `${e.frame} reported: ${e.message}`),
+        ...consoleErrors.map((e) => `console: ${e}`),
+        ...outside.map((u) => `tried to load ${u}`),
+      ];
+    },
+    close: async () => {
+      await context.close();
+    },
+  };
+}
+
+/** Waits until fn() returns something truthy, or fails after `timeout` ms. */
+export async function until(fn, { timeout = 10_000, message = 'condition' } = {}) {
+  const start = Date.now();
+  let last;
+  for (;;) {
+    last = await fn();
+    if (last) return last;
+    if (Date.now() - start > timeout) throw new Error(`timed out waiting for ${message}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}

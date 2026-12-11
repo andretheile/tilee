@@ -1,0 +1,22 @@
+# Optional addition to compose.traefik.yaml, for a Traefik that gets its own certificates for
+# BOARD_HOST and WIDGET_HOST from a certificate resolver (ACME, such as Let's Encrypt). Without this
+# file the two routers use TLS with Traefik's default certificate, which is right behind Cloudflare's
+# proxy: Cloudflare shows visitors the public certificate, and a TLS-ALPN challenge cannot pass
+# through Cloudflare anyway. Name all three files in .env (see .env.example):
+#
+#   COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml
+#
+# TRAEFIK_CERTRESOLVER is the resolver's name in Traefik's own configuration (default letsencrypt).
+#
+# CLIENT_ADDRESS_HEADER and TRAEFIK_SOURCE_RANGE work here as in compose.traefik.yaml, whose
+# comments explain them: without a CDN in front, leave both unset. If a CDN is in front after all,
+# set CLIENT_ADDRESS_HEADER ONLY together with TRAEFIK_SOURCE_RANGE, or anyone who reaches port 443
+# directly can choose the address the hub counts them under.
+
+services:
+  hub:
+    environment:
+      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
+    labels:
+      traefik.http.routers.board-hub.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.board-widgets.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}

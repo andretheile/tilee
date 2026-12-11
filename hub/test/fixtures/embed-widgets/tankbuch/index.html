@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+    background: var(--board-surface); color: var(--board-fg);
+    font: 13px/1.4 var(--board-font);
+  }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .big { font-size: clamp(28px, 12vmin, 50px); font-weight: 650; line-height: 1; letter-spacing: -0.02em; }
+  .unit { font-size: 14px; font-weight: 500; color: var(--board-muted); margin-left: 4px; letter-spacing: 0; }
+  .sub { color: var(--board-muted); font-size: 12px; margin-top: 4px; }
+  .month { text-align: right; }
+  .month b { display: block; font-size: 18px; font-weight: 600; }
+  .chart { position: relative; flex: 0 0 90px; min-height: 0; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .line { fill: none; stroke: var(--board-accent); stroke-width: 2; stroke-linejoin: round; }
+  .area { fill: var(--board-accent); fill-opacity: 0.12; }
+  .avg { stroke: var(--board-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .pt { fill: var(--board-surface); stroke: var(--board-accent); stroke-width: 2; }
+  .lbl { fill: var(--board-fg); font-size: 10px; font-weight: 600; }
+  .tick { fill: var(--board-muted); font-size: 10px; }
+  .months { display: flex; gap: 6px; }
+  .months div {
+    flex: 1; min-width: 0; padding: 5px 6px; text-align: center;
+    border-radius: calc(var(--board-radius, 14px) * 0.5);
+    background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
+  }
+  .months span { display: block; color: var(--board-muted); font-size: 11px; }
+  .months b { font-weight: 600; font-size: 12px; white-space: nowrap; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: right; color: var(--board-muted); font-weight: 500; font-size: 11px; padding: 2px 4px; position: sticky; top: 0; background: var(--board-surface); }
+  td { text-align: right; padding: 4px; border-top: 1px solid var(--board-border); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  td.partial { color: var(--board-muted); }
+  .del { border: 0; background: none; color: var(--board-muted); cursor: pointer; font: inherit; font-size: 15px; padding: 0 2px; opacity: 0; }
+  tr:hover .del, .del:focus-visible { opacity: 1; }
+  @media (hover: none) { .del { opacity: 1; } }
+  form { display: grid; grid-template-columns: 1.2fr 1fr 0.8fr 0.8fr auto auto; gap: 6px; align-items: center; }
+  input {
+    min-width: 0; width: 100%; padding: 6px 8px; font: inherit; color: var(--board-fg); background: var(--board-bg);
+    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  input:focus { border-color: var(--board-accent); outline: none; }
+  input::placeholder { color: var(--board-muted); }
+  label.full { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--board-muted); white-space: nowrap; }
+  label.full input { width: auto; }
+  button.add {
+    padding: 6px 10px; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+    background: var(--board-accent); color: var(--board-accent-fg); border-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  .error { font-size: 12px; color: var(--board-danger); }
+  .empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 2px; color: var(--board-muted); }
+  .empty strong { color: var(--board-fg); font-weight: 600; }
+  body.read-only form, body.read-only .del { display: none; }
+  body.is-empty .top, body.is-empty .chart, body.is-empty .months, body.is-empty .list { display: none; }
+  body:not(.is-empty) .empty { display: none; }
+  [hidden] { display: none !important; }
+  @media (max-width: 420px) { form { grid-template-columns: 1fr 1fr 1fr; } }
+  @media (max-height: 420px) { .months { display: none; } }
+  @media (max-height: 320px) { .list { display: none; } }
+  @media (max-height: 220px) { .chart, form { display: none; } }
+</style>
+</head>
+<body class="is-empty">
+<section class="top">
+  <div>
+    <div><span class="big" id="avg">–</span><span class="unit">l/100 km</span></div>
+    <div class="sub" id="avg-note"></div>
+  </div>
+  <div class="month">
+    <span class="sub" id="month-name"></span>
+    <b id="month-cost">–</b>
+  </div>
+</section>
+<section class="chart" id="chart"><svg id="svg" role="img" aria-label="Verbrauch pro Tankung"></svg></section>
+<section class="months" id="months"></section>
+<div class="list"><table><thead><tr><th>Datum</th><th>km</th><th>Liter</th><th>€</th><th>l/100</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="empty"><strong>Noch keine Tankung</strong><span>Trag unten die erste ein – ab der zweiten vollen Tankung gibt es den Verbrauch.</span></div>
+<div class="error" id="error" role="status" hidden></div>
+<form id="form" autocomplete="off">
+  <input id="f-date" type="date" aria-label="Datum">
+  <input id="f-km" inputmode="numeric" placeholder="km-Stand" aria-label="Kilometerstand">
+  <input id="f-l" inputmode="decimal" placeholder="Liter" aria-label="Liter">
+  <input id="f-eur" inputmode="decimal" placeholder="€" aria-label="Betrag in Euro">
+  <label class="full"><input id="f-full" type="checkbox" checked> voll</label>
+  <button class="add" type="submit">+</button>
+</form>
+<script>
+  // Data (dataVersion 1):
+  // { "entries": [ { "id": string, "date": "YYYY-MM-DD", "odometer": number,   // km reading at the pump
+  //                  "liters": number, "total": number,                        // euros paid
+  //                  "full": boolean } ] }                                     // tank filled up completely
+  // Consumption is only computed between two full fill-ups; partial ones count towards the next full one.
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const num = (v, d = 1) => new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
+  const eur = (v) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(v);
+  const parse = (s) => Number(String(s).trim().replace(/\./g, '').replace(',', '.'));   // "1.234,5" -> 1234.5
+  const parseDec = (s) => Number(String(s).trim().replace(',', '.'));
+  const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  let stored = [];
+  let pending = [];
+  let errorTimer;
+
+  function normalize(data) {
+    const raw = data && Array.isArray(data.entries) ? data.entries : [];
+    return raw
+      .filter((e) => e && typeof e.odometer === 'number' && typeof e.liters === 'number')
+      .map((e, n) => ({ id: String(e.id ?? `e-${n}`), date: String(e.date || ''), odometer: e.odometer,
+        liters: e.liters, total: typeof e.total === 'number' ? e.total : 0, full: e.full !== false }))
+      .sort((a, b) => a.odometer - b.odometer);
+  }
+
+  // Adds l/100 km to every full fill-up that has an earlier full one.
+  function withConsumption(entries) {
+    let lastFull = -1;
+    return entries.map((e, i) => {
+      let per100 = null;
+      if (e.full && lastFull >= 0) {
+        const km = e.odometer - entries[lastFull].odometer;
+        const liters = entries.slice(lastFull + 1, i + 1).reduce((s, x) => s + x.liters, 0);
+        if (km > 0) per100 = (liters / km) * 100;
+      }
+      if (e.full) lastFull = i;
+      return { ...e, per100 };
+    });
+  }
+
+  const view = () => pending.reduce((list, fn) => fn(list), stored);
+
+  function change(fn) {
+    if (board.readOnly) return;
+    if (typeof board.update !== 'function') {
+      const before = stored;
+      stored = fn(stored);
+      render();
+      board.setData({ entries: stored }).catch((err) => { stored = before; render(); failed(err); });
+      return;
+    }
+    pending.push(fn);
+    render();
+    board.update((data) => ({ entries: fn(normalize(data)) }))
+      .catch(failed)
+      .finally(() => { pending = pending.filter((p) => p !== fn); render(); });
+  }
+
+  function showError(text) {
+    $('error').textContent = text;
+    $('error').hidden = false;
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
+  }
+  const failed = (err) => showError(`Nicht gespeichert: ${err && err.message ? err.message : err}`);
+
+  function el(name, attrs, text) {
+    const node = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function drawChart(points, average) {
+    const svg = $('svg');
+    svg.replaceChildren();
+    const { width: W, height: H } = $('chart').getBoundingClientRect();
+    if (W < 80 || H < 40) return;
+    if (points.length < 2) {
+      svg.append(el('text', { class: 'tick', x: W / 2, y: H / 2, 'text-anchor': 'middle' }, 'Kurve ab zwei vollen Tankungen mit Verbrauch'));
+      return;
+    }
+    const vals = points.map((p) => p.per100);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 1.5) { const m = (hi + lo) / 2; lo = m - 0.75; hi = m + 0.75; }
+    const top = 14, bottom = H - 14, padX = 8;
+    const x = (i) => padX + (i / (points.length - 1)) * (W - 2 * padX);
+    const y = (v) => top + ((hi - v) / (hi - lo)) * (bottom - top);
+    const d = points.map((p, i) => `${x(i).toFixed(1)},${y(p.per100).toFixed(1)}`).join('L');
+    svg.append(el('path', { class: 'area', d: `M${x(0)},${bottom}L${d}L${x(points.length - 1)},${bottom}Z` }));
+    svg.append(el('line', { class: 'avg', x1: 0, x2: W, y1: y(average), y2: y(average) }));
+    svg.append(el('path', { class: 'line', d: `M${d}` }));
+    const iMax = vals.indexOf(Math.max(...vals)), iMin = vals.indexOf(Math.min(...vals));
+    points.forEach((p, i) => {
+      const c = el('circle', { class: 'pt', cx: x(i), cy: y(p.per100), r: 3 });
+      c.append(el('title', {}, `${shortDate(p.date)}: ${num(p.per100)} l/100 km`));
+      svg.append(c);
+      if (i === iMax || i === iMin || i === points.length - 1) {
+        const anchor = i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle';
+        svg.append(el('text', { class: 'lbl', x: x(i), y: i === iMin && i !== iMax ? y(p.per100) + 13 : y(p.per100) - 7, 'text-anchor': anchor }, num(p.per100)));
+      }
+    });
+    svg.append(el('text', { class: 'tick', x: x(0), y: H - 1, 'text-anchor': 'start' }, shortDate(points[0].date)));
+    svg.append(el('text', { class: 'tick', x: x(points.length - 1), y: H - 1, 'text-anchor': 'end' }, shortDate(points[points.length - 1].date)));
+  }
+
+  function render() {
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    const entries = withConsumption(view());
+    document.body.classList.toggle('is-empty', entries.length === 0);
+
+    // Average over the last 5 full-to-full stretches, weighted by distance (not a mean of means).
+    const measured = entries.filter((e) => e.per100 !== null);
+    const recent = measured.slice(-5);
+    let average = null;
+    if (recent.length) {
+      const firstIdx = entries.indexOf(entries.find((e) => e.id === recent[0].id));
+      let prevFull = firstIdx - 1;
+      while (prevFull >= 0 && !entries[prevFull].full) prevFull--;
+      const from = entries[Math.max(prevFull, 0)];
+      const to = recent[recent.length - 1];
+      const liters = entries.filter((e) => e.odometer > from.odometer && e.odometer <= to.odometer).reduce((s, e) => s + e.liters, 0);
+      average = (liters / (to.odometer - from.odometer)) * 100;
+    }
+    $('avg').textContent = average ? num(average) : '–';
+    const lastE = entries[entries.length - 1];
+    const notes = [];
+    if (recent.length) notes.push(`Ø der letzten ${recent.length} Tankungen`);
+    if (lastE && lastE.liters > 0 && lastE.total > 0) notes.push(`zuletzt ${num(lastE.total / lastE.liters, 3)} €/l`);
+    $('avg-note').textContent = notes.length ? notes.join(' · ') : 'Verbrauch ab der zweiten vollen Tankung';
+
+    // Cost per month, the current one on top and the last four as a strip.
+    const byMonth = new Map();
+    for (const e of entries) {
+      const key = e.date.slice(0, 7);
+      byMonth.set(key, (byMonth.get(key) || 0) + e.total);
+    }
+    const thisMonth = new Date().toLocaleDateString('en-CA').slice(0, 7);
+    const monthName = (key) => new Date(`${key}-15T12:00:00`).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
+    $('month-name').textContent = new Date().toLocaleDateString('de-DE', { month: 'long' });
+    $('month-cost').textContent = eur(byMonth.get(thisMonth) || 0);
+    const keys = [...byMonth.keys()].filter((k) => k && k !== thisMonth).sort().slice(-4);
+    $('months').replaceChildren(...keys.map((k) => {
+      const div = document.createElement('div');
+      const s = document.createElement('span');
+      s.textContent = monthName(k);
+      const b = document.createElement('b');
+      b.textContent = eur(byMonth.get(k));
+      div.append(s, b);
+      return div;
+    }));
+    $('months').hidden = keys.length === 0;
+
+    drawChart(measured.slice(-12), average ?? 0);
+
+    $('rows').replaceChildren(...entries.slice().reverse().map((e) => {
+      const tr = document.createElement('tr');
+      const cells = [shortDate(e.date), num(e.odometer, 0), num(e.liters, 2), num(e.total, 2), e.per100 !== null ? num(e.per100) : (e.full ? '–' : 'teil')];
+      cells.forEach((text, i) => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        if (i === 4 && !e.full) td.className = 'partial';
+        tr.append(td);
+      });
+      const td = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', `Tankung vom ${shortDate(e.date)} löschen`);
+      del.addEventListener('click', () => change((list) => list.filter((x) => x.id !== e.id)));
+      td.append(del);
+      tr.append(td);
+      return tr;
+    }));
+  }
+
+  $('f-date').value = new Date().toLocaleDateString('en-CA');
+  $('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const entry = {
+      id: newId(), date: $('f-date').value || new Date().toLocaleDateString('en-CA'),
+      odometer: parse($('f-km').value), liters: parseDec($('f-l').value), total: parseDec($('f-eur').value),
+      full: $('f-full').checked,
+    };
+    if (!(entry.odometer > 0) || !(entry.liters > 0)) return showError('Bitte km-Stand und Liter eintragen.');
+    if (!(entry.total >= 0)) entry.total = 0;
+    const latest = view()[view().length - 1];
+    if (latest && entry.odometer <= latest.odometer && entry.date >= latest.date) {
+      return showError(`Der km-Stand ist nicht höher als bei der letzten Tankung (${num(latest.odometer, 0)} km).`);
+    }
+    change((list) => (list.some((x) => x.id === entry.id) ? list : [...list, entry].sort((a, b) => a.odometer - b.odometer)));
+    for (const id of ['f-km', 'f-l', 'f-eur']) $(id).value = '';
+    $('f-full').checked = true;
+  });
+
+  board.onData((data) => { stored = normalize(data); render(); });
+  let frame;
+  window.addEventListener('resize', () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(render); });
+</script>
+</body>
+</html>

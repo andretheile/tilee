@@ -1,0 +1,110 @@
+#!/usr/bin/python3 -IB
+# GitHub Copilot CLI's login, as the runner sees it. The CLI has no command outside a session that
+# says whether it is signed in, and none that signs out (`copilot login --help` of 1.0.116 lists
+# only the sign-in; `/logout` exists only inside a session). The runner has the `copilot` service
+# start this program by its full path, so it runs as the CLI's own user, in its home.
+#
+# Where the login is. GitHub's documentation (docs.github.com, authenticate-copilot-cli): the token
+# goes to the system's keychain, and where there is none "the CLI prompts you to store the token in
+# a plaintext configuration file, by default at ~/.copilot/config.json". A workspace container has
+# no keychain, so the login is that file; the runner's sign-in answers the question with yes
+# (runner/src/agents/copilot.ts). The same file holds the CLI's other state (trusted folders,
+# installed plugins: "config.json: state the CLI manages itself, such as trusted folders, signed-in
+# accounts, installed plugins and marketplaces", `copilot help config`), and the documentation names
+# deleting it as the way to reset the sign-in ("Resets application state including authentication.
+# You will need to re-authenticate", cli-config-dir-reference). A sign-out therefore removes the
+# whole file.
+#
+# What counts as a login. NOT SEEN with a real sign-in: the form below is read from the names in the
+# program (the strings of its runtime at 1.0.116: `loggedInUsers`, `lastLoggedInUser`,
+# `copilotTokens`, `authTokens`), not from a file the program wrote. Seen: the file the program
+# writes at its first start, without any sign-in, is two comment lines and {"firstLaunchAt": "..."}
+# (signed out here). Signed in means: a JSON object
+# whose list of signed-in users is not empty, each an object with a login name, and a token store
+# beside it that holds at least one token that is not empty. No file, or no user and no token, is
+# signed out. Everything else is a form the runner does not know, reported as unknown, never as
+# signed in: users without any token here (a keychain would hold it), a token without a user, a
+# list or a store of another shape. The first real sign-in must show which of these it writes.
+#
+#   board-copilot-login status [--home <folder>]
+#   board-copilot-login sign-out [--home <folder>]
+#
+# What it prints, how it follows no link and what a sign-out removes: board_login.py. The answers
+# of status:
+#
+#   {"state": "signed-in", "stamp": "<16 hex digits>"}
+#   {"state": "signed-out", "why": "no-file" | "no-login"}
+#   {"state": "unknown", "why": "<a fixed word>"}     not-json, not-an-object, users-not-a-list,
+#                                                     user-not-an-object, tokens-not-an-object,
+#                                                     user-without-token, token-without-user,
+#                                                     too-big, not-a-file, not-a-folder, link,
+#                                                     not-own, unreadable
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_login  # noqa: E402
+
+# The state file also holds trusted folders and plugins: larger than a login alone, never this big.
+MAX_BYTES = 1024 * 1024
+# The names the program holds, in its own spelling and in the older snake case it still reads
+# (changelog of 1.0.15: "Config settings ... now use camelCase names (snake_case still accepted)").
+USERS = ('loggedInUsers', 'logged_in_users')
+TOKENS = ('copilotTokens', 'copilot_tokens', 'authTokens', 'auth_tokens')
+
+
+def has_token(store):
+    """Whether a token store holds a token that is not empty: a text, or an object with one."""
+    for value in store.values():
+        if isinstance(value, str) and value.strip():
+            return True
+        if isinstance(value, dict) and any(isinstance(v, str) and v.strip() for v in value.values()):
+            return True
+    return False
+
+
+def without_comment_lines(data):
+    """
+    The file without its lines that are comments: the program writes it with two of them at the top
+    ("// User settings belong in settings.json." and "// This file is managed automatically.", seen
+    in a file of 1.0.116 that was written without any sign-in). A JSON text cannot hold a line that
+    starts with `//` outside a string, and no string spans lines, so only comments go.
+    """
+    return b'\n'.join(line for line in data.split(b'\n') if not line.lstrip(b' \t').startswith(b'//'))
+
+
+def decide(data):
+    state, why = board_login.json_object(without_comment_lines(data))
+    if why:
+        return {'state': 'unknown', 'why': why}
+    users = None
+    for name in USERS:
+        if name in state:
+            users = state[name]
+            break
+    stores = [state[name] for name in TOKENS if name in state]
+    state = None
+    if users is not None and not isinstance(users, list):
+        return {'state': 'unknown', 'why': 'users-not-a-list'}
+    users = users or []
+    for user in users:
+        if not isinstance(user, dict) or not isinstance(user.get('login'), str) or not user['login'].strip():
+            return {'state': 'unknown', 'why': 'user-not-an-object'}
+    if any(not isinstance(store, dict) for store in stores):
+        return {'state': 'unknown', 'why': 'tokens-not-an-object'}
+    token = any(has_token(store) for store in stores)
+    stores = None
+    if not users and not token:
+        return {'state': 'signed-out', 'why': 'no-login'}
+    if users and not token:
+        return {'state': 'unknown', 'why': 'user-without-token'}
+    if token and not users:
+        return {'state': 'unknown', 'why': 'token-without-user'}
+    return {'state': 'signed-in'}
+
+
+LOGIN = board_login.Login('board-copilot-login', ('.copilot',), 'config.json', MAX_BYTES, decide)
+
+if __name__ == '__main__':
+    sys.exit(board_login.main(LOGIN, sys.argv[1:]))

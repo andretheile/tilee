@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -IB
+# The Antigravity CLI's home, set by the runner before every run, as board-codex-home does for
+# Codex. The runner has the `agy` service start this program by its full path, so it runs as the
+# CLI's own user. It
+#
+#   - writes the CLI's settings (~/.gemini/antigravity-cli/settings.json) and the shared permission
+#     file (~/.gemini/config/config.json) with the rules that deny its file tools the login, an
+#     empty hooks file and an empty list of MCP servers (~/.gemini/config/hooks.json,
+#     mcp_config.json), with the fixed content of the image (/opt/board/antigravity/, from
+#     docker/antigravity/);
+#   - makes ~/.gemini/config/agents/ hold the runner's agent definitions and nothing else (one per
+#     internet level: board-off, board-search, board-open);
+#   - removes the plugins and sidecars the CLI would load from its home (~/.gemini/config/plugins/,
+#     plugins.json, sidecars/);
+#   - never opens the login (~/.gemini/antigravity-cli/antigravity-oauth-token), the conversations, or
+#     what the CLI remembers (brain/, conversations/, and everything else in that folder);
+#   - with `--standin <line>` (a run of "Check") makes the stand-in for the login,
+#     ~/.gemini/antigravity-cli/board-check-standin, with the login's mode and that line; without it
+#     (every other run, and after a check) removes a stand-in that is there.
+#
+# Which names agy 1.5.17 reads in its home: antigravity.google/docs (settings, hooks, mcp, plugins,
+# sidecars, subagents) and runs of the real program: the run's --settings replace
+# the settings file's rules, the shared file's hold beside them, and the program keeps the fixed
+# files as they are. How it follows no link:
+# board_home.py. A folder on the way that is not a real folder is refused, and the run with it.
+#
+#   board-agy-home [--home <folder>] [--source <folder>] [--standin <line>]
+#
+# prints {"written": [...], "removed": [...], "standIn": "made" | "removed" | "none"} and exits 0, or
+# says why not and exits 3 (2 for an argument it does not take).
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_home  # noqa: E402
+
+SOURCE = '/opt/board/antigravity'
+AGENTS = ('board-off.md', 'board-search.md', 'board-open.md')
+PLAN = (
+    ('.gemini/antigravity-cli', {'settings.json': 'settings.json'}, (), False),
+    ('.gemini/config', {'config.json': 'config.json', 'hooks.json': 'hooks.json', 'mcp_config.json': 'mcp_config.json'}, ('plugins', 'plugins.json', 'sidecars'), False),
+    ('.gemini/config/agents', {name: f'agents/{name}' for name in AGENTS}, (), True),
+)
+
+# The login, whose folder the stand-in lies in (runner/src/agents/antigravity.ts, loginFile).
+LOGIN = '.gemini/antigravity-cli/antigravity-oauth-token'
+
+if __name__ == '__main__':
+    sys.exit(board_home.main_plan('board-agy-home', sys.argv[1:], SOURCE, PLAN, label='the Antigravity CLI', login=LOGIN))
