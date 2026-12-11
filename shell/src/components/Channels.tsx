@@ -82,6 +82,7 @@ function TelegramPart({ telegram, perDay, client }: { telegram: NonNullable<Chan
           <p className="secret-meta" title={telegram.since ? fullTime(telegram.since) : undefined}>
             <CheckIcon size={12} /> {t('Paired with a chat {when}. What you write to {bot} there goes to your assistant.', { when: telegram.since ? relativeTime(telegram.since, now) : '', bot })}
           </p>
+          {telegram.topics && <p className="field-hint">{t('Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.')}</p>}
           <AssistantSwitch on={telegram.assistant} busy={busy} onChange={(on) => void act(() => client.setChannel('telegram', { assistant: on }))} />
           {confirm ? (
             <div className="secret-confirm" role="group" aria-label={t('Unpair Telegram?')}>

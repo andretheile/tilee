@@ -10,7 +10,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
-import type { AgentName, Conversation, EncryptedCode, InternetLevel, Language, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile, TriggerOutcome, TriggerType, Said } from './shared/types.ts';
+import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile, TriggerOutcome, TriggerType, Said } from './shared/types.ts';
 import { reported, say, type Sentence } from './said.ts';
 
 export const TRIGGER_TIMEOUT_MS = 60_000;
@@ -34,10 +34,10 @@ type TriggerRequest =
       run: string;
       agent: AgentName;
       prompt: string;
-      /** The agent session to resume; separate for the two conversations. */
+      /** The agent session to resume; each conversation (builder, assistant, a tile's chat) has its own. */
       conversation: string;
       newConversation: boolean;
-      mode: Conversation;
+      mode: ChatMode;
       origin: RunOrigin;
       /** The model and thinking level, each null for the CLI's own. */
       model: string | null;

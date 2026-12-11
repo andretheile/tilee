@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config.ts';
 import { createHub, type Hub } from '../src/hub.ts';
 import type { BoardResponse, CheckResponse } from '../src/shared/types.ts';
 import { copyFixture, removeTempDirs, tempDir, testConfig } from './helpers.ts';
@@ -184,8 +185,23 @@ describe('runtime errors and check', () => {
 });
 
 describe('everything else', () => {
-  it('answers health', async () => {
+  it('answers health, without a revision when the build named none', async () => {
     expect(await (await request('/api/health')).json()).toEqual({ ok: true });
+  });
+
+  it('names the commit of the build in health when REVISION is set, and refuses a REVISION that is no commit id', async () => {
+    const commit = 'c0ffee'.padEnd(40, '0');
+    expect(loadConfig({ REVISION: commit }, []).revision).toBe(commit);
+    expect(loadConfig({ REVISION: '' }, []).revision).toBeNull();
+    expect(loadConfig({}, []).revision).toBeNull();
+    expect(() => loadConfig({ REVISION: 'main' }, [])).toThrow(/REVISION must be the whole id of a commit/);
+    expect(() => loadConfig({ REVISION: commit.slice(0, 12) }, [])).toThrow(/REVISION must be/);
+    const named = createHub({ ...testConfig(hub.config.workspaces.local ?? '', dataDir), revision: commit });
+    try {
+      expect(await (await named.shellApp.request(`${BASE}/api/health`)).json()).toEqual({ ok: true, revision: commit });
+    } finally {
+      named.context.store.close();
+    }
   });
 
   it('answers unknown API paths with a JSON 404', async () => {

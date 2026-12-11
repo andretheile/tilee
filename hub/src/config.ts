@@ -101,6 +101,11 @@ export interface HubConfig {
   maxPeople?: number | null;
   /** REGISTRATION: `open`, `invite` (default), or `closed`. */
   registration: Registration;
+  /**
+   * REVISION: the commit the image was built from (the build argument of docker/hub.Dockerfile),
+   * which /api/health names; null (or left out, as in a config made by hand) for a build without it.
+   */
+  revision?: string | null;
   /** WORKSPACE_MODE: `provisioned` (the default), `byo`, or `hybrid`. Optional for hand-built test configs. */
   workspaceMode?: WorkspaceMode;
   /**
@@ -337,6 +342,7 @@ export function loadConfig(
     tileLibraries: parseTileLibraries(env.TILE_LIBRARIES),
     uploadsLimitBytes: parseMegabytes('UPLOADS_LIMIT_MB', env.UPLOADS_LIMIT_MB, DEFAULT_UPLOADS_LIMIT_MB),
     registration,
+    revision: parseRevision(env.REVISION),
     workspaceMode,
     provisionerSocket,
     embedUrl: parseEmbedUrl(env.EMBED_URL),
@@ -692,6 +698,14 @@ function parseMegabytes(name: string, value: string | undefined, fallback: numbe
 }
 
 /** `on` or `off` (and 1, 0, true, false); not set or empty, `fallback`, which is off unless a setting says otherwise. */
+/** A commit's whole id (SHA-1 or SHA-256), or nothing. */
+function parseRevision(value: string | undefined): string | null {
+  const v = (value ?? '').trim();
+  if (v === '') return null;
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v)) throw new Error(`REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got "${v.slice(0, 80)}"`);
+  return v;
+}
+
 function parseSwitch(name: string, value: string | undefined, fallback = false): boolean {
   const v = (value ?? '').trim().toLowerCase();
   if (v === '') return fallback;

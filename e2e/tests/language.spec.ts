@@ -14,7 +14,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { openSetting, openSettings } from '../support/menu.ts';
+import { boardHistory, openSetting, openSettings } from '../support/menu.ts';
 
 const catalog: Record<string, string> = de;
 
@@ -248,8 +248,7 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   expect(german.club).toContain(G('{n} person|{n} people', { n: 2 }));
   // A relative time: the list page of an English browser in German says when, in German.
   await page.goto('/');
-  await page.getByRole('button', { name: G('History') }).click();
-  await expect(page.locator('#history-panel')).toContainText(new RegExp(`${G('just now')}|vor \\d+ (Sekunden|Minuten?)`));
+  await expect(await boardHistory(page, G('Look'))).toContainText(new RegExp(`${G('just now')}|vor \\d+ (Sekunden|Minuten?)`));
 });
 
 // --- the walk: the main screens in German, at two widths -----------------------------------------
@@ -294,6 +293,9 @@ async function cutOff(page: Page): Promise<string[]> {
       // Text that leaves its box to the side.
       const range = document.createRange();
       range.selectNodeContents(el);
+      // A count that sits at a button's corner (the bar's, where only icons show) is meant to overlap its edge.
+      const corner = el.querySelector(':scope > .bar-count');
+      if (corner && getComputedStyle(corner).position === 'absolute') range.setEndBefore(corner);
       const text = range.getBoundingClientRect();
       if (text.width > 0 && (text.right > box.right + 2 || text.left < box.left - 2)) found.push(`sticks out: ${describe(el)} (${Math.round(text.width)} in ${Math.round(box.width)})`);
     }
@@ -418,15 +420,16 @@ for (const width of WIDTHS) {
       const chat = page.locator('#chat-panel');
       await expect(chat).toBeVisible();
       await done('chat');
-      await chat.getByRole('button', { name: G('Close the chat') }).click();
+      await chat.getByRole('button', { name: width.touch ? G('Back to the board') : G('Close the chat') }).click();
       await expect(chat).toHaveCount(0);
 
       // History.
-      await page.getByRole('button', { name: G('History') }).click();
-      await expect(page.locator('#history-panel')).toBeVisible();
+      await boardHistory(page, G('Look'));
       await done('history');
-      await page.getByRole('button', { name: G('History') }).click();
-      await expect(page.locator('#history-panel')).toHaveCount(0);
+      // Escape; at a phone's width the first goes back to the settings' list.
+      await page.keyboard.press('Escape');
+      if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+      await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
 
       // Sharing a widget.
       await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
@@ -462,7 +465,7 @@ for (const width of WIDTHS) {
       await page.getByRole('button', { name: G('Chat'), exact: true }).click();
       await expect(page.locator('#chat-panel')).toBeVisible();
       await expectFits(page, 'chat with the agent signed out');
-      await page.locator('#chat-panel').getByRole('button', { name: G('Close the chat') }).click();
+      await page.locator('#chat-panel').getByRole('button', { name: width.touch ? G('Back to the board') : G('Close the chat') }).click();
 
       // The person's own page, with the bar that shows it as others see it.
       expect((await api(page, 'PUT', '/api/me/page', { enabled: true })).status).toBe(200);

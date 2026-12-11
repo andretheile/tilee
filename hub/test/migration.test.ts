@@ -101,9 +101,10 @@ describe('the schema version', () => {
 
   it('a step is taken once, in order, with its version, and a step that fails leaves the database as it was', async () => {
     const steps = ['ALTER TABLE users ADD COLUMN made_up_one TEXT;', "UPDATE users SET made_up_one = 'two';"];
+    // Made at the folded schema, before this hub's own steps, so that the made-up ones are the steps after it.
     const dataDir = await tempDir('hub-version-steps-');
-    openHubDb(dataDir).close();
     let db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    migrate(db, []);
     db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
     migrate(db, steps);
     migrate(db, steps);
@@ -113,7 +114,9 @@ describe('the schema version', () => {
     db.close();
 
     const failing = await tempDir('hub-version-failing-');
-    openHubDb(failing).close();
+    db = new DatabaseSync(path.join(failing, 'hub.sqlite'));
+    migrate(db, []);
+    db.close();
     const before = snapshotOf(failing);
     db = new DatabaseSync(path.join(failing, 'hub.sqlite'));
     expect(() => migrate(db, [steps[0]!, 'ALTER TABLE no_such_table ADD COLUMN x TEXT;'])).toThrow(/no_such_table/);
@@ -121,8 +124,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 47', async () => {
-    expect(SCHEMA_VERSION).toBe(47);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 48', async () => {
+    expect(SCHEMA_VERSION).toBe(48);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -130,7 +133,7 @@ describe('the schema version', () => {
     openHubDb(empty).close();
     for (const dataDir of [fresh, empty]) {
       expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
-      expect(rows(dataDir, 'SELECT * FROM telegram_offset')).toEqual([{ id: 1, next: 0 }]);
+      expect(rows(dataDir, 'SELECT * FROM telegram_offset')).toEqual([{ id: 1, next: 0, topics: 0 }]);
     }
     expect(rows(empty, "SELECT type, name, sql FROM sqlite_schema ORDER BY name")).toEqual(rows(fresh, "SELECT type, name, sql FROM sqlite_schema ORDER BY name"));
   });
@@ -182,6 +185,32 @@ describe('a project is a repository or packages from PyPI', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('step 48: tile chats', () => {
+  it('a database at 47 with a paired chat and a row waiting to go out comes to 48: no tile chat, nothing waiting to be closed, the row of no tile chat and no topic, topics off; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-48-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, []);
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 47 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('alice', 'telegram', '9001', 1, '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at) VALUES ('alice', '9001', 'Hello', 1, 1)").run();
+    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('m1', 'alice', 'user', 'hi', '2026-12-01T00:00:00Z', 'assistant')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(48);
+    expect(rows(dataDir, 'SELECT * FROM tile_chats')).toEqual([]);
+    expect(rows(dataDir, 'SELECT * FROM telegram_topic_ends')).toEqual([]);
+    expect(rows(dataDir, 'SELECT user_id, chat_id, body, tile, thread_id FROM telegram_outbox')).toEqual([{ user_id: 'alice', chat_id: '9001', body: 'Hello', tile: null, thread_id: null }]);
+    expect(rows(dataDir, 'SELECT next, topics FROM telegram_offset')).toEqual([{ next: 0, topics: 0 }]);
+    expect(rows(dataDir, 'SELECT id, conversation FROM chat_messages')).toEqual([{ id: 'm1', conversation: 'assistant' }]);
+    const fresh = await tempDir('hub-step-48-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
   });
 });
 

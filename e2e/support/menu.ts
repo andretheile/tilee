@@ -73,3 +73,14 @@ export async function menuEntry(page: Page, name: string | RegExp, options: { ex
   const menu = await accountMenu(page);
   return menu.getByRole('menuitem', { name, exact: options.exact });
 }
+
+/**
+ * The board's history, the last section of Settings, Look: the window opened at Look as a person
+ * does, and the section scrolled into view. `look`: the entry's name in the page's language.
+ */
+export async function boardHistory(page: Page, look = 'Look'): Promise<Locator> {
+  const window = await openSetting(page, look, { exact: true });
+  const section = window.getByTestId('board-history');
+  await section.scrollIntoViewIfNeeded();
+  return section;
+}

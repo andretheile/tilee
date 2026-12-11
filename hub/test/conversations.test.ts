@@ -1,5 +1,6 @@
-// Two conversations, run tokens and build suggestions: the assistant is the default and runs
-// alongside the builder, each conversation has its own queue and agent session, every assistant run
+// The assistant and the builder, run tokens and build suggestions: the assistant is the default and
+// runs alongside the builder, each has its own queue and agent session (the chats of tiles share the
+// assistant's queue, see chat-tiles.test.ts), every assistant run
 // gets a run token that is stored hashed and works only while the run runs, never for a shared
 // widget's data or the runner's own paths, and an assistant can propose something for the builder.
 // What a builder run's token may do is in run-users.test.ts.

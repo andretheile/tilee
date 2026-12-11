@@ -1,6 +1,6 @@
-// Chat: the user's messages and runs in two conversations with a
-// session, the runner's run events with its workspace token, and the assistant's build suggestion
-// with its run token. Every route acts for c.get('user'); a run id from the request only narrows a
+// Chat: the user's messages and runs in its conversations (the board's assistant, the builder and
+// the tile chats) with a session, the tile chats opened and removed, the runner's run events with
+// its workspace token, and the assistant's build suggestion with its run token. Every route acts for c.get('user'); a run id from the request only narrows a
 // lookup that is already keyed by that user, and a run token only reaches its own run.
 
 import type { Context, Hono } from 'hono';
@@ -15,23 +15,38 @@ import { checkRunEvents, EVENTS_BODY_MAX, EVENTS_INLINE_BYTES, type RunEventsChe
 import { refuseUpload, uploadRefusal } from './uploads-api.ts';
 import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
 import { transferOf } from './workers.ts';
+import { cleanTileChatTitle, type TileChatRow } from './tile-chats.ts';
 import {
   AGENT_LABELS,
-  CONVERSATIONS,
+  conversationMode,
   DEFAULT_CONVERSATION,
   isConversation,
+  TILE_CHAT_TITLE_MAX,
+  TILE_CHATS_MAX,
+  tileConversation,
+  tileOfConversation,
+  WIDGET_NAME_PATTERN,
   type ChannelName,
   type ChatAttachment,
   type ChatCommandResponse,
   type ChatResponse,
   type Conversation,
   type PostMessageResponse,
+  type TileChat,
+  type TileChatsResponse,
 } from './shared/types.ts';
 
-const conversation = z
-  .string({ error: 'conversation is "assistant" or "builder"' })
-  .refine(isConversation, { error: 'conversation is "assistant" or "builder"' })
-  .optional();
+const CONVERSATION_IS = 'conversation is "assistant", "builder" or "assistant:<widget>" of a tile chat';
+const conversation = z.string({ error: CONVERSATION_IS }).refine(isConversation, { error: CONVERSATION_IS }).optional();
+const openTileChatSchema = z.strictObject({
+  widget: z.string({ error: 'widget is required' }).regex(WIDGET_NAME_PATTERN, { error: 'widget is not the name of a widget of yours' }),
+  title: z
+    .string()
+    .trim()
+    .min(1, { error: 'title must not be empty' })
+    .refine((s) => [...s].length <= TILE_CHAT_TITLE_MAX, { error: `title may have at most ${TILE_CHAT_TITLE_MAX} characters` })
+    .optional(),
+});
 
 const messageSchema = z.object({
   text: z.string({ error: 'text is required' }),
@@ -73,7 +88,15 @@ async function optionalBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | Re
 /** What became of a message (submitMessage): stored, and a run queued or a command answered; or refused, with why. */
 type Submitted =
   | { ok: true; status: 200 | 202; body: PostMessageResponse | ChatCommandResponse }
-  | { ok: false; status: 400 | 409 | 429; code: string; message: string; said?: Sentence };
+  | { ok: false; status: 400 | 404 | 409 | 429; code: string; message: string; said?: Sentence };
+
+/** Whether a conversation is one the user has: the board's assistant, the builder, or a tile chat of theirs. */
+function hasConversation(server: ServerParts, user: string, chat: Conversation): boolean {
+  const tile = tileOfConversation(chat);
+  return tile === null || server.tileChats.get(user, tile) !== null;
+}
+
+const NO_TILE_CHAT = 'there is no tile chat of yours for this tile; open one first';
 
 /**
  * A message to a conversation, after its text and files were checked: a command of the hub's is
@@ -89,6 +112,7 @@ export async function submitMessage(
 ): Promise<Submitted> {
   const { conversation: chat, text, attachments, key } = input;
   const channel = input.channel ?? null;
+  if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   // The hub's own commands start no run, so they work while the workspace is offline.
   if (attachments.length === 0) {
     const command = server.chat.command(user, chat, text, server.agents.active(user), key, channel);
@@ -102,6 +126,8 @@ export async function submitMessage(
   // the copy that went first; this one gets its answer, as after a restart.
   const taken = key ? server.chat.byKey(user, key) : null;
   if (taken) return { ok: true, status: taken.run === null ? 200 : 202, body: taken };
+  // A tile chat removed while the message waited (in another tab, say) takes nothing more.
+  if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   if (!server.triggers.isOnline(user)) {
     return { ok: false, status: 409, code: 'workspace_offline', message: 'the workspace is not connected; start it and try again' };
   }
@@ -115,13 +141,36 @@ export async function submitMessage(
   const unavailable = ready.agent ? server.access.unavailable(user, ready.agent) : null;
   if (unavailable) return { ok: false, status: 409, code: 'agent_unavailable', message: unavailable.message.text, said: unavailable.message };
   if (!ready.ok) return { ok: false, status: 409, code: 'not_signed_in', message: `sign in to ${AGENT_LABELS[ready.agent ?? 'claude']} again first` };
-  if (server.chat.queued(user, chat) >= QUEUE_MAX) {
+  // One queue per mode: the board's assistant and every tile chat share the assistant's.
+  if (server.chat.queuedInMode(user, conversationMode(chat)) >= QUEUE_MAX) {
     return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };
   }
   const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel);
   // The files wait for the runner now, a day at most (uploads.ts).
   if (attachments.length > 0) server.uploads.name(user, attachments.map((a) => a.id), posted.message.id);
   return { ok: true, status: 202, body: posted satisfies PostMessageResponse };
+}
+
+function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
+  return {
+    conversation: tileConversation(row.widget),
+    widget: row.widget,
+    title: row.title,
+    telegramLink: server.channels.topicLink(row.threadId),
+  };
+}
+
+/**
+ * Removes a tile chat and everything of it: the row, its runs (the waiting ones cancelled, the running
+ * one stopped), its messages and the files they carried, its agent session, what waits to go out for
+ * it to a channel; its Telegram topic is marked as removed, never closed or deleted. False when there was none.
+ */
+function removeTileChat(server: ServerParts, user: string, widget: string): boolean {
+  const removed = server.tileChats.remove(user, widget);
+  if (!removed) return false;
+  for (const id of server.chat.endTileChat(user, widget)) server.uploads.delete(user, id);
+  server.channels.tileChatRemoved(user, removed);
+  return true;
 }
 
 export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
@@ -132,10 +181,44 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
   const unknownRun = (c: Context) => apiError(c, 404, 'unknown_run', 'there is no such run');
   const ended = (c: Context) => apiError(c, 409, 'run_ended', 'this run is already over');
 
+  app.get('/api/chat/tiles', (c) => {
+    const user = c.get('user');
+    return c.json({ tileChats: server.tileChats.list(user).map((row) => tileChatOf(server, row)) } satisfies TileChatsResponse);
+  });
+
+  // Opens a tile's chat (or finds it open): a widget of the user's own board, with the title the page
+  // shows for it, else the one its snapshot has.
+  app.post('/api/chat/tiles', limit(4 * 1024), async (c) => {
+    const body = await readBody(c, openTileChatSchema);
+    if (body instanceof Response) return body;
+    const user = c.get('user');
+    const draft = await server.snapshots.get(user, 'draft');
+    const widget = draft?.snapshot.widgets[body.widget];
+    if (!widget) return apiError(c, 404, 'unknown_widget', `there is no tile "${body.widget}" on your board`);
+    const pinned = draft.snapshot.board.pinned.find((entry) => entry.widget === body.widget);
+    const title = cleanTileChatTitle(body.title ?? pinned?.groupTitle ?? widget.manifest.title ?? body.widget, body.widget);
+    const opened = server.tileChats.open(user, body.widget, title);
+    if (!opened.ok) {
+      return opened.reason === 'too_many'
+        ? apiError(c, 409, 'too_many_tile_chats', `at most ${TILE_CHATS_MAX} tile chats per account; remove one first`)
+        : apiError(c, 400, 'invalid_body', 'widget is not the name of a widget of yours');
+    }
+    // Its topic in Telegram comes from the process that sends to Telegram (channels.ts).
+    if (opened.created) server.channels.tileChatOpened();
+    return c.json({ tileChat: tileChatOf(server, opened.chat) }, opened.created ? 201 : 200);
+  });
+
+  app.delete('/api/chat/tiles/:widget', (c) => {
+    const widget = c.req.param('widget') ?? '';
+    if (!WIDGET_NAME_PATTERN.test(widget) || !removeTileChat(server, c.get('user'), widget)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    return c.json({ ok: true });
+  });
+
   app.get('/api/chat', (c) => {
     const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
-    if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', `conversation is ${CONVERSATIONS.map((n) => `"${n}"`).join(' or ')}`);
+    if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', CONVERSATION_IS);
     const user = c.get('user');
+    if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
     const state = server.chat.state(user, asked);
     const messages = state.messages.map((message) => {
@@ -199,6 +282,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalBody(c, newConversationSchema);
     if (body instanceof Response) return body;
     const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
+    if (!hasConversation(server, c.get('user'), chat)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     return c.json({ message: server.chat.newConversation(c.get('user'), chat) });
   });
 

@@ -169,7 +169,7 @@ export class TelegramApi {
     });
   }
 
-  /** Uploads a picture (`sendPhoto`) or file (`sendDocument`) to a Telegram chat. */
+  /** Uploads a picture (`sendPhoto`) or file (`sendDocument`) to a Telegram chat, into a topic of it with `threadId`. */
   async sendFile<T>(
     method: 'sendPhoto' | 'sendDocument',
     field: 'photo' | 'document',
@@ -178,11 +178,12 @@ export class TelegramApi {
     mimeType: string,
     bytes: Buffer,
     caption: string | null,
-    options: CallOptions,
+    options: CallOptions & { threadId?: number | null },
   ): Promise<T> {
     const token = this.#token();
     const form = new FormData();
     form.set('chat_id', chatId);
+    if (isThread(options.threadId)) form.set('message_thread_id', String(options.threadId));
     if (caption) form.set('caption', caption);
     form.set(field, new Blob([new Uint8Array(bytes)], { type: mimeType }), filename);
     const body = await this.#request(`/bot${token}/${method}`, { method: 'POST', body: form }, options, options.maxBytes ?? 1024 * 1024);
@@ -237,12 +238,14 @@ export class TelegramApi {
   }
 }
 
+const isThread = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
 /**
  * One of the hub's own sentences as `sendMessage` takes it: the text as it is, no entity, no parse
- * mode, and no preview of a link in it.
+ * mode, and no preview of a link in it; into the topic `threadId` of the chat when one is given.
  */
-export function plainMessage(chatId: string, text: string): Record<string, unknown> {
-  return { chat_id: chatId, text, link_preview_options: { is_disabled: true } };
+export function plainMessage(chatId: string, text: string, threadId: number | null = null): Record<string, unknown> {
+  return { chat_id: chatId, ...(isThread(threadId) ? { message_thread_id: threadId } : {}), text, link_preview_options: { is_disabled: true } };
 }
 
 /**
@@ -250,10 +253,30 @@ export function plainMessage(chatId: string, text: string): Record<string, unkno
  * entities that format it (markdown-text.ts), never a parse mode, and no preview of a link in it.
  * Every line end is "\n", as Telegram keeps them, so that the entities are counted on the text it
  * keeps. A text in which nothing was read and without "\r" goes out as `plainMessage` does.
+ * `heading`, a line of its own in front, is plain text and never read as Markdown (a tile chat's
+ * title outside its topic); `threadId` the topic of the chat it goes into.
  */
-export function markdownMessage(chatId: string, markdown: string): Record<string, unknown> {
-  const { text, entities } = readMarkdown(lineFeeds(markdown));
-  return { chat_id: chatId, text, ...(entities.length > 0 ? { entities } : {}), link_preview_options: { is_disabled: true } };
+export function markdownMessage(chatId: string, markdown: string, options: { threadId?: number | null; heading?: string | null } = {}): Record<string, unknown> {
+  const read = readMarkdown(lineFeeds(markdown));
+  const heading = options.heading ? `${options.heading.replace(/[\r\n]+/g, ' ')}\n` : '';
+  const text = heading + read.text;
+  const entities = heading ? read.entities.map((entity) => ({ ...entity, offset: entity.offset + heading.length })) : read.entities;
+  return {
+    chat_id: chatId,
+    ...(isThread(options.threadId) ? { message_thread_id: options.threadId } : {}),
+    text,
+    ...(entities.length > 0 ? { entities } : {}),
+    link_preview_options: { is_disabled: true },
+  };
+}
+
+/**
+ * Telegram's refusal of a message to a topic that is not there (deleted in the chat, or the bot's
+ * topics switched off). Checked before any other handling of a 400, so that it is never taken for
+ * a refusal of the message's entities.
+ */
+export function isTopicGone(error: unknown): boolean {
+  return error instanceof TelegramError && error.kind === 'refused' && error.status === 400 && /message thread not found|thread not found|topic_deleted|topic not found/i.test(error.detail);
 }
 
 /** The times of the loop (tests shorten them). */
@@ -272,6 +295,8 @@ export interface TelegramTimes {
   requestMs: number;
   /** How often the outbox is looked at while nothing told the loop of a new row (another process queued it). */
   outboxEveryMs: number;
+  /** How often the bot is asked again (getMe) whether its topics are on: the operator may switch them later. */
+  botEveryMs: number;
 }
 
 export const TELEGRAM_TIMES: TelegramTimes = {
@@ -282,6 +307,7 @@ export const TELEGRAM_TIMES: TelegramTimes = {
   emptyMinMs: 1000,
   requestMs: 15_000,
   outboxEveryMs: 5000,
+  botEveryMs: 10 * 60_000,
 };
 
 /** The largest answer of getUpdates taken: 100 updates of Telegram's largest messages fit many times. */

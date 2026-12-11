@@ -218,6 +218,9 @@ test('in German', async ({ world, server }) => {
   const { page, runner } = await ready(world, 'deu');
   await runner.putData('sync', { setup: { signin: true } });
   await page.goto('/');
+  // A new account has no language, and the first page that learns so saves the browser's: German is
+  // chosen after that, or the page's own save could come second and win.
+  await expect.poll(async () => ((await (await page.request.get(`${server.url}/api/me`)).json()) as { language: string | null }).language).toBe('en');
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   const german = card(page);

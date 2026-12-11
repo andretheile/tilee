@@ -8,6 +8,7 @@ import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test } from '../support/server.ts';
+import { boardHistory } from '../support/menu.ts';
 
 const catalog: Record<string, string> = de;
 /** The German of a sentence of the page, with its values. */
@@ -109,8 +110,7 @@ test('the board\'s history shows which widgets each commit changed, and brings a
   await page.goto('/');
   await expect(page.locator(pinned('linker'))).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  const panel = await boardHistory(page);
   await expect(panel.locator('.commit-message')).toHaveText(['Remove the linker', 'Show version 3', 'Show version 2', 'Change the echo widget', 'Initial board']);
   await expect(panel.locator(`[data-sha="${echo.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Echo');
   await expect(panel.locator(`[data-sha="${removal.sha}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Linker');
@@ -223,8 +223,7 @@ test('in German: the tile\'s History, the question with the data version, and Re
   await expect(dialog.getByText(/^Die Version vom .+ ist wiederhergestellt\.$/)).toBeVisible();
   await dialog.getByRole('button', { name: G('Done') }).click();
 
-  await page.getByRole('button', { name: G('History') }).click();
-  const panel = page.locator('#history-panel');
+  const panel = await boardHistory(page, G('Look'));
   await expect(panel.getByRole('heading', { name: G('Removed tiles') })).toBeVisible();
   await expect(panel.locator('.removed-widget[data-widget="weather"]')).toContainText(`${G('Removed {when}', { when: 'gerade eben' })}`);
   await expect(panel.locator('[data-current] [data-testid="commit-widgets"]')).toHaveText(G('Changed: {list}', { list: 'Version' }));

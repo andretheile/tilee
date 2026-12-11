@@ -6,6 +6,7 @@
 import type { BrowserContext } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
+import { boardHistory } from '../support/menu.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -62,8 +63,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await expect(page.locator('.tile[data-widget="todo"]')).toHaveCount(0);
 
   // The history without a workspace: the hub's own states, and "Bring back" is on.
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  const panel = await boardHistory(page);
   // Newest first: the removal; the first board last (the arrangement may have gone before the removal, or with Done after it, changing nothing).
   await expect(panel.locator('.commit-message').first()).toHaveText('Remove widgets/todo/');
   await expect(panel.locator('.commit-message').last()).toHaveText('Initial board');

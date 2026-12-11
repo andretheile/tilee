@@ -142,7 +142,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(writer.locator('#value')).not.toHaveText('none');
 
   // "Shared with me", grouped by owner, live as well.
-  await bob.page.getByRole('link', { name: 'Shared with me' }).click();
+  await bob.page.getByRole('link', { name: /^Shared with me/ }).click();
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
   await expect(group.locator('.owner-handle')).toHaveText(`@${alice.handle}`);
   await expect(group.locator('.tile')).toHaveCount(2);

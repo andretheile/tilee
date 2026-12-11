@@ -609,7 +609,7 @@ describe('the third point of Check', () => {
   });
 
   it('of an agent that cannot switch its search off is not possible only at off', async () => {
-    const antigravity = { installed: true, version: '1.0.0', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['search', 'open'], separationRev: 1 };
+    const antigravity = { installed: true, version: '1.0.0', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['search', 'open'], separationRev: 1, models: [] };
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { ...LEVELS_REPORT.agents, antigravity } } })).status).toBe(200);
     await setInternet({ assistant: 'off' });
     expect((await separation('antigravity')).network).toBe('not_possible');

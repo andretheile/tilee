@@ -348,6 +348,8 @@ The server has one bot, made by you and shared by every account. Everything a pe
 
 **Making the bot.** In Telegram, open a chat with `@BotFather`, send `/newbot`, and give it a name and a user name ending in `bot` (such as `example_board_bot`). BotFather answers with the bot's token. Set no webhook; the hub answers private chats only.
 
+**Topics.** With forum topic mode on for the bot (the Bot API's method `setMySettings` with `has_topics_enabled` set to true, called with the bot's token), every tile chat a person opens on the board gets a topic of its own in their chat with the bot, and what they write there goes to that tile chat; without it, Telegram reaches the board's assistant only. The hub notices the switch within ten minutes without a restart (`telegram.topics on` in the log) and then gives the tile chats opened before their topics. A removed tile chat's topic is renamed with "(removed)" after its title and stays in the person's chat; Telegram closes topics of forum groups only, and deleting it would delete what the person wrote there.
+
 **The token file.** The token speaks for the bot, so it is never in `.env`, an environment, a log, the hub's data or its backup. Put it into the file `telegram-token` next to `compose.yaml` yourself, over SSH:
 
 ```sh
@@ -600,7 +602,7 @@ Each person signs in to their own agent through the vendor's own sign-in: the CL
 | Claude Code (`claude`) | Link, then the pasted code | `scripts/ws ann --as claude claude auth login`; for unattended runs `claude setup-token` | The connectors of the person's Claude account (calendar, mail and the like) reach Claude Code only with the normal sign-in, not with `setup-token` or an API key; connect them, and set their tools to "always allow" for routines, at claude.ai. The person's own MCP servers do not load in a workspace |
 | Codex (`codex`) | Link and a one-time code to enter at OpenAI | `scripts/ws ann --as codex codex login --device-auth` | Sign-in by device code must first be turned on in the ChatGPT account's security settings |
 | GitHub Copilot CLI (`copilot`) | GitHub's device page and a code | `scripts/ws ann --as copilot copilot login --device-code` | The CLI asks whether to keep the sign-in as a plain file (the container has no keychain); the page answers yes, in a terminal answer `y`. A sign-out removes the file, which also resets the CLI's other state; it does not revoke the sign-in at GitHub (Settings, Applications) |
-| Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token` |
+| Antigravity CLI (`agy`) | Google's link, then the pasted code | `scripts/ws ann --as agy agy acp --login` | Its sign-in is one file, `~/.gemini/antigravity-cli/antigravity-oauth-token`. While it is signed in, Settings and `/model` suggest the models `agy models` lists for the account (asked as `agy`, at most every 10 minutes, never while the agent is paused, its time is up or a run of it is going). A model whose name ends in a thinking level (`-low`, `-medium`, `-high`, `-xhigh`, `-max`) together with another thinking level is refused by agy; when the account's list has that model at two levels or more, the run uses the name without the ending and the chat says so |
 | Cursor CLI (`cursor`, command `agent`) | None: use a terminal | `scripts/ws ann --as cursor`, then `NO_OPEN_BROWSER=1 agent login` | It keeps its sign-in in a system keyring, which the image does not have, so the sign-in may not be kept |
 | OpenCode (`opencode`) | None: API keys only, no subscription | `scripts/ws ann --as opencode opencode auth login` | In a server's image only when built with `--build-arg WITH_OPENCODE=1`. A model is always `provider/model` |
 
@@ -866,6 +868,8 @@ scripts/update-workspaces --dry-run                               # what it will
 scripts/update-workspaces                                         # every workspace, one after another; volumes are kept
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml, when embed/ changed; then scripts/up --no-build
 ```
+
+To have the hub's health address name the commit it runs (`/api/health` answers `{"ok":true,"revision":"<commit>"}`), build it with the commit as a build argument and start it without building: `docker build -f docker/hub.Dockerfile --build-arg REVISION="$(git rev-parse HEAD)" -t board-hub:latest .`, then `scripts/up --no-build`. A deployer on the server can do all of this by itself for each new commit of a branch, once the repository's workflow passed: [`docs/deployments.md`](../docs/deployments.md).
 
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 

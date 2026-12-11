@@ -1,15 +1,15 @@
-// Pieces of the page around the widgets: connection state, the problems panel, and in server mode
-// the workspace status and the draft/published views.
+// Pieces of the page around the widgets: connection state, the problems panel, the top bar's "More"
+// menu, and in server mode the workspace status, "Shared with me" and the draft/published views.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { Problem, WorkspaceStatus } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type Connection } from '../client.ts';
-import { linkTo, relativeTime, useNow } from '../hooks.ts';
-import { t, tx } from '../i18n/index.ts';
+import { linkTo, relativeTime, useDismiss, useNow } from '../hooks.ts';
+import { formatNumber, t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
-import { CloseIcon, EyeIcon, PlugIcon, ReloadIcon, SpinnerIcon, UsersIcon, WarningIcon } from './icons.tsx';
+import { CloseIcon, EyeIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { saidText, toldText, type Told } from '../i18n/said.ts';
 
 /**
@@ -121,13 +121,191 @@ function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: H
   return open;
 }
 
-/** Server mode: the way to what other people share with the user. */
-export function SharedWithMeLink() {
+/**
+ * Server mode, in the top bar: the way to what other people share with the user, with how many of
+ * those tiles they have not seen there yet (shared-seen.ts).
+ */
+export function SharedWithMeLink({ count }: { count: number }) {
+  const name = count > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: count }) : t('Shared with me');
   return (
-    <a className="button shared-link" href="/shared" onClick={linkTo('/shared')} aria-label={t('Shared with me')} title={t('Tiles other people share with you')}>
+    <a className="button shared-link" href="/shared" onClick={linkTo('/shared')} aria-label={name} title={count > 0 ? name : t('Tiles other people share with you')}>
       <UsersIcon size={14} />
       <span>{t('Shared with me')}</span>
+      {count > 0 && (
+        <span className="bar-count" aria-hidden="true" data-testid="shared-count">
+          {formatNumber(count)}
+        </span>
+      )}
     </a>
+  );
+}
+
+/**
+ * Marks the top bar `data-scrolled` while the page is scrolled down: on a wide screen, where the bar
+ * stays in view, it takes its smaller form then (styles.css). Set on the element itself, so that a
+ * scroll does not render the board again.
+ */
+export function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const el = bar.current;
+      if (!el) return;
+      if (window.scrollY > 4) el.dataset.scrolled = '';
+      else delete el.dataset.scrolled;
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(look);
+    };
+    look();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [bar]);
+}
+
+/**
+ * "Back to the top", in the lower right corner, at every width. It shows once the top bar is out of
+ * sight; where the bar stays in view (a wide screen, usePinnedBar and styles.css), once the page has
+ * scrolled a screen's height. It brings the page to the top, at once where the person asked for less
+ * motion, and the keyboard's focus to the bar's first thing, so that it is not lost with the button.
+ */
+export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const el = bar.current;
+      if (!el) return;
+      const pinned = getComputedStyle(el).position === 'sticky';
+      setShown(pinned ? window.scrollY > window.innerHeight : el.getBoundingClientRect().bottom < 0);
+    };
+    const onChange = () => {
+      if (!frame) frame = window.requestAnimationFrame(look);
+    };
+    look();
+    window.addEventListener('scroll', onChange, { passive: true });
+    window.addEventListener('resize', onChange);
+    return () => {
+      window.removeEventListener('scroll', onChange);
+      window.removeEventListener('resize', onChange);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [bar]);
+  const toTop = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    bar.current?.querySelector<HTMLElement>('h1[tabindex], a[href], button')?.focus({ preventScroll: true });
+  };
+  return (
+    <button type="button" className="to-top" data-floats="" data-shown={shown ? '' : undefined} aria-label={t('Back to the top')} title={t('Back to the top')} onClick={toTop}>
+      <ToTopIcon size={16} />
+    </button>
+  );
+}
+
+/** One entry of the top bar's "More" menu. */
+export interface MoreEntry {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  /** A link's address; otherwise `onSelect` runs. */
+  href?: string;
+  onSelect?: () => void;
+  disabled?: boolean;
+}
+
+/**
+ * On a phone the top bar is one row: what does not fit in it is in this menu (styles.css shows it up
+ * to 720 pixels, and hides there the bar's own buttons for the same things).
+ */
+export function MoreMenu({ entries }: { entries: readonly MoreEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const closeAndReturn = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  if (entries.length === 0) return null;
+  return (
+    <div className="topbar-more">
+      <button
+        ref={button}
+        type="button"
+        className="button topbar-more-button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t('More')}
+        title={t('More')}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <MoreIcon size={16} />
+      </button>
+      {open && <MorePopover ref={ref} entries={entries} onClose={close} onEscape={closeAndReturn} />}
+    </div>
+  );
+}
+
+function MorePopover({ ref, entries, onClose, onEscape }: { ref: React.RefObject<HTMLDivElement | null>; entries: readonly MoreEntry[]; onClose: () => void; onEscape: () => void }) {
+  useDismiss(ref, onClose, '.topbar-more-button');
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
+    const current = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
+    const move = (to: number) => {
+      event.preventDefault();
+      items[(to + items.length) % items.length]?.focus();
+    };
+    if (event.key === 'ArrowDown') move(current + 1);
+    else if (event.key === 'ArrowUp') move(current < 0 ? -1 : current - 1);
+    else if (event.key === 'Home') move(0);
+    else if (event.key === 'End') move(-1);
+    else if (event.key === 'Escape') {
+      event.stopPropagation();
+      onEscape();
+    }
+  };
+  return (
+    <div className="menu topbar-more-menu" role="menu" aria-label={t('More')} ref={ref} onKeyDown={onKeyDown}>
+      {entries.map((entry) =>
+        entry.href ? (
+          <a
+            key={entry.key}
+            role="menuitem"
+            className="menu-item"
+            href={entry.href}
+            onClick={(event) => {
+              linkTo(entry.href!)(event);
+              onClose();
+            }}
+          >
+            {entry.icon}
+            {entry.label}
+          </a>
+        ) : (
+          <button
+            key={entry.key}
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            disabled={entry.disabled}
+            onClick={() => {
+              onClose();
+              entry.onSelect?.();
+            }}
+          >
+            {entry.icon}
+            {entry.label}
+          </button>
+        ),
+      )}
+    </div>
   );
 }
 

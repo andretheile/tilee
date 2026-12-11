@@ -47,7 +47,7 @@ export const helpEn: HelpWriter = (f) => {
       gallery: {
         title: 'The gallery',
         body: p(
-          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
+          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} in the bar at the top of your board (on a phone, under ${b(t('More'))} there). Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
           list(
             `${b(t('Starters'))} come with ${theApp} and work without an account, a key or a secret.`,
             `${b(t('From people here'))}: tiles that people on ${app} offered to each other.`,
@@ -74,7 +74,7 @@ export const helpEn: HelpWriter = (f) => {
           `On a narrow screen, such as a phone held upright, the tiles stand in one column and there is no ${b(t('Arrange'))}: turn the phone sideways. While your workspace is offline, the board cannot be rearranged.`,
           `While you arrange, ${b(t('Tiles not on the board'))} holds the tiles that are not on your board, and the tiles others share with you. A button on each tile takes it off the board; it stays in your workspace, and you can put it back from there. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} there removes a tile for good: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
           `Tiles that belong together can share one place: a main tile holds the others as its sub-tiles. While arranging, ${b(t('Bundle into…'))} on a tile makes it a sub-tile of the main tile you choose. A main tile shows its sub-tiles as ${b(t('Tabs'))} inside it, or as a ${b(t('Sub-board'))} that opens from the number in its title bar; you choose which while arranging. In an open sub-board, ${b(t('Arrange'))} arranges the sub-tiles, and ${b(t('Main board'))} moves one back onto the board. A sub-tile holds no sub-tiles of its own, and a main tile taken off the board leaves its sub-tiles on the board.`,
-          `${b(t('Collapse all'))} at the top folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
+          `${b(t('Collapse all'))} in the bar at the top (on a phone, under ${b(t('More'))} there) folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
         ),
         see: ['keyboard'],
       },
@@ -104,9 +104,10 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('Assistant'))} answers about your data and your day, and never changes your tiles.`,
             `${b(t('Builder'))} changes tiles, the layout and the look, and saves each change.`,
           ),
+          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles. Such a chat is the assistant's, with its own history, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board. ${b(t('Remove this tile chat'))} asks first, then ends its messages, the answers that wait or run, and its session with the agent; opening it again starts afresh. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
           `Write what you want and press Enter; Shift and Enter start a new line. ${b(t('Stop'))} stops a run that is going. The paperclip (${b(t('Attach files'))}) adds files to a message; you can also drop them on the chat, or paste a picture. Typing / shows the commands. ${b(t('New conversation'))} starts afresh; the earlier messages stay.`,
           `When the assistant has an idea for your board, ${b(t('Ask the builder'))} passes it on. The chats need your agent, and a message cannot be sent while your workspace is offline.`,
-          `${b(t('History'))} at the bottom of your board lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
+          `${b(t('History'))}, at the end of ${b(at('look'))}, lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
         ),
         see: ['agent', 'tiles'],
       },
@@ -136,7 +137,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who can edit change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
           `Some tiles are made to know the people they are shared with. For such a tile, the share dialog has ${b(t('Let this tile know the people it is shared with'))}; each person is then asked once whether to show their name in it (${b(t('Show my name'))}).`,
-          `Tiles that others share with you are under ${b(t('Shared with me'))} at the bottom of your board. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
+          `Tiles that others share with you are under ${b(t('Shared with me'))} in the bar at the top of your board, which counts the ones you have not seen there yet. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
           `To stop sharing, take the tick away from a list or from everyone in the share dialog${f.pages === false ? '' : `, or from ${b(t('On my page'))}`}, or ${b(t('Revoke'))} the link.`,
         ),
         see: ['who-reads-what'],
@@ -208,7 +209,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           `${b(at('channels'))} says where your assistant can reach you besides the board.`,
           f.telegram !== false &&
-            `${f.telegram === null ? 'If your server offers Telegram: ' : 'Telegram: '}press ${b(t('Pair with Telegram'))} and send the code it shows to the server’s bot in Telegram. Then what you write to the bot goes to your assistant, and its answers come back there; the board can also send you the results of the routines you choose, and what the assistant wants to tell you, if you switch that on. ${b(t('Unpair'))} ends it.`,
+            `${f.telegram === null ? 'If your server offers Telegram: ' : 'Telegram: '}press ${b(t('Pair with Telegram'))} and send the code it shows to the server’s bot in Telegram. Then what you write to the bot goes to your assistant, and its answers come back there; the board can also send you the results of the routines you choose, and what the assistant wants to tell you, if you switch that on. If the bot has topics, each tile chat gets a topic of its own there, and what you write in it goes to that tile chat; when you remove a tile chat, its topic stays in Telegram, marked as removed, and you can delete it there. ${b(t('Unpair'))} ends it.`,
           f.mail !== false &&
             `${f.mail === null ? 'If your server sends e-mail: ' : 'Mail: '}once your e-mail address is confirmed, you can switch on messages by mail there. Nothing you write by mail reaches the board.`,
           f.telegram === false && f.mail === false && 'This server has no way to reach you outside the board.',

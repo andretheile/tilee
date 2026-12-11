@@ -45,6 +45,7 @@ import { revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { cannotText, levelName, levelText } from '../internet.ts';
 import { GRADIENTS } from './Backdrop.tsx';
+import { BoardHistory } from './History.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { LanguageChoice } from './LanguageSwitch.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
@@ -106,7 +107,8 @@ function percent(share: number): string {
 /**
  * The settings' Look. The language is not part of the look, which the workspace keeps: it is first
  * here, outside the look's fields, and works while the workspace is offline. So is whether the
- * workspace may sleep, which the hub keeps for the account.
+ * workspace may sleep, which the hub keeps for the account. The board's history is last: its saved
+ * versions are the board's as it looked and was arranged.
  */
 export function LookEntry({ state, client }: { state: ClientState; client: BoardClient }) {
   return (
@@ -114,6 +116,7 @@ export function LookEntry({ state, client }: { state: ClientState; client: Board
       <LanguageChoice client={client} />
       <SleepChoice state={state} client={client} />
       <LookSettings state={state} client={client} />
+      <BoardHistory state={state} client={client} />
     </div>
   );
 }

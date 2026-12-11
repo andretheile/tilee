@@ -61,7 +61,7 @@ describe('guided sign-in', () => {
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
     expect(end).toEqual({ step: 'done', ok: true, message: 'Signed in to Claude Code.' });
     await s.hub.waitFor(() => s.user.agents?.claude?.signedIn === true, 10_000, 'a fresh agents report');
-    expect(s.user.agents!.claude).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2030-01-01T00:00:00.000Z', detail: '', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 });
+    expect(s.user.agents!.claude).toEqual({ installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: '2030-01-01T00:00:00.000Z', detail: '', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] });
 
     // The hub kept no part of the code; the runner logged the start and the end only.
     const relayed = await answerTo(s, res.json.trigger);

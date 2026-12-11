@@ -3,12 +3,12 @@
 // of their audience changes.
 
 import { MarkNotice } from './People.tsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountUser, BoardResponse, OwnedList, SharedWidget, SharesResponse, ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ConnectionIndicator, EditNotice } from './Chrome.tsx';
+import { ConnectionIndicator, EditNotice, ToTop } from './Chrome.tsx';
 import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
@@ -16,6 +16,7 @@ import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { initials } from './people.ts';
 import { SharedTile } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
+import { markSharedSeen } from '../shared-seen.ts';
 import { settingsPath } from '../settings-place.ts';
 
 const LISTS_PER_USER = 20;
@@ -48,9 +49,10 @@ export function peopleText(count: number): string {
 type Section = 'shared' | 'lists';
 
 function SubPage({ board, state, client, current, children }: { board: BoardResponse; state: ClientState; client: BoardClient; current: Section; children: React.ReactNode }) {
+  const bar = useRef<HTMLElement>(null);
   return (
     <div className="page page-sub">
-      <header className="topbar topbar-compact">
+      <header className="topbar topbar-compact" ref={bar}>
         <a className="back-link" href="/" onClick={linkTo('/')}>
           <BackIcon size={16} />
           <span>{board.board.title}</span>
@@ -73,6 +75,7 @@ function SubPage({ board, state, client, current, children }: { board: BoardResp
       <main className="sub-main">{children}</main>
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
+      <ToTop bar={bar} />
     </div>
   );
 }
@@ -94,6 +97,11 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
   useEffect(() => {
     void client.loadShared();
   }, [client]);
+  // What shows here is seen: the top bar's count of what is new starts again from here.
+  const user = board.user ?? '';
+  useEffect(() => {
+    if (state.shared) markSharedSeen(user, state.shared);
+  }, [user, state.shared]);
 
   const widgets = state.shared?.widgets ?? null;
   const groups: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];

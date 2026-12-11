@@ -173,6 +173,8 @@ export interface AgentState {
   internetLevels?: InternetLevel[];
   /** The number of the way the runner runs this CLI. Left out, the fake runner reports 1. */
   separationRev?: number;
+  /** The models the CLI listed for its account. Left out, the fake runner reports none. */
+  models?: string[];
 }
 
 type LoginStep =
@@ -546,7 +548,7 @@ export class FakeRunner {
   async reportAgents(agents: Record<string, AgentState>): Promise<void> {
     this.agents = structuredClone(agents);
     const reported: Record<string, AgentState> = {};
-    for (const [name, state] of Object.entries(agents)) reported[name] = { ...state, internetLevels: state.internetLevels ?? ['off', 'search', 'sites', 'open'], separationRev: state.separationRev ?? 1 };
+    for (const [name, state] of Object.entries(agents)) reported[name] = { ...state, internetLevels: state.internetLevels ?? ['off', 'search', 'sites', 'open'], separationRev: state.separationRev ?? 1, models: state.models ?? [] };
     await this.#call('PUT', '/api/workspace/agents', { agents: reported });
   }
 

@@ -1,5 +1,6 @@
 // The page on a phone: a touch screen (pointer: coarse, no hover) at the device's pixel ratio, upright
-// and on its side. Nothing leaves the screen or scrolls it sideways, the header keeps every button,
+// and on its side. Nothing leaves the screen or scrolls it sideways, the top bar keeps every button
+// (top-bar.spec.ts says more of it),
 // what a finger taps is 44 by 44 pixels, an input's text is 16 pixels (iOS zooms the page for less),
 // a dialog's buttons and the chat's input stay on a screen that the on-screen keyboard made short, the
 // page behind a dialog stays still, a popover opens where it can be seen, and arranging with a finger
@@ -102,7 +103,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     await page.goto('/');
     await expect(page.locator('.unpublished')).toBeVisible();
     expect(await sideways(page), `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
-    for (const selector of ['.unpublished', '.shared-link', '.history-button', '.chat-button', '.problems-button', '.account-button']) {
+    for (const selector of ['.unpublished', '.shared-link', '.chat-button', '.problems-button', '.account-button']) {
       const b = await box(page.locator(selector));
       expect(b.x, `${selector} at ${size.width}`).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, `${selector} at ${size.width}`).toBeLessThanOrEqual(size.width);
@@ -114,7 +115,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     const account = await box(page.locator('.account-button'));
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
     // A button whose words are hidden keeps its name.
-    await expect(page.getByRole('button', { name: 'History' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Shared with me/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^\d+ problems?$/ })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
@@ -248,7 +249,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
   await expect(panel.getByRole('button', { name: 'Send' })).toBeInViewport();
   expect(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   await expectTappable(panel.getByRole('button', { name: 'Send' }), 'Send');
-  await expectTappable(panel.getByRole('button', { name: 'Close the chat' }), 'Close the chat');
+  await expectTappable(panel.getByRole('button', { name: 'Back to the board' }), 'Back to the board');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   const p = await box(panel);
   expect(p.x).toBeGreaterThanOrEqual(0);

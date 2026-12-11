@@ -1,0 +1,12 @@
+# Every five minutes, the deployer of the stage named by the instance looks at the head of its branch
+# (docs/deployments.md, "Installing a deployer").
+[Unit]
+Description=Tilee deployer, stage %i, every five minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

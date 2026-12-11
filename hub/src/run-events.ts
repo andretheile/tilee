@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { ACTIVITY_MAX, REVERTED_MAX, REVERTED_PATH_MAX, RUN_INTERNET_NOTE_MAX, type RunEvent } from './chat.ts';
+import { MODEL_NAME_MAX } from './shared/model-names.ts';
 import { INTERNET_LEVELS, saidOf } from './shared/types.ts';
 
 const SHA = /^[0-9a-f]{4,64}$/;
@@ -91,6 +92,8 @@ const runEventsSchema = z.object({
                 return text ? text : undefined;
               }),
             effortIgnored: z.literal(true, { error: 'effortIgnored is true or left out' }).optional(),
+            // The name the run was started with in place of the setting's model (checked against the setting by the chat).
+            modelAs: z.string({ error: 'modelAs must be a string' }).max(MODEL_NAME_MAX, { error: `modelAs has at most ${MODEL_NAME_MAX} characters` }).optional(),
           }),
         ],
         { error: 'an event has the type "start", "text", "activity" or "end"' },

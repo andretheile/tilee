@@ -26,7 +26,7 @@ import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-pro
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
-import { openSetting, settingsWindow } from '../support/menu.ts';
+import { boardHistory, openSetting, settingsWindow } from '../support/menu.ts';
 
 const MEMORY = 1610612736;
 
@@ -463,8 +463,7 @@ test('a restore, a secret and a connection started while the workspace wakes say
   const start = await nextStart(ada.handle, from);
 
   // The board's restore: its button says that it waits.
-  await page.getByRole('button', { name: 'History' }).click();
-  const history = page.getByRole('complementary', { name: 'History' });
+  const history = await boardHistory(page);
   const older = history.locator(`[data-sha="${first.sha}"]`);
   await older.getByRole('button', { name: 'Restore' }).click();
   const restoring = older.locator('.commit-confirm-actions .button-primary');

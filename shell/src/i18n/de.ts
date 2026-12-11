@@ -474,6 +474,8 @@ export const de = {
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
   '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
   'Tiles other people share with you': 'Kacheln, die andere mit dir teilen',
+  'Shared with me: {n} new|Shared with me: {n} new': 'Mit mir geteilt: {n} neu|Mit mir geteilt: {n} neu',
+  'Back to the top': 'Nach oben',
   Connecting: 'Verbindet',
   Live: 'Live',
   Reconnecting: 'Verbindet neu',
@@ -1036,6 +1038,7 @@ export const de = {
   'No agent connected': 'Kein Agent verbunden',
   'New conversation': 'Neue Unterhaltung',
   'Close the chat': 'Chat schließen',
+  'Back to the board': 'Zurück zum Board',
   Conversations: 'Unterhaltungen',
   Working: 'Arbeitet',
   working: 'arbeitet',
@@ -1329,7 +1332,7 @@ export const de = {
   'Leaves the settings': 'Verlässt die Einstellungen',
   'Needs your attention': 'Braucht deine Aufmerksamkeit',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme dark light colour color background font text size language sleep#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen',
+  'theme dark light colour color background font text size language sleep history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen Verlauf Version wiederherstellen',
   'login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Cursor Pause',
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
@@ -1352,8 +1355,8 @@ export const de = {
   'export zip leave#search': 'Export ZIP verlassen',
 
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
-  'How your board looks. Changes show at once and are saved to your board.':
-    'So sieht dein Board aus. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
+  'How your board looks, and every saved version of it. Changes show at once and are saved to your board.':
+    'So sieht dein Board aus, und jede gespeicherte Version davon. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
   Workspace: 'Arbeitsbereich',
   'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
     'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
@@ -2659,6 +2662,8 @@ export const de = {
     '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für den Assistenten: Ändere sie unter Einstellungen, Modelle und Internet, oder mit /effort.',
   '{agent} did not accept the thinking level “{effort}”, so this run used its own. It is the setting for routines: change it in Settings, Models and internet.':
     '{agent} hat die Denkstufe „{effort}“ nicht angenommen, deshalb hat dieser Lauf seine eigene genutzt. Das ist die Einstellung für Routinen: Ändere sie unter Einstellungen, Modelle und Internet.',
+  '{agent} does not take the thinking level “{effort}” with the model “{model}”, whose name ends in another level, so this run used “{short}” at “{effort}”.':
+    '{agent} nimmt die Denkstufe „{effort}“ nicht mit dem Modell „{model}“, dessen Name auf eine andere Stufe endet, deshalb hat dieser Lauf „{short}“ mit „{effort}“ genutzt.',
   '{agent} refused the model “{model}”, the setting for the builder. Choose another in Settings, Models and internet, or with /model.':
     '{agent} hat das Modell „{model}“ abgelehnt, die Einstellung für den Builder. Wähle ein anderes unter Einstellungen, Modelle und Internet, oder mit /model.',
   '{agent} refused the model “{model}”, the setting for the assistant. Choose another in Settings, Models and internet, or with /model.':
@@ -4032,4 +4037,32 @@ export const de = {
     "Das Senden hat länger als {seconds} Sekunden gedauert, darum wurde es angehalten und wartet wieder. Versuch es später noch einmal.",
   "GitHub did not list the whole gallery, so the tiles this change of a project touches cannot all be named. It was not sent.":
     "GitHub hat nicht die ganze Galerie aufgelistet, darum lassen sich nicht alle Kacheln nennen, die diese Änderung eines Projekts betrifft. Er wurde nicht geschickt.",
+
+  // Die Chats von Kacheln, unter dem Reiter des Assistenten.
+  'Answers about this tile and your data; never changes your tiles': 'Antwortet zu dieser Kachel und deinen Daten, ändert nie deine Kacheln',
+  'New conversation in this tile chat: it starts fresh; earlier messages stay here':
+    'Neue Unterhaltung in diesem Kachel-Chat: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
+  'Assistant chats': 'Chats des Assistenten',
+  'Open a chat for one tile': 'Einen Chat für eine Kachel öffnen',
+  '+ Tile chat…': '+ Kachel-Chat …',
+  'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
+  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.':
+    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden; sein Thema in Telegram bleibt, als entfernt gekennzeichnet, und du kannst es dort löschen, wenn du möchtest.',
+  'This tile is no longer on your board. Its chat stays; if the tile comes back, it goes on here.':
+    'Diese Kachel ist nicht mehr auf deinem Board. Ihr Chat bleibt; kommt die Kachel zurück, geht er hier weiter.',
+  'not on the board': 'nicht auf dem Board',
+  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.':
+    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden.',
+  Keep: 'Behalten',
+  'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
+  'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
+  'Chat of the tile {title}': 'Chat der Kachel {title}',
+  'Ask about {title}': 'Frag zu {title}',
+  'This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.':
+    'Dieser Chat hat seinen eigenen Verlauf und bleibt bei dieser Kachel; die Routinen der Kachel antworten hier. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
+  'Message in the chat of {title}': 'Nachricht im Chat von {title}',
+  'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
+    'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
+  '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
+    '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
 } as const satisfies Record<string, string>;

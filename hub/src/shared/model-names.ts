@@ -62,3 +62,27 @@ export function modelNameText(agent: string, problem: ModelNameProblem): string 
       return `letters, digits, ".", "_", ":", "-", "[" and "]", each part starting with a letter or digit, at most ${MODEL_NAME_PARTS} parts with "/" between them, no ".." and no ":/"`;
   }
 }
+
+/** An email address, a typical key prefix, or a long run of letters and digits such as a token. */
+export function looksPrivate(text: string): boolean {
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) return true;
+  if (/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/.test(text)) return true;
+  return (text.match(/[A-Za-z0-9_\-+=]{32,}/g) ?? []).some((run) => /\d/.test(run) && /[a-z]/i.test(run));
+}
+
+/** The most models of one agent that the agents report carries. */
+export const MODEL_LIST_MAX = 64;
+
+/**
+ * The models a CLI listed for its account, as the agents report carries them: each a model name for
+ * `agent` that does not look private, each once, in the order given, at most MODEL_LIST_MAX. The
+ * runner applies it before it reports, the hub again to what it is sent.
+ */
+export function cleanModelList(agent: string, names: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const name of names) {
+    if (out.length >= MODEL_LIST_MAX) break;
+    if (typeof name === 'string' && isModelName(agent, name) && !looksPrivate(name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}

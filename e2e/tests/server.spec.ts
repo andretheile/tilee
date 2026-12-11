@@ -3,7 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { chooseInMenu } from '../support/menu.ts';
+import { boardHistory, chooseInMenu } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
   const handle = uniqueHandle('ann');
@@ -82,8 +82,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
 
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
-  await page.getByRole('button', { name: 'History' }).click();
-  const panel = page.getByRole('complementary', { name: 'History' });
+  const panel = await boardHistory(page);
   await expect(panel.locator('.commit-message')).toHaveText(['Show version 3', 'Add the version widget', 'Initial board']);
   await expect(panel.locator('.commit-meta time')).toHaveText(['just now', '2 hours ago', '3 days ago']);
   await expect(panel.locator('[data-current] .badge')).toHaveText('Current');

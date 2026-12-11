@@ -1,8 +1,8 @@
 // Chat: messages and runs in hub.sqlite, the queue of at most 5, the
 // agent-run and run-cancel triggers, run events passed on as chat events, the 5-minute rule, the
 // notice after an expired login, new conversations, and what another user must not see or do.
-// These tests use the builder conversation; the two conversations, run tokens and suggestions are
-// in conversations.test.ts.
+// These tests use the builder conversation; the assistant beside it, run tokens and suggestions are
+// in conversations.test.ts, the chats of tiles in chat-tiles.test.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_MAX, MESSAGES_KEPT, RUN_STALE_MS } from '../src/chat.ts';
@@ -80,7 +80,7 @@ describe('a message', () => {
     await waitFor(() => (chatEvents(page).length >= 2 ? true : undefined));
     expect(chatEvents(page).slice(0, 2)).toEqual([
       { conversation: 'builder', message },
-      { conversation: 'builder', run: expect.objectContaining({ id: run.id, status: 'running' }), queued: 0 },
+      { conversation: 'builder', run: expect.objectContaining({ id: run.id, status: 'running' }), queued: 0, queuedInMode: 0 },
     ]);
   });
 
@@ -271,7 +271,7 @@ describe('stopping a run', () => {
     const first = (await send('private plans')).body.run;
     await events(first.id, [{ type: 'text', text: 'secret answer' }]);
     const bobs = await chat('bob');
-    expect(bobs).toEqual({ conversation: 'builder', messages: [], run: null, queued: 0 });
+    expect(bobs).toEqual({ conversation: 'builder', messages: [], run: null, queued: 0, queuedInMode: 0 });
     const res = await world.api('POST', `/api/chat/runs/${first.id}/cancel`, { as: 'bob' });
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ error: { code: 'unknown_run' } });

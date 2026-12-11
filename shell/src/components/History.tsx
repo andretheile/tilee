@@ -1,52 +1,32 @@
-// The history of the board: the commits the runner reported, newest first,
+// The history of the board, at the end of Settings, Look: the commits the runner reported, newest first,
 // and "Restore", which asks the runner for a new commit that brings an earlier state back.
 // History itself is never lost, and widget data is not touched. Each commit says which
 // widgets it changed, and "Removed tiles" lists those a commit took away, with "Bring back".
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import type { BoardResponse, HistoryCommit, HistoryResponse } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
-import { fullTime, relativeTime, useDismiss, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from './Tile.tsx';
-import { AlertIcon, CheckIcon, CloseIcon, HistoryIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
 
-export function HistoryButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className="button history-button"
-      // On narrow screens only the icon shows: the name stays.
-      aria-label={t('History')}
-      title={t('History')}
-      aria-expanded={open}
-      aria-controls="history-panel"
-      onClick={onToggle}
-    >
-      <HistoryIcon size={14} />
-      <span>{t('History')}</span>
-    </button>
-  );
-}
-
-interface PanelProps {
+interface HistoryProps {
   state: ClientState;
   client: BoardClient;
-  onClose: () => void;
 }
 
-export function HistoryPanel({ state, client, onClose }: PanelProps) {
-  const ref = useRef<HTMLElement>(null);
+/** The board's history, at the end of Settings, Look: every saved version, newest first, and the tiles a version removed. */
+export function BoardHistory({ state, client }: HistoryProps) {
   const now = useNow();
+  const heading = useId();
   const [confirming, setConfirming] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
-  useDismiss(ref, onClose, '.history-button');
 
   useEffect(() => {
-    ref.current?.focus();
     void client.loadHistory();
   }, [client]);
 
@@ -78,16 +58,11 @@ export function HistoryPanel({ state, client, onClose }: PanelProps) {
   };
 
   return (
-    <aside id="history-panel" className="panel history-panel" ref={ref} tabIndex={-1} aria-label={t('History')}>
-      <header className="panel-head">
-        <div>
-          <h2>{t('History')}</h2>
-          <p>{t('Every saved version of your board. Restoring adds a new version; tile data stays as it is.')}</p>
-        </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label={t('Close')}>
-          <CloseIcon size={14} />
-        </button>
-      </header>
+    <section className="settings-section board-history" aria-labelledby={heading} data-testid="board-history">
+      <h3 className="settings-heading" id={heading}>
+        {t('History')}
+      </h3>
+      <p className="field-hint">{t('Every saved version of your board. Restoring adds a new version; tile data stays as it is.')}</p>
 
       {!online && history && (
         <p className="panel-notice" data-tone="muted" role="status">
@@ -186,7 +161,7 @@ export function HistoryPanel({ state, client, onClose }: PanelProps) {
           })}
         </ol>
       )}
-    </aside>
+    </section>
   );
 }
 

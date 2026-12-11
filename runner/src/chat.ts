@@ -332,6 +332,11 @@ export class Chat {
     return this.slots.builder !== null;
   }
 
+  /** A run of `agent` is going. */
+  agentGoing(agent: AgentName): boolean {
+    return this.slots.assistant?.agent === agent || this.slots.builder?.agent === agent;
+  }
+
   /** Resolves once no run is going (at once when none is). */
   whenIdle(): Promise<void> {
     if (!this.busy) return Promise.resolve();
@@ -856,9 +861,14 @@ export class Chat {
     let protect = assistant && adapter.fileGuard ? PROTECTED_PATHS.map((p) => `${path.join(dir, p.replace(/\/$/, ''))}${p.endsWith('/') ? '/' : ''}`) : undefined;
     // A CLI without a thinking level ignores it; the log says so, once for the run.
     let effort = current.effort && adapter.efforts.length ? current.effort : null;
+    // A model whose name ends in another thinking level than the one set, which the CLI would
+    // refuse: the run gets the name that takes the level, where the CLI's list for this account has
+    // it, as long as the level stays; the end event says so.
+    const short = current.model && effort && adapter.runModel ? adapter.runModel(current.model, effort) : null;
+    const modelFor = () => (short && effort ? short : current.model);
     log.info('run.start', {
       run: current.run, agent: current.agent, mode: current.mode, origin: current.origin, routine: current.routine ?? undefined, resume: sessionId !== null,
-      model: current.model ?? undefined, effort: effort ?? undefined, raw: current.raw || undefined, attachments: current.attachments.length || undefined,
+      model: current.model ?? undefined, modelAs: short ?? undefined, effort: effort ?? undefined, raw: current.raw || undefined, attachments: current.attachments.length || undefined,
       protection: assistant ? (adapter.fileGuard ? `${adapter.label} ${adapter.fileGuard}; then the check after the run` : `the check after the run only: ${adapter.label} has no confirmed way to forbid file edits`) : undefined,
       commandsAs: this.exec.shim && adapter.separation.commands === 'built' ? (current.mode === 'builder' ? 'work' : 'quiet') : this.exec.ids ? AGENT_USER[current.agent] : undefined,
     });
@@ -880,7 +890,7 @@ export class Chat {
     const attempt = (session: string | null, limitMs: number): Promise<Outcome> =>
       blocked
         ? Promise.resolve({ result: { ok: false, text: '', error: failure('unavailable' as const, blocked) }, sessionId: null, producedOutput: false, model: null })
-        : this.once(current, adapter, prompt, session, env, { ...separate, protect, model: current.model, effort, ...(net.invocation ? { internet: net.invocation } : {}) }, onEvent, limitMs);
+        : this.once(current, adapter, prompt, session, env, { ...separate, protect, model: modelFor(), effort, ...(net.invocation ? { internet: net.invocation } : {}) }, onEvent, limitMs);
 
     let outcome = await attempt(sessionId, timings.limitMs);
     // A thinking level the CLI or the model does not take must not cost the answer: once more
@@ -894,8 +904,9 @@ export class Chat {
     }
     // A model the CLI refuses fails the run: no further retries, which could only fail
     // the same way, and would give up the conversation's session.
-    const refused = current.model !== null && failedAtOnce(outcome) && mentions(outcome.result.error?.message ?? '', current.model);
-    if (refused) log.warn('run.model-refused', { run: current.run, agent: current.agent, model: current.model });
+    const ran = modelFor();
+    const refused = ran !== null && failedAtOnce(outcome) && mentions(outcome.result.error?.message ?? '', ran);
+    if (refused) log.warn('run.model-refused', { run: current.run, agent: current.agent, model: ran });
     // A CLI that fails at once on the file-edit rules must not cost the answer: once more without
     // them; the check after the run still applies.
     if (!refused && protect && failedAtOnce(outcome)) {
@@ -919,6 +930,7 @@ export class Chat {
       sessionId = null;
     }
     const effortIgnored = effortDropped && !failedAtOnce(outcome);
+    const modelAs = short && effort ? short : null;
     // A routine run's session is never resumed, so it is not kept: the store does not grow with
     // every routine run. A run stopped for a sign-out keeps none either.
     if (outcome.sessionId && current.origin !== 'routine' && !keepStored && !current.dropSession) {
@@ -941,11 +953,12 @@ export class Chat {
       ...(end.stray && end.moved?.length ? { moved: end.moved } : {}),
       ...(outcome.model ? { model: outcome.model } : {}),
       ...(effortIgnored ? { effortIgnored: true as const } : {}),
+      ...(modelAs ? { modelAs } : {}),
     };
     outbox.push({ type: 'end', ok: result.ok, text: result.text, error: result.error, commit: end.commit, ...extra });
     log.info('run.end', {
       run: current.run, agent: current.agent, mode: current.mode, ok: result.ok, error: result.error?.kind, ms: Date.now() - started, commit: end.commit?.slice(0, 7),
-      reverted: end.reverted?.length || undefined, model: outcome.model ?? undefined, effortIgnored: effortIgnored || undefined,
+      reverted: end.reverted?.length || undefined, model: outcome.model ?? undefined, effortIgnored: effortIgnored || undefined, modelAs: modelAs ?? undefined,
     });
     this.opts.afterRun();
     await outbox.idle();

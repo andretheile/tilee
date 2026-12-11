@@ -653,7 +653,7 @@ export class RoutineHub {
       .run(user, today);
     const run = this.#options.chat.startRoutine(
       user,
-      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
       agent,
     );
     this.#setLastRun(user, row.id, { at, ok: null, run: run.id });

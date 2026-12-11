@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test';
 import { readZip } from '../../hub/src/zip.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { boardHistory, openSetting } from '../support/menu.ts';
 
 const RUNNER = path.join(ROOT, 'runner', 'dist', 'main.js');
 const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
@@ -231,8 +231,7 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
     agentGit('commit', '-qam', 'Remove the weather');
     const removal = agentGit('rev-parse', 'HEAD');
     await expect(page.locator('[data-zone="pinned"][data-widget="weather"]')).toHaveCount(0, { timeout: 30_000 });
-    await page.getByRole('button', { name: 'History' }).click();
-    const panel = page.getByRole('complementary', { name: 'History' });
+    const panel = await boardHistory(page);
     await expect(panel.locator(`[data-sha="${removal}"] [data-testid="commit-widgets"]`)).toHaveText('Changed: Weather', { timeout: 30_000 });
     await panel.getByRole('button', { name: 'Bring back “Weather”' }).click();
     await expect(panel.getByText('“Weather” is back on your board.')).toBeVisible({ timeout: 30_000 });
