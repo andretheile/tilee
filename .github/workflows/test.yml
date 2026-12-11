@@ -1,6 +1,11 @@
 # The checks and the suites that need neither Docker nor a secret, on every pull request, on a push
-# to main, and by hand. The container suites (BOARD_CONTAINER_TEST=1, E2E_CONTAINERS=1) are not run
-# here: they need Docker with privileges and take half an hour; CONTRIBUTING.md says how to run them.
+# to main or dev, and by hand. After all of them passed for a push to dev (main), the job "Deploy to
+# dev" ("Deploy to prod") runs in the GitHub environment of that name and waits until the stage's
+# health address names the commit: the stage's deployer pulls it once it sees that job started
+# (docs/deployments.md). Nothing here can reach a stage, and no secret is used.
+#
+# The container suites (BOARD_CONTAINER_TEST=1, E2E_CONTAINERS=1) are not run here: they need Docker
+# with privileges and take half an hour; CONTRIBUTING.md says how to run them.
 #
 # It runs on `pull_request`, never `pull_request_target`: a pull request from a fork gets a token
 # that can only read, and no secret. Every action is pinned to a commit, its tag beside it.
@@ -9,15 +14,17 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels the run for the older commit.
+# A newer push to the same pull request cancels the run for the older commit. Every pushed commit runs
+# its checks to the end; only the waiting deployment job of an older commit is ended by a newer one
+# (the deploy jobs' own concurrency below).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -98,6 +105,7 @@ jobs:
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm provisioner:test
+      - run: pnpm deploy:test
       - run: pnpm gallery:check
       - run: pnpm gallery:test
 
@@ -130,3 +138,71 @@ jobs:
             e2e/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The deployment of a push to dev or main: one job per stage, after every check passed, in the
+  # repository itself only (forks have no variables), never for a pull request or a run by hand. It
+  # has no rights, no secret and no action; it only waits until the stage's health address names
+  # this commit, or DEPLOY_WAIT_MINUTES (60 when unset, at most 230) passed. Running in the
+  # environment, after the environment's rules (its branch, an approval), is what the stage's
+  # deployer looks for; this job's end is what GitHub shows as deployed or failed.
+  deploy-dev:
+    name: Deploy to dev
+    needs: [types-and-build, hub, runner, provisioner-and-gallery, browser]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEV_HEALTH_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions: {}
+    environment: dev
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: true
+    env:
+      HEALTH_URL: ${{ vars.DEV_HEALTH_URL }}
+      WAIT_MINUTES: ${{ vars.DEPLOY_WAIT_MINUTES }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Wait until the stage runs this commit
+        run: |
+          minutes="${WAIT_MINUTES:-60}"
+          [[ "$minutes" =~ ^[1-9][0-9]{0,2}$ && "$minutes" -le 230 ]] || { echo "DEPLOY_WAIT_MINUTES must be a whole number from 1 to 230"; exit 1; }
+          deadline=$(( $(date +%s) + minutes * 60 ))
+          last=""
+          while (( $(date +%s) < deadline )); do
+            revision="$(curl --fail --silent --max-time 20 --header 'Cache-Control: no-cache' "$HEALTH_URL" | jq -r '.revision // empty' 2>/dev/null || true)"
+            if [[ "$revision" == "$COMMIT" ]]; then echo "The stage runs $COMMIT."; exit 0; fi
+            if [[ "$revision" != "$last" ]]; then echo "$(date -u +%H:%M:%S) the stage names ${revision:-no commit}"; last="$revision"; fi
+            sleep 30
+          done
+          echo "::error::The stage did not name $COMMIT within $minutes minutes: its deployer's log says why (docs/deployments.md)."
+          exit 1
+
+  deploy-prod:
+    name: Deploy to prod
+    needs: [types-and-build, hub, runner, provisioner-and-gallery, browser]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions: {}
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: true
+    env:
+      HEALTH_URL: ${{ vars.PROD_HEALTH_URL }}
+      WAIT_MINUTES: ${{ vars.DEPLOY_WAIT_MINUTES }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Wait until the stage runs this commit
+        run: |
+          minutes="${WAIT_MINUTES:-60}"
+          [[ "$minutes" =~ ^[1-9][0-9]{0,2}$ && "$minutes" -le 230 ]] || { echo "DEPLOY_WAIT_MINUTES must be a whole number from 1 to 230"; exit 1; }
+          deadline=$(( $(date +%s) + minutes * 60 ))
+          last=""
+          while (( $(date +%s) < deadline )); do
+            revision="$(curl --fail --silent --max-time 20 --header 'Cache-Control: no-cache' "$HEALTH_URL" | jq -r '.revision // empty' 2>/dev/null || true)"
+            if [[ "$revision" == "$COMMIT" ]]; then echo "The stage runs $COMMIT."; exit 0; fi
+            if [[ "$revision" != "$last" ]]; then echo "$(date -u +%H:%M:%S) the stage names ${revision:-no commit}"; last="$revision"; fi
+            sleep 30
+          done
+          echo "::error::The stage did not name $COMMIT within $minutes minutes: its deployer's log says why (docs/deployments.md)."
+          exit 1
