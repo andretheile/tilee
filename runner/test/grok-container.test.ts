@@ -190,7 +190,8 @@ async function runGrok(mode: Mode, prompt: string, opts: { level?: 'off' | 'sear
         const v: unknown = JSON.parse(o);
         return typeof v === 'string' ? v : o;
       } catch {
-        return o;
+        // Cut by the stand-in's answer, it is no whole JSON string any more.
+        return o.startsWith('"') ? o.slice(1).replace(/\\n/g, '\n').replace(/\\"/g, '"') : o;
       }
     };
     const results = (m ? (JSON.parse(m[1]!) as GrokRun['results']) : []).map((x) => ({ ...x, output: plain(x.output ?? '') }));
