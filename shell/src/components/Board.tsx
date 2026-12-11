@@ -38,7 +38,6 @@ import {
 } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps, workspaceBeingMade } from './FirstSteps.tsx';
 import { GalleryLink } from './Gallery.tsx';
-import { HistoryButton, HistoryPanel } from './History.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
@@ -86,8 +85,6 @@ function keyed<T extends { widget: string }>(entries: readonly T[]): { key: stri
   return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-type Panel = 'problems' | 'history' | null;
-
 /**
  * The page's order when it has none of its own: the board's tiles of
  * the user's own widgets that some visitor of the page could see, as such a visitor sees them: moved
@@ -128,8 +125,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const taken = takeArrange();
     return pagesOn || taken !== 'page' ? taken : null;
   });
-  const [panel, setPanel] = useState<Panel>(null);
-  const closePanel = useCallback(() => setPanel(null), []);
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  const closeProblems = useCallback(() => setProblemsOpen(false), []);
   const [chatOpen, setChatOpen] = useState(false);
   const closeChat = useCallback(() => setChatOpen(false), []);
   // Until the account's first chat message, the chat opens on the builder when
@@ -170,7 +167,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const person = state.actor?.id ?? board.user ?? '';
   const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
   const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
-  const toggle = (which: Panel) => setPanel((open) => (open === which ? null : which));
   const { title, now, pinned } = board.board;
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
@@ -312,7 +308,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           {server && !published && board.hasUnpublishedChanges && (
             <UnpublishedIndicator onShowPublished={() => client.setView('published')} />
           )}
-          <ProblemsButton problems={board.problems} open={panel === 'problems'} onToggle={() => toggle('problems')} />
+          <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
           {server && <WorkspaceIndicator workspace={board.workspace} missing={noWorkspace} making={workspaceBeingMade(board, state)} onFirstSteps={showFirstSteps} />}
           <ConnectionIndicator connection={state.connection} />
           {!empty && (
@@ -344,7 +340,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             />
           )}
         </div>
-        {panel === 'problems' && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closePanel} />}
+        {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
       </header>
 
       {server && <ActingBanner state={state} client={client} />}
@@ -482,7 +478,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       </main>
       {server && (
         <div className="board-dock-wrap">
-          {panel === 'history' && <HistoryPanel state={state} client={client} onClose={closePanel} />}
           <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
             <ChatButton
               open={chatOpen}
@@ -490,7 +485,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               onToggle={() => setChatOpen((open) => !open)}
             />
             <span className="board-dock-sep" aria-hidden="true" />
-            <HistoryButton open={panel === 'history'} onToggle={() => toggle('history')} />
             <SharedWithMeLink />
           </nav>
         </div>

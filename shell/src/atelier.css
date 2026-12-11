@@ -618,7 +618,6 @@
 }
 
 /* Secondary dock buttons: quiet ghost surfaces */
-.board-dock .history-button,
 .board-dock .shared-link {
   height: 34px;
   padding: 0 11px;
@@ -629,29 +628,9 @@
   text-decoration: none;
 }
 
-.board-dock .history-button:hover,
-.board-dock .shared-link:hover,
-.board-dock .history-button[aria-expanded='true'] {
+.board-dock .shared-link:hover {
   background: var(--hover);
   color: var(--board-fg);
-}
-
-/* History popover opens cleanly upward above the floating dock */
-.board-dock-wrap .history-panel {
-  pointer-events: auto;
-  top: auto;
-  right: auto;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  animation: dock-panel-in 200ms var(--ease-spring);
-}
-
-@keyframes dock-panel-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
 }
 
 /*
@@ -1002,19 +981,9 @@
   }
 
   .board-dock .chat-button,
-  .board-dock .history-button,
   .board-dock .shared-link {
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .board-dock-wrap .history-panel {
-    position: fixed;
-    right: 12px;
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
-    left: 12px;
-    width: auto;
-    transform: none;
   }
 
   .style-cards {
@@ -1026,8 +995,7 @@
   ::view-transition-new(root),
   .board-dock-wrap,
   .tile,
-  .chat-panel,
-  .board-dock-wrap .history-panel {
+  .chat-panel {
     animation: none !important;
     transition: none !important;
   }

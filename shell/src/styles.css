@@ -757,10 +757,6 @@ button.tile-action {
 
 /* ---------------------------------------------------------------- server mode: header pieces */
 
-.history-button svg {
-  color: var(--board-muted);
-}
-
 .ws-offline {
   display: inline-flex;
   align-items: center;
@@ -1010,46 +1006,7 @@ a.menu-item {
   background: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
-/* ---------------------------------------------------------------- history panel */
-
-.panel {
-  position: absolute;
-  top: calc(100% - 6px);
-  right: 0;
-  z-index: 20;
-  width: min(480px, calc(100vw - 2 * var(--pad)));
-  max-height: min(74vh, 640px);
-  overflow: auto;
-  border: 1px solid var(--board-border);
-  border-radius: 14px;
-  background: var(--board-surface);
-  box-shadow: var(--shadow-raised);
-  outline: none;
-}
-
-.panel-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 12px 12px 16px;
-  border-bottom: 1px solid var(--board-border);
-  background: var(--board-surface);
-}
-
-.panel-head h2 {
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.panel-head p {
-  margin-top: 2px;
-  color: var(--board-muted);
-  font-size: 12.5px;
-}
+/* ---------------------------------------------------------------- the board's history (Settings, Look) and notices */
 
 .panel-notice {
   display: flex;
@@ -1288,6 +1245,35 @@ a.menu-item {
 
 .removed-widget .button {
   flex: none;
+}
+
+/* In the settings (the board's) and in a tile's dialog, the list and its notices sit in the window's own padding. */
+.board-history .panel-notice {
+  margin: 0;
+}
+
+.board-history .commits {
+  padding: 0;
+}
+
+.board-history .commit {
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.board-history .panel-empty {
+  padding: 12px 0;
+  text-align: left;
+}
+
+.board-history .removed-widgets-title {
+  margin-right: 0;
+  margin-left: 0;
+}
+
+.board-history .removed-widget {
+  padding-right: 0;
+  padding-left: 0;
 }
 
 /* In the dialog the list and its notices sit in the dialog's own padding. */
@@ -5650,7 +5636,7 @@ button.share-badge[data-public]:hover {
   background: color-mix(in srgb, var(--board-accent) 15%, var(--board-surface));
 }
 
-:root[data-style='soft'] :is(.dialog, .menu, .panel, .problems-panel, .chat-panel) {
+:root[data-style='soft'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
   border-color: transparent;
   border-radius: 22px;
 }
@@ -5693,7 +5679,7 @@ button.share-badge[data-public]:hover {
   box-shadow: 0 0 10px 2px color-mix(in srgb, var(--board-accent) 65%, transparent);
 }
 
-:root[data-style='neon'] :is(.dialog, .menu, .panel, .problems-panel, .chat-panel) {
+:root[data-style='neon'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
   border-color: color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
 }
 
@@ -7004,7 +6990,6 @@ button.share-badge[data-public]:hover {
     .topbar-actions > :not(.account),
     .account-button,
     .menu,
-    .panel,
     .problems-panel,
     .zone-label,
     .now-reason,
@@ -7344,7 +7329,6 @@ pre.routine-change-before {
 @media (max-width: 1024px) {
   .conn-label,
   .problems-button span,
-  .history-button span,
   .shared-link span,
   .gallery-link span,
   .chat-button span:not(.chat-button-dot),
@@ -7365,7 +7349,6 @@ pre.routine-change-before {
   .page[data-chat-open] :is(
       .conn-label,
       .problems-button span,
-      .history-button span,
       .shared-link span,
       .gallery-link span,
       .chat-button span:not(.chat-button-dot),

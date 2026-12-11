@@ -1329,7 +1329,7 @@ export const de = {
   'Leaves the settings': 'Verlässt die Einstellungen',
   'Needs your attention': 'Braucht deine Aufmerksamkeit',
   // Weitere Wörter, unter denen die Suche einen Eintrag findet.
-  'theme dark light colour color background font text size language sleep#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen',
+  'theme dark light colour color background font text size language sleep history version restore#search': 'Thema dunkel hell Farbe Hintergrund Schrift Textgröße Sprache Schlafen Verlauf Version wiederherstellen',
   'login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search': 'Login verbinden abmelden Abo Claude Codex Gemini Copilot Cursor Pause',
   'model thinking level effort web sites#search': 'Modell Denken Denkstufe Web Websites',
   'schedule daily automatic prompt#search': 'Zeitplan täglich automatisch Auftrag',
@@ -1352,8 +1352,8 @@ export const de = {
   'export zip leave#search': 'Export ZIP verlassen',
 
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
-  'How your board looks. Changes show at once and are saved to your board.':
-    'So sieht dein Board aus. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
+  'How your board looks, and every saved version of it. Changes show at once and are saved to your board.':
+    'So sieht dein Board aus, und jede gespeicherte Version davon. Änderungen siehst du sofort, und sie werden direkt auf deinem Board gespeichert.',
   Workspace: 'Arbeitsbereich',
   'Connect your own workspace or request a hosted one for AI building, scripts, and routines.':
     'Verbinde deinen eigenen Arbeitsbereich oder fordere einen gehosteten an – für KI-Bau, Skripte und Routinen.',
