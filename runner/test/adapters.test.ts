@@ -259,7 +259,7 @@ describe('Grok Build', () => {
       command: 'grok',
       args: ['-p', '--output-format', 'streaming-json', '--no-auto-update', '--always-approve', '--cwd', '/w', '--tools', 'Shell,TodoWrite,WebSearch', '--disallowed-tools', 'CallMcpTool,GetMcpTools,ListMcpResources,FetchMcpResource,Await,Execute,Task,StrReplace,Delete,EditNotebook', '--no-subagents', '--no-memory', '--no-plan'],
       stdin: expect.stringMatching(/^The workspace's manual, AGENTS\.md \(given here: Grok Build reads no file of the repository by itself\):\n\nMANUAL\n\n---\n\n--version$/),
-      env: { GROK_DISABLE_AUTOUPDATER: '1', NO_COLOR: '1' },
+      env: { GROK_DISABLE_AUTOUPDATER: '1', GROK_DISABLE_EXPERIMENTS: '1', GROK_CAMPAIGNS: '0', GROK_AGENT_HOST_RUNTIME_DIR: '/opt/grok/runtime', NO_COLOR: '1' },
     });
     const resumed = ADAPTERS.grok.invocation('p', sid, '/w', { instructions: 'MANUAL' });
     expect(resumed.stdin).toBe('p');
