@@ -7,6 +7,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from './shared/model-names.ts';
 import { AGENT_CHOSEN_BY, AGENT_NAMES, AGENT_NAMES_TEXT, INTERNET_LEVELS, isAgentName, saidOf, type AgentChosenBy, type AgentName, type AgentState, type Said } from './shared/types.ts';
 
 const DETAIL_MAX = 200;
@@ -30,8 +31,12 @@ const stateSchema = z.object(
       .refine((levels) => new Set(levels).size === levels.length, { error: 'internetLevels names each level once' }),
     // The number of the way the runner runs this CLI; a check's result counts for it.
     separationRev: z.number({ error: 'separationRev is a whole number' }).int({ error: 'separationRev is a whole number' }).min(1).max(1_000_000),
+    // The models the CLI listed for its account; checked again by cleanAgentState.
+    models: z
+      .array(z.string({ error: 'models holds model names' }), { error: 'models is a list of model names' })
+      .max(MODEL_LIST_MAX, { error: `models has at most ${MODEL_LIST_MAX} names` }),
   },
-  { error: 'each agent must be { "installed", "version", "signedIn", "method", "expiresAt", "detail", "internetLevels", "separationRev" }' },
+  { error: 'each agent must be { "installed", "version", "signedIn", "method", "expiresAt", "detail", "internetLevels", "separationRev", "models" }' },
 );
 
 /**
@@ -55,20 +60,16 @@ function cleanText(text: string, max: number): string {
   return [...text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()].slice(0, max).join('');
 }
 
-/** An email address, a typical key prefix, or a long run of letters and digits such as a token. */
-export function looksPrivate(text: string): boolean {
-  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(text)) return true;
-  if (/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}/.test(text)) return true;
-  return (text.match(/[A-Za-z0-9_\-+=]{32,}/g) ?? []).some((run) => /\d/.test(run) && /[a-z]/i.test(run));
-}
-
 /** Whether a value of a said, or of a sentence in it, looks private (looksPrivate). */
 function saidLooksPrivate(said: Said): boolean {
   return Object.values(said.values ?? {}).some((v) => (typeof v === 'string' ? looksPrivate(v) : typeof v === 'object' ? saidLooksPrivate(v) : false));
 }
 
-/** The stored form of one reported agent: cut to length, and without anything that looks private. */
-export function cleanAgentState(state: z.infer<typeof stateSchema>): AgentState {
+/**
+ * The stored form of one reported agent: cut to length, and without anything that looks private;
+ * its models only while it is signed in, each a model name for `agent` (cleanModelList).
+ */
+export function cleanAgentState(state: z.infer<typeof stateSchema>, agent: AgentName): AgentState {
   const detail = cleanText(state.detail ?? '', DETAIL_MAX);
   // A code goes with the whole detail only, and never with one that looks private.
   const detailSaid = detail && detail === state.detail && !looksPrivate(detail) && state.detailSaid && !saidLooksPrivate(state.detailSaid) ? state.detailSaid : null;
@@ -84,6 +85,7 @@ export function cleanAgentState(state: z.infer<typeof stateSchema>): AgentState 
     // Kept in the order of the levels, so that the same levels are the same report.
     internetLevels: INTERNET_LEVELS.filter((level) => state.internetLevels.includes(level)),
     separationRev: state.separationRev,
+    models: state.signedIn === true ? cleanModelList(agent, state.models) : [],
   };
 }
 

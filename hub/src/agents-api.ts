@@ -24,8 +24,9 @@ import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { LOGIN_ID_PATTERN } from './logins.ts';
-import { checkInternet, checkSetting, INTERNET_DEFAULTS, MODEL_CHOICES, MODEL_DEFAULTS } from './models.ts';
+import { allChoices, checkInternet, checkSetting, INTERNET_DEFAULTS, MODEL_DEFAULTS } from './models.ts';
 import {
+  AGENT_NAMES,
   AGENT_NAMES_TEXT,
   AGENT_LABELS,
   CONVERSATIONS,
@@ -214,9 +215,11 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const agents: AgentReport = {};
     for (const [name, state] of Object.entries(body.agents)) {
-      if (isAgentName(name)) agents[name] = cleanAgentState(state);
+      if (isAgentName(name)) agents[name] = cleanAgentState(state, name);
     }
     const before = server.agents.report(user);
+    // The choices of model follow the lists in the report.
+    const listsChanged = AGENT_NAMES.some((name) => JSON.stringify(before[name]?.models ?? []) !== JSON.stringify(agents[name]?.models ?? []));
     let changed = server.agents.setReport(user, agents);
     // A report that says an agent is signed in, while nothing counts for it, is a sign-in over the
     // server's shell, or one the runner saw and started the time for itself: the hub's time starts now
@@ -241,6 +244,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (chosen.takeover && chosen.from) server.chat.agentTookOver(user, chosen.from, chosen.to);
     }
     if (changed) bus.publish(user, { event: 'agents', data: {} });
+    if (listsChanged) bus.publish(user, { event: 'models', data: {} });
     // Whether an account's AI was ever connected, for the administrators' list.
     if (Object.values(agents).some((state) => state?.installed && state.signedIn === true)) server.onboarding.agentReported(user);
     return c.json({ ok: true });
@@ -309,7 +313,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
   const modelsBody = (user: string): ModelsResponse => ({
     settings: server.models.all(user),
     defaults: MODEL_DEFAULTS,
-    choices: MODEL_CHOICES,
+    choices: allChoices(server.agents.report(user)),
     internet: server.models.internet(user),
     internetDefaults: INTERNET_DEFAULTS,
   });

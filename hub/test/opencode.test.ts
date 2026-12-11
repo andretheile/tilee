@@ -33,6 +33,7 @@ const opencodeState = (signedIn: boolean | null) => ({
   detail: '',
   internetLevels: ['off', 'open'] as const,
   separationRev: 1,
+  models: [],
 });
 
 beforeEach(async () => {
