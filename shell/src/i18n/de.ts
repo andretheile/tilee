@@ -4032,4 +4032,27 @@ export const de = {
     "Das Senden hat länger als {seconds} Sekunden gedauert, darum wurde es angehalten und wartet wieder. Versuch es später noch einmal.",
   "GitHub did not list the whole gallery, so the tiles this change of a project touches cannot all be named. It was not sent.":
     "GitHub hat nicht die ganze Galerie aufgelistet, darum lassen sich nicht alle Kacheln nennen, die diese Änderung eines Projekts betrifft. Er wurde nicht geschickt.",
+
+  // Die Chats von Kacheln, unter dem Reiter des Assistenten.
+  'Answers about this tile and your data; never changes your tiles': 'Antwortet zu dieser Kachel und deinen Daten, ändert nie deine Kacheln',
+  'New conversation in this tile chat: it starts fresh; earlier messages stay here':
+    'Neue Unterhaltung in diesem Kachel-Chat: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
+  'Assistant chats': 'Chats des Assistenten',
+  'Open a chat for one tile': 'Einen Chat für eine Kachel öffnen',
+  '+ Tile chat…': '+ Kachel-Chat …',
+  'Remove this tile chat?': 'Diesen Kachel-Chat entfernen?',
+  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end, and its Telegram topic is closed.':
+    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden, und sein Thema in Telegram wird geschlossen.',
+  'Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.':
+    'Den Chat von {title} entfernen? Seine Nachrichten hier, seine wartenden und laufenden Antworten und seine Sitzung beim Agenten enden.',
+  Keep: 'Behalten',
+  'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
+  'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
+  'Chat of the tile {title}': 'Chat der Kachel {title}',
+  'Ask about {title}': 'Frag zu {title}',
+  'This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.':
+    'Dieser Chat hat seinen eigenen Verlauf und bleibt bei dieser Kachel; die Routinen der Kachel antworten hier. Wie der Assistent kann er deine Daten ändern, aber nie deine Kacheln.',
+  'Message in the chat of {title}': 'Nachricht im Chat von {title}',
+  'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
+    'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
 } as const satisfies Record<string, string>;

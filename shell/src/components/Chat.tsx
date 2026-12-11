@@ -1,8 +1,10 @@
-// Server mode: the chat with the user's agent, in two
-// conversations. The assistant (the default tab) talks about the user's data and never changes
-// widgets; the builder changes the board. A drawer beside the board on wide screens, a sheet from
-// the bottom on phones. Each tab has its own conversation, running state and input, and a dot when
-// something happened in it while the other tab was open. An assistant's answer can carry a
+// Server mode: the chat with the user's agent. Two tabs: the assistant (the default) talks about the
+// user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
+// row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
+// agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
+// and removed after one question. A drawer beside the board on wide screens, a sheet from the bottom
+// on phones. Each conversation has its own running state and input, and a dot when something
+// happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
 // written with what the agent is doing, stop, new conversation, and a clear state when there is no
 // workspace yet, the workspace is offline, no agent is connected, or the agent's login has expired.
@@ -16,13 +18,18 @@ import {
   AGENT_NAMES,
   CHAT_COMMANDS,
   CONVERSATIONS,
+  conversationMode,
+  parseWidgetRef,
+  TILE_CHATS_MAX,
   type AgentName,
   type BoardResponse,
   type ChatMessage,
+  type ChatMode,
   type Conversation,
   type JobRequest,
   type Routine,
   type ThemeTokens,
+  type TileChat,
 } from '@tilee/hub/shared';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
@@ -42,6 +49,7 @@ import {
   CheckIcon,
   ClockIcon,
   CloseIcon,
+  ExternalIcon,
   FileIcon,
   GlobeIcon,
   KeyIcon,
@@ -52,6 +60,7 @@ import {
   SparkIcon,
   SpinnerIcon,
   StopIcon,
+  TrashIcon,
   WarningIcon,
   WrenchIcon,
 } from './icons.tsx';
@@ -59,7 +68,7 @@ import {
 const TEXT_MAX = 8000;
 
 // Getters: the words are read in the page's language when they are shown.
-const TABS: Record<Conversation, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly hint: string; readonly fresh: string }> = {
+const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly hint: string; readonly fresh: string }> = {
   assistant: {
     get label() {
       return t('Assistant');
@@ -83,6 +92,16 @@ const TABS: Record<Conversation, { readonly label: string; icon: (p: { size?: nu
     get fresh() {
       return t('New conversation with the builder: it starts fresh; earlier messages stay here');
     },
+  },
+};
+
+/** The words of a tile chat, where they differ from the assistant's. */
+const TILE_TAB = {
+  get hint() {
+    return t('Answers about this tile and your data; never changes your tiles');
+  },
+  get fresh() {
+    return t('New conversation in this tile chat: it starts fresh; earlier messages stay here');
   },
 };
 
@@ -158,12 +177,18 @@ interface ChatPanelProps {
 
 export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet, onFirstSteps }: ChatPanelProps) {
   const tab = state.chatTab;
-  const tabRefs = useRef<Partial<Record<Conversation, HTMLButtonElement | null>>>({});
-  // Each tab keeps its own draft.
+  const mode = conversationMode(tab);
+  const tileChats = state.tileChats ?? [];
+  const tileChat = tileChats.find((c) => c.conversation === tab) ?? null;
+  const tabRefs = useRef<Partial<Record<ChatMode, HTMLButtonElement | null>>>({});
+  // The assistant's tab goes back to the chat it showed last, the board's or a tile's.
+  const lastAssistant = useRef<Conversation>('assistant');
+  if (mode === 'assistant') lastAssistant.current = tab;
+  // Each conversation keeps its own draft.
   // A message that waits in the outbox (reach.ts) is still what the user wrote, also after the panel was closed;
   // so is what was typed and not sent when the panel closed. The client keeps what is typed as it is
   // typed, so that it also knows whether something waits unsent (page-build.ts).
-  const [drafts, setDrafts] = useState<Record<Conversation, string>>(() => ({
+  const [drafts, setDrafts] = useState<Partial<Record<Conversation, string>>>(() => ({
     assistant: state.outbox.assistant?.text ?? client.keptChatText('assistant') ?? '',
     builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
   }));
@@ -182,20 +207,21 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
   const delivered = state.delivered;
   useEffect(() => {
     if (!delivered) return;
-    setDrafts((d) => (d[delivered.conversation].trim() === delivered.text ? { ...d, [delivered.conversation]: '' } : d));
+    setDrafts((d) => ((d[delivered.conversation] ?? '').trim() === delivered.text ? { ...d, [delivered.conversation]: '' } : d));
   }, [delivered]);
-  // The files attached to the message being written, per tab. Each goes to
+  // The files attached to the message being written, per conversation. Each goes to
   // the hub as soon as it is attached; the message then names the ones that arrived.
-  const [files, setFiles] = useState<Record<Conversation, PendingFile[]>>({ assistant: [], builder: [] });
+  const [files, setFiles] = useState<Partial<Record<Conversation, PendingFile[]>>>({});
   const filesRef = useRef(files);
   filesRef.current = files;
   const aborts = useRef(new Map<string, () => void>());
   const fileCount = useRef(0);
   const updateFile = (conversation: Conversation, key: string, change: Partial<PendingFile>) =>
-    setFiles((f) => ({ ...f, [conversation]: f[conversation].map((p) => (p.key === key ? { ...p, ...change } : p)) }));
+    setFiles((f) => ({ ...f, [conversation]: (f[conversation] ?? []).map((p) => (p.key === key ? { ...p, ...change } : p)) }));
   /** Attaches files to the message of `conversation`; says why some were not, or null. */
   const attachFiles = (conversation: Conversation, list: File[]): string | null => {
-    const room = Math.max(0, MAX_FILES - filesRef.current[conversation].length);
+    const existing = filesRef.current[conversation] ?? [];
+    const room = Math.max(0, MAX_FILES - existing.length);
     const taken = list.slice(0, room);
     const added: PendingFile[] = taken.map((file) => ({
       key: `file-${++fileCount.current}`,
@@ -208,7 +234,7 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
       preview: null,
       error: file.size > MAX_FILE_BYTES ? t('Larger than {size}, so it cannot be attached.', { size: sizeText(MAX_FILE_BYTES) }) : null,
     }));
-    filesRef.current = { ...filesRef.current, [conversation]: [...filesRef.current[conversation], ...added] };
+    filesRef.current = { ...filesRef.current, [conversation]: [...existing, ...added] };
     setFiles(filesRef.current);
     taken.forEach((file, i) => {
       const pending = added[i]!;
@@ -233,17 +259,17 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
   const removeFile = (conversation: Conversation, key: string) => {
     aborts.current.get(key)?.();
     aborts.current.delete(key);
-    setFiles((f) => ({ ...f, [conversation]: f[conversation].filter((p) => p.key !== key) }));
+    setFiles((f) => ({ ...f, [conversation]: (f[conversation] ?? []).filter((p) => p.key !== key) }));
   };
   const clearFiles = (conversation: Conversation, keys: readonly string[]) =>
-    setFiles((f) => ({ ...f, [conversation]: f[conversation].filter((p) => !keys.includes(p.key)) }));
-  const chat = state.chats[tab];
+    setFiles((f) => ({ ...f, [conversation]: (f[conversation] ?? []).filter((p) => !keys.includes(p.key)) }));
+  const chat = state.chats[tab] ?? null;
   const active: AgentName | null = state.agents?.active ?? null;
   const activeAgent = active ? state.agents?.agents[active] : undefined;
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
 
-  // When the panel opens: both conversations, the agents as they are now, and the routines, for
+  // When the panel opens: the conversations, the agents as they are now, and the routines, for
   // the cards under the runs that proposed one (kept current from then on).
   useEffect(() => {
     void client.loadChats();
@@ -259,10 +285,13 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const choose = (next: Conversation, focus = false) => {
-    client.setChatTab(next);
+  const choose = (next: ChatMode, focus = false) => {
+    const remembered = lastAssistant.current;
+    client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
     if (focus) tabRefs.current[next]?.focus();
   };
+  // A tab's marks stand for all of its conversations.
+  const ofMode = (m: ChatMode): Conversation[] => (m === 'assistant' ? ['assistant', ...tileChats.map((c) => c.conversation)] : ['builder']);
 
   return (
     <>
@@ -281,7 +310,7 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
               type="button"
               className="icon-button"
               aria-label={t('New conversation')}
-              title={TABS[tab].fresh}
+              title={tileChat ? TILE_TAB.fresh : TABS[mode].fresh}
               disabled={!chat}
               onClick={() => void client.newConversation(tab).catch(() => {})}
             >
@@ -300,7 +329,7 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
           onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
             event.preventDefault();
-            const index = CONVERSATIONS.indexOf(tab);
+            const index = CONVERSATIONS.indexOf(mode);
             const next =
               event.key === 'Home'
                 ? CONVERSATIONS[0]
@@ -312,9 +341,9 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
         >
           {CONVERSATIONS.map((conversation) => {
             const { label, icon: Icon } = TABS[conversation];
-            const selected = conversation === tab;
-            const running = Boolean(state.chats[conversation]?.run);
-            const unseen = !selected && state.chatUnseen[conversation];
+            const selected = conversation === mode;
+            const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
+            const unseen = ofMode(conversation).some((c) => c !== tab && Boolean(state.chatUnseen[c]));
             return (
               <button
                 key={conversation}
@@ -344,17 +373,25 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
           })}
         </div>
 
+        {mode === 'assistant' && <TileChatRow board={board} state={state} client={client} tab={tab} tileChat={tileChat} />}
+
         <ConversationView
           key={tab}
           conversation={tab}
+          tileTitle={tileChat?.title ?? null}
           chat={chat}
           builder={state.chats.builder}
           board={board}
           state={state}
           client={client}
-          text={drafts[tab]}
-          setText={(text) => setDrafts((d) => ({ ...d, [tab]: typeof text === 'function' ? text(d[tab]) : text }))}
-          files={files[tab]}
+          text={drafts[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? ''}
+          setText={(text) =>
+            setDrafts((d) => {
+              const current = d[tab] ?? state.outbox[tab]?.text ?? client.keptChatText(tab) ?? '';
+              return { ...d, [tab]: typeof text === 'function' ? text(current) : text };
+            })
+          }
+          files={files[tab] ?? []}
           onAttach={(list) => attachFiles(tab, list)}
           onRemoveFile={(key) => removeFile(tab, key)}
           onSentFiles={(keys) => clearFiles(tab, keys)}
@@ -369,8 +406,122 @@ export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onI
   );
 }
 
+/**
+ * The chips under the assistant's tab: the board's chat and each tile chat, with a mark while one
+ * works and a dot when something happened in it; a list to open the chat of one more tile; and, for
+ * the tile chat shown, its Telegram topic and its removal, which asks first.
+ */
+function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResponse; state: ClientState; client: BoardClient; tab: Conversation; tileChat: TileChat | null }) {
+  const tileChats = state.tileChats ?? [];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  // The question belongs to the tile chat it was asked for.
+  useEffect(() => setAsking(false), [tab]);
+  const open = new Set(tileChats.map((c) => c.widget));
+  const titleOf = (widget: string, groupTitle?: string) => groupTitle?.trim() || board.widgets[widget]?.manifest.title || widget;
+  // The board's own tiles in their order, a main tile before its sub-tiles; a tile of someone else is not one.
+  const addable: { widget: string; title: string }[] = [];
+  for (const entry of board.board.pinned) {
+    for (const [widget, title] of [[entry.widget, titleOf(entry.widget, entry.groupTitle)], ...(entry.subTiles ?? []).map((sub) => [sub.widget, titleOf(sub.widget)] as const)] as const) {
+      if (!parseWidgetRef(widget) && board.widgets[widget] && !open.has(widget) && !addable.some((a) => a.widget === widget)) addable.push({ widget, title });
+    }
+  }
+  const act = (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    void work()
+      .catch((failure: unknown) => setError(errorSentence(failure)))
+      .finally(() => setBusy(false));
+  };
+  const chip = (conversation: Conversation, label: string) => {
+    const selected = tab === conversation;
+    return (
+      <button
+        key={conversation}
+        type="button"
+        className="chat-tile-chip"
+        aria-pressed={selected}
+        data-conversation={conversation}
+        onClick={() => client.setChatTab(conversation)}
+      >
+        <span className="chat-tile-chip-label">{label}</span>
+        {state.chats[conversation]?.run && (
+          <span className="chat-tab-running" title={t('Working')} aria-label={t('working')}>
+            <SpinnerIcon size={10} />
+          </span>
+        )}
+        {!selected && state.chatUnseen[conversation] && <span className="chat-tab-dot" aria-label={t('new')} />}
+      </button>
+    );
+  };
+  return (
+    <div className="chat-tiles">
+      <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
+        {chip('assistant', t('Board'))}
+        {tileChats.map((c) => chip(c.conversation, c.title))}
+        {addable.length > 0 && tileChats.length < TILE_CHATS_MAX && (
+          <select
+            className="chat-tile-add"
+            aria-label={t('Open a chat for one tile')}
+            disabled={busy}
+            value=""
+            onChange={(event) => {
+              const picked = addable.find((a) => a.widget === event.target.value);
+              if (picked) act(() => client.openTileChat(picked.widget, picked.title));
+            }}
+          >
+            <option value="">{t('+ Tile chat…')}</option>
+            {addable.map((a) => (
+              <option key={a.widget} value={a.widget}>
+                {a.title}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      {tileChat &&
+        (asking ? (
+          <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
+            <p>
+              {tileChat.telegramLink
+                ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end, and its Telegram topic is closed.', { title: tileChat.title })
+                : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
+            </p>
+            <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
+              {t('Remove')}
+            </button>
+            <button type="button" className="button" disabled={busy} onClick={() => setAsking(false)}>
+              {t('Keep')}
+            </button>
+          </div>
+        ) : (
+          <div className="chat-tile-bar">
+            {tileChat.telegramLink && (
+              <a className="chat-tile-link" href={tileChat.telegramLink} target="_blank" rel="noopener noreferrer">
+                <ExternalIcon size={11} />
+                <span>{t('Open its topic in Telegram')}</span>
+              </a>
+            )}
+            <button type="button" className="chat-tile-remove" disabled={busy} onClick={() => setAsking(true)}>
+              <TrashIcon size={12} />
+              <span>{t('Remove this tile chat')}</span>
+            </button>
+          </div>
+        ))}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface ConversationProps {
   conversation: Conversation;
+  /** The tile's title when this is the chat of a tile. */
+  tileTitle: string | null;
   chat: ChatView | null;
   /** The builder's conversation, to see which suggestions were passed on already. */
   builder: ChatView | null;
@@ -393,7 +544,8 @@ interface ConversationProps {
   draftKey: number;
 }
 
-function ConversationView({ conversation, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+  const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
@@ -646,9 +798,9 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
   return (
     <div
       className="chat-view"
-      id={`chat-view-${conversation}`}
+      id={`chat-view-${mode}`}
       role="tabpanel"
-      aria-labelledby={`chat-tab-${conversation}`}
+      aria-labelledby={`chat-tab-${mode}`}
       data-dropping={dropping ? '' : undefined}
       // Files dropped anywhere on the conversation are attached to the message.
       onDragOver={(event) => {
@@ -678,7 +830,13 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
         ref={logRef}
         role="log"
         aria-live="polite"
-        aria-label={conversation === 'assistant' ? t('Conversation with the assistant') : t('Conversation with the builder')}
+        aria-label={
+          tileTitle !== null
+            ? t('Chat of the tile {title}', { title: tileTitle })
+            : mode === 'assistant'
+              ? t('Conversation with the assistant')
+              : t('Conversation with the builder')
+        }
         onScroll={(event) => {
           const el = event.currentTarget;
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
@@ -687,7 +845,15 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
         {!chat ? (
           <p className="chat-empty">{state.chatError ?? t('Loading…')}</p>
         ) : chat.messages.length === 0 && !run ? (
-          conversation === 'assistant' ? (
+          tileTitle !== null ? (
+            <div className="chat-empty">
+              <span className="chat-empty-icon" aria-hidden="true">
+                <SparkIcon size={18} />
+              </span>
+              <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
+              <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
+            </div>
+          ) : mode === 'assistant' ? (
             <div className="chat-empty">
               <span className="chat-empty-icon" aria-hidden="true">
                 <SparkIcon size={18} />
@@ -753,7 +919,7 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
                   unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
                   takeoverActions={message.id === lastTakeover ? takeoverActions : null}
                   passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
-                  onPassOn={message.suggestion && conversation === 'assistant' ? () => void passOn(message.suggestion!.request) : undefined}
+                  onPassOn={message.suggestion && mode === 'assistant' ? () => void passOn(message.suggestion!.request) : undefined}
                 />
                 {proposed && (
                   <div className="chat-proposals" data-run={message.run}>
@@ -996,7 +1162,9 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
           <textarea
             ref={inputRef}
             className="chat-input"
-            aria-label={conversation === 'assistant' ? t('Message to the assistant') : t('Message to the builder')}
+            aria-label={
+              tileTitle !== null ? t('Message in the chat of {title}', { title: tileTitle }) : mode === 'assistant' ? t('Message to the assistant') : t('Message to the builder')
+            }
             placeholder={
               status === 'getting-ready' && fresh
                 ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
@@ -1006,7 +1174,9 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
                   ? !online
                     ? t('Workspace offline')
                     : t('Connect an agent')
-                  : conversation === 'assistant'
+                  : tileTitle !== null
+                    ? t('Ask about {title}', { title: tileTitle })
+                    : mode === 'assistant'
                     ? t('Ask the assistant')
                     : t('Ask the builder to change the board')
             }
@@ -1076,7 +1246,7 @@ function ConversationView({ conversation, chat, builder, board, state, client, t
         <p className="chat-hint">
           {text.length > TEXT_MAX - 1000 ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)} · ` : ''}
           {chat && chat.queued > 0 ? `${t('{n} waiting|{n} waiting', { n: chat.queued })} · ` : ''}
-          {TABS[conversation].hint}
+          {tileTitle !== null ? TILE_TAB.hint : TABS[mode].hint}
         </p>
       </footer>
     </div>

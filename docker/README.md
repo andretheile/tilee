@@ -348,6 +348,8 @@ The server has one bot, made by you and shared by every account. Everything a pe
 
 **Making the bot.** In Telegram, open a chat with `@BotFather`, send `/newbot`, and give it a name and a user name ending in `bot` (such as `example_board_bot`). BotFather answers with the bot's token. Set no webhook; the hub answers private chats only.
 
+**Topics.** With forum topic mode on for the bot (the Bot API's `setMySettings` with `has_topics_enabled`, or BotFather where it offers the setting), every tile chat a person opens on the board gets a topic of its own in their chat with the bot, and what they write there goes to that tile chat; without it, Telegram reaches the board's assistant only. The hub notices the switch within ten minutes without a restart (`telegram.topics on` in the log) and then gives the tile chats opened before their topics.
+
 **The token file.** The token speaks for the bot, so it is never in `.env`, an environment, a log, the hub's data or its backup. Put it into the file `telegram-token` next to `compose.yaml` yourself, over SSH:
 
 ```sh

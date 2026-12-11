@@ -193,7 +193,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const draft = await server.snapshots.get(user, 'draft');
     const widget = draft?.snapshot.widgets[body.widget];
-    if (!widget) return apiError(c, 404, 'unknown_widget', `there is no widget "${body.widget}" on your board`);
+    if (!widget) return apiError(c, 404, 'unknown_widget', `there is no tile "${body.widget}" on your board`);
     const pinned = draft.snapshot.board.pinned.find((entry) => entry.widget === body.widget);
     const title = cleanTileChatTitle(body.title ?? pinned?.groupTitle ?? widget.manifest.title ?? body.widget, body.widget);
     const opened = server.tileChats.open(user, body.widget, title);

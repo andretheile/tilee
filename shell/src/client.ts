@@ -45,7 +45,10 @@ import {
   type ConnectInfo,
   type ConnectStep,
   type ConnectsResponse,
+  type ChatMode,
   type Conversation,
+  type TileChat,
+  type TileChatsResponse,
   type CurrentRun,
   type DataBy,
   type DataResponse,
@@ -274,13 +277,18 @@ export interface ClientState {
   agents: AgentsResponse | null;
   /** Server mode: the guided sign-in the dialog shows, if any. */
   login: LoginView | null;
-  /** Server mode: the two conversations, loaded when the chat is first opened, then kept current. */
-  chats: Record<Conversation, ChatView | null>;
+  /**
+   * Server mode: the conversations (the assistant, the builder and the chats of tiles), loaded when
+   * the chat is first opened, then kept current.
+   */
+  chats: PerConversation<ChatView | null>;
   chatError: string | null;
   /** The conversation the chat panel shows; the assistant by default. */
   chatTab: Conversation;
-  /** Something happened in a conversation while the other one was shown. */
-  chatUnseen: Record<Conversation, boolean>;
+  /** Something happened in a conversation while another one was shown. */
+  chatUnseen: PerConversation<boolean>;
+  /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
+  tileChats: TileChat[] | null;
   /** Server mode: loaded when the routines panel is first opened, then kept current. */
   routines: RoutinesResponse | null;
   routinesError: string | null;
@@ -310,7 +318,7 @@ export interface ClientState {
    * A chat message per conversation that the hub has not confirmed: it waits for the server to be
    * back, or for the workspace after a restart, and goes by itself with the key it had (reach.ts).
    */
-  outbox: Record<Conversation, Outgoing | null>;
+  outbox: PerConversation<Outgoing | null>;
   /** The last message the outbox delivered by itself, so that the chat can clear its input. */
   delivered: { conversation: Conversation; text: string; at: number } | null;
   /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
@@ -566,8 +574,11 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
 /** After the runner wrote an edit, how long the page waits for the board to show it. */
 const EDIT_SETTLE_MS = 15_000;
 
-const NO_CHATS: Record<Conversation, ChatView | null> = { assistant: null, builder: null };
-const NOTHING_UNSEEN: Record<Conversation, boolean> = { assistant: false, builder: false };
+/** One value per conversation: the assistant's and the builder's always, a tile chat's once it is known. */
+export type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
+
+const NO_CHATS: PerConversation<ChatView | null> = { assistant: null, builder: null };
+const NOTHING_UNSEEN: PerConversation<boolean> = { assistant: false, builder: false };
 
 /** The first line of a request the assistant passes to the builder: words for the agent, in English. */
 export const SUGGESTION_PREFIX = 'Suggested by the assistant:'; // i18n-ignore
@@ -960,6 +971,7 @@ export class BoardClient implements DataSource {
     chatError: null,
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
+    tileChats: null,
     routines: null,
     routinesError: null,
     timezone: null,
@@ -1197,6 +1209,10 @@ export class BoardClient implements DataSource {
     on('agents', () => void this.loadAgents());
     on<LoginEvent>('login', (event) => this.#loginEvent(event));
     on<ChatEvent>('chat', (event) => this.#chatEvent(event));
+    // A tile chat opened or removed, here or in another tab.
+    on('tile-chats', () => {
+      if (this.#state.tileChats) void this.loadTileChats();
+    });
 
     // The Now zone, as data: the board carries it.
     on('now', () => void this.refreshBoard());
@@ -1266,7 +1282,8 @@ export class BoardClient implements DataSource {
     if (this.#state.shared) void this.loadShared();
     this.#reloadSharing();
     if (this.#server) void this.loadAgents();
-    for (const conversation of CONVERSATIONS) if (this.#state.chats[conversation]) void this.loadChat(conversation);
+    for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
+    if (this.#state.tileChats) void this.loadTileChats();
     if (this.#state.routines) void this.loadRoutines();
     if (this.#server) void this.loadAssets();
     void this.loadSecrets();
@@ -1322,6 +1339,7 @@ export class BoardClient implements DataSource {
       chatError: null,
       chatTab: DEFAULT_CONVERSATION,
       chatUnseen: NOTHING_UNSEEN,
+      tileChats: null,
       routines: null,
       routinesError: null,
       timezone: null,
@@ -2566,7 +2584,7 @@ export class BoardClient implements DataSource {
 
   async loadChat(conversation: Conversation): Promise<void> {
     try {
-      const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${conversation}`);
+      const chat = await this.#call<ChatResponse>('GET', `/api/chat?conversation=${encodeURIComponent(conversation)}`);
       const stopping = this.#state.chats[conversation]?.stopping ?? null;
       const view: ChatView = {
         messages: chat.messages,
@@ -2576,13 +2594,70 @@ export class BoardClient implements DataSource {
       };
       this.#set({ chats: { ...this.#state.chats, [conversation]: view }, chatError: null });
     } catch (error) {
+      // A tile chat removed meanwhile (in another tab, say) is no error here: the list says it went.
+      if (error instanceof HubError && error.code === 'unknown_tile_chat') return;
       this.#set({ chatError: errorWords(error) });
     }
   }
 
-  /** Both conversations, for the chat panel. */
-  loadChats(): Promise<void> {
-    return Promise.all(CONVERSATIONS.map((c) => this.loadChat(c))).then(() => {});
+  /** Every conversation the chat shows: the assistant, the builder, and the tile chats known here. */
+  #conversations(): Conversation[] {
+    return [...CONVERSATIONS, ...(this.#state.tileChats ?? []).map((c) => c.conversation)];
+  }
+
+  /** Every conversation, for the chat panel: the tile chats first, then each one's messages. */
+  async loadChats(): Promise<void> {
+    await this.loadTileChats();
+    await Promise.all(this.#conversations().map((c) => this.loadChat(c)));
+  }
+
+  /**
+   * The tile chats. One that is new here is loaded when the panel is open; one that went (removed
+   * here or in another tab) leaves the state, and the panel goes back to the assistant if it showed it.
+   */
+  async loadTileChats(): Promise<void> {
+    let tileChats: TileChat[];
+    try {
+      tileChats = (await this.#call<TileChatsResponse>('GET', '/api/chat/tiles')).tileChats;
+    } catch (error) {
+      this.#set({ chatError: errorWords(error) });
+      return;
+    }
+    const open = new Set<Conversation>([...CONVERSATIONS, ...tileChats.map((c) => c.conversation)]);
+    const keep = <T>(record: PerConversation<T>): PerConversation<T> =>
+      Object.fromEntries(Object.entries(record).filter(([c]) => open.has(c as Conversation))) as PerConversation<T>;
+    const before = new Set((this.#state.tileChats ?? []).map((c) => c.conversation));
+    this.#set({
+      tileChats,
+      chats: keep(this.#state.chats),
+      chatUnseen: keep(this.#state.chatUnseen),
+      outbox: keep(this.#state.outbox),
+      chatTab: open.has(this.#state.chatTab) ? this.#state.chatTab : DEFAULT_CONVERSATION,
+    });
+    for (const conversation of Object.keys(this.#keptChatText) as Conversation[]) if (!open.has(conversation)) delete this.#keptChatText[conversation];
+    // The panel has been opened: a tile chat that is new here is loaded like the others.
+    if (this.#state.chats.assistant) for (const c of tileChats) if (!before.has(c.conversation) && !this.#state.chats[c.conversation]) void this.loadChat(c.conversation);
+  }
+
+  /** Opens the chat of a tile (or finds the one that is open) and shows it. The hub's refusal is thrown. */
+  async openTileChat(widget: string, title?: string): Promise<TileChat> {
+    const { tileChat } = await this.#call<{ tileChat: TileChat }>('POST', '/api/chat/tiles', { widget, ...(title ? { title } : {}) });
+    await this.loadTileChats();
+    if (!this.#state.chats[tileChat.conversation]) await this.loadChat(tileChat.conversation);
+    this.setChatTab(tileChat.conversation);
+    return tileChat;
+  }
+
+  /**
+   * Removes a tile chat: its messages, its runs (waiting or running) and its agent session end on the
+   * hub. The hub's refusal is thrown; the list is read again either way.
+   */
+  async removeTileChat(widget: string): Promise<void> {
+    try {
+      await this.#call('DELETE', `/api/chat/tiles/${encodeURIComponent(widget)}`);
+    } finally {
+      await this.loadTileChats();
+    }
   }
 
   /** Shows a conversation in the panel; its dot goes. */
@@ -2601,7 +2676,14 @@ export class BoardClient implements DataSource {
   #chatEvent(event: ChatEvent): void {
     const conversation = event.conversation ?? 'builder';
     const chat = this.#state.chats[conversation];
-    if (!chat) return;
+    if (!chat) {
+      // A tile chat this page has not loaded yet (opened in another tab, say): it shows a dot.
+      if ('message' in event && conversation !== this.#state.chatTab && this.#state.chats.assistant) {
+        this.#set({ chatUnseen: { ...this.#state.chatUnseen, [conversation]: true } });
+        void this.loadTileChats();
+      }
+      return;
+    }
     // Three shapes: { message }, { run }, and { run: "<id>", event }.
     if ('message' in event) {
       if (chat.messages.some((m) => m.id === event.message.id)) return;
@@ -2688,7 +2770,7 @@ export class BoardClient implements DataSource {
   /** Sends the messages that wait for the workspace, while it is online; called again when it comes online. */
   #flushOutbox(): void {
     if (this.#flushing || !this.#state.board?.workspace?.online) return;
-    const waiting = CONVERSATIONS.filter((c) => this.#state.outbox[c]?.waiting === 'workspace');
+    const waiting = this.#conversations().filter((c) => this.#state.outbox[c]?.waiting === 'workspace');
     if (waiting.length === 0) return;
     this.#flushing = true;
     void (async () => {
@@ -3461,7 +3543,8 @@ export class BoardClient implements DataSource {
   readonly waitsUnsent = (): boolean => {
     const s = this.#state;
     return (
-      CONVERSATIONS.some((c) => s.outbox[c] !== null || (this.#keptChatText[c] ?? '').trim() !== '') ||
+      Object.values(s.outbox).some((o) => o != null) ||
+      Object.values(this.#keptChatText).some((text) => (text ?? '').trim() !== '') ||
       s.themePreview !== null ||
       s.pendingTheme !== null ||
       s.pendingLayout !== null ||
@@ -3469,7 +3552,7 @@ export class BoardClient implements DataSource {
     );
   };
 
-  keepChatText(text: Record<Conversation, string>): void {
+  keepChatText(text: Partial<Record<Conversation, string>>): void {
     this.#keptChatText = { ...text };
   }
 
