@@ -66,7 +66,8 @@
 //     answered with a notice and start no run; POST /api/chat/messages then answers 200
 //     { "message", "notice", "run": null }.
 //   - An end event may carry "model" (at most 100 characters), which the agent message keeps as
-//     "model", and "effortIgnored": true, which adds a notice. A run records "model" and "effort"
+//     "model", "effortIgnored": true, which adds a notice, and "modelAs" (a name that the run's
+//     model starts with, before a "-"), which adds a notice. A run records "model" and "effort"
 //     as sent. A failed run whose message names the model it was sent leaves a notice that names the
 //     setting.
 //   - Routines: "widget" (an own widget in the draft, or null; 409 widget_has_routine
@@ -178,7 +179,8 @@
 //     another host name also "probeRedirect". GET or HEAD of the probe's address counts as asking;
 //     its `/away` answers 302 to the widgets' origin and is not asking. GET /api/workspace/checks/:id/
 //     probe (workspace token) answers { "asked", "redirected" }, 404 unknown_check, 409 check_ended.
-//     The agents report may carry "separationRev" (1 to 1,000,000; none counts as 1); a result keeps
+//     The agents report has "models" for each agent (a list of at most 64 names), and may carry
+//     "separationRev" (1 to 1,000,000; none counts as 1); a result keeps
 //     the number, "separation" carries it as "separationRev", and another number reads "unconfirmed".
 //     The page's GET /api/agents/:agent/check (and its "unseen") is not in this mock.
 
@@ -350,6 +352,8 @@ export interface AgentState {
   internetLevels?: string[];
   /** The number of the way the runner runs the CLI. */
   separationRev?: number;
+  /** The models the CLI listed for its account. */
+  models: string[];
 }
 
 export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'];
@@ -499,7 +503,7 @@ export type RunEvent =
   | { type: 'activity'; label: string }
   | {
       type: 'end'; ok: boolean; text: string; error: { kind: ErrorKind; message: string } | null; commit: string | null; reverted?: string[]; stray?: string; moved?: string[];
-      model?: string; effortIgnored?: true;
+      model?: string; effortIgnored?: true; modelAs?: string;
     };
 
 export type RunKind = 'builder' | 'assistant' | 'routine';
@@ -1769,9 +1773,12 @@ export class MockHub {
         // may leave it out.
         const levels = (a as { internetLevels?: unknown })?.internetLevels;
         const levelsOk = levels === undefined || (Array.isArray(levels) && levels.every((l, i) => INTERNET_LEVELS.includes(l) && (i === 0 || INTERNET_LEVELS.indexOf(l) > INTERNET_LEVELS.indexOf(levels[i - 1]))));
+        // The models the CLI listed: a list of at most 64 names, which a report always has.
+        const models = (a as { models?: unknown })?.models;
+        const modelsOk = Array.isArray(models) && models.length <= 64 && models.every((m) => typeof m === 'string' && m.length > 0 && m.length <= 128);
         const valid =
           (AGENTS as readonly string[]).includes(name) &&
-          fields === 'detail,expiresAt,installed,method,signedIn,version' && levelsOk && revOk && saidOk &&
+          fields === 'detail,expiresAt,installed,method,models,signedIn,version' && levelsOk && revOk && saidOk && modelsOk &&
           typeof a.installed === 'boolean' &&
           (a.version === null || (typeof a.version === 'string' && a.version.length <= 64)) &&
           (a.signedIn === null || typeof a.signedIn === 'boolean') &&
@@ -1779,7 +1786,7 @@ export class MockHub {
           (a.expiresAt === null || isIso(a.expiresAt)) &&
           typeof a.detail === 'string' && a.detail.length <= 200;
         if (!valid) throw new ApiError(400, 'invalid_body', `Invalid report for agent "${name}"`);
-        report[name] = { installed: a.installed, version: a.version, signedIn: a.signedIn, method: a.method, expiresAt: a.expiresAt, detail: a.detail, ...(Array.isArray(levels) ? { internetLevels: levels as string[] } : {}), ...(typeof rev === 'number' ? { separationRev: rev } : {}) };
+        report[name] = { installed: a.installed, version: a.version, signedIn: a.signedIn, method: a.method, expiresAt: a.expiresAt, detail: a.detail, models: [...(models as string[])], ...(Array.isArray(levels) ? { internetLevels: levels as string[] } : {}), ...(typeof rev === 'number' ? { separationRev: rev } : {}) };
       }
       const changed = JSON.stringify(report) !== JSON.stringify(user.agents ?? null);
       user.agents = report;
@@ -2012,7 +2019,8 @@ export class MockHub {
             (stray === undefined || (typeof stray === 'string' && /^(?:\.board\/)?stray-[A-Za-z0-9_-]{1,100}\/?$/.test(stray))) &&
             pathList(moved) &&
             (e.model === undefined || (typeof e.model === 'string' && e.model.length > 0 && e.model.length <= 100)) &&
-            (e.effortIgnored === undefined || e.effortIgnored === true));
+            (e.effortIgnored === undefined || e.effortIgnored === true) &&
+            (e.modelAs === undefined || (typeof e.modelAs === 'string' && e.modelAs.length > 0 && e.modelAs.length <= 128)));
         if (!ok) throw new ApiError(400, 'invalid_events', `Invalid event: ${JSON.stringify(e).slice(0, 200)}`);
       }
       const ends = (events as RunEvent[]).findIndex((e) => e.type === 'end');
@@ -2062,6 +2070,9 @@ export class MockHub {
     const kind: RunKind = run.origin === 'routine' ? 'routine' : run.mode;
     if (end.effortIgnored) {
       this.addMessage(user, 'notice', `${run.agent} did not accept the thinking level "${run.effort}" (setting: ${kind}), so this run used its default. Change it in Settings, Models and internet.`, run.id, run.conversation);
+    }
+    if (end.modelAs && run.model && run.effort && run.model.startsWith(`${end.modelAs}-`)) {
+      this.addMessage(user, 'notice', `${run.agent} does not take the thinking level "${run.effort}" with the model "${run.model}", so this run used "${end.modelAs}" at "${run.effort}".`, run.id, run.conversation);
     }
     if (!end.ok && end.error?.kind === 'crash' && run.model && end.error.message.toLowerCase().includes(run.model.toLowerCase())) {
       this.addMessage(user, 'notice', `${run.agent} refused the model "${run.model}" (setting: ${kind}). Choose another in Settings, Models and internet, or with /model.`, run.id, run.conversation);

@@ -33,15 +33,15 @@ describe('agents report', () => {
     expect(s.user.agents).toEqual({
       // The internet levels each CLI can give an assistant or routine run; separationRev:
       // the number of the way the runner runs it.
-      claude: { installed: true, version: '2.1.326', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 },
-      codex: { installed: true, version: '0.172.0', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 2 },
-      cursor: { installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1 },
+      claude: { installed: true, version: '2.1.326', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] },
+      codex: { installed: true, version: '0.172.0', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 2, models: [] },
+      cursor: { installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, models: [] },
       // From its login file, through the image's program.
-      antigravity: { installed: true, version: '1.5.17', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 3 },
-      copilot: { installed: true, version: '1.0.116', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1 },
+      antigravity: { installed: true, version: '1.5.17', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 3, models: [] },
+      copilot: { installed: true, version: '1.0.116', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] },
       // The stand-in OpenCode, without a key (its status reads `opencode auth list`), run with its
       // tools as an allow list per kind of run.
-      opencode: { installed: true, version: '1.19.6', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2 },
+      opencode: { installed: true, version: '1.19.6', signedIn: false, method: null, expiresAt: null, detail: 'OpenCode has no API key yet. Put one in from a terminal of the workspace: opencode auth login, as the user opencode.', internetLevels: ['off', 'open'], separationRev: 2, models: [] },
     });
     expect(JSON.stringify(s.user.agents)).not.toContain('example.invalid');
     expect(s.user.events.filter((e) => e.type === 'agents')).toHaveLength(1);
@@ -51,7 +51,7 @@ describe('agents report', () => {
 
   it('a CLI that is missing from the image is reported as not installed', async () => {
     const s = await setup({ adapters: { codex: { ...ADAPTERS.codex, binary: 'board-test-no-such-cli' } } });
-    expect(s.user.agents!.codex).toEqual({ installed: false, version: null, signedIn: false, method: null, expiresAt: null, detail: 'Codex is not installed in this workspace.', internetLevels: ['off', 'search', 'open'], separationRev: 2 });
+    expect(s.user.agents!.codex).toEqual({ installed: false, version: null, signedIn: false, method: null, expiresAt: null, detail: 'Codex is not installed in this workspace.', internetLevels: ['off', 'search', 'open'], separationRev: 2, models: [] });
   });
 
   it('is checked again on its interval and sent when something changed', async () => {

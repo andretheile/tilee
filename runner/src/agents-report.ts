@@ -1,23 +1,32 @@
 // The agents report: for each CLI, whether it is installed, its version and
 // its login state, checked without spending model usage. Only our own short texts go into
-// `detail`; nothing a CLI prints is passed on, so no account name, email address or token can.
+// `detail`; nothing a CLI prints is passed on, so no account name, email address or token can. The
+// one exception is the names of the account's models where the CLI lists them, each a model name
+// that does not look private (cleanModelList).
 
 import { detailOf, say } from './said.ts';
 import { parseVersion, truncate } from './agents/common.ts';
+import { cleanModelList } from './model-names.ts';
 import type { Adapter, AgentName, AgentState, LoginState, RunCommand } from './agents/types.ts';
 import { AGENT_NAMES } from './agents/types.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import { sleep } from './timing.ts';
 
 export const DETAIL_MAX = 200;
 
-export async function checkAgent(adapter: Adapter, run: RunCommand): Promise<AgentState> {
+/**
+ * One CLI's state. `mayAsk`: whether the CLI may be asked for its models now (a signed-in agent
+ * that is not paused, whose time is not up, with no run going); otherwise the report keeps what an
+ * earlier listing of the same login gave.
+ */
+export async function checkAgent(adapter: Adapter, run: RunCommand, mayAsk: () => boolean = () => false): Promise<AgentState> {
   const version = await run(adapter.binary, ['--version'], { timeoutMs: 20_000, env: adapter.env });
   if (version.failure === 'missing') {
-    return { installed: false, version: null, signedIn: false, method: null, expiresAt: null, ...detailOf(say('agent.not_installed', { agent: adapter.label })) };
+    return { installed: false, version: null, signedIn: false, method: null, expiresAt: null, ...detailOf(say('agent.not_installed', { agent: adapter.label })), models: [] };
   }
   if (version.failure === 'timeout') {
-    return { installed: true, version: null, signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.no_answer', { agent: adapter.label })) };
+    return { installed: true, version: null, signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.no_answer', { agent: adapter.label })), models: [] };
   }
   const state = await adapter.status(run).catch((): LoginState => ({ signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.unreadable', { agent: adapter.label })) }));
   const detail = truncate(state.detail, DETAIL_MAX);
@@ -30,7 +39,21 @@ export async function checkAgent(adapter: Adapter, run: RunCommand): Promise<Age
     detail,
     // The code goes with the whole detail only.
     ...(state.detailSaid && detail === state.detail ? { detailSaid: state.detailSaid } : {}),
+    models: state.signedIn === true ? await listModels(adapter, run, mayAsk()) : [],
   };
+}
+
+/** The account's models, never later than the adapter's own time limit: a CLI that hangs costs the report no more. */
+async function listModels(adapter: Adapter, run: RunCommand, ask: boolean): Promise<string[]> {
+  if (!adapter.listModels) return [];
+  const done = new AbortController();
+  const late = sleep((adapter.listModelsMs ?? 0) + 1000, done.signal).then(() => [] as string[]);
+  try {
+    const names = await Promise.race([adapter.listModels(run, ask).catch(() => [] as string[]), late]);
+    return cleanModelList(adapter.name, names);
+  } finally {
+    done.abort();
+  }
 }
 
 export class AgentMonitor {
@@ -42,10 +65,14 @@ export class AgentMonitor {
   private following: Promise<Record<AgentName, AgentState>> | null = null;
   private stopped = false;
 
-  constructor(adapters: Readonly<Record<AgentName, Adapter>>, run: RunCommand, log: Logger) {
+  private readonly mayAsk: (agent: AgentName) => boolean;
+
+  /** `mayAsk`: whether a CLI may be asked for its account's models now (checkAgent). */
+  constructor(adapters: Readonly<Record<AgentName, Adapter>>, run: RunCommand, log: Logger, mayAsk: (agent: AgentName) => boolean = () => false) {
     this.adapters = adapters;
     this.run = run;
     this.log = log;
+    this.mayAsk = mayAsk;
   }
 
   /** The last report, checking first when there is none. */
@@ -72,9 +99,9 @@ export class AgentMonitor {
       try {
         const states = await Promise.all(
           AGENT_NAMES.map((name) =>
-            checkAgent(this.adapters[name], this.run).catch((error: unknown) => {
+            checkAgent(this.adapters[name], this.run, () => this.mayAsk(name)).catch((error: unknown) => {
               this.log.warn('agents.check-failed', { agent: name, error: errorText(error) });
-              return { installed: false, version: null, signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.not_checked')) } satisfies AgentState;
+              return { installed: false, version: null, signedIn: null, method: null, expiresAt: null, ...detailOf(say('agent.not_checked')), models: [] } satisfies AgentState;
             }),
           ),
         );
