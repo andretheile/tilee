@@ -11,10 +11,12 @@ const EXEC = path.join(RUNNER_DIR, 'exec');
 const py = (code: string) => spawnSync('python3', ['-I', '-B', '-c', `import json, sys; sys.path.insert(0, ${JSON.stringify(EXEC)}); import board_exec as b\n${code}`], { encoding: 'utf8' });
 
 describe('a widget\'s secrets named like a provider\'s key reach its script', () => {
-  const NAMES = ['OPENROUTER_API_KEY', 'OPENCODE_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY', 'TOGETHER_API_KEY', 'FIREWORKS_API_KEY', 'OLLAMA_HOST', 'OLLAMA_API_KEY', 'LM_STUDIO_HOST'];
+  const NAMES = ['OPENROUTER_API_KEY', 'OPENCODE_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'TOGETHER_API_KEY', 'FIREWORKS_API_KEY', 'OLLAMA_HOST', 'OLLAMA_API_KEY', 'LM_STUDIO_HOST'];
 
   it('the page and the runner take each name, and the exec service hands every one to the script', () => {
     for (const name of NAMES) expect(secretNameProblem(name), name).toBeNull();
+    // Grok Build's own key is no secret's name, like the keys of the other agents that have a login here.
+    expect(secretNameProblem('XAI_API_KEY')).toBe('a secret name may not start with XAI_');
     const r = py(`print(json.dumps(sorted(b.filter_env('script', {${NAMES.map((n) => `'${n}': 'v'`).join(', ')}, 'WEATHER_KEY': 'w'}))))`);
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(r.stdout.trim())).toEqual([...NAMES, 'WEATHER_KEY'].sort());
