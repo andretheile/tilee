@@ -78,6 +78,7 @@ export const de = {
   Handle: 'Benutzername',
   Internet: 'Internet',
   Invitations: 'Einladungen',
+  Accounts: 'Konten',
   'Keep it': 'Behalten',
   'Loading…': 'Wird geladen …',
   Look: 'Aussehen',
@@ -1348,6 +1349,7 @@ export const de = {
   'people groups audience#search': 'Personen Gruppen Publikum',
   'privacy shown name#search': 'Privatsphäre Name zeigen',
   'invite link new account#search': 'einladen Link neues Konto',
+  'users people members delete mail address handle#search': 'Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername',
   'GitHub gallery pull request#search': 'GitHub Galerie Pull-Request',
   'mail password forgotten code#search': 'E-Mail Passwort vergessen Code',
   'clock time summer time#search': 'Uhr Uhrzeit Sommerzeit',
@@ -1370,6 +1372,8 @@ export const de = {
   'Your board as other people may see it, at an address of its own.': 'Dein Board, wie andere es sehen dürfen, unter einer eigenen Adresse.',
   "Make a link for someone you'd like to invite. Each link makes one account with its own workspace.":
     'Erstelle einen Link für jemanden, den du einladen möchtest. Jeder Link ergibt ein Konto mit eigenem Arbeitsbereich.',
+  'Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.':
+    'Jedes Konto auf diesem Server, mit seiner E-Mail-Adresse, wie es hierherkam, und seinem Arbeitsbereich. Nur Admins sehen diese Liste.',
 
   // --- Settings: Look ------------------------------------------------------------------------------
   // Ob der Arbeitsbereich schlafen darf (Vertrag, Abschnitt 88), auch in der Agenten-Ansicht
@@ -2219,6 +2223,67 @@ export const de = {
   'Not yet': 'Noch nicht',
   Removed: 'Entfernt',
   '“{note}”': '„{note}“',
+
+  // --- Settings, Accounts: every account on the server (Accounts.tsx) -----------------------------
+  'Registered by themselves': 'Selbst registriert',
+  'Made as a page account': 'Als Seitenkonto erstellt',
+  'Came by an invitation (its record is gone after 90 days)': 'Kam über eine Einladung (ihr Eintrag ist nach 90 Tagen weg)',
+  'Invited by {handle}': 'Eingeladen von {handle}',
+  'Invited with the admin command': 'Eingeladen mit dem Admin-Befehl',
+  awake: 'wach',
+  'falling asleep': 'schläft ein',
+  asleep: 'schläft',
+  waking: 'wacht auf',
+  'Workspace on the server': 'Arbeitsbereich auf dem Server',
+  'Workspace on their own computer': 'Arbeitsbereich auf dem eigenen Computer',
+  'Board on the hub': 'Board auf dem Server',
+  'last heard from {when}': 'zuletzt gemeldet {when}',
+  'never heard from': 'hat sich nie gemeldet',
+  'The handle did not match: nothing was deleted.': 'Der Benutzername passt nicht: Es wurde nichts gelöscht.',
+  'There is no account {handle} any more.': 'Es gibt kein Konto {handle} mehr.',
+  '{handle} is being deleted already.': '{handle} wird schon gelöscht.',
+  'Refused: {handle} is the last manager of the page accounts {pages}, which would be deleted with it. Choose to delete them too, or give them another manager first.':
+    'Abgelehnt: {handle} verwaltet als Letzter die Seitenkonten {pages}, die mit gelöscht würden. Wähle, sie mit zu löschen, oder gib ihnen zuerst jemand anderen zum Verwalten.',
+  'Refused: its page accounts changed meanwhile ({pages}); try again.': 'Abgelehnt: Seine Seitenkonten haben sich inzwischen geändert ({pages}). Versuch es noch einmal.',
+  'Refused: {handle} is named in ADMINS. Take it out of ADMINS and restart the hub first.':
+    'Abgelehnt: {handle} steht in ADMINS. Nimm den Benutzernamen zuerst aus ADMINS heraus und starte den Server neu.',
+  'Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.':
+    'Nur Admins sehen diese Liste und ihre E-Mail-Adressen. Einladungen und ihre Notizen findest du unter {place}.',
+  'Find an account': 'Konto suchen',
+  'Handle, name or e-mail address': 'Benutzername, Name oder E-Mail-Adresse',
+  '{handle} is being deleted. The server carries it out now.': '{handle} wird gelöscht. Der Server erledigt das jetzt.',
+  'No account matches.': 'Kein Konto passt.',
+  'Show {n} more': '{n} weitere zeigen',
+  'confirmed {date}': 'bestätigt am {date}',
+  'A page account has no e-mail address': 'Ein Seitenkonto hat keine E-Mail-Adresse',
+  'No e-mail address': 'Keine E-Mail-Adresse',
+  'Page account': 'Seitenkonto',
+  'managed by {handles}': 'verwaltet von {handles}',
+  'no manager left': 'niemand verwaltet es mehr',
+  Person: 'Person',
+  'made {date}': 'erstellt am {date}',
+  'last seen {when}': 'zuletzt da {when}',
+  'no session now': 'gerade nicht angemeldet',
+  You: 'Du',
+  Administrator: 'Admin',
+  Suspended: 'Gesperrt',
+  'Being deleted': 'Wird gelöscht',
+  'Delete the account {handle}': 'Das Konto {handle} löschen',
+  'Deleting the page account {handle} cannot be undone: its board, its tiles and their data, its page, sites and shares go. Its managers stay. Nobody can take the handle for 12 months.':
+    'Das Löschen des Seitenkontos {handle} lässt sich nicht rückgängig machen: Sein Board, seine Kacheln und ihre Daten, seine Seite, Sites und Freigaben verschwinden. Wer es verwaltet, bleibt. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
+  'Deleting {handle} cannot be undone: the board, its tiles and their data, the chats, routines, shares and lists, the page and sites, the e-mail address and passkeys go. Nobody can take the handle for 12 months.':
+    'Das Löschen von {handle} lässt sich nicht rückgängig machen: Das Board, seine Kacheln und ihre Daten, die Chats, Routinen, Freigaben und Listen, die Seite und Sites, die E-Mail-Adresse und Passkeys verschwinden. Niemand kann den Benutzernamen 12 Monate lang nehmen.',
+  'The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.':
+    'Den Arbeitsbereich von {handles} auf dem Server entfernt der Provisioner, oder er wartet unter „Zu entfernende Arbeitsbereiche“ in {place}.',
+  'The workspace on their own computer of {handles} is disconnected; its files stay on that computer.':
+    'Der Arbeitsbereich von {handles} auf dem eigenen Computer wird getrennt; seine Dateien bleiben auf diesem Computer.',
+  '{n} tile shared with others goes for them too.|{n} tiles shared with others go for them too.':
+    '{n} mit anderen geteilte Kachel verschwindet auch für sie.|{n} mit anderen geteilte Kacheln verschwinden auch für sie.',
+  '{address} gets one mail that says the person who runs this server deleted the account.':
+    '{address} bekommt eine E-Mail, die sagt, dass die Person, die diesen Server betreibt, das Konto gelöscht hat.',
+  '{handle} is the only manager of these page accounts:': '{handle} verwaltet diese Seitenkonten als Einziger:',
+  'Delete these page accounts too': 'Diese Seitenkonten mit löschen',
+  'Delete {handle} for good': '{handle} endgültig löschen',
 
   // --- Page accounts -------------------------------------------------------------------------------
   'You are working on {name} {handle}, a page account, as {actor}.': 'Du arbeitest an {name} {handle}, einem Seitenkonto, als {actor}.',

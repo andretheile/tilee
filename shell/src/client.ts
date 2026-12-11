@@ -57,6 +57,8 @@ import {
   type HistoryResponse,
   type InternetSettings,
   type InvitationsResponse,
+  type AdminAccountsResponse,
+  type AdminDeletionPreview,
   type LinkInfo,
   type NewInvitationResponse,
   type OnboardingResponse,
@@ -2583,6 +2585,24 @@ export class BoardClient implements DataSource {
   async retryWorkspace(handle: string): Promise<void> {
     await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
     await this.loadInvitations();
+  }
+
+  // --- every account on the hub, for administrators --------------------------------------
+
+  /** Every account, newest first, with its address. */
+  adminAccounts(): Promise<AdminAccountsResponse> {
+    return this.#call<AdminAccountsResponse>('GET', '/api/admin/accounts');
+  }
+
+  /** What a deletion of the account takes with it, or why the hub refuses it. */
+  adminDeletionPreview(handle: string): Promise<AdminDeletionPreview> {
+    return this.#call<AdminDeletionPreview>('GET', `/api/admin/accounts/${encodeURIComponent(handle)}/deletion`);
+  }
+
+  /** Deletes another account, with the handle typed again, the administrator's password and the page accounts that go with it. */
+  async adminDeleteAccount(handle: string, password: string, typed: string, pageAccounts: readonly string[]): Promise<void> {
+    // Not #call: a wrong password is a 401 that must not sign the administrator out.
+    await send('DELETE', `/api/admin/accounts/${encodeURIComponent(handle)}`, { handle: typed, password, pageAccounts }, false);
   }
 
   // --- chat (server mode) ----------------------------------------------------------------
