@@ -166,11 +166,10 @@ describe("the models a workspace's CLI listed", () => {
     expect(notice.notice.text).toMatch(/Choices: gemini-4-neon-high\b/);
   });
 
-  it('a report without them, or with too many, is refused', async () => {
-    const { models: _, ...without } = REPORT.agents.claude;
-    const missing = await report({ agents: { ...REPORT.agents, claude: without } });
-    expect(missing.status).toBe(400);
-    expect(missing.body.error.message).toBe('agents.claude.models: models is a list of model names');
+  it('a report without them (an older runner) counts with no models; one with too many is refused', async () => {
+    const { models: _, ...without } = antigravity(['gemini-4-neon-high']).agents.antigravity;
+    expect((await report({ agents: { ...REPORT.agents, antigravity: without } })).status).toBe(200);
+    expect((await choices()).antigravity.models).toEqual([]);
     const many = await report(antigravity(Array.from({ length: 65 }, (_, i) => `m-${i}`)));
     expect(many.status).toBe(400);
     expect(many.body.error.message).toBe('agents.antigravity.models: models has at most 64 names');

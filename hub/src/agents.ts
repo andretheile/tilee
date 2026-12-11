@@ -31,10 +31,13 @@ const stateSchema = z.object(
       .refine((levels) => new Set(levels).size === levels.length, { error: 'internetLevels names each level once' }),
     // The number of the way the runner runs this CLI; a check's result counts for it.
     separationRev: z.number({ error: 'separationRev is a whole number' }).int({ error: 'separationRev is a whole number' }).min(1).max(1_000_000),
-    // The models the CLI listed for its account; checked again by cleanAgentState.
+    // The models the CLI listed for its account; checked again by cleanAgentState. A runner that is
+    // older than this hub (a workspace on a person's own computer is updated by that person) sends
+    // none: its report counts, with no models.
     models: z
       .array(z.string({ error: 'models holds model names' }), { error: 'models is a list of model names' })
-      .max(MODEL_LIST_MAX, { error: `models has at most ${MODEL_LIST_MAX} names` }),
+      .max(MODEL_LIST_MAX, { error: `models has at most ${MODEL_LIST_MAX} names` })
+      .default([]),
   },
   { error: 'each agent must be { "installed", "version", "signedIn", "method", "expiresAt", "detail", "internetLevels", "separationRev", "models" }' },
 );
