@@ -5,10 +5,10 @@
 // width and with the keyboard alone, and the invitation once in German.
 
 import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import { codeOf, newBrowserContext, nthMail, PRIVACY_TEXT, registered, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
 import { settingsEntry, settingsList } from '../support/menu.ts';
+import { G } from '../support/german.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -21,16 +21,6 @@ const test = base.extend<object, { mail: MailHub }>({
     { scope: 'worker' },
   ],
 });
-
-const catalog: Record<string, string> = de;
-/** The German of a sentence of the page, with its values. */
-function G(key: string, values: Record<string, string | number> = {}): string {
-  const german = catalog[key];
-  if (german === undefined) throw new Error(`no German for ${JSON.stringify(key)}`);
-  const [one, other = one] = german.split('|') as [string, string?];
-  const form = 'n' in values && german.includes('|') ? (values.n === 1 ? one : other!) : german;
-  return form.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
-}
 
 let addresses = 0;
 const fresh = (local: string) => `${local}${++addresses}-${Date.now() % 100000}@example.org`;

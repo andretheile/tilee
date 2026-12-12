@@ -7,19 +7,9 @@
 // pages say no number; servers of invited people are mail.spec.ts's and server.spec.ts's.
 
 import type { Browser, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
-
-const catalog: Record<string, string> = de;
-/** The German of a sentence of the page, with its values. */
-function G(key: string, values: Record<string, string | number> = {}): string {
-  const german = catalog[key];
-  if (german === undefined) throw new Error(`no German for ${JSON.stringify(key)}`);
-  const [one, other = one] = german.split('|') as [string, string?];
-  const form = 'n' in values && german.includes('|') ? (values.n === 1 ? one : other!) : german;
-  return form.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
-}
+import { G } from '../support/german.ts';
 
 const LEFT = '{n} board is left on this server.|{n} boards are left on this server.';
 const NONE = 'No board is left on this server right now.';

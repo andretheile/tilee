@@ -12,14 +12,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { readZip } from '../../hub/src/zip.ts';
-import { de } from '../../shell/src/i18n/de.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, expect, test } from '../support/server.ts';
+import { G } from '../support/german.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
-const catalog: Record<string, string> = de;
-/** The German of a sentence without places. */
-const G = (english: string) => catalog[english] ?? english;
 
 /** A made-up key of a tile's script, as the workspace keeps it. */
 const KEY = 'made-up-export-key-1f7a93c2';
@@ -156,7 +153,7 @@ test('a workspace that cannot give its files: the page says why and gives what t
   await expect(dialog.getByRole('heading', { name: G('Download your tiles') })).toBeVisible();
   // Both parts at a phone's width: nothing of either runs out of the screen.
   const deletion = dialog.getByTestId('delete-account');
-  await expect(deletion.getByTestId('download-first')).toHaveText(`${G('You can {download} first.').replace('{download}', G('download your tiles'))}`);
+  await expect(deletion.getByTestId('download-first')).toHaveText(`${G('You can {download} first.', { download: G('download your tiles') })}`);
   for (const shown of [dialog.getByRole('button', { name: G('Download my tiles') }), deletion.getByRole('button', { name: G('Delete account') }), deletion.getByTestId('download-first')]) {
     await shown.scrollIntoViewIfNeeded();
     const box = (await shown.boundingBox())!;

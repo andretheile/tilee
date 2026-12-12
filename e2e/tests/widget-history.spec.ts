@@ -5,18 +5,10 @@
 // alone. A fake runner (support/fake-runner.ts) plays the workspace, as the real runner reports.
 
 import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import type { Files } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test } from '../support/server.ts';
 import { boardHistory } from '../support/menu.ts';
-
-const catalog: Record<string, string> = de;
-/** The German of a sentence of the page, with its values. */
-function G(key: string, values: Record<string, string> = {}): string {
-  const german = catalog[key];
-  if (german === undefined) throw new Error(`no German for ${JSON.stringify(key)}`);
-  return german.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
-}
+import { G } from '../support/german.ts';
 
 const hour = 3600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * hour).toISOString();

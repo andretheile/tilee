@@ -8,11 +8,10 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { G } from '../support/german.ts';
 
-const G = (key: keyof typeof de): string => de[key];
 const SHOTS = process.env.SHOTS_DIR;
 
 async function inBoth(page: Page, name: string, target: Locator) {
@@ -188,7 +187,7 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
   const { page, runner } = await ready(world, 'ade');
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  const list = await openJobs(page, G('Jobs of {title}').replace('{title}', 'Example Sync'));
+  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }));
   const item = list.locator('[data-job="since"]');
   await item.getByLabel('From which day').fill('2024-03-15');
   await item.getByRole('button', { name: G('Start') }).click();

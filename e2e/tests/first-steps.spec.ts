@@ -13,13 +13,11 @@ import path from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
-import { de } from '../../shell/src/i18n/de.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, boardFiles, createAccount, expect, PASSWORD, signIn, test as base, uniqueHandle } from '../support/server.ts';
 import { chooseInMenu, menuEntry, openSetting } from '../support/menu.ts';
-
-const G = (key: keyof typeof de): string => de[key];
+import { G } from '../support/german.ts';
 
 interface Hybrid {
   mail: MailHub;

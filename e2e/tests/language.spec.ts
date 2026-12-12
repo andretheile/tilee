@@ -9,27 +9,12 @@
 // passing when the owner corrects the German.
 
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
 import { boardHistory, openSetting, openSettings } from '../support/menu.ts';
-
-const catalog: Record<string, string> = de;
-
-/** The German of a sentence of the page, with its values, as the page shows it. */
-function G(key: string, values: Record<string, string | number> = {}): string {
-  const german = catalog[key];
-  if (german === undefined) throw new Error(`no German for ${JSON.stringify(key)}`);
-  const [one, other = one] = german.split('|') as [string, string?];
-  const form = 'n' in values && german.includes('|') ? (values.n === 1 ? one : other!) : german;
-  return form.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = values[name];
-    if (value === undefined) throw new Error(`no value for {${name}} in ${key}`);
-    return typeof value === 'number' ? new Intl.NumberFormat('de-DE').format(value) : value;
-  });
-}
+import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
