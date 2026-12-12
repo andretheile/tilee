@@ -129,9 +129,9 @@ describe('compose.workspace.yaml is what a server gives each workspace, point by
 
   it('the image\'s build fails when anything it copies holds a token\'s form, whatever its name', () => {
     const dockerfile = fs.readFileSync(path.join(ROOT, 'docker', 'workspace.Dockerfile'), 'utf8');
-    expect(dockerfile).toMatch(/RUN if grep -rsEIl 'bw_\[A-Za-z0-9_-\]\{43\}' \/opt\/board \/etc\/board [^\n]*; then[^\n]*exit 1; fi/);
+    expect(dockerfile).toMatch(/RUN if grep -rsEIl '\(bw\|bc\)_\[A-Za-z0-9_-\]\{43\}' \/opt\/board \/etc\/board [^\n]*; then[^\n]*exit 1; fi/);
     // What the image copies holds none today (the scan would refuse the repository itself otherwise).
-    const found = spawnSync('grep', ['-rEIl', 'bw_[A-Za-z0-9_-]{43}', 'runner/exec', 'workspace-template', 'docker'], { cwd: ROOT, encoding: 'utf8' });
+    const found = spawnSync('grep', ['-rEIl', '(bw|bc)_[A-Za-z0-9_-]{43}', 'runner/exec', 'workspace-template', 'docker'], { cwd: ROOT, encoding: 'utf8' });
     expect(found.stdout).toBe('');
   });
 

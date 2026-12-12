@@ -530,3 +530,47 @@ describe('the runner as a connector', () => {
     expect(hub.dataWrites).toEqual(['nosy']);
   });
 });
+
+// ---------------------------------------------------------------- compose.connector.yaml
+
+describe('compose.connector.yaml', () => {
+  const ROOT = path.resolve(RUNNER_DIR, '..');
+  const compose = fs.readFileSync(path.join(ROOT, 'compose.connector.yaml'), 'utf8');
+  const service = (name: string) => {
+    const lines = compose.split('\n').filter((l) => !l.trimStart().startsWith('#'));
+    const start = lines.findIndex((l) => l === `  ${name}:`);
+    expect(start, name).toBeGreaterThan(-1);
+    const end = lines.findIndex((l, i) => i > start && /^ {0,2}\S/.test(l));
+    return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
+  };
+  const prep = service('connector-prep');
+  const connector = service('connector');
+
+  it('prepares with no network and four rights, the token from its file and from no environment', () => {
+    expect(prep).toContain('network_mode: none');
+    expect(prep).toMatch(/cap_drop:\n\s+- ALL\n\s+cap_add:\n\s+- CHOWN\n\s+- DAC_OVERRIDE\n\s+- FOWNER\n\s+- FSETID/);
+    expect(prep).toContain('no-new-privileges:true');
+    expect(prep).toMatch(/- forward\n\s+- --connector\n\s+- --token-file\n\s+- \/run\/secrets\/connector_token/);
+    expect(compose).toMatch(/^secrets:\n {2}connector_token:\n {4}file: \.\/connector-token$/m);
+    expect(compose).not.toMatch(/BOARD_TOKEN|bc_[A-Za-z0-9_-]{43}/);
+  });
+
+  it('starts the workspace\'s image without agent programs as a connector, with three rights, a small memory limit and a restart on 75', () => {
+    expect(connector).toMatch(/image: \$\{TILEE_WORKSPACE_IMAGE:-tilee-workspace:local\}/);
+    expect(connector).toContain('dockerfile: docker/workspace.Dockerfile');
+    for (const cli of ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT', 'OPENCODE']) expect(connector).toContain(`WITH_${cli}: "0"`);
+    expect(connector).toContain('command: ["--connector"]');
+    expect(connector).toMatch(/cap_drop:\n\s+- ALL\n\s+cap_add:\n\s+- SETUID\n\s+- SETGID\n\s+- NET_ADMIN/);
+    expect(connector).toContain('restart: unless-stopped');
+    expect(connector).toMatch(/mem_limit: \$\{BOARD_CONNECTOR_MEMORY:-512m\}\n\s+memswap_limit: \$\{BOARD_CONNECTOR_MEMORY:-512m\}/);
+    expect(connector).not.toMatch(/ports:|privileged|docker\.sock|network_mode/);
+    for (const line of connector.split('\n').filter((l) => /^\s+- \S+:\//.test(l))) expect(line).toMatch(/^\s+- connector-home:\/home$/);
+  });
+
+  it('the token file is in no build context and no commit', () => {
+    for (const f of ['.dockerignore', ...fs.readdirSync(path.join(ROOT, 'docker')).filter((n) => n.endsWith('.dockerignore')).map((n) => path.join('docker', n))]) {
+      expect(fs.readFileSync(path.join(ROOT, f), 'utf8'), f).toMatch(/^connector-token$/m);
+    }
+    expect(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8')).toMatch(/^\/connector-token$/m);
+  });
+});
