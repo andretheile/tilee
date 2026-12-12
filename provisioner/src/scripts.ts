@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { HANDLE_PATTERN, MACHINE_PATTERN, WORKSPACE_TOKEN_PATTERN, redact } from './checks.ts';
 import { baseEnvironment, runProgram, type BaseEnvironment, type RunResult } from './run.ts';
-import { namedRuntime, type Settings } from './config.ts';
+import type { Settings } from './config.ts';
 import { CONTAINER_ID_PATTERN } from './state.ts';
 
 export const STEPS = ['network', 'volumes', 'prepare', 'start'] as const;
@@ -42,8 +42,6 @@ export function scriptEnvironment(opts: ScriptOptions): Record<string, string> {
     BOARD_WS_ALLOWANCE: s.allowance,
     BOARD_WS_SUBNETS: s.subnets,
     BOARD_WS_SUBNET_SIZE: s.subnetSize,
-    // Only a runtime the provisioner names itself; never Docker's default.
-    ...(namedRuntime(s) ? { BOARD_WS_RUNTIME: namedRuntime(s) } : {}),
     // A create runs in a container without network and reads no route itself.
     ...(s.routesChecked ? { BOARD_WS_ROUTES_CHECKED: s.routesChecked } : {}),
   });

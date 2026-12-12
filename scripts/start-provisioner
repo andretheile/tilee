@@ -95,7 +95,7 @@ machine="${machine:-main}"
 # Its settings, from the environment or .env, each only when set; the provisioner checks them all at
 # its start and refuses to run with a wrong one.
 settings=(--env "PROVISION_SOCKET=$socket" --env "PROVISION_TOKEN_FILE=/run/secrets/provisioner-token" --env "PROVISION_MACHINE=$machine" --env "PROVISION_HUB_CONTAINER=$HUB_CONTAINER")
-for name in PROVISION_IMAGE PROVISION_RUNTIME PROVISION_MEMORY PROVISION_CPUS PROVISION_PIDS PROVISION_ALLOWANCE PROVISION_MAX_WORKSPACES \
+for name in PROVISION_IMAGE PROVISION_MEMORY PROVISION_CPUS PROVISION_PIDS PROVISION_ALLOWANCE PROVISION_MAX_WORKSPACES \
   PROVISION_MEMORY_BUDGET PROVISION_CREATES_PER_DAY PROVISION_REMOVES_PER_DAY PROVISION_GRACE_DAYS PROVISION_REMOVE PROVISION_SLEEP \
   PROVISION_TEST_SLEEP_YOUNG_SECONDS PROVISION_TEST_SLEEP_STOPS_PER_HOUR \
   PROVISION_SUBNETS PROVISION_SUBNET_SIZE; do
@@ -126,30 +126,6 @@ case "$(route_reach)" in
   *) die "the routes of the machine Docker runs on cannot be read from here (inside a container, or with a Docker elsewhere): run scripts/start-provisioner on that machine; nothing was changed" ;;
 esac
 settings+=(--env "PROVISION_ROUTES_CHECKED=$routes_checked")
-
-# The runtime its workspaces run under, when PROVISION_RUNTIME names one: one of the
-# provisioner's list (provisioner/src/config.ts, RUNTIMES), and one this machine's Docker has, looked
-# at here before anything changes (a name Docker does not know would show only as every create
-# failing).
-PROVISION_RUNTIMES=(runc)
-runtime="$(env_setting PROVISION_RUNTIME)"
-if [[ -n "$runtime" ]]; then
-  taken=0
-  for known in "${PROVISION_RUNTIMES[@]}"; do
-    if [[ "$runtime" == "$known" ]]; then taken=1; fi
-  done
-  [[ "$taken" == 1 ]] \
-    || die "PROVISION_RUNTIME names no runtime the provisioner takes (${PROVISION_RUNTIMES[*]}); leave it out for Docker's default; nothing was changed"
-  docker_has_runtime "$runtime" \
-    || die "Docker on this machine has no runtime $runtime (PROVISION_RUNTIME; docker info lists the runtimes it has); nothing was changed"
-  # Runc is Docker's default, which the provisioner never names; a workspace an administrator
-  # moved to another runtime by hand keeps that one when the provisioner makes it again.
-  if [[ "$runtime" == runc ]]; then
-    echo "PROVISION_RUNTIME=runc is Docker's default: the provisioner names no runtime, and a workspace moved to another by hand keeps it"
-  else
-    echo "The workspaces it makes run under the runtime $runtime (PROVISION_RUNTIME)"
-  fi
-fi
 
 # The workspaces it makes are other people's: none of them may run without its memory limit,
 # and PROVISION_MEMORY_BUDGET counts limits that hold. Looked at here before anything changes;

@@ -731,7 +731,7 @@ A workspace's container runs under Docker's own runtime, `runc`, the only runtim
 - `BOARD_WS_RUNTIME=<name> scripts/add-workspace <handle>` starts a workspace under another runtime that Docker has (`docker info` lists them). Do that only with a runtime you have checked yourself: that the workspace starts under it, and that the container tests pass under it, above all the one in which the assistant's user reaches no network (`BOARD_CONTAINER_TEST=1 BOARD_TEST_RUNTIME=<name> pnpm --filter @tilee/runner exec vitest run test/containers.test.ts`, on a machine for tests).
 - `--recreate`, `scripts/update-workspaces` and `scripts/import-workspace --replace` keep the runtime of the container they replace; `BOARD_WS_RUNTIME` names another, and `BOARD_WS_RUNTIME=runc` puts it back on Docker's default. `BOARD_WS_RUNTIME=<name> scripts/update-workspaces` moves every workspace it updates.
 - A runtime Docker does not have stops each of these scripts before anything changes. Nothing falls back to Docker's default by itself.
-- The provisioner takes only `runc` (`PROVISION_RUNTIME`); a workspace of the provisioner's that you moved by hand keeps its runtime when the provisioner makes its container again, and `board-provisioner status` names it.
+- The provisioner names no runtime, so its workspaces run under Docker's default, `runc`; a workspace of the provisioner's that you moved by hand keeps its runtime when the provisioner makes its container again, and `board-provisioner status` names it.
 
 **gVisor (`runsc`) does not work with this image.** gVisor's network stack has no netfilter socket, so the start program cannot set the packet filter for the assistant's user and refuses to start, as it must (`board-start: could not set the packet filter rule for quiet`); the container then restarts again and again.
 
@@ -811,7 +811,6 @@ In `.env`, each optional; `scripts/start-provisioner` hands them to the containe
 | `PROVISIONER_SOCKET` | Switches it on, for the hub and the provisioner both | off |
 | `PROVISION_MACHINE` | This machine's name: the label `board.provisioned=<machine>` on what it makes, and the name of its token in the hub | `main` |
 | `PROVISION_IMAGE` | The workspace image it starts; never pulled | `board-workspace:latest` |
-| `PROVISION_RUNTIME` | The runtime of the workspaces it makes. Only `runc` is taken, which is the same as not setting it ([Another runtime](#another-runtime)) | Docker's default, `runc` |
 | `PROVISION_MEMORY`, `PROVISION_CPUS`, `PROVISION_PIDS` | The limits of each workspace it makes (by hand, `scripts/add-workspace` defaults to `2g`) | `1536m`, `2`, `1024` |
 | `PROVISION_ALLOWANCE` | The allowance for each workspace's file space and database | `8g` |
 | `PROVISION_MAX_WORKSPACES` | How many workspace containers this machine holds, those made by hand included | `8` |
