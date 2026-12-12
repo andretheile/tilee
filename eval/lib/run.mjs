@@ -1,0 +1,270 @@
+// Runs tasks against a hub as a signed-in test account, the way its page would: it sets the board up
+// (restores a version from the history, takes gallery starters, places the task's tiles, writes
+// their data), starts a fresh conversation, sends the message, waits for the run to end, and reads
+// back the answer, the published board, the tiles' data and pages, and the board's problems.
+//
+// The board of each task is made once per invocation and kept as a commit of the board's history
+// (the "baseline"); every repetition starts by restoring it. At the end the board is restored to
+// what it was before. The tiles' data, which lives at the hub and not in the history, is written
+// before every repetition.
+
+import { randomUUID } from 'node:crypto';
+import { dateIn } from '../../gallery/render.mjs';
+import { HubError } from './hub.mjs';
+import { resolveTask } from './tasks.mjs';
+import { runChecks } from './checks.mjs';
+
+const ENDED = ['done', 'failed', 'cancelled'];
+
+/** The names of every tile placed on a board, sub-tiles included. */
+export function pinnedNames(pinned) {
+  const out = new Set();
+  const walk = (value) => {
+    if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') {
+      if (typeof value.widget === 'string') out.add(value.widget);
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(pinned);
+  return out;
+}
+
+/** What a board shows, to compare: its placed tiles and its widgets' revisions. */
+const shape = (board) => JSON.stringify({ pinned: [...pinnedNames(board.board?.pinned)].sort(), widgets: Object.entries(board.widgets ?? {}).map(([n, w]) => `${n}@${w.revision}`).sort() });
+
+/**
+ * The account, today in its time zone, the board as it was before anything was changed, and an
+ * empty board to start every task from. Nothing is placed on the empty board; the folders of the
+ * tiles that were there stay in the workspace. A layout edit from the page is committed by the
+ * runner up to a minute later (runner/src/board-edit.ts), so this waits for that commit once.
+ */
+export async function openSession(hub, log) {
+  const me = await hub.get('/api/me');
+  const timeZone = me.timezone ?? 'UTC';
+  await hub.openEvents();
+  const history = await hub.get('/api/history');
+  if (!history.workspace?.online) throw new Error('the account\'s workspace is not connected; start it first (a run needs its runner)');
+  const before = history.head;
+  if (!before) throw new Error('the board has no history yet; open it once in the browser first');
+  log(`Board before: ${before.slice(0, 7)}; today is ${dateIn(timeZone)} (${timeZone}).`);
+  const session = { me, timeZone, before, empty: before, baselines: new Map() };
+  const board = await hub.get('/api/board');
+  if (board.board.pinned.length > 0) {
+    log('Clearing the board (the runner commits a layout edit within a minute) …');
+    await hub.paced(() => hub.triggered('PUT', '/api/layout', { pinned: [] }, 'clearing the board'));
+    session.empty = await hub.untilHead((head) => head !== before, 120_000, 'the commit of the cleared board');
+    await hub.untilBoard('published', (b) => pinnedNames(b.board?.pinned).size === 0, 'the cleared board');
+  }
+  return session;
+}
+
+/** Puts the board back to the commit `sha` and waits until the published board is `expected` (a shape). */
+async function restore(hub, sha, expected) {
+  await hub.paced(() => hub.triggered('POST', '/api/history/restore', { sha }, `restoring ${sha.slice(0, 7)}`));
+  await hub.settledHead();
+  if (expected) await hub.untilBoard('published', (b) => shape(b) === expected, `the board of ${sha.slice(0, 7)}`);
+}
+
+/**
+ * The board a task starts from: made once per invocation (the empty board, then the task's
+ * starters taken and placed), kept as a commit, and restored before every repetition that follows
+ * a change of the board's files.
+ */
+async function baselineFor(hub, session, task, log) {
+  const tiles = Object.entries(task.tiles);
+  const key = tiles.map(([k, t]) => `${k}=${t.starter}`).sort().join(',') + `|${task.lang}`;
+  const known = session.baselines.get(key);
+  if (known) return known;
+  log(`Setting up the board: ${tiles.length === 0 ? 'empty' : tiles.map(([, t]) => t.starter).join(', ')} (${task.lang}).`);
+  await restore(hub, session.empty);
+  const names = {};
+  for (const [tileKey, tile] of tiles) {
+    const id = `st_${tile.starter}`;
+    const entry = await hub.get(`/api/library/${id}?lang=${task.lang}`);
+    const outcome = await hub.paced(() => hub.triggered('POST', `/api/library/${id}/take?lang=${task.lang}`, { version: entry.version, place: true }, `taking the starter ${tile.starter}`));
+    if (!outcome.widget) throw new Error(`taking the starter ${tile.starter} named no tile`);
+    names[tileKey] = outcome.widget;
+  }
+  const placed = Object.values(names);
+  const board = await hub.untilBoard('published', (b) => placed.every((name) => pinnedNames(b.board?.pinned).has(name)), 'the taken tiles');
+  const baseline = { sha: await hub.settledHead(), names, shape: shape(board) };
+  session.baselines.set(key, baseline);
+  return baseline;
+}
+
+/** A tile as it is now: its data, the revision and page of the published board, and whether it is placed. */
+async function observeTile(hub, board, name) {
+  const widget = board.widgets?.[name];
+  if (!widget) return null;
+  let data = null;
+  let updatedAt = null;
+  try {
+    ({ data, updatedAt } = await hub.get(`/api/data/${encodeURIComponent(name)}`));
+  } catch (error) {
+    if (!(error instanceof HubError && error.status === 404)) throw error;
+  }
+  let html = null;
+  try {
+    if (widget.url) html = await hub.text(widget.url);
+  } catch {
+    // A page that does not load is a problem of the board, which a check sees.
+  }
+  return { data, updatedAt, revision: widget.revision, html, pinned: pinnedNames(board.board?.pinned).has(name) };
+}
+
+/**
+ * Sends the message in a fresh conversation and waits for its run to end or the task's time to run
+ * out (then the run is cancelled). What the hub tells of the run: its status, error, agent, the
+ * model of its answer, and how many activity lines (tool uses) it showed.
+ */
+async function converse(hub, task, log) {
+  const conversation = task.job;
+  await hub.call('POST', '/api/chat/new', { conversation });
+  // Everything of the conversation's runs, by run id: the events of a short run can come before
+  // the answer to the message that started it.
+  const runs = new Map();
+  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, activity: 0 }), runs.get(id));
+  const listener = (event, data) => {
+    if (event !== 'chat' || data?.conversation !== conversation) return;
+    if (data.message && data.message.role === 'agent' && data.message.run) {
+      of(data.message.run).answer = data.message.text;
+      of(data.message.run).model = data.message.model ?? null;
+    } else if (data.run && typeof data.run === 'object' && data.run.id) of(data.run.id).run = data.run;
+    else if (typeof data.run === 'string' && data.event?.type === 'activity') of(data.run).activity += 1;
+  };
+  hub.listeners.add(listener);
+  const started = Date.now();
+  const startedAt = new Date(started).toISOString();
+  try {
+    let answer;
+    try {
+      answer = (await hub.call('POST', '/api/chat/messages', { text: task.message, conversation, key: randomUUID().replace(/-/g, '') })).body;
+    } catch (error) {
+      if (!(error instanceof HubError)) throw error;
+      return { startedAt, ms: Date.now() - started, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '' };
+    }
+    if (!answer?.run) return { startedAt, ms: Date.now() - started, run: { status: 'refused', refused: 'command', error: null }, answer: '' };
+    const runId = answer.run.id;
+    const seen = of(runId);
+    seen.run ??= answer.run;
+    const limit = started + task.limitSeconds * 1000;
+    let timedOut = false;
+    let polled = Date.now();
+    while (!ENDED.includes(seen.run.status)) {
+      // Should the event stream have dropped an event: the chat as the page loads it, now and then.
+      if (Date.now() - polled > 5000) {
+        polled = Date.now();
+        const chat = await hub.get(`/api/chat?conversation=${conversation}`);
+        if (chat.run?.id === runId) seen.run = { ...seen.run, status: chat.run.status };
+        else {
+          const last = chat.messages.find((m) => m.run === runId && (m.role === 'agent' || ['failed', 'cancelled', 'unavailable'].includes(m.notice)));
+          if (last) seen.run = { ...seen.run, status: last.role === 'agent' ? 'done' : last.notice === 'cancelled' ? 'cancelled' : 'failed' };
+        }
+        if (ENDED.includes(seen.run.status)) break;
+      }
+      if (Date.now() > limit && !timedOut) {
+        timedOut = true;
+        log(`  over its ${task.limitSeconds} s: cancelling the run`);
+        try {
+          await hub.call('POST', `/api/chat/runs/${encodeURIComponent(runId)}/cancel`);
+        } catch {
+          // Ended meanwhile.
+        }
+      }
+      if (Date.now() > limit + 60_000) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const ms = Date.now() - started;
+    // The answer is a message of its own, which may come just after the run's end; else it is read back.
+    for (let i = 0; i < 20 && seen.answer === null && seen.run.status === 'done'; i++) await new Promise((resolve) => setTimeout(resolve, 250));
+    if (seen.answer === null) {
+      const chat = await hub.get(`/api/chat?conversation=${conversation}`);
+      const message = chat.messages.find((m) => m.run === runId && m.role === 'agent');
+      if (message) {
+        seen.answer = message.text;
+        seen.model = message.model ?? null;
+      }
+    }
+    const run = {
+      status: timedOut ? 'timeout' : seen.run.status,
+      error: seen.run.error ? { kind: seen.run.error.kind, message: String(seen.run.error.message ?? '').slice(0, 300) } : null,
+      agent: seen.run.agent ?? null,
+      model: seen.model,
+      activity: seen.activity,
+    };
+    return { startedAt, ms, run, answer: seen.answer ?? '' };
+  } finally {
+    hub.listeners.delete(listener);
+  }
+}
+
+/** One repetition of one task: set up, send, wait, observe, check. Never throws for the task's own failure. */
+export async function runTask(hub, session, rawTask, rep, log) {
+  const task = resolveTask(rawTask, dateIn(session.timeZone));
+  const base = { task: task.id, job: task.job, rep };
+  let baseline;
+  try {
+    baseline = await baselineFor(hub, session, task, log);
+    // An assistant leaves the board's files as they were; after a builder, or another task's
+    // board, the baseline is restored.
+    const [published, draft] = [await hub.get('/api/board?view=published'), await hub.get('/api/board')];
+    if (shape(published) !== baseline.shape || draft.hasUnpublishedChanges) await restore(hub, baseline.sha, baseline.shape);
+    for (const [key, tile] of Object.entries(task.tiles)) {
+      if (tile.data !== null) await hub.call('PUT', `/api/data/${encodeURIComponent(baseline.names[key])}`, JSON.stringify(tile.data), { raw: true });
+    }
+  } catch (error) {
+    return { ...base, passed: false, failed: `setup: ${error.message}`, setupFailed: true, ms: null, run: null, answer: '', checks: [] };
+  }
+  const boardBefore = await hub.get('/api/board?view=published');
+  const tilesBefore = {};
+  for (const [key, name] of Object.entries(baseline.names)) tilesBefore[key] = await observeTile(hub, boardBefore, name);
+
+  const talk = await converse(hub, task, log);
+  // A builder's commit, its snapshot and its history arrive after the run's end.
+  if (task.job === 'builder') {
+    hub.lastCommitAt = Date.now();
+    await hub.quiet();
+  }
+  const boardAfter = await hub.get('/api/board?view=published');
+
+  const tiles = {};
+  for (const [key, name] of Object.entries(baseline.names)) {
+    tiles[key] = { name, before: tilesBefore[key], after: await observeTile(hub, boardAfter, name) };
+  }
+  const added = Object.keys(boardAfter.widgets ?? {}).filter((name) => !(name in (boardBefore.widgets ?? {})));
+  const placed = pinnedNames(boardAfter.board?.pinned);
+  const fresh = added.find((name) => placed.has(name)) ?? added[0];
+  if (fresh) tiles.new = { name: fresh, before: null, after: await observeTile(hub, boardAfter, fresh) };
+  const seen = {
+    run: talk.run,
+    answer: talk.answer,
+    startedAt: talk.startedAt,
+    tiles,
+    added,
+    problems: { before: boardBefore.problems ?? [], after: boardAfter.problems ?? [] },
+  };
+  const verdict = runChecks(task, seen);
+  return {
+    ...base,
+    passed: verdict.passed,
+    failed: verdict.failed,
+    ms: talk.ms,
+    run: talk.run,
+    answer: talk.answer.slice(0, 4000),
+    added,
+    checks: verdict.checks,
+  };
+}
+
+/** Back to the board as it was before; the history keeps every step. */
+export async function closeSession(hub, session, log) {
+  try {
+    await restore(hub, session.before);
+    await hub.quiet();
+    log(`Board restored to ${session.before.slice(0, 7)}.`);
+  } catch (error) {
+    log(`Could not restore the board to ${session.before.slice(0, 7)}: ${error.message}`);
+  }
+  hub.closeEvents();
+}
