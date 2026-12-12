@@ -380,7 +380,9 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         io.err(`New workspace token for "${handle}". It is shown only this once; the previous token no longer works.`);
         if (before.own) io.err(`It ends the token "${handle}" made for a workspace of their own; that workspace is disconnected within a few seconds.`);
         if (user.workspaceMode !== 'provisioned') io.err(`"${handle}" was ${user.workspaceMode === 'hub' ? 'a board on the hub' : 'an account with a workspace of its own'}; it is managed now, a workspace the server runs, and uses a place (MAX_WORKSPACES).`);
-        io.err('Give it to the workspace as BOARD_TOKEN, or as "token" in .board/config.json.');
+        // The runner of a workspace the server runs reads its token from its own file in the home
+        // volume, which scripts/add-workspace writes; it refuses one in the container's environment.
+        io.err(`Give it to its workspace on standard input: scripts/add-workspace ${handle} --recreate --token-stdin writes it into the runner's own file. scripts/add-workspace without --token-stdin makes a token itself and needs none from here.`);
         return 0;
       }
       case 'revoke-token': {
