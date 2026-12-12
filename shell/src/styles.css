@@ -9050,6 +9050,21 @@ pre.routine-change-before {
   text-overflow: ellipsis;
 }
 
+/* In a narrow tile the button is its plug alone (its name stays for a screen reader and under the
+   pointer), so that the tile's title keeps its room. */
+@container (max-width: 400px) {
+  .tile-action.tile-connect {
+    flex: none;
+    justify-content: center;
+    width: 30px;
+    padding: 0;
+  }
+
+  .tile-connect-label {
+    display: none;
+  }
+}
+
 /* The host first and large: the one thing to check before opening a link a script showed. */
 .connect-link {
   display: grid;
@@ -9846,6 +9861,13 @@ pre.routine-change-before {
     content: '';
     position: absolute;
     inset: -7px 0;
+  }
+
+  /* Its plug alone in a narrow tile: the tap is 44 pixels wide too. */
+  @container (max-width: 400px) {
+    .tile-action.tile-connect::after {
+      inset: -7px;
+    }
   }
 
   .tile-bar > .tile-refresh,
