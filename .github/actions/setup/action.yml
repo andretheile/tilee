@@ -1,0 +1,18 @@
+# The set-up every job of test.yml runs after its checkout: Node, pnpm through corepack (from
+# package.json's packageManager), and the packages of the lock file.
+name: Set up Node and the packages
+description: setup-node, corepack enable and pnpm install --frozen-lockfile.
+inputs:
+  node-version:
+    description: The Node version, test.yml's NODE_VERSION.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: ${{ inputs.node-version }}
+    - run: corepack enable
+      shell: bash
+    - run: pnpm install --frozen-lockfile
+      shell: bash
