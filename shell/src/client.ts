@@ -969,8 +969,9 @@ export function subscribeSigninOptions(listener: () => void): () => void {
   return () => signinOptionsListeners.delete(listener);
 }
 
-export class BoardClient implements DataSource {
-  #state: ClientState = {
+/** The client's state before anything is known: at the page's start, and after signing out. */
+function firstState(): ClientState {
+  return {
     board: null,
     loadError: null,
     connection: 'connecting',
@@ -1041,6 +1042,10 @@ export class BoardClient implements DataSource {
     firstStepsAsked: null,
     taking: null,
   };
+}
+
+export class BoardClient implements DataSource {
+  #state: ClientState = firstState();
   readonly #listeners = new Set<() => void>();
   /** This load has decided whether /welcome is shown: only the first answer does. */
   #welcomeDecided = false;
@@ -1349,75 +1354,8 @@ export class BoardClient implements DataSource {
     this.#people.clear();
     this.#wasLive = false;
     this.#missedFirst = false;
-    this.#set({
-      auth: 'signed-out',
-      board: null,
-      me: null,
-      history: null,
-      historyError: null,
-      widgetHistory: null,
-      triggers: [],
-      loadError: null,
-      view: 'draft',
-      connection: 'connecting',
-      shares: null,
-      lists: null,
-      shared: null,
-    peopleAnswers: null,
-    markNotice: null,
-      sharedError: null,
-      shareLog: null,
-      agents: null,
-      login: null,
-      chats: NO_CHATS,
-      chatError: null,
-      chatTab: DEFAULT_CONVERSATION,
-      chatUnseen: NOTHING_UNSEEN,
-      tileChats: null,
-      chatQueued: { assistant: 0, builder: 0 },
-      routines: null,
-      routinesError: null,
-      timezone: null,
-      assets: null,
-      themePreview: null,
-      pendingTheme: null,
-      pendingLayout: null,
-      editNotice: null,
-      models: null,
-      actor: null,
-      pageSettings: null,
-      pageAccounts: null,
-      pendingPage: null,
-      outbox: { assistant: null, builder: null },
-      delivered: null,
-      secrets: null,
-      connectors: null,
-      connectorsStamp: 0,
-      connect: null,
-      pushAddresses: null,
-      sources: null,
-      projects: null,
-      givenFiles: null,
-      channels: null,
-      jobs: null,
-      storage: null,
-      onboarding: null,
-      welcome: null,
-      admin: false,
-      invitations: null,
-      justSignedIn: null,
-      address: null,
-      terms: null,
-      workspaceMode: null,
-      workspacePairing: null,
-      mailOptions: null,
-      passkeys: null,
-      passkeyNotice: null,
-      offersStamp: null,
-      chatDraft: null,
-      firstStepsAsked: null,
-      taking: null,
-    });
+    // The first state; the two stamps go on counting, so that an open view still sees the next change.
+    this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
