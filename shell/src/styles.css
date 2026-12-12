@@ -22,6 +22,22 @@
   --tile-shadow: var(--shadow);
   /* fontSize: the shell's text scales by this factor. */
   --fs: 1;
+  /* The type scale: every text size of the page is one of these steps. A size that exists for one
+     deliberate thing (the board's title, initials in an avatar) says so where it stands. */
+  --fs-xs: 11px;
+  --fs-s: 12px;
+  --fs-m: 13px;
+  --fs-l: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 18px;
+  --fs-3xl: 20px;
+  --fs-4xl: 22px;
+  /* The board's title and a page's name: they grow with the window. */
+  --fs-title: clamp(20px, 1.6vw + 12px, 26px);
+  /* Three weights: running text, emphasis (titles, names, buttons), and the strongest marks. */
+  --fw-regular: 400;
+  --fw-strong: 600;
+  --fw-bold: 700;
 
   color-scheme: light;
 }
@@ -61,7 +77,7 @@ body {
   background: var(--board-bg);
   color: var(--board-fg);
   font-family: var(--board-font);
-  font-size: 14px;
+  font-size: var(--fs-l);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -118,8 +134,8 @@ a {
 }
 
 .board-title {
-  font-size: clamp(20px, 1.6vw + 12px, 26px);
-  font-weight: 650;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
   line-height: 1.15;
   overflow: hidden;
@@ -130,7 +146,7 @@ a {
 .board-date {
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .topbar-actions {
@@ -187,8 +203,8 @@ a {
   border-radius: 999px;
   background: var(--board-accent);
   color: var(--board-accent-fg);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   line-height: 1;
 }
 
@@ -225,7 +241,7 @@ a {
   }
 
   .board-bar[data-scrolled] .board-title {
-    font-size: 16px;
+    font-size: var(--fs-xl);
   }
 
   .board-bar[data-scrolled] .board-date {
@@ -318,8 +334,8 @@ a {
   align-items: center;
   gap: 7px;
   color: var(--board-muted);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
 }
 
@@ -364,8 +380,8 @@ a {
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-align: center;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
@@ -410,14 +426,14 @@ a {
 .button-small {
   height: 28px;
   padding: 0 11px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .button-block {
   justify-content: center;
   width: 100%;
   height: 38px;
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   text-decoration: none;
 }
 
@@ -493,14 +509,14 @@ a {
 }
 
 .problems-head h2 {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .problems-head p {
   margin-top: 2px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .problems-list {
@@ -524,8 +540,8 @@ a {
   margin-top: 1px;
   padding: 1px 7px;
   border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.02em;
   text-transform: uppercase;
   height: fit-content;
@@ -543,13 +559,13 @@ a {
 
 .problem-file {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   word-break: break-all;
 }
 
 .problem-message {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -565,8 +581,8 @@ a {
   gap: 8px;
   margin: 0 2px 12px;
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -621,8 +637,8 @@ a {
   gap: 8px;
   min-height: 19px;
   margin: 0 2px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-regular);
 }
 
 .now-reason-text {
@@ -640,8 +656,8 @@ a {
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-accent) 11%, transparent);
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -681,8 +697,8 @@ a {
   min-width: 0;
   overflow: hidden;
   color: var(--board-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.005em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -776,8 +792,8 @@ button.tile-action {
 
 .tile-error-heading {
   margin-top: 4px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .tile-error-list {
@@ -785,7 +801,7 @@ button.tile-action {
   padding: 0;
   list-style: none;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -826,8 +842,8 @@ button.tile-action {
   padding: 6px 10px 6px 6px;
   border-radius: 10px;
   color: var(--board-fg);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   text-decoration: none;
 }
 
@@ -860,8 +876,8 @@ button.tile-action {
 }
 
 .empty-title {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
 }
 
 .empty-text {
@@ -879,8 +895,8 @@ button.tile-action {
 }
 
 .status-title {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
 }
 
 .status-text {
@@ -909,8 +925,8 @@ button.tile-action {
   border-radius: 999px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -925,8 +941,8 @@ button.tile-action {
   background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
   color: var(--board-fg);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -947,7 +963,7 @@ button.tile-action {
   border-radius: 999px;
   background: var(--board-surface);
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   transition: color 0.15s;
 }
 
@@ -964,7 +980,7 @@ button.tile-action {
   border: 1px solid color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
   border-radius: 12px;
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .view-banner > svg {
@@ -1008,8 +1024,8 @@ button.tile-action {
   background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-accent) 28%, transparent);
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.02em;
 }
 
@@ -1044,22 +1060,22 @@ button.tile-action {
 
 .menu-name {
   overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .menu-handle {
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 /* How much of the limit the widgets' data takes: one quiet line. */
 .menu-storage {
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1082,7 +1098,7 @@ button.tile-action {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: left;
   cursor: pointer;
 }
@@ -1108,7 +1124,7 @@ a.menu-item {
   max-width: 260px;
   border-bottom: 1px solid var(--board-border);
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -1146,7 +1162,7 @@ a.menu-item {
   padding: 8px 8px 8px 12px;
   border-radius: 10px;
   background: var(--hover);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .panel-notice > svg {
@@ -1183,7 +1199,7 @@ a.menu-item {
 .panel-empty {
   padding: 28px 16px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -1239,19 +1255,19 @@ a.menu-item {
 }
 
 .commit-message {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
 .commit-meta {
   margin-top: 1px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .commit-meta code {
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .commit-side {
@@ -1285,8 +1301,8 @@ a.menu-item {
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-accent) 13%, transparent);
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
 }
 
 .commit-pending {
@@ -1294,8 +1310,8 @@ a.menu-item {
   align-items: center;
   gap: 6px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .commit-confirm {
@@ -1303,7 +1319,7 @@ a.menu-item {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--subtle);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .commit-confirm-actions {
@@ -1318,7 +1334,7 @@ a.menu-item {
 .commit-widgets {
   margin-top: 2px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -1345,8 +1361,8 @@ a.menu-item {
 .removed-widgets-title {
   margin: 12px 16px 2px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .removed-list {
@@ -1368,8 +1384,8 @@ a.menu-item {
 }
 
 .removed-widget-title {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -1436,7 +1452,7 @@ a.menu-item {
   min-width: 12px;
   overflow: hidden;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -1462,7 +1478,7 @@ a.menu-item {
 
 .tile-refresh[data-state='failing'] {
   color: var(--board-danger);
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 .tile-refresh-button:disabled {
@@ -1485,7 +1501,7 @@ a.menu-item {
   border-radius: calc(min(var(--board-radius), 14px) * 0.6);
   background: color-mix(in srgb, var(--board-fg) 6%, transparent);
   color: color-mix(in srgb, var(--board-fg) 70%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .tile-refresh-error {
@@ -1498,7 +1514,7 @@ a.menu-item {
   border-radius: calc(min(var(--board-radius), 14px) * 0.6);
   background: color-mix(in srgb, var(--board-danger) 9%, transparent);
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .tile-refresh-error p,
@@ -1512,7 +1528,7 @@ a.menu-item {
   display: -webkit-box;
   overflow: hidden;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1557,15 +1573,15 @@ a.menu-item {
 }
 
 .auth-title {
-  font-size: 21px;
-  font-weight: 650;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.015em;
 }
 
 .auth-lead {
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 13.5px;
+  font-size: var(--fs-l);
 }
 
 .auth-form {
@@ -1581,7 +1597,7 @@ a.menu-item {
 .auth-note {
   margin-top: 18px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 /* The one box of the terms of use, beside its sentence, whose words "terms
@@ -1590,7 +1606,7 @@ a.menu-item {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.5;
   cursor: pointer;
 }
@@ -1605,7 +1621,7 @@ a.menu-item {
 
 .terms-box .terms-link {
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: 550;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1631,7 +1647,7 @@ a.menu-item {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .terms-missing-handle {
@@ -1670,8 +1686,8 @@ a.menu-item {
   background: none;
   color: var(--board-muted);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -1694,13 +1710,13 @@ a.menu-item {
 }
 
 .field-label {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .field-hint {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* The files of a hand-over that waits, or that a workspace did not take. */
@@ -1719,7 +1735,7 @@ a.menu-item {
   background: var(--board-bg);
   color: var(--board-fg);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-l);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -1743,7 +1759,7 @@ a.menu-item {
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-danger) 10%, transparent);
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 /* ---------------------------------------------------------------- addresses and codes */
@@ -1765,8 +1781,8 @@ a.menu-item {
 
 .auth-link {
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1789,7 +1805,7 @@ a.menu-item {
 }
 
 .code-input {
-  font-size: 18px;
+  font-size: var(--fs-2xl);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.12em;
 }
@@ -1798,7 +1814,7 @@ a.menu-item {
   padding: 8px 11px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-accent) 9%, transparent);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .field-ok {
@@ -1828,7 +1844,7 @@ a.menu-item {
   padding: 10px 11px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .address-nudge-actions {
@@ -1862,14 +1878,14 @@ a.menu-item {
 }
 
 .help-head .auth-lead {
-  font-size: 14.5px;
+  font-size: var(--fs-l);
 }
 
 .help-app {
   margin: 0 0 2px;
   color: var(--board-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .help-contents {
@@ -1887,8 +1903,8 @@ a.menu-item {
 }
 
 .help-contents-title {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .help-contents ol {
@@ -1911,13 +1927,13 @@ a.menu-item {
   margin-top: 30px;
   padding-top: 22px;
   border-top: 1px solid var(--board-border);
-  font-size: 14.5px;
+  font-size: var(--fs-l);
 }
 
 .help-part-title {
   margin-bottom: 10px;
-  font-size: 19px;
-  font-weight: 650;
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
 }
 
@@ -1934,7 +1950,7 @@ a.menu-item {
 }
 
 .help-part .md strong {
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .help-see,
@@ -1946,7 +1962,7 @@ a.menu-item {
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .help-see {
@@ -12177,7 +12193,7 @@ summary.code-file-name {
 }
 
 .page[data-collapsed-all] .board-title {
-  font-size: 1.15rem;
+  font-size: var(--fs-2xl);
 }
 
 /*
@@ -12306,8 +12322,8 @@ summary.code-file-name {
   background: color-mix(in srgb, var(--board-accent) 10%, transparent);
   color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
   font: inherit;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
 }
@@ -12368,8 +12384,8 @@ summary.code-file-name {
   background: var(--board-surface);
   color: var(--board-muted);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
@@ -12384,7 +12400,7 @@ summary.code-file-name {
   border-color: color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .tile-bundle-open-icon {
@@ -12420,7 +12436,7 @@ summary.code-file-name {
   background: color-mix(in srgb, var(--board-accent) 5%, var(--board-surface));
   color: var(--board-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
@@ -12442,7 +12458,7 @@ summary.code-file-name {
 .tile-bundle-topic {
   flex: none;
   color: var(--board-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .tile-bundle-chips {
@@ -12460,7 +12476,7 @@ summary.code-file-name {
   padding: 1px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-fg) 7%, transparent);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -12471,7 +12487,7 @@ summary.code-file-name {
   gap: 3px;
   flex: none;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -12507,8 +12523,8 @@ summary.code-file-name {
 
 .subboard-title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 650;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -12520,8 +12536,8 @@ summary.code-file-name {
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .subboard-mode {
@@ -12579,8 +12595,8 @@ summary.code-file-name {
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
@@ -12610,7 +12626,7 @@ summary.code-file-name {
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 /* A phone stacks the tiles in one column (styles.css above); a folded one there is its bar too, and the
@@ -12674,7 +12690,7 @@ summary.code-file-name {
 .project-update-card code,
 .project-item code {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 .project-lock-diff pre {
   max-height: 260px;
@@ -12759,7 +12775,7 @@ summary.code-file-name {
 .contribute-texts legend {
   margin-bottom: 4px;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .contribute-fields textarea.input {
@@ -12777,5 +12793,5 @@ summary.code-file-name {
 }
 
 .gallery-card[data-gallery] .gallery-by {
-  font-weight: 500;
+  font-weight: var(--fw-regular);
 }
