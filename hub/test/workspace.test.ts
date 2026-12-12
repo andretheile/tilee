@@ -139,11 +139,11 @@ describe('theme.json validation', () => {
     const dir = await copyFixture();
     await writeJson(dir, 'theme.json', { version: 1, mode: 'dark', accent: 'blue', radius: 40, font: 'mono', density: 'compact' });
     const snapshot = await loadWorkspace(dir);
-    // The file names no style: a bad accent falls back to the standard look's, a bad radius to its style's own (contrast: 8 px).
+    // The file names no style: a bad accent falls back to the standard look's, a bad radius to its style's own (calm: 12 px).
     expect(snapshot.theme).toEqual({ ...DEFAULT_THEME, mode: 'dark', font: 'mono', density: 'compact' });
     const theme = messages(snapshot.problems.filter((p) => p.file === 'theme.json'));
     expect(theme).toContain('accent must be a hex colour such as "#4f7cff"; using "#57534e"');
-    expect(theme).toContain('radius must be from 0 to 24; using the style\'s own, 8');
+    expect(theme).toContain('radius must be from 0 to 24; using the style\'s own, 12');
   });
 
   it('normalizes short hex colours', async () => {
