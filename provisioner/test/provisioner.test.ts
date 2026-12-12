@@ -616,41 +616,6 @@ describe('the commands', () => {
     expect((await cli(w, 'nonsense')).code).toBe(2);
   });
 
-  it('status names a runtime that is not Docker\'s default, by the workspace', async () => {
-    const w = await make();
-    w.docker.addHandMade('thea');
-    w.docker.update((s) => (s.containers['board-ws-thea']!.runtime = 'runsc'));
-    await made(w, 'ann');
-    expect(w.docker.read().containers['board-ws-ann']!.runtime).toBe('runc');
-    const r = await cli(w, 'status');
-    expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/Workspaces: 2 of 8; memory limits .* of 12g\.\n/);
-    expect(r.stdout).toMatch(/thea\s+running\s+made by hand, runtime runsc\n/);
-    expect(r.stdout).toMatch(/ann\s+running\s+managed(, may sleep)?\n/);
-  });
-
-  // The provisioner keeps a runtime an administrator set by hand, and its message says so.
-  it('its create over a workspace the administrator moved to runsc keeps runsc and names it', async () => {
-    const w = await make();
-    w.docker.update((s) => (s.runtimes = ['runc', 'runsc']));
-    const first = w.hub.queue('create', 'ann');
-    const firstEnd = await done(w, first);
-    expect(firstEnd.ok).toBe(true);
-    expect(String(firstEnd.message)).not.toMatch(/runtime/);
-    expect(runs(w).at(-1)!.args).not.toContain('--runtime');
-    // Moved by hand, as BOARD_WS_RUNTIME=runsc scripts/update-workspaces would do it.
-    w.docker.update((s) => (s.containers['board-ws-ann']!.runtime = 'runsc'));
-    const second = w.hub.queue('create', 'ann');
-    const end = await done(w, second);
-    expect(end.ok).toBe(true);
-    expect(end.message).toBe('Made the workspace: board-ws-ann started, with its network and four volumes, runtime runsc, kept from the container it replaced.');
-    expect(w.docker.read().containers['board-ws-ann']!.runtime).toBe('runsc');
-    // It named none itself: add-workspace kept the old container's.
-    const run = runs(w).filter((c) => c.args.includes('--detach')).at(-1)!;
-    expect(run.env.BOARD_WS_RUNTIME).toBeUndefined();
-    expect(run.args.slice(run.args.indexOf('--runtime'), run.args.indexOf('--runtime') + 2)).toEqual(['--runtime', 'runsc']);
-  }, 60_000);
-
   it('pause holds what arrives and what waits; resume lets it go on', async () => {
     const w = await make();
     expect((await cli(w, 'pause')).code).toBe(0);

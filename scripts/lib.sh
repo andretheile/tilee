@@ -423,15 +423,6 @@ mark_separate_users() {
 
 container_running() { [[ "$(docker_ container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == "true" ]]; }
 
-# Whether Docker has a runtime of the name $1. Docker's list is read whole before it is
-# compared: a reader that stops at its match would cut Docker off (SIGPIPE, which a pipe under pipefail
-# turns into "no").
-docker_has_runtime() {
-  local runtimes
-  runtimes="$(docker info --format '{{range $k, $_ := .Runtimes}}{{println $k}}{{end}}' 2>/dev/null)" || return 1
-  grep -Fxq -- "$1" <<<"$runtimes"
-}
-
 # Stops the script, before anything changes, where Docker cannot limit a container's memory: with
 # the kernel's memory controller off (Raspberry Pi OS's kernels, for one, until cgroup_enable=memory)
 # Docker starts a container without its --memory and only warns ("Limitation discarded"; `docker info`:
@@ -489,7 +480,8 @@ env_setting() {
 
 # True when the hub container is attached to the network.
 hub_attached() {
-  # Read whole before it is compared, as docker_has_runtime does.
+  # Read whole before it is compared: a reader that stops at its match would cut Docker off (SIGPIPE,
+  # which a pipe under pipefail turns into "no").
   local networks
   networks="$(docker_ container inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' "$HUB_CONTAINER" 2>/dev/null)" || return 1
   grep -qx -- "$1" <<<"$networks"
