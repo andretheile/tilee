@@ -12599,6 +12599,18 @@ summary.code-file-name {
   flex: none;
 }
 
+/* On a phone the way back, the topic's name and its count keep to one line. */
+@media (max-width: 480px) {
+  .subboard-bar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .subboard-heading {
+    gap: 6px;
+  }
+}
+
 .subboard-heading {
   display: flex;
   align-items: center;
@@ -12628,6 +12640,25 @@ summary.code-file-name {
 
 .subboard-mode {
   flex: none;
+}
+
+/* In an opened topic, "Main tile" and "Sub-tiles" are small muted labels, not headings of the board. */
+:is(.subboard-main, .subboard-subs) > .zone-label {
+  margin-bottom: 8px;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:is(.subboard-main, .subboard-subs) > .zone-label::before {
+  display: none;
+}
+
+:root[data-backdrop] :is(.subboard-main, .subboard-subs) > .zone-label {
+  margin-left: -6px;
+  padding: 2px 8px;
+  box-shadow: none;
 }
 
 .subboard-main-wrap {
