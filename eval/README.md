@@ -23,6 +23,13 @@ read -rs TILEE_EVAL_PASSWORD && export TILEE_EVAL_PASSWORD
 
 The password is sent to the hub once, to sign in, and printed or stored nowhere.
 
+Two things in the account's workspace reach into every task, and the benchmark removes neither:
+
+- **Tiles the account already has.** The benchmark takes them off the board, but their folders and data stay in the workspace, and an agent reads them. A second birthdays tile with other people in it made one model fail three of six birthday questions here. The run's first lines name the tiles that are there; start from an account without tiles of the kinds the tasks use (birthdays, shopping, to-do, countdown, packing list).
+- **The assistant's notes** (`memory/` in the workspace). The assistant writes down what it learned and reads it in the next run, so one repetition can know what an earlier one saw. Empty the folder before a run that is to be compared with others.
+
+A benchmark run that is stopped (Ctrl-C, a closed lid) restores nothing: the board stays as the task it was in had set it up. Restore the version from before the run in the board's history before the next run.
+
 ## Running it
 
 ```sh

@@ -51,6 +51,8 @@ export async function openSession(hub, log) {
   // The account's language is the one its agents answer in; every task sets its own (`lang`).
   const session = { me, timeZone, before, empty: before, baselines: new Map(), language: me.language ?? null, languageBefore: me.language ?? null };
   const board = await hub.get('/api/board');
+  const there = Object.keys(board.widgets ?? {});
+  if (there.length > 0) log(`The account already has tiles (${there.join(', ')}). Their folders and data stay in the workspace during every task, and an agent reads them: a tile of the kind a task asks about changes the result.`);
   if (board.board.pinned.length > 0) {
     log('Clearing the board (the runner commits a layout edit within a minute) …');
     await hub.paced(() => hub.triggered('PUT', '/api/layout', { pinned: [] }, 'clearing the board'));
