@@ -4764,15 +4764,21 @@ button.share-badge[data-public]:hover {
   background: var(--hover);
 }
 
+/* A thin caret at the end of an answer being written, on its last line. */
 .chat-caret {
   display: inline-block;
-  width: 7px;
-  height: 1em;
+  width: 2px;
+  height: 1.1em;
   margin-left: 2px;
   border-radius: 1px;
-  background: var(--board-accent);
-  vertical-align: -2px;
-  animation: pulse 1s ease-in-out infinite;
+  background: var(--board-fg);
+  vertical-align: -0.2em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-caret {
+    animation: pulse 1s ease-in-out infinite;
+  }
 }
 
 .chat-activity {
@@ -5166,11 +5172,6 @@ button.share-badge[data-public]:hover {
   padding: 6px 8px;
   color: var(--board-muted);
   font-size: var(--fs-m);
-}
-
-.chat-live .md + .chat-caret {
-  display: block;
-  margin-top: 4px;
 }
 
 /* ---------------------------------------------------------------- formatted answers */

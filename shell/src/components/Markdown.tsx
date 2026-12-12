@@ -44,9 +44,14 @@ function CodeBlock({ lang, text }: CodeBlockProps) {
   );
 }
 
-/** Formats `text`; the same text gives the same elements, so a re-render changes nothing. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+const CARET = <span className="chat-caret" aria-hidden="true" />;
+
+/**
+ * Formats `text`; the same text gives the same elements, so a re-render changes nothing. `writing`:
+ * the text is still being written, and a caret stands at its end.
+ */
+export const Markdown = memo(function Markdown({ text, writing = false }: { text: string; writing?: boolean }) {
   // Kept from rendering again by memo, so it listens to the page's language itself.
   useLanguage();
-  return <div className="md">{renderMarkdown(text, { CodeBlock })}</div>;
+  return <div className="md">{renderMarkdown(text, { CodeBlock, end: writing ? CARET : null })}</div>;
 });
