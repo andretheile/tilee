@@ -20,8 +20,8 @@
 # WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
 # vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
 # published, as it redistributes no vendor's program (compose.workspace.yaml builds it with
-# WITH_AGENTS=0; .github/workflows/workspace-image.yml publishes it). It then leaves out, too, the
-# tools only the agent programs use.
+# WITH_AGENTS=0; .github/workflows/workspace-image-publish.yml publishes it). It then leaves out,
+# too, the tools only the agent programs use.
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
