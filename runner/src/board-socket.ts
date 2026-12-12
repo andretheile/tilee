@@ -35,7 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Duplex } from 'node:stream';
 import type { AgentName } from './agents/types.ts';
-import { AGENT_USER, EXEC_SCRIPT, type UserIds } from './exec.ts';
+import { AGENT_USER, EXEC_SCRIPT, pythonCommand, type UserIds } from './exec.ts';
 import { HubUnreachable, type HubClient } from './hub.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { PACKAGE_LOCK_MAX_BYTES } from './project-request.ts';
@@ -414,7 +414,7 @@ export class BoardSocket {
     });
     fs.chmodSync(inner, 0o600);
     const handed = typeof this.opts.listenFd === 'number' && this.opts.listenFd >= 0 ? this.opts.listenFd : null;
-    const front = spawn(this.opts.python ?? process.env.BOARD_PYTHON ?? 'python3', ['-I', this.opts.script ?? EXEC_SCRIPT, 'front', handed === null ? listen : 'fd:3', inner], {
+    const front = spawn(this.opts.python ?? pythonCommand(), ['-I', this.opts.script ?? EXEC_SCRIPT, 'front', handed === null ? listen : 'fd:3', inner], {
       cwd: '/',
       env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8' },
       stdio: handed === null ? ['pipe', 'pipe', 'inherit'] : ['pipe', 'pipe', 'inherit', handed],

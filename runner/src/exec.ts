@@ -51,6 +51,14 @@ export const BINARY_USER: Readonly<Record<string, CliUser>> = {
 /** runner/exec/board_exec.py, next to src/ and dist/. */
 export const EXEC_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board_exec.py');
 
+/**
+ * The Python the runner's helpers run with: BOARD_PYTHON where it is set, else `python3` from PATH.
+ * `preferSystem`: /usr/bin/python3, where it exists, before PATH's.
+ */
+export function pythonCommand(preferSystem = false): string {
+  return process.env.BOARD_PYTHON ?? (preferSystem && fs.existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3');
+}
+
 /** A stream with a descriptor of its own (a pipe of another child) is handed to the program as it is (a kept file's copy). */
 type Stdio = 'pipe' | 'ignore' | Readable | Writable;
 
