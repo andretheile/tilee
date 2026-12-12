@@ -276,11 +276,23 @@ describe('Grok Build', () => {
     expect(ADAPTERS.grok.refusedRepoFiles).toEqual(['.grok', '.cursor', '.mcp.json']);
   });
 
-  it('the guided sign-in: a device code on x.ai\'s hosts', () => {
+  it('the guided sign-in: Grok\'s row of its menu, a link on cursor.com without a code', () => {
     const spec = ADAPTERS.grok.signIn!;
-    expect([spec.kind, spec.command, spec.args, spec.hosts]).toEqual(['device-code', 'grok', ['login', '--device-auth'], ['auth.x.ai', 'accounts.x.ai']]);
-    expect(spec.userCode!('Open this URL in your browser to approve:\n  https://accounts.x.ai/device\n\nMake sure your browser shows this code.\n  WXYZ-1234\n')).toBe('WXYZ-1234');
-    expect(spec.userCode!('Waiting for the sign-in to finish...\n')).toBeNull();
+    expect([spec.kind, spec.command, spec.args, spec.hosts, spec.userCode]).toEqual(['device-code', 'grok', ['login', '--device-auth'], ['cursor.com'], undefined]);
+    const back = encodeURIComponent('/loginDeepControl?challenge=x&uuid=y&mode=login&redirectTarget=cli');
+    expect(spec.isLink(new URL(`https://cursor.com/api/auth/login?redirect_uri=${back}&force_login=true`))).toBe(true);
+    expect(spec.isLink(new URL('https://cursor.com/loginDeepControl?challenge=x&uuid=y&mode=login&redirectTarget=cli'))).toBe(false);
+    // It returns to Cursor's page for a program's sign-in, and nowhere else.
+    for (const other of ['', '?redirect_uri=https%3A%2F%2Fevil.example%2F', '?redirect_uri=%2F%2Fevil.example%2FloginDeepControl%3F', '?redirect_uri=%2Fsettings', `?redirect_uri=${back}&redirect_uri=%2Fsettings`]) {
+      expect(spec.isLink(new URL(`https://cursor.com/api/auth/login${other}`)), other).toBe(false);
+    }
+    // The menu as the real program draws it: Down only while the mark is on Cursor's row, Enter only on Grok's.
+    const [down, enter] = spec.answers!;
+    const menu = (mark: 'Cursor' | 'Grok') => `Choose a sign-in method\n${mark === 'Cursor' ? '▶' : ' '} Sign in with Cursor\n${mark === 'Grok' ? '▶' : ' '} Sign in with Grok\nSelect ↑/↓ | Continue Enter | Cancel Esc\n`;
+    expect([down!.when.test(menu('Cursor')), enter!.when.test(menu('Cursor'))]).toEqual([true, false]);
+    expect([down!.when.test(menu('Grok')), enter!.when.test(menu('Grok'))]).toEqual([false, true]);
+    expect([down!.input, enter!.input]).toEqual(['\x1b[B', '\r']);
+    expect(enter!.when.test('✓ Sign in with Grok\nOpen this URL in a browser to sign in:\n')).toBe(false);
     expect(ADAPTERS.grok.signOut).toEqual({ command: 'grok', args: ['logout'] });
   });
 });

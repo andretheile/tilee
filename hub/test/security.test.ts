@@ -657,6 +657,29 @@ describe('the sign-in link', () => {
     expect((shown.data as { url: string }).url).toBe(good);
   });
 
+  it('for Grok Build, only the sign-in path on cursor.com: cursor.com serves all of Cursor', () => {
+    const back = encodeURIComponent('/loginDeepControl?challenge=made-up&uuid=made-up&mode=login&redirectTarget=cli');
+    const good = `https://cursor.com/api/auth/login?redirect_uri=${back}&force_login=true`;
+    const refused: [string, string][] = [
+      ['Cursor\'s own sign-in page', 'https://cursor.com/loginDeepControl?state=made-up'],
+      ['another Cursor path', 'https://cursor.com/settings'],
+      ['a path beside it', 'https://cursor.com/api/auth/login/other'],
+      ['a look-alike host', 'https://cursor.com.evil.example/api/auth/login'],
+      ['another Cursor host', 'https://www.cursor.com/api/auth/login'],
+      ['plain http', 'http://cursor.com/api/auth/login'],
+      ['another port', 'https://cursor.com:8443/api/auth/login'],
+      ['the old vendor host', 'https://accounts.x.ai/device'],
+      ['no address to return to', 'https://cursor.com/api/auth/login?force_login=true'],
+      ['a return to another site', 'https://cursor.com/api/auth/login?redirect_uri=https%3A%2F%2Fevil.example%2FloginDeepControl%3F'],
+      ['a return to another site without a scheme', 'https://cursor.com/api/auth/login?redirect_uri=%2F%2Fevil.example%2FloginDeepControl%3F'],
+      ['a return to another page of Cursor', 'https://cursor.com/api/auth/login?redirect_uri=%2Fsettings'],
+      ['two addresses to return to', `https://cursor.com/api/auth/login?redirect_uri=${back}&redirect_uri=%2Fsettings`],
+    ];
+    for (const [why, url] of refused) expect(allowedSignInLink('grok', url), why).toBe(false);
+    expect(allowedSignInLink('grok', good)).toBe(true);
+    expect(allowedSignInLink('claude', good)).toBe(false);
+  });
+
   it('for GitHub Copilot CLI, exactly GitHub\'s device page: github.com serves all of GitHub', async () => {
     const good = 'https://github.com/login/device';
     const refused: [string, string][] = [

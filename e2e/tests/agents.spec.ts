@@ -104,15 +104,15 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   expect(runner.codes).toEqual([]);
 });
 
-test('Grok Build signs in by a device code on its vendor\'s site, and then answers the chat', async ({ world }) => {
-  // The page's address of the link is made up: the runner shows whatever https link on auth.x.ai or
-  // accounts.x.ai the CLI prints.
+test('Grok Build signs in through a link on cursor.com without a code, and then answers the chat', async ({ world }) => {
+  // The link's query is made up: the runner shows the link on cursor.com/api/auth/login the CLI prints.
+  const link = `https://cursor.com/api/auth/login?redirect_uri=${encodeURIComponent('/loginDeepControl?challenge=made-up&uuid=made-up&mode=login&redirectTarget=cli')}&force_login=true`;
   const { runner, page } = await connected(
     world,
     'grk',
     {
       async onLogin(login, r) {
-        await r.loginStep(login.id, { step: 'link', url: 'https://auth.x.ai/device', userCode: 'ABCD-EFGH' });
+        await r.loginStep(login.id, { step: 'link', url: link, userCode: null });
       },
     },
     { claude: agent({ signedIn: false, method: null }), grok: agent({ version: '2.0.15', signedIn: false, method: null, internetLevels: ['off', 'search', 'open'] }) },
@@ -124,9 +124,15 @@ test('Grok Build signs in by a device code on its vendor\'s site, and then answe
   await expect(grok).toContainText('Not signed in');
   await grok.getByRole('button', { name: 'Connect' }).click();
   const dialog = await startSignIn(page, 'Grok Build');
-  await expect(dialog.getByTestId('signin-host')).toHaveText('auth.x.ai');
-  await expect(dialog.getByLabel('Code to enter')).toHaveText('ABCD-EFGH');
+  await expect(dialog.getByTestId('signin-host')).toHaveText('cursor.com');
+  await expect(dialog.getByRole('link', { name: 'Open cursor.com' })).toHaveAttribute('href', link);
+  await expect(dialog.getByTestId('signin-open-note')).toHaveText("The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.");
+  // No code to enter, no field for one, and no sentence about a code.
+  await expect(dialog.getByLabel('Code to enter')).toHaveCount(0);
   await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
+  await expect(dialog.getByTestId('signin-code-note')).toHaveCount(0);
+  await expect(dialog).not.toContainText(/\bcode\b/i);
+  await expect(dialog.getByRole('status')).toHaveText('Waiting for you to finish on cursor.com…');
   const start = await runner.waitForTrigger('login-start');
   expect(start).toMatchObject({ agent: 'grok' });
   await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Grok Build.' });

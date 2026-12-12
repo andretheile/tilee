@@ -5,7 +5,7 @@
 // and says where the login is kept.
 //
 // The sign-in happens on the vendor's own site, in a new tab opened without an opener. The dialog
-// shows the host of that link before the user opens it, the user code of a device-code sign-in,
+// shows the host of that link before the user opens it, the user code of a device-code sign-in that has one,
 // and, when the CLI waits for one, a field for the code the vendor shows; that code is encrypted
 // in this browser for the user's workspace (login-crypto.ts) before it leaves the page.
 //
@@ -45,9 +45,10 @@ export const VENDORS: Record<AgentName, string> = {
 
 /**
  * What the sign-in dialog says where a device sign-in has words of its own:
- * GitHub Copilot CLI's link is GitHub's device page, where the code shown here is entered.
+ * GitHub Copilot CLI's link is GitHub's device page, where the code shown here is entered;
+ * Grok Build's link, without a code, is on cursor.com.
  */
-const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle: string; readonly codeTitle: string; readonly codeNote: string }>> = {
+const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle?: string; readonly openNote?: string; readonly codeTitle?: string; readonly codeNote?: string }>> = {
   copilot: {
     get openTitle() {
       return t("Open GitHub's device page");
@@ -57,6 +58,11 @@ const DEVICE_TEXT: Partial<Record<AgentName, { readonly openTitle: string; reado
     },
     get codeNote() {
       return t('Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot CLI notices by itself when you are done, and this dialog says so.');
+    },
+  },
+  grok: {
+    get openNote() {
+      return t("The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.");
     },
   },
 };
@@ -641,6 +647,7 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
   const host = hostOf(login.url);
   const own = SIGN_IN_TEXT[login.agent];
   const device = DEVICE_TEXT[login.agent];
+  const openNote = own?.openNote ?? device?.openNote;
   const ended = login.phase === 'done' || login.phase === 'error';
   const wantsCode = login.publicKey !== null || login.phase === 'sending-code' || login.phase === 'checking' || (login.codeError !== null && !ended);
   const sending = login.phase === 'sending-code' || login.phase === 'checking';
@@ -697,9 +704,9 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
                   {t('Open {host}', { host })}
                   <ExternalIcon size={13} />
                 </a>
-                {own && (
+                {openNote && (
                   <p className="signin-note" data-testid="signin-open-note">
-                    {own.openNote}
+                    {openNote}
                   </p>
                 )}
               </div>

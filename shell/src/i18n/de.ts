@@ -1276,6 +1276,8 @@ export const de = {
   'Enter this code there, then come back': 'Gib dort diesen Code ein und komm dann zurück',
   'Enter it on GitHub and confirm there. Nothing comes back through this page: GitHub Copilot CLI notices by itself when you are done, and this dialog says so.':
     'Gib ihn auf GitHub ein und bestätige dort. Über diese Seite kommt nichts zurück: GitHub Copilot CLI merkt von selbst, wann du fertig bist, und dieser Dialog zeigt es an.',
+  "The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.":
+    'Die Anmeldeseite liegt auf cursor.com und kann Cursor nennen, weil die Anmeldung von Grok Build darüber läuft. Wähle dort dein Grok-Konto.',
   "You sign in with your Google account on Google's own site, in a new tab. Antigravity's own page then shows a code, which you paste here. This board never sees your password, and Antigravity keeps its login in your workspace.":
     'Du meldest dich mit deinem Google-Konto auf der Website von Google an, in einem neuen Tab. Danach zeigt die Seite von Antigravity einen Code, den du hier einfügst. Dieses Board sieht dein Passwort nie, und Antigravity behält seine Anmeldung in deinem Arbeitsbereich.',
   "Open Google's sign-in page": 'Öffne die Anmeldeseite von Google',
