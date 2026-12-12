@@ -83,8 +83,9 @@ test('making a connector: what it is, its token shown once with the server’s a
   const shown = dialog.getByTestId('connector-token');
   await expect(shown).toContainText('This token is shown only once.');
   await expect(shown.getByLabel('The connector’s token', { exact: true })).toHaveValue(/^bc_/);
-  await expect(shown.getByLabel('The address of this server', { exact: true })).toHaveValue(new URL(page.url()).origin);
-  await expect(shown).toContainText('How to install and start it is described in the documents.');
+  await expect(shown.getByLabel('Start command', { exact: true })).toHaveValue(`BOARD_HUB_URL=${new URL(page.url()).origin} docker compose -f compose.connector.yaml up -d --build`);
+  await expect(shown).toContainText('save the token in the file connector-token beside compose.connector.yaml');
+  await expect(shown).toContainText('docker/README.md, section “A connector at home”, says each step.');
   const made = dialog.getByTestId('connector');
   await expect(made).toHaveAttribute('data-connector', 'home');
   await expect(made.getByTestId('connector-status')).toHaveText('Not connected yet');
@@ -252,6 +253,45 @@ test('a tile’s set-up card enters its secret at the connector without the pers
   expect(connector.secrets.get('PLUG_KEY')?.value).toBe(VALUE);
   expect(runner.secrets.has('PLUG_KEY')).toBe(false);
   await connector.disconnect();
+});
+
+test('a tile that cannot run at the connector says why, in the hub’s words', async ({ world, server }) => {
+  const manifest = { ...PLUG, connect: { command: './connect.py', title: 'Sign in' } };
+  const user = await world.user('conn-refused', { name: 'Ada Example', files: () => files(manifest) });
+  await user.runner.connect();
+  const { page } = user;
+  await page.goto('/');
+  await makeConnector(page, server.url);
+  await expect(line(page)).toHaveText(
+    'This tile’s script does not run: a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes',
+  );
+  await expect(card(page)).toHaveCount(0);
+  const dialog = await openSetting(page, 'Connectors');
+  await expect(dialog.getByTestId('connector').locator('[data-widget="plug"]')).toContainText('Cannot run there: a connector runs refresh scripts only');
+});
+
+test('at a phone’s width: no sideways scroll, and the address field and “Allow at home” within reach', async ({ world, server }) => {
+  const user = await world.user('conn-phone', { name: 'Ada Example', files: () => files(), viewport: { width: 390, height: 844 } });
+  await user.runner.connect();
+  const { page, runner } = user;
+  await page.goto('/');
+  await makeConnector(page, server.url);
+  await send(server, runner, tileFiles());
+  await expect(card(page)).toBeVisible();
+  // A small tile opens the card in a dialog; a large one holds it.
+  const opener = card(page).getByRole('button', { name: 'Look and allow' });
+  const where = (await opener.count()) > 0 ? (await opener.click(), page.getByTestId('tile-run-dialog')) : card(page);
+  const field = where.getByLabel('The plug’s address');
+  await field.scrollIntoViewIfNeeded();
+  await expect(field).toBeInViewport();
+  await field.fill('192.168.1.20');
+  const allow = where.getByRole('button', { name: 'Allow at home' });
+  await allow.scrollIntoViewIfNeeded();
+  await expect(allow).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await allow.click();
+  await expect(card(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('a board on the hub has no connector, and Settings says so', async ({ world, server }) => {
