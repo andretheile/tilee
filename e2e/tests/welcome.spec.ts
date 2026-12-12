@@ -279,7 +279,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     await fitsWidth(page);
     // A new account has chosen no look yet: /welcome shows the standard look, light also on a dark
     // system, its card light and its words dark.
-    await expect(page.locator('html')).toHaveAttribute('data-style', 'contrast');
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'calm');
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
     const colours = await page.locator('.onb-card').evaluate((card) => {
       const lum = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).reduce((sum, v) => sum + Number(v), 0);

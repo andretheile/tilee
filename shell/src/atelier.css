@@ -3,7 +3,7 @@
  * The look of the style `atelier` (every rule under :root[data-style='atelier']), and the parts of
  * the page that every style shares: the board mark in the header, the dock, the colour
  * plate picker, the sign-in pages and the view transitions. A board that names another style keeps
- * that style's look: nothing here changes clean, paper, contrast, soft or neon.
+ * that style's look: nothing here changes calm, clean, paper, contrast, soft or neon.
  */
 
 :root {
@@ -12,11 +12,11 @@
   --board-bg: #ffffff;
   --board-surface: #ffffff;
   --board-fg: #000000;
-  --board-muted: #333333;
-  --board-border: #6b6b6b;
+  --board-muted: #494949;
+  --board-border: #cccccc;
   --board-accent: #57534e;
   --board-accent-fg: #ffffff;
-  --board-radius: 8px;
+  --board-radius: 12px;
   --board-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --board-danger: #a3001b;
   --board-warning: #5e3c00;
@@ -32,8 +32,8 @@
     --board-bg: #000000;
     --board-surface: #000000;
     --board-fg: #ffffff;
-    --board-muted: #d4d4d4;
-    --board-border: #a3a3a3;
+    --board-muted: #b3b3b3;
+    --board-border: #3d3d3d;
     --board-accent: #9e9a93;
     --board-accent-fg: #0b0b10;
     --board-danger: #ff9aa8;

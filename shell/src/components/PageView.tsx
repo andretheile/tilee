@@ -25,7 +25,7 @@ import { heardPageBuild } from '../page-build.ts';
 import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
-import { Backdrop } from './Backdrop.tsx';
+import { Backdrop, StandardBackdrop } from './Backdrop.tsx';
 import { ConnectionIndicator } from './Chrome.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink } from './Site.tsx';
@@ -195,8 +195,11 @@ type Refusal = { kind: 'limited' } | { kind: 'error'; error: unknown };
  * again"; then the foot.
  */
 export function VisitorStatus({ loading, refused, retry, foot, children }: { loading: boolean; refused: Refusal | null; retry: () => void; foot: React.ReactNode; children?: React.ReactNode }) {
+  // No page's look is known here: the standard's, its background too.
+  const tokens = useThemeTokens(undefined);
   return (
     <div className="public-page">
+      <StandardBackdrop tokens={tokens} />
       <main className="public-status">
         {loading && <p className="status-text status-loading">{t('Loading…')}</p>}
         {children}

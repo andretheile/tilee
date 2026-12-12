@@ -4700,6 +4700,17 @@ button.share-badge[data-public]:hover {
   color: var(--board-accent-fg);
 }
 
+/* The assistant's answer is text on the panel, as wide as the panel; the person's own message keeps its bubble. */
+.chat-msg[data-role='agent'] .chat-bubble {
+  max-width: 100%;
+  padding: 2px 2px 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
 .chat-msg[data-waiting] .chat-bubble {
   opacity: 0.65;
 }
@@ -4996,6 +5007,7 @@ button.share-badge[data-public]:hover {
 :root[data-style='contrast'] .chat-composer:focus-within {
   outline: 3px solid var(--board-fg);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 :root[data-style='contrast'] .chat-composer .chat-input:focus-visible {
@@ -5039,10 +5051,9 @@ button.share-badge[data-public]:hover {
 
 .chat-model {
   margin-top: 3px;
-  padding: 0 4px;
+  padding: 0 2px;
   color: var(--board-muted);
-  font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 
 .chat-notice[data-tone='info'] {
@@ -5293,18 +5304,17 @@ button.share-badge[data-public]:hover {
   font-size: inherit;
 }
 
-/* A wide table scrolls inside the bubble. */
+/* A wide table scrolls in its place. Rules between rows only, figures that line up, a quiet heading row. */
 .md-table {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--board-border);
-  border-radius: 8px;
 }
 
 .md-table table {
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .md-table th,
@@ -5315,9 +5325,17 @@ button.share-badge[data-public]:hover {
   vertical-align: top;
 }
 
+.md-table :is(th, td):first-child {
+  padding-left: 0;
+}
+
 .md-table th {
-  background: var(--hover);
-  font-weight: 650;
+  border-bottom-color: var(--board-fg);
+  color: var(--board-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -5330,11 +5348,6 @@ button.share-badge[data-public]:hover {
 
 .md-table tr:last-child td {
   border-bottom: 0;
-}
-
-.md-table th + th,
-.md-table td + td {
-  border-left: 1px solid color-mix(in srgb, var(--board-border) 70%, transparent);
 }
 
 /* ---------------------------------------------------------------- routines */
@@ -5775,13 +5788,14 @@ button.share-badge[data-public]:hover {
   padding-left: 18px;
 }
 
-:root[data-style='soft'] .button:not(.button-primary):not(.button-danger),
+/* The dock's Chat keeps its accent ground (atelier.css). */
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button),
 :root[data-style='soft'] .problems-button {
   border-color: transparent;
   background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
 }
 
-:root[data-style='soft'] .button:not(.button-primary):not(.button-danger):hover {
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button):hover {
   background: color-mix(in srgb, var(--board-accent) 15%, var(--board-surface));
 }
 
@@ -5862,6 +5876,85 @@ button.share-badge[data-public]:hover {
   font-variant: small-caps;
   letter-spacing: 0.06em;
   text-transform: lowercase;
+}
+
+/*
+ * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
+ */
+:root[data-style='calm'] {
+  --tile-shadow: var(--board-shadow);
+  --tile-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.08), 0 8px 24px rgb(0 0 0 / 0.1);
+  --line-control: color-mix(in srgb, var(--board-fg) 28%, transparent);
+  --line-field: color-mix(in srgb, var(--board-fg) 50%, var(--board-surface));
+}
+
+:root[data-style='calm'][data-mode='dark'] {
+  --tile-shadow-hover: 0 2px 4px rgb(0 0 0 / 0.6), 0 8px 24px rgb(0 0 0 / 0.55);
+}
+
+:root[data-style='calm'] .tile:not(.gallery-preview):hover {
+  border-color: color-mix(in srgb, var(--board-fg) 36%, var(--tile-border));
+  box-shadow: var(--tile-shadow-hover);
+}
+
+:root[data-style='calm'] .tile-title {
+  color: var(--board-fg);
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+@media (hover: hover) {
+  :root[data-style='calm'] .tile:focus-within .tile-action {
+    opacity: 1;
+  }
+}
+
+/* The heading's plate fits its words and starts where the tiles start; so does the way back on the pages around the board. */
+:root[data-style='calm'][data-backdrop] .topbar-heading {
+  flex: 0 1 auto;
+  margin: -8px auto -8px 0;
+  padding: 8px 20px 10px 16px;
+}
+
+:root[data-style='calm'][data-backdrop] .back-link {
+  margin-left: 0;
+}
+
+:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button):hover {
+  border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
+}
+
+:root[data-style='calm'] .topbar-actions :is(.button, .problems-button):not(.button-primary, .button-danger) {
+  background: color-mix(in srgb, var(--board-surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+:root[data-style='calm'] :is(.input, .chat-composer) {
+  border-color: var(--line-field);
+}
+
+:root[data-style='calm'] :focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+/* A focused region that scrolls shows the ring inside its edge, and only that one. */
+:root[data-style='calm'] .settings-content:focus-visible {
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+/* A focused field draws its own line in the text colour, twice as strong, and no ring besides. */
+:root[data-style='calm'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
 }
 
 /* contrast: strong lines, full-strength titles, actions always visible, a thick focus ring. */
@@ -8118,9 +8211,14 @@ pre.routine-change-before {
   opacity: 1;
 }
 
-/* On "Shared with me" the owner heads the group of their tiles: a tile does not name them again. */
+/* On "Shared with me" the owner heads the group of their tiles: a tile does not name them again, and its head is a board tile's. */
 .owner-group .tile-owner {
   display: none;
+}
+
+.owner-group .tile-shared .tile-bar {
+  border-bottom: 0;
+  background: transparent;
 }
 
 /* There the button keeps its words at every width: the tile's bar has the room the owner left. */
@@ -11148,9 +11246,10 @@ button.ws-offline:hover {
   box-shadow: var(--shadow-raised);
 }
 
-/* The widget itself, as a tile of the board without its bar: the title is below it. */
+/* The widget itself, as a tile of the board without its bar: the title is below it. The card is its one frame. */
 .tile.gallery-preview {
   height: 290px;
+  border: 0;
   box-shadow: none;
 }
 
@@ -11194,13 +11293,15 @@ button.ws-offline:hover {
   line-height: 1.3;
 }
 
-/* One line of the description; the whole of it in its tooltip. */
+/* Two lines of the description; the whole of it in its tooltip. */
 .gallery-card-desc {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   color: var(--board-muted);
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .gallery-facts {
@@ -11254,7 +11355,7 @@ button.ws-offline:hover {
 
 /* Compact for a mouse only: on a touch screen the rule of 44 pixels holds (touch screens, below). */
 @media (hover: hover) and (pointer: fine) {
-  .gallery-actions .button {
+  .gallery-card :is(.gallery-actions, .preview-try-slot) .button {
     height: 30px;
     padding: 0 10px;
     font-size: 12px;

@@ -55,7 +55,7 @@ const WATCH_LOOK = () => {
 };
 
 for (const [name, theme, scheme, look] of [
-  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'contrast:dark:'],
+  ['a dark board that names no style on a light system', { version: 1, mode: 'dark', accent: '#4f7cff' }, 'light', 'calm:dark:'],
   ['a dark atelier board on a dark system', { version: 1, mode: 'dark', style: 'atelier' }, 'dark', 'atelier:dark:'],
   ['a board that names clean', { version: 1, mode: 'light', style: 'clean' }, 'light', 'clean:light:'],
   ['a light atelier board', { version: 1, mode: 'light', style: 'atelier' }, 'light', 'atelier:light:'],

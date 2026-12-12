@@ -10,6 +10,7 @@ import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { ConnectionIndicator } from './Chrome.tsx';
 import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
+import { StandardBackdrop } from './Backdrop.tsx';
 import { EmbedBody } from './Embed.tsx';
 import { PageFoot } from './Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
@@ -188,6 +189,8 @@ export function PublicPage({ token }: { token: string }) {
         </article>
       </main>
       <PageFoot language />
+      {/* The owner's background stays on their board; the tile stands on the standard's. */}
+      <StandardBackdrop tokens={tokens} />
     </div>
   );
 }
