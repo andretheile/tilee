@@ -295,8 +295,13 @@ interface BoardSocketOptions {
   /** The decision for one caller. */
   decide: (peer: Peer) => Placement;
   hub: HubClient;
-  /** The workspace token: for a script's own data only. */
+  /** The workspace token (a connector's token at a connector): for a script's own data only. */
   workspaceToken: string;
+  /**
+   * At a connector (connector.ts): a tile's script reads and writes its own tile's data, and
+   * nothing else is passed on or answered; every other request gets a plain sentence.
+   */
+  connector?: boolean;
   /** What GET /runner/usage answers. */
   usage?: () => unknown;
   /**
@@ -495,6 +500,19 @@ export class BoardSocket {
       url = new URL(req.url ?? '/', 'http://board');
     } catch {
       return reply(400, 'invalid_path', 'not a path');
+    }
+    if (this.opts.connector) {
+      const placed = this.opts.decide(peer);
+      if (placed.kind !== 'script' || !scriptMay(placed.script.widget, method, url.pathname)) {
+        req.resume();
+        this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placed.kind === 'refused' ? placed.reason : 'not at a connector' });
+        const own = placed.kind === 'script' ? placed.script.widget : '<widget>';
+        return reply(
+          403,
+          'not_at_connector',
+          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
+        );
+      }
     }
     const offerCheck = /^\/runner\/offers\/([^/]*)\/check$/.exec(url.pathname);
     const routineRun = url.pathname === ROUTINE_RUN_PATH;

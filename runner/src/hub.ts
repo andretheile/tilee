@@ -537,15 +537,16 @@ export class HubClient {
     return this.request('POST', `/api/workspace/runs/${encodeURIComponent(run)}/events`, { events });
   }
 
-  async openTriggers(signal: AbortSignal): Promise<Response> {
+  /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
+  async openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
     try {
-      return await this.fetchImpl(`${this.baseUrl}/api/workspace/triggers`, {
+      return await this.fetchImpl(`${this.baseUrl}${route}`, {
         headers: { accept: 'text/event-stream', authorization: `Bearer ${this.token}` },
         signal,
       });
     } catch (error) {
       const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`GET /api/workspace/triggers: ${cause?.code ?? cause?.message ?? errorText(error)}`);
+      throw new HubUnreachable(`GET ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
     }
   }
 }
