@@ -9,6 +9,7 @@ import { codeOf, newBrowserContext, nthMail, PRIVACY_TEXT, registered, startMail
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
 import { settingsEntry, settingsList } from '../support/menu.ts';
 import { G } from '../support/german.ts';
+import { fitsWidth } from '../support/page.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -24,12 +25,6 @@ const test = base.extend<object, { mail: MailHub }>({
 
 let addresses = 0;
 const fresh = (local: string) => `${local}${++addresses}-${Date.now() % 100000}@example.org`;
-
-/** Nothing of the page leaves the screen sideways. */
-async function fitsWidth(page: Page): Promise<void> {
-  const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(scroll).toBeLessThanOrEqual(width);
-}
 
 /** Types into the field that has the focus, and presses Enter: what a person with a keyboard does. */
 async function typeAndEnter(page: Page, text: string): Promise<void> {

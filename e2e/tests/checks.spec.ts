@@ -9,7 +9,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { checkSteps, codexCheckSteps, NO_PROBE, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { expect, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openAgents, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -40,13 +40,6 @@ async function openSecrets(page: Page) {
   await openSetting(page, 'Secrets');
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Secrets' })).toBeVisible();
-  return dialog;
-}
-
-async function openAgents(page: Page) {
-  await openSetting(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
-  await expect(dialog).toBeVisible();
   return dialog;
 }
 

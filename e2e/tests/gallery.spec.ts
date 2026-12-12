@@ -14,6 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
 const catalog: Record<string, string> = de;
@@ -32,13 +33,6 @@ function say(lang: Lang, key: string, values: Record<string, string | number> = 
 }
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-/** A request with the page's session, as the shell makes it. */
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 interface Person {
   handle: string;

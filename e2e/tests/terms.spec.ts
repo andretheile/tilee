@@ -19,6 +19,7 @@ import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, PASSWORD, signIn, test, uniqueHandle } from '../support/server.ts';
 import { openSetting } from '../support/menu.ts';
+import { fitsWidth } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
 const catalog: Record<string, string> = de;
@@ -60,12 +61,6 @@ async function newContext(browser: Browser, server: ServerHub, lang: Lang, deskt
     viewport: desktop ? { width: 1280, height: 860 } : { width: 390, height: 844 },
     extraHTTPHeaders: { 'x-forwarded-for': clientAddress() },
   });
-}
-
-/** Nothing of the page leaves the screen sideways. */
-async function fitsWidth(page: Page): Promise<void> {
-  const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(scroll).toBeLessThanOrEqual(width);
 }
 
 /** A terms file in a folder of its own. */

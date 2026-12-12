@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
 import { openSetting, settingsEntry } from '../support/menu.ts';
+import { openChat } from '../support/page.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -43,13 +44,6 @@ async function ready(world: World, prefix: string, onRun: OnRun, options: UserOp
   ).status();
   expect(status).toBe(200);
   return user;
-}
-
-async function openChat(page: Page) {
-  await page.getByRole('button', { name: 'Chat' }).click();
-  const panel = page.getByRole('complementary', { name: 'Chat' });
-  await expect(panel).toBeVisible();
-  return panel;
 }
 
 async function send(page: Page, who: 'assistant' | 'builder', text: string) {

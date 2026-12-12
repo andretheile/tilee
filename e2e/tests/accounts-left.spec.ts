@@ -6,20 +6,15 @@
 // next look, going from the one page to the other, without a reload. With ACCOUNTS_LEFT_SHOWN=off the
 // pages say no number; servers of invited people are mail.spec.ts's and server.spec.ts's.
 
-import type { Browser, Page } from '@playwright/test';
+import type { Browser } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
 import { G } from '../support/german.ts';
+import { fitsWidth } from '../support/page.ts';
 
 const LEFT = '{n} board is left on this server.|{n} boards are left on this server.';
 const NONE = 'No board is left on this server right now.';
 const START = 'Start with your e-mail address to create your board on {app}.';
-
-/** Nothing of the page leaves the screen sideways. */
-async function fitsWidth(page: Page): Promise<void> {
-  const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(scroll).toBeLessThanOrEqual(width);
-}
 
 /** An account opened by open sign-up, in a browser of its own that is closed again: it takes a place. */
 async function opened(browser: Browser, mail: MailHub, handle: string): Promise<void> {

@@ -27,6 +27,7 @@ import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from 
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { boardHistory, openSetting, settingsWindow } from '../support/menu.ts';
+import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
 
@@ -189,10 +190,6 @@ async function finishWake(person: Person, start: StandInJob): Promise<void> {
   await person.runner.wake();
   workspaces.get(person.handle)!.running = true;
 }
-
-/** How far the page reaches past the right edge of the screen (as phone.spec.ts measures it). */
-const sideways = (page: Page) =>
-  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
 
 /** Presses Tab until `target` has the focus: it is reachable with the keyboard. */
 async function tabTo(page: Page, target: Locator, most = 80): Promise<void> {

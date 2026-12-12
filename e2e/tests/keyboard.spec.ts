@@ -11,14 +11,9 @@ import type { FrameLocator, Locator, Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { putToUse } from '../support/press.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 async function person(world: World, prefix: string, options: UserOptions = {}) {
   const user = await world.user(prefix, options);

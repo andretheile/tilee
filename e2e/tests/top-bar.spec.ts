@@ -11,6 +11,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
 import { boardHistory, openSettings, settingsList } from '../support/menu.ts';
+import { sideways } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -82,8 +83,6 @@ async function box(locator: Locator) {
 }
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-const sideways = (page: Page) =>
-  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
 
 test('on a phone the bar is one row of buttons as high as a finger, the account at its end, the title under it, and the rest in More', async ({ world }) => {
   const { page } = await open(world, { width: 360, height: 740 }, true);
