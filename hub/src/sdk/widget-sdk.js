@@ -88,6 +88,10 @@
   }
   .t-field:focus { border-color: var(--board-accent); }
   .t-field::placeholder { color: var(--board-muted); }
+  /* A list that scrolls fades out at its foot, so that a row cut there shows that more follows;
+     at the end of the list a spacer lifts the last row clear of the fade. */
+  .t-fade { mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent); }
+  .t-fade::after { content: ''; display: block; height: 18px; }
   .t-empty {
     flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px;
     text-align: center; color: var(--board-muted);

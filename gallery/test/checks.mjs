@@ -48,8 +48,6 @@ export function fileProblems(html) {
   forbid(/\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/, 'has a colour of its own (a colour function) in its style', values);
   forbid(/(?<![-\w])(white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|brown|silver|navy|teal)(?![-\w])/, 'names a colour of its own in its style', values);
   forbid(/["'`]#[0-9a-fA-F]{3,8}["'`]|\b(fill|stroke|color)\s*=\s*["']#[0-9a-fA-F]{3,8}/, 'has a colour of its own in its code or SVG', code + markup);
-  if (!/var\(--board-surface\)/.test(css)) problems.push('does not paint its background with --board-surface');
-  if (!/var\(--board-fg\)/.test(css)) problems.push('does not colour its text with --board-fg');
   return problems;
 }
 

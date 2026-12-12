@@ -5,38 +5,24 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body {
-    display: flex; flex-direction: column; gap: 8px; overflow: hidden;
-    padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 14px/1.35 var(--board-font);
-  }
-  [hidden] { display: none !important; }
-  button, input { font: inherit; color: inherit; }
-  button:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+  body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: var(--board-gap, 16px); }
 
   .add { display: flex; }
-  input {
-    flex: 1; min-width: 0; padding: 8px 10px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
-  }
-  input:focus { border-color: var(--board-accent); }
-  input::placeholder { color: var(--board-muted); }
-  .count { color: var(--board-muted); font-size: 12px; }
+  .count { font-size: var(--t-s); }
   .tiny { display: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny b { font-weight: 650; }
 
   /* The list, aisle by aisle in the order of a walk through the shop, the basket at the end. */
   .list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-  h3 { margin: 10px 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  h3 { margin: 10px 0 2px; }
   section:first-child h3 { margin-top: 0; }
   .basket-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: 12px; color: var(--board-accent); }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: center; }
   .item {
     flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 4px; text-align: left;
-    border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5); background: none; cursor: pointer;
+    border: 0; border-radius: var(--t-radius); background: none; cursor: pointer;
   }
   .item:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   .box {
@@ -44,32 +30,28 @@
     border: 1.5px solid var(--board-muted); border-radius: 5px; color: var(--board-accent-fg);
   }
   .box svg { width: 11px; height: 11px; visibility: hidden; }
-  .qty { flex: none; color: var(--board-muted); font-variant-numeric: tabular-nums; }
+  .qty { flex: none; color: var(--board-muted); }
   .text { min-width: 0; overflow-wrap: anywhere; }
   .done .box { background: var(--board-accent); border-color: var(--board-accent); }
   .done .box svg { visibility: visible; }
   .done .text, .done .qty { color: var(--board-muted); text-decoration: line-through; }
   .del {
     flex: none; opacity: 0; border: 0; padding: 0 6px; border-radius: 6px; cursor: pointer;
-    background: none; color: var(--board-muted); font-size: 18px; line-height: 22px;
+    background: none; color: var(--board-muted); font-size: var(--t-xl); line-height: 22px;
   }
   li:hover .del, .del:focus-visible { opacity: 1; }
   @media (hover: none) { .del { opacity: 1; } }
 
   /* What was bought before, to put back on the list with one tap. */
   .again { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-  .again > span { color: var(--board-muted); font-size: 12px; margin-right: 2px; }
+  .again > span { color: var(--board-muted); font-size: var(--t-s); margin-right: 2px; }
   .chip {
-    padding: 2px 9px; border-radius: 999px; cursor: pointer; font-size: 12.5px;
+    padding: 2px 9px; border-radius: 999px; cursor: pointer; font-size: var(--t-s);
     border: 1px dashed var(--board-border); background: none;
   }
   .chip:hover { border-color: var(--board-accent); color: var(--board-accent); }
-  .by { font-size: 11px; color: var(--board-muted); }
-  .error { font-size: 12px; color: var(--board-danger); }
-
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .by { font-size: var(--t-xs); }
+  .error { font-size: var(--t-s); color: var(--board-danger); }
 
   body.read-only .add, body.read-only .del, body.read-only .link, body.read-only .again { display: none; }
   body.read-only .item { cursor: default; }
@@ -84,17 +66,17 @@
 </style>
 </head>
 <body>
-<form class="add" id="add" autocomplete="off"><input id="input" maxlength="80" placeholder="{{t.placeholder}}" aria-label="{{t.newItem}}"></form>
-<div class="count" id="count"></div>
+<form class="add" id="add" autocomplete="off"><input class="t-field" id="input" maxlength="80" placeholder="{{t.placeholder}}" aria-label="{{t.newItem}}"></form>
+<div class="count t-muted" id="count"></div>
 <p class="tiny" id="tiny"></p>
 <div class="list" id="list" aria-label="{{t.listLabel}}"></div>
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="again" id="again" hidden></div>
-<div class="by" id="by" hidden></div>
+<div class="by t-muted" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
 <script>
   // Data (dataVersion 1):
@@ -257,6 +239,7 @@
     const head = document.createElement('div');
     head.className = 'basket-head';
     const h3 = document.createElement('h3');
+    h3.className = 't-label';
     h3.textContent = title;
     head.append(h3);
     if (extra) head.append(extra);

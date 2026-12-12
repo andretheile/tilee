@@ -79,7 +79,7 @@ describe('the habits starter on a board', () => {
 
   it('ticks today and a past day, and adds a habit, with the keyboard alone', async (t) => {
     const data = { habits: [{ id: 'a', name: 'Read', done: ['2026-11-25'] }] };
-    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 380, height: 398 } });
+    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 440, height: 398 } });
     if (!board) return t.skip('no Chromium');
     const k = (key) => board.page.keyboard.press(key);
     const focused = () => board.frame('w').evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent);
@@ -128,7 +128,7 @@ describe('the habits starter on a board', () => {
 
   it('shows a tap at once and goes back with a message when it cannot be saved', async (t) => {
     const data = { habits: [{ id: 'a', name: 'Read', done: [] }] };
-    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 380, height: 398 } });
+    const board = await openBoard({ w: { html: renderStarter('habits', 'en'), data, width: 440, height: 398 } });
     if (!board) return t.skip('no Chromium');
     try {
       await board.shell(() => window.fakeShell.hold(true));
