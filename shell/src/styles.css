@@ -12078,6 +12078,8 @@ summary.code-file-name {
 }
 
 .tile:hover .frame-cover:not([aria-pressed='true']) span,
+/* A tile shown as tabs: its tab strip is its head and lies over the tile's top. */
+.cell[data-tab-strip]:hover .frame-cover:not([aria-pressed='true']) span,
 .frame-cover:not([aria-pressed='true']):focus-visible span {
   opacity: 1;
 }
