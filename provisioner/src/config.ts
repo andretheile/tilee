@@ -22,11 +22,6 @@ export interface Settings {
   tokenFile: string;
   machine: string;
   image: string;
-  /**
-   * PROVISION_RUNTIME, one of RUNTIMES or empty; namedRuntime says what the provisioner names to
-   * the script (BOARD_WS_RUNTIME): nothing for Docker's default, runc.
-   */
-  runtime: string;
   /** Handed to scripts/add-workspace as BOARD_WS_MEMORY, BOARD_WS_CPUS, BOARD_WS_PIDS, BOARD_WS_ALLOWANCE, as given. */
   memory: string;
   cpus: string;
@@ -73,31 +68,18 @@ export interface Settings {
 }
 
 /**
- * The runtimes the provisioner takes, a fixed list and not any name Docker knows, since a runtime
- * can give a container more than it should have. Only those known to keep the workspace image's
- * separations are on it; scripts/start-provisioner has the same list.
+ * Docker's default runtime, the name it writes on a container made without one. The provisioner
+ * names no runtime to the script; a workspace an administrator moved to another runtime by hand
+ * keeps it when the provisioner makes its container again, as scripts/add-workspace keeps it on any
+ * recreate.
  */
-export const RUNTIMES = ['runc'] as const;
-
-/** Docker's default runtime, the name it writes on a container made without one. */
 export const DEFAULT_RUNTIME = 'runc';
-
-/**
- * The runtime the provisioner names to the script, which is nothing for Docker's default, so that
- * PROVISION_RUNTIME=runc and no setting are the same. A workspace an administrator moved to another
- * runtime by hand then keeps it when the provisioner makes its container again, as
- * scripts/add-workspace keeps it on any recreate.
- */
-export function namedRuntime(s: Pick<Settings, 'runtime'>): string {
-  return s.runtime === DEFAULT_RUNTIME ? '' : s.runtime;
-}
 
 export const DEFAULTS = {
   PROVISION_SOCKET: '/run/board-provision/hub.sock',
   PROVISION_TOKEN_FILE: '/run/secrets/provisioner-token',
   PROVISION_MACHINE: 'main',
   PROVISION_IMAGE: 'board-workspace:latest',
-  PROVISION_RUNTIME: '',
   PROVISION_MEMORY: '1536m',
   PROVISION_CPUS: '2',
   PROVISION_PIDS: '1024',
@@ -192,10 +174,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, options: { testBuild?: bool
   const image = get('PROVISION_IMAGE');
   // A reference as docker takes it; never one that could be read as an option.
   if (!/^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$/.test(image)) problems.push('PROVISION_IMAGE must be an image reference such as board-workspace:latest');
-  const runtime = get('PROVISION_RUNTIME');
-  if (runtime !== '' && !(RUNTIMES as readonly string[]).includes(runtime)) {
-    problems.push(`PROVISION_RUNTIME must be one of the runtimes the provisioner takes (${RUNTIMES.join(', ')}), or not set for Docker's default`);
-  }
   const [memory, memoryBytes] = size('PROVISION_MEMORY');
   // At least 6 MiB, Docker's own lower bound for a container's memory.
   if (memoryBytes && memoryBytes < 6 * 1024 ** 2) problems.push('PROVISION_MEMORY must be at least 6m');
@@ -235,7 +213,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, options: { testBuild?: bool
     tokenFile: absolute('PROVISION_TOKEN_FILE'),
     machine,
     image,
-    runtime,
     memory,
     cpus,
     pids,

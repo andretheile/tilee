@@ -1,21 +1,7 @@
-# TLS in front of the hub with Caddy, for a server with a public address. It is used together
-# with compose.yaml; the simplest way is one line in .env (see .env.example):
-#
-#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
-#
-# after which scripts/up and every `docker compose` command use both files. On a server where
-# Traefik already owns ports 80 and 443, use compose.traefik.yaml instead.
-#
-# Caddy gets certificates for BOARD_HOST and WIDGET_HOST by itself: both names must point at
-# this server, and ports 80 and 443 must be reachable from the internet. The hub's own ports are
-# not published on the host at all; only Caddy reaches them, over the Compose network.
-# Workspaces still reach the hub directly as http://hub:4400 on their own networks.
-#
-# Caddy has a fixed address on the hub's network (board-hub-net), and the hub believes
-# X-Forwarded-For from that address only (TRUSTED_PROXIES). Every other
-# connection, a workspace calling hub:4400 included, is counted under its own address for the
-# sign-in limits, whatever header it sends. HUB_NETWORK_SUBNET and CADDY_ADDRESS in .env change the
-# two; docker/README.md says what to do when the subnet is already taken on the server.
+# TLS in front of the hub with Caddy, which gets its own certificates for BOARD_HOST and WIDGET_HOST
+# on ports 80 and 443 and has a fixed address on board-hub-net, the hub's only trusted proxy. Needs
+# BOARD_HOST, WIDGET_HOST and ACME_EMAIL in .env. docker/README.md, "First start with Caddy" and
+# "Caddy's address".
 
 # One value for both places that need it: Caddy's address, and the hub's only trusted proxy.
 x-caddy-address: &caddy-address ${CADDY_ADDRESS:-192.168.240.250}

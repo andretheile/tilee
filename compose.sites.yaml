@@ -1,18 +1,7 @@
-# Optional addition to compose.traefik.yaml: host names of their own for public sites of accounts.
-# The hub answers a request for such a host with that site
-# and nothing else, under the site's own policy, while the site's tile is on its account's page;
-# which host shows which site is the administrator's `hub admin site-host <handle> <name> <host>`,
-# kept in the hub's data. Traefik only has to bring the host's requests to the hub's widget port, as
-# it does for WIDGET_HOST. Name the file in .env (see .env.example):
-#
-#   COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.sites.yaml
-#   SITE_HOSTS_RULE=Host(`notes.example.org`)
-#
-# SITE_HOSTS_RULE is a Traefik rule: one host as above, or several, Host(`a.example.org`) ||
-# Host(`b.example.org`). Each name needs a DNS record pointing at this server (or at Cloudflare's
-# proxy in front of it). The router has the same source range and Strict-Transport-Security
-# header as the hub's two routers. With compose.traefik.acme.yaml, uncomment the certresolver line.
-# docker/README.md, "A site at a host name of its own", has the steps.
+# With compose.traefik.yaml: host names of their own for public sites of accounts, brought to the
+# hub's widget port with the hub's routers' source range and Strict-Transport-Security header. Needs
+# SITE_HOSTS_RULE in .env; with compose.traefik.acme.yaml, uncomment the certresolver line.
+# docker/README.md, "A site at a host name of its own".
 
 services:
   hub:

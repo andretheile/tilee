@@ -152,12 +152,6 @@ export class Docker {
     throw new DockerError(`docker image inspect failed: ${(r.error ?? r.stderr).trim().slice(0, 300)}`);
   }
 
-  /** Whether Docker has a runtime of this name (`docker info`, its Runtimes). */
-  async hasRuntime(name: string): Promise<boolean> {
-    const out = await this.must(['info', '--format', '{{range $k, $_ := .Runtimes}}{{println $k}}{{end}}']);
-    return this.names(out).includes(name);
-  }
-
   /**
    * Stops one container by its id, giving it `seconds` to end before Docker kills it; whether it
    * ended by itself (false when Docker had to kill it, exit code 137).

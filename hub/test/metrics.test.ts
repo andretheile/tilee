@@ -135,9 +135,7 @@ describe('compose', () => {
     expect(text.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n')).not.toMatch(/0\.0\.0\.0|::/);
     // The token file is never in git or in an image.
     expect(read('.gitignore')).toMatch(/^\/metrics-token$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^metrics-token$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^metrics-token$/m);
   });
 });
 

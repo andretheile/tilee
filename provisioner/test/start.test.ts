@@ -226,41 +226,16 @@ describe('scripts/start-provisioner and the routes', () => {
 
 describe('scripts/start-provisioner and the runtime', () => {
   const SOCKET = 'PROVISIONER_SOCKET=/run/board-provision/hub.sock\n';
-  const changing = (c: FakeCall) => ['run', 'rm', 'stop', 'start', 'exec'].includes(c.args[0]!) || ['create', 'connect', 'disconnect', 'rm'].includes(c.args[1]!);
 
-  it('takes a runtime of the provisioner\'s list that Docker has, hands it on and says so; refuses any other before anything changes', () => {
-    const { docker, envFile } = setUp(`${SOCKET}PROVISION_RUNTIME=runc\n`);
-    docker.update((s) => (s.runtimes = ['io.containerd.runc.v2', 'runc', 'runsc']));
-    const r = start(docker, envFile, '--no-build');
-    expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).toContain('PROVISION_RUNTIME=runc is Docker\'s default: the provisioner names no runtime, and a workspace moved to another by hand keeps it');
-    expect(flag(detached(docker)[0]!.args, '--env')).toContain('PROVISION_RUNTIME=runc');
-    // Not on the list, Docker's or not: gVisor's runsc too.
-    for (const value of ['runsc', 'io.containerd.runc.v2', 'kata-runtime', '--privileged']) {
-      fs.writeFileSync(envFile, `${SOCKET}PROVISION_RUNTIME=${value}\n`);
-      docker.clearCalls();
-      const refused = start(docker, envFile, '--no-build');
-      expect(refused.code, value).toBe(1);
-      expect(refused.stderr).toContain('PROVISION_RUNTIME names no runtime the provisioner takes (runc); leave it out for Docker\'s default; nothing was changed');
-      expect(docker.calls().filter(changing)).toEqual([]);
+  it('does not ask Docker for its runtimes, says nothing of one, and gives the provisioner none, even with a PROVISION_RUNTIME in .env', () => {
+    for (const env of [SOCKET, `${SOCKET}PROVISION_RUNTIME=runsc\n`]) {
+      const { docker, envFile } = setUp(env);
+      const r = start(docker, envFile, '--no-build');
+      expect(r.code, r.stderr).toBe(0);
+      expect(r.stdout).not.toMatch(/runtime/);
+      expect(docker.calls().some((c) => c.args[0] === 'info' && c.args.join(' ').includes('.Runtimes'))).toBe(false);
+      expect(flag(detached(docker)[0]!.args, '--env').some((e) => e.startsWith('PROVISION_RUNTIME'))).toBe(false);
     }
-    // On the list, and Docker does not have it.
-    docker.update((s) => (s.runtimes = ['io.containerd.runc.v2']));
-    fs.writeFileSync(envFile, `${SOCKET}PROVISION_RUNTIME=runc\n`);
-    docker.clearCalls();
-    const missing = start(docker, envFile, '--no-build');
-    expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain('Docker on this machine has no runtime runc (PROVISION_RUNTIME; docker info lists the runtimes it has); nothing was changed');
-    expect(docker.calls().filter(changing)).toEqual([]);
-  });
-
-  it('without it Docker is not asked for its runtimes, nothing is said, and the provisioner is given none', () => {
-    const { docker, envFile } = setUp(SOCKET);
-    const r = start(docker, envFile, '--no-build');
-    expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout).not.toMatch(/runtime/);
-    expect(docker.calls().some((c) => c.args[0] === 'info' && c.args.join(' ').includes('.Runtimes'))).toBe(false);
-    expect(flag(detached(docker)[0]!.args, '--env').some((e) => e.startsWith('PROVISION_RUNTIME'))).toBe(false);
   });
 });
 

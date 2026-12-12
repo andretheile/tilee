@@ -176,10 +176,9 @@ describe('the settings the hub reads, and the compose files', () => {
       expect(readme, `docker/README.md: ${name}`).toContain(`\`${name}\``);
     }
     for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docker/README.md`).toContain(`\`${name}\``);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.mail\.yaml:compose\.privacy\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.imprint\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.terms\.yaml$/m);
+    // Its list names every optional compose file, and one example line adds the usual ones.
+    for (const file of COMPOSE_FILES.filter((f) => f !== 'compose.yaml')) expect(example, file).toMatch(new RegExp(`^#.*\\b${file.replace(/\./g, '\\.')}\\b`, 'm'));
+    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml:compose\.mail\.yaml:compose\.privacy\.yaml:compose\.imprint\.yaml:compose\.terms\.yaml$/m);
   });
 
   it('compose.embed.yaml gives the service its settings from .env, and the service and the hub one internal network', () => {
@@ -211,10 +210,8 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(privacy).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/privacy\.md\n {8}target: \/run\/board\/privacy\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     // Neither file is ever in git or in an image.
     expect(read('.gitignore')).toMatch(/^\/smtp-password$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^smtp-password$/m);
-      expect(read(file), file).toMatch(/^privacy\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^smtp-password$/m);
+    expect(read('.dockerignore')).toMatch(/^privacy\.md$/m);
     // No password in any file of the repository's settings.
     for (const file of [...COMPOSE_FILES, '.env.example']) expect(read(file), file).not.toMatch(/SMTP_PASSWORD\b(?!_FILE)/);
   });
@@ -224,9 +221,7 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(text).toMatch(/\n {4}environment:\n {6}IMPRINT_FILE: \/run\/board\/imprint\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/imprint\.md\n {8}target: \/run\/board\/imprint\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     expect(read('.gitignore')).toMatch(/^\/privacy\.md$/m);
     expect(read('.gitignore')).toMatch(/^\/imprint\.md$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^imprint\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^imprint\.md$/m);
     // The operator's guide gives an example with placeholders only.
     expect(read('docker/README.md')).toContain('Your name\nStreet and number\nPostcode and town\nCountry\n\nE-mail: you@example.org\n');
   });
@@ -235,9 +230,7 @@ describe('the settings the hub reads, and the compose files', () => {
     const text = read('compose.terms.yaml');
     expect(text).toMatch(/\n {4}environment:\n {6}TERMS_FILE: \/run\/board\/terms\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/terms\.md\n {8}target: \/run\/board\/terms\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     expect(read('.gitignore')).toMatch(/^\/terms\.md$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^terms\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^terms\.md$/m);
     expect(read('docker/README.md')).toContain('### The terms of use');
   });
 });

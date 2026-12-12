@@ -6,13 +6,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkJob, redact, RESERVED_HANDLES } from '../src/checks.ts';
 import { parseCommand, readRequest } from '../src/commands.ts';
-import { DEFAULT_RUNTIME, DEFAULTS, loadSettings, namedRuntime, parseSize, RUNTIMES } from '../src/config.ts';
+import { DEFAULT_RUNTIME, DEFAULTS, loadSettings, parseSize } from '../src/config.ts';
 import { backoffDelay } from '../src/hub.ts';
 import { formatLine, LimitedLog } from '../src/log.ts';
 import { createArgs, removeArgs, scriptEnvironment } from '../src/scripts.ts';
 import { SseParser } from '../src/sse.ts';
 import { DAY_MS, emptyState, parseState, prune, StateError, StateStore, TAKEN_KEPT, windowHasRoom, windowOpensAt, writeFileAtomically, type WindowEntry } from '../src/state.ts';
-import { cleanupTmp, LogLines, SCRIPTS, tmpDir } from './helpers.ts';
+import { cleanupTmp, LogLines, tmpDir } from './helpers.ts';
 
 afterEach(() => cleanupTmp());
 
@@ -185,9 +185,6 @@ describe('the settings', () => {
     const bad: Record<string, string>[] = [
       { PROVISION_IMAGE: '--privileged' },
       { PROVISION_IMAGE: 'x y' },
-      { PROVISION_RUNTIME: '--privileged' },
-      { PROVISION_RUNTIME: 'runsc;id' },
-      { PROVISION_RUNTIME: 'run sc' },
       { PROVISION_MEMORY: '1.5g' },
       { PROVISION_MEMORY: '1g --privileged' },
       { PROVISION_MEMORY: '1m' },
@@ -228,31 +225,11 @@ describe('the settings', () => {
     expect(loadSettings({ PROVISION_ROUTES_CHECKED: 'left-out' })).toMatchObject({ routesChecked: 'left-out' });
   });
 
-  it('PROVISION_RUNTIME takes only the provisioner\'s list of runtimes, the same as scripts/start-provisioner\'s; runc, Docker\'s default, is the same as nothing set', () => {
-    expect(RUNTIMES).toEqual(['runc']);
-    const script = fs.readFileSync(path.join(SCRIPTS, 'start-provisioner'), 'utf8');
-    expect(script).toContain(`PROVISION_RUNTIMES=(${RUNTIMES.join(' ')})\n`);
-    // Not any name Docker knows: gVisor's runsc is not on the list, since under it no workspace
-    // starts.
-    for (const value of ['runsc', 'runsc-kvm', 'kata-runtime', 'io.containerd.runc.v2', 'nvidia', 'sysbox-runc', 'my-wrapper', 'RUNC', ' runc', 'runc ', '--privileged', 'runc --privileged', 'runc\n--privileged', '$(id)']) {
-      expect(() => loadSettings({ PROVISION_RUNTIME: value }), JSON.stringify(value)).toThrow(/PROVISION_RUNTIME must be one of the runtimes the provisioner takes \(runc\)/);
-    }
-    const env = (settings: ReturnType<typeof loadSettings>) => scriptEnvironment({ settings, base: { PATH: '/usr/local/bin:/usr/bin:/bin', DOCKER_HOST: 'unix:///var/run/docker.sock', DOCKER_CONFIG: '/opt/board-provisioner/docker-config' }, bash: '/bin/bash' });
-    // The provisioner names no runtime for
-    // Docker's default, so that runc and nothing set are the same, and a workspace an administrator
-    // moved to another runtime by hand keeps it on the provisioner's create (add-workspace's own keeping).
-    expect(loadSettings({ PROVISION_RUNTIME: 'runc' })).toMatchObject({ runtime: 'runc' });
-    expect(loadSettings({})).toMatchObject({ runtime: '' });
-    for (const settings of [loadSettings({ PROVISION_RUNTIME: 'runc' }), loadSettings({})]) {
-      expect(namedRuntime(settings)).toBe('');
-      expect(env(settings)).not.toHaveProperty('BOARD_WS_RUNTIME');
-    }
+  it('names no runtime to the scripts, so that a workspace an administrator moved to another runtime by hand keeps it on the provisioner\'s create', () => {
+    const settings = loadSettings({});
+    const env = scriptEnvironment({ settings, base: { PATH: '/usr/local/bin:/usr/bin:/bin', DOCKER_HOST: 'unix:///var/run/docker.sock', DOCKER_CONFIG: '/opt/board-provisioner/docker-config' }, bash: '/bin/bash' });
+    expect(env).not.toHaveProperty('BOARD_WS_RUNTIME');
     expect(DEFAULT_RUNTIME).toBe('runc');
-    // A runtime of the list other than Docker's default (none today) would be named.
-    expect(namedRuntime({ runtime: 'other' })).toBe('other');
-    // .env.example and the README name it.
-    expect(fs.readFileSync(path.join(SCRIPTS, '..', '.env.example'), 'utf8')).toMatch(/^#PROVISION_RUNTIME=runc$/m);
-    expect(fs.readFileSync(path.join(SCRIPTS, '..', 'docker', 'README.md'), 'utf8')).toContain('| `PROVISION_RUNTIME` |');
   });
 
   it('read sizes as Docker and scripts/lib.sh do', () => {
