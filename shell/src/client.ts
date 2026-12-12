@@ -1070,7 +1070,6 @@ export class BoardClient implements DataSource {
   /** Steps of a connection that arrived before the hub's answer to starting it. */
   readonly #earlyConnect = new Map<string, ConnectEvent[]>();
   #cancelConnectStart = false;
-  /** The Secrets panel is open. */
   /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
   #secretsHolders = 0;
   /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
