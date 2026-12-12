@@ -878,10 +878,12 @@ function saveFile(file: Blob, name: string): void {
 
 async function errorFrom(res: Response): Promise<HubError> {
   try {
-    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } };
+    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } & Record<string, unknown> };
     if (body.error?.message) {
-      const { error, ...details } = body;
-      return new HubError(error.message!, error.code ?? 'error', res.status, false, details, saidOf(error.messageSaid));
+      // The error's own fields beside its code and message (the place of a wrong home address) are details too.
+      const { error, ...others } = body;
+      const { message, code, messageSaid, ...own } = error;
+      return new HubError(message!, code ?? 'error', res.status, false, { ...own, ...others }, saidOf(messageSaid));
     }
   } catch {
     // Not JSON.
