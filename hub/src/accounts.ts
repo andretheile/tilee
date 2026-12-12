@@ -104,7 +104,6 @@ function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' LIMIT 1").get() !== undefined;
 }
 
-/** Runs `fn` in an IMMEDIATE transaction, so a second process cannot interleave. */
 /**
  * What `fn` deletes is overwritten with
  * zeros, also where a whole page is freed (the connection's `secure_delete` is FAST otherwise, which
@@ -121,6 +120,7 @@ export function secureDelete<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+/** Runs `fn` in an IMMEDIATE transaction, so a second process cannot interleave. */
 export function transaction<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
