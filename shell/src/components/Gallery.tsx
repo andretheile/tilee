@@ -269,6 +269,17 @@ function searchErrorText(error: unknown): string {
 
 function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
+  // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = row.current;
+    const label = box?.querySelector('input:checked')?.closest('label');
+    if (!box || !label) return;
+    const start = label.offsetLeft;
+    const end = start + label.offsetWidth;
+    if (start < box.scrollLeft) box.scrollLeft = start - 3;
+    else if (end > box.scrollLeft + box.clientWidth) box.scrollLeft = end - box.clientWidth + 3;
+  }, [filter]);
   const labels: Record<GalleryFilter, () => string> = {
     all: () => t('All'),
     starters: () => t('Starters'),
@@ -277,7 +288,7 @@ function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter:
     ideas: () => t('Ideas'),
   };
   return (
-    <div className="segmented segmented-wrap gallery-filters" role="radiogroup" aria-label={t('Show')}>
+    <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
       {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).map((value) => (
         <label key={value}>
           <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />

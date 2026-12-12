@@ -506,7 +506,7 @@
  * it; it keeps taking the pointer, so that a press in its area is never a tile's (float-clear.ts).
  */
 .page[data-has-dock] {
-  padding-bottom: calc(var(--pad) + 84px);
+  padding-bottom: calc(max(var(--pad), env(safe-area-inset-bottom)) + 84px);
 }
 
 :root:has(.page[data-has-dock]) {
