@@ -1,0 +1,36 @@
+{
+  "id": "countdown-build",
+  "job": "builder",
+  "about": "A small tile: a countdown to a date given in the message, the date in its data",
+  "limitSeconds": 600,
+  "vars": {
+    "trip": "@today+100d"
+  },
+  "message": "Build a small tile that counts down the days to {trip:long}. Keep the date in the tile's data as {trip}, so that it can be changed later.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "tile-data",
+      "tile": "new",
+      "contains": [
+        "{trip}"
+      ],
+      "fresh": true
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.onData\\("
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ]
+}
