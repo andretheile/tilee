@@ -2003,8 +2003,8 @@ a.menu-item {
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -2081,8 +2081,8 @@ button.share-badge[data-public]:hover {
   background: var(--board-surface);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-fg);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -2122,8 +2122,8 @@ button.share-badge[data-public]:hover {
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-success) 14%, transparent);
   color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -2170,14 +2170,17 @@ button.share-badge[data-public]:hover {
   flex: none;
   width: 17px;
   height: 17px;
+  /* Off the scale: two initials in a 17px circle. */
   font-size: 8.5px;
   letter-spacing: 0;
 }
 
-.avatar-sm {
+.avatar-sm,
+.page-view[data-full] .page-avatar {
   flex: none;
   width: 26px;
   height: 26px;
+  /* Off the scale: two initials in a 26px circle. */
   font-size: 10px;
 }
 
@@ -2189,8 +2192,8 @@ button.share-badge[data-public]:hover {
 
 .tile-unshared .tile-title {
   font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
 }
 
 .tile-notice {
@@ -2215,14 +2218,14 @@ button.share-badge[data-public]:hover {
 
 .tile-notice-heading {
   margin-top: 4px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .tile-notice-text {
   max-width: 420px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -2272,21 +2275,21 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   margin: 4px 0 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .people-step-text {
   max-width: 460px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .people-step-later {
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 /* Side by side, of one width and one height (two answers of equal weight); a long answer wraps inside its button. */
@@ -2337,7 +2340,7 @@ button.share-badge[data-public]:hover {
   background: var(--board-surface);
   color: var(--board-fg);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .mark-notice ul {
@@ -2392,7 +2395,7 @@ button.share-badge[data-public]:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .people-mark-text {
@@ -2447,8 +2450,8 @@ button.share-badge[data-public]:hover {
 }
 
 .dialog-head h2 {
-  font-size: 17px;
-  font-weight: 650;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -2456,7 +2459,7 @@ button.share-badge[data-public]:hover {
 .dialog-lead {
   margin-top: 6px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .dialog-head .icon-button {
@@ -2469,7 +2472,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-warning) 12%, transparent);
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .share-section {
@@ -2479,8 +2482,8 @@ button.share-badge[data-public]:hover {
 
 .share-heading {
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -2533,13 +2536,13 @@ button.share-badge[data-public]:hover {
   height: 30px;
   margin-right: 10px;
   padding: 0 28px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .share-access[data-access='edit'] {
   border-color: color-mix(in srgb, var(--board-success) 55%, var(--board-border));
   color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .share-option:hover {
@@ -2581,15 +2584,15 @@ button.share-badge[data-public]:hover {
 
 .share-option-name {
   overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .share-option-meta {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* The people switch says what it does in its name: it wraps rather than ending in "…" (German, a phone). */
@@ -2599,7 +2602,7 @@ button.share-badge[data-public]:hover {
 
 .share-hint {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .share-hint a {
@@ -2611,7 +2614,7 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .share-link {
@@ -2625,7 +2628,7 @@ button.share-badge[data-public]:hover {
   min-width: 0;
   height: 34px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .share-link .input:read-only {
@@ -2665,8 +2668,8 @@ button.share-badge[data-public]:hover {
 
 .dialog-link {
   color: var(--board-muted);
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .dialog-link:hover {
@@ -2693,8 +2696,8 @@ button.share-badge[data-public]:hover {
   padding: 6px 14px;
   border-radius: 999px;
   color: var(--board-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-decoration: none;
   transition: background-color 0.15s, color 0.15s;
 }
@@ -2715,8 +2718,9 @@ button.share-badge[data-public]:hover {
 }
 
 .sub-title {
+  /* A topic's title: a step below the board's title, growing with the window like it. */
   font-size: clamp(20px, 1.4vw + 12px, 24px);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
 }
 
@@ -2739,21 +2743,21 @@ button.share-badge[data-public]:hover {
 }
 
 .sub-heading {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
 }
 
 .sub-text {
   margin-top: 3px;
   margin-bottom: 12px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .sub-empty {
   padding: 14px 0;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .owner-group + .owner-group {
@@ -2773,21 +2777,21 @@ button.share-badge[data-public]:hover {
 
 .owner-name {
   overflow: hidden;
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .owner-handle {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .owner-count {
   margin-left: auto;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -2818,11 +2822,11 @@ button.share-badge[data-public]:hover {
   gap: 2px 10px;
   margin: 0 2px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .shared-caption code {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   user-select: all;
 }
 
@@ -2850,7 +2854,7 @@ button.share-badge[data-public]:hover {
 .inline-form-small .input,
 .inline-form-small .button {
   height: 30px;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .list-cards {
@@ -2884,15 +2888,15 @@ button.share-badge[data-public]:hover {
 }
 
 .list-name {
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
 .list-meta {
   margin-top: 1px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .list-card-actions {
@@ -2921,7 +2925,7 @@ button.share-badge[data-public]:hover {
   padding: 10px 12px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-danger) 7%, var(--subtle));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .confirm-actions {
@@ -2954,15 +2958,15 @@ button.share-badge[data-public]:hover {
 
 .member-name {
   overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .member-handle {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .member .icon-button {
@@ -3011,15 +3015,15 @@ button.share-badge[data-public]:hover {
 
 .row-title {
   overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .row-meta {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .row-actions {
@@ -3062,12 +3066,12 @@ button.share-badge[data-public]:hover {
 }
 
 .log-text {
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .log-widget {
   margin-right: 6px;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .log-change {
@@ -3076,7 +3080,7 @@ button.share-badge[data-public]:hover {
 
 .log-time {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -3117,8 +3121,8 @@ button.share-badge[data-public]:hover {
 
 .public-title {
   overflow: hidden;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3126,12 +3130,12 @@ button.share-badge[data-public]:hover {
 
 .public-by {
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .public-by strong {
   color: var(--board-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .public-main {
@@ -3183,7 +3187,7 @@ button.share-badge[data-public]:hover {
 .tile-owner-handle,
 .row-handle {
   color: var(--board-muted);
-  font-weight: 500;
+  font-weight: var(--fw-regular);
 }
 
 /*
@@ -3244,7 +3248,7 @@ button.share-badge[data-public]:hover {
   border: 1px dashed var(--board-border);
   border-radius: 12px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -3275,7 +3279,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: var(--subtle);
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .agents-separation-off svg {
@@ -3287,7 +3291,7 @@ button.share-badge[data-public]:hover {
 .agents-sleep {
   padding-top: 14px;
   border-top: 1px solid var(--board-border);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 /* Under the agent's name, across the row: the three points, the check and its steps. */
@@ -3313,8 +3317,8 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -3332,7 +3336,7 @@ button.share-badge[data-public]:hover {
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   line-height: 1.4;
 }
 
@@ -3371,8 +3375,8 @@ button.share-badge[data-public]:hover {
   border-radius: 999px;
   background: var(--subtle);
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -3388,7 +3392,7 @@ button.share-badge[data-public]:hover {
 
 .separation-note {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .separation-failed {
@@ -3399,7 +3403,7 @@ button.share-badge[data-public]:hover {
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-danger) 9%, transparent);
   color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .separation-failed svg {
@@ -3413,7 +3417,7 @@ button.share-badge[data-public]:hover {
   border-radius: 9px;
   background: var(--subtle);
   color: var(--board-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 /* A state the user started: calm, like the chat's paused state. */
@@ -3428,7 +3432,7 @@ button.share-badge[data-public]:hover {
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
   color: var(--board-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .separation-checking svg {
@@ -3452,13 +3456,13 @@ button.share-badge[data-public]:hover {
 
 .separation-details-button {
   justify-self: start;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .separation-steps {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .separation-steps th,
@@ -3500,22 +3504,22 @@ button.share-badge[data-public]:hover {
     content: attr(data-label);
     display: block;
     color: var(--board-muted);
-    font-size: 10.5px;
-    font-weight: 600;
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-strong);
   }
 }
 
 .separation-steps thead th {
   border-top: 0;
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
 }
 
 .separation-steps tbody th {
   display: flex;
   gap: 6px;
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 /* The mark of a step sits on its first line, in a box of the same size whatever the mark. */
@@ -3548,22 +3552,22 @@ button.share-badge[data-public]:hover {
 .separation-step-kind {
   display: block;
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
 }
 
 /* A step that was not done, in a plain colour, and a point that shows an earlier check's state. */
 .separation-step-not-done {
   display: block;
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
 }
 
 .separation-kept {
   display: block;
   color: var(--board-muted);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .agent-row + .agent-row {
@@ -3580,8 +3584,8 @@ button.share-badge[data-public]:hover {
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-fg);
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-bold);
   letter-spacing: 0.02em;
 }
 
@@ -3594,16 +3598,16 @@ button.share-badge[data-public]:hover {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .agent-version {
   overflow: hidden;
   color: var(--board-muted);
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3614,7 +3618,7 @@ button.share-badge[data-public]:hover {
   gap: 7px;
   margin-top: 3px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .agent-dot {
@@ -3656,7 +3660,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.4;
 }
 
@@ -3687,8 +3691,8 @@ button.share-badge[data-public]:hover {
 
 .agent-access-label {
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .agent-stay {
@@ -3702,8 +3706,8 @@ button.share-badge[data-public]:hover {
   height: 26px;
   padding: 0 26px 0 8px;
   color: var(--board-fg);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .agent-detail {
@@ -3712,7 +3716,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   margin-top: 6px;
   color: var(--board-fg);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -3746,8 +3750,8 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 999px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -3782,7 +3786,7 @@ button.share-badge[data-public]:hover {
 .agents-foot {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
+  font-weight: var(--fw-regular);
 }
 
 /* ---------------------------------------------------------------- agents: the sign-in dialog */
@@ -3814,8 +3818,8 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 999px;
   color: var(--board-fg);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
@@ -3880,8 +3884,8 @@ button.share-badge[data-public]:hover {
   border-radius: 50%;
   background: color-mix(in srgb, var(--board-accent) 13%, transparent);
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-bold);
 }
 
 .signin-step-body {
@@ -3892,8 +3896,8 @@ button.share-badge[data-public]:hover {
 
 .signin-step-title {
   padding-top: 2px;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .signin-link {
@@ -3911,8 +3915,8 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   color: var(--board-fg);
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -3925,7 +3929,7 @@ button.share-badge[data-public]:hover {
   display: block;
   overflow: hidden;
   color: var(--board-muted);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3948,14 +3952,14 @@ button.share-badge[data-public]:hover {
   border: 1px dashed color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
-  font-size: 20px;
-  font-weight: 650;
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.08em;
 }
 
 .signin-note {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .signin-where svg {
@@ -3972,7 +3976,7 @@ button.share-badge[data-public]:hover {
   flex: 1;
   min-width: 0;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .signin-code-form .button {
@@ -3986,7 +3990,7 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 8px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .signin-outcome {
@@ -4020,14 +4024,14 @@ button.share-badge[data-public]:hover {
 
 .signin-outcome-title {
   padding-top: 5px;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .signin-outcome-text {
   margin-top: 2px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -4057,7 +4061,7 @@ button.share-badge[data-public]:hover {
 
 .terms-banner .terms-link {
   color: inherit;
-  font-weight: 550;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
