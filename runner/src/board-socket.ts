@@ -65,7 +65,7 @@ export interface RunPlace {
 }
 
 /** What started a script's session: the scheduler (a refresh script), a connection (a connect script), or the job service (a job). */
-export type ScriptKind = 'refresh' | 'connect' | 'job';
+type ScriptKind = 'refresh' | 'connect' | 'job';
 
 /** A refresh or connect script, or a job, that is running: its widget, its kind, and the process that leads its session. */
 export interface ScriptPlace {

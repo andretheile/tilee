@@ -47,7 +47,7 @@ export interface CommandResult {
 export type RunCommand = (command: string, args: readonly string[], opts?: { timeoutMs?: number; env?: Readonly<Record<string, string>> }) => Promise<CommandResult>;
 
 /** How an adapter's sign-in looks in a terminal. */
-export interface SignInSpec {
+interface SignInSpec {
   /**
    * `paste-code`: a link, then the vendor shows a code that goes back to the CLI. `device-code`: a
    * link (with a user code to enter on the vendor's site when the spec has `userCode`), and the CLI
@@ -89,7 +89,7 @@ export interface SignInSpec {
   answers?: ReadonlyArray<{ readonly when: RegExp; readonly input: string }>;
 }
 
-export interface RunInvocation {
+interface RunInvocation {
   command: string;
   args: string[];
   /** Written to the CLI's stdin, which is then closed; null leaves stdin closed from the start. */
@@ -198,7 +198,7 @@ export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
  * confirm it), `not_built` (the CLI could do it, the runner does not yet: "Check" shows where it
  * stands), `not_possible` (the CLI has no way to do it).
  */
-export type SeparationState = 'built' | 'not_built' | 'not_possible';
+type SeparationState = 'built' | 'not_built' | 'not_possible';
 
 export interface Adapter {
   readonly name: AgentName;

@@ -22,9 +22,9 @@ import type { AgentName } from './agents/types.ts';
 import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
 
 /** The image's users for projects, one per project (project1 to project4). */
-export type ProjectUser = `project${number}`;
+type ProjectUser = `project${number}`;
 /** The image's users for the tiles a connector runs, one per tile (home1 to home4). */
-export type HomeUser = `home${number}`;
+type HomeUser = `home${number}`;
 export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser | HomeUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
@@ -54,7 +54,7 @@ export const EXEC_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.u
 /** A stream with a descriptor of its own (a pipe of another child) is handed to the program as it is (a kept file's copy). */
 type Stdio = 'pipe' | 'ignore' | Readable | Writable;
 
-export interface SpawnOptions {
+interface SpawnOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   /** Its own process group (and, through a service, its own session in any case). */

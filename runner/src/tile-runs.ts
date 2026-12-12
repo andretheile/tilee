@@ -16,10 +16,10 @@ import { exportPathProblem } from './export.ts';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 
-export const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
-export const TILE_RUN_MAX_FILES = 500;
+const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
+const TILE_RUN_MAX_FILES = 500;
 /** A connector's name, as the hub takes `runsAt`. */
-export const CONNECTOR_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const CONNECTOR_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 
 export interface TileRunFile {
   /** Relative to the tile's folder. */

@@ -19,7 +19,7 @@ export interface Said {
   values?: Record<string, SaidValue>;
 }
 
-export type SaidValue = string | number | Said;
+type SaidValue = string | number | Said;
 
 /**
  * The runner's sentences for a person: code → its English, with `{name}` for a value, and

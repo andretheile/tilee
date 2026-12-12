@@ -47,7 +47,7 @@ export const UNSEPARATED_FOR_TESTS = 'BOARD_UNSEPARATED_FOR_TESTS';
  * What the start program gives the runner, and the runner's own settings: no process the runner
  * starts (a script, a job, an agent's CLI) gets any of them, in a workspace and in a connector alike.
  */
-export const RUNNER_KEYS: readonly string[] = [
+const RUNNER_KEYS: readonly string[] = [
   // The token and the file it is in: bin/board reaches the hub through the runner's socket.
   'BOARD_TOKEN',
   'BOARD_TOKEN_FILE',
