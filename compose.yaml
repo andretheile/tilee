@@ -35,7 +35,7 @@ services:
       # WIDGET_ORIGIN are accepted anyway, so a server needs no other name here.
       ALLOWED_HOSTS: hub:4400
       # Every other setting the hub reads, from .env. Left out or empty, each is the hub's own
-      # default; .env.example says what each does. hub/test/environment.test.ts keeps this list
+      # default; docker/README.md, "The hub's settings", says what each does. hub/test/environment.test.ts keeps this list
       # and the hub's own (hub/src/config.ts) the same.
       APP_NAME: ${APP_NAME:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}

@@ -1,12 +1,6 @@
-# Optional addition to compose.traefik.yaml, for a Traefik that gets its own certificates for
-# BOARD_HOST and WIDGET_HOST from a certificate resolver (ACME, such as Let's Encrypt). Without this
-# file the two routers use TLS with Traefik's default certificate, which is right behind Cloudflare's
-# proxy: Cloudflare shows visitors the public certificate, and a TLS-ALPN challenge cannot pass
-# through Cloudflare anyway. Name all three files in .env (see .env.example):
-#
-#   COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml
-#
-# TRAEFIK_CERTRESOLVER is the resolver's name in Traefik's own configuration (default letsencrypt).
+# With compose.traefik.yaml: certificates for BOARD_HOST and WIDGET_HOST from Traefik's certificate
+# resolver TRAEFIK_CERTRESOLVER (ACME, such as Let's Encrypt), not behind Cloudflare's proxy.
+# docker/README.md, "Behind an existing Traefik".
 
 services:
   hub:

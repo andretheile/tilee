@@ -68,9 +68,9 @@ A new subnet for an existing installation means making the network anew, which w
 
 ### Behind an existing Traefik
 
-`compose.traefik.yaml` replaces `compose.proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https.
+`compose.traefik.yaml` replaces `compose.proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https. Traefik keeps the original `Host` header and passes event streams on as they are written: add no buffering middleware to these routers. Add no `compress` middleware to the board's router either: it would compress the answers of `/api/` and the page's HTML, which can hold a secret beside text someone else chose and which the hub never compresses. The hub compresses the page's build and tile documents itself (zstd, Brotli, gzip); a tile document of more than 64 KB goes out as it is until the hub's worker has compressed it.
 
-The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name in Traefik's own configuration (`letsencrypt` when not set).
+The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy, which shows visitors the public certificate and through which a TLS-ALPN challenge cannot pass anyway. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name in Traefik's own configuration (`letsencrypt` when not set).
 
 First start:
 
@@ -109,9 +109,9 @@ After a change, `scripts/up` makes the hub again with the new value.
 With Cloudflare's proxy in front of Traefik, Traefik puts the Cloudflare edge it talked to into `X-Forwarded-For`, so the hub would count all visitors under a few edge addresses, and anyone's 30 attempts would block sign-in for everybody. Set two things in `.env`:
 
 - `CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the hub counts a request from Traefik under the visitor's address that Cloudflare puts in that header (when it holds exactly one address).
-- `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare. Unset or empty, it allows everyone (`0.0.0.0/0,::/0`).
+- `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare. The range is matched against the address Traefik's connection comes from. Unset or empty, it allows everyone (`0.0.0.0/0,::/0`).
 
-Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose.traefik.yaml`. The hub counts an IPv6 visitor by its /64.
+Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. (The other way is a proxy in front that overwrites the header itself on every request.) Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose.traefik.yaml`. The hub counts an IPv6 visitor by its /64.
 
 **Cloudflare's compression.** Cloudflare compresses text on its way to the browser, including the answers of `/api/` and the page's HTML, which the hub never compresses: an answer that holds a secret beside text someone else chose can give the secret away by its compressed size. Switch it off for the board's host with a Compression Rule (Rules, Compression Rules): when `http.host eq "<BOARD_HOST>" and not starts_with(http.request.uri.path, "/assets/")`, then "Disable compression". The tiles' host may stay as it is.
 
@@ -375,7 +375,7 @@ It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM
 
 **What the log shows.** `docker logs board-hub 2>&1 | grep -E '^telegram\.'`: `telegram.ready @<bot>` once the hub reached Telegram; `telegram.poll-failed <kind> <status> …` when Telegram cannot be reached or refuses (`refused 401` is a wrong token, after which the hub waits 5 minutes between tries; `refused 409` means something else polls this bot or a webhook is set: remove it with BotFather or `deleteWebhook`); `telegram.paired @<handle>`, `telegram.unpaired @<handle>`, `telegram.not-sent @<handle>: <reason>`. It never holds a token, a chat's number, a code or what anyone wrote. A message the hub could not send is shown on the person's board, with why.
 
-**Switching it off.** Take `compose.telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. The pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
+**Switching it off.** Take `compose.telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. Settings then shows no Telegram; the pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
 
 ### Finding widgets by meaning
 
@@ -506,7 +506,7 @@ A public site of an account (`sites/<name>/` in its workspace, with its tile on 
 
    The command writes `site-hosts.json` into the hub's data; the running hub reads it again within a second. The board's and the tiles' host names are refused.
 
-2. **The proxy's side**, which brings the host's requests to the hub's port 4401 with the original `Host` header. Behind Traefik, add `compose.sites.yaml` to `COMPOSE_FILE` and set `SITE_HOSTS_RULE` in `.env` (``Host(`notes.example.org`)``, several joined with `||`), then `scripts/up`; with `compose.traefik.acme.yaml`, uncomment the `certresolver` line in `compose.sites.yaml`. With Caddy, add a block per host to `docker/Caddyfile` and run `scripts/up`:
+2. **The proxy's side**, which brings the host's requests to the hub's port 4401 with the original `Host` header. Behind Traefik, add `compose.sites.yaml` to `COMPOSE_FILE` and set `SITE_HOSTS_RULE` in `.env` (``Host(`notes.example.org`)``, several joined with `||`), then `scripts/up`; its router has the same source range and `Strict-Transport-Security` header as the hub's two; with `compose.traefik.acme.yaml`, uncomment the `certresolver` line in `compose.sites.yaml`. With Caddy, add a block per host to `docker/Caddyfile` and run `scripts/up`:
 
    ```
    notes.example.org {
