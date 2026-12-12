@@ -5961,7 +5961,7 @@ button.share-badge[data-public]:hover {
   border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
 }
 
-:root[data-style='calm'] .topbar-actions :is(.button, .problems-button):not(.button-primary, .button-danger) {
+:root[data-style='calm'] .topbar-actions :is(.button, .problems-button):not(.button-primary, .button-danger, [aria-pressed='true']) {
   background: color-mix(in srgb, var(--board-surface) 72%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -12621,16 +12621,21 @@ summary.code-file-name {
   text-align: center;
 }
 
-/* Arrange mode bundle controls inside .arrange-layer */
+/* Arrange mode bundle controls inside .arrange-layer: a band of their own at the tile's foot, beside
+   the resize handle, so that they never lie over what the tile shows. */
 .arrange-extra {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
-  right: 34px;
+  right: 2px;
+  bottom: 2px;
+  left: 2px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+  padding: 6px 38px 6px 8px;
+  border-top: 1px solid var(--board-border);
+  border-radius: 0 0 calc(var(--board-radius) - 2px) calc(var(--board-radius) - 2px);
+  background: var(--board-surface);
   pointer-events: auto;
 }
 
@@ -12656,7 +12661,6 @@ summary.code-file-name {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   cursor: pointer;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
 
 .arrange-chip:hover,
