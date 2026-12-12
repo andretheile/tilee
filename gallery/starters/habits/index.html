@@ -36,7 +36,7 @@
   .days { display: flex; gap: 3px; }
   .days > * { width: 26px; flex: none; text-align: center; }
   /* "Today" is wider than its day: it ends where the day's circle ends, never past the tile's edge. */
-  .head .today { width: 34px; margin-left: -8px; text-align: right; color: var(--board-accent); font-weight: 700; }
+  .head .today { width: 32px; margin-left: -6px; text-align: right; color: var(--board-accent); font-weight: 700; }
   .day {
     height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
     border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: 50%; background: none; color: var(--board-accent-fg);
@@ -50,7 +50,7 @@
      cell, a day done a strong one, so that the two differ at a glance. */
   .heat { display: none; grid-template-rows: repeat(7, 8px); grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; }
   .heat i { border-radius: 2px; background: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
-  .heat i.on { background: color-mix(in srgb, var(--board-accent) 80%, var(--board-surface)); }
+  .heat i.on { background: var(--board-accent); }
   .heat i.later { background: none; }
 
   .foot { display: flex; align-items: center; gap: 10px; }

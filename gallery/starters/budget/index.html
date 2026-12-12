@@ -275,7 +275,7 @@
     $('perday').textContent = s.left > 0 ? plural(T.perDay, s.daysLeft, { amount: euros(s.perDay, Math.floor) }) : T.nothingLeft;
     const pace = Math.round(s.pace / 100);
     $('pace').hidden = s.budget === 0;
-    $('pace').className = `chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
+    $('pace').className = `chip t-chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
     $('pace').textContent = pace === 0 ? T.onPlan : fill(pace > 0 ? T.underPlan : T.overPlan, { amount: euros(Math.abs(s.pace)) });
     const rows = s.categories.map(categoryRow);
     if (s.other) rows.push(categoryRow({ id: '', name: T.other, limit: 0, spent: s.other, over: false }));
