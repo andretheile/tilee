@@ -22,7 +22,6 @@ import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { LoginExpiryNotice } from './Agents.tsx';
 import { ArrangeBar, ArrangeButton, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
-import { Backdrop } from './Backdrop.tsx';
 import { useChatDock } from './Chat.tsx';
 import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, UnpublishedIndicator, WakeNotice } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
@@ -501,7 +500,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           }}
         />
       )}
-      <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />
     </div>
   );
 }

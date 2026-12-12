@@ -6,7 +6,7 @@ import { ForgotPage, SignupPage } from './components/Mail.tsx';
 import { NoticePage } from './components/Notices.tsx';
 import { SignInDialog } from './components/Agents.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
-import { Backdrop } from './components/Backdrop.tsx';
+import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
 import { ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
 import { ExploreView } from './components/Explore.tsx';
@@ -120,7 +120,7 @@ function BoardApp({ path }: { path: string }) {
   // local hub never has accounts, so there these addresses show the board.
   const server = state.auth === 'signed-out' || board?.mode === 'server';
   // Signed out there is no board: the pages show the standard look whole, its background too.
-  const standard = state.auth === 'signed-out' ? <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} /> : null;
+  const standard = state.auth === 'signed-out' ? <StandardBackdrop tokens={tokens} /> : null;
   const withStandard = (page: React.ReactNode) => (
     <>
       {standard}
@@ -165,8 +165,18 @@ function BoardApp({ path }: { path: string }) {
       </div>
     );
   }
+  // Every page of the board stands on the board's own background: the board, a tile's full view, the
+  // welcome, the gallery, the lists and what is shared.
+  const backdrop = <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />;
   // /welcome shows the guided sign-in as a page of its own.
-  if (board.mode === 'server' && state.welcome) return <WelcomePage board={board} state={state} client={client} />;
+  if (board.mode === 'server' && state.welcome) {
+    return (
+      <>
+        {backdrop}
+        <WelcomePage board={board} state={state} client={client} />
+      </>
+    );
+  }
 
   // The guided sign-in shows over whatever page is open, also after a reload.
   const signIn = board.mode === 'server' && state.login ? <SignInDialog key={state.login.agent} login={state.login} client={client} /> : null;
@@ -174,6 +184,7 @@ function BoardApp({ path }: { path: string }) {
   const connect = board.mode === 'server' && state.connect ? <ConnectDialog key={state.connect.widget} connect={state.connect} client={client} /> : null;
   return (
     <>
+      {backdrop}
       <Page path={path} widgetName={widgetName} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
       {signIn}
       {connect}

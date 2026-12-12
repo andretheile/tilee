@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { BoardResponse, ThemeTokens } from '@tilee/hub/shared';
 import type { BoardClient, ClientState } from '../client.ts';
-import { Backdrop } from './Backdrop.tsx';
 import { usePageChat } from './Chat.tsx';
 import { BackToBoard, firstSteps, PublishedBanner, TopBar, WakeNotice } from './Chrome.tsx';
 import { PageFoot } from './Foot.tsx';
@@ -49,7 +48,6 @@ export function FullView({ name, board, tokens, client, state }: FullViewProps) 
       {sharing.dialog}
       {chat.dock}
       {chat.panel}
-      <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />
     </div>
   );
 }

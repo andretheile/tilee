@@ -8,6 +8,7 @@ import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
+import { StandardBackdrop } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
 import { useVisitorSession } from './PageView.tsx';
 import { initials } from './people.ts';
@@ -16,7 +17,8 @@ type State = { kind: 'loading' } | { kind: 'ready'; pages: ExploreResponse['page
 
 export function ExploreView() {
   const [state, setState] = useState<State>({ kind: 'loading' });
-  useApplyTheme(useThemeTokens(undefined), true, true);
+  const tokens = useThemeTokens(undefined);
+  useApplyTheme(tokens, true, true);
   // Anyone may open it: a visitor with a session sees it in their account's language, one without gets the switch.
   const session = useVisitorSession(undefined);
   // The server's links, and for a visitor without a session the language switch.
@@ -38,6 +40,7 @@ export function ExploreView() {
   if (state.kind !== 'ready') {
     return (
       <div className="public-page">
+        <StandardBackdrop tokens={tokens} />
         <main className="public-status">
           {state.kind === 'loading' && <p className="status-text status-loading">{t('Loading…')}</p>}
           {state.kind !== 'loading' && (
@@ -56,6 +59,7 @@ export function ExploreView() {
   }
   return (
     <div className="page explore-page">
+      <StandardBackdrop tokens={tokens} />
       <header className="sub-intro">
         <h1 className="sub-title">{t('Explore')}</h1>
         <p className="sub-lead">{t('Pages of this server whose owners chose to be listed here.')}</p>

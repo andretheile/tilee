@@ -116,5 +116,10 @@ export function StandardLookUnlessBoard() {
 function StandardLook() {
   const tokens = useThemeTokens(undefined);
   useApplyTheme(tokens, true, true);
+  return <StandardBackdrop tokens={tokens} />;
+}
+
+/** The standard look's background, behind a page that has no board of its own. */
+export function StandardBackdrop({ tokens }: { tokens: ThemeTokens }) {
   return <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} />;
 }
