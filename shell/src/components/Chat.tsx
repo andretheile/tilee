@@ -1118,8 +1118,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             {run.routine && <RoutineLabel title={run.routine.title} />}
             {run.text ? (
               <div className="chat-bubble">
-                <Markdown text={run.text} />
-                <span className="chat-caret" aria-hidden="true" />
+                <Markdown text={run.text} writing />
               </div>
             ) : null}
             <ul className="chat-activity" aria-label={t('What the agent is doing')}>

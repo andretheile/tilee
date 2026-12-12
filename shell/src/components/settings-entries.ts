@@ -10,6 +10,7 @@ import {
   AgentIcon,
   ClockIcon,
   DatabaseIcon,
+  FileIcon,
   FlagIcon,
   GalleryIcon,
   GlobeIcon,
@@ -22,6 +23,7 @@ import {
   PlugIcon,
   PushIcon,
   SendIcon,
+  SparkIcon,
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -61,7 +63,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   },
   agent: {
     heading: 'agent',
-    icon: AgentIcon,
+    icon: SparkIcon,
     lead: () => t('Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.'),
     words: () => t('model thinking level effort web sites#search'),
   },
@@ -98,7 +100,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
     heading: 'data',
-    icon: DatabaseIcon,
+    icon: FileIcon,
     lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
     words: () => t('repository packages PyPI Python#search'),
   },
