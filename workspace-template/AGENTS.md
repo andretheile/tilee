@@ -41,16 +41,14 @@ Before you build a new widget, and only then (not for a change to a widget, a qu
   body {
     box-sizing: border-box; padding: var(--board-gap, 16px); overflow: hidden;
     display: flex; flex-direction: column; justify-content: center; gap: 4px;
-    background: var(--board-surface); color: var(--board-fg); font: 14px/1.4 var(--board-font);
   }
-  .note { color: var(--board-muted); }
   .value { font-size: clamp(28px, 22vmin, 96px); font-weight: 650; line-height: 1.1; }
   @media (max-height: 120px) { .note { display: none; } }
 </style>
 </head>
 <body>
 <div class="value" id="value">–</div>
-<div class="note" id="note"></div>
+<div class="note t-muted" id="note"></div>
 <script>
   // Data (dataVersion 1): { "value": string | number, "note"?: string }
   const $ = (id) => document.getElementById(id);
@@ -106,14 +104,23 @@ Interactive widgets show a change at once, then store it; on rejection they show
 
 ## Design rules
 
-- Colours come only from `--board-bg`, `--board-surface` (tile background), `--board-fg` (text), `--board-muted` (secondary text), `--board-border`, `--board-accent`, `--board-accent-fg` (text on accent), and `--board-danger`, `--board-warning`, `--board-success` for states such as errors, alerts and done. For tints use `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))` or `fill-opacity`. Never hex, `rgb()` or colour names: they break dark mode and custom accents.
-- Use `var(--board-font)`, `var(--board-gap)` for padding and `var(--board-radius)` (scaled down) for inner corners. Raised inner parts take `box-shadow: var(--board-shadow)`, and one highlight may take `var(--board-glow)` (both follow the style, often `none`); no shadows of your own. Text size follows the user's `fontSize` by itself.
-- Fill the tile: `html, body { height: 100% }`, body background `--board-surface`, no outer margin or border. The board draws the frame and shows `title` from `widget.json` on the tile; the widget never repeats it.
-- Adapt to the tile: it can be anything from about 200x88 px to the full board width. Use flex or grid, `clamp()` and `@media (max-height: …)` / `(max-width: …)` to drop secondary parts in small tiles. Long lists scroll inside their own box; the page never scrolls sideways.
-- Lead with the most important number or line, large. Keep labels short. One accent colour per tile.
-- `null` data shows a calm empty state that says what will appear. Missing fields must not throw.
-- Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set` and render whatever arrives.
-- Charts: hand-drawn inline SVG coloured with the CSS variables (see `widgets/weather`), or a library from a CDN below. Label only the values that matter; no second y-axis.
+Every widget gets a base under its own styles, which always win. Use it; write CSS only for the widget's own layout and parts, never the body's font, size or colours.
+
+| Gets | Names |
+|---|---|
+| Colours | `--board-bg`, `--board-surface`, `--board-fg`, `--board-muted`, `--board-border`, `--board-accent`, `--board-accent-fg` (on accent), `--board-danger`, `--board-warning`, `--board-success` |
+| Type | the body at 13px in the board's font, tabular figures; `--t-xs` 11, `--t-s` 12, `--t-m` 13, `--t-l` 14, `--t-xl` 18 px, `--t-2xl` the lead figure |
+| Space | `--board-gap` (padding), `--t-gap-s` 6, `--t-gap` 10 px, `--t-radius` (corners) |
+| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot) |
+
+- Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
+- Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
+- Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
+- Adapt to tiles from about 200x88 px to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
+- Lead with the most important number or line, large; short labels; one accent.
+- `null` data shows a calm empty state of what will appear; missing fields never throw.
+- Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
+- Charts: inline SVG coloured with the variables (see `widgets/weather`) or a library from a CDN below; label only the values that matter.
 
 The widget runs in a sandboxed frame with no network:
 

@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* What matters most, in one line: the paper to renew next, with its state first. */
   .top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
@@ -21,14 +16,11 @@
   .headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: clamp(14px, 5vmin, 17px); font-weight: 650; }
   .headline .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip {
-    flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
-    background: color-mix(in srgb, var(--board-success) 16%, var(--board-surface)); color: var(--board-fg);
-  }
+  .chip { flex: none; padding: 1px 8px; font-size: var(--t-xs); background: color-mix(in srgb, var(--board-success) 16%, var(--board-surface)); }
   .renew .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .expired .chip { background: var(--board-danger); color: var(--board-surface); }
   /* The smallest tile: one short sentence, with a dot in the state's colour. */
-  .tiny { display: none; margin: 0; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny { display: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: var(--board-success); }
   .tiny.renew::before { background: var(--board-warning); }
   .tiny.expired::before { background: var(--board-danger); }
@@ -53,7 +45,7 @@
   li + li { border-top: 1px solid var(--board-border); }
   .row {
     display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
-    width: 100%; padding: 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    width: 100%; padding: 6px; border: 0; border-radius: var(--t-radius);
     background: none; text-align: left; cursor: pointer;
   }
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
@@ -66,38 +58,25 @@
   .who { color: var(--board-muted); font-weight: 400; }
   .state { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   li.renew .state, li.expired .state { color: var(--board-fg); }
-  .date { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .date { text-align: right; white-space: nowrap; }
 
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty .pill {
-    justify-self: center; margin-top: 6px; padding: 5px 12px; cursor: pointer; font-weight: 600; color: var(--board-fg);
-    border: 1px solid var(--board-border); border-radius: 999px; background: var(--board-surface);
-  }
-  .empty .pill:hover { border-color: var(--board-accent); }
+  .empty .pill { justify-self: center; margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; }
-  input, select {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus, select:focus { border-color: var(--board-accent); }
   .check { display: flex; align-items: flex-start; gap: 8px; }
   .check input { width: auto; margin: 3px 0 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
-  .error { color: var(--board-danger); font-size: 12px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add, body.read-only .pill { display: none; }
   body.is-empty .top, body.is-empty .strip { display: none; }
@@ -129,19 +108,19 @@
 </div>
 <p class="tiny" id="tiny"></p>
 <div class="strip" id="strip" aria-hidden="true"><svg id="strip-svg"></svg></div>
-<ul id="list" aria-label="{{t.papers}}"></ul>
-<div class="empty" id="empty" hidden>
+<ul class="t-fade" id="list" aria-label="{{t.papers}}"></ul>
+<div class="empty t-empty" id="empty" hidden>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="pill" id="add-empty" type="button">{{t.add}}</button>
+  <button class="pill t-button" id="add-empty" type="button">{{t.add}}</button>
 </div>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldWho}}</span><input id="f-who" maxlength="40"></label>
-    <label class="field"><span>{{t.fieldKind}}</span><select id="f-kind">
+    <label class="field"><span>{{t.fieldWho}}</span><input class="t-field" id="f-who" maxlength="40"></label>
+    <label class="field"><span>{{t.fieldKind}}</span><select class="t-field" id="f-kind">
       <option value="passport">{{t.kindPassport}}</option>
       <option value="id">{{t.kindId}}</option>
       <option value="car">{{t.kindCar}}</option>
@@ -150,20 +129,20 @@
       <option value="other">{{t.kindOther}}</option>
     </select></label>
   </div>
-  <label class="field"><span>{{t.fieldExpires}}</span><input id="f-expires" type="date" required></label>
+  <label class="field"><span>{{t.fieldExpires}}</span><input class="t-field" id="f-expires" type="date" required></label>
   <label class="check"><input id="f-month" type="checkbox"><span>{{t.fieldMonthOnly}}</span></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldAhead}}</span><input id="f-ahead" type="number" min="0" max="99" step="1" inputmode="numeric"></label>
-    <label class="field"><span>{{t.fieldAheadUnit}}</span><select id="f-ahead-unit">
+    <label class="field"><span>{{t.fieldAhead}}</span><input class="t-field" id="f-ahead" type="number" min="0" max="99" step="1" inputmode="numeric"></label>
+    <label class="field"><span>{{t.fieldAheadUnit}}</span><select class="t-field" id="f-ahead-unit">
       <option value="weeks">{{t.unitWeeks}}</option>
       <option value="months">{{t.unitMonths}}</option>
     </select></label>
   </div>
   <div class="error" id="sheet-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" id="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 
@@ -368,7 +347,7 @@
     $('lead').className = `lead ${first ? first.s.state : ''}`;
     if (first) {
       const chip = document.createElement('span');
-      chip.className = 'chip';
+      chip.className = 'chip t-chip';
       chip.textContent = CHIP[first.s.state];
       const what = document.createElement('span');
       what.className = 'what';

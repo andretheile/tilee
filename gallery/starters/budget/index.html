@@ -8,20 +8,14 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* What is left this month, large; how much a day; whether spending keeps pace. */
   .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
-  .amount { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .of { color: var(--board-muted); }
   body.over .amount { color: var(--board-danger); }
   .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 3px; min-width: 0; }
-  .chip { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); }
   .chip.under { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
   .chip.behind { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
 
@@ -29,49 +23,37 @@
   ul { list-style: none; margin: 0; padding: 0; }
   .row {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 4px; align-items: baseline;
-    width: 100%; padding: 5px 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    width: 100%; padding: 5px 6px; border: 0; border-radius: var(--t-radius);
     background: none; text-align: left; cursor: pointer;
   }
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   div.row { cursor: default; }
   .name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .figures { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--board-muted); }
+  .figures { white-space: nowrap; color: var(--board-muted); }
   .figures b { color: var(--board-fg); font-weight: 600; }
   .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
   .meter span { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
   li.over .meter span { background: var(--board-danger); }
   li.over .figures b { color: var(--board-danger); }
-  h3 { margin: 10px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--board-muted); }
+  h3 { margin: 10px 6px 2px; }
   .recent .when { color: var(--board-muted); margin-right: 6px; }
 
   .foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .add, .link {
-    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
-    background: var(--board-surface); font-weight: 600;
-  }
-  .add:hover { border-color: var(--board-accent); }
+  .add, .link { flex: none; }
   .link { border-color: transparent; color: var(--board-muted); font-weight: 400; }
   .link:hover { color: var(--board-fg); }
 
-  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .empty .add { margin-top: 6px; color: var(--board-fg); }
+  .empty .add { margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .field > span, legend { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  input {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus { border-color: var(--board-accent); }
   /* The categories of an expense: radio buttons that look like chips; the arrow keys move between them. */
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: 4px; }
@@ -81,11 +63,9 @@
   .choice:has(input:checked) { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--board-accent); outline-offset: 1px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
-  .error { color: var(--board-danger); font-size: 12px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .foot { display: none; }
 
@@ -104,51 +84,51 @@
 <body>
 <header class="top" id="top">
   <div class="total"><span class="amount" id="amount">–</span><span class="of" id="of"></span></div>
-  <div class="line"><span id="perday"></span><span class="chip" id="pace" hidden></span></div>
+  <div class="line"><span id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
 </header>
-<div class="scroll" id="scroll">
+<div class="scroll t-fade" id="scroll">
   <ul id="cats" aria-label="{{t.categories}}"></ul>
-  <h3 id="recent-title">{{t.recent}}</h3>
+  <h3 class="t-label" id="recent-title">{{t.recent}}</h3>
   <ul class="recent" id="recent" aria-labelledby="recent-title"></ul>
 </div>
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="add" id="empty-add" type="button">{{t.addCategory}}</button>
+  <button class="add t-button" id="empty-add" type="button">{{t.addCategory}}</button>
 </div>
 <div class="foot" id="foot">
-  <button class="add" id="add" type="button">{{t.addExpense}}</button>
-  <button class="link" id="add-category" type="button">{{t.addCategory}}</button>
+  <button class="add t-button" id="add" type="button">{{t.addExpense}}</button>
+  <button class="link t-button" id="add-category" type="button">{{t.addCategory}}</button>
 </div>
 
 <form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
   <h2 id="expense-title"></h2>
   <div class="pair">
-    <label class="field"><span>{{t.fieldAmount}}</span><input id="e-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
-    <label class="field"><span>{{t.fieldDate}}</span><input id="e-date" type="date" required></label>
+    <label class="field"><span>{{t.fieldAmount}}</span><input class="t-field" id="e-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="e-date" type="date" required></label>
   </div>
   <fieldset><legend>{{t.fieldCategory}}</legend><div class="choices" id="e-categories"></div></fieldset>
-  <label class="field"><span>{{t.fieldNote}}</span><input id="e-note" maxlength="60" placeholder="{{t.fieldNoteExample}}"></label>
+  <label class="field"><span>{{t.fieldNote}}</span><input class="t-field" id="e-note" maxlength="60" placeholder="{{t.fieldNoteExample}}"></label>
   <div class="error" id="expense-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="e-delete">{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="e-delete">{{t.delete}}</button>
   </div>
 </form>
 
 <form class="sheet" id="category-sheet" hidden autocomplete="off" novalidate>
   <h2 id="category-title"></h2>
   <div class="pair">
-    <label class="field"><span>{{t.fieldName}}</span><input id="c-name" maxlength="30" required placeholder="{{t.fieldNameExample}}"></label>
-    <label class="field"><span>{{t.fieldLimit}}</span><input id="c-limit" type="number" min="0" step="1" inputmode="decimal" required></label>
+    <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="c-name" maxlength="30" required placeholder="{{t.fieldNameExample}}"></label>
+    <label class="field"><span>{{t.fieldLimit}}</span><input class="t-field" id="c-limit" type="number" min="0" step="1" inputmode="decimal" required></label>
   </div>
   <div class="error" id="category-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="c-delete">{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="c-delete">{{t.delete}}</button>
   </div>
 </form>
 
@@ -295,7 +275,7 @@
     $('perday').textContent = s.left > 0 ? plural(T.perDay, s.daysLeft, { amount: euros(s.perDay, Math.floor) }) : T.nothingLeft;
     const pace = Math.round(s.pace / 100);
     $('pace').hidden = s.budget === 0;
-    $('pace').className = `chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
+    $('pace').className = `chip t-chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
     $('pace').textContent = pace === 0 ? T.onPlan : fill(pace > 0 ? T.underPlan : T.overPlan, { amount: euros(Math.abs(s.pace)) });
     const rows = s.categories.map(categoryRow);
     if (s.other) rows.push(categoryRow({ id: '', name: T.other, limit: 0, spent: s.other, over: false }));

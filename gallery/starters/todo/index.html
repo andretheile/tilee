@@ -5,24 +5,12 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body {
-    display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 14px/1.4 var(--board-font);
-  }
+  body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .count { color: var(--board-muted); font-size: 12px; }
-  .link {
-    border: 0; padding: 0; background: none; cursor: pointer;
-    font: inherit; font-size: 12px; color: var(--board-accent);
-  }
-  ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
-  li {
-    display: flex; align-items: flex-start; gap: 10px; padding: 7px 4px;
-    border-bottom: 1px solid var(--board-border);
-  }
-  li:last-child { border-bottom: 0; }
+  .count { font-size: var(--t-s); }
+  .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); }
+  ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  li { align-items: flex-start; }
   .check {
     flex: none; width: 18px; height: 18px; margin-top: 1px; padding: 0;
     display: grid; place-items: center; cursor: pointer;
@@ -36,45 +24,31 @@
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
   .delete {
     flex: none; opacity: 0; border: 0; padding: 0 4px; border-radius: 6px; cursor: pointer;
-    background: none; color: var(--board-muted); font: inherit; font-size: 18px; line-height: 20px;
+    background: none; color: var(--board-muted); font-size: var(--t-xl); line-height: 20px;
   }
   li:hover .delete, .delete:focus-visible { opacity: 1; }
   .delete:hover { color: var(--board-fg); background: var(--board-bg); }
   @media (hover: none) { .delete { opacity: 1; } }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
-  .empty {
-    flex: 1; display: grid; place-content: center; gap: 2px; text-align: center;
-    color: var(--board-muted);
-  }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
   .add { display: flex; }
-  input {
-    flex: 1; min-width: 0; padding: 8px 10px; outline: none;
-    font: inherit; color: var(--board-fg); background: var(--board-bg);
-    border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.6);
-  }
-  input:focus { border-color: var(--board-accent); outline: none; }
-  input::placeholder { color: var(--board-muted); }
-  .error { font-size: 12px; color: var(--board-danger); }
-  .by { font-size: 11px; color: var(--board-muted); }
+  .error { font-size: var(--t-s); color: var(--board-danger); }
+  .by { font-size: var(--t-xs); }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
   body.read-only .check { cursor: default; }
-  [hidden] { display: none !important; }
-  @media (max-height: 170px) { .bar, .by { display: none; } li { padding: 4px; } }
+  @media (max-height: 170px) { .bar, .by { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint { display: none; } }
 </style>
 </head>
 <body>
 <div class="bar" id="bar" hidden>
-  <span class="count" id="count"></span>
+  <span class="count t-muted" id="count"></span>
   <button class="link" id="clear" type="button" hidden></button>
 </div>
-<ul id="list" aria-label="{{t.tasks}}"></ul>
-<div class="empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
-<div class="by" id="by" hidden></div>
+<ul class="t-fade" id="list" aria-label="{{t.tasks}}"></ul>
+<div class="empty t-empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
+<div class="by t-muted" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
 <form class="add" id="add" autocomplete="off">
-  <input id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
+  <input class="t-field" id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
 </form>
 <script>
   // Data (dataVersion 1): { "items": [ { "id": string, "text": string, "done": boolean } ] }
@@ -109,7 +83,7 @@
 
   function row(item) {
     const li = document.createElement('li');
-    li.className = item.done ? 'done' : '';
+    li.className = item.done ? 't-row done' : 't-row';
     const check = document.createElement('button');
     check.type = 'button';
     check.className = 'check';

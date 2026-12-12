@@ -42,6 +42,8 @@ function page() {
     readyState: 'complete',
     documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
     addEventListener: () => {},
+    createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+    head: { firstChild: null, insertBefore: () => {} },
   };
   const tag = sdkScriptTag({ name: 'chores', shellOrigin: SHELL, theme: themeTokenSet(DEFAULT_THEME) });
   new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);

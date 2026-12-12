@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .big { font-size: clamp(20px, 7vmin, 28px); font-weight: 650; line-height: 1.1; white-space: nowrap; }
@@ -30,7 +25,7 @@
   .chore.is-done { background: color-mix(in srgb, var(--board-success) 10%, var(--board-surface)); }
   .avatar {
     width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
-    font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+    font-size: var(--t-s); font-weight: 700; letter-spacing: 0.02em;
     background: color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)); color: var(--board-fg);
   }
   .info { min-width: 0; }
@@ -41,11 +36,11 @@
   span.name { cursor: default; }
   .turn, .last { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .turn b { color: var(--board-fg); font-weight: 600; }
-  .last { font-size: 11.5px; }
+  .last { font-size: var(--t-xs); }
   .last.missed { color: var(--board-warning); }
   .done {
     display: flex; align-items: center; gap: 5px; padding: 4px 11px 4px 8px; border-radius: 999px; cursor: pointer;
-    font-weight: 600; font-size: 12px; white-space: nowrap;
+    font-weight: 600; font-size: var(--t-s); white-space: nowrap;
     border: 1px solid var(--board-accent); background: none; color: var(--board-accent);
   }
   .done svg { width: 12px; height: 12px; flex: none; }
@@ -54,39 +49,23 @@
   .done:disabled { cursor: default; }
 
   .foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .add {
-    padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
-    background: var(--board-surface); font-weight: 600; white-space: nowrap;
-  }
-  .add:hover { border-color: var(--board-accent); }
   .add.quiet { font-weight: 400; color: var(--board-muted); }
-  .by { color: var(--board-muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .error { color: var(--board-danger); font-size: 12px; }
-
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .by { color: var(--board-muted); font-size: var(--t-xs); margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .field > span, legend { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   .people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
   .people label { display: flex; align-items: center; gap: 5px; }
-  input:not([type="checkbox"]), select {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus, select:focus { border-color: var(--board-accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
@@ -114,47 +93,47 @@
 <body>
 <div class="top"><span class="big" id="big"></span><span class="sub" id="sub"></span></div>
 <p class="tiny" id="tiny"></p>
-<ul id="list" aria-label="{{t.chores}}"></ul>
-<div class="empty" id="empty" hidden>
+<ul class="t-fade" id="list" aria-label="{{t.chores}}"></ul>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/></svg>
   <strong id="empty-title">{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="foot">
-  <button class="add" id="add-chore" type="button">{{t.addChore}}</button>
-  <button class="add quiet" id="add-person" type="button">{{t.addPerson}}</button>
+  <button class="add t-button" id="add-chore" type="button">{{t.addChore}}</button>
+  <button class="add quiet t-button" id="add-person" type="button">{{t.addPerson}}</button>
   <span class="by" id="by" hidden></span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 
 <form class="sheet" id="chore-sheet" hidden autocomplete="off" novalidate>
   <h2 id="chore-title"></h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="40" placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="40" placeholder="{{t.fieldNameExample}}"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldEvery}}</span><input id="f-every" type="number" min="1" max="99" step="1" inputmode="numeric"></label>
-    <label class="field"><span>{{t.fieldUnit}}</span><select id="f-unit">
+    <label class="field"><span>{{t.fieldEvery}}</span><input class="t-field" id="f-every" type="number" min="1" max="99" step="1" inputmode="numeric"></label>
+    <label class="field"><span>{{t.fieldUnit}}</span><select class="t-field" id="f-unit">
       <option value="days">{{t.unitDays}}</option>
       <option value="weeks">{{t.unitWeeks}}</option>
       <option value="months">{{t.unitMonths}}</option>
     </select></label>
   </div>
-  <label class="field"><span>{{t.fieldStart}}</span><input id="f-start" type="date"></label>
+  <label class="field"><span>{{t.fieldStart}}</span><input class="t-field" id="f-start" type="date"></label>
   <fieldset><legend>{{t.fieldOrder}}</legend><div class="people" id="f-order"></div></fieldset>
   <div class="error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" data-close>{{t.cancel}}</button>
-    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 
 <form class="sheet" id="person-sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.addPerson}}</h2>
-  <label class="field"><span>{{t.fieldPerson}}</span><input id="f-person" maxlength="30"></label>
+  <label class="field"><span>{{t.fieldPerson}}</span><input class="t-field" id="f-person" maxlength="30"></label>
   <div class="error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" data-close>{{t.cancel}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
   </div>
 </form>
 
