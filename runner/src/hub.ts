@@ -5,6 +5,7 @@ import type { Handover } from './handover.ts';
 import type { AgentState, ErrorKind } from './agents/types.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import { WIDGET_NAME } from './limits.ts';
 import type { HistoryBody } from './widget-history.ts';
 import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -187,7 +188,7 @@ export class HubClient {
       if (typeof content === 'string') Object.defineProperty(out, rel, { value: content, enumerable: true, writable: true, configurable: true });
     }
     // The tiles the hub names as someone else's, judged again here.
-    const others = Array.isArray(fromOthers) ? fromOthers.filter((n): n is string => typeof n === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(n)) : [];
+    const others = Array.isArray(fromOthers) ? fromOthers.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)) : [];
     return { id, files: out, fromOthers: others };
   }
 
