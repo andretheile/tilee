@@ -81,7 +81,7 @@ describe('the budget starter on a board', () => {
         amount: '110 €',
         of: 'übrig von 1.000 €',
         perday: '27 € pro Tag für die restlichen 4 Tage',
-        pace: ['chip under', '10 € unter Plan'],
+        pace: ['chip t-chip under', '10 € unter Plan'],
         cats: [
           ['', 'Lebensmittel', '425 / 450 €'],
           ['over', 'Auswärts essen', '173 / 150 €'],
