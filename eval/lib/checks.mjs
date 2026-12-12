@@ -95,6 +95,12 @@ const STOPWORDS = {
   de: ['der', 'die', 'das', 'und', 'ist', 'sind', 'du', 'dein', 'deine', 'habe', 'hab', 'von', 'mit', 'liste', 'ich', 'es', 'auf', 'jetzt', 'nicht'],
 };
 
+/** Markdown text without its code: fenced blocks (``` or ~~~, also one left open at the end) and inline code. */
+export const withoutCode = (text) =>
+  String(text ?? '')
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, ' ')
+    .replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, ' ');
+
 /**
  * The checks by name: `run(check, seen)` answers { ok, words }; `problem(check)` says what is
  * wrong with the check as written in a task, or nothing.
@@ -203,11 +209,14 @@ export const CHECKS = {
     },
   },
 
-  /** The answer is in the language: more of its common words than of the other's. */
+  /**
+   * The answer is in the language: more of its common words than of the other's. Fenced code
+   * blocks and inline code (a tile's data shown as JSON, say) do not count.
+   */
   'answer-language': {
     problem: (check) => (['en', 'de'].includes(check.lang) ? null : 'lang is "en" or "de"'),
     run(check, seen) {
-      const words = normal(seen.answer).split(/[^\p{L}]+/u).filter(Boolean);
+      const words = normal(withoutCode(seen.answer)).split(/[^\p{L}]+/u).filter(Boolean);
       if (words.length === 0) return failed('no answer');
       const count = (lang) => words.filter((w) => STOPWORDS[lang].includes(w)).length;
       const other = check.lang === 'de' ? 'en' : 'de';

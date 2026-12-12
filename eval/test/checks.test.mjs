@@ -175,6 +175,16 @@ describe('assistant: an answer of "nothing", two tiles, German', () => {
     assert.equal(runChecks(t, seen(t, { answer: 'Erledigt: Bananen und Kaffee sind von der Liste.', change: { list: { data } } })).passed, true);
     assert.equal(runChecks(t, seen(t, { answer: 'Done, I took the bananas and the coffee off the list.', change: { list: { data } } })).failed, 'answer-language: the answer is not in German');
   });
+
+  it('in German with the tile\'s data as a fenced block of JSON and inline code: the code does not count', () => {
+    const t = task('einkauf-loeschen-de');
+    const data = { ...t.tiles.list.data, items: items(t).filter((i) => !['Bananen', 'Kaffee'].includes(i.text)) };
+    const json = '```json\n{ "title": "The list", "items": [{ "text": "Milch", "note": "from the shop on the corner, and the one with the red top" }] }\n```';
+    const answer = `Bananen und Kaffee sind weg. So sieht \`list.json\` jetzt aus:\n\n${json}`;
+    assert.equal(runChecks(t, seen(t, { answer, change: { list: { data } } })).passed, true);
+    const english = `Done, the bananas and the coffee are off the list. Here is \`die Liste\`:\n\n\`\`\`\nder die das und ist sind\n\`\`\``;
+    assert.equal(runChecks(t, seen(t, { answer: english, change: { list: { data } } })).failed, 'answer-language: the answer is not in German');
+  });
 });
 
 describe('builder', () => {
