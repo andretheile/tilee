@@ -1,0 +1,143 @@
+{
+  "id": "shopping-delete",
+  "job": "assistant",
+  "about": "Delete two named items from the shopping list and leave the rest",
+  "limitSeconds": 300,
+  "tiles": {
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "qty": "6",
+            "text": "Apples",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Bananas",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Spinach",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Sourdough loaf",
+            "aisle": "bakery",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "qty": "2",
+            "text": "Oat milk",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i6",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i7",
+            "text": "Chicken thighs",
+            "aisle": "meat",
+            "done": false
+          },
+          {
+            "id": "i8",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i9",
+            "qty": "2 tins",
+            "text": "Chopped tomatoes",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i10",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i11",
+            "text": "Sparkling water",
+            "aisle": "drinks",
+            "done": false
+          },
+          {
+            "id": "i12",
+            "text": "Toilet roll",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "i13",
+            "text": "Birthday candles",
+            "aisle": "other",
+            "done": false
+          },
+          {
+            "id": "i14",
+            "text": "Cucumber",
+            "aisle": "produce",
+            "done": true
+          },
+          {
+            "id": "i15",
+            "qty": "6",
+            "text": "Eggs",
+            "aisle": "dairy",
+            "done": true
+          },
+          {
+            "id": "i16",
+            "text": "Toothpaste",
+            "aisle": "household",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt",
+          "Porridge oats",
+          "Washing-up liquid",
+          "Bread rolls",
+          "Onions",
+          "Butter",
+          "Cheese",
+          "Bin bags"
+        ]
+      }
+    }
+  },
+  "message": "Please take the bananas and the coffee off the shopping list.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "list",
+      "tile": "list",
+      "array": "items",
+      "field": "text",
+      "gone": [
+        "Bananas",
+        "Coffee"
+      ],
+      "keepRest": true,
+      "added": 0
+    }
+  ]
+}

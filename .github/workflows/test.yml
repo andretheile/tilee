@@ -52,6 +52,8 @@ jobs:
       - run: pnpm build
       - run: pnpm runner:build
       - run: pnpm --filter @tilee/provisioner build
+      # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
+      - run: pnpm eval:test
 
   # Each suite on a runner of its own: some hold bounds of time that a busy machine misses, and the
   # hub's alone takes about 25 minutes on a hosted runner.

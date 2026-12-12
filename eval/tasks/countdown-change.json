@@ -1,0 +1,76 @@
+{
+  "id": "countdown-change",
+  "job": "builder",
+  "about": "Change a countdown tile: a second date in its data, and a colour rule",
+  "limitSeconds": 600,
+  "vars": {
+    "first": "@today+113d",
+    "second": "@today+130d"
+  },
+  "tiles": {
+    "countdown": {
+      "starter": "countdown",
+      "data": {
+        "title": "Trip to Lisbon",
+        "date": "{first}",
+        "time": "06:40",
+        "since": "@today-62d",
+        "milestones": [
+          {
+            "id": "m1",
+            "text": "Book the flights",
+            "date": "@today-50d",
+            "done": true
+          },
+          {
+            "id": "m2",
+            "text": "Travel insurance",
+            "date": "@today+14d",
+            "done": false
+          },
+          {
+            "id": "m3",
+            "text": "Download offline maps",
+            "date": "@today+110d",
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "message": "Change the countdown tile: besides the trip, it should also count down to {second:long}, the flight home. Keep that date in the tile's data as {second}, beside the date that is there. And when fewer than 14 days are left to a date, show its number of days in red.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "tile-changed",
+      "tile": "countdown"
+    },
+    {
+      "check": "tile-data",
+      "tile": "countdown",
+      "contains": [
+        "{first}",
+        "{second}"
+      ]
+    },
+    {
+      "check": "tile-html",
+      "tile": "countdown",
+      "any": [
+        "\\bred\\b",
+        "#f00\\b",
+        "#ff0000\\b",
+        "\\bcrimson\\b",
+        "\\bfirebrick\\b",
+        "rgb\\(\\s*2\\d\\d\\s*,\\s*\\d{1,2}\\s*,\\s*\\d{1,2}\\s*\\)",
+        "--board-danger"
+      ],
+      "more": true
+    },
+    {
+      "check": "no-problems"
+    }
+  ]
+}

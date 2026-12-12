@@ -19,6 +19,7 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
 | Server scripts and images | Starting the hub, making and updating workspaces, backups; the Dockerfiles and their fixed configurations | `scripts/`, `docker/`, `compose*.yaml` |
 | Browser tests | Playwright against the built hub, with a fake runner | `e2e/` |
+| Benchmark | Fixed tasks for the builder and the assistant, run against a hub as a test account and checked by program; a table across runs | `eval/` |
 
 The hub runs in one of two modes: `local`, one user and no sign-in, the board read from a folder on the same machine (what `pnpm dev` starts); and `server`, with accounts, where the board comes only from what each workspace's runner uploads.
 
