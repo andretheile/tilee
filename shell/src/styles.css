@@ -4147,8 +4147,8 @@ button.share-badge[data-public]:hover {
 }
 
 .chat-title {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
 }
 
 /* The way back to the board, on a phone only (below). */
@@ -4165,8 +4165,8 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -4186,8 +4186,8 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -4245,8 +4245,8 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-muted);
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: color 0.15s, background-color 0.15s;
 }
@@ -4343,8 +4343,8 @@ button.share-badge[data-public]:hover {
   background: var(--board-surface);
   color: var(--board-muted);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s, background-color 0.15s;
 }
@@ -4356,7 +4356,7 @@ button.share-badge[data-public]:hover {
 }
 
 .chat-tile-chip-gone {
-  font-weight: 400;
+  font-weight: var(--fw-regular);
   font-style: italic;
   white-space: nowrap;
 }
@@ -4380,7 +4380,7 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-s);
   cursor: pointer;
 }
 
@@ -4405,8 +4405,8 @@ button.share-badge[data-public]:hover {
   border-radius: 14px;
   background: color-mix(in srgb, var(--board-bg) 88%, var(--board-accent));
   color: var(--board-accent);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   pointer-events: none;
 }
 
@@ -4435,7 +4435,7 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 10px;
   background: var(--subtle);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow: hidden;
 }
 
@@ -4470,7 +4470,7 @@ button.share-badge[data-public]:hover {
 
 .chat-file-size {
   color: var(--board-muted);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4498,7 +4498,7 @@ button.share-badge[data-public]:hover {
   grid-column: 1 / -1;
   margin: 2px 0 2px;
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   white-space: normal;
 }
 
@@ -4558,7 +4558,7 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 10px;
   background: var(--subtle);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .chat-msg-file[data-preview] {
@@ -4604,7 +4604,7 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 10px;
   background: var(--subtle);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow: hidden;
 }
 
@@ -4666,7 +4666,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   margin: auto 8px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -4683,8 +4683,8 @@ button.share-badge[data-public]:hover {
 
 .chat-empty-title {
   color: var(--board-fg);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .chat-msg {
@@ -4707,7 +4707,7 @@ button.share-badge[data-public]:hover {
   border-radius: 14px 14px 14px 4px;
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -4727,7 +4727,7 @@ button.share-badge[data-public]:hover {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--fs-l);
   line-height: 1.55;
 }
 
@@ -4737,7 +4737,7 @@ button.share-badge[data-public]:hover {
 
 .chat-waiting {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .chat-bubble code {
@@ -4770,7 +4770,7 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 7px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .chat-activity li span {
@@ -4806,8 +4806,8 @@ button.share-badge[data-public]:hover {
   gap: 10px;
   margin: 6px 0;
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -4831,7 +4831,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .chat-notice > svg {
@@ -4860,7 +4860,7 @@ button.share-badge[data-public]:hover {
 }
 
 .chat-notice-routine {
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 /* The choice a takeover notice offers. */
@@ -4878,8 +4878,8 @@ button.share-badge[data-public]:hover {
   max-width: 88%;
   margin-left: 2px;
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .chat-routine span {
@@ -4910,14 +4910,14 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .chat-suggestion-text {
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -4928,8 +4928,8 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 6px;
   color: var(--board-success);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .chat-foot {
@@ -4949,7 +4949,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .chat-state > svg {
@@ -5007,7 +5007,7 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-l);
   line-height: 1.45;
   resize: none;
 }
@@ -5065,7 +5065,7 @@ button.share-badge[data-public]:hover {
 
 .chat-hint {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   text-align: center;
 }
 
@@ -5073,7 +5073,7 @@ button.share-badge[data-public]:hover {
   margin-top: 3px;
   padding: 0 2px;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .chat-notice[data-tone='info'] {
@@ -5095,8 +5095,8 @@ button.share-badge[data-public]:hover {
   background: color-mix(in srgb, var(--board-accent) 14%, transparent);
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
 }
 
 /* The hub's chat commands, above the input while a command is typed. */
@@ -5123,7 +5123,7 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   text-align: left;
   cursor: pointer;
 }
@@ -5137,7 +5137,7 @@ button.share-badge[data-public]:hover {
   flex: none;
   min-width: 112px;
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .chat-command span {
@@ -5147,7 +5147,7 @@ button.share-badge[data-public]:hover {
 .chat-command-other {
   padding: 6px 8px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .chat-live .md + .chat-caret {
@@ -5180,17 +5180,17 @@ button.share-badge[data-public]:hover {
 
 .md-h {
   margin: 14px 0 0;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
   line-height: 1.3;
 }
 
 .md-h1 {
-  font-size: 16px;
+  font-size: var(--fs-2xl);
 }
 
 .md-h2 {
-  font-size: 15px;
+  font-size: var(--fs-xl);
 }
 
 .md > .md-h:first-child {
@@ -5258,8 +5258,8 @@ button.share-badge[data-public]:hover {
   border-radius: 4px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   line-height: 1.6;
   vertical-align: 1px;
   text-decoration: none;
@@ -5282,7 +5282,7 @@ button.share-badge[data-public]:hover {
   border-bottom: 1px solid color-mix(in srgb, var(--board-border) 70%, transparent);
   color: var(--board-muted);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .md-copy {
@@ -5297,8 +5297,8 @@ button.share-badge[data-public]:hover {
   color: var(--board-muted);
   font: inherit;
   font-family: var(--board-font);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -5312,7 +5312,7 @@ button.share-badge[data-public]:hover {
   padding: 8px 10px;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.45;
   white-space: pre;
 }
@@ -5333,7 +5333,7 @@ button.share-badge[data-public]:hover {
 .md-table table {
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5352,8 +5352,8 @@ button.share-badge[data-public]:hover {
 .md-table th {
   border-bottom-color: var(--board-fg);
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -5381,12 +5381,12 @@ button.share-badge[data-public]:hover {
   display: flex;
   justify-content: space-between;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .routine-usage-text strong {
   color: var(--board-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5411,7 +5411,7 @@ button.share-badge[data-public]:hover {
 
 .routine-usage-note {
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .routines-empty {
@@ -5422,7 +5422,7 @@ button.share-badge[data-public]:hover {
   border: 1px dashed var(--board-border);
   border-radius: 12px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -5463,8 +5463,8 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .routine-title > span:first-child {
@@ -5479,8 +5479,8 @@ button.share-badge[data-public]:hover {
   border-radius: 999px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 10.5px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.03em;
 }
 
@@ -5497,7 +5497,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   min-width: 0;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .routine-schedule svg,
@@ -5516,7 +5516,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   margin: 2px 0 0;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -5671,8 +5671,8 @@ button.share-badge[data-public]:hover {
   padding: 5px 11px;
   border-radius: 8px;
   color: var(--board-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   transition: background-color 0.15s, color 0.15s;
 }
 
@@ -5702,7 +5702,7 @@ button.share-badge[data-public]:hover {
 
 .routine-every {
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .routine-time {
@@ -5740,8 +5740,8 @@ button.share-badge[data-public]:hover {
   border: 1px solid var(--board-border);
   border-radius: 8px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }
 
