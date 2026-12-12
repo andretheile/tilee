@@ -37,7 +37,7 @@ Start and update the hub with `scripts/up`, always. It builds and starts the hub
 Get this repository onto the server, then:
 
 ```sh
-cp .env.example .env        # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL
+cp .env.example .env        # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL (the certificate authority's contact for expiry and account notices)
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 scripts/up                  # the hub and Caddy
 curl https://board.example.org/api/health      # {"ok":true}
@@ -49,7 +49,7 @@ curl https://board.example.org/api/health      # {"ok":true}
 
 The hub limits sign-in attempts per client address. Behind a proxy it learns the client's address from `X-Forwarded-For`, and it believes that header only from the addresses in `TRUSTED_PROXIES`: workspaces call the hub directly at `hub:4400`, and an agent in one must not be able to choose a new address for every password guess. So the proxy's address is one fixed address, never a range.
 
-`compose.proxy.yaml` gives the hub's network `board-hub-net` a fixed subnet, `HUB_NETWORK_SUBNET` (default `192.168.240.0/24`), and Caddy a fixed address in it, `CADDY_ADDRESS` (default `192.168.240.250`), which is also the hub's `TRUSTED_PROXIES`.
+`compose.proxy.yaml` gives the hub's network `board-hub-net` a fixed subnet, `HUB_NETWORK_SUBNET` (default `192.168.240.0/24`, in the part of Docker's address pool it hands out last), and Caddy a fixed address in it, `CADDY_ADDRESS` (default `192.168.240.250`), which is also the hub's `TRUSTED_PROXIES`.
 
 If `scripts/up` stops with `Pool overlaps with other one on this address space`, another network on the server uses part of that subnet. List the subnets in use:
 
@@ -70,7 +70,7 @@ A new subnet for an existing installation means making the network anew, which w
 
 `compose.traefik.yaml` replaces `compose.proxy.yaml` on a server where Traefik already listens on ports 80 and 443. There is no Caddy. The hub joins the Docker network Traefik watches, publishes no port, and carries labels for Traefik's Docker provider (tested with Traefik 2.11 and 3.8): one router per host name on Traefik's HTTPS entry point, `BOARD_HOST` to the hub's port 4400 and `WIDGET_HOST` to 4401, with TLS and a `Strict-Transport-Security` header. Traefik itself is expected to redirect plain http to https.
 
-The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name.
+The routers name no certificate resolver, so Traefik serves its default certificate. That is right behind Cloudflare's proxy. Where Traefik gets certificates itself, add `compose.traefik.acme.yaml` (`COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml`) and set `TRAEFIK_CERTRESOLVER` to the resolver's name in Traefik's own configuration (`letsencrypt` when not set).
 
 First start:
 
@@ -109,7 +109,7 @@ After a change, `scripts/up` makes the hub again with the new value.
 With Cloudflare's proxy in front of Traefik, Traefik puts the Cloudflare edge it talked to into `X-Forwarded-For`, so the hub would count all visitors under a few edge addresses, and anyone's 30 attempts would block sign-in for everybody. Set two things in `.env`:
 
 - `CLIENT_ADDRESS_HEADER=CF-Connecting-IP`: the hub counts a request from Traefik under the visitor's address that Cloudflare puts in that header (when it holds exactly one address).
-- `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare.
+- `TRAEFIK_SOURCE_RANGE`: Cloudflare's IPv4 and IPv6 ranges from https://www.cloudflare.com/ips/, separated by commas. Traefik then answers 403 to every request for `BOARD_HOST` and `WIDGET_HOST` that does not come from Cloudflare. Unset or empty, it allows everyone (`0.0.0.0/0,::/0`).
 
 Never set the header without the range: anyone who reaches port 443 directly could write any address into it and get a fresh limit for every guess. Check the ranges when you update. On Traefik 3, rename `ipwhitelist` to `ipallowlist` in the `board-source-range` label of `compose.traefik.yaml`. The hub counts an IPv6 visitor by its /64.
 
@@ -194,18 +194,18 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `PAGES` | `on`: every account may switch on a public page of its own at `https://BOARD_HOST/<handle>` and choose per tile what is on it. Nothing becomes public by this switch alone. `off` again: no page exists, and what accounts chose is kept for when it comes back | `off` |
 | `EXPLORE` | `on`: `/explore` lists the pages whose owners chose to be listed; needs `PAGES=on` | `off` |
 | `PASSKEYS` | `on`: every person may add passkeys beside the password and sign in with one. A passkey belongs to the address it was made for: switch this on once `BOARD_HOST` is final (the hub refuses to start with it on an IP address or on plain http other than `localhost`). A password reset removes an account's passkeys | `off` |
-| `PASSKEY_ALGORITHMS` | The signature algorithms a passkey may use, in order of preference: `ES256`, `EdDSA`, `RS256` (for old security keys), `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`. An algorithm taken out stops the passkeys that use it; their people are told at their next password sign-in | `ES256,EdDSA` |
-| `DATA_LIMIT_MB` | How much tile data each account may keep on the hub, in MB. A write beyond it is refused with a message that says how to make room | `200` |
+| `PASSKEY_ALGORITHMS` | The signature algorithms a passkey may use, in order of preference, from `ES256`, `EdDSA`, `RS256` (for an old security key that has nothing else, 2048 to 4096 bits), `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` (which hold against quantum computers; the hub refuses to start with one its Node cannot verify). An algorithm taken out stops the passkeys that use it; their people are told at their next password sign-in | `ES256,EdDSA` |
+| `DATA_LIMIT_MB` | How much tile data each account may keep on the hub, in MB. A write beyond it is refused with a message that says how to make room. The kept last answers of tiles' queries have a budget of their own and do not count | `200` |
 | `UPLOADS_LIMIT_MB` | What one account's workspace may keep on the hub of its board files, sites and history and the files and pictures it gave its person, in MB | `100` |
-| `GIVEN_FILES_ARRIVING_MB` | How many MB of files from workspaces to their persons may be on their way into the hub at once, from all accounts together | `64` |
+| `GIVEN_FILES_ARRIVING_MB` | How many MB of files from workspaces to their persons may be on their way into the hub at once, from all accounts together; one account has at most 2 on their way, and at most a quarter of this or one file of 20 MB | `64` |
 | `GIVEN_FILES_MB_PER_DAY` | How many MB of such files one account may give in a day | `1024` |
 | `PUBLISH_ARRIVING_MB` | How many MB of publishes from other repositories ([`docs/publishing.md`](../docs/publishing.md)) may be on their way into the hub at once, from all accounts together; one account's at most a quarter | `64` |
 | `PUBLISH_MB_PER_DAY` | How many MB of published tiles and sites one account takes in a day | `100` |
-| `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none | `product` |
+| `GALLERIES` | The galleries of shared tile ideas the hub follows ([Galleries of tile ideas](#galleries-of-tile-ideas)): `product` and https addresses of other galleries, separated by commas, at most 8; `none` for none, and then no idea of any gallery is shown, the build's copy's included | `product` |
 | `PRODUCT_GALLERY_URL` | Where the product's own gallery is published (https), so that the hub gets ideas newer than the copy its build carries | none: the build's copy alone |
-| `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)). A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
-| `HUB_WORKERS` | How many worker threads the hub keeps for its heavy work beside its main loop, 1 to 16. `load` in the admin CLI shows whether they keep up | `2` |
-| `SNAPSHOT_CACHE_MB` | How much memory the boards the hub holds may take; a board that does not fit is read from disk again when asked for | `128` |
+| `TILE_LIBRARIES` | Where the scripts a tile names at `cdn.jsdelivr.net` and `cdnjs.cloudflare.com` come from. `hub`: the hub fetches each one a tile here names, keeps it and serves it from the widget origin, so no viewer's browser asks the code hosts; the hub's container needs to reach them. `direct`: every viewer's browser asks the code hosts, and they learn its address; a privacy notice must then say so ([`docs/operator-guide.md`](../docs/operator-guide.md)); only for a server that cannot reach them. A proxy in front and taking a file down: [Tiles' libraries](#tiles-libraries) | `hub` |
+| `HUB_WORKERS` | How many worker threads the hub keeps for its heavy work (judging a copy for the gallery, comparing a search with the index, preparing a tile's text, validating a board file) beside its main loop, 1 to 16. `load` in the admin CLI shows whether they keep up | `2` |
+| `SNAPSHOT_CACHE_MB` | How much memory the boards the hub holds may take, in MB; a board that does not fit is read from disk again when asked for | `128` |
 | `SLEEP_AFTER` | Minutes a workspace has nothing to do before its container stops; it starts again when something needs it ([Workspaces that sleep](#workspaces-that-sleep)). Needs the provisioner with `PROVISION_SLEEP=on`. `0` switches sleeping off and wakes what sleeps | `30` |
 | `SLEEP_REFRESH_EVERY` | A refresh script with `"whileAsleep": true` wakes a sleeping workspace at most this often, in minutes | `60` |
 | `PROVISIONER_SOCKET` | Switches the provisioner on: the hub also listens on this socket for it ([The provisioner](#the-provisioner)). On a server exactly `/run/board-provision/hub.sock` | none: workspaces are made with `scripts/add-workspace` |
@@ -225,7 +225,7 @@ With `TILE_LIBRARIES=hub` the widget host answers `/npm/`, `/gh/` and `/ajax/lib
 
 ## Optional parts
 
-Each part is switched on by adding its compose file to `COMPOSE_FILE` in `.env` (`.env.example` has an example line for each) and running `scripts/up`, and switched off by taking it out again; each section says what else to do.
+Each part is switched on by adding its compose file to `COMPOSE_FILE` in `.env` (`.env.example` lists them) and running `scripts/up`, and switched off by taking it out again; each section says what else to do.
 
 ### Mail
 
@@ -369,7 +369,7 @@ sudo chown 1000 telegram-token     # the hub's user in its container; skip if `i
 ls -l telegram-token               # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM_TOKEN_FILE`, set by `compose.telegram.yaml`). The hub reads it at its start and at every request to Telegram, so a new token (BotFather's `/revoke`) needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, or it holds no token, the hub refuses to start and its log names the file, never its content. A token in the environment (`TELEGRAM_TOKEN`, `TELEGRAM_BOT_TOKEN`) also stops the start.
+It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM_TOKEN_FILE`, set by `compose.telegram.yaml`). The hub reads it at its start and at every request to Telegram, so a new token (BotFather's `/revoke`) needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, or it holds no token, the hub refuses to start and its log names the file, never its content. A token in the environment (`TELEGRAM_TOKEN`, `TELEGRAM_BOT_TOKEN`) also stops the start. `TELEGRAM_API_URL` is for the tests; a server never sets it.
 
 **Switching it on.** Add `compose.telegram.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`.
 
@@ -396,8 +396,8 @@ The build downloads the model's files from Hugging Face (about 350 MB, no accoun
 | Setting (read only with `compose.embed.yaml`) | What it does | When not set |
 |---|---|---|
 | `EMBED_MEMORY` | The service's memory limit, as Docker writes it | `3g` |
-| `EMBED_CPUS` | How many processors it may use (`2`, `1.5`) | `2` |
-| `EMBED_BACKEND` | `model`, or `hash`: vectors from the words without the model, for trying the parts on a small machine; the hub embeds everything again after a switch | `model` |
+| `EMBED_CPUS` | How many processors it may use (`2`, `1.5`); a search takes longer with fewer | `2` |
+| `EMBED_BACKEND` | `model`. `hash` (vectors from the words, without the model) is for the tests; the hub embeds everything again after a switch | `model` |
 
 The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`) and never written into `.env`; without it the hub searches by words.
 
@@ -556,7 +556,7 @@ sudo chown 1000 gallery-app-key.pem   # the hub's user in its container; skip if
 ls -l gallery-app-key.pem          # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GALLERY_APP_KEY_FILE`, set by `compose.gallery.yaml`); the App's id goes into `.env` as `GALLERY_APP_ID`. With the key the hub signs a short token (a JWT, ten minutes at most), asks GitHub for the App's installation on the repository and for an installation token limited to that repository, contents and pull requests. That token lives an hour; the hub keeps it in memory only and asks for a new one five minutes before it ends, or when GitHub refuses it. It reads the key when it signs, so a new key needs no restart; it talks to `api.github.com` only, in the `Authorization` header, following no redirect. While the file is missing, Compose refuses to start the hub; without `GALLERY_APP_ID`, or when the hub's user cannot read the file, or it holds no RSA private key, the hub refuses to start and its log says which, never the key. A key or token in the environment (`GALLERY_APP_KEY`, `GALLERY_TOKEN`, `GITHUB_TOKEN`) also stops the start. A key that leaked is deleted under "Private keys" in the App's settings after a new one is in the file.
+It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GALLERY_APP_KEY_FILE`, set by `compose.gallery.yaml`); the App's id goes into `.env` as `GALLERY_APP_ID`. With the key the hub signs a short token (a JWT, ten minutes at most), asks GitHub for the App's installation on the repository and for an installation token limited to that repository, contents and pull requests. That token lives an hour; the hub keeps it in memory only and asks for a new one five minutes before it ends, or when GitHub refuses it. It reads the key when it signs, so a new key needs no restart; it talks to `api.github.com` only, in the `Authorization` header, following no redirect. While the file is missing, Compose refuses to start the hub; without `GALLERY_APP_ID`, or when the hub's user cannot read the file, or it holds no RSA private key, the hub refuses to start and its log says which, never the key. A key or token in the environment (`GALLERY_APP_KEY`, `GALLERY_TOKEN`, `GITHUB_TOKEN`) also stops the start. `GALLERY_API_URL` is for the tests; a server never sets it. A key that leaked is deleted under "Private keys" in the App's settings after a new one is in the file.
 
 **The repository.** The product's gallery, unless `GALLERY_PROPOSE_REPOSITORY` in `.env` names another as `<owner>/<name>`, for a server that keeps a gallery of its own.
 
@@ -817,9 +817,11 @@ In `.env`, each optional; `scripts/start-provisioner` hands them to the containe
 | `PROVISION_MEMORY_BUDGET` | What the memory limits of all workspace containers may come to together, those made by hand included | `12g` |
 | `PROVISION_CREATES_PER_DAY`, `PROVISION_REMOVES_PER_DAY` | No more creates or removals start within 24 hours; one beyond is held until the window allows it or you `release` it | `10`, `2` |
 | `PROVISION_GRACE_DAYS` | How long the volumes of a removed workspace are kept before they are deleted | `7` |
-| `PROVISION_SLEEP` | `on`: it stops and starts workspaces that sleep. Wake what sleeps (`wake` in the admin CLI) before you switch it off | `off` |
-| `PROVISION_REMOVE` | `on`: it takes removals. `off`: every removal is refused, and volumes waiting to be deleted wait | `off` |
+| `PROVISION_SLEEP` | `on`: it stops and starts workspaces that sleep, only those it made or that you allowed with `allow-sleep`. `off`: every start and stop job is refused. Wake what sleeps (`wake` in the admin CLI) before you switch it off | `off` |
+| `PROVISION_REMOVE` | `on`: it takes removals. `off`: every removal is refused, one already held is ended, and volumes waiting to be deleted wait | `off` |
 | `PROVISION_SUBNETS`, `PROVISION_SUBNET_SIZE` | The range for new workspaces' networks, and the size of each ([The workspaces' networks](#the-workspaces-networks)); set the same as `BOARD_WS_SUBNETS` for your own runs of the script | `10.84.0.0/16`, `28` |
+
+`PROVISION_ROUTES_CHECKED` is what `scripts/start-provisioner` tells the provisioner about its check of the routes at this start; never set it in `.env`.
 
 ### What it can and cannot do
 

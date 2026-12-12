@@ -176,10 +176,9 @@ describe('the settings the hub reads, and the compose files', () => {
       expect(readme, `docker/README.md: ${name}`).toContain(`\`${name}\``);
     }
     for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docker/README.md`).toContain(`\`${name}\``);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.mail\.yaml:compose\.privacy\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.imprint\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.terms\.yaml$/m);
+    // Its list names every optional compose file, and one example line adds the usual ones.
+    for (const file of COMPOSE_FILES.filter((f) => f !== 'compose.yaml')) expect(example, file).toMatch(new RegExp(`^#.*\\b${file.replace(/\./g, '\\.')}\\b`, 'm'));
+    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml:compose\.mail\.yaml:compose\.privacy\.yaml:compose\.imprint\.yaml:compose\.terms\.yaml$/m);
   });
 
   it('compose.embed.yaml gives the service its settings from .env, and the service and the hub one internal network', () => {
