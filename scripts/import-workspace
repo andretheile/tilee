@@ -201,39 +201,6 @@ if [[ "$replace" == 0 && ( "$has_workspace" == 1 || "$hub_content" == true ) ]];
   [[ "$hub_content" != true ]] || what="${what:+$what and }data on the hub"
   die "\"$target\" has $what, which an import would replace; give --replace to replace it; nothing was changed"
 fi
-# The new container keeps the runtime of the one it replaces, as on --recreate, unless
-# BOARD_WS_RUNTIME names another; Docker must have it, which is looked at before anything changes. A
-# runtime that cannot be read stops the import. The old runtime is kept for putting the old workspace
-# back, under its own runtime.
-runtime_from=BOARD_WS_RUNTIME
-old_runtime=""
-if container_exists "$CONTAINER"; then
-  old_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$CONTAINER" 2>/dev/null)" \
-    || die "the runtime of $CONTAINER could not be read; nothing was changed"
-  if [[ "$old_runtime" == "<no value>" || "$old_runtime" == runc ]]; then old_runtime=""; fi
-  if [[ -n "$old_runtime" && ! "$old_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-    die "$CONTAINER runs under a runtime whose name scripts/add-workspace does not take; nothing was changed"
-  fi
-  if [[ -z "${BOARD_WS_RUNTIME:-}" && -n "$old_runtime" ]]; then
-    export BOARD_WS_RUNTIME="$old_runtime"
-    runtime_from="the workspace it replaces"
-    echo "The workspace it replaces runs under the runtime $old_runtime; the new one keeps it (BOARD_WS_RUNTIME names another)"
-  fi
-fi
-if [[ -n "${BOARD_WS_RUNTIME:-}" ]]; then
-  [[ "$BOARD_WS_RUNTIME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "BOARD_WS_RUNTIME is not a runtime name such as runc; nothing was changed"
-  docker_has_runtime "$BOARD_WS_RUNTIME" \
-    || die "runtime \"$BOARD_WS_RUNTIME\" ($runtime_from) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
-fi
-# With a runtime the administrator named, a failed import puts the old workspace back under its own.
-rollback_runtime=()
-if [[ "$runtime_from" == BOARD_WS_RUNTIME && -n "${BOARD_WS_RUNTIME:-}" ]]; then
-  rollback_runtime=(env "BOARD_WS_RUNTIME=${old_runtime:-runc}")
-  if [[ -n "$old_runtime" ]]; then
-    docker_has_runtime "$old_runtime" \
-      || die "the workspace it replaces runs under the runtime $old_runtime, which Docker no longer has, so it could not be put back if the import failed; nothing was changed"
-  fi
-fi
 
 # Encrypted or not is what the import sees here, never what the archive says of itself.
 archive_bytes="$(wc -c <"$archive_abs" | tr -d ' ')"
@@ -437,7 +404,7 @@ roll_back() {
     for v in ${stuck[@]+"${stuck[@]}"}; do [[ " ${aside[*]} " == *" $v "* ]] || left+=("$v"); done
     if [[ "$ok" == 1 ]]; then
       if container_exists "$CONTAINER"; then recreate=(--recreate); fi
-      if steady ${rollback_runtime[@]+"${rollback_runtime[@]}"} "$here/add-workspace" "$target" ${recreate[@]+"${recreate[@]}"} ${managed_flag[@]+"${managed_flag[@]}"} </dev/null >"$stage/rollback.log" 2>&1; then
+      if steady "$here/add-workspace" "$target" ${recreate[@]+"${recreate[@]}"} ${managed_flag[@]+"${managed_flag[@]}"} </dev/null >"$stage/rollback.log" 2>&1; then
         outcome="The workspace of $target is back as it was, with a new workspace token."
       else
         outcome="The volumes of $target's workspace are back as they were, but it did not start: $(tail -n 3 "$stage/rollback.log" | terminal_safe | tr '\n' ' ')Start it with scripts/add-workspace $target."

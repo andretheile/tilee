@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkJob, redact, RESERVED_HANDLES } from '../src/checks.ts';
 import { parseCommand, readRequest } from '../src/commands.ts';
-import { DEFAULT_RUNTIME, DEFAULTS, loadSettings, parseSize } from '../src/config.ts';
+import { DEFAULTS, loadSettings, parseSize } from '../src/config.ts';
 import { backoffDelay } from '../src/hub.ts';
 import { formatLine, LimitedLog } from '../src/log.ts';
 import { createArgs, removeArgs, scriptEnvironment } from '../src/scripts.ts';
@@ -223,13 +223,6 @@ describe('the settings', () => {
     expect(loadSettings({ PROVISION_ROUTES_CHECKED: '10.84.0.0/16' })).toMatchObject({ routesChecked: '10.84.0.0/16' });
     expect(loadSettings({ PROVISION_SUBNETS: '10.90.0.0/16', PROVISION_ROUTES_CHECKED: '10.90.0.0/16' })).toMatchObject({ routesChecked: '10.90.0.0/16' });
     expect(loadSettings({ PROVISION_ROUTES_CHECKED: 'left-out' })).toMatchObject({ routesChecked: 'left-out' });
-  });
-
-  it('names no runtime to the scripts, so that a workspace an administrator moved to another runtime by hand keeps it on the provisioner\'s create', () => {
-    const settings = loadSettings({});
-    const env = scriptEnvironment({ settings, base: { PATH: '/usr/local/bin:/usr/bin:/bin', DOCKER_HOST: 'unix:///var/run/docker.sock', DOCKER_CONFIG: '/opt/board-provisioner/docker-config' }, bash: '/bin/bash' });
-    expect(env).not.toHaveProperty('BOARD_WS_RUNTIME');
-    expect(DEFAULT_RUNTIME).toBe('runc');
   });
 
   it('read sizes as Docker and scripts/lib.sh do', () => {

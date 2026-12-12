@@ -26,10 +26,7 @@ const P = `board-agy-${process.pid}`;
 const C = `${P}-ws`;
 const GIVEN_IMAGE = process.env.BOARD_AGY_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
-/** Tests only: BOARD_TEST_RUNTIME=<name> starts the workspace container with `--runtime <name>`, as containers.test.ts does. */
-const TEST_RUNTIME = process.env.BOARD_TEST_RUNTIME ?? '';
-if (TEST_RUNTIME !== '' && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(TEST_RUNTIME)) throw new Error(`BOARD_TEST_RUNTIME=${JSON.stringify(TEST_RUNTIME)} is not a Docker runtime name`);
-const RIGHTS = [...(TEST_RUNTIME ? ['--runtime', TEST_RUNTIME] : []), '--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
+const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
 const MODEL_PORT = 8899;
 const SHIM = '/opt/board/shim';
 const EXEC = '/opt/board/runner/exec';

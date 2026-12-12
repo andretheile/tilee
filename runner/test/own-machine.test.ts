@@ -100,13 +100,9 @@ describe('compose.workspace.yaml is what a server gives each workspace, point by
       expect(addWorkspace, String(server)).toMatch(server);
       expect(ws, String(own)).toMatch(own);
     }
-    // The server's script names a runtime only when its administrator does, or keeps the
-    // one of the container it replaces; on one's own computer the workspace runs under Docker's
-    // default, and no compose file of this repository names another (gVisor's was taken out: under it
-    // no workspace starts).
-    expect(addWorkspace).toMatch(/runtime_args=\(--runtime "\$RUNTIME"\)/);
-    expect(addWorkspace).toContain('docker run --detach ${PULL[@]+"${PULL[@]}"} \\\n  ${runtime_args[@]+"${runtime_args[@]}"} \\\n');
-    expect(addWorkspace.match(/--runtime/g)).toHaveLength(1);
+    // Neither the server's script nor a compose file of this repository names a runtime: every
+    // workspace runs under Docker's default, runc, with which the image's separations are tested.
+    expect(addWorkspace).not.toMatch(/--runtime|HostConfig\.Runtime/);
     expect(ws).not.toMatch(/^\s+runtime:/m);
     expect(fs.readdirSync(ROOT).filter((f) => /^compose\.workspace\..+\.ya?ml$/.test(f))).toEqual([]);
     expect(compose).toMatch(/^networks:\n {2}workspace: \{\}/m);

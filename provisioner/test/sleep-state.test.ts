@@ -72,14 +72,14 @@ class MemoryDocker {
   constructor(w: World) {
     this.w = w;
     for (const c of Object.values(w.docker.read().containers)) {
-      this.boxes.set(c.name, { id: c.id, name: c.name, labels: { ...c.labels }, running: c.running, memory: c.memory, image: c.image, runtime: c.runtime || 'runc', startedAt: w.clock.now - HOUR, stopTimeout: null });
+      this.boxes.set(c.name, { id: c.id, name: c.name, labels: { ...c.labels }, running: c.running, memory: c.memory, image: c.image, startedAt: w.clock.now - HOUR, stopTimeout: null });
     }
   }
 
   /** A workspace this provisioner made, running since an hour ago. */
   add(handle: string, running = true): void {
     const id = `${(++this.n).toString(16).padStart(4, '0')}${'d'.repeat(60)}`;
-    this.boxes.set(`board-ws-${handle}`, { id, name: `board-ws-${handle}`, labels: { 'board.workspace': handle, 'board.provisioned': 'main' }, running, memory: 1536 * 1024 ** 2, image: `sha256:${'a'.repeat(64)}`, runtime: 'runc', startedAt: this.w.clock.now - HOUR, stopTimeout: null });
+    this.boxes.set(`board-ws-${handle}`, { id, name: `board-ws-${handle}`, labels: { 'board.workspace': handle, 'board.provisioned': 'main' }, running, memory: 1536 * 1024 ** 2, image: `sha256:${'a'.repeat(64)}`, startedAt: this.w.clock.now - HOUR, stopTimeout: null });
   }
 
   box(handle: string): ContainerInfo {

@@ -152,8 +152,6 @@ function template(t, kind, o) {
     // What scripts/update-workspaces reads of a workspace's container.
     if (t === '{{.State.StartedAt}}') return o.startedAt ?? '0001-01-01T00:00:00Z';
     if (t === '{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}') return `${o.memory} ${o.nanoCpus} ${o.pids ?? '<nil>'}`;
-    // Docker names its default runtime (runc) on a container made without one.
-    if (t === '{{.HostConfig.Runtime}}') return o.runtime || 'runc';
     if (t === '{{range .Config.Env}}{{println .}}{{end}}') return o.env.map((e) => `${e}\n`).join('');
   }
   if (kind === 'network' && t === '{{range .IPAM.Config}}{{println .Subnet}}{{end}}') return o.subnet ? `${o.subnet}\n` : '';
@@ -172,7 +170,7 @@ function containerJson(c) {
     Image: c.image,
     Config: { Labels: c.labels, StopTimeout: c.stopTimeout ?? null, Env: c.env, Hostname: c.hostname },
     State: { Running: c.running, ExitCode: c.exitCode ?? 0, StartedAt: c.startedAt ?? '0001-01-01T00:00:00Z' },
-    HostConfig: { Memory: c.memory, NanoCpus: c.nanoCpus, PidsLimit: c.pids, Runtime: c.runtime || 'runc', CapAdd: c.capAdd, CapDrop: c.capDrop, SecurityOpt: c.securityOpt, NetworkMode: c.network, RestartPolicy: { Name: c.restart } },
+    HostConfig: { Memory: c.memory, NanoCpus: c.nanoCpus, PidsLimit: c.pids, CapAdd: c.capAdd, CapDrop: c.capDrop, SecurityOpt: c.securityOpt, NetworkMode: c.network, RestartPolicy: { Name: c.restart } },
     NetworkSettings: { Networks: networks },
     Mounts: c.mounts.map((m) => ({ Type: 'volume', Name: m.split(':')[0], Destination: m.split(':')[1] })),
   };
@@ -213,7 +211,7 @@ function inspect(kind, table, rest, json, notFound) {
 
 // ------------------------------------------------------------------------ docker run
 
-const RUN_VALUE = new Set(['--name', '--hostname', '--label', '--network', '--restart', '--stop-timeout', '--memory', '--memory-swap', '--cpus', '--pids-limit', '--runtime', '--security-opt', '--cap-drop', '--cap-add', '--env', '-e', '--volume', '-v', '--user', '--entrypoint', '--mount', '--pull', '--workdir', '-w', '--tmpfs', '--group-add', '--log-driver', '--log-opt']);
+const RUN_VALUE = new Set(['--name', '--hostname', '--label', '--network', '--restart', '--stop-timeout', '--memory', '--memory-swap', '--cpus', '--pids-limit', '--security-opt', '--cap-drop', '--cap-add', '--env', '-e', '--volume', '-v', '--user', '--entrypoint', '--mount', '--pull', '--workdir', '-w', '--tmpfs', '--group-add', '--log-driver', '--log-opt']);
 const RUN_FLAG = new Set(['--detach', '-d', '--rm', '--interactive', '-i', '--read-only', '--init']);
 
 function parseRun(rest) {
@@ -290,7 +288,6 @@ function run(s, rest) {
     memory: s.memoryLimit === false ? 0 : bytes(one('--memory')),
     nanoCpus: one('--cpus') ? Math.round(Number(one('--cpus')) * 1e9) : 0,
     pids: one('--pids-limit') ? Number(one('--pids-limit')) : null,
-    runtime: one('--runtime') ?? 'runc',
     capAdd: r.values['--cap-add'] ?? null,
     capDrop: r.values['--cap-drop'] ?? null,
     securityOpt: r.values['--security-opt'] ?? null,
@@ -363,18 +360,9 @@ function main() {
       out(s.memoryLimit === false ? 'false\n' : 'true\n');
       finish(0);
     }
-    const runtimes = s.runtimes ?? ['runc'];
-    out(runtimes.map((r) => `${r}\n`).join(''));
-    finish(0);
+    fail(`fake docker: info ${args.slice(1).join(' ')} is not supported`);
   }
   const containerTable = (n) => s.containers[n] ?? Object.values(s.containers).find((c) => c.id === n);
-  // state.faults.runtimeReadFails fails that many reads of a container's runtime, as a
-  // daemon that times out once would.
-  if (a0 === 'container' && a1 === 'inspect' && rest.includes('{{.HostConfig.Runtime}}') && (s.faults.runtimeReadFails ?? 0) > 0) {
-    s.faults.runtimeReadFails -= 1;
-    save(s);
-    fail('Error response from daemon: context deadline exceeded');
-  }
   if (a0 === 'container' && a1 === 'inspect') return inspect('container', containerTable, rest, containerJson, 'container');
   if (a0 === 'container' && a1 === 'ls') {
     // scripts/update-workspaces asks for the names.

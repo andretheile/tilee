@@ -39,11 +39,6 @@
 # Where Docker cannot limit memory (`docker info`: "No memory limit support") it refuses, changing
 # nothing; BOARD_WS_MEMORY=0 starts the workspace without a memory limit, knowingly.
 #
-# Its runtime: BOARD_WS_RUNTIME=<name> starts the container under that runtime of
-# Docker's, which `docker info` must list; without it a new container gets Docker's default, and
-# --recreate keeps the runtime of the container it replaces and says so. Only Docker's runc is known
-# to keep this image's separations; another is yours to check (docker/README.md, "Another runtime").
-#
 # For the provisioner, which runs it without the hub's admin CLI and without a checkout:
 #   --token-stdin        the workspace token comes on standard input instead of from the hub's admin CLI
 #   --managed <machine>  container, network and volumes get the label board.provisioned=<machine>; an
@@ -64,10 +59,9 @@ MEMORY="${BOARD_WS_MEMORY:-2g}"
 CPUS="${BOARD_WS_CPUS:-2}"
 PIDS="${BOARD_WS_PIDS:-1024}"
 ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
-RUNTIME="${BOARD_WS_RUNTIME:-}"
 
 usage() {
-  sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -103,9 +97,6 @@ check_handle "$handle"
 set_names "$handle"
 allowance="$(allowance_bytes "$ALLOWANCE")" || die "BOARD_WS_ALLOWANCE=\"$ALLOWANCE\" is not a size such as 8g, 500m or a number of bytes"
 [[ "$allowance" -gt 0 ]] || die "BOARD_WS_ALLOWANCE must be more than 0"
-if [[ -n "$RUNTIME" ]]; then
-  [[ "$RUNTIME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || die "BOARD_WS_RUNTIME=\"$RUNTIME\" is not a valid Docker runtime name (letters, digits, . _ and -, such as runc)"
-fi
 check_subnet_settings
 
 # --progress: one line per step, as it begins, for the provisioner to report.
@@ -174,29 +165,6 @@ had_container=0
 if container_exists "$CONTAINER"; then
   [[ "$recreate" == 1 ]] || die "workspace \"$handle\" exists already ($CONTAINER). Use --recreate to replace its container; the volumes are kept."
   had_container=1
-fi
-
-# The runtime. BOARD_WS_RUNTIME names one; without it, the container that is replaced
-# keeps its own (--recreate must never put a workspace on another runtime without a word), and a new
-# one gets Docker's default. Docker names its default `runc` on a container made without one. Whether
-# Docker knows the runtime is looked at before anything changes; an old runtime that cannot be read
-# stops the script, never counts as the default.
-runtime_from=BOARD_WS_RUNTIME
-if [[ -z "$RUNTIME" && "$had_container" == 1 ]]; then
-  old_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$CONTAINER" 2>/dev/null)" \
-    || die "the runtime of $CONTAINER could not be read; nothing was changed"
-  if [[ -n "$old_runtime" && "$old_runtime" != "<no value>" && "$old_runtime" != runc ]]; then
-    [[ "$old_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
-      || die "$CONTAINER runs under a runtime whose name this script does not take; name one with BOARD_WS_RUNTIME; nothing was changed"
-    RUNTIME="$old_runtime"
-    runtime_from="the container it replaces"
-  fi
-fi
-runtime_args=()
-if [[ -n "$RUNTIME" ]]; then
-  docker_has_runtime "$RUNTIME" \
-    || die "runtime \"$RUNTIME\" ($runtime_from) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
-  runtime_args=(--runtime "$RUNTIME")
 fi
 
 # A network that is made (a new workspace's) gets a block of the range; one that exists
@@ -268,7 +236,6 @@ fi
 
 progress start
 docker run --detach ${PULL[@]+"${PULL[@]}"} \
-  ${runtime_args[@]+"${runtime_args[@]}"} \
   --name "$CONTAINER" \
   --hostname workspace \
   "${labels[@]}" \
@@ -290,12 +257,7 @@ docker run --detach ${PULL[@]+"${PULL[@]}"} \
   --volume "$FILES_VOLUME:/files" \
   --mount "type=volume,source=$FILES_VOLUME,target=/files/kept,volume-subpath=kept" \
   "$WORKSPACE_IMAGE" >/dev/null
-runtime_text=""
-if [[ -n "$RUNTIME" ]]; then
-  runtime_text=", runtime $RUNTIME"
-  if [[ "$runtime_from" != BOARD_WS_RUNTIME ]]; then runtime_text="$runtime_text, kept from the container it replaced"; fi
-fi
-echo "Started $CONTAINER (memory $MEMORY, cpus $CPUS, pids $PIDS, allowance $ALLOWANCE for files and database$runtime_text)"
+echo "Started $CONTAINER (memory $MEMORY, cpus $CPUS, pids $PIDS, allowance $ALLOWANCE for files and database)"
 
 # The volumes are prepared for this image, which runs with separate users, and
 # the workspace has started: the hub may believe its runner when it says so. Only this script sets

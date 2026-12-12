@@ -67,14 +67,6 @@ export interface Settings {
   docker: string;
 }
 
-/**
- * Docker's default runtime, the name it writes on a container made without one. The provisioner
- * names no runtime to the script; a workspace an administrator moved to another runtime by hand
- * keeps it when the provisioner makes its container again, as scripts/add-workspace keeps it on any
- * recreate.
- */
-export const DEFAULT_RUNTIME = 'runc';
-
 export const DEFAULTS = {
   PROVISION_SOCKET: '/run/board-provision/hub.sock',
   PROVISION_TOKEN_FILE: '/run/secrets/provisioner-token',

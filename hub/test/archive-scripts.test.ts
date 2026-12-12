@@ -33,7 +33,7 @@ interface Machine {
   vol(name: string): string;
 }
 
-async function machine(containers: Record<string, { running: boolean; labels?: Record<string, string>; runtime?: string }> = {}, networks: Record<string, { labels?: Record<string, string> }> = {}): Promise<Machine> {
+async function machine(containers: Record<string, { running: boolean; labels?: Record<string, string> }> = {}, networks: Record<string, { labels?: Record<string, string> }> = {}): Promise<Machine> {
   const root = await tempDir('archive-machine-');
   const bin = path.join(root, 'bin');
   const hubData = path.join(root, 'hub-data');
@@ -432,55 +432,6 @@ describe('scripts/import-workspace', () => {
     expect(fs.existsSync(m.vol('board-ws-bob-files/precious.txt'))).toBe(false);
     expect(fs.existsSync(m.vol('board-aside-bob-files'))).toBe(false);
     expect(m.log().some((c) => c.includes('import-account') && c.includes('bob') && c.includes('--replace') && c.includes('--keep-since'))).toBe(true);
-  }, 120_000);
-
-  it('--replace keeps the runtime of the workspace it replaces, and is refused before anything changes when Docker does not have it', async () => {
-    const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true, runtime: 'runsc' } }, { 'board-ws-bob': {} });
-    accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
-    const archive = await aliceArchive(m);
-    m.setState({ runtimes: ['runc'] });
-    const before = calls(m).length;
-    const refused = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
-    expect(refused.status).toBe(1);
-    expect(refused.out).toContain('runtime "runsc" (the workspace it replaces) is not configured in Docker (docker info lists the runtimes it has); nothing was changed');
-    expect(calls(m).slice(before).filter((c) => /^(run|rm|stop|start|volume (create|rm)|network (create|rm|connect|disconnect)) /.test(c))).toEqual([]);
-    expect(m.state().containers['board-ws-bob']).toMatchObject({ running: true, runtime: 'runsc' });
-    m.setState({ runtimes: ['runc', 'runsc'] });
-    const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
-    expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('The workspace it replaces runs under the runtime runsc; the new one keeps it (BOARD_WS_RUNTIME names another)');
-    expect(calls(m).some((c) => c.startsWith('run --detach') && c.includes('--runtime runsc') && c.includes('board-ws-bob'))).toBe(true);
-    expect(m.state().containers['board-ws-bob'].runtime).toBe('runsc');
-  }, 120_000);
-
-  it('a runtime that cannot be read stops --replace before anything changes; with a runtime named, a failed import puts the old workspace back under its own', async () => {
-    const m = await machine({ 'board-ws-alice': { running: true }, 'board-ws-bob': { running: true, runtime: 'runsc' } }, { 'board-ws-bob': {} });
-    accounts(m, 'alice', 'bob');
-    workspace(m, 'alice', 'none');
-    workspace(m, 'bob', 'none');
-    const archive = await aliceArchive(m);
-    m.setState({ runtimes: ['runc', 'runsc'], failRuntimeReads: 1 });
-    const before = calls(m).length;
-    const unread = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
-    expect(unread.status).toBe(1);
-    expect(unread.out).toContain('the runtime of board-ws-bob could not be read; nothing was changed');
-    expect(calls(m).slice(before).filter((c) => /^(run|rm|stop|start|volume (create|rm)|network (create|rm|connect|disconnect)) /.test(c))).toEqual([]);
-    expect(m.state().containers['board-ws-bob']).toMatchObject({ running: true, runtime: 'runsc' });
-    // The administrator names runc for the import; its start fails, and bob comes back under runsc, its own.
-    m.setState({ failStarts: 1 });
-    m.env.BOARD_WS_RUNTIME = 'runc';
-    try {
-      const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
-      expect(r.status).toBe(1);
-      expect(r.out.trim().split('\n').at(-1)).toBe('The workspace of bob is back as it was, with a new workspace token.');
-    } finally {
-      delete m.env.BOARD_WS_RUNTIME;
-    }
-    const starts = calls(m).filter((c) => c.startsWith('run --detach') && c.includes('board-ws-bob'));
-    expect(starts.slice(-2).map((c) => /--runtime (\S+)/.exec(c)?.[1])).toEqual(['runc', 'runsc']);
-    expect(m.state().containers['board-ws-bob']).toMatchObject({ running: true, runtime: 'runsc' });
   }, 120_000);
 
   it('a volume kept aside by an earlier import stops the next one before anything changes, and the workspace stays as it is', async () => {

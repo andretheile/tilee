@@ -105,42 +105,6 @@ describe('scripts/add-workspace for the provisioner', () => {
     expect(c.env).toContain(`BOARD_ALLOWANCE=${8 * 1024 ** 3}`);
   });
 
-  it('passes --runtime when BOARD_WS_RUNTIME is configured in Docker, and refuses unknown or invalid runtimes', () => {
-    const d = fresh();
-    const state = d.read();
-    state.runtimes = ['runc', 'runsc'];
-    d.write(state);
-    const ok = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], {
-      docker: d,
-      input: `${TOKEN}\n`,
-      env: { BOARD_WS_RUNTIME: 'runsc' },
-    });
-    expect(ok.code, ok.stderr).toBe(0);
-    expect(ok.stdout).toContain('runtime runsc');
-    expect(d.read().containers['board-ws-ann']?.runtime).toBe('runsc');
-
-    // Unregistered runtime fails before creating networks or volumes.
-    const d2 = fresh();
-    const missing = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], {
-      docker: d2,
-      input: `${TOKEN}\n`,
-      env: { BOARD_WS_RUNTIME: 'runsc' },
-    });
-    expect(missing.code).not.toBe(0);
-    expect(missing.stderr).toMatch(/not configured in Docker/);
-    expect(d2.read().containers['board-ws-ann']).toBeUndefined();
-    expect(d2.read().networks['board-ws-ann']).toBeUndefined();
-
-    // Invalid runtime name (could be parsed as a flag) is refused immediately.
-    const bad = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], {
-      docker: d2,
-      input: `${TOKEN}\n`,
-      env: { BOARD_WS_RUNTIME: '--privileged' },
-    });
-    expect(bad.code).not.toBe(0);
-    expect(bad.stderr).toMatch(/not a valid Docker runtime name/);
-  });
-
   it('--progress prints the four steps in order as each begins; without it there are none', () => {
     const d = fresh();
     const r = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n` });
@@ -271,110 +235,23 @@ describe('scripts/add-workspace where Docker cannot limit memory', () => {
   });
 });
 
-describe('scripts/add-workspace and the runtime', () => {
-  function machine(runtimes: string[]): FakeDocker {
-    const d = new FakeDocker();
-    d.addHub();
-    d.update((s) => (s.runtimes = runtimes));
-    return d;
-  }
-  const runOf = (d: FakeDocker) => d.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).at(-1)!.args;
-  const started = (out: string) => out.split('\n').find((l) => l.startsWith('Started board-ws-ann'));
-  /** What changes Docker's objects (the hub's admin CLI, asked by docker exec, is not among them). */
-  const changing = (c: FakeCall) => ['run', 'rm', 'stop', 'start', 'kill'].includes(c.args[0]!) || ['create', 'connect', 'disconnect', 'rm'].includes(c.args[1]!);
-
-  it('--recreate by hand without BOARD_WS_RUNTIME keeps the runtime of the container it replaces and says so', () => {
-    const d = machine(['runc', 'runsc']);
-    const made = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_RUNTIME: 'runsc' } });
-    expect(made.code, made.stderr).toBe(0);
-    expect(started(made.stdout)).toMatch(/, runtime runsc\)$/);
-    const again = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: d });
-    expect(again.code, again.stderr).toBe(0);
-    expect(d.read().containers['board-ws-ann']!.runtime).toBe('runsc');
-    expect(runOf(d).slice(runOf(d).indexOf('--runtime'), runOf(d).indexOf('--runtime') + 2)).toEqual(['--runtime', 'runsc']);
-    expect(started(again.stdout)).toMatch(/, runtime runsc, kept from the container it replaced\)$/);
-    // The provisioner's create of a workspace it made already (a job given twice) keeps it the same way.
-    d.update((s) => (s.containers['board-ws-ann']!.labels['board.provisioned'] = 'main'));
-    for (const v of ['repo', 'home', 'db', 'files']) d.update((s) => (s.volumes[`board-ws-ann-${v}`]!.labels['board.provisioned'] = 'main'));
-    d.update((s) => (s.networks['board-ws-ann']!.labels['board.provisioned'] = 'main'));
-    const managed = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n` });
-    expect(managed.code, managed.stderr).toBe(0);
-    expect(d.read().containers['board-ws-ann']!.runtime).toBe('runsc');
-  });
-
-  it('BOARD_WS_RUNTIME names another for the new container, runc too; a container on Docker\'s default stays there without a word', () => {
-    const d = machine(['runc', 'runsc']);
-    expect(runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_RUNTIME: 'runsc' } }).code).toBe(0);
-    const back = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: d, env: { BOARD_WS_RUNTIME: 'runc' } });
-    expect(back.code, back.stderr).toBe(0);
-    expect(d.read().containers['board-ws-ann']!.runtime).toBe('runc');
-    expect(started(back.stdout)).toMatch(/, runtime runc\)$/);
-    d.clearCalls();
-    // On runc (Docker's name for its default): no option, no line, no question to docker info for the runtimes.
-    const plain = machine(['runc']);
-    expect(runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: plain }).code).toBe(0);
-    plain.clearCalls();
-    const again = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: plain });
-    expect(again.code, again.stderr).toBe(0);
-    expect(runOf(plain)).not.toContain('--runtime');
-    expect(plain.calls().some((c) => c.args[0] === 'info' && c.args.join(' ').includes('.Runtimes'))).toBe(false);
-    expect(again.stdout + again.stderr).not.toMatch(/runtime/);
-  });
-
-  it('a kept runtime that Docker no longer has, or a name it would not take, stops --recreate before the old container is touched', () => {
-    const d = machine(['runc', 'runsc']);
-    expect(runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_RUNTIME: 'runsc' } }).code).toBe(0);
-    const id = d.read().containers['board-ws-ann']!.id;
-    d.update((s) => (s.runtimes = ['runc']));
-    d.clearCalls();
-    const gone = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: d });
-    expect(gone.code).toBe(1);
-    expect(gone.stderr).toContain('runtime "runsc" (the container it replaces) is not configured in Docker');
-    expect(d.calls().filter(changing)).toEqual([]);
-    expect(d.read().containers['board-ws-ann']).toMatchObject({ id, running: true, runtime: 'runsc' });
-    // Only Docker writes HostConfig.Runtime; whatever it holds never becomes an option.
-    d.update((s) => (s.containers['board-ws-ann']!.runtime = '--privileged'));
-    d.clearCalls();
-    const odd = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: d });
-    expect(odd.code).toBe(1);
-    expect(odd.stderr).toContain('runs under a runtime whose name this script does not take; name one with BOARD_WS_RUNTIME; nothing was changed');
-    expect(d.calls().filter(changing)).toEqual([]);
-  });
-});
-
-describe('a runtime that cannot be read is no default', () => {
-  const changing = (c: FakeCall) => ['run', 'rm', 'stop', 'start', 'kill'].includes(c.args[0]!) || ['create', 'connect', 'disconnect', 'rm'].includes(c.args[1]!);
-  function onRunsc(args: string[], input?: string): FakeDocker {
-    const d = new FakeDocker();
-    d.addHub();
-    d.update((s) => (s.runtimes = ['runc', 'runsc']));
-    const made = runScript(SCRIPTS, 'add-workspace', args, { docker: d, input, env: { BOARD_WS_RUNTIME: 'runsc' } });
-    expect(made.code, made.stderr).toBe(0);
-    return d;
-  }
-
-  it('add-workspace --recreate by hand: one failed read stops it before anything changes; the workspace stays on runsc', () => {
-    const d = onRunsc(['ann', '--no-wait']);
-    const id = d.read().containers['board-ws-ann']!.id;
-    d.update((s) => (s.faults.runtimeReadFails = 1));
-    d.clearCalls();
-    const again = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: d });
-    expect(again.code).toBe(1);
-    expect(again.stderr).toContain('the runtime of board-ws-ann could not be read; nothing was changed');
-    expect(d.calls().filter(changing)).toEqual([]);
-    expect(d.read().containers['board-ws-ann']).toMatchObject({ id, running: true, runtime: 'runsc' });
-  });
-
-  it('the provisioner\'s create over a workspace it made already (a job given twice) the same', () => {
-    const d = onRunsc(['ann', ...FLAGS], `${TOKEN}\n`);
-    const id = d.read().containers['board-ws-ann']!.id;
-    d.update((s) => (s.faults.runtimeReadFails = 1));
-    d.clearCalls();
-    const again = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n` });
-    expect(again.code).toBe(1);
-    expect(again.stderr).toContain('the runtime of board-ws-ann could not be read; nothing was changed');
-    expect(d.calls().filter(changing)).toEqual([]);
-    expect(d.read().containers['board-ws-ann']).toMatchObject({ id, running: true, runtime: 'runsc' });
+describe('scripts/add-workspace and Docker\'s default runtime', () => {
+  it('names no runtime and asks none: a container someone made under another is replaced under Docker\'s default, by hand and by the provisioner, without a word', () => {
+    for (const args of [['ann', '--recreate', '--no-wait'], ['ann', ...FLAGS]]) {
+      const d = new FakeDocker();
+      d.addHub();
+      const managed = args.includes('--managed');
+      expect(runScript(SCRIPTS, 'add-workspace', managed ? args : ['ann', '--no-wait'], { docker: d, input: `${TOKEN}\n` }).code).toBe(0);
+      d.update((s) => (s.containers['board-ws-ann']!.runtime = 'runsc'));
+      d.clearCalls();
+      const again = runScript(SCRIPTS, 'add-workspace', args, { docker: d, input: `${TOKEN}\n` });
+      expect(again.code, again.stderr).toBe(0);
+      const run = d.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).at(-1)!.args;
+      expect(run).not.toContain('--runtime');
+      expect(d.calls().some((c) => c.args.join(' ').includes('Runtime'))).toBe(false);
+      expect(d.read().containers['board-ws-ann']!.runtime).toBeUndefined();
+      expect(again.stdout + again.stderr).not.toMatch(/runtime/);
+    }
   });
 });
 
