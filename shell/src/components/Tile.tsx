@@ -266,7 +266,7 @@ function OwnTile({
     server && onHub === true && !reachable && !embed && !site && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined);
   // The yes to what runs at the connector is the person's own, never a page account's.
   const acting = client.getState().actor !== null;
-  const runLine = runsAt ? tileRunLine(runsAt, acting) : null;
+  const runLine = runsAt ? tileRunLine(runsAt) : null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
 
   return (

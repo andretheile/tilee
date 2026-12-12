@@ -232,7 +232,7 @@ export const helpDe: HelpWriter = (f) => {
           ownComputer(f, `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} kann er auf deinem eigenen Computer laufen.`),
           ownComputer(f, `Ob er auf deinem eigenen Computer laufen kann, hängt von deinem Server ab: Wenn ja, haben die Einstellungen ${b(at('workspace'))}.`),
           `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} legt der Server die Arbeitsbereiche selbst an und betreibt sie: Hier gibt es nichts einzurichten, und ein Arbeitsbereich auf deinem eigenen Computer wird hier nicht angeboten.`,
-        ),
+        ) + '\n\n' + connector(),
         see: ['agent'],
       },
       keyboard: {
@@ -254,7 +254,7 @@ export const helpDe: HelpWriter = (f) => {
           `Die Leute, die ${runApp} betreiben, können lesen, was der Server für dich aufbewahrt: dein Board und seine Kacheln mit ihren Daten${f.mail === false ? ' und deine Unterhaltungen im Chat' : ', deine Unterhaltungen im Chat und deine E-Mail-Adresse'}.${f.mail === false ? '' : ' Seine Admins sehen jedes Konto auf der Seite, mit seiner E-Mail-Adresse.'} In einem Arbeitsbereich, den der Server für dich betreibt, können sie auch seine Dateien, seine Datenbank und deine Secrets lesen, und die Anmeldung deines Agenten, solange er angemeldet ist.`,
           f.ownComputer !== false &&
             `Mit einem Arbeitsbereich auf deinem eigenen Computer${f.ownComputer === null ? ', wo dein Server das anbietet' : ''} sind deine Agenten, ihre Anmeldungen und die Skripte deiner Kacheln dort, nicht auf diesem Server; dein Board, seine Daten und deine Chats gehen weiter über diesen Server und werden dort aufbewahrt. Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner Anmeldungen.`,
-          'Niemand kann dein Passwort lesen: Der Server bewahrt es nur in einer Form auf, die sich nicht zurückverwandeln lässt. Ein Secret, das du einer Kachel gibst, geht verschlüsselt von der Seite in deinen Arbeitsbereich; der Server reicht es weiter und kann es unterwegs nicht lesen.',
+          'Niemand kann dein Passwort lesen: Der Server bewahrt es nur in einer Form auf, die sich nicht zurückverwandeln lässt. Ein Secret, das du einer Kachel gibst, geht verschlüsselt von der Seite in deinen Arbeitsbereich, oder an deinen Connector für eine Kachel, die dort läuft; der Server reicht es weiter und kann es unterwegs nicht lesen.',
           `Die Leute, mit denen du teilst, sehen nur die Kacheln, die du mit ihnen teilst, mit ihren Daten, und deinen Namen. Nur du siehst, wer auf deinen Listen steht${f.mail === false ? '' : `, und andere ${onApp} sehen deine E-Mail-Adresse nie`}. Einen öffentlichen Link kann jeder sehen${f.pages === false ? '' : ', und deine Seite, sobald du sie einschaltest'}. Was du in der Galerie anbietest, können alle ${onApp} sehen und kopieren.`,
           'Dein Agent arbeitet über das Internet mit dem Modell seines Anbieters: Was er für seine Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was er sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
           someChannel &&
@@ -288,6 +288,11 @@ export const helpDe: HelpWriter = (f) => {
     },
   };
 };
+
+/** Ein Connector zu Hause: was er ist, wo er angelegt wird, und das Ja, bevor etwas von einer Kachel dort läuft. */
+function connector(): string {
+  return `Eine Kachel kann ihr Skript auch auf einem Computer bei dir zu Hause ausführen, einem Connector, weil nur dieser Computer ein Gerät in deinem Heimnetz erreicht, etwa eine smarte Steckdose. ${b(at('connectors'))} legt einen an, mit deinem Passwort, und zeigt sein Token einmal, mit dem Befehl, der ihn dort startet; dafür braucht es dort Docker. Nichts von einer Kachel läuft dort, bevor du auf der Kachel Ja zu den Dateien gesagt hast, die sie ausführt, mit der Adresse jedes Orts, den sie erreichen will. Die Secrets einer solchen Kachel gehen verschlüsselt von der Seite an den Connector, nicht an deinen Arbeitsbereich.`;
+}
 
 /** Der Teil über einen Arbeitsbereich auf dem eigenen Computer, wo der Server ihn anbietet (oder anbieten mag). */
 function ownComputer(f: HelpFacts, whether: string): string {

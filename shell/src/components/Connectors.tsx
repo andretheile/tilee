@@ -9,11 +9,11 @@
 
 import { useEffect, useId, useState } from 'react';
 import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState } from '@tilee/hub/shared';
-import type { BoardClient, ClientState } from '../client.ts';
+import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
-import { connectorErrorText, TileRunDialog } from './TileRun.tsx';
+import { reasonText, TileRunDialog } from './TileRun.tsx';
 
 /** The name a new connector is offered. */
 const DEFAULT_NAME = 'home';
@@ -82,7 +82,7 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
       onMade(await client.createConnector(name.trim(), password));
       setPassword('');
     } catch (failure) {
-      setError(connectorErrorText(failure));
+      setError(errorSentence(failure));
     } finally {
       setBusy(false);
     }
@@ -129,11 +129,12 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
 }
 
 /**
- * What the connector needs to start: its token and the address of this server. The one place that
- * says how a connector is started; the exact command comes with the connector's own program.
+ * What the connector needs to start: its token, and the command with this server's address. The steps
+ * themselves are docker/README.md's, "A connector at home"; here only what to copy, and where they are.
  */
 function MadeToken({ made, onDone }: { made: ConnectorTokenResponse; onDone: () => void }) {
   const id = useId();
+  const command = `BOARD_HUB_URL=${made.hubUrl} docker compose -f compose.connector.yaml up -d --build`;
   return (
     <section className="settings-section source-token" aria-labelledby={id} data-testid="connector-token">
       <h3 className="settings-heading" id={id}>
@@ -143,8 +144,11 @@ function MadeToken({ made, onDone }: { made: ConnectorTokenResponse; onDone: () 
         {t('This token is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their secrets.')}
       </p>
       <CopyField value={made.token} label={t('The connector’s token')} />
-      <CopyField value={made.hubUrl} label={t('The address of this server')} />
-      <p className="field-hint">{t('Your connector needs both. How to install and start it is described in the documents.')}</p>
+      <p className="field-hint">
+        {t('On the computer at home, in a copy of this repository, save the token in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:')}
+      </p>
+      <CopyField value={command} label={t('Start command')} />
+      <p className="field-hint">{t('It needs Docker there. docker/README.md, section “A connector at home”, says each step.')}</p>
       <div className="secret-form">
         <button type="button" className="button button-primary" onClick={onDone}>
           {t('I have kept it')}
@@ -211,7 +215,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
       setAsking(null);
       setPassword('');
     } catch (failure) {
-      setError(connectorErrorText(failure));
+      setError(errorSentence(failure));
     } finally {
       setBusy(false);
     }
@@ -244,7 +248,7 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
             <li key={tile.widget} className="secret-row" data-widget={tile.widget} data-state={tile.state}>
               <div className="secret-head">
                 <span className="secret-name">{tile.title}</span>
-                <span className="secret-meta">{stateWords(tile.state)}</span>
+                <span className="secret-meta">{tile.state === 'refused' && tile.reason ? t('Cannot run there: {reason}', { reason: reasonText(tile.reason) }) : stateWords(tile.state)}</span>
                 {tile.state !== 'refused' && tile.state !== 'no_files' && tile.state !== 'no_connector' && (
                   <span className="secret-actions">
                     <button type="button" className="button button-small" onClick={() => setOpen(tile)}>

@@ -219,9 +219,10 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   forbidden_origin: () => t('The server refused a request from this page. Load the page again and try again.'),
   not_found: () => t('This is not there any more.'),
   internal_error: () => t('Something went wrong on the server. Try again in a moment.'),
-  // Connectors and the tiles that run there. `acting_for_another`, `too_many_tokens`,
-  // `invalid_address` and `refresh_timeout` say something else elsewhere: the connector's parts of the
-  // page have their own words for them (Connectors.tsx).
+  // Connectors and the tiles that run there.
+  connector_not_for_page_account: () => t('A connector is for your own account only: go back to your own board first.'),
+  too_many_connector_tokens: () => t('Enough connector tokens were made for this account today. Try again tomorrow.'),
+  invalid_home_address: () => t('That is not an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.'),
   hub_board: () => t('Your board runs on the hub, which runs no scripts, so a connector would have nothing to run.'),
   connector_limit: () => t('An account has one connector. Remove it first to make another.'),
   name_taken: () => t('You have a connector of this name already.'),

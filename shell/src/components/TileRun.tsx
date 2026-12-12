@@ -13,10 +13,11 @@
 // is read by people without technical knowledge: plain sentences, and "tile" for a widget.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { TileRunInfo, TileRunResponse } from '@tilee/hub/shared';
+import type { TileRunInfo, TileRunReason, TileRunResponse } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
+import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { sizeText } from '../attachments.ts';
 import { CheckIcon, CloseIcon, LockIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
@@ -26,19 +27,9 @@ import { ShownText } from './Take.tsx';
 const COMPACT_WIDTH = 260;
 const COMPACT_HEIGHT = 190;
 
-/** The words of an error for the connector's parts of the page, where a code says something else elsewhere. */
-export function connectorErrorText(error: unknown): string {
-  if (error instanceof HubError) {
-    switch (error.code) {
-      case 'acting_for_another':
-        return t('A connector is for your own account only: go back to your own board first.');
-      case 'too_many_tokens':
-        return t('Enough connector tokens were made for this account today. Try again tomorrow.');
-      case 'invalid_address':
-        return t('That is not an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.');
-    }
-  }
-  return errorSentence(error);
+/** Why a tile cannot run at the connector, as the hub says it, in the page's language. */
+export function reasonText(reason: TileRunReason): string {
+  return saidText(reason.message, reason.messageSaid);
 }
 
 /** "every 15 minutes", from a refresh's `every`. */
@@ -51,18 +42,15 @@ function everyText(every: string): string {
   return t('every {n} day|every {n} days', { n });
 }
 
-/**
- * Why the tile runs nowhere, as one plain line; null when the card or nothing is to be said. `acting`:
- * the session acts for a page account, which has no connector.
- */
-export function tileRunLine(runsAt: TileRunInfo, acting: boolean): string | null {
+/** Why the tile runs nowhere, as one plain line; null when the card or nothing is to be said. */
+export function tileRunLine(runsAt: TileRunInfo): string | null {
   const name = runsAt.connector;
-  if (acting) return t('This tile’s script runs at a connector, which only a person’s own account has, so it does not run.');
   switch (runsAt.state) {
     case 'no_connector':
       return t('This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.', { name, place: settingsPlace('connectors') });
     case 'refused':
-      return t('This tile’s script cannot run at your connector “{name}” as it is, so it does not run. Ask your agent what keeps it.', { name });
+      // The hub's reason: what the widget.json declares, the limit of tiles, or a page account.
+      return runsAt.reason ? t('This tile’s script does not run: {reason}', { reason: reasonText(runsAt.reason) }) : null;
     case 'no_files':
       return t('This tile’s script runs at your connector “{name}”. Your workspace has not sent its files yet; you can allow it once they are here.', { name });
     case 'approved':
@@ -206,7 +194,7 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
           return next;
         });
       },
-      (error) => live && setLoadError(connectorErrorText(error)),
+      (error) => live && setLoadError(errorSentence(error)),
     );
     return () => {
       live = false;
@@ -239,9 +227,9 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
       setReload((n) => n + 1);
     } catch (error) {
       if (error instanceof HubError && error.code === 'digest_changed') setReload((n) => n + 1);
-      // The hub names the place whose address it did not take: "plug: …".
-      const place = error instanceof HubError && error.code === 'invalid_address' ? run.reaches.find((r) => error.message.startsWith(`${r.name}:`))?.name : undefined;
-      setOutcome({ tone: 'error', text: connectorErrorText(error), place });
+      // The hub names the place whose address it did not take.
+      const place = error instanceof HubError && error.code === 'invalid_home_address' && typeof error.details.place === 'string' ? error.details.place : undefined;
+      setOutcome({ tone: 'error', text: errorSentence(error), place });
     } finally {
       setBusy(null);
     }
@@ -255,7 +243,7 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
       setAsking(false);
       onWithdrawn?.();
     } catch (error) {
-      setOutcome({ tone: 'error', text: connectorErrorText(error) });
+      setOutcome({ tone: 'error', text: errorSentence(error) });
     } finally {
       setBusy(null);
     }
@@ -274,7 +262,7 @@ function TileRunBody({ client, connectorId, connector, widget, onWithdrawn }: Bo
           {t('Its files changed since you allowed it. The script stands still until you allow these files.')}
         </p>
       )}
-      {run.state === 'refused' && <p className="first-step-reason">{t('This tile cannot run at a connector as it is. Ask your agent what keeps it.')}</p>}
+      {run.state === 'refused' && run.reason && <p className="first-step-reason">{t('This tile’s script does not run: {reason}', { reason: reasonText(run.reason) })}</p>}
       {run.refresh && (
         <dl className="job-definition" data-testid="tile-run-command">
           <div>

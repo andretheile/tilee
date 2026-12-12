@@ -3285,6 +3285,8 @@ export const de = {
   "this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board": "diese Kachel läuft am Connector „{connector}“; dort läuft nichts von ihr, bis du auf dem Board Ja dazu sagst",
   "the files of this tile changed: the connector \"{connector}\" runs nothing of it until you say yes to them on the board": "die Dateien dieser Kachel haben sich geändert: Der Connector „{connector}“ führt nichts von ihr aus, bis du auf dem Board Ja dazu sagst",
   "this tile runs at the connector \"{connector}\", which is not connected; nothing of it runs until it is": "diese Kachel läuft am Connector „{connector}“, der nicht verbunden ist; nichts von ihr läuft, bis er es ist",
+  "a page account has no connectors, so this tile's refresh script runs nowhere: remove runsAt, or keep the tile on your own board": "ein Seitenkonto hat keine Connectoren, deshalb läuft das Refresh-Skript dieser Kachel nirgends: Entferne runsAt, oder behalte die Kachel auf deinem eigenen Board",
+  "this tile declares something a connector does not run; bin/board check says what": "diese Kachel gibt etwas an, das ein Connector nicht ausführt; bin/board check sagt, was",
   "its refresh script failed at its last run: {message}": "ihr Refresh-Skript ist beim letzten Lauf gescheitert: {message}",
   'a site shows the files of sites/{name}/, not a document; this file is ignored': 'eine Website zeigt die Dateien von sites/{name}/, kein Dokument; diese Datei wird ignoriert',
   'the site "{name}" has not reached the hub: sites/{name}/ is missing, or bin/board check names what keeps it out': 'die Website „{name}“ ist nicht beim Server angekommen: sites/{name}/ fehlt, oder bin/board check nennt, was sie aufhält',
@@ -4177,9 +4179,6 @@ export const de = {
   'This token is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their secrets.':
     'Dieses Token wird nur einmal gezeigt. Kopiere es jetzt und gib es deinem Connector. Halte es geheim: Wer es hat, führt die Kacheln aus, die du zu Hause erlaubst, mit ihren Secrets.',
   'The connector’s token': 'Das Token des Connectors',
-  'The address of this server': 'Die Adresse dieses Servers',
-  'Your connector needs both. How to install and start it is described in the documents.':
-    'Dein Connector braucht beides. Wie du ihn installierst und startest, steht in der Dokumentation.',
   'Copy {what}': '{what} kopieren',
   'Connected since {when}': 'Verbunden seit {when}',
   Connected: 'Verbunden',
@@ -4213,12 +4212,8 @@ export const de = {
   'every {n} minute|every {n} minutes': 'jede Minute|alle {n} Minuten',
   'every {n} hour|every {n} hours': 'jede Stunde|alle {n} Stunden',
   'every {n} day|every {n} days': 'jeden Tag|alle {n} Tage',
-  'This tile’s script runs at a connector, which only a person’s own account has, so it does not run.':
-    'Das Skript dieser Kachel läuft an einem Connector, den nur das eigene Konto einer Person hat, deshalb läuft es nicht.',
   'This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.':
     'Das Skript dieser Kachel läuft an deinem Connector „{name}“, den du noch nicht hast, deshalb läuft es nicht. Leg ihn unter {place} an.',
-  'This tile’s script cannot run at your connector “{name}” as it is, so it does not run. Ask your agent what keeps it.':
-    'Das Skript dieser Kachel kann so, wie es ist, nicht an deinem Connector „{name}“ laufen, deshalb läuft es nicht. Frag deinen Agenten, was es aufhält.',
   'This tile’s script runs at your connector “{name}”. Your workspace has not sent its files yet; you can allow it once they are here.':
     'Das Skript dieser Kachel läuft an deinem Connector „{name}“. Dein Arbeitsbereich hat ihre Dateien noch nicht geschickt; du kannst sie erlauben, sobald sie da sind.',
   'Your connector “{name}” is not connected, so this tile’s script does not run. The tile shows what it last had.':
@@ -4297,4 +4292,10 @@ export const de = {
     'Nichts von dieser Kachel läuft an deinem Connector, bis du ihre jetzigen Dateien auf dem Board erlaubst.',
   'This tile runs at your connector once your agent has committed it.': 'Diese Kachel läuft an deinem Connector, sobald dein Agent sie committet hat.',
   'This connector does not run this tile.': 'Dieser Connector führt diese Kachel nicht aus.',
+  'This tile’s script does not run: {reason}': 'Das Skript dieser Kachel läuft nicht: {reason}',
+  'Cannot run there: {reason}': 'Kann dort nicht laufen: {reason}',
+  'On the computer at home, in a copy of this repository, save the token in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:':
+    'Speichere das Token auf dem Computer zu Hause, in einer Kopie dieses Repositorys, in der Datei connector-token neben compose.connector.yaml, nur für dich lesbar. Starte den Connector dann mit diesem Befehl:',
+  'It needs Docker there. docker/README.md, section “A connector at home”, says each step.':
+    'Dafür braucht es dort Docker. docker/README.md, Abschnitt „A connector at home“, nennt jeden Schritt.',
 } as const satisfies Record<string, string>;
