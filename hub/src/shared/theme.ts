@@ -6,7 +6,7 @@
 // one, replaces the style's palette with one of a fixed list (COLOR_PLATES); no colour of it comes
 // from the file. `clean` is a plainer look for a board that names it.
 //
-// Every other preset keeps text at WCAG AA (4.5:1; `contrast` at AAA, 7:1) in light and dark with
+// Every other preset keeps text at WCAG AA (4.5:1; `calm` and `contrast` at AAA, 7:1) in light and dark with
 // any accent: the accent's shade is moved in OKLCH lightness, keeping its hue, until it reads as text
 // on the tile and the page, and `accentFg` is whichever of white and ink reads on it. When tiles are
 // translucent over a background, the text colours are also checked against the darkest (light mode)
@@ -24,7 +24,7 @@ import type {
 } from './types.ts';
 
 /**
- * The standard look: the `contrast` style in light, on the mist gradient, with a stone-grey accent.
+ * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -32,7 +32,7 @@ import type {
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'contrast',
+  style: 'calm',
   fontSize: 'medium',
   density: 'comfortable',
   background: { kind: 'gradient', preset: 'mist' },
@@ -290,6 +290,38 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
+  // The standard: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
+  // that reads as second, quiet hairlines and one soft shadow.
+  calm: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#000000',
+      muted: '#545454',
+      border: '#cccccc',
+      danger: '#a3001b',
+      warning: '#5e3c00',
+      success: '#00592c',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)',
+    },
+    dark: {
+      bg: '#000000',
+      surface: '#000000',
+      fg: '#ffffff',
+      muted: '#a6a6a6',
+      border: '#3d3d3d',
+      danger: '#ff9aa8',
+      warning: '#ffd27a',
+      success: '#6ff0ae',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)',
+    },
+    accent: '#57534e',
+    radius: 12,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // atelier: travertine stone, porcelain tiles, a terracotta accent.
   atelier: {
     light: COLOR_PLATES.travertine.light,

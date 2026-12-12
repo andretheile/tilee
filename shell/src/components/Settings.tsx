@@ -54,6 +54,7 @@ import { WaitingForWorkspace } from './Waking.tsx';
 const SEND_AFTER_MS = 600;
 
 const STYLE_TEXT: Record<ThemeStyle, { name: () => string; text: () => string }> = {
+  calm: { name: () => t('Calm'), text: () => t('Clear to read, quiet lines') },
   atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
   clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
   paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },
@@ -521,7 +522,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
           {t('Back to the defaults')}
         </button>
-        <span className="field-hint">{t('Contrast, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
+        <span className="field-hint">{t('Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
   );

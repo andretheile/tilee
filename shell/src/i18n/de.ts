@@ -1405,6 +1405,8 @@ export const de = {
   'Dark, with a glow': 'Dunkel, mit Leuchten',
   Paper: 'Papier',
   'Warm paper and ink': 'Warmes Papier und Tinte',
+  Calm: 'Ruhig',
+  'Clear to read, quiet lines': 'Klar lesbar, leise Linien',
   Contrast: 'Kontrast',
   'Strongest for reading': 'Am besten lesbar',
   '{style}: {text}': '{style}: {text}',
@@ -1448,8 +1450,8 @@ export const de = {
   'Below solid, tiles let the background through, blurred, and their text stays readable.':
     'Unter „Deckend“ lassen Kacheln den Hintergrund weichgezeichnet durch, und ihr Text bleibt lesbar.',
   'Back to the defaults': 'Zurück zum Standard',
-  'Contrast, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.':
-    'Kontrast, hell, der Verlauf Nebel und ein steingrauer Akzent. Dein Bild bleibt, bis du es entfernst.',
+  'Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.':
+    'Ruhig, hell, der Verlauf Nebel und ein steingrauer Akzent. Dein Bild bleibt, bis du es entfernst.',
   'Use a PNG, JPEG or WebP picture.': 'Nimm ein Bild im Format PNG, JPEG oder WebP.',
   None: 'Keiner',
   Terracotta: 'Terrakotta',

@@ -84,7 +84,7 @@ describe('contrast of every style and colour plate', () => {
 
   for (const palette of THEME_PALETTES) {
     for (const mode of ['light', 'dark'] as const) {
-      it(`colour plate ${palette}, ${mode}: keeps AA (4.5:1) in every style, AAA (7:1) in contrast, with every accent`, () => {
+      it(`colour plate ${palette}, ${mode}: keeps AA (4.5:1) in every style, AAA (7:1) in calm and contrast, with every accent`, () => {
         const failures: string[] = [];
         for (const style of THEME_STYLES) {
           // With a plate, clean is held to AA as well: a plate is not clean's own fixed look.
@@ -109,7 +109,8 @@ describe('contrast of every style and colour plate', () => {
     }
   }
 
-  it('contrast meets AAA (7:1) and every other style AA (4.5:1)', () => {
+  it('calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+    expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
   });
@@ -141,11 +142,11 @@ describe('a board that names no style shows the standard look; a named style is 
   const atelierStack = FONT_STACKS.atelier;
   const systemStack = FONT_STACKS.system;
 
-  it('is contrast in light on the mist gradient with the stone-grey accent, wherever no theme was chosen', () => {
+  it('is calm in light on the mist gradient with the stone-grey accent, wherever no theme was chosen', () => {
     expect(DEFAULT_THEME).toEqual({
       version: 1,
       mode: 'light',
-      style: 'contrast',
+      style: 'calm',
       fontSize: 'medium',
       density: 'comfortable',
       background: { kind: 'gradient', preset: 'mist' },
@@ -153,9 +154,9 @@ describe('a board that names no style shows the standard look; a named style is 
       accent: '#57534e',
     });
     const standard = {
-      mode: 'light', style: 'contrast', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#333333', accent: '#57534e', accentFg: '#ffffff',
-      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#6b6b6b', radius: 8, font: systemStack, gap: 16, density: 'comfortable',
-      fontSize: 'medium', zoom: 1, shadow: 'none', glow: 'none', tileOpacity: 1,
+      mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#545454', accent: '#57534e', accentFg: '#ffffff',
+      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 12, font: systemStack, gap: 16, density: 'comfortable',
+      fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
     };
     // Light on every system, before a board, for a file that is missing, no object, empty or names no style that exists.
     for (const dark of [false, true]) expect(resolveTheme(DEFAULT_THEME, dark)).toEqual(standard);
@@ -174,14 +175,14 @@ describe('a board that names no style shows the standard look; a named style is 
     expect(themeTokenSet(validated)).toEqual({
       mode: 'auto',
       light: {
-        mode: 'light', style: 'contrast', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#333333', accent: '#294ccc', accentFg: '#ffffff',
-        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#6b6b6b', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: 'none', glow: 'none', tileOpacity: 1,
+        mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#545454', accent: '#294ccc', accentFg: '#ffffff',
+        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
       },
       dark: {
-        mode: 'dark', style: 'contrast', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#d4d4d4', accent: '#6f97ff', accentFg: '#0b0b10',
-        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#a3a3a3', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: 'none', glow: 'none', tileOpacity: 1,
+        mode: 'dark', style: 'calm', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#a6a6a6', accent: '#6f97ff', accentFg: '#0b0b10',
+        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#3d3d3d', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)', glow: 'none', tileOpacity: 1,
       },
     });
   });
@@ -427,7 +428,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "contrast"',
+      'error: style must be "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "calm"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',
@@ -441,7 +442,7 @@ describe('theme.json and its fields', () => {
     ]);
     expect(validate({ accent: 'blue', radius: 40 }).messages).toEqual([
       'error: accent must be a hex colour such as "#4f7cff"; using "#57534e"',
-      'error: radius must be from 0 to 24; using the style\'s own, 8',
+      'error: radius must be from 0 to 24; using the style\'s own, 12',
     ]);
   });
 
