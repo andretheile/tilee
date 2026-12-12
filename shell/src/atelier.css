@@ -630,10 +630,6 @@
 
 /* ---------------------------------------------------------------- Settings: Color Plate picker */
 
-.style-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .palette-options {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
@@ -952,10 +948,6 @@
   .board-dock .chat-button {
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .style-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

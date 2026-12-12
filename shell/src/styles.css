@@ -6278,7 +6278,11 @@ button.share-badge[data-public]:hover {
 
 .settings-entry:focus-visible {
   outline: 2px solid var(--board-accent);
-  outline-offset: -2px;
+}
+
+/* The ring inside the entry's edge, in every look, so that the list's scrolling edge never cuts it. */
+.settings-nav .settings-entry:focus-visible {
+  outline-offset: -3px;
 }
 
 /* A long name (the German "Herunterladen und löschen") takes a second line, never an ellipsis. */
@@ -6542,14 +6546,16 @@ button.share-badge[data-public]:hover {
   text-align: center;
 }
 
+/* The seven looks fill their rows evenly: four and three. */
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
 .style-card {
   display: grid;
+  align-content: start;
   gap: 2px;
   min-width: 0;
   padding: 6px 6px 8px;
@@ -7945,8 +7951,21 @@ pre.routine-change-before {
     display: none;
   }
 
+  /* On a phone they are one row that scrolls, with room for the chosen card's ring and the focus ring. */
   .style-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: none;
+    grid-auto-columns: minmax(128px, 38%);
+    grid-auto-flow: column;
+    margin: -6px;
+    padding: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+  }
+
+  .style-card {
+    scroll-snap-align: start;
+    scroll-margin-inline: 6px;
   }
 
   .background-options {
