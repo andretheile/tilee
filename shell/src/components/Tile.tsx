@@ -32,6 +32,7 @@ import {
   PencilIcon,
   RefreshIcon,
   ReloadIcon,
+  SearchIcon,
   ShareIcon,
   SpinnerIcon,
   UsersIcon,
@@ -217,8 +218,10 @@ function OwnTile({
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
+    // No folder of that name and nothing broken: a quiet empty place, not an alarm.
+    const missing = problems.length === 0;
     return (
-      <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-collapsed={collapsed ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
+      <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} data-collapsed={collapsed ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
         <TileBar title={titleOverride ?? name} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
           {onDismiss && <DismissButton title={name} onDismiss={onDismiss} />}
         </TileBar>
@@ -227,11 +230,12 @@ function OwnTile({
           <div className="tile-body">
             <TileError
               heading={t("This tile can't be shown")}
+              icon={missing ? <SearchIcon size={15} /> : undefined}
               details={
-                problems.length > 0
-                  ? // The board's problems: the hub's sentences in the page's language by their codes.
+                missing
+                  ? [{ text: t('There is no tile called "{name}" in the workspace.', { name }) }]
+                  : // The board's problems: the hub's sentences in the page's language by their codes.
                     problems.map((p) => ({ text: saidText(p.message, p.messageSaid), file: p.file }))
-                  : [{ text: t('There is no tile called "{name}" in the workspace.', { name }), file: `widgets/${name}/` }]
               }
             />
           </div>
@@ -789,14 +793,14 @@ interface TileErrorProps {
   heading: string;
   details: { text: string; file?: string }[];
   action?: React.ReactNode;
+  /** Its mark: an alert by default. */
+  icon?: React.ReactNode;
 }
 
-function TileError({ heading, details, action }: TileErrorProps) {
+function TileError({ heading, details, action, icon = <AlertIcon size={16} /> }: TileErrorProps) {
   return (
     <div className="tile-error" role="alert">
-      <span className="tile-error-icon">
-        <AlertIcon size={16} />
-      </span>
+      <span className="tile-error-icon">{icon}</span>
       <p className="tile-error-heading">{heading}</p>
       <ul className="tile-error-list">
         {details.map((d, i) => (

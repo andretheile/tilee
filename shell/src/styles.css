@@ -774,7 +774,7 @@ button.tile-action {
   background: transparent;
 }
 
-.tile[data-state='error'] {
+.tile[data-state='error']:not([data-missing]) {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-danger) 45%, var(--board-border));
   background: color-mix(in srgb, var(--board-danger) 3%, var(--board-surface));
@@ -800,6 +800,12 @@ button.tile-action {
   border-radius: 50%;
   background: color-mix(in srgb, var(--board-danger) 13%, transparent);
   color: var(--board-danger);
+}
+
+/* A tile that is not there: its place stays a plain tile, the mark in the text's colour. */
+.tile[data-missing] .tile-error-icon {
+  background: var(--hover);
+  color: var(--board-muted);
 }
 
 .tile-error-heading {
@@ -6141,7 +6147,7 @@ button.share-badge[data-public]:hover {
   color: var(--board-accent);
 }
 
-:root[data-translucent] .tile[data-state='error'] {
+:root[data-translucent] .tile[data-state='error']:not([data-missing]) {
   background: color-mix(in srgb, var(--board-danger) 3%, var(--tile-fill));
 }
 
