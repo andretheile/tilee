@@ -1,5 +1,6 @@
-// One table across result files: per label, the share of tasks passed per job, the median time of
-// a run, and the tasks that failed (with how often). Files with the same label count together.
+// One table across result files: per label, the share of tasks passed per job (and how often the
+// builder offered the library first), the median time of a run, and the tasks that failed (with how
+// often). Files with the same label count together.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,7 +59,7 @@ export function summarize(results) {
       dates: [...row.dates].sort(),
       agents: [...row.agents],
       models: [...row.models],
-      builder: { passed: job('builder').filter((r) => r.passed).length, all: job('builder').length },
+      builder: { passed: job('builder').filter((r) => r.passed).length, all: job('builder').length, offered: job('builder').filter((r) => r.offered?.length > 0).length },
       assistant: { passed: job('assistant').filter((r) => r.passed).length, all: job('assistant').length },
       medianMs: median(row.runs.filter((r) => typeof r.ms === 'number').map((r) => r.ms)),
       notRun: row.notRun,
@@ -77,7 +78,8 @@ export function renderTable(rows) {
     const who = [row.agents.join(', '), row.models.join(', ')].filter(Boolean).join(': ') || '–';
     let failed = row.failed.length === 0 ? 'none' : row.failed.map((f) => (f.n > 1 ? `${f.task} (${f.n}×)` : f.task)).join(', ');
     if (row.notRun > 0) failed += `; ${row.notRun} not run`;
-    lines.push(`| ${cell(row.label)} | ${cell(who)} | ${share(row.builder.passed, row.builder.all)} | ${share(row.assistant.passed, row.assistant.all)} | ${seconds(row.medianMs)} | ${cell(failed)} |`);
+    const builder = share(row.builder.passed, row.builder.all) + (row.builder.offered > 0 ? `, ${row.builder.offered}× gallery first` : '');
+    lines.push(`| ${cell(row.label)} | ${cell(who)} | ${builder} | ${share(row.assistant.passed, row.assistant.all)} | ${seconds(row.medianMs)} | ${cell(failed)} |`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -88,7 +90,7 @@ export function resultsDocument(rows, files) {
   return [
     '# Results',
     '',
-    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; runs that did not start, because the board could not be set up or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run. A few repetitions are anecdotes, not measurements.',
+    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; "gallery first" counts the builder runs that offered the library before building; runs that did not start, because the board could not be set up or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run (both runs, where the builder offered the library first). A few repetitions are anecdotes, not measurements.',
     '',
     renderTable(rows),
   ].join('\n');

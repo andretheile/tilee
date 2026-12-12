@@ -19,7 +19,7 @@ const madeUp = (results) => ({ format: 1, label: 'claude fake', date: '2026-12-1
 describe('the table', () => {
   it('reads the recorded trial: nothing passed, every task failed once, the median of nine runs', () => {
     const [row] = summarize([readResult(RECORDED)]);
-    assert.deepEqual(row.builder, { passed: 0, all: 3 });
+    assert.deepEqual(row.builder, { passed: 0, all: 3, offered: 0 });
     assert.deepEqual(row.assistant, { passed: 0, all: 6 });
     assert.equal(row.medianMs, 1007);
     assert.equal(row.failed.length, 9);
@@ -28,7 +28,7 @@ describe('the table', () => {
   it('counts the files of one label together, leaves setup failures out of the shares, and renders Markdown', () => {
     const rows = summarize([
       readResult(RECORDED),
-      madeUp([run('countdown-build', 'builder', true, 60_000), run('shopping-delete', 'assistant', true, 20_000), run('todo-nothing', 'assistant', false, 10_000)]),
+      madeUp([run('countdown-build', 'builder', true, 60_000, { offered: ['st_countdown'], firstAnswer: 'I found a ready-made "Countdown" tile.' }), run('shopping-delete', 'assistant', true, 20_000), run('todo-nothing', 'assistant', false, 10_000)]),
       madeUp([
         run('countdown-build', 'builder', false, 90_000),
         run('todo-nothing', 'assistant', false, 12_000),
@@ -37,6 +37,7 @@ describe('the table', () => {
     ]);
     assert.equal(rows.length, 2);
     assert.deepEqual(rows[1].assistant, { passed: 1, all: 3 });
+    assert.deepEqual(rows[1].builder, { passed: 1, all: 2, offered: 1 });
     assert.equal(rows[1].medianMs, 20_000);
     assert.equal(
       renderTable(rows),
@@ -44,7 +45,7 @@ describe('the table', () => {
         '| Label | Agent, model | Builder | Assistant | Median time | Failed tasks |',
         '| --- | --- | --- | --- | --- | --- |',
         '| stand-in codex | codex | 0/3 (0 %) | 0/6 (0 %) | 1.0 s | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
-        '| claude fake | claude: claude-fake | 1/2 (50 %) | 1/3 (33 %) | 20 s | countdown-build, todo-nothing (2×); 1 not run |',
+        '| claude fake | claude: claude-fake | 1/2 (50 %), 1× gallery first | 1/3 (33 %) | 20 s | countdown-build, todo-nothing (2×); 1 not run |',
         '',
       ].join('\n'),
     );

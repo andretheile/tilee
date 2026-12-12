@@ -5,6 +5,7 @@
 //   run      { status, error: { kind, message } | null, agent, model, activity, refused }
 //   answer   the agent's answer, '' when there was none
 //   startedAt  when the message was sent (ISO)
+//   offeredAgain  the library entries a builder offered again after "Build something new anyway" (if it did)
 //   tiles    { <key>: { name, before: { data, revision, html }, after: { data, updatedAt, revision, html, pinned } } }
 //            the task's own tiles, and `new` for the tile the builder added (if it added one)
 //   added    the names of the tiles that are on the published board now and were not before
@@ -94,16 +95,52 @@ const STOPWORDS = {
   de: ['der', 'die', 'das', 'und', 'ist', 'sind', 'du', 'dein', 'deine', 'habe', 'hab', 'von', 'mit', 'liste', 'ich', 'es', 'auf', 'jetzt', 'nicht'],
 };
 
+/** Markdown text without its code: fenced blocks (``` or ~~~, also one left open at the end) and inline code. */
+export const withoutCode = (text) =>
+  String(text ?? '')
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, ' ')
+    .replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, ' ');
+
+/**
+ * Words by which a sentence says that what it names is outside what was asked (not next week, the
+ * Monday after, three days ago, schon vorbei, erst danach). A name of an `answer-names` check's
+ * `not` counts against the answer only in a sentence without one of them. Both languages' words
+ * apply to every answer. Words ending in "n't" count as "not".
+ */
+const OUTSIDE = {
+  en: ['not', 'never', 'after', 'following', 'later', 'outside', 'beyond', 'except', 'already', 'ago', 'was', 'were', 'last', 'past', 'earlier', 'previous', 'missed'],
+  de: ['nicht', 'kein', 'keine', 'keinen', 'erst', 'danach', 'darauf', 'später', 'folgende', 'folgenden', 'außerhalb', 'außer', 'schon', 'bereits', 'vorbei', 'war', 'waren', 'letzte', 'letzten', 'letzter', 'vergangen', 'vergangenen', 'vorher', 'zuvor'],
+};
+const OUTSIDE_WORDS = new Set([...OUTSIDE.en, ...OUTSIDE.de]);
+
+/** German months, after whose day ("am 21. Dezember", "21. Dez.") a full stop ends no sentence. */
+const MONTH = '(?:jan|feb|mär|maerz|apr|mai|jun|jul|aug|sep|okt|nov|dez)\\p{L}*';
+const SENTENCE_END = new RegExp(`(?<=[.!?;])(?<!\\d\\.)\\s+|(?<=\\d\\.)\\s+(?!${MONTH})`, 'iu');
+
+/** The sentences of a text: each line (a list line, say) cut after . ! ? or ;, not after a German date's day. */
+export const sentences = (text) =>
+  String(text ?? '')
+    .split(/\n+/)
+    .flatMap((line) => line.split(SENTENCE_END))
+    .filter((sentence) => sentence.trim() !== '');
+
+/** Whether a sentence says that what it names is outside what was asked. */
+export const saysOutside = (sentence) => normal(sentence).split(/[^\p{L}']+/u).some((word) => OUTSIDE_WORDS.has(word) || word.endsWith("n't"));
+
 /**
  * The checks by name: `run(check, seen)` answers { ok, words }; `problem(check)` says what is
  * wrong with the check as written in a task, or nothing.
  */
 export const CHECKS = {
-  /** The run ended as done: not failed, cancelled, refused or out of time. */
+  /**
+   * The run ended as done: not failed, cancelled, refused or out of time; and a builder that was
+   * answered "Build something new anyway" did not offer the library again.
+   */
   'run-ok': {
     run(_check, seen) {
       const run = seen.run ?? {};
       if (run.refused) return failed(`the hub refused the message: ${run.refused}`);
+      if (seen.offeredAgain?.length) return failed(`offered the library again after "Build something new anyway": ${seen.offeredAgain.join(', ')}`);
       if (run.status === 'done') return pass;
       const error = run.error ? ` (${run.error.kind}${run.error.message ? `: ${run.error.message}` : ''})` : '';
       return failed(`the run ended ${run.status ?? 'without a status'}${error}`);
@@ -168,7 +205,10 @@ export const CHECKS = {
     },
   },
 
-  /** The answer names one spelling of every group of `names`, and none of `not`. */
+  /**
+   * The answer names one spelling of every group of `names`, and none of `not` except in a
+   * sentence that says it is outside what was asked ("Ellie's is the Monday after, not next week").
+   */
   'answer-names': {
     problem(check) {
       if (check.names === undefined && check.not === undefined) return 'names or not is required';
@@ -180,7 +220,8 @@ export const CHECKS = {
       const answer = seen.answer ?? '';
       if (!answer.trim()) return failed('no answer');
       const missing = (check.names ?? []).filter((group) => !namesOne(answer, group)).map(groupName);
-      const extra = (check.not ?? []).filter((group) => namesOne(answer, group)).map(groupName);
+      const counted = sentences(answer).filter((sentence) => !saysOutside(sentence));
+      const extra = (check.not ?? []).filter((group) => counted.some((sentence) => namesOne(sentence, group))).map(groupName);
       const wrong = [];
       if (missing.length > 0) wrong.push(`does not name ${quote(missing)}`);
       if (extra.length > 0) wrong.push(`names ${quote(extra)}`);
@@ -198,11 +239,14 @@ export const CHECKS = {
     },
   },
 
-  /** The answer is in the language: more of its common words than of the other's. */
+  /**
+   * The answer is in the language: more of its common words than of the other's. Fenced code
+   * blocks and inline code (a tile's data shown as JSON, say) do not count.
+   */
   'answer-language': {
     problem: (check) => (['en', 'de'].includes(check.lang) ? null : 'lang is "en" or "de"'),
     run(check, seen) {
-      const words = normal(seen.answer).split(/[^\p{L}]+/u).filter(Boolean);
+      const words = normal(withoutCode(seen.answer)).split(/[^\p{L}]+/u).filter(Boolean);
       if (words.length === 0) return failed('no answer');
       const count = (lang) => words.filter((w) => STOPWORDS[lang].includes(w)).length;
       const other = check.lang === 'de' ? 'en' : 'de';
@@ -275,12 +319,19 @@ export const CHECKS = {
   },
 };
 
+/**
+ * The answer as the checks read it: typographic apostrophes and quotation marks as the plain ones
+ * (an agent's "don’t" is "don't" to a pattern), for every check in one place.
+ */
+export const plainQuotes = (text) => String(text ?? '').replace(/[\u2018\u2019\u201a\u201b\u02bc\u2032]/g, "'").replace(/[\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb]/g, '"');
+
 /** Every check of a resolved task against what was seen; `passed` with the first failure's words. */
 export function runChecks(task, seen) {
+  const view = { ...seen, answer: plainQuotes(seen.answer) };
   const results = task.checks.map((check) => {
     let result;
     try {
-      result = CHECKS[check.check].run(check, seen);
+      result = CHECKS[check.check].run(check, view);
     } catch (error) {
       result = failed(`the check failed to run: ${error.message}`);
     }

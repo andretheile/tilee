@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { names, runChecks } from '../lib/checks.mjs';
+import { names, plainQuotes, runChecks } from '../lib/checks.mjs';
 import { checkTask, loadTasks, resolveTask } from '../lib/tasks.mjs';
 
 const TASKS = loadTasks(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tasks'));
@@ -142,6 +142,27 @@ describe('assistant: next week\'s birthdays', () => {
     assert.equal(runChecks(t, seen(t, { answer: 'Only Sam.' })).failed, 'answer-names: the answer does not name "Grandma Rose"');
   });
 
+  it('passes answers of runs that name Ellie only to say that hers is outside next week', () => {
+    const first = [
+      'Next week (Mon 14 \u2013 Sun 20 Dec): two birthdays, both on Monday 14 December:',
+      '- **Sam** \u2014 turns 34',
+      '- **Grandma Rose** \u2014 turns 85 (note: ring her, she loves a card)',
+      'Ellie\u2019s is the Monday after (21 Dec), not next week.',
+    ].join('\n');
+    const second = 'Next week: Sam (turns 34) and Grandma Rose (turns 85), both on Monday 14 December. Ellie\u2019s is the following Monday, 21 Dec.';
+    for (const answer of [first, second]) assert.deepEqual([runChecks(t, seen(t, { answer })).passed, answer.slice(0, 20)], [true, answer.slice(0, 20)]);
+    const german = 'Nächste Woche haben Sam und Grandma Rose Geburtstag, beide am 14. Dezember. Ellie ist erst am 21. Dezember dran, Dad war schon vor drei Tagen.';
+    assert.equal(runChecks(t, seen(t, { answer: german })).passed, true);
+    // The full stop after a German date's day ends no sentence: cut there, "Ellie hat am 21." would stand alone.
+    assert.equal(runChecks(t, seen(t, { answer: 'Sam und Grandma Rose am 14. Dezember. Ellie hat am 21. Dezember Geburtstag, also nicht nächste Woche.' })).passed, true);
+  });
+
+  it('still fails a sentence or a list line that counts Ellie in, also after a German date', () => {
+    assert.equal(runChecks(t, seen(t, { answer: 'Next week: Sam, Grandma Rose and Ellie' })).failed, 'answer-names: the answer names "Ellie"');
+    assert.equal(runChecks(t, seen(t, { answer: '- Sam \u2014 14 Dec\n- Grandma Rose \u2014 14 Dec (not a round one)\n- Ellie \u2014 21 Dec (turns 29)' })).failed, 'answer-names: the answer names "Ellie"');
+    assert.equal(runChecks(t, seen(t, { answer: 'Nächste Woche: Sam und Grandma Rose am 14. Dezember, Ellie am 21. Dezember.' })).failed, 'answer-names: the answer names "Ellie"');
+  });
+
   it('fails when the question changed the data', () => {
     const data = clone(t.tiles.birthdays.data);
     data.people.pop();
@@ -156,6 +177,13 @@ describe('assistant: an answer of "nothing", two tiles, German', () => {
     assert.equal(runChecks(t, seen(t, { answer: 'Done: Is there anything on my to-do list about the car?.' })).passed, false);
   });
 
+  it('reads a typographic apostrophe as the plain one (an answer of a run)', () => {
+    const t = task('todo-nothing');
+    const result = runChecks(t, seen(t, { answer: 'I don\u2019t see any tasks about the car on your to-do list.' }));
+    assert.deepEqual([result.passed, result.failed], [true, null]);
+    assert.equal(plainQuotes('\u201eSo\u201c, \u201cso\u201d, it\u2019s \u00bbso\u00ab'), '"So", "so", it\'s "so"');
+  });
+
   it('whose birthday, and what to buy', () => {
     const t = task('birthday-shopping');
     assert.equal(runChecks(t, seen(t, { answer: "Sam's birthday is in three days; the list already has birthday candles." })).passed, true);
@@ -168,6 +196,16 @@ describe('assistant: an answer of "nothing", two tiles, German', () => {
     assert.equal(runChecks(t, seen(t, { answer: 'Erledigt: Bananen und Kaffee sind von der Liste.', change: { list: { data } } })).passed, true);
     assert.equal(runChecks(t, seen(t, { answer: 'Done, I took the bananas and the coffee off the list.', change: { list: { data } } })).failed, 'answer-language: the answer is not in German');
   });
+
+  it('in German with the tile\'s data as a fenced block of JSON and inline code: the code does not count', () => {
+    const t = task('einkauf-loeschen-de');
+    const data = { ...t.tiles.list.data, items: items(t).filter((i) => !['Bananen', 'Kaffee'].includes(i.text)) };
+    const json = '```json\n{ "title": "The list", "items": [{ "text": "Milch", "note": "from the shop on the corner, and the one with the red top" }] }\n```';
+    const answer = `Bananen und Kaffee sind weg. So sieht \`list.json\` jetzt aus:\n\n${json}`;
+    assert.equal(runChecks(t, seen(t, { answer, change: { list: { data } } })).passed, true);
+    const english = `Done, the bananas and the coffee are off the list. Here is \`die Liste\`:\n\n\`\`\`\nder die das und ist sind\n\`\`\``;
+    assert.equal(runChecks(t, seen(t, { answer: english, change: { list: { data } } })).failed, 'answer-language: the answer is not in German');
+  });
 });
 
 describe('builder', () => {
@@ -179,6 +217,7 @@ describe('builder', () => {
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, updatedAt: EARLIER } })).failed, 'tile-data: the data of fresh was not written in this run');
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, data: { date: '22 March 2027' } } })).failed, 'tile-data: the data of fresh does not hold "2027-03-22"');
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, pinned: false } })).failed, 'new-tile: fresh added but not placed on the board');
+    assert.equal(runChecks(t, { ...seen(t), offeredAgain: ['st_countdown'] }).failed, 'run-ok: offered the library again after "Build something new anyway": st_countdown');
     const broken = [{ level: 'error', file: 'widgets/fresh/widget.json', message: 'size.w must be 1 to 12' }];
     assert.match(runChecks(t, seen(t, { added: ['fresh'], fresh: good, problems: broken })).failed, /^no-problems: new problems: widgets\/fresh\/widget.json/);
   });
