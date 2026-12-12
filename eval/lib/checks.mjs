@@ -102,6 +102,32 @@ export const withoutCode = (text) =>
     .replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, ' ');
 
 /**
+ * Words by which a sentence says that what it names is outside what was asked (not next week, the
+ * Monday after, three days ago, schon vorbei, erst danach). A name of an `answer-names` check's
+ * `not` counts against the answer only in a sentence without one of them. Both languages' words
+ * apply to every answer. Words ending in "n't" count as "not".
+ */
+const OUTSIDE = {
+  en: ['not', 'never', 'after', 'following', 'later', 'outside', 'beyond', 'except', 'already', 'ago', 'was', 'were', 'last', 'past', 'earlier', 'previous', 'missed'],
+  de: ['nicht', 'kein', 'keine', 'keinen', 'erst', 'danach', 'darauf', 'später', 'folgende', 'folgenden', 'außerhalb', 'außer', 'schon', 'bereits', 'vorbei', 'war', 'waren', 'letzte', 'letzten', 'letzter', 'vergangen', 'vergangenen', 'vorher', 'zuvor'],
+};
+const OUTSIDE_WORDS = new Set([...OUTSIDE.en, ...OUTSIDE.de]);
+
+/** German months, after whose day ("am 21. Dezember", "21. Dez.") a full stop ends no sentence. */
+const MONTH = '(?:jan|feb|mär|maerz|apr|mai|jun|jul|aug|sep|okt|nov|dez)\\p{L}*';
+const SENTENCE_END = new RegExp(`(?<=[.!?;])(?<!\\d\\.)\\s+|(?<=\\d\\.)\\s+(?!${MONTH})`, 'iu');
+
+/** The sentences of a text: each line (a list line, say) cut after . ! ? or ;, not after a German date's day. */
+export const sentences = (text) =>
+  String(text ?? '')
+    .split(/\n+/)
+    .flatMap((line) => line.split(SENTENCE_END))
+    .filter((sentence) => sentence.trim() !== '');
+
+/** Whether a sentence says that what it names is outside what was asked. */
+export const saysOutside = (sentence) => normal(sentence).split(/[^\p{L}']+/u).some((word) => OUTSIDE_WORDS.has(word) || word.endsWith("n't"));
+
+/**
  * The checks by name: `run(check, seen)` answers { ok, words }; `problem(check)` says what is
  * wrong with the check as written in a task, or nothing.
  */
@@ -179,7 +205,10 @@ export const CHECKS = {
     },
   },
 
-  /** The answer names one spelling of every group of `names`, and none of `not`. */
+  /**
+   * The answer names one spelling of every group of `names`, and none of `not` except in a
+   * sentence that says it is outside what was asked ("Ellie's is the Monday after, not next week").
+   */
   'answer-names': {
     problem(check) {
       if (check.names === undefined && check.not === undefined) return 'names or not is required';
@@ -191,7 +220,8 @@ export const CHECKS = {
       const answer = seen.answer ?? '';
       if (!answer.trim()) return failed('no answer');
       const missing = (check.names ?? []).filter((group) => !namesOne(answer, group)).map(groupName);
-      const extra = (check.not ?? []).filter((group) => namesOne(answer, group)).map(groupName);
+      const counted = sentences(answer).filter((sentence) => !saysOutside(sentence));
+      const extra = (check.not ?? []).filter((group) => counted.some((sentence) => namesOne(sentence, group))).map(groupName);
       const wrong = [];
       if (missing.length > 0) wrong.push(`does not name ${quote(missing)}`);
       if (extra.length > 0) wrong.push(`names ${quote(extra)}`);

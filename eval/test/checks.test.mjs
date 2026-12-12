@@ -142,6 +142,27 @@ describe('assistant: next week\'s birthdays', () => {
     assert.equal(runChecks(t, seen(t, { answer: 'Only Sam.' })).failed, 'answer-names: the answer does not name "Grandma Rose"');
   });
 
+  it('passes answers of runs that name Ellie only to say that hers is outside next week', () => {
+    const first = [
+      'Next week (Mon 14 \u2013 Sun 20 Dec): two birthdays, both on Monday 14 December:',
+      '- **Sam** \u2014 turns 34',
+      '- **Grandma Rose** \u2014 turns 85 (note: ring her, she loves a card)',
+      'Ellie\u2019s is the Monday after (21 Dec), not next week.',
+    ].join('\n');
+    const second = 'Next week: Sam (turns 34) and Grandma Rose (turns 85), both on Monday 14 December. Ellie\u2019s is the following Monday, 21 Dec.';
+    for (const answer of [first, second]) assert.deepEqual([runChecks(t, seen(t, { answer })).passed, answer.slice(0, 20)], [true, answer.slice(0, 20)]);
+    const german = 'Nächste Woche haben Sam und Grandma Rose Geburtstag, beide am 14. Dezember. Ellie ist erst am 21. Dezember dran, Dad war schon vor drei Tagen.';
+    assert.equal(runChecks(t, seen(t, { answer: german })).passed, true);
+    // The full stop after a German date's day ends no sentence: cut there, "Ellie hat am 21." would stand alone.
+    assert.equal(runChecks(t, seen(t, { answer: 'Sam und Grandma Rose am 14. Dezember. Ellie hat am 21. Dezember Geburtstag, also nicht nächste Woche.' })).passed, true);
+  });
+
+  it('still fails a sentence or a list line that counts Ellie in, also after a German date', () => {
+    assert.equal(runChecks(t, seen(t, { answer: 'Next week: Sam, Grandma Rose and Ellie' })).failed, 'answer-names: the answer names "Ellie"');
+    assert.equal(runChecks(t, seen(t, { answer: '- Sam \u2014 14 Dec\n- Grandma Rose \u2014 14 Dec (not a round one)\n- Ellie \u2014 21 Dec (turns 29)' })).failed, 'answer-names: the answer names "Ellie"');
+    assert.equal(runChecks(t, seen(t, { answer: 'Nächste Woche: Sam und Grandma Rose am 14. Dezember, Ellie am 21. Dezember.' })).failed, 'answer-names: the answer names "Ellie"');
+  });
+
   it('fails when the question changed the data', () => {
     const data = clone(t.tiles.birthdays.data);
     data.people.pop();
