@@ -10500,11 +10500,15 @@ pre.routine-change-before {
   max-width: 72ch;
 }
 
-/* The steps side by side where there is room, one below the other on a phone. */
+/*
+ * A plain list: the steps side by side where there is room, one below the other on a phone, each under
+ * a hairline. Its mark says its state: a check when done, the number in the accent when it is the
+ * next, an outlined number when it comes later.
+ */
 .first-steps-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 10px;
+  gap: 0 24px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10516,17 +10520,20 @@ pre.routine-change-before {
   align-content: start;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
-  border-radius: calc(min(var(--board-radius), 16px) * 0.75);
-  background: var(--subtle);
-  box-shadow: inset 0 0 0 1px var(--board-border);
+  padding: 12px 0;
+  border-top: 1px solid var(--board-border);
   font-size: var(--fs-m);
+}
+
+.first-step .stepper-n {
+  background: transparent;
+  color: var(--board-muted);
+  box-shadow: inset 0 0 0 1.5px var(--board-border);
 }
 
 /* The next step stands out: the accent, as the step that is on in the stepper of /welcome. */
 .first-step[data-next] {
-  background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
+  border-top-color: var(--board-accent);
 }
 
 .first-step[data-next] .stepper-n {
@@ -10706,11 +10713,10 @@ pre.routine-change-before {
 
 .tile-setup .first-steps-list {
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
 }
 
 .tile-setup .first-step {
-  padding: 10px;
+  padding: 10px 0;
 }
 
 .tile-setup .secret-form .input {
