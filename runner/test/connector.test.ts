@@ -181,7 +181,7 @@ function boardStart(program: string, input: unknown): { ok: boolean; out: unknow
     'except m.RulesError as e:',
     '    print(json.dumps({"ok": False, "out": str(e)}))',
   ].join('\n');
-  return JSON.parse(execFileSync('python3', ['-I', '-c', loader], { input: JSON.stringify(input), encoding: 'utf8' })) as { ok: boolean; out: unknown };
+  return JSON.parse(execFileSync('python3', ['-I', '-B', '-c', loader], { input: JSON.stringify(input), encoding: 'utf8' })) as { ok: boolean; out: unknown };
 }
 
 const UIDS = { home1: 1401, home2: 1402, home3: 1403, home4: 1404 };
