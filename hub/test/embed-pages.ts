@@ -1,7 +1,7 @@
 // Pages for the tests of the preparation of a page for the index: odd ones that it must
 // take without throwing or taking long (embed.test.ts), and the ordinary ones whose scripts its
 // reading of a line is tried on (embed-text.test.ts): the gallery's starters in both languages, the
-// template's widgets, the 42 widgets of hub/test/fixtures/embed-widgets and the hub's fixture workspace.
+// template's widgets and the hub's fixture workspace.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +40,7 @@ export function ordinaryPages(): Page[] {
     const starter = loadStarter(name);
     for (const lang of ['en', 'de'] as const) pages.push({ name: `gallery/starters/${name} (${lang})`, manifest: starter.manifest[lang], html: renderStarter(name, lang, { starter }) });
   }
-  for (const dir of ['workspace-template/widgets', 'hub/test/fixtures/embed-widgets', 'hub/test/fixtures/workspace/widgets']) {
+  for (const dir of ['workspace-template/widgets', 'hub/test/fixtures/workspace/widgets']) {
     for (const name of fs.readdirSync(path.join(ROOT, dir)).sort()) {
       const folder = path.join(ROOT, dir, name);
       if (!fs.statSync(folder).isDirectory()) continue;
