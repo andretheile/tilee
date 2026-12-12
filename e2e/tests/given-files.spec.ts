@@ -6,11 +6,10 @@
 // given and deletes it.
 
 import type { Page } from '@playwright/test';
-import type { AgentState, Trigger } from '../support/fake-runner.ts';
-import { boardFiles, expect, frame, test, type World } from '../support/server.ts';
+import type { Trigger } from '../support/fake-runner.ts';
+import { boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';
 import { openSetting } from '../support/menu.ts';
 
-const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 const PNG_1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWO4q6QEAAMBASIn2HkbAAAAAElFTkSuQmCC', 'base64');
 const PNG_2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNQWpWmtCqNAUIBACB2BMlh+Ye5AAAAAElFTkSuQmCC', 'base64');
 const PNG_3 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWMwTjsDQQxwFgBQKghfoSWggQAAAABJRU5ErkJggg==', 'base64');
@@ -43,15 +42,7 @@ const files = () => {
 };
 
 async function ready(world: World, prefix: string) {
-  const user = await world.user(prefix, { name: 'Ada Example', files: () => files() });
-  await user.runner.connect();
-  await user.runner.reportAgents({ claude: agent });
-  await user.runner.reportSecrets(true);
-  const res = await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: user.runner.hubUrl }, data: { agent: 'claude' } });
-  expect(res.status()).toBe(200);
-  await user.page.goto('/');
-  await user.page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
-  return user;
+  return claudeReady(world, prefix, { files: () => files() });
 }
 
 const chart = (page: Page) => frame(page, 'chart');

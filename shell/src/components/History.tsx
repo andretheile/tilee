@@ -165,13 +165,18 @@ export function BoardHistory({ state, client }: HistoryProps) {
   );
 }
 
-function RestoreNotice({
+/**
+ * How the last restore of the board or of a widget ended; while it runs, its version says
+ * "Restoring…". Why it failed, or that a widget's tile could not be placed, is the runner's
+ * sentence in the page's language, known by its code.
+ */
+export function RestoreNotice({
   trigger,
   commits,
   onDismiss,
 }: {
   trigger: TriggerState | undefined;
-  commits: readonly HistoryCommit[];
+  commits: readonly { sha: string; at: string }[];
   onDismiss: (id: string) => void;
 }) {
   if (!trigger || trigger.status === 'pending') return null;
@@ -179,12 +184,13 @@ function RestoreNotice({
   const time = commit ? fullTime(commit.at) : '';
   const sha = trigger.sha?.slice(0, 7) ?? '';
   const ok = trigger.status === 'ok';
-  // Why it failed: the runner's sentence in the page's language.
   const reason = trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('the workspace reported a failure.');
   const text = ok
-    ? commit
-      ? t('Restored the version from {time}.', { time })
-      : t('Restored version {sha}.', { sha })
+    ? trigger.messageSaid?.code === 'restore.widget.unplaced'
+      ? reason
+      : commit
+        ? t('Restored the version from {time}.', { time })
+        : t('Restored version {sha}.', { sha })
     : commit
       ? t('Could not restore the version from {time}: {reason}', { time, reason })
       : t('Could not restore version {sha}: {reason}', { sha, reason });

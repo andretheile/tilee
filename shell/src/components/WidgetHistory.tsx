@@ -5,11 +5,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { WidgetHistoryCommit } from '@tilee/hub/shared';
-import { errorSentence, HubError, isWaking, notWoken, type BoardClient, type TriggerState } from '../client.ts';
+import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
-import { saidText } from '../i18n/said.ts';
-import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
+import { RestoreNotice } from './History.tsx';
+import { AlertIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { waitingWord } from './Waking.tsx';
 
 interface Props {
@@ -105,7 +105,7 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose }: Pr
             {t('Your workspace is offline. Restoring needs it running.')}
           </p>
         )}
-        <WidgetRestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
+        <RestoreNotice trigger={restore} commits={history?.commits ?? []} onDismiss={(id) => client.dismissTrigger(id)} />
         {requestError && (
           <p className="panel-notice" data-tone="danger" role="alert">
             {requestError}
@@ -225,43 +225,5 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose }: Pr
         </footer>
       </div>
     </dialog>
-  );
-}
-
-/** How the last restore of this widget ended; while it runs, its version says "Restoring…". */
-function WidgetRestoreNotice({
-  trigger,
-  commits,
-  onDismiss,
-}: {
-  trigger: TriggerState | undefined;
-  commits: readonly WidgetHistoryCommit[];
-  onDismiss: (id: string) => void;
-}) {
-  if (!trigger || trigger.status === 'pending') return null;
-  const commit = commits.find((c) => c.sha === trigger.sha);
-  const time = commit ? fullTime(commit.at) : '';
-  const sha = trigger.sha?.slice(0, 7) ?? '';
-  const ok = trigger.status === 'ok';
-  // Why it failed, or that its tile could not be placed, is the runner's sentence in the page's
-  // language, as the board's restore shows it; known by its code.
-  const reason = trigger.message ? saidText(trigger.message, trigger.messageSaid) : t('the workspace reported a failure.');
-  const text = ok
-    ? trigger.messageSaid?.code === 'restore.widget.unplaced'
-      ? reason
-      : commit
-        ? t('Restored the version from {time}.', { time })
-        : t('Restored version {sha}.', { sha })
-    : commit
-      ? t('Could not restore the version from {time}: {reason}', { time, reason })
-      : t('Could not restore version {sha}: {reason}', { sha, reason });
-  return (
-    <div className="panel-notice" data-tone={ok ? 'success' : 'danger'} role={ok ? 'status' : 'alert'}>
-      {ok ? <CheckIcon size={14} /> : <AlertIcon size={14} />}
-      <p>{text}</p>
-      <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => onDismiss(trigger.id)}>
-        <CloseIcon size={12} />
-      </button>
-    </div>
   );
 }

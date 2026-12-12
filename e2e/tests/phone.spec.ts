@@ -10,6 +10,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 import { openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { sideways } from '../support/page.ts';
 
 const PHONES = [
   { width: 360, height: 640 },
@@ -88,13 +89,6 @@ async function expectTappable(locator: Locator, what: string) {
   expect(area.width, `${what}: width`).toBeGreaterThanOrEqual(44);
   expect(area.height, `${what}: height`).toBeGreaterThanOrEqual(44);
 }
-
-/**
- * How far the page reaches past the right edge of the screen. Measured against the screen's width,
- * not innerWidth: on a phone a page that is too wide widens the layout viewport with it.
- */
-const sideways = (page: Page) =>
-  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
 
 test('upright and on its side, nothing scrolls sideways and the header keeps every button on the screen, beside a title that can be read', async ({ world }) => {
   const { page } = await phone(world);

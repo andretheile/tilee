@@ -203,7 +203,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
 };
 
 /** The entries in the list's order, heading by heading. */
-export const ENTRY_ORDER: readonly SettingsEntry[] = [
+const ENTRY_ORDER: readonly SettingsEntry[] = [
   'look',
   'agents',
   'agent',

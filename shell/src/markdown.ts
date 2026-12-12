@@ -18,7 +18,7 @@ export type Inline =
   | { kind: 'link'; href: string; host: string; title: string; children: Inline[]; image: boolean }
   | { kind: 'break' };
 
-export type Align = 'left' | 'center' | 'right' | null;
+type Align = 'left' | 'center' | 'right' | null;
 
 export type Block =
   | { kind: 'paragraph'; children: Inline[] }

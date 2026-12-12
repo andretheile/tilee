@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { ANTIGRAVITY_LINK, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openAgents, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -41,13 +41,6 @@ async function startSignIn(page: Page, label: string) {
   return dialog;
 }
 
-async function openAgents(page: Page, name: string) {
-  await openSetting(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
-
 /** A user with a runner that is online and has reported its agents. */
 async function connected(world: World, prefix: string, options: Parameters<World['user']>[1] = {}, report: Record<string, AgentState> = REPORT) {
   const user = await world.user(prefix, { name: 'Ada Example', ...options });
@@ -66,7 +59,7 @@ test('a device-code sign-in shows the host and the code, and opens the link with
     route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Device sign-in</title><p>enter the code</p>' }),
   );
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   const codex = agents.locator('[data-agent="codex"]');
   await expect(codex).toContainText('Not signed in');
   await expect(agents.locator('[data-agent="grok"]')).toHaveCount(0);
@@ -118,7 +111,7 @@ test('Grok Build signs in through a link on cursor.com without a code, and then 
     { claude: agent({ signedIn: false, method: null }), grok: agent({ version: '2.0.15', signedIn: false, method: null, internetLevels: ['off', 'search', 'open'] }) },
   );
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   const grok = agents.locator('[data-agent="grok"]');
   await expect(grok).toContainText('Grok Build');
   await expect(grok).toContainText('Not signed in');
@@ -158,7 +151,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
     if (request.method() === 'POST' && /\/api\/agents\/logins\/[^/]+\/code$/.test(request.url())) sent.push(request.postData() ?? '');
   });
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
 
   const dialog = await startSignIn(page, 'Claude Code');
@@ -214,7 +207,7 @@ test('a sign-in whose steps came while the page had no stream yet shows the link
   let cut = true;
   await page.route('**/api/events', (route) => (cut ? route.abort('internetdisconnected') : route.continue()));
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
   const dialog = await startSignIn(page, 'Claude Code');
   await sent.wait;
@@ -242,7 +235,7 @@ test('after the first sign-in the only signed-in agent answers the chat: no "Cha
   const panel = page.getByRole('complementary', { name: 'Chat' });
   await expect(panel.locator('.chat-state')).toContainText('No agent is connected yet.');
 
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   const claude = agents.locator('[data-agent="claude"]');
   await expect(claude.getByRole('radio', { name: 'Chat' })).not.toBeChecked();
   await claude.getByRole('button', { name: 'Connect' }).click();
@@ -278,7 +271,7 @@ test('an agent whose CLI cannot say whether it is signed in is not chosen at the
     { claude: agent({ version: '2.1.326' }), antigravity: agent({ version: '1.11.0', signedIn: null }) },
   );
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   const antigravity = agents.locator('[data-agent="antigravity"]');
   await antigravity.getByRole('button', { name: 'Sign in' }).click();
   const dialog = await startSignIn(page, 'Antigravity');
@@ -398,7 +391,7 @@ for (const [size, viewport, touch] of [
       { claude: agent({ version: '2.1.326' }), antigravity: agent({ version: '1.5.17' }) },
     );
     await page.goto('/');
-    const agents = await openAgents(page, 'Ada Example');
+    const agents = await openAgents(page);
     const row = agents.locator('[data-agent="antigravity"]');
     await expect(row).toContainText('Not signed in');
     await row.getByRole('button', { name: 'Connect' }).click();
@@ -455,7 +448,7 @@ test('a cancelled sign-in stops in the workspace, and a new one can start', asyn
     },
   });
   await page.goto('/');
-  const agents = await openAgents(page, 'Ada Example');
+  const agents = await openAgents(page);
   await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
   const dialog = await startSignIn(page, 'Claude Code');
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');

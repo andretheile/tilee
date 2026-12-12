@@ -91,7 +91,7 @@ export interface ServerHub extends Omit<RunningHub, 'workspace'> {
 }
 
 /** What a run of the admin CLI ended with. */
-export interface AdminRun {
+interface AdminRun {
   code: number | null;
   stdout: string;
   stderr: string;

@@ -9,7 +9,7 @@
 // screen for a registration, whose mail tells an address that has a board so instead.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type SigninOptions } from '@tilee/hub/shared';
+import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions } from '@tilee/hub/shared';
 import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -18,7 +18,7 @@ import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
 
 const PASSWORD_MIN = 10;
-/** After this long without the right code, the page says where the mail may be (screen 3). */
+/** After this long without the right code, the page says where the mail may be. */
 const HINT_AFTER_MS = 60_000;
 
 /** Where an error happened: the same code has other words on the address step and on the code step. */
@@ -173,7 +173,7 @@ interface CodeFormProps {
   restart(message?: string): void;
 }
 
-/** "Code from the e-mail" with "Continue", sending again, and what the answer says (screen 3). */
+/** "Code from the e-mail" with "Continue", sending again, and what the answer says. */
 function CodeForm({ purpose, address, sent, app, verify, resend, again, restart }: CodeFormProps) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -303,7 +303,7 @@ interface AddressFormProps {
   message?: string;
 }
 
-/** "Your e-mail address" with "Send me a code" (screens 2 and 12). */
+/** "Your e-mail address" with "Send me a code". */
 function AddressForm({ start, app, options, hint, initial = '', message }: AddressFormProps) {
   const [address, setAddress] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -357,37 +357,97 @@ function AddressForm({ start, app, options, hint, initial = '', message }: Addre
 
 // --- registering with an address -------------------------------------------------
 
-type InviteStep =
+/** The steps every code flow shares: loading, the address, the code. */
+type CodeStep =
   | { kind: 'loading' }
   | { kind: 'address'; message?: string; address?: string }
-  | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> }
-  | { kind: 'details'; address: string; handle: string | null };
+  | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> };
 
-/** The steps of screen 2 to 5: the address, the code, then name, handle and password. */
-export function InviteWithAddress({ code, fixed, client }: { code: string; fixed: string | null; client: BoardClient }) {
-  const options = useSigninOptions(client);
-  const app = options?.appName ?? '';
-  const [step, setStep] = useState<InviteStep>({ kind: 'loading' });
+interface CodeFlow<S> {
+  purpose: 'signup' | 'reset';
+  client: BoardClient;
+  step: CodeStep | S;
+  setStep(step: CodeStep | S): void;
+  /** Sends a code to the address and shows the code's step. */
+  ask(address: string): Promise<void>;
+  /** The step after the right code. */
+  verified(code: Pick<CodeVerified, 'address' | 'handle'>): S;
+}
 
-  // A reloaded page goes on where it was (GET /api/codes/current).
+/**
+ * A flow of an address and its code, for signing up or a forgotten password. A reloaded page goes on
+ * where it was (GET /api/codes/current): at the code, or after it, while a code of this purpose is
+ * open.
+ */
+function useCodeFlow<S>(client: BoardClient, purpose: 'signup' | 'reset', verified: CodeFlow<S>['verified'], invite?: string): CodeFlow<S> {
+  const [step, setStep] = useState<CodeStep | S>({ kind: 'loading' });
+
   useEffect(() => {
     let active = true;
     const show = (current: CodeCurrent | null) => {
       if (!active) return;
-      if (current?.purpose !== 'signup') setStep({ kind: 'address' });
-      else if (current.state === 'verified') setStep({ kind: 'details', address: current.address, handle: current.handle });
+      if (current?.purpose !== purpose) setStep({ kind: 'address' });
+      else if (current.state === 'verified') setStep(verified(current));
       else setStep({ kind: 'code', address: current.address, sent: current });
     };
     client.currentCode().then(show, () => show(null));
     return () => {
       active = false;
     };
+    // Once per client: the purpose and the step after the code are the page's own and do not change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
   const ask = async (address: string) => {
-    const started = await client.startCode({ purpose: 'signup', invite: code, address });
+    const started = await client.startCode(purpose === 'signup' ? { purpose, ...(invite !== undefined ? { invite } : {}), address } : { purpose, address });
     setStep({ kind: 'code', address: started.address, sent: started });
   };
+  return { purpose, client, step, setStep, ask, verified };
+}
+
+/** "Check your e-mail" with the code's form, the code step of a flow. */
+function CodeStepPage<S>({ flow, step, app, lead }: { flow: CodeFlow<S>; step: Extract<CodeStep, { kind: 'code' }>; app: string; lead: React.ReactNode }) {
+  const { client } = flow;
+  return (
+    <AuthLayout title={t('Check your e-mail')} lead={lead}>
+      <CodeForm
+        purpose={flow.purpose}
+        address={step.address}
+        sent={step.sent}
+        app={app}
+        verify={async (typed) => {
+          const verified = await client.verifyCode(typed);
+          flow.setStep(flow.verified(verified));
+        }}
+        resend={() => client.resendCode()}
+        again={() => flow.ask(step.address)}
+        restart={(message) => {
+          void client.endCode().catch(() => {});
+          flow.setStep({ kind: 'address', message, address: step.address });
+        }}
+      />
+    </AuthLayout>
+  );
+}
+
+/** The link back to the sign-in page. */
+function BackToSignIn() {
+  return (
+    <a className="auth-link" href="/" onClick={linkTo('/')}>
+      {t('Back to sign in')}
+    </a>
+  );
+}
+
+type SignupDone = { kind: 'details'; address: string; handle: string | null };
+const signupDone = ({ address, handle }: Pick<CodeVerified, 'address' | 'handle'>): SignupDone => ({ kind: 'details', address, handle });
+
+/** Signing up through an invitation: the address, the code, then name, handle and password. */
+export function InviteWithAddress({ code, fixed, client }: { code: string; fixed: string | null; client: BoardClient }) {
+  const options = useSigninOptions(client);
+  const app = options?.appName ?? '';
+  const flow = useCodeFlow(client, 'signup', signupDone, code);
+  const { step, setStep, ask } = flow;
 
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
@@ -398,26 +458,7 @@ export function InviteWithAddress({ code, fixed, client }: { code: string; fixed
     );
   }
   if (step.kind === 'code') {
-    return (
-      <AuthLayout title={t('Check your e-mail')} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })}>
-        <CodeForm
-          purpose="signup"
-          address={step.address}
-          sent={step.sent}
-          app={app}
-          verify={async (typed) => {
-            const verified = await client.verifyCode(typed);
-            setStep({ kind: 'details', address: verified.address, handle: verified.handle });
-          }}
-          resend={() => client.resendCode()}
-          again={() => ask(step.address)}
-          restart={(message) => {
-            void client.endCode().catch(() => {});
-            setStep({ kind: 'address', message, address: step.address });
-          }}
-        />
-      </AuthLayout>
-    );
+    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
   }
   return <SignupDetails address={step.address} fixed={step.handle ?? fixed} app={app} options={options} client={client} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }
@@ -426,31 +467,9 @@ export function InviteWithAddress({ code, fixed, client }: { code: string; fixed
 export function SignupPage({ client }: { client: BoardClient }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
-  const [step, setStep] = useState<InviteStep>({ kind: 'loading' });
-
-  useEffect(() => {
-    let active = true;
-    const show = (current: CodeCurrent | null) => {
-      if (!active) return;
-      if (current?.purpose !== 'signup') setStep({ kind: 'address' });
-      else if (current.state === 'verified') setStep({ kind: 'details', address: current.address, handle: current.handle });
-      else setStep({ kind: 'code', address: current.address, sent: current });
-    };
-    client.currentCode().then(show, () => show(null));
-    return () => {
-      active = false;
-    };
-  }, [client]);
-
-  const ask = async (address: string) => {
-    const started = await client.startCode({ purpose: 'signup', address });
-    setStep({ kind: 'code', address: started.address, sent: started });
-  };
-  const back = (
-    <a className="auth-link" href="/" onClick={linkTo('/')}>
-      {t('Back to sign in')}
-    </a>
-  );
+  const flow = useCodeFlow(client, 'signup', signupDone);
+  const { step, setStep, ask } = flow;
+  const back = <BackToSignIn />;
 
   if (step.kind === 'loading' || !options) return <AuthLayout title={t('Create your board')}>{null}</AuthLayout>;
   if (options.registration !== 'open' || !options.codes) {
@@ -479,33 +498,14 @@ export function SignupPage({ client }: { client: BoardClient }) {
     );
   }
   if (step.kind === 'code') {
-    return (
-      <AuthLayout title={t('Check your e-mail')} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })}>
-        <CodeForm
-          purpose="signup"
-          address={step.address}
-          sent={step.sent}
-          app={app}
-          verify={async (typed) => {
-            const verified = await client.verifyCode(typed);
-            setStep({ kind: 'details', address: verified.address, handle: verified.handle });
-          }}
-          resend={() => client.resendCode()}
-          again={() => ask(step.address)}
-          restart={(message) => {
-            void client.endCode().catch(() => {});
-            setStep({ kind: 'address', message, address: step.address });
-          }}
-        />
-      </AuthLayout>
-    );
+    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
   }
   return <SignupDetails address={step.address} fixed={step.handle} app={app} options={options} client={client} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }
 
 type HandleState = { handle: string; text: string; ok: boolean } | null;
 
-/** Name, handle and password, after the right code (screen 5). */
+/** Name, handle and password, after the right code. */
 function SignupDetails({ address, fixed, app, options, client, onExpired }: { address: string; fixed: string | null; app: string; options: SigninOptions | null; client: BoardClient; onExpired: (message: string) => void }) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState(fixed ?? '');
@@ -639,41 +639,16 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
 
 // --- a forgotten password ---------------------------------------------------------
 
-type ForgotStep =
-  | { kind: 'loading' }
-  | { kind: 'address'; message?: string; address?: string }
-  | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> }
-  | { kind: 'password'; handle: string | null };
+type ForgotDone = { kind: 'password'; handle: string | null };
+const forgotDone = ({ handle }: Pick<CodeVerified, 'address' | 'handle'>): ForgotDone => ({ kind: 'password', handle });
 
-/** /forgot: the address, the code, a new password (screens 12, 3 and 13). */
+/** /forgot: the address, the code, a new password. */
 export function ForgotPage({ client }: { client: BoardClient }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
-  const [step, setStep] = useState<ForgotStep>({ kind: 'loading' });
-
-  useEffect(() => {
-    let active = true;
-    const show = (current: CodeCurrent | null) => {
-      if (!active) return;
-      if (current?.purpose !== 'reset') setStep({ kind: 'address' });
-      else if (current.state === 'verified') setStep({ kind: 'password', handle: current.handle });
-      else setStep({ kind: 'code', address: current.address, sent: current });
-    };
-    client.currentCode().then(show, () => show(null));
-    return () => {
-      active = false;
-    };
-  }, [client]);
-
-  const ask = async (address: string) => {
-    const started = await client.startCode({ purpose: 'reset', address });
-    setStep({ kind: 'code', address: started.address, sent: started });
-  };
-  const back = (
-    <a className="auth-link" href="/" onClick={linkTo('/')}>
-      {t('Back to sign in')}
-    </a>
-  );
+  const flow = useCodeFlow(client, 'reset', forgotDone);
+  const { step, setStep, ask } = flow;
+  const back = <BackToSignIn />;
 
   if (step.kind === 'loading' || !options) return <AuthLayout title={t('Forgot your password?')}>{null}</AuthLayout>;
   if (!options.codes) {
@@ -693,31 +668,12 @@ export function ForgotPage({ client }: { client: BoardClient }) {
     );
   }
   if (step.kind === 'code') {
-    return (
-      <AuthLayout title={t('Check your e-mail')} lead={tx("If {address} belongs to a board here, we've sent a code to it.", { address: <strong>{step.address}</strong> })}>
-        <CodeForm
-          purpose="reset"
-          address={step.address}
-          sent={step.sent}
-          app={app}
-          verify={async (typed) => {
-            const verified = await client.verifyCode(typed);
-            setStep({ kind: 'password', handle: verified.handle });
-          }}
-          resend={() => client.resendCode()}
-          again={() => ask(step.address)}
-          restart={(message) => {
-            void client.endCode().catch(() => {});
-            setStep({ kind: 'address', message, address: step.address });
-          }}
-        />
-      </AuthLayout>
-    );
+    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("If {address} belongs to a board here, we've sent a code to it.", { address: <strong>{step.address}</strong> })} />;
   }
   return <NewPassword handle={step.handle} app={app} client={client} onExpired={(message) => setStep({ kind: 'address', message })} />;
 }
 
-/** "Choose a new password", after the right code (screen 13). */
+/** "Choose a new password", after the right code. */
 function NewPassword({ handle, app, client, onExpired }: { handle: string | null; app: string; client: BoardClient; onExpired: (message: string) => void }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -756,7 +712,7 @@ function NewPassword({ handle, app, client, onExpired }: { handle: string | null
 
 type DialogStep = { kind: 'show' } | { kind: 'form'; message?: string } | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> } | { kind: 'done'; address: string };
 
-/** The settings' E-mail address: the address, and adding or changing it with the password, then the code (screen 15). */
+/** The settings' E-mail address: the address, and adding or changing it with the password, then the code. */
 export function AddressPanel({ address, appName, client, nudge }: { address: string | null; appName: string; client: BoardClient; nudge: React.ReactNode }) {
   const [step, setStep] = useState<DialogStep>(address ? { kind: 'show' } : { kind: 'form' });
   // The field takes the focus when the form comes after a press in the panel, not when the entry opens with it.

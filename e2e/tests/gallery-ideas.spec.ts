@@ -11,18 +11,13 @@ import { GALLERY_CONSENT_TEXT, GALLERY_CONSENT_VERSION } from '../../hub/src/sha
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import { expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 const catalog: Record<string, string> = de;
 /** A sentence of the page in German, with its values, as the page shows it. */
 const inGerman = (key: string, values: Record<string, string> = {}): string => (catalog[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 interface Person {
   handle: string;

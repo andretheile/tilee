@@ -148,12 +148,12 @@ import { accountMark } from './marks.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 
-export { UnreachableError, accountMark };
+export { UnreachableError };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
-export type Auth = 'unknown' | 'signed-in' | 'signed-out';
+type Auth = 'unknown' | 'signed-in' | 'signed-out';
 
 /** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
@@ -169,7 +169,7 @@ export interface TriggerState {
 }
 
 /** A widget's History: loading, loaded, without versions yet, or failed. */
-export interface WidgetHistoryView {
+interface WidgetHistoryView {
   name: string;
   data: WidgetHistoryResponse | null;
   /** The hub has no history of this widget yet (a widget not committed, or one whose history the workspace has not reported). */
@@ -587,7 +587,7 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
 const EDIT_SETTLE_MS = 15_000;
 
 /** One value per conversation: the assistant's and the builder's always, a tile chat's once it is known. */
-export type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
+type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
 
 const NO_CHATS: PerConversation<ChatView | null> = { assistant: null, builder: null };
 const NOTHING_UNSEEN: PerConversation<boolean> = { assistant: false, builder: false };
@@ -942,7 +942,7 @@ const signinOptionsListeners = new Set<() => void>();
  * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
  * that a page and its foot that ask together ask once; every answer is kept for the foot.
  */
-export function askSigninOptions(): Promise<SigninOptions> {
+function askSigninOptions(): Promise<SigninOptions> {
   signinOptionsTried = true;
   signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
     .then((answer) => {
@@ -969,8 +969,9 @@ export function subscribeSigninOptions(listener: () => void): () => void {
   return () => signinOptionsListeners.delete(listener);
 }
 
-export class BoardClient implements DataSource {
-  #state: ClientState = {
+/** The client's state before anything is known: at the page's start, and after signing out. */
+function firstState(): ClientState {
+  return {
     board: null,
     loadError: null,
     connection: 'connecting',
@@ -1041,6 +1042,10 @@ export class BoardClient implements DataSource {
     firstStepsAsked: null,
     taking: null,
   };
+}
+
+export class BoardClient implements DataSource {
+  #state: ClientState = firstState();
   readonly #listeners = new Set<() => void>();
   /** This load has decided whether /welcome is shown: only the first answer does. */
   #welcomeDecided = false;
@@ -1070,7 +1075,6 @@ export class BoardClient implements DataSource {
   /** Steps of a connection that arrived before the hub's answer to starting it. */
   readonly #earlyConnect = new Map<string, ConnectEvent[]>();
   #cancelConnectStart = false;
-  /** The Secrets panel is open. */
   /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
   #secretsHolders = 0;
   /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
@@ -1350,75 +1354,8 @@ export class BoardClient implements DataSource {
     this.#people.clear();
     this.#wasLive = false;
     this.#missedFirst = false;
-    this.#set({
-      auth: 'signed-out',
-      board: null,
-      me: null,
-      history: null,
-      historyError: null,
-      widgetHistory: null,
-      triggers: [],
-      loadError: null,
-      view: 'draft',
-      connection: 'connecting',
-      shares: null,
-      lists: null,
-      shared: null,
-    peopleAnswers: null,
-    markNotice: null,
-      sharedError: null,
-      shareLog: null,
-      agents: null,
-      login: null,
-      chats: NO_CHATS,
-      chatError: null,
-      chatTab: DEFAULT_CONVERSATION,
-      chatUnseen: NOTHING_UNSEEN,
-      tileChats: null,
-      chatQueued: { assistant: 0, builder: 0 },
-      routines: null,
-      routinesError: null,
-      timezone: null,
-      assets: null,
-      themePreview: null,
-      pendingTheme: null,
-      pendingLayout: null,
-      editNotice: null,
-      models: null,
-      actor: null,
-      pageSettings: null,
-      pageAccounts: null,
-      pendingPage: null,
-      outbox: { assistant: null, builder: null },
-      delivered: null,
-      secrets: null,
-      connectors: null,
-      connectorsStamp: 0,
-      connect: null,
-      pushAddresses: null,
-      sources: null,
-      projects: null,
-      givenFiles: null,
-      channels: null,
-      jobs: null,
-      storage: null,
-      onboarding: null,
-      welcome: null,
-      admin: false,
-      invitations: null,
-      justSignedIn: null,
-      address: null,
-      terms: null,
-      workspaceMode: null,
-      workspacePairing: null,
-      mailOptions: null,
-      passkeys: null,
-      passkeyNotice: null,
-      offersStamp: null,
-      chatDraft: null,
-      firstStepsAsked: null,
-      taking: null,
-    });
+    // The first state; the two stamps go on counting, so that an open view still sees the next change.
+    this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};

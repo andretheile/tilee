@@ -5,7 +5,8 @@
 // the hub's triggers. And the workspace's side of such a tile: sendTileFiles puts a tile's files at
 // the hub as the runner does for a tile whose widget.json names "runsAt".
 
-import { createDecipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { openSealed, readTriggers } from './triggers.ts';
 
 interface ConnectorTrigger {
   id: string;
@@ -37,7 +38,7 @@ export class FakeConnector {
     this.#stream = controller;
     const res = await fetch(`${this.hubUrl}/api/connector/triggers`, { headers: { authorization: `Bearer ${this.token}` }, signal: controller.signal });
     if (!res.ok || !res.body) throw new Error(`the connector's trigger stream answered ${res.status}`);
-    void this.#read(res.body.pipeThrough(new TextDecoderStream()).getReader());
+    void readTriggers(res.body.pipeThrough(new TextDecoderStream()).getReader(), (data) => void this.#handle(JSON.parse(data) as ConnectorTrigger).catch(() => {}));
     await this.report();
   }
 
@@ -62,37 +63,12 @@ export class FakeConnector {
     if (!res.ok) throw new Error(`${method} ${path} answered ${res.status}: ${await res.text()}`);
   }
 
-  async #read(reader: ReadableStreamDefaultReader<string>): Promise<void> {
-    let buffer = '';
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return;
-        buffer += value;
-        let index: number;
-        while ((index = buffer.indexOf('\n\n')) >= 0) {
-          const block = buffer.slice(0, index);
-          buffer = buffer.slice(index + 2);
-          let event = '';
-          let data = '';
-          for (const line of block.split('\n')) {
-            if (line.startsWith('event: ')) event = line.slice(7);
-            else if (line.startsWith('data: ')) data += line.slice(6);
-          }
-          if (event === 'trigger' && data) void this.#handle(JSON.parse(data) as ConnectorTrigger).catch(() => {});
-        }
-      }
-    } catch {
-      // Disconnected.
-    }
-  }
-
   async #handle(trigger: ConnectorTrigger): Promise<void> {
     this.received.push(trigger);
     const answer = (ok: boolean, message = '') => this.#call('POST', `/api/connector/triggers/${trigger.id}/result`, { ok, message });
     const name = trigger.name ?? '';
     if (trigger.type === 'secret-set') {
-      this.secrets.set(name, { value: this.#open(name, trigger).trim(), updatedAt: new Date().toISOString() });
+      this.secrets.set(name, { value: openSealed(this.#key, 'board-secret', name, trigger).trim(), updatedAt: new Date().toISOString() });
       await answer(true);
       await this.report();
       return;
@@ -104,19 +80,6 @@ export class FakeConnector {
       return;
     }
     await answer(true);
-  }
-
-  /** Decrypts a secret's value with its key, as a workspace's runner does. */
-  #open(name: string, trigger: ConnectorTrigger): string {
-    if (!trigger.ephemeralKey) throw new Error('no key in the trigger');
-    const publicKey = createPublicKey({ key: { ...trigger.ephemeralKey }, format: 'jwk' });
-    const secret = diffieHellman({ privateKey: this.#key, publicKey });
-    const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), 'board-secret', 32));
-    const sealed = Buffer.from(trigger.ciphertext ?? '', 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(trigger.iv ?? '', 'base64url'));
-    decipher.setAAD(Buffer.from(name, 'utf8'));
-    decipher.setAuthTag(sealed.subarray(sealed.length - 16));
-    return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]).toString('utf8');
   }
 }
 

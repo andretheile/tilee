@@ -182,7 +182,7 @@ export function JobAskField({ answer, disabled }: { answer: JobAnswer; disabled?
 }
 
 /** What a run was started with, as the person reads it: the choice's label, or the day in their format. */
-export function answerText(ask: JobAsk | undefined, input: string | null): string | null {
+function answerText(ask: JobAsk | undefined, input: string | null): string | null {
   if (input === null) return null;
   if (ask?.type === 'choice') return ask.choices.find((c) => c.value === input)?.label ?? input;
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input);

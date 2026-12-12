@@ -4,9 +4,9 @@
 // installed, and then has the tile on the board.
 
 import { createHash } from 'node:crypto';
-import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { expect, pinned, test, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 const H = (c: string) => c.repeat(64);
 const LOCK = `garmin-sync==1.0.0 --hash=sha256:${H('a')} --hash=sha256:${H('b')}\nrequests==2.32.0 --hash=sha256:${H('c')}\nurllib3==2.2.0 --hash=sha256:${H('d')}\n`;
@@ -19,12 +19,6 @@ const FILES = {
   'refresh.py': '#!/usr/bin/env python3\nimport garmin_sync\nprint(garmin_sync.week())\n',
   'job.py': '#!/usr/bin/env python3\nimport garmin_sync\ngarmin_sync.sync()\n',
 };
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 async function runnerCall(runner: FakeRunner, method: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
   const res = await fetch(`${runner.hubUrl}${path}`, { method, headers: { authorization: `Bearer ${runner.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });

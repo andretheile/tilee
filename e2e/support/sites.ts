@@ -16,7 +16,7 @@ export type SiteFiles = Record<string, string | Uint8Array>;
  * chunk of its own with import() (and preloads it), a style sheet, an icon and robots.txt. It shows a
  * total that one switch changes, in English and German, and keeps both in its address's fragment.
  */
-export const EXAMPLE_SITE = path.join(ROOT, 'e2e', 'fixtures', 'example-site');
+const EXAMPLE_SITE = path.join(ROOT, 'e2e', 'fixtures', 'example-site');
 /** The example site's module, by its path inside the site. */
 export const EXAMPLE_ENTRY = 'assets/index-BqZ3x7Kc.js';
 

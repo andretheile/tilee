@@ -113,7 +113,7 @@ export function StandardLookUnlessBoard() {
 }
 
 /** The standard look, applied to the page, and its background. */
-export function StandardLook() {
+function StandardLook() {
   const tokens = useThemeTokens(undefined);
   useApplyTheme(tokens, true, true);
   return <Backdrop background={DEFAULT_THEME.background} tokens={tokens} pictureUrl={null} />;

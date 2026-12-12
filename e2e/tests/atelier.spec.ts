@@ -227,8 +227,9 @@ async function uncovered(page: Page, target: Locator, faded = false): Promise<st
   }, faded);
 }
 
-test('the dock never lies over "Press to use" on another account\'s tile, wherever the tile is on the screen', async ({ world }) => {
-  const alice = await world.user('dock-alice-', {
+/** Alice, with a note on her board that she shares to be viewed (`PUT /api/shares/note`); the note's reference, `@<handle>/note`. */
+async function aliceSharesNote(world: World, prefix: string): Promise<string> {
+  const alice = await world.user(prefix, {
     name: 'Alice',
     files: () => {
       const base = boardFiles(1);
@@ -245,7 +246,11 @@ test('the dock never lies over "Press to use" on another account\'s tile, wherev
     data: JSON.stringify({ lists: [], instance: 'view' }),
   });
   expect(shared.status()).toBe(200);
-  const ref = `@${alice.handle}/note`;
+  return `@${alice.handle}/note`;
+}
+
+test('the dock never lies over "Press to use" on another account\'s tile, wherever the tile is on the screen', async ({ world }) => {
+  const ref = await aliceSharesNote(world, 'dock-alice-');
   // On Bob's board, in the middle of the grid, where the dock is.
   const bob = await world.user('dock-bob-', {
     name: 'Bob',
@@ -300,24 +305,7 @@ test('the dock never lies over "Press to use" on another account\'s tile, wherev
 });
 
 test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the dock gives way for "Press to use"', async ({ world }) => {
-  const alice = await world.user('press-alice-', {
-    name: 'Alice',
-    files: () => {
-      const base = boardFiles(1);
-      const board = JSON.parse(base['board.json']!) as { pinned: object[] };
-      board.pinned = [{ widget: 'note', x: 0, y: 0, w: 4, h: 2 }];
-      return { ...base, 'board.json': JSON.stringify(board), 'widgets/note/index.html': NOTE, 'widgets/note/widget.json': JSON.stringify({ version: 1, title: 'Note', description: 'Note for the test', size: { w: 4, h: 2 }, dataVersion: 1 }) };
-    },
-  });
-  await alice.runner.connect();
-  await alice.page.goto('/');
-  const shared = await alice.page.request.fetch('/api/shares/note', {
-    method: 'PUT',
-    headers: { origin: new URL(alice.page.url()).origin, 'content-type': 'application/json' },
-    data: JSON.stringify({ lists: [], instance: 'view' }),
-  });
-  expect(shared.status()).toBe(200);
-  const ref = `@${alice.handle}/note`;
+  const ref = await aliceSharesNote(world, 'press-alice-');
   // One row high, in the middle of the grid: at the bottom of the screen it has no room for the label above the dock.
   const bob = await world.user('press-bob-', {
     name: 'Bob',
@@ -371,24 +359,7 @@ test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the 
 
 /** Alice shares her note; Bob has it as a sub-tile of his own main tile, shown as `mode`. */
 async function bundled(world: World, mode: 'tabs' | 'drill') {
-  const alice = await world.user(`bundle-alice-${mode}-`, {
-    name: 'Alice',
-    files: () => {
-      const base = boardFiles(1);
-      const board = JSON.parse(base['board.json']!) as { pinned: object[] };
-      board.pinned = [{ widget: 'note', x: 0, y: 0, w: 4, h: 2 }];
-      return { ...base, 'board.json': JSON.stringify(board), 'widgets/note/index.html': NOTE, 'widgets/note/widget.json': JSON.stringify({ version: 1, title: 'Note', description: 'Note for the test', size: { w: 4, h: 2 }, dataVersion: 1 }) };
-    },
-  });
-  await alice.runner.connect();
-  await alice.page.goto('/');
-  const shared = await alice.page.request.fetch('/api/shares/note', {
-    method: 'PUT',
-    headers: { origin: new URL(alice.page.url()).origin, 'content-type': 'application/json' },
-    data: JSON.stringify({ lists: [], instance: 'view' }),
-  });
-  expect(shared.status()).toBe(200);
-  const ref = `@${alice.handle}/note`;
+  const ref = await aliceSharesNote(world, `bundle-alice-${mode}-`);
   const bob = await world.user(`bundle-bob-${mode}-`, {
     name: 'Bob',
     files: () => {

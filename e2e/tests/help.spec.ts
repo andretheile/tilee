@@ -15,11 +15,11 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
 import { HELP_PARTS, type HelpPartId } from '../../shell/src/help.ts';
-import { de } from '../../shell/src/i18n/de.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { startMailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, test, uniqueHandle } from '../support/server.ts';
 import { menuEntry } from '../support/menu.ts';
+import { G } from '../support/german.ts';
 
 /** The parts' headings, as the list names them. */
 const EN: Record<HelpPartId, string> = {
@@ -37,9 +37,6 @@ const EN: Record<HelpPartId, string> = {
   'who-reads-what': 'Who can read what',
   'more-help': 'Where this help ends',
 };
-
-/** The German of a label of the page. */
-const G = (key: keyof typeof de): string => de[key];
 
 /** Every request the page makes to the hub's API, by path, from now on. */
 function apiRequests(page: Page): string[] {

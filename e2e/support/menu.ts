@@ -62,6 +62,14 @@ export async function openSetting(page: Page, name: string | RegExp, options: { 
   return settingsWindow(page);
 }
 
+/** Opens the setting "Agent sign-in"; its dialog, once shown. */
+export async function openAgents(page: Page): Promise<Locator> {
+  await openSetting(page, 'Agent sign-in');
+  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 /** Opens the account menu and presses its entry `name`: "Settings", "First steps", a help link, "Sign out". */
 export async function chooseInMenu(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
   const menu = await accountMenu(page);

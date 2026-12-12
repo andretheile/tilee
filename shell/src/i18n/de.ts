@@ -1,4 +1,4 @@
-// Der deutsche Katalog der Seite (Vertrag, Abschnitt 80). Links steht der englische Satz, wie die
+// Der deutsche Katalog der Seite. Links steht der englische Satz, wie die
 // Seite ihn zeigt, rechts der deutsche. Der Besitzer liest und korrigiert hier; geändert wird nur die
 // rechte Seite. {name} ist ein Platz für einen Wert und bleibt, wie er ist. "Einzahl|Mehrzahl" sind
 // die zwei Formen eines Satzes mit einer Zahl ({n}). Ein Schlüssel mit "#…" am Ende ist dasselbe
@@ -247,13 +247,13 @@ export const de = {
   "for {handle}. You'll be signed out on your other devices.": 'für {handle}. Auf deinen anderen Geräten wirst du abgemeldet.',
   'Save and sign in': 'Speichern und anmelden',
   'This server has no privacy notice.': 'Dieser Server hat keine Datenschutzerklärung.',
-  // Das Impressum und die Datenschutzerklärung des Betreibers, verlinkt von jeder Seite (Abschnitt 113).
+  // Das Impressum und die Datenschutzerklärung des Betreibers, verlinkt von jeder Seite.
   Imprint: 'Impressum',
   Privacy: 'Datenschutz',
   'This server has no imprint.': 'Dieser Server hat kein Impressum.',
   'The imprint of {app} at {host}.': 'Das Impressum von {app} unter {host}.',
   'The privacy notice of {app} at {host}.': 'Die Datenschutzerklärung von {app} unter {host}.',
-  // Die Nutzungsbedingungen des Betreibers (Abschnitt 117): ihre Seite, ihr Kästchen beim Anlegen eines
+  // Die Nutzungsbedingungen des Betreibers: ihre Seite, ihr Kästchen beim Anlegen eines
   // Boards, der Hinweis auf dem Board und die Liste der Admins.
   'Terms of use': 'Nutzungsbedingungen',
   'terms of use': 'Nutzungsbedingungen',
@@ -381,7 +381,7 @@ export const de = {
     'Alle, mit denen du teilst, sehen diese Kachel so, wie dein Agent sie zuletzt committet hat, mit live aktualisierten Daten, und sonst nichts von deinem Board. Wer bearbeiten darf, ändert über die Kachel, was darin ist, aber nie die Kachel selbst.',
   'Your agent has not committed this tile yet, so it cannot be shared. Ask it to commit, then come back.':
     'Dein Agent hat diese Kachel noch nicht committet, darum kann sie noch nicht geteilt werden. Bitte ihn darum und komm dann wieder.',
-  // Was andere an den Antworten eines Widgets ablesen können, dessen Arbeitsbereich schläft (Vertrag, Abschnitt 88, Regel 22)
+  // Was andere an den Antworten eines Widgets ablesen können, dessen Arbeitsbereich schläft
   'This tile asks your workspace’s database, so people who see it can roughly tell when your workspace was last awake.':
     'Diese Kachel fragt die Datenbank deines Arbeitsbereichs ab, darum können alle, die sie sehen, ungefähr erkennen, wann dein Arbeitsbereich zuletzt wach war.',
   'This tile asks your workspace’s database with values that people who see it can choose, so they can tell when your workspace is awake.':
@@ -498,7 +498,7 @@ export const de = {
   // A board on the hub: there is no workspace to be offline.
   'No workspace yet': 'Noch kein Arbeitsbereich',
   'First steps shows how to get a workspace.': '„Erste Schritte“ zeigt, wie du einen Arbeitsbereich bekommst.',
-  // Arbeitsbereiche, die schlafen (Vertrag, Abschnitt 88)
+  // Arbeitsbereiche, die schlafen
   'Waking your workspace…': 'Dein Arbeitsbereich wird geweckt …',
   'Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.':
     'Dein Arbeitsbereich hat geschlafen und wird gerade geweckt. Das Board funktioniert inzwischen weiter; was ihn braucht, wartet auf ihn.',
@@ -1379,7 +1379,7 @@ export const de = {
     'Jedes Konto auf diesem Server, mit seiner E-Mail-Adresse, wie es hierherkam, und seinem Arbeitsbereich. Nur Admins sehen diese Liste.',
 
   // --- Settings: Look ------------------------------------------------------------------------------
-  // Ob der Arbeitsbereich schlafen darf (Vertrag, Abschnitt 88), auch in der Agenten-Ansicht
+  // Ob der Arbeitsbereich schlafen darf, auch in der Agenten-Ansicht
   Sleeping: 'Schlafen',
   'Let your workspace sleep': 'Arbeitsbereich schlafen lassen',
   'Your workspace sleeps while nobody uses it, and wakes when you open your board or something is due, such as a routine. Waking takes a few seconds.':
@@ -2210,7 +2210,7 @@ export const de = {
   'Workspace ready · No AI connected yet': 'Arbeitsbereich bereit · noch keine KI verbunden',
   "The workspace couldn't be made": 'Der Arbeitsbereich konnte nicht erstellt werden',
   'Account deleted': 'Konto gelöscht',
-  // Arbeitsbereiche gelöschter Konten, die auf den Admin warten (Vertrag, Abschnitt 76, Regel 6)
+  // Arbeitsbereiche gelöschter Konten, die auf den Admin warten
   'Workspaces to remove': 'Zu entfernende Arbeitsbereiche',
   'These accounts were deleted, but no provisioner removed their workspaces. Remove each on the server with its command, then choose Removed.':
     'Diese Konten wurden gelöscht, aber kein Provisioner hat ihre Arbeitsbereiche entfernt. Entferne jeden auf dem Server mit seinem Befehl und wähle dann „Entfernt“.',
@@ -3297,7 +3297,7 @@ export const de = {
     'noch nichts hochgeladen: Das Board erscheint, sobald der Arbeitsbereich gestartet ist',
   "damaged on the server's disk, so it is left out; the next upload of the board brings it back":
     'auf der Festplatte des Servers beschädigt und darum weggelassen; das nächste Hochladen des Boards bringt sie zurück',
-  // Abschnitt 116: Skripte, die eine Kachel bei einem Code-Host nennt und nicht bekommt.
+  // Skripte, die eine Kachel bei einem Code-Host nennt und nicht bekommt.
   '{address} is not given to the tile: {reason}': '{address} wird der Kachel nicht gegeben: {reason}',
   '{address} could not be had from its code host, so the tile is shown without it: {reason}':
     '{address} war vom Code-Host nicht zu bekommen, darum wird die Kachel ohne dieses Skript gezeigt: {reason}',
@@ -3516,7 +3516,7 @@ export const de = {
     'Die offene Registrierung ist auf diesem Server nicht eingeschaltet. Bitte die Person, die {app} betreibt, um eine Einladung.',
   'Start with your e-mail address to create your board on {app}.':
     'Starte mit deiner E-Mail-Adresse, um dein Board bei {app} zu erstellen.',
-  // Wie viele Boards noch frei sind (Abschnitt 115): eine Auskunft, keine Werbung.
+  // Wie viele Boards noch frei sind: eine Auskunft, keine Werbung.
   '{n} board is left on this server.|{n} boards are left on this server.': 'Auf diesem Server ist noch {n} Board frei.|Auf diesem Server sind noch {n} Boards frei.',
   'No board is left on this server right now.': 'Auf diesem Server ist gerade kein Board mehr frei.',
   'Hub board': 'Hub-Board',

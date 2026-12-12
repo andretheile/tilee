@@ -6,9 +6,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import { newBrowserContext, nthMail, registered, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
+import { G } from '../support/german.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -24,13 +24,6 @@ const test = base.extend<object, { mail: MailHub }>({
 
 // Each test goes through several pages, mails and ceremonies.
 test.describe.configure({ timeout: 120_000 });
-
-const catalog: Record<string, string> = de;
-const G = (key: string, values: Record<string, string | number> = {}) => {
-  const german = catalog[key];
-  if (german === undefined) throw new Error(`no German for ${JSON.stringify(key)}`);
-  return german.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]));
-};
 
 /** A device: a browser of its own with a platform authenticator that checks the person (user verification) and keeps passkeys. */
 interface Device {
