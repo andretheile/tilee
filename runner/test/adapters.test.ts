@@ -279,8 +279,13 @@ describe('Grok Build', () => {
   it('the guided sign-in: Grok\'s row of its menu, a link on cursor.com without a code', () => {
     const spec = ADAPTERS.grok.signIn!;
     expect([spec.kind, spec.command, spec.args, spec.hosts, spec.userCode]).toEqual(['device-code', 'grok', ['login', '--device-auth'], ['cursor.com'], undefined]);
-    expect(spec.isLink(new URL('https://cursor.com/api/auth/login?state=x'))).toBe(true);
-    expect(spec.isLink(new URL('https://cursor.com/loginDeepControl?state=x'))).toBe(false);
+    const back = encodeURIComponent('/loginDeepControl?challenge=x&uuid=y&mode=login&redirectTarget=cli');
+    expect(spec.isLink(new URL(`https://cursor.com/api/auth/login?redirect_uri=${back}&force_login=true`))).toBe(true);
+    expect(spec.isLink(new URL('https://cursor.com/loginDeepControl?challenge=x&uuid=y&mode=login&redirectTarget=cli'))).toBe(false);
+    // It returns to Cursor's page for a program's sign-in, and nowhere else.
+    for (const other of ['', '?redirect_uri=https%3A%2F%2Fevil.example%2F', '?redirect_uri=%2F%2Fevil.example%2FloginDeepControl%3F', '?redirect_uri=%2Fsettings', `?redirect_uri=${back}&redirect_uri=%2Fsettings`]) {
+      expect(spec.isLink(new URL(`https://cursor.com/api/auth/login${other}`)), other).toBe(false);
+    }
     // The menu as the real program draws it: Down only while the mark is on Cursor's row, Enter only on Grok's.
     const [down, enter] = spec.answers!;
     const menu = (mark: 'Cursor' | 'Grok') => `Choose a sign-in method\n${mark === 'Cursor' ? '▶' : ' '} Sign in with Cursor\n${mark === 'Grok' ? '▶' : ' '} Sign in with Grok\nSelect ↑/↓ | Continue Enter | Cancel Esc\n`;

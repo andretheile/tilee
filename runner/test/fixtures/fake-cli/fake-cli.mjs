@@ -1808,10 +1808,12 @@ async function grokLogin() {
   fs.writeFileSync(path.join(stateDir, 'login.pid'), String(process.pid));
   const scenarioName = control.login ?? 'normal';
   if (scenarioName === 'hang') return forever();
-  const query = 'client=grok-cli&state=STAND-IN-state';
+  // As the real one: Cursor's page for a program's sign-in, and Grok's link returns to it.
+  const own = 'challenge=STAND-IN-challenge&uuid=STAND-IN-uuid&mode=login&redirectTarget=cli';
+  const query = `redirect_uri=${encodeURIComponent(`/loginDeepControl?${own}`)}&force_login=true`;
   let link;
   if (scenarioName === 'no-chooser') {
-    link = `https://cursor.com/loginDeepControl?${query}`;
+    link = `https://cursor.com/loginDeepControl?${own}`;
     out(`Open this URL in a browser to sign in:\n\n  ${link}\n\nWaiting for the sign-in to finish...\n`);
   } else {
     const rows = ['Sign in with Cursor', 'Sign in with Grok'];
@@ -1842,7 +1844,7 @@ async function grokLogin() {
     process.stdin.pause();
     fs.appendFileSync(path.join(stateDir, 'grok-menu.log'), `${rows[chosen]}\n`);
     const host = scenarioName === 'evil-host' ? 'cursor.com.evil.example' : 'cursor.com';
-    link = chosen === 1 ? `https://${host}/api/auth/login?${query}` : `https://${host}/loginDeepControl?${query}`;
+    link = chosen === 1 ? `https://${host}/api/auth/login?${query}` : `https://${host}/loginDeepControl?${own}`;
     out(`\x1b[32m✓\x1b[0m ${rows[chosen]}\r\n`);
     if (scenarioName !== 'no-link') out(`Open this URL in a browser to sign in:\r\n  ${link}\r\n`);
     if (chosen === 1) out('This sign-in goes through Cursor, so some pages may say Cursor.\r\n');

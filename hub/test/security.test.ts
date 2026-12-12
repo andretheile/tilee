@@ -658,7 +658,8 @@ describe('the sign-in link', () => {
   });
 
   it('for Grok Build, only the sign-in path on cursor.com: cursor.com serves all of Cursor', () => {
-    const good = 'https://cursor.com/api/auth/login?client=grok-cli&state=made-up';
+    const back = encodeURIComponent('/loginDeepControl?challenge=made-up&uuid=made-up&mode=login&redirectTarget=cli');
+    const good = `https://cursor.com/api/auth/login?redirect_uri=${back}&force_login=true`;
     const refused: [string, string][] = [
       ['Cursor\'s own sign-in page', 'https://cursor.com/loginDeepControl?state=made-up'],
       ['another Cursor path', 'https://cursor.com/settings'],
@@ -668,6 +669,11 @@ describe('the sign-in link', () => {
       ['plain http', 'http://cursor.com/api/auth/login'],
       ['another port', 'https://cursor.com:8443/api/auth/login'],
       ['the old vendor host', 'https://accounts.x.ai/device'],
+      ['no address to return to', 'https://cursor.com/api/auth/login?force_login=true'],
+      ['a return to another site', 'https://cursor.com/api/auth/login?redirect_uri=https%3A%2F%2Fevil.example%2FloginDeepControl%3F'],
+      ['a return to another site without a scheme', 'https://cursor.com/api/auth/login?redirect_uri=%2F%2Fevil.example%2FloginDeepControl%3F'],
+      ['a return to another page of Cursor', 'https://cursor.com/api/auth/login?redirect_uri=%2Fsettings'],
+      ['two addresses to return to', `https://cursor.com/api/auth/login?redirect_uri=${back}&redirect_uri=%2Fsettings`],
     ];
     for (const [why, url] of refused) expect(allowedSignInLink('grok', url), why).toBe(false);
     expect(allowedSignInLink('grok', good)).toBe(true);

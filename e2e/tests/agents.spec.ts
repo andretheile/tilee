@@ -106,7 +106,7 @@ test('a device-code sign-in shows the host and the code, and opens the link with
 
 test('Grok Build signs in through a link on cursor.com without a code, and then answers the chat', async ({ world }) => {
   // The link's query is made up: the runner shows the link on cursor.com/api/auth/login the CLI prints.
-  const link = 'https://cursor.com/api/auth/login?client=grok-cli&state=made-up';
+  const link = `https://cursor.com/api/auth/login?redirect_uri=${encodeURIComponent('/loginDeepControl?challenge=made-up&uuid=made-up&mode=login&redirectTarget=cli')}&force_login=true`;
   const { runner, page } = await connected(
     world,
     'grk',

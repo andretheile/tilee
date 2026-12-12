@@ -55,7 +55,7 @@
 //   and "Sign in with Grok", "▶" before the preselected one (Cursor's the first time; "the one used
 //   last" afterwards, its configuration reference), and redraws it after each key. After "Sign in
 //   with Grok" and Enter it prints "Open this URL in a browser to sign in:", a link
-//   https://cursor.com/api/auth/login?..., "This sign-in goes through Cursor, so some pages may say
+//   https://cursor.com/api/auth/login?redirect_uri=/loginDeepControl?...&force_login=true, "This sign-in goes through Cursor, so some pages may say
 //   Cursor." and "Waiting for the sign-in to finish...", with no code, and asks Cursor's server until
 //   the sign-in is approved. Without the chooser it prints at once Cursor's own sign-in page,
 //   https://cursor.com/loginDeepControl?..., which is never shown. The runner answers the menu with
@@ -124,6 +124,12 @@ export const GROK_SIGN_IN_ANSWERS = [
   { when: /^[ \t]*▶[ \t]*Sign in with Cursor\b/m, input: '\x1b[B' },
   { when: /^[ \t]*▶[ \t]*Sign in with Grok\b/m, input: '\r' },
 ] as const;
+
+/** The sign-in link names exactly one address to return to, Cursor's page for a program's sign-in. */
+function returnsToCursor(url: URL): boolean {
+  const back = url.searchParams.getAll('redirect_uri');
+  return back.length === 1 && back[0]!.startsWith('/loginDeepControl?');
+}
 
 /** Whether the run may search the web with its own tool: a builder always, an assistant from `search` on. */
 function searches(opts: InvocationOptions): boolean {
@@ -292,9 +298,10 @@ export const grok: Adapter = {
     command: 'grok',
     args: ['login', '--device-auth'],
     // Grok's own sign-in goes through cursor.com; Cursor's own sign-in page (/loginDeepControl) is
-    // never the link, and no code goes with it.
+    // never the link, and no code goes with it. The link returns to that page of Cursor's, which
+    // hands the login to the program: a path on cursor.com, never another site (seen with 2.0.15).
     hosts: ['cursor.com'],
-    isLink: (url) => url.pathname === '/api/auth/login',
+    isLink: (url) => url.pathname === '/api/auth/login' && returnsToCursor(url),
     answers: GROK_SIGN_IN_ANSWERS,
   },
   signOut: { command: 'grok', args: ['logout'] },

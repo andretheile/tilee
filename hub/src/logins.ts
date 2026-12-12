@@ -16,7 +16,8 @@
 // Google's sign-in, the same host for every Google application: its
 // link must also have Antigravity's own page as its return address. GitHub Copilot CLI's link is
 // exactly https://github.com/login/device. Grok Build's sign-in goes through cursor.com, whose own
-// pages are no link of it: its link has the path /api/auth/login.
+// pages are no link of it: its link has the path /api/auth/login and returns to Cursor's page that
+// hands the login to the program.
 
 import { reported, say, wire, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
@@ -53,12 +54,14 @@ export const SIGN_IN_HOSTS: Readonly<Record<AgentName, readonly string[]>> = {
  * Google's sign-in and Antigravity's own page as the address it returns to.
  * github.com serves all of GitHub, and the device sign-in is exactly /login/device; the
  * code is shown on the board, so nothing travels in the link.
- * cursor.com serves all of Cursor; Grok Build's sign-in through it is /api/auth/login.
+ * cursor.com serves all of Cursor; Grok Build's sign-in through it is /api/auth/login, and it
+ * returns to Cursor's own page that hands the login to the program (`redirectStart`: exactly one
+ * address to return to, which starts so; a path on cursor.com, never another site).
  */
-const SIGN_IN_LINK_RULES: Readonly<Partial<Record<AgentName, { paths: readonly string[]; redirectUri?: string; bare?: true }>>> = {
+const SIGN_IN_LINK_RULES: Readonly<Partial<Record<AgentName, { paths: readonly string[]; redirectUri?: string; redirectStart?: string; bare?: true }>>> = {
   antigravity: { paths: ['/o/oauth2/auth', '/o/oauth2/v2/auth'], redirectUri: 'https://antigravity.google/oauth-callback' },
   copilot: { paths: ['/login/device'], bare: true },
-  grok: { paths: ['/api/auth/login'] },
+  grok: { paths: ['/api/auth/login'], redirectStart: '/loginDeepControl?' },
 };
 
 /** Whether `url` may be shown as the sign-in link of `agent`. */
@@ -74,9 +77,10 @@ export function allowedSignInLink(agent: AgentName, url: string): boolean {
   if (!rule) return true;
   if (!rule.paths.includes(parsed.pathname)) return false;
   if (rule.bare && (parsed.search !== '' || parsed.hash !== '' || /[?#]/.test(url))) return false;
-  if (rule.redirectUri === undefined) return true;
+  if (rule.redirectUri === undefined && rule.redirectStart === undefined) return true;
   const back = parsed.searchParams.getAll('redirect_uri');
-  return back.length === 1 && back[0] === rule.redirectUri;
+  if (back.length !== 1) return false;
+  return rule.redirectUri !== undefined ? back[0] === rule.redirectUri : back[0]!.startsWith(rule.redirectStart!);
 }
 
 /** How long an ended sign-in is remembered (its id and user only), so a late step gets a clear answer. */

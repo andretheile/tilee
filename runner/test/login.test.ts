@@ -373,6 +373,8 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
 });
 
 describe('guided sign-in of Grok Build, with the stand-in grok', () => {
+  // The stand-in's link, as the real program's: it returns to Cursor's page for a program's sign-in.
+  const GROK_LINK = 'https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3DSTAND-IN-challenge%26uuid%3DSTAND-IN-uuid%26mode%3Dlogin%26redirectTarget%3Dcli&force_login=true';
   const menuChoices = (home: string) => fs.readFileSync(path.join(fakeState(home), 'grok-menu.log'), 'utf8').trim().split('\n');
   const answered = (s: Awaited<ReturnType<typeof setup>>) => s.log.events.filter((e) => e.event === 'login.answered').map((e) => e.fields.question);
 
@@ -381,7 +383,7 @@ describe('guided sign-in of Grok Build, with the stand-in grok', () => {
     expect(s.user.agents!.grok!).toMatchObject({ installed: true, signedIn: false });
     const login = await startLogin(s, 'grok');
     const link = await s.hub.waitFor(() => stepOf(login, 'link'), 10_000, 'link');
-    expect(link).toEqual({ step: 'link', url: 'https://cursor.com/api/auth/login?client=grok-cli&state=STAND-IN-state', userCode: null });
+    expect(link).toEqual({ step: 'link', url: GROK_LINK, userCode: null });
     // Cursor's row was preselected: Down once, then Enter once on Grok's row.
     expect(menuChoices(s.ws.home)).toEqual(['Sign in with Grok']);
     expect(answered(s)).toEqual([0, 1]);
@@ -393,7 +395,7 @@ describe('guided sign-in of Grok Build, with the stand-in grok', () => {
     expect(s.user.agents!.grok!.method).toBe('subscription');
     expect(fs.statSync(grokLoginFile(s.ws.home)).mode & 0o777).toBe(0o600);
     const everything = JSON.stringify([login.steps, s.user.events, s.user.outcomes, s.log.events]);
-    for (const text of ['STAND-IN-not-a-real-token', 'loginDeepControl', 'Choose a sign-in method']) expect(everything).not.toContain(text);
+    for (const text of ['STAND-IN-not-a-real-token', 'cursor.com/loginDeepControl', 'Choose a sign-in method']) expect(everything).not.toContain(text);
     const out = await call(s.hub, s.cookie, 'POST', '/api/agents/grok/logout');
     expect(out.status, JSON.stringify(out.json)).toBeLessThan(300);
     await s.hub.waitFor(() => s.user.agents?.grok?.signedIn === false, 15_000, 'signed out');
@@ -405,7 +407,7 @@ describe('guided sign-in of Grok Build, with the stand-in grok', () => {
     setControl(s.ws.home, { grokRow: 'grok' });
     const login = await startLogin(s, 'grok');
     const link = await s.hub.waitFor(() => stepOf(login, 'link'), 10_000, 'link');
-    expect(link).toEqual({ step: 'link', url: 'https://cursor.com/api/auth/login?client=grok-cli&state=STAND-IN-state', userCode: null });
+    expect(link).toEqual({ step: 'link', url: GROK_LINK, userCode: null });
     expect(menuChoices(s.ws.home)).toEqual(['Sign in with Grok']);
     expect(answered(s)).toEqual([1]);
     fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), '');
