@@ -256,6 +256,8 @@ export const HUB_SAID = {
   'problem.connector_waits': "this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board",
   'problem.connector_changed': "the files of this tile changed: the connector \"{connector}\" runs nothing of it until you say yes to them on the board",
   'problem.connector_offline': "this tile runs at the connector \"{connector}\", which is not connected; nothing of it runs until it is",
+  'problem.connector_page_account': "a page account has no connectors, so this tile's refresh script runs nowhere: remove runsAt, or keep the tile on your own board",
+  'problem.connector_refused': "this tile declares something a connector does not run; bin/board check says what",
   'problem.refresh_failed': "its refresh script failed at its last run: {message}",
   'problem.site_html': 'a site shows the files of sites/{name}/, not a document; this file is ignored',
   'problem.site_missing': 'the site "{name}" has not reached the hub: sites/{name}/ is missing, or bin/board check names what keeps it out',

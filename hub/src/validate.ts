@@ -763,10 +763,10 @@ function runsAtOf(raw: Record<string, unknown>, manifest: WidgetManifest, file: 
     problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
     return null;
   }
-  let refused = false;
+  const refusedFor: string[] = [];
   const refuse = (code: Parameters<typeof say>[0]) => {
     problems.push(problemOf('error', file, say(code)));
-    refused = true;
+    refusedFor.push(code);
   };
   const refresh = raw.refresh as Record<string, unknown>;
   if (refresh.database === true) refuse('problem.runs_at_database');
@@ -777,7 +777,7 @@ function runsAtOf(raw: Record<string, unknown>, manifest: WidgetManifest, file: 
   if (raw.queries !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_queries')));
   const reaches = reachesOf(raw.reaches);
   if (reaches === null) refuse('problem.runs_at_reaches');
-  return { connector: raw.runsAt, reaches: reaches ?? [], ...(refused ? { refused: true as const } : {}) };
+  return { connector: raw.runsAt, reaches: reaches ?? [], ...(refusedFor.length ? { refused: true as const, refusedFor } : {}) };
 }
 
 /** `reaches`: absent or a list of at most 8 `{ "name", "label" }`, each name once; null when it is not one. */

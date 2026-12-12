@@ -37,7 +37,7 @@ import { CONNECTOR_ID_PATTERN, homeAddressProblem, MAX_CONNECTOR_TILES, MAX_CONN
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
-import { problemOf, say } from './said.ts';
+import { problemOf, say, sentences, type Sentence } from './said.ts';
 import { declaredSecrets, reportSchema, SECRET_BODY_MAX, SECRET_LIMIT, wantedOf } from './secrets-api.ts';
 import {
   CONNECTOR_NAME_PATTERN,
@@ -49,6 +49,7 @@ import {
   type ConnectorTokenResponse,
   type Problem,
   type TileRunInfo,
+  type TileRunReason,
   type TileRunResponse,
   type TileRunState,
   type WidgetManifest,
@@ -81,25 +82,54 @@ interface TileStand {
   connector: string;
   row: ConnectorRow | null;
   state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason: Sentence | null;
 }
 
-/** Where each tile that names `runsAt` stands, by name. */
+/**
+ * Where each tile that names `runsAt` stands, by name. A page account has no connector by design
+ * (its people act for it; a connector is a person's own): its tiles are `refused`, and say so.
+ */
 async function tileStands(server: ServerParts, user: string): Promise<Map<string, TileStand>> {
   const marked = await markedTiles(server, user);
   const out = new Map<string, TileStand>();
+  const page = server.accounts.user(user)?.kind === 'page';
   for (const [widget, manifest] of marked) {
-    const others = [...marked].filter(([, m]) => m.runsAt!.connector === manifest.runsAt!.connector && !m.runsAt!.refused).map(([name]) => name);
+    const connector = manifest.runsAt!.connector;
+    if (page) {
+      out.set(widget, { widget, manifest, connector, row: null, state: 'refused', reason: say('problem.connector_page_account') });
+      continue;
+    }
+    const others = [...marked].filter(([, m]) => m.runsAt!.connector === connector && !m.runsAt!.refused).map(([name]) => name);
     const stand = server.connectors.tileState(user, widget, manifest, others);
-    if (stand) out.set(widget, { widget, manifest, ...stand });
+    if (stand) out.set(widget, { widget, manifest, ...stand, reason: stand.state === 'refused' ? refusalOf(manifest, connector) : null });
   }
   return out;
+}
+
+/** Why a tile of a person's account is `refused`: what its widget.json declares, or the limit of tiles. */
+function refusalOf(manifest: WidgetManifest, connector: string): Sentence {
+  const runsAt = manifest.runsAt!;
+  if (!runsAt.refused) return say('problem.connector_too_many', { connector, n: MAX_CONNECTOR_TILES });
+  const codes = (runsAt.refusedFor ?? []).filter((code): code is RunsAtCode => RUNS_AT_CODES.has(code as RunsAtCode));
+  // A board published before the codes were kept: the check says what.
+  return codes.length ? sentences(...codes.map((code) => say(code))) : say('problem.connector_refused');
+}
+
+type RunsAtCode = 'problem.runs_at_database' | 'problem.runs_at_files' | 'problem.runs_at_project' | 'problem.runs_at_connect' | 'problem.runs_at_jobs' | 'problem.runs_at_reaches';
+const RUNS_AT_CODES = new Set<RunsAtCode>(['problem.runs_at_database', 'problem.runs_at_files', 'problem.runs_at_project', 'problem.runs_at_connect', 'problem.runs_at_jobs', 'problem.runs_at_reaches']);
+
+/** A reason as the page gets it. */
+function reasonOf(stand: TileStand): { reason: TileRunReason } | Record<string, never> {
+  if (!stand.reason) return {};
+  return { reason: { message: stand.reason.text, ...(stand.reason.said ? { messageSaid: stand.reason.said } : {}) } };
 }
 
 /** `WidgetInfo.runsAt` for each tile that names `runsAt`: the owner's own board. */
 export async function tileRunInfos(server: ServerParts, user: string): Promise<Map<string, TileRunInfo>> {
   const out = new Map<string, TileRunInfo>();
   for (const stand of (await tileStands(server, user)).values()) {
-    out.set(stand.widget, { connector: stand.connector, connectorId: stand.row?.id ?? null, online: stand.row ? server.connectorTriggers.isOnline(stand.row.id) : false, state: stand.state });
+    out.set(stand.widget, { connector: stand.connector, connectorId: stand.row?.id ?? null, online: stand.row ? server.connectorTriggers.isOnline(stand.row.id) : false, state: stand.state, ...reasonOf(stand) });
   }
   return out;
 }
@@ -119,7 +149,8 @@ export async function connectorProblems(server: ServerParts, user: string): Prom
         problems.push(problemOf('error', file, say('problem.connector_missing', { connector })));
         break;
       case 'refused':
-        if (!stand.manifest.runsAt?.refused) problems.push(problemOf('error', file, say('problem.connector_too_many', { connector, n: MAX_CONNECTOR_TILES })));
+        // What the widget.json declares is a problem of its own already; the limit and a page account are not.
+        if (stand.reason && (!stand.manifest.runsAt?.refused || stand.row === null)) problems.push(problemOf('error', file, stand.reason));
         break;
       case 'no_files':
         problems.push(problemOf('warning', file, say('problem.connector_no_files', { connector })));
@@ -163,7 +194,7 @@ export async function refreshAtConnector(c: Context<Env>, ctx: HubContext, user:
     case 'no_connector':
       return apiError(c, 409, 'connector_missing', `"${widget}" runs at the connector "${name}", which this account does not have: the user makes it in Settings, Connectors`);
     case 'refused':
-      return apiError(c, 409, 'connector_refused', `"${widget}" cannot run at the connector "${name}": bin/board check says why`);
+      return apiError(c, 409, 'connector_refused', `"${widget}" cannot run at the connector "${name}": ${stand.reason?.text ?? 'bin/board check says why'}`);
     case 'no_files':
     case 'waits':
     case 'changed':
@@ -206,7 +237,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   const ownAccount = (c: Context<Env>): string | Response => {
     const user = server.accounts.user(c.get('user'));
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    if (c.get('actor') !== user.id || user.kind !== 'person') return apiError(c, 403, 'acting_for_another', 'connectors are for your own account only: stop acting for the page account first');
+    if (c.get('actor') !== user.id || user.kind !== 'person') return apiError(c, 403, 'connector_not_for_page_account', 'connectors are for your own account only: stop acting for the page account first');
     return user.id;
   };
   /** An account whose board lives on the hub has no scripts, so nothing for a connector to run. */
@@ -220,7 +251,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     c.json({ id: row.id, name: row.name, token, hubUrl: config.publicOrigin, createdAt: row.createdAt } satisfies ConnectorTokenResponse, 201);
   const tooManyTokens = (c: Context, user: string) => {
     c.header('Retry-After', String(Math.max(1, Math.ceil(tokensMade.retryAfterMs(user) / 1000))));
-    return apiError(c, 429, 'too_many_tokens', `at most ${CONNECTOR_TOKENS_PER_DAY} connector tokens a day are made for one account; try again tomorrow`);
+    return apiError(c, 429, 'too_many_connector_tokens', `at most ${CONNECTOR_TOKENS_PER_DAY} connector tokens a day are made for one account; try again tomorrow`);
   };
 
   // --- the person's side --------------------------------------------------------------------
@@ -242,7 +273,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
         online: server.connectorTriggers.isOnline(row.id),
         since: server.connectors.since(row.id),
         lastSeen: server.connectorTriggers.isOnline(row.id) ? new Date().toISOString() : row.lastSeen,
-        tiles: [...stands.values()].filter((s) => s.connector === row.name).map((s) => ({ widget: s.widget, title: s.manifest.title, state: s.state })),
+        tiles: [...stands.values()].filter((s) => s.connector === row.name).map((s) => ({ widget: s.widget, title: s.manifest.title, state: s.state, ...reasonOf(s) })),
         secrets: held.map(({ name, updatedAt }) => ({ name, updatedAt, usedBy: declared.get(name) ?? [] })),
         wanted: wantedOf(declared, new Set(held.map((s) => s.name))),
         publicKey: server.connectors.publicKey(row.id),
@@ -321,6 +352,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
       widget: stand.widget,
       title: stand.manifest.title,
       state: stand.state,
+      ...reasonOf(stand),
       digest: files ? run!.digest : null,
       commit: files ? run!.commit : null,
       files: (files ?? []).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((f) => ({ path: f.path, bytes: f.bytes.length, exec: f.exec, text: textOf(f.bytes) })),
@@ -338,7 +370,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (row instanceof Response) return row;
     const stand = await tileOf(c, user, row);
     if (stand instanceof Response) return stand;
-    if (stand.state === 'refused') return apiError(c, 409, 'connector_refused', `"${stand.widget}" cannot run at a connector: the board's problems say why`);
+    if (stand.state === 'refused') return apiError(c, 409, 'connector_refused', `"${stand.widget}" cannot run at a connector: ${stand.reason?.text ?? "the board's problems say why"}`);
     const run = server.connectors.tileRun(user, stand.widget);
     if (!run || run.connector !== row.name) return apiError(c, 409, 'no_files', `the workspace has not sent the files of "${stand.widget}" yet`);
     const body = await optionalJson(c);
@@ -355,7 +387,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const reaches: Record<string, string> = {};
     for (const [name, value] of entries) {
       const problem = homeAddressProblem(value);
-      if (problem) return apiError(c, 400, 'invalid_address', `${name}: ${problem}`);
+      if (problem) return c.json({ error: { code: 'invalid_home_address', message: `${name}: ${problem}`, place: name } }, 400);
       reaches[name] = (value as string).trim().toLowerCase();
     }
     server.connectors.approve(user, row.id, stand.widget, run.digest, reaches, c.get('actor') || user);
