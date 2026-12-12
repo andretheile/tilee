@@ -208,6 +208,11 @@ describe('board-start --connector\'s check of the rules file', () => {
     expect(lines.indexOf('meta skuid 1003 ip daddr { 127.0.0.11, 192.168.1.1 } meta l4proto { tcp, udp } th dport 53 accept')).toBeLessThan(lines.indexOf('meta skuid 1003 ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } counter reject'));
   });
 
+  it('takes a range given with an address inside it as that range, as the hub does', () => {
+    const raw = JSON.stringify({ version: 1, tiles: [{ widget: 'plug', user: 'home1', reaches: { lan: '192.168.1.20/24' } }] });
+    expect(boardStart(parse, raw)).toEqual({ ok: true, out: [['home1', 'plug', ['192.168.1.0/24']]] });
+  });
+
   it('with no tile, every home user is refused everything', () => {
     const text = boardStart(`out = m.home_rules_text(m.parse_home_rules(arg), ${JSON.stringify(UIDS)}, 1003, [])`, rulesText(NO_RULES)).out as string;
     expect(text).not.toMatch(/skuid 140\d .*accept/);
@@ -222,7 +227,8 @@ describe('board-start --connector\'s check of the rules file', () => {
       ['loopback', tile({ reaches: { plug: '127.0.0.1' } }), /not inside the ranges/],
       ['everything', tile({ reaches: { plug: '0.0.0.0/0' } }), /not inside the ranges/],
       ['a range larger than a home range', tile({ reaches: { plug: '192.0.0.0/2' } }), /not inside the ranges/],
-      ['a range with host bits', tile({ reaches: { plug: '192.168.1.20/24' } }), /no IP address or range/],
+      ['a prefix too long', tile({ reaches: { plug: '192.168.1.0/33' } }), /no IP address or range/],
+      ['a zone', tile({ reaches: { plug: 'fe80::1%eth0' } }), /no IP address or range/],
       ['root as the user', tile({ user: 'root' }), /user of its own/],
       ['work as the user', tile({ user: 'work' }), /user of its own/],
       ['a place that is no name', tile({ reaches: { 'Plug!': '192.168.1.20' } }), /places by name/],
@@ -575,6 +581,24 @@ describe('the runner as a connector', () => {
     hub.trigger({ id: 'tr-t', type: 'tiles' });
     await waitFor('the second restart', () => second.restarts.length > 0);
     expect((await readRules(second.rulesFile)).tiles[0]!.reaches).toEqual({ plug: '192.168.1.21' });
+  });
+
+  it('does not start again for rules the start program refused at this start: the tiles wait, and a change starts it again', async () => {
+    const hub = await connectorHub();
+    const dir = tmpDir('connector-');
+    offer(hub, 'plug', tileFiles('plug', PLUG_SCRIPT), { plug: '192.168.1.20' });
+    // As board-start leaves it after a refusal: the file moved aside, no rules applied.
+    const refused = path.join(dir, 'home', '.board', 'home-rules.json.refused');
+    fs.mkdirSync(path.dirname(refused), { recursive: true });
+    fs.writeFileSync(refused, rulesText(rulesFor(approvedTiles({ tiles: hub.tiles }).tiles, NO_RULES)));
+    const { log, restarts } = await startConnector(hub, { rules: 'none', dir });
+    await waitFor('the refusal', () => log.events.find((e) => e.event === 'connector.rules-refused'));
+    await waitFor('the plug\'s status', () => hub.statuses.some((s) => s.plug?.ok === false && /refused the addresses/.test(String(s.plug.message))));
+    expect(restarts).toEqual([]);
+    expect(hub.fileAsks).toEqual([]);
+    offer(hub, 'plug', tileFiles('plug', PLUG_SCRIPT), { plug: '192.168.1.21' });
+    hub.trigger({ id: 'tr-new', type: 'tiles' });
+    await waitFor('a restart', () => restarts.length > 0);
   });
 
   it('lets a script write its own tile\'s data only: another tile\'s data and every other command answer a sentence', async () => {

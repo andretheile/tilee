@@ -509,8 +509,11 @@ def home_address(value):
     """An address or a range (CIDR) wholly inside the home ranges, as a network; RulesError otherwise."""
     if not isinstance(value, str) or not value or len(value) > 64:
         raise RulesError('an address is text')
+    if not re.fullmatch(r'[0-9a-fA-F.:/]+', value):
+        raise RulesError(f'{value[:64]!r} is no IP address or range (CIDR); names are not taken')
     try:
-        net = ipaddress.ip_network(value, strict=True) if '/' in value else ipaddress.ip_network(ipaddress.ip_address(value))
+        # A range given with an address inside it (192.168.1.20/24) is that range, as the hub takes it.
+        net = ipaddress.ip_network(value, strict=False) if '/' in value else ipaddress.ip_network(ipaddress.ip_address(value))
     except ValueError:
         raise RulesError(f'{value[:64]!r} is no IP address or range (CIDR); names are not taken')
     if not any(net.version == home.version and net.subnet_of(home) for home in HOME_NETS):

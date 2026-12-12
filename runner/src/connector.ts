@@ -31,6 +31,7 @@ import {
   reachEnv,
   readRules,
   rulesFor,
+  rulesText,
   sameRules,
   TileRefused,
   writeRules,
@@ -240,6 +241,19 @@ export class Connector {
     const { tiles, skipped } = approvedTiles(body);
     if (skipped.length) this.log.warn('connector.tiles-skipped', { tiles: skipped.join(',') });
     const rules = rulesFor(tiles, this.applied);
+    if (!sameRules(rules, this.applied) && (await this.refusedBefore(rules))) {
+      // The start program refused exactly these rules at this start (they are in .refused): a new
+      // start would refuse them again, again and again. Nothing runs until the hub's answer changes.
+      const error = 'the connector\'s start program refused the addresses of its tiles (its log says why); nothing runs here until they change';
+      this.log.warn('connector.rules-refused', { tiles: rules.tiles.map((t) => `${t.widget}:${t.user}`).join(',') || 'none', effect: 'no tile runs until the tiles or their addresses change' });
+      if (!this.seeded) await this.seed();
+      this.scheduler.sync(new Map(tiles.map((t) => [t.widget, { widget: t.widget, command: '', error }])));
+      if (!this.started) {
+        this.started = true;
+        this.scheduler.start();
+      }
+      return;
+    }
     if (!sameRules(rules, this.applied)) {
       // The filter is set once, as root, at the start: new addresses need a new start.
       await writeRules(this.opts.rulesFile, rules);
@@ -259,6 +273,12 @@ export class Connector {
       this.scheduler.start();
     }
     this.log.info('connector.tiles', { tiles: tiles.map((t) => `${t.widget}@${t.digest.slice(0, 12)}`).join(',') || 'none' });
+  }
+
+  /** Whether the start program moved exactly these rules aside (board-start's `.refused`). */
+  private async refusedBefore(rules: HomeRules): Promise<boolean> {
+    const refused = await fs.readFile(`${this.opts.rulesFile}.refused`, 'utf8').catch(() => null);
+    return refused === rulesText(rules);
   }
 
   /** The hub's stored status of the tiles' last runs, before their first run here. */
