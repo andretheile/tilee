@@ -229,7 +229,7 @@ Each part is switched on by adding its compose file to `COMPOSE_FILE` in `.env` 
 
 ### Mail
 
-With mail, the hub sends codes that prove a mail address, and a few mails about an account: a new account can register with its address, people sign in with their address or their handle, a forgotten password is set again with a code, and an account without an address can add one. A code only proves that an address is the person's; it never signs anyone in. Every mail is plain text from `MAIL_FROM`, without a reply address and without a link that signs anyone in. Without mail, an invitation asks for a handle and a password, everyone signs in with a handle, and a new password comes from `reset-password`.
+With mail, the hub sends codes that prove a mail address, and a few mails about an account: a new account can register with its address, people sign in with their address or their handle, a forgotten password is set again with a code, and an account without an address can add one. A code only proves that an address is the person's; it never signs anyone in. Every mail is plain text from `MAIL_FROM`, without a reply address and without a link that signs anyone in. Without mail, an invitation asks for a name, a handle and a password, everyone signs in with a handle, and a new password comes from `reset-password`.
 
 **What you need.** A relay that takes SMTP submission with a login (a transactional mail service, or the SMTP server of a mail host): its host name, its port (587 with STARTTLS or 465 with TLS), a login, and a sender address on a domain you control, such as `no-reply@example.org`. The hub never sends in plain text and checks the relay's certificate against the authorities Node knows; a self-signed one is refused.
 
@@ -298,7 +298,7 @@ docker exec board-hub node hub/dist/admin.js mail-status
 
 **An account's address.** The page cannot remove an address; `remove-address <handle>` in the admin CLI does, and the account then signs in with its handle and gets a new password from `reset-password`.
 
-**Switching it off.** Take `compose.mail.yaml` (and `compose.privacy.yaml`) out of `COMPOSE_FILE` and run `scripts/up --no-build`. Invitations ask for a handle and a password again; stored addresses stay, and their accounts still sign in with them.
+**Switching it off.** Take `compose.mail.yaml` (and `compose.privacy.yaml`) out of `COMPOSE_FILE` and run `scripts/up --no-build`. Invitations ask for a name, a handle and a password again; stored addresses stay, and their accounts still sign in with them.
 
 ### The imprint
 
@@ -688,7 +688,7 @@ A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refres
    docker compose -f compose.connector.yaml up -d --build
    ```
 
-   This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-connector:local` (`TILEE_CONNECTOR_IMAGE` names another); it is never pulled from a registry. A workspace on the same computer keeps its own image, `tilee-workspace:local`, with its agents.
+   This builds the workspace's image here without agent programs (each `WITH_<CLI>` build argument at 0) as `tilee-connector:local` (`TILEE_CONNECTOR_IMAGE` names another); it is never pulled from a registry. A workspace on the same computer keeps its own image, `tilee-workspace:local`, with its agents.
 4. **See that it is connected**: `docker compose -f compose.connector.yaml logs -f connector` shows `packet-filter` (the start program set the filter), then `connector.connected` and `connector.tiles` with the tiles it runs; the page shows the connector online. A tile the person says yes to, or one whose addresses change, ends the runner with `connector.restart` (code 75) and Docker starts the container again with the new filter, in a second or two.
 5. **Stop** with `docker compose -f compose.connector.yaml stop`; `down` removes the containers and keeps the volume `connector-home` (the token, the connector's secrets and their key); `down -v` deletes it, and the secrets must then be entered again.
 6. **A new token**: write it into `connector-token` and run `up -d` again. **Updating**: `git pull`, then `up -d --build`.

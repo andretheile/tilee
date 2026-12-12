@@ -1,5 +1,5 @@
-# The workspace image without agent programs (WITH_AGENTS=0 in compose.workspace.yaml: every
-# WITH_<CLI> at 0), built for x86-64 and for arm64, each on a runner of its own architecture
+# The workspace image without agent programs (each WITH_<CLI> build argument at 0, as
+# compose.connector.yaml builds it), built for x86-64 and for arm64, each on a runner of its own architecture
 # (GitHub's free ubuntu-24.04-arm for arm64, no emulation), and never published: that is
 # workspace-image-publish.yml's. It runs only when something that goes into the image changes, on a
 # push to dev, on a pull request and by hand; Docker's layers are kept in GitHub's cache, one scope

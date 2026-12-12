@@ -43,7 +43,8 @@ if (!fs.existsSync(target)) {
   console.log(`${shown(target)} already exists; leaving its files alone`);
 }
 
-// .board/config.json tells bin/board where the hub is. Keep any other keys (later: a token).
+// .board/config.json tells bin/board where the hub is ("hubUrl"); any other key, such as the
+// "token" bin/board takes when BOARD_TOKEN is not set, is kept as it is.
 const configFile = path.join(target, '.board', 'config.json');
 let config = {};
 try {
