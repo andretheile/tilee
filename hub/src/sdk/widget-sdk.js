@@ -41,6 +41,69 @@
     ['--board-glow', 'glow', ''],
   ];
 
+  /**
+   * What every tile gets before its own styles: the board's type on the body, tabular figures, a
+   * type scale, two spacing steps and a few parts (`t-` classes). It sits in the cascade layer
+   * `board`, which comes first and so loses to every rule the tile writes itself, layered or not.
+   */
+  var BASE_CSS = `@layer board {
+  :root {
+    --t-xs: 11px; --t-s: 12px; --t-m: 13px; --t-l: 14px; --t-xl: 18px;
+    --t-2xl: clamp(24px, 9vmin, 36px);
+    --t-gap-s: 6px; --t-gap: 10px;
+    --t-radius: calc(var(--board-radius, 14px) * 0.5);
+  }
+  body {
+    font: var(--t-m)/1.4 var(--board-font, system-ui, sans-serif);
+    color: var(--board-fg);
+    background: var(--board-surface);
+  }
+  *, ::before, ::after { font-variant-numeric: tabular-nums; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
+
+  .t-muted { color: var(--board-muted); }
+  .t-label {
+    margin: 0; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.05em;
+    text-transform: uppercase; color: var(--board-muted);
+  }
+  .t-row { display: flex; align-items: center; gap: var(--t-gap); padding: 7px 0; }
+  .t-row + .t-row { border-top: 1px solid var(--board-border); }
+  .t-chip {
+    display: inline-block; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+    font-size: var(--t-s); font-weight: 600; color: var(--board-fg);
+    background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface));
+  }
+  .t-button {
+    box-sizing: border-box; padding: 5px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    border: 1px solid var(--board-border); background: var(--board-surface); color: var(--board-fg); font-weight: 600;
+  }
+  .t-button:hover { border-color: var(--board-accent); }
+  .t-button:disabled { cursor: default; opacity: 0.6; }
+  .t-primary, .t-primary:hover { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
+  .t-field {
+    box-sizing: border-box; width: 100%; min-width: 0; padding: 6px 8px; outline: none;
+    border: 1px solid var(--board-border); border-radius: var(--t-radius); background: var(--board-bg); color: var(--board-fg);
+  }
+  .t-field:focus { border-color: var(--board-accent); }
+  .t-field::placeholder { color: var(--board-muted); }
+  .t-empty {
+    flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px;
+    text-align: center; color: var(--board-muted);
+  }
+  .t-empty strong { color: var(--board-fg); font-weight: 600; }
+  .t-empty svg {
+    width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
+    stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  }
+  /* A finger: 44 pixels to touch, and 16 pixels of text in a field, below which a phone zooms in. */
+  @media (pointer: coarse) {
+    .t-button, .t-field { min-height: 44px; }
+    .t-field { font-size: 16px; }
+  }
+}`;
+
   var shell = window.parent;
   var shellOrigin = config.shellOrigin;
   var root = document.documentElement;
@@ -661,6 +724,12 @@
   });
 
   Object.defineProperty(window, 'board', { value: board, writable: false, enumerable: true, configurable: false });
+  // The base goes first into the head, so that its layer is the first one named, the lowest.
+  var base = document.createElement('style');
+  base.setAttribute('data-board-base', '');
+  base.textContent = BASE_CSS;
+  var head = document.head || root;
+  head.insertBefore(base, head.firstChild);
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {

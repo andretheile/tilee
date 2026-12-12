@@ -37,6 +37,8 @@ describe('widget SDK source', () => {
       readyState: 'complete',
       documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
     };
     // A theme in `auto` on a dark system.
     const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet({ ...DEFAULT_THEME, mode: 'auto' }) });
@@ -73,6 +75,8 @@ describe('widget SDK source', () => {
       readyState: 'complete',
       documentElement: { style: { setProperty: (k: string, v: string) => props.set(k, v), removeProperty: (k: string) => props.delete(k), colorScheme: '' } },
       addEventListener: () => {},
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
     };
     const win: Record<string, unknown> = { parent: { postMessage: () => {} }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
     const theme = { ...themeBase('soft'), mode: 'light' as const, fontSize: 'large' as const, background: { kind: 'gradient' as const, preset: 'dusk' as const }, tileOpacity: 0.7 };
@@ -115,6 +119,8 @@ function fakePage() {
     readyState: 'complete',
     documentElement: { style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
     addEventListener: () => {},
+    createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+    head: { firstChild: null, insertBefore: () => {} },
   };
   const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
   new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
