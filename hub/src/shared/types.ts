@@ -174,11 +174,6 @@ export interface NowResponse {
   entries: NowItem[];
 }
 
-/** `PUT /api/now` */
-export interface NowUpdate {
-  entries: { widget: string; reason?: string; until: string }[];
-}
-
 /** How a main tile presents its bundled sub-tiles: drill-down topic sub-board or in-place tabs. */
 export type SubTileMode = 'drill' | 'tabs';
 export const SUB_TILE_MODES = ['drill', 'tabs'] as const;
@@ -511,7 +506,6 @@ export const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'in
 export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
-export const PROJECT_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
 
 /** Why `name` cannot be a project's name; null when it can. */
 export function projectNameProblem(name: unknown): string | null {
@@ -1851,9 +1845,6 @@ export interface PrivacyResponse {
   text: string;
 }
 
-/** `GET /api/imprint`: the imprint as its file has it (Markdown), as the privacy notice's. */
-export type ImprintResponse = PrivacyResponse;
-
 /**
  * `GET /api/terms`: the terms of use as their file has them, and the SHA-256 of the
  * file's bytes (hex). Every acceptance sends this hash back, so that the hub keeps the text the page
@@ -2037,20 +2028,6 @@ export interface CheckResponse {
   runtimeErrors: RuntimeError[];
   /** How many browsers have the user's board open. With none, nobody can report a runtime error. */
   viewers: number;
-}
-
-/** `POST /api/widget-errors` */
-export interface WidgetErrorReport {
-  widget: string;
-  message: string;
-  stack?: string;
-  /** Server mode: the view the widget was shown in; `draft` when left out. */
-  view?: BoardView;
-}
-
-export interface ApiErrorBody {
-  /** `messageSaid`: only where the message is a sentence for a person that says more than the code. */
-  error: { code: string; message: string; messageSaid?: Said };
 }
 
 // --- what the hub and the runner say to a person ----------------------------------------------
@@ -2700,21 +2677,6 @@ export const INTERNET_LEVEL_TEXT: Record<InternetLevel, string> = {
   open: 'Web search and any page: a run that was steered could send what it can read anywhere.',
 };
 
-/** Each level's short name on the page. */
-export const INTERNET_LEVEL_NAMES: Record<InternetLevel, string> = {
-  off: 'Off',
-  search: 'Search',
-  sites: 'Search and your sites',
-  open: 'Any page',
-};
-
-/** What the proposal card of a routine says of its own level, when a token gave it one other than `off`. */
-export const ROUTINE_INTERNET_WANTS: Record<Exclude<InternetLevel, 'off'>, string> = {
-  search: 'This routine wants to search the web.',
-  sites: 'This routine wants to open pages on your listed sites.',
-  open: 'This routine wants to open any page on the internet.',
-};
-
 /**
  * What an agent does with a level, by the levels its runner says it can give here: gives it;
  * gives the most open level it lists that is not more open than asked; or, when it
@@ -2796,12 +2758,6 @@ export interface ModelsResponse {
   /** The levels used until the user chooses: `search` for the assistant, `off` for routines. */
   internetDefaults: Omit<InternetSettings, 'sites'>;
 }
-
-/**
- * `PUT /api/agents/models`: the kinds left out stay as they are; null for a kind is its default.
- * `internet` changes the levels and the list of sites given; it needs no `agent`.
- */
-export type ModelsUpdate = ({ agent: AgentName } & Partial<Record<RunKind, RunSetting | null>>) | { internet: Partial<InternetSettings> };
 
 /** `POST /api/agents/logins/:login/code`: the pasted code, encrypted for the runner. */
 export interface EncryptedCode {
@@ -3385,12 +3341,6 @@ export interface PageResponse {
   frameHosts: string[];
 }
 
-/** `GET /api/pages/:handle/events` */
-export type PageEvent =
-  | { event: 'widget'; data: { name: string; revision: string } }
-  | { event: 'data'; data: { name: string; data: unknown; updatedAt: string; by: DataBy } }
-  | { event: 'page'; data: Record<string, never> };
-
 /** `GET /api/explore` */
 export interface ExploreResponse {
   pages: { id: string; name: string; about: string; kind: AccountKind }[];
@@ -3820,13 +3770,6 @@ export interface PreparedOffer {
   entry: string | null;
   /** The project of packages that goes with it, from the owner's record now; null for none. */
   project: EntryProjectView | null;
-}
-
-/** `POST /api/library`. */
-export interface OfferRequest {
-  widget: string;
-  consent: string;
-  shown: string;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */

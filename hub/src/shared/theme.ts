@@ -15,7 +15,6 @@
 // checks all of this for every preset, both modes and a spread of accents.
 
 import type {
-  ThemeBackground,
   ThemeDensity,
   ThemeFile,
   ThemeFont,
@@ -737,11 +736,6 @@ export function themeTokenSet(theme: ThemeFile): ThemeTokenSet {
  */
 export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
   return { ...theme, background: { kind: 'none' }, tileOpacity: 1 };
-}
-
-/** The background of a theme, or none. */
-export function themeBackground(theme: ThemeFile | undefined): ThemeBackground {
-  return theme?.background ?? { kind: 'none' };
 }
 
 /**
