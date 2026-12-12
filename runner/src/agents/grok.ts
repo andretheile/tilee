@@ -68,16 +68,13 @@
 //   thinking level: `--reasoning-effort <level>`, the levels of its configuration reference; a
 //   model without levels ignores it ("has no effort levels; ignoring --effort").
 
-import { activityEvent, classifyText, describeToolSaid, failureFromExit, reportedModel, truncate } from './common.ts';
+import { activityEvent, classifyText, describeToolSaid, failureFromExit, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_GROK_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'Grok Build';
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
  * Added to every start of Grok Build by the runner: its runs, its sign-in, its status. No update,

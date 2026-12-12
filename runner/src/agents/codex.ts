@@ -68,7 +68,7 @@
 // stand-in model, without account or network, are in runner/test/containers.test.ts.
 
 import { IMAGE_CODEX_HOME } from '../exec.ts';
-import { classifyText, failureFromExit, truncate, activityEvent, describeToolSaid } from './common.ts';
+import { classifyText, failureFromExit, truncate, activityEvent, describeToolSaid, type Json, obj, str } from './common.ts';
 import { detailOf, RUNNER_SAID, say, type Sentence } from '../said.ts';
 import type { Adapter, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
@@ -79,9 +79,6 @@ const LABEL = 'Codex';
  */
 export const BRIDGE_DEADLINE_MS = 20_000;
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** `/bin/bash -lc 'git status'` is shown as `git status`. */
 function unwrapShell(command: string): string {

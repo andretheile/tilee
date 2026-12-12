@@ -112,14 +112,11 @@ import { detailOf, say, type RunnerCode } from '../said.ts';
 import path from 'node:path';
 import { IMAGE_AGY_HOME, IMAGE_AGY_LOGIN, IMAGE_AGY_REFUSE, IMAGE_AGY_SHARE } from '../exec.ts';
 import { cleanModelList, looksPrivate } from '../model-names.ts';
-import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeToolSaid } from './common.ts';
+import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeToolSaid, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'Antigravity CLI';
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 export class AntigravityParser implements RunParser {
   sessionId: string | null = null;
@@ -281,20 +278,6 @@ function isAgyLink(url: URL): boolean {
   return SIGN_IN_PATHS.has(url.pathname) && back.length === 1 && back[0] === AGY_REDIRECT && !url.hash;
 }
 
-/** What board-agy-login says: never anything of the file, only its state and a fixed word. */
-type LoginAnswer = { state: 'signed-in'; stamp: string } | { state: 'signed-out'; why: string } | { state: 'unknown'; why: string };
-
-function readAnswer(stdout: string): LoginAnswer | null {
-  try {
-    const a = JSON.parse(stdout.trim()) as Record<string, unknown>;
-    if (a.state === 'signed-in' && typeof a.stamp === 'string' && /^[0-9a-f]{16}$/.test(a.stamp)) return { state: 'signed-in', stamp: a.stamp };
-    if ((a.state === 'signed-out' || a.state === 'unknown') && typeof a.why === 'string') return { state: a.state, why: a.why };
-  } catch {
-    /* not an answer */
-  }
-  return null;
-}
-
 /** Our own words for a login file whose form the runner does not know (board-agy-login's `why`). */
 const UNKNOWN_DETAIL: Readonly<Record<string, RunnerCode>> = {
   link: 'agent.antigravity.link',
@@ -380,7 +363,7 @@ export function antigravityAdapter(options: AntigravityOptions = {}): Adapter {
   const look = async (run: RunCommand): Promise<LoginAnswer | null> => {
     const [command, args] = call('status');
     const result = await run(command, args, { timeoutMs: 20_000 });
-    return result.code === 0 ? readAnswer(result.stdout) : null;
+    return result.code === 0 ? readLoginAnswer(result.stdout) : null;
   };
 
   return {

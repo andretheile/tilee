@@ -56,16 +56,13 @@
 //   `opencode auth login` (docker/README.md). It has no sign-in the runner could drive with a link
 //   (API keys and models of one's own only; no vendor's subscription sign-in).
 
-import { activityEvent, classifyText, describeToolSaid, failureFromExit, kindFromStatus, reportedModel, truncate } from './common.ts';
+import { activityEvent, classifyText, describeToolSaid, failureFromExit, kindFromStatus, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_OPENCODE_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, ErrorKind, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'OpenCode';
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The image's folder that is OpenCode's configuration folder in every start. */
 const IMAGE_OPENCODE_XDG = '/opt/board/opencode/xdg';
