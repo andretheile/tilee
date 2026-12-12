@@ -76,7 +76,7 @@ export interface ConnectorOptions {
   secretsFile: string;
   /** In a container: the socket the start program set up for bin/board. */
   socket?: { listen: string; inner: string; listenFd: number | null };
-  /** The environment a script starts from (no token in it). */
+  /** The environment a script starts from, already without RUNNER_KEYS (runConnector). */
   scriptEnv: NodeJS.ProcessEnv;
   /** The rules changed: the runner ends with RESTART_CODE. */
   onRestart: (reason: string) => void;
@@ -121,7 +121,7 @@ export class Connector {
     // A script's BOARD_SECRETS_OUT is in its own user's folder in a container (the image's
     // /run/board/home-out/<user>), in a private folder of the runner's without users.
     this.store = new SecretStore(opts.secretsFile, opts.log);
-    const launcher = createLauncher(withoutRunnerKeys(opts.scriptEnv), 3000, opts.exec.spawner('script'), (user) => opts.exec.spawner(user));
+    const launcher = createLauncher(opts.scriptEnv, 3000, opts.exec.spawner('script'), (user) => opts.exec.spawner(user));
     const launch: Launch = (spec, extraEnv) => {
       const place = this.places.get(spec.widget);
       const env: Record<string, string> = { ...extraEnv, ...(place?.env ?? {}), BOARD_SOCKET: this.socket.path };
@@ -405,11 +405,4 @@ export class Connector {
       }
     }
   }
-}
-
-/** What the start program gives the runner and no script gets. */
-function withoutRunnerKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const out = { ...env };
-  for (const key of ['BOARD_TOKEN', 'BOARD_TOKEN_FILE', 'BOARD_EXEC_DIR', 'BOARD_FRONT_FD', 'BOARD_ROLE', 'BOARD_UNSEPARATED_FOR_TESTS']) delete out[key];
-  return out;
 }

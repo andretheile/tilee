@@ -36,6 +36,50 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
+/**
+ * The variable that lets the test suite start a runner without separate users.
+ * Only tests set it; the image's start program, compose.workspace.yaml and every command the page or
+ * the docs show never do.
+ */
+export const UNSEPARATED_FOR_TESTS = 'BOARD_UNSEPARATED_FOR_TESTS';
+
+/**
+ * What the start program gives the runner, and the runner's own settings: no process the runner
+ * starts (a script, a job, an agent's CLI) gets any of them, in a workspace and in a connector alike.
+ */
+export const RUNNER_KEYS: readonly string[] = [
+  // The token and the file it is in: bin/board reaches the hub through the runner's socket.
+  'BOARD_TOKEN',
+  'BOARD_TOKEN_FILE',
+  // The runner's own folder, the descriptors the start program hands it (the page's socket, the
+  // database's supervisor) and whether it runs as a connector.
+  'BOARD_EXEC_DIR',
+  'BOARD_FRONT_FD',
+  'BOARD_DB_FD',
+  'BOARD_ROLE',
+  // What the runner checks and keeps itself: the file space's state, the allowance, the one host
+  // the token may go to over plain http.
+  'BOARD_FILES_STATE',
+  'BOARD_ALLOWANCE',
+  'BOARD_HUB_PLAIN_HTTP_HOST',
+  // Settings of the test suite: a runner without separate users, and a stand-in git host for projects.
+  UNSEPARATED_FOR_TESTS,
+  'BOARD_PROJECTS_TEST_HOSTS',
+  'BOARD_PROJECTS_TEST_CA',
+  'BOARD_PROJECTS_TEST_PYPI',
+];
+
+/**
+ * An environment without RUNNER_KEYS. With `token`, also without any variable whose value is the
+ * token, whatever its name: an agent's CLI gets this, so that a token copied into another variable
+ * still does not reach it.
+ */
+export function withoutRunnerKeys(env: NodeJS.ProcessEnv, token?: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(env)) if (!RUNNER_KEYS.includes(key) && (token === undefined || value !== token)) out[key] = value;
+  return out;
+}
+
 /** An environment without the tokens: no script ever gets one. */
 export function withoutTokens(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out = { ...env };

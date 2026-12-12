@@ -49,7 +49,7 @@ import { MAX_HISTORY, WIDGET_NAME } from './limits.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { readConnect, readJob, readRefreshEntries, type JobSpec, type ScriptSpec } from './manifest.ts';
-import type { Launch, ScriptHandle, ScriptSlot } from './process.ts';
+import { withoutRunnerKeys, type Launch, type ScriptHandle, type ScriptSlot } from './process.ts';
 import { MAX_OFFERS, offerInFolder, offersAt, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { parseTake, takeEntry } from './take.ts';
@@ -234,13 +234,6 @@ export interface RunnerOptions {
 }
 
 type Trigger = { id: string; type: string } & Record<string, unknown>;
-
-/** An environment without the workspace token, under whatever name. */
-function withoutToken(env: NodeJS.ProcessEnv, token: string): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(env)) if (key !== 'BOARD_TOKEN' && value !== token) out[key] = value;
-  return out;
-}
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
@@ -472,7 +465,7 @@ export class Runner {
           redact: (text: string) => store.redact(text),
         }
       : null;
-    this.cli = this.agents ? commandRunner(withoutToken(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
+    this.cli = this.agents ? commandRunner(withoutRunnerKeys(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
     // A CLI is asked for its account's models only while its runs may start and none is going (two
     // starts of it at once might both renew its login file).
     this.monitor = this.agents && this.cli ? new AgentMonitor(this.agents.adapters, this.cli, this.log, (agent) => !!this.access && this.access.refusal(agent) === null && !this.chat?.agentGoing(agent)) : null;
@@ -1771,7 +1764,7 @@ export class Runner {
     const session = new LoginSession({
       id: login,
       adapter,
-      env: withoutToken(this.agents.cliEnv, this.hub.token),
+      env: withoutRunnerKeys(this.agents.cliEnv, this.hub.token),
       cwd: this.exec.ids ? this.exec.home(user) : this.agents.home,
       spawn: this.exec.spawner(user),
       send: (step) => outbox.push(step),
