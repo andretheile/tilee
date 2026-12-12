@@ -23,3 +23,5 @@ imprint.md
 terms.md
 # The workspace token of a workspace on one's own computer (compose.workspace.yaml).
 workspace-token
+# The token of a connector at home (compose.connector.yaml).
+connector-token

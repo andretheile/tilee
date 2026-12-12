@@ -24,10 +24,12 @@
 # are mounted. What they hold keeps its content; only owners and modes are put right. Running this
 # again is always safe.
 #
-#   board-prep forward [--token-stdin | --token-file FILE]
+#   board-prep forward [--connector] [--token-stdin | --token-file FILE]
 #       prepare; with --token-stdin also write the workspace token (one line on stdin) into the
 #       runner's file; with --token-file, the first line of FILE (the file compose.workspace.yaml
-#       hands the preparing container as a secret, so that the token is in no environment)
+#       hands the preparing container as a secret, so that the token is in no environment). With
+#       --connector the token is a connector's (bc_, compose.connector.yaml's connector-prep), and
+#       goes into the runner's file connector-token, which board-start --connector reads.
 
 import errno
 import grp
@@ -54,6 +56,9 @@ FILES = '/files'
 # The folder of kept originals, a sub-folder of the file space's volume mounted on its own.
 KEPT = 'kept'
 TOKEN = re.compile(r'^bw_[A-Za-z0-9_-]{43}$')
+CONNECTOR_TOKEN = re.compile(r'^bc_[A-Za-z0-9_-]{43}$')
+# What the token is and where it goes: a workspace's, or with --connector a connector's.
+KIND = {'pattern': TOKEN, 'file': 'workspace-token', 'what': 'workspace token', 'form': 'bw_ and 43 characters, from Settings, Workspace'}
 
 
 def say(text):
@@ -265,7 +270,7 @@ def write_token(token):
         fds.append(open_folder(fds[-1], os.path.basename(runner.pw_dir)))
         fds.append(open_folder(fds[-1], '.board', owner))
         folder = fds[-1]
-        tmp = f'.workspace-token.{os.getpid()}.tmp'
+        tmp = f'.{KIND["file"]}.{os.getpid()}.tmp'
         try:
             os.unlink(tmp, dir_fd=folder)
         except FileNotFoundError:
@@ -276,7 +281,7 @@ def write_token(token):
             f.flush()
             os.fsync(f.fileno())
             os.fchown(f.fileno(), *owner)
-        os.rename(tmp, 'workspace-token', src_dir_fd=folder, dst_dir_fd=folder)
+        os.rename(tmp, KIND['file'], src_dir_fd=folder, dst_dir_fd=folder)
     finally:
         for fd in reversed(fds):
             os.close(fd)
@@ -468,22 +473,25 @@ def read_token_file(name):
     try:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError as e:
-        fail(f'the workspace token file {name} cannot be opened ({errno.errorcode.get(e.errno, e.errno)}): '
-             'save the token in it first, readable only by you (docs: "A workspace on your own computer")')
+        fail(f'the {KIND["what"]} file {name} cannot be opened ({errno.errorcode.get(e.errno, e.errno)}): '
+             'save the token in it first, readable only by you (docker/README.md)')
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            fail(f'the workspace token file {name} is not a plain file')
+            fail(f'the {KIND["what"]} file {name} is not a plain file')
         data = os.read(fd, 4096)
     finally:
         os.close(fd)
     token = data.decode('utf-8', 'replace').splitlines()[0].strip() if data.strip() else ''
-    if not TOKEN.match(token):
-        fail(f'the first line of {name} does not look like a workspace token (bw_ and 43 characters, from Settings, Workspace)')
+    if not KIND['pattern'].match(token):
+        fail(f'the first line of {name} does not look like a {KIND["what"]} ({KIND["form"]})')
     return token
 
 
 def main(argv):
     args = list(argv)
+    if '--connector' in args:
+        args.remove('--connector')
+        KIND.update(pattern=CONNECTOR_TOKEN, file='connector-token', what='connector token', form='bc_ and 43 characters, from Settings, Connectors')
     token_stdin = '--token-stdin' in args
     args = [a for a in args if a != '--token-stdin']
     token_file = None
@@ -494,15 +502,15 @@ def main(argv):
         if not token_file or token_stdin:
             fail('--token-file takes a file, and not together with --token-stdin')
     if args != ['forward']:
-        print('usage: board-prep forward [--token-stdin | --token-file FILE]', file=sys.stderr)
+        print('usage: board-prep forward [--connector] [--token-stdin | --token-file FILE]', file=sys.stderr)
         return 2
     if os.geteuid() != 0:
         fail('runs as root, in the short-lived container that scripts/add-workspace starts')
     token = None
     if token_stdin:
         token = sys.stdin.readline().strip()
-        if not TOKEN.match(token):
-            fail('the workspace token on stdin does not look like one (bw_ and 43 characters)')
+        if not KIND['pattern'].match(token):
+            fail(f'the {KIND["what"]} on stdin does not look like one ({KIND["form"]})')
     elif token_file is not None:
         token = read_token_file(token_file)
     forward(token)

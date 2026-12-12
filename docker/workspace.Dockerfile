@@ -543,6 +543,29 @@ RUN groupadd --gid 1200 project-read \
  && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
  && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-project \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+# The users of a connector's tiles (compose.connector.yaml, runner/src/connector.ts): home1 to
+# home4 (uids 1401 to 1404, each with its own group of the same number), one per tile the person
+# said yes to, so that no tile reads another's files and each reaches only its own addresses
+# (board-start --connector sets that filter by these users). Each has an exec service only the
+# runner may ask (ask-home<n>, 1411 to 1414), a home of its own in the container's layer
+# (/var/lib/board/homes/home<n>, 0700), and like a project's user a folder for its scripts'
+# BOARD_SECRETS_OUT (/run/board/home-out/home<n>, runner:home<n>, 2710). The runner is in each
+# home<n> group, to give a tile's files to its user's group; the tile's user reads them and changes
+# none. They reach the runner's socket for bin/board (ask-runner) and run the shells (shell); not
+# the database, not the file space. In a workspace nothing runs as them.
+RUN install -d -m 0711 -o root -g root /run/board/home-out \
+ && install -d -m 0755 -o root -g root /var/lib/board/homes \
+ && for n in 1 2 3 4; do \
+      groupadd --gid "$((1410 + n))" "ask-home${n}" \
+   && useradd --uid "$((1400 + n))" --user-group --no-create-home --home-dir "/var/lib/board/homes/home${n}" --shell /usr/sbin/nologin --groups ask-runner,shell "home${n}" \
+   && test "$(id -g "home${n}")" = "$((1400 + n))" \
+   && install -d -m 2750 -o root -g "ask-home${n}" "/run/board/home${n}" \
+   && install -d -m 2710 -o runner -g "home${n}" "/run/board/home-out/home${n}" \
+   && install -d -m 0700 -o "home${n}" -g "home${n}" "/var/lib/board/homes/home${n}" \
+   && usermod --append --groups "ask-home${n},home${n}" runner; \
+    done \
+ && test "$(id -nG runner | tr ' ' '\n' | grep -c '^home[1-4]$')" = 4 \
+ && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The projects' own commands on an assistant's search path also in a login shell (a CLI's
 # commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
 # (/var/lib/board/project-commands/project<n>, one link per declared command), never an environment.
@@ -731,7 +754,7 @@ RUN if [ "${WITH_GROK}" = "1" ]; then \
 # No workspace token in the image, whatever the file that held it was called. A
 # token file put by mistake into a folder this image copies (the runner's programs, the template, the
 # CLIs' fixed files) fails the build here, naming the file and never its content.
-RUN if grep -rsEIl 'bw_[A-Za-z0-9_-]{43}' /opt/board /etc/board /etc/claude-code /etc/codex /etc/github-copilot /etc/antigravity /etc/opencode /etc/grok 2>/dev/null; then echo "the files named above hold a workspace token's form: a token was in the folder this image is built from; move it out (compose.workspace.yaml reads it from workspace-token beside it, which every build leaves out) and build again" >&2; exit 1; fi
+RUN if grep -rsEIl '(bw|bc)_[A-Za-z0-9_-]{43}' /opt/board /etc/board /etc/claude-code /etc/codex /etc/github-copilot /etc/antigravity /etc/opencode /etc/grok 2>/dev/null; then echo "the files named above hold a workspace token's form: a token was in the folder this image is built from; move it out (compose.workspace.yaml reads it from workspace-token beside it, which every build leaves out) and build again" >&2; exit 1; fi
 
 # No HOME here: each user gets its own from the start program or from docker exec --user. Every
 # program finds the workspace's database without being told (PGHOST, PGDATABASE), and libpq
