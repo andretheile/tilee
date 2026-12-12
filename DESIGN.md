@@ -13,9 +13,9 @@ A board belongs to one person. Its richness is in that person's tiles and what t
 - **Reach.** At least 44 by 44 pixels to touch on a phone; `⌘K` opens the chat on Apple systems, and `Ctrl+K` stays the browser's.
 
 ## The standard look
-`calm` in light, on the `mist` gradient, with a stone-grey accent (`DEFAULT_THEME`). It is what shows where no look was chosen: the pages before a board, a board whose `theme.json` is missing or names no style, and a new board. Every page without a board of its own (the gallery, the lists, Explore, the welcome pages) stands on the same backdrop as the board.
+`calm` in light, on the `mist` gradient, with a stone-grey accent (`DEFAULT_THEME`). It is what shows where no look was chosen: the pages before a board, a board whose `theme.json` is missing or names no style, and a new board. The pages around a board (the gallery, the lists, what is shared, the welcome) stand on that board's background, the pages without one (sign-in, Explore, a public tile, an address with no page) on the standard's.
 
-`calm` keeps every text colour at 7:1 like `contrast`, with a second text level that reads as second; tiles and controls have 1px hairlines and one soft shadow, and a tile's actions show under the pointer or with keyboard focus (always on a touch screen, and always while one carries a state to see).
+`calm` keeps every text colour at 7:1 like `contrast`, its second text level also on the `mist` gradient itself, and that level reads as second; tiles and controls have 1px hairlines and one soft shadow, and a tile's actions show under the pointer or with keyboard focus (always on a touch screen, and always while one carries a state to see).
 
 ## The styles are choices
 `calm`, `atelier`, `clean`, `paper`, `contrast`, `soft` and `neon` are all in the Look settings, with colour plates (a fixed list of palettes, never free colours), an accent, a font, a background and the tiles' opacity. A board that names a style keeps it: the product never changes a named style, and the settings write the chosen style out, so a later change of the standard does not move anyone. Every style stays in the picker, so whoever leaves one can come back.
