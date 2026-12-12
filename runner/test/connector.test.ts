@@ -544,6 +544,9 @@ describe('the runner as a connector', () => {
     const report = await waitFor('the first secrets report', () => hub.secretReports[0]);
     expect(report.secrets).toEqual([]);
     await waitFor('the first run', () => hub.data.get('plug'));
+    // Until that run is over and reported: a refresh asked for while the script still runs is
+    // answered with that run, which started before the secret was there.
+    await waitFor('the first run\'s status', () => hub.statuses.some((s) => s.plug?.ok === true));
     const sealed = await pageEncryptSecret(report.publicKey as Parameters<typeof pageEncryptSecret>[0], 'PLUG_PASSWORD', 'made-up-password-123');
     hub.trigger({ id: 'tr-s', type: 'secret-set', name: 'PLUG_PASSWORD', ...sealed });
     expect((await waitFor('the secret\'s answer', () => hub.results.find((r) => r.id === 'tr-s'))).ok).toBe(true);

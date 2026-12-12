@@ -306,8 +306,8 @@ describe("what a builder's run token may do", () => {
     expect(await runner.waitFor((e) => e.event === 'trigger' && (e.data as Trigger).type === 'refresh')).toMatchObject({ data: { widget: 'todo' } });
     expect((await withRun(builder.token, 'POST', '/api/workspace/refresh/notes')).body).toMatchObject({ error: { code: 'no_refresh_script' } });
     expect((await withRun(assistant.token, 'POST', '/api/workspace/refresh/todo')).body).toMatchObject({ error: { code: 'token_not_allowed' } });
-    // Names only; this workspace has not reported any.
-    expect((await withRun(builder.token, 'GET', '/api/workspace/secrets')).body).toEqual({ available: false, secrets: [], wanted: [] });
+    // Names only; this workspace has not reported any, and the account has no connector.
+    expect((await withRun(builder.token, 'GET', '/api/workspace/secrets')).body).toEqual({ available: false, secrets: [], wanted: [], connectors: [] });
     expect((await withRun(assistant.token, 'GET', '/api/workspace/secrets')).body).toMatchObject({ error: { code: 'token_not_allowed' } });
   });
 });
