@@ -342,3 +342,77 @@ test('with a mouse a tile takes the pointer at once, and an opened tile on a tou
   await opened.locator('#press').tap();
   await expect(opened.locator('#count')).toHaveText('1');
 });
+
+test('"Shared with me", the gallery and a tile\'s full view have the board\'s bar: the way back to the board, the account, and the chat in the dock', async ({ world }) => {
+  const wide = await open(world, { width: 1440, height: 900 }, false);
+  const touch = await open(world, { width: 360, height: 740 }, true);
+  for (const size of [
+    { width: 1440, height: 900, touch: false },
+    { width: 360, height: 740, touch: true },
+    { width: 390, height: 844, touch: true },
+  ]) {
+    const page = size.touch ? touch.page : wide.page;
+    await page.setViewportSize(size);
+    for (const to of ['/shared', '/lists', '/gallery', '/widget/echo']) {
+      await page.goto(to);
+      const bar = page.locator('.board-bar');
+      await expect(bar, `${to} at ${size.width}`).toHaveCount(1);
+      // One bar component: the same controls as on the board, what the page needs.
+      await expect(bar.getByRole('button', { name: 'Account: Mira Example' })).toBeVisible();
+      await expect(bar.getByRole('link', { name: /^Shared with me/ })).toBeVisible();
+      await expect(bar.locator('.conn')).toBeVisible();
+      // Where the page is, its link says so.
+      if (to === '/shared') await expect(bar.getByRole('link', { name: /^Shared with me/ })).toHaveAttribute('aria-current', 'page');
+      if (to === '/gallery' && !size.touch) await expect(bar.getByRole('link', { name: 'Gallery' })).toHaveAttribute('aria-current', 'page');
+      // The way back to the board, by its name.
+      const back = bar.getByRole('link', { name: 'Back to the board: Familienzentrale Kastanienallee' });
+      await expect(back).toBeVisible();
+      // The account and the chat, as on the board.
+      await expect(page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat' })).toBeVisible();
+      if (size.touch) {
+        // One row of buttons as high as a finger, inside the screen.
+        expect(await sideways(page), `${to} at ${size.width}`).toBeLessThanOrEqual(0);
+        const account = await box(bar.locator('.account-button'));
+        for (const control of await bar.locator('.topbar-actions > :is(button, a, .account, .topbar-more):visible').all()) {
+          const b = await box(control);
+          expect(Math.abs(b.y + b.height / 2 - (account.y + account.height / 2)), `${to}: ${await control.getAttribute('class')} on the bar's line`).toBeLessThanOrEqual(1);
+          expect(b.height).toBeGreaterThanOrEqual(44);
+          expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+        }
+      }
+    }
+    await page.goto('/gallery');
+    await page.locator('.board-bar').getByRole('link', { name: /^Back to the board/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('.board-title')).toBeVisible();
+  }
+  // The account menu's Settings opens over the board, and closing them goes back to the page.
+  const { page } = wide;
+  await page.goto('/gallery');
+  await page.locator('.account-button').click();
+  await page.getByRole('menuitem', { name: /^Settings/ }).click();
+  await expect(page.locator('dialog.settings-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/gallery$/);
+  // The chat opens on the gallery itself.
+  await page.getByRole('navigation', { name: 'Board controls' }).getByRole('button', { name: 'Chat' }).click();
+  await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible();
+  await expect(page).toHaveURL(/\/gallery$/);
+});
+
+test('on a phone the bar\'s buttons are all as large as each other, the account too', async ({ world }) => {
+  const { page } = await open(world, { width: 360, height: 740 }, true);
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    const sizes = new Set<string>();
+    for (const control of await page.locator('.board-bar .topbar-actions > :is(.problems-button, .shared-link, .topbar-more, .account):visible').all()) {
+      const target = (await control.locator('.topbar-more-button, .account-button .avatar').count()) ? control.locator('.topbar-more-button, .account-button .avatar').first() : control;
+      const b = await box(target);
+      sizes.add(`${Math.round(b.width)}x${Math.round(b.height)}`);
+    }
+    expect([...sizes], `at ${size.width}`).toEqual(['44x44']);
+  }
+});

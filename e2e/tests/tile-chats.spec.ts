@@ -80,14 +80,29 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await expect(weatherChip.getByLabel('new')).toHaveCount(0);
   await expect(panel.locator('.chat-msg[data-role="agent"]')).toHaveText(/Answer 2/);
 
-  // Removing asks first, in one sentence; Keep keeps it.
-  await panel.getByRole('button', { name: 'Remove this tile chat' }).click();
+  // Removing is in the menu beside the chips, not a row of its own; it asks first, in one sentence,
+  // with the focus on Keep, and Keep keeps it and gives the focus back to the menu's button.
+  await expect(panel.getByRole('button', { name: 'Remove this tile chat' })).toHaveCount(0);
+  const more = panel.getByRole('button', { name: 'More for the chat of Weather' });
+  await more.click();
+  await expect(page.getByRole('menu', { name: 'More for the chat of Weather' }).getByRole('menuitem')).toHaveText(['Remove this tile chat']);
+  await page.getByRole('menuitem', { name: 'Remove this tile chat' }).click();
   const question = panel.getByRole('group', { name: 'Remove this tile chat?' });
   await expect(question).toContainText('Remove the chat of Weather? Its messages here, its waiting and running answers and its agent session end.');
+  await expect(question.getByRole('button', { name: 'Keep' })).toBeFocused();
   await question.getByRole('button', { name: 'Keep' }).click();
   await expect(question).toHaveCount(0);
+  await expect(more).toBeFocused();
   await expect(weatherChip).toBeVisible();
-  await panel.getByRole('button', { name: 'Remove this tile chat' }).click();
+  // The menu by the keyboard: Escape closes it and leaves the focus on its button.
+  await more.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Remove this tile chat' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'More for the chat of Weather' })).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await expect(panel).toBeVisible();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Remove this tile chat' }).click();
   await question.getByRole('button', { name: 'Remove' }).click();
   await expect(weatherChip).toHaveCount(0);
   await expect(boardChip).toHaveAttribute('aria-pressed', 'true');
@@ -101,4 +116,40 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await page.reload();
   await page.getByRole('button', { name: 'Chat' }).click();
   await expect(chips.getByRole('button', { name: 'Weather' })).toBeVisible();
+});
+
+test('a tile\'s full view has the dock, and its chat is the tile\'s own when it has one, else the assistant\'s of the board', async ({ world }) => {
+  const { page, runner } = await world.user('fullchat', { name: 'Ada Example' });
+  await runner.connect();
+  await runner.reportAgents({ claude: agent });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  expect((await page.request.fetch('/api/chat/tiles', { method: 'POST', headers: { origin }, data: { widget: 'weather', title: 'Weather' } })).status()).toBeLessThan(300);
+
+  // A tile with a chat of its own: the dock opens that chat.
+  await page.goto('/widget/weather');
+  const dock = page.getByRole('navigation', { name: 'Board controls' });
+  await dock.getByRole('button', { name: 'Chat' }).click();
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  const chips = panel.getByRole('group', { name: 'Assistant chats' });
+  await expect(chips.getByRole('button', { name: 'Weather' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Message in the chat of Weather')).toBeVisible();
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(dock.getByRole('button', { name: 'Chat' })).toBeFocused();
+
+  // A tile without one: the board's assistant, also after the builder was shown last.
+  await page.goto('/widget/version');
+  await dock.getByRole('button', { name: 'Chat' }).click();
+  await panel.getByRole('tab', { name: 'Builder' }).click();
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await dock.getByRole('button', { name: 'Chat' }).click();
+  await expect(panel.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true');
+  await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
+  // The way back to the board is in the bar.
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await page.getByRole('link', { name: /^Back to the board/ }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
