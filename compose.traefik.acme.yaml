@@ -7,16 +7,9 @@
 #   COMPOSE_FILE=compose.yaml:compose.traefik.yaml:compose.traefik.acme.yaml
 #
 # TRAEFIK_CERTRESOLVER is the resolver's name in Traefik's own configuration (default letsencrypt).
-#
-# CLIENT_ADDRESS_HEADER and TRAEFIK_SOURCE_RANGE work here as in compose.traefik.yaml, whose
-# comments explain them: without a CDN in front, leave both unset. If a CDN is in front after all,
-# set CLIENT_ADDRESS_HEADER ONLY together with TRAEFIK_SOURCE_RANGE, or anyone who reaches port 443
-# directly can choose the address the hub counts them under.
 
 services:
   hub:
-    environment:
-      CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
     labels:
       traefik.http.routers.board-hub.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
       traefik.http.routers.board-widgets.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
