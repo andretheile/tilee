@@ -62,8 +62,8 @@ describe('what writes board.json besides the page knows sub-tiles', () => {
   });
 
   it('the parser counts sub-tiles with the tiles before it looks at any', () => {
-    const subTiles = Array.from({ length: 400 }, () => ({}));
-    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), subTiles }] } })).toEqual({ error: '"pinned" has more than 400 tiles including sub-tiles' });
+    const subTiles = Array.from({ length: 200 }, () => ({}));
+    expect(parseEdit({ layout: { pinned: [{ ...tile('a', 0, 0), subTiles }] } })).toEqual({ error: '"pinned" has more than 200 tiles including sub-tiles' });
   });
 });
 
