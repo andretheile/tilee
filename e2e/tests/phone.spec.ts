@@ -493,9 +493,12 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     await page.setViewportSize(size);
     await page.goto('/');
     // The board's last tile ends above the dock once the board is scrolled to its end.
-    await toEnd();
-    const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-item')].map((el) => el.getBoundingClientRect().bottom)));
-    expect(last, `the last tile at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+    // Tried again while the board still grows (its tiles load): scrolled to the end of what there was, a tile is below it.
+    await expect(async () => {
+      await toEnd();
+      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-item')].map((el) => el.getBoundingClientRect().bottom)));
+      expect(last, `the last tile at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+    }).toPass({ timeout: 5000 });
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.locator('.account-button').click();
@@ -512,9 +515,11 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     for (const to of ['/shared', '/gallery', '/widget/echo']) {
       await page.goto(to);
       await expect(page.locator('.page-foot')).toBeAttached();
-      await page.waitForTimeout(300);
-      await toEnd();
-      expect((await box(page.locator('.page-foot'))).y + (await box(page.locator('.page-foot'))).height, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+      await expect(async () => {
+        await toEnd();
+        const foot = await box(page.locator('.page-foot'));
+        expect(foot.y + foot.height, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+      }).toPass({ timeout: 5000 });
     }
   }
 });
