@@ -12344,12 +12344,27 @@ summary.code-file-name {
   border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
 }
 
-/* In-place tabbed bundle mode (`subMode: 'tabs'`): the strip stands in the cell above the tile, outside
-   the tile that is mounted anew for each tab, so that the focus stays on the chosen tab. */
+/* In-place tabbed bundle mode (`subMode: 'tabs'`): the strip is the head of the tile, so that the tile
+   starts on its row's line like its neighbours. In the page it stays outside the tile that is mounted
+   anew for each tab, so that the focus stays on the chosen tab: it lies over the tile's top, and the
+   tile leaves it that room. */
 .cell[data-tab-strip] {
+  --tab-strip: 38px;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+}
+
+.cell[data-tab-strip] > .tile-bundle-tabs {
+  position: absolute;
+  z-index: 1;
+  inset: 1px 1px auto;
+  height: var(--tab-strip);
+  padding: 10px 8px 0 12px;
+}
+
+.tile-bundle-panel > .tile {
+  padding-top: var(--tab-strip);
 }
 
 .tile-bundle-panel {
@@ -12431,6 +12446,38 @@ summary.code-file-name {
 .tile-bundle-open-icon:hover {
   background: var(--hover);
   color: var(--board-fg);
+}
+
+/* On a touch screen a tab and the topic's button are 32 pixels to see and 44 to tap. */
+@media (pointer: coarse) {
+  .cell[data-tab-strip] {
+    --tab-strip: 48px;
+  }
+
+  .tile-bundle-tabs-list {
+    margin: -6px 0;
+    padding: 6px 0;
+  }
+
+  .tile-bundle-tab,
+  .tile-bundle-open-icon {
+    position: relative;
+    height: 32px;
+  }
+
+  .tile-bundle-open-icon {
+    width: 32px;
+  }
+
+  :is(.tile-bundle-tab, .tile-bundle-open-icon)::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
+  }
+
+  .tile-bundle-open-icon::after {
+    inset: -6px;
+  }
 }
 
 /* Drill-down bundle footer (`subMode: 'drill'`) */
