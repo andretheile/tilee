@@ -11,7 +11,6 @@ import { readTelegramToken, TELEGRAM_API } from './telegram.ts';
 import { GALLERY_API, readGalleryKey, type GalleryAccountSettings } from './gallery-host.ts';
 import { parseClientAddressHeader, parseTrustedProxies } from './proxies.ts';
 import { parseGalleries, type GallerySetting } from './gallery-settings.ts';
-import { parseRedisSettings, type RedisSettings } from './shared-state/settings.ts';
 import { DEFAULT_APP_NAME, GALLERY_REPOSITORY_URL, type HubMode, type Registration, type WorkspaceMode } from './shared/types.ts';
 import type { TileLibrariesMode } from './tile-library-rules.ts';
 import { MAX_WORKERS } from './workers.ts';
@@ -194,13 +193,6 @@ export interface HubConfig {
   /** SLEEP_REFRESH_EVERY, in milliseconds: a refresh with `whileAsleep` wakes a workspace at most this often, 60 minutes when not set. */
   sleepRefreshEveryMs?: number;
   /**
-   * REDIS_URL and REDIS_PASSWORD_FILE: the Redis server the hub's processes share
-   * their state through, which compose.redis.yaml sets; null without it, and then the hub runs as one
-   * process and the client is never loaded. With only one of the two, or a password file the
-   * hub's user cannot read, the hub does not start.
-   */
-  redis: RedisSettings | null;
-  /**
    * TELEGRAM_TOKEN_FILE: the server's bot, whose token lies in that file, which
    * compose.telegram.yaml mounts; null without it, and then nothing of Telegram is active. Optional,
    * so that a config made by hand (the tests) has none.
@@ -356,7 +348,6 @@ export function loadConfig(
     snapshotCacheBytes: parseMegabytes('SNAPSHOT_CACHE_MB', env.SNAPSHOT_CACHE_MB, 128),
     sleepAfterMs: parseMinutes('SLEEP_AFTER', env.SLEEP_AFTER, 30, 0),
     sleepRefreshEveryMs: parseMinutes('SLEEP_REFRESH_EVERY', env.SLEEP_REFRESH_EVERY, 60, 1),
-    redis: parseRedisSettings(env.REDIS_URL, env.REDIS_PASSWORD_FILE),
     telegram: mode === 'server' ? parseTelegram(env) : null,
     galleryAccount: mode === 'server' ? parseGalleryAccount(env) : null,
     // Off unless the administrator switches it on, in server mode only.

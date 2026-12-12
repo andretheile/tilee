@@ -12,10 +12,9 @@
 //
 // `TelegramLink` is the loop around the API: it polls, with timeouts and a backoff when Telegram is
 // away or refuses, never faster than once a second when nothing comes, and it sends what waits in the
-// database's outbox. It runs in one process only (the hub holds the duty
-// `telegram` for it), and what it takes from Telegram is decided by the caller in the same
-// transaction that moves the offset on, with a check that the offset is still the one it read, so
-// that even a process whose lease ended unnoticed cannot take an update a second time.
+// database's outbox. It runs in the hub's one process, and what it takes from Telegram is decided by
+// the caller in the same transaction that moves the offset on, with a check that the offset is still
+// the one it read, so that no update is taken a second time.
 
 import fs from 'node:fs';
 import { lineFeeds, readMarkdown } from './markdown-text.ts';

@@ -132,11 +132,10 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerPublishIntake(app, ctx, guard);
   app.use('/api/*', authMiddleware(ctx, apiError));
 
-  // With REDIS_URL, not healthy while the server is away, so that the
-  // proxy sends requests to another process; it says no more than that to anyone, and, when healthy,
-  // the commit the image was built from if the build named one (REVISION), which a deployment waits for.
+  // Healthy while the hub answers; it says no more than that to anyone, and the commit the image was
+  // built from if the build named one (REVISION), which a deployment waits for.
   const healthy = config.revision ? { ok: true, revision: config.revision } : { ok: true };
-  app.get('/api/health', (c) => (ctx.shared.health().ok ? c.json(healthy) : c.json({ ok: false }, 503)));
+  app.get('/api/health', (c) => c.json(healthy));
 
   registerAccountRoutes(app, ctx);
   // Invitations from the page and the first visit.

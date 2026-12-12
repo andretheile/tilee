@@ -55,7 +55,6 @@ import type { WorkspaceRecords } from './workspace-records.ts';
 import type { HubWorkers } from './workers.ts';
 import type { SleepHub } from './sleep.ts';
 import type { LoadMonitor } from './load.ts';
-import type { SharedLink } from './shared-state/link.ts';
 import type { HubBoards } from './hub-board.ts';
 import type { SiteParts } from './site-server.ts';
 import type { Passkeys } from './passkeys.ts';
@@ -240,8 +239,6 @@ export interface HubContext {
   workers: HubWorkers;
   /** The main loop's delay and the counts `hub admin load` prints. */
   load: LoadMonitor;
-  /** The state the hub's processes share: on the Redis server with REDIS_URL, else in memory. */
-  shared: SharedLink;
   /** The scripts tiles name at the two code hosts, which the hub fetches and serves. */
   libraries: TileLibraries;
 }

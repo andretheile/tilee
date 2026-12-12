@@ -13,7 +13,7 @@ import { loadConfig } from '../src/config.ts';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.redis.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -28,9 +28,6 @@ const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   IMPRINT_FILE: { file: 'compose.imprint.yaml', value: '/run/board/imprint.md' },
   // Where the terms of use are mounted.
   TERMS_FILE: { file: 'compose.terms.yaml', value: '/run/board/terms.md' },
-  // The Redis server, and where its password's volume is mounted.
-  REDIS_URL: { file: 'compose.redis.yaml', value: 'redis://hub@board-redis:6379' },
-  REDIS_PASSWORD_FILE: { file: 'compose.redis.yaml', value: '/run/board-redis/redis-password' },
   // Where the bot's token file is mounted.
   TELEGRAM_TOKEN_FILE: { file: 'compose.telegram.yaml', value: '/run/secrets/telegram-token' },
   // Where the gallery App's private key is mounted.

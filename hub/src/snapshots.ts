@@ -786,7 +786,7 @@ export class SnapshotStore {
 
   /**
    * Runs the collector by itself: `firstMs` after it is called, then every `everyMs`,
-   * until `signal` is aborted. The hub calls it in the process that holds the duty `snapshots`.
+   * until `signal` is aborted. The hub calls it at its start and aborts `signal` when it closes.
    */
   async collectEvery(signal: AbortSignal, timing: { firstMs?: number; everyMs?: number } = {}): Promise<void> {
     let wait = timing.firstMs ?? SNAPSHOT_COLLECT_FIRST_MS;
