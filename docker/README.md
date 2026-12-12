@@ -566,7 +566,7 @@ It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GAL
 
 ## Workspaces
 
-A workspace is one person's container. On a server you make it with `scripts/add-workspace`, or the provisioner makes it ([The provisioner](#the-provisioner)). A person may also run theirs on their own computer ([A workspace on your own computer](#a-workspace-on-your-own-computer)). What its users can and cannot reach is in [`docs/operator-guide.md`](../docs/operator-guide.md#inside-a-workspace).
+A workspace is one person's container. On a server you make it with `scripts/add-workspace`, or the provisioner makes it ([The provisioner](#the-provisioner)). A person may also run theirs on their own computer ([A workspace on your own computer](#a-workspace-on-your-own-computer)). What its users can and cannot reach is in [`docs/operator-guide.md`](../docs/operator-guide.md#inside-a-workspace). Every workspace runs under Docker's default runtime, `runc`, with which the image's separations are tested: the start program's checks of its own rights, the separate users, and the packet filter by which the assistant's commands reach no network.
 
 ### Making, replacing and removing one
 
@@ -586,7 +586,6 @@ Settings of `scripts/add-workspace`, from the environment:
 | `BOARD_WS_MEMORY`, `BOARD_WS_CPUS`, `BOARD_WS_PIDS` | The container's memory (and no swap beyond it), processors and processes | `2g`, `2`, `1024` |
 | `BOARD_WS_ALLOWANCE` | The allowance for the file space and the database together (`500m`, `20g`, or bytes). The runner keeps it; it is not a limit of the file system: Docker volumes have no size of their own and share the host's disk with every container's `/tmp`. Give Docker's data folder a file system of its own to keep the host safe | `8g` |
 | `BOARD_WS_SUBNETS`, `BOARD_WS_SUBNET_SIZE` | The range a new workspace's network takes its subnet from, and the size of each ([The workspaces' networks](#the-workspaces-networks)) | `10.84.0.0/16`, `28` |
-| `BOARD_WS_RUNTIME` | The container runtime ([Another runtime](#another-runtime)) | Docker's default, `runc` |
 | `BOARD_WORKSPACE_IMAGE` | The workspace image | `board-workspace:latest` |
 
 Every workspace's container has the host name `workspace`, whoever made it: Docker tells the hub a container's host name, so it must never be a name a person chose. A shell of `scripts/ws` therefore says `work@workspace`; the container's name says whose it is. For the same reason new accounts cannot take the handles `hub`, `embed`, `provisioner`, `workspace`, `board` and `traefik`.
@@ -723,17 +722,6 @@ scripts/import-workspace --aside                              # what earlier imp
 - **The export** stops the workspace while it reads (a sleeping one is taken as it lies) and starts it again; `--live` lets it run on, and the archive says so. Meanwhile the hub keeps the workspace from being started, stopped or updated. Without `--encrypt` the archive holds no home at all: no secret value, no token, no sign-in. With it, the archive is encrypted with `age` (`age -d` opens it without these scripts); the passphrase is asked for at the terminal, never taken from an argument, the environment or a file. Parts are put together in `~/.board-archive` (`BOARD_ARCHIVE_STAGING`).
 - **The import** checks the whole archive as hostile before anything changes, shows what it is and what the target is, and asks for the target's handle every time. An archive this server made of this very account is a restore: everything comes back. Any other is a move or a copy: nothing that names other people or opens the account to others comes along, and the script lists each. What `--replace` replaces is kept aside in volumes `board-aside-<handle>-*` until the new workspace runs, and put back when it does not. For a workspace of the provisioner's add `--managed main`.
 - Neither works for an account whose board the hub keeps, or whose workspace is on its person's own computer.
-
-### Another runtime
-
-A workspace's container runs under Docker's own runtime, `runc`, the only runtime known to keep what the image keeps apart: the start program's checks of its own rights, the separate users, and the packet filter by which the assistant's commands reach no network.
-
-- `BOARD_WS_RUNTIME=<name> scripts/add-workspace <handle>` starts a workspace under another runtime that Docker has (`docker info` lists them). Do that only with a runtime you have checked yourself: that the workspace starts under it, and that the container tests pass under it, above all the one in which the assistant's user reaches no network (`BOARD_CONTAINER_TEST=1 BOARD_TEST_RUNTIME=<name> pnpm --filter @tilee/runner exec vitest run test/containers.test.ts`, on a machine for tests).
-- `--recreate`, `scripts/update-workspaces` and `scripts/import-workspace --replace` keep the runtime of the container they replace; `BOARD_WS_RUNTIME` names another, and `BOARD_WS_RUNTIME=runc` puts it back on Docker's default. `BOARD_WS_RUNTIME=<name> scripts/update-workspaces` moves every workspace it updates.
-- A runtime Docker does not have stops each of these scripts before anything changes. Nothing falls back to Docker's default by itself.
-- The provisioner names no runtime, so its workspaces run under Docker's default, `runc`; a workspace of the provisioner's that you moved by hand keeps its runtime when the provisioner makes its container again, and `board-provisioner status` names it.
-
-**gVisor (`runsc`) does not work with this image.** gVisor's network stack has no netfilter socket, so the start program cannot set the packet filter for the assistant's user and refuses to start, as it must (`board-start: could not set the packet filter rule for quiet`); the container then restarts again and again.
 
 ### When Docker cannot limit memory
 
@@ -933,7 +921,7 @@ To have the hub's health address name the commit it runs (`/api/health` answers 
 
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 
-`scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits, allowance and runtime its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
+`scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits and allowance its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
 
 - **It stops** (exit code 5) at the first workspace that does not come back within 3 minutes, or that lost a sign-in it had, and touches no further one. Look at that workspace (`docker logs board-ws-<handle>`), then either let its person sign in again, or put it back: `scripts/update-workspaces --image board-workspace:before --only <handle>`. Then run `scripts/update-workspaces` again for the rest. An agent whose time ran out meanwhile is not a lost sign-in.
 - **Busy workspaces** are tried again when the others are done, every 30 seconds for 10 minutes (`--wait <minutes>`); those still busy are named (exit code 4). Run it again later, or with `--only <handle>`.
