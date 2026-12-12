@@ -280,12 +280,19 @@ export const CHECKS = {
   },
 };
 
+/**
+ * The answer as the checks read it: typographic apostrophes and quotation marks as the plain ones
+ * (an agent's "don’t" is "don't" to a pattern), for every check in one place.
+ */
+export const plainQuotes = (text) => String(text ?? '').replace(/[\u2018\u2019\u201a\u201b\u02bc\u2032]/g, "'").replace(/[\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb]/g, '"');
+
 /** Every check of a resolved task against what was seen; `passed` with the first failure's words. */
 export function runChecks(task, seen) {
+  const view = { ...seen, answer: plainQuotes(seen.answer) };
   const results = task.checks.map((check) => {
     let result;
     try {
-      result = CHECKS[check.check].run(check, seen);
+      result = CHECKS[check.check].run(check, view);
     } catch (error) {
       result = failed(`the check failed to run: ${error.message}`);
     }

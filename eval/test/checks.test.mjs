@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { names, runChecks } from '../lib/checks.mjs';
+import { names, plainQuotes, runChecks } from '../lib/checks.mjs';
 import { checkTask, loadTasks, resolveTask } from '../lib/tasks.mjs';
 
 const TASKS = loadTasks(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tasks'));
@@ -154,6 +154,13 @@ describe('assistant: an answer of "nothing", two tiles, German', () => {
     const t = task('todo-nothing');
     assert.equal(runChecks(t, seen(t, { answer: "No, there's nothing about the car on your to-do list." })).passed, true);
     assert.equal(runChecks(t, seen(t, { answer: 'Done: Is there anything on my to-do list about the car?.' })).passed, false);
+  });
+
+  it('reads a typographic apostrophe as the plain one (an answer of a run)', () => {
+    const t = task('todo-nothing');
+    const result = runChecks(t, seen(t, { answer: 'I don\u2019t see any tasks about the car on your to-do list.' }));
+    assert.deepEqual([result.passed, result.failed], [true, null]);
+    assert.equal(plainQuotes('\u201eSo\u201c, \u201cso\u201d, it\u2019s \u00bbso\u00ab'), '"So", "so", it\'s "so"');
   });
 
   it('whose birthday, and what to buy', () => {
