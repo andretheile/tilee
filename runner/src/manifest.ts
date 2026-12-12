@@ -166,6 +166,9 @@ function manifestProject(manifest: Record<string, unknown>): { project?: string 
  */
 export async function resolveRefresh(widget: string, widgetDir: string, refresh: unknown, manifest: Record<string, unknown> = {}, files?: RepoFiles): Promise<RefreshEntry | null> {
   if (refresh === undefined || refresh === null) return null;
+  // A tile that names a connector in "runsAt" runs there, never here; one whose "runsAt" is not a
+  // connector's name runs nowhere, and the hub's check says why.
+  if (manifest.runsAt !== undefined) return null;
   const r = refresh as { command?: unknown; every?: unknown; secrets?: unknown; files?: unknown; database?: unknown; whileAsleep?: unknown };
   const command = typeof r.command === 'string' ? r.command.trim() : '';
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };

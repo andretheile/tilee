@@ -354,6 +354,27 @@ export class HubClient {
     return this.request('DELETE', `/api/workspace/offers/${encodeURIComponent(widget)}`);
   }
 
+  /** The files of tiles that run at a connector the hub has: the digest of each, by tile. */
+  async listTileRuns(): Promise<Map<string, string>> {
+    const answer = (await this.request('GET', '/api/workspace/tile-runs')) as { tiles?: unknown } | null;
+    const out = new Map<string, string>();
+    const tiles = answer?.tiles;
+    if (tiles && typeof tiles === 'object' && !Array.isArray(tiles)) {
+      for (const [widget, digest] of Object.entries(tiles)) if (typeof digest === 'string') out.set(widget, digest);
+    }
+    return out;
+  }
+
+  /** The files of a tile that runs at a connector, at the latest commit; `content` is base64. */
+  putTileRun(widget: string, body: { commit: string; files: Array<{ path: string; exec: boolean; content: string }> }): Promise<unknown> {
+    return this.request('PUT', `/api/workspace/tile-runs/${encodeURIComponent(widget)}`, body, 60_000);
+  }
+
+  /** The tile no longer runs at a connector, or its files cannot go. */
+  deleteTileRun(widget: string): Promise<unknown> {
+    return this.request('DELETE', `/api/workspace/tile-runs/${encodeURIComponent(widget)}`);
+  }
+
   /** What the hub has of the workspace's sites, by view: name and the hash of its upload. */
   listSites(): Promise<unknown> {
     return this.request('GET', '/api/workspace/sites');
