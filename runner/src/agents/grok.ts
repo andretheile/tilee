@@ -49,12 +49,20 @@
 //   (`passesManual`).
 // - Status: `grok whoami --format json` (no model call): `isAuthenticated` true or false, "Not
 //   logged in" without a login, exit 0. Its login: ~/.grok/auth.json, mode 0600 (its user guide).
-// - Sign-in: `grok login --device-auth` ("Sign in with the device-code flow for headless or remote
-//   environments"). Its screens are not seen here (no sign-in is started without an account); the
-//   program's own words, read in it: "Open this URL in your browser to approve:", "Make sure your
-//   browser shows this code.", "Waiting for the sign-in to finish...". Its user guide: "This prints
-//   a URL and code to the terminal. Open the URL on any device, enter the code, and complete
-//   authentication." A link on another host than the two below ends the sign-in without showing it.
+// - Sign-in: `grok login --device-auth`, in the runner's terminal. Root's requirements file turns
+//   its sign-in chooser on and its key-bound sign-in (login_dpop) off. Seen with 2.0.15, also
+//   without network: it shows a menu, "Choose a sign-in method", with the rows "Sign in with Cursor"
+//   and "Sign in with Grok", "▶" before the preselected one (Cursor's the first time; "the one used
+//   last" afterwards, its configuration reference), and redraws it after each key. After "Sign in
+//   with Grok" and Enter it prints "Open this URL in a browser to sign in:", a link
+//   https://cursor.com/api/auth/login?..., "This sign-in goes through Cursor, so some pages may say
+//   Cursor." and "Waiting for the sign-in to finish...", with no code, and asks Cursor's server until
+//   the sign-in is approved. Without the chooser it prints at once Cursor's own sign-in page,
+//   https://cursor.com/loginDeepControl?..., which is never shown. The runner answers the menu with
+//   Grok's row (GROK_SIGN_IN_ANSWERS) and shows only the /api/auth/login link. Not seen: what it
+//   prints after an approval, its exit code then, and where it keeps the login then (its user
+//   guide: ~/.grok/auth.json); the sign-in ends when the program does, and the login state decides.
+//   A link on another host ends the sign-in without showing it.
 // - Sign-out: `grok logout` ("No cached session to log out of." without a login, exit 0).
 // - Models: `-m <model>`; the program lists them only for a signed-in account (`grok models`). The
 //   thinking level: `--reasoning-effort <level>`, the levels of its configuration reference; a
@@ -105,6 +113,17 @@ const ALWAYS_OFF = ['CallMcpTool', 'GetMcpTools', 'ListMcpResources', 'FetchMcpR
  * search); "Check" fails the point `tools` when the program offers or calls any other.
  */
 export const GROK_ONLY_TOOLS = /^(run_terminal_command|todo_write|web_search)$/;
+
+/**
+ * Its sign-in menu, answered so that "Sign in with Grok" is chosen whichever row it preselects
+ * (Cursor's, or the one used last): Down while the mark is on Cursor's row, Enter once it is on
+ * Grok's. Each answer is typed once, and only against what the program printed after the last one,
+ * so Enter waits for the menu redrawn after Down, and neither can come twice.
+ */
+export const GROK_SIGN_IN_ANSWERS = [
+  { when: /^[ \t]*▶[ \t]*Sign in with Cursor\b/m, input: '\x1b[B' },
+  { when: /^[ \t]*▶[ \t]*Sign in with Grok\b/m, input: '\r' },
+] as const;
 
 /** Whether the run may search the web with its own tool: a builder always, an assistant from `search` on. */
 function searches(opts: InvocationOptions): boolean {
@@ -272,15 +291,11 @@ export const grok: Adapter = {
     kind: 'device-code',
     command: 'grok',
     args: ['login', '--device-auth'],
-    hosts: ['auth.x.ai', 'accounts.x.ai'],
-    isLink: (url) => url.protocol === 'https:',
-    // Its words after a sign-in are not known; the sign-in ends when the program does, and the login
-    // state decides.
-    userCode(screen) {
-      // The code on its own line after the words about it, or on the same line after a colon.
-      const m = /(?:shows this code|enter (?:this|the) code|your code)[^\n]*?[:.]?[ \t]*\n?[ \t]*([A-Z0-9]{3,8}(?:-[A-Z0-9]{3,8})?)[ \t]*$/im.exec(screen);
-      return m ? m[1]! : null;
-    },
+    // Grok's own sign-in goes through cursor.com; Cursor's own sign-in page (/loginDeepControl) is
+    // never the link, and no code goes with it.
+    hosts: ['cursor.com'],
+    isLink: (url) => url.pathname === '/api/auth/login',
+    answers: GROK_SIGN_IN_ANSWERS,
   },
   signOut: { command: 'grok', args: ['logout'] },
   fileGuard: 'no file tools of its own (--tools); its commands run as quiet, which cannot write the repo outside memory/',

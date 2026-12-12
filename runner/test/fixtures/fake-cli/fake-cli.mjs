@@ -83,9 +83,9 @@
 // `grok` keeps its login where Grok Build 2.0.15 does, in $HOME/.grok/auth.json (a made-up token),
 // and not in .fake-agents/grok.json. `grok whoami --format json` prints the real program's fields
 // (`status`, `isAuthenticated`, `message`); `grok logout` without a login says "No cached session to
-// log out of.". `grok login --device-auth` prints a link and a code in the program's own words (the
-// screen itself was never seen: no sign-in is started without an account), waits for `approved` and
-// writes the login. A run (`-p`) takes the real 2.0.15's options it is given here (another one ends
+// log out of.". `grok login --device-auth` shows the real program's menu between Cursor's and
+// Grok's sign-in and prints the link of the row chosen, without a code (grokLogin below), waits for
+// `approved` and writes the login. A run (`-p`) takes the real 2.0.15's options it is given here (another one ends
 // it with exit 2), reads its prompt from standard input, and answers in its streaming-json lines
 // (available_commands, tool_call, tool_call_update, text, usage, end; error and exit 1 without a
 // login: "Not signed in. ..."). Its tools are those --tools names (in the model's names, Shell,
@@ -96,7 +96,7 @@
 // sets CURSOR_CONVERSATION_ID and CURSOR_REQUEST_ID in the shell itself); without
 // --always-approve a command is refused ("No one can approve this action ...").
 //
-// Login scenarios (control.login): normal (default), evil-host, hang, no-link, fail.
+// Login scenarios (control.login): normal (default), evil-host, hang, no-link, fail; grok also no-chooser.
 // Sign-out scenarios (control.logout): normal (default), fail, hang, keep, fail-gone (see signOut).
 // Run scenarios, as markers in the prompt: [fake:rate_limit] [fake:auth] [fake:crash] [fake:hang]
 // [fake:stubborn] [fake:linger] [fake:background] [fake:edit <path>] [fake:slow], and:
@@ -1796,25 +1796,67 @@ async function copilotLogin() {
   process.exit(0);
 }
 
-// Grok Build's device sign-in, in the program's own words as they are in it (runner/src/agents/grok.ts);
-// the real screen was never seen.
+// Grok Build's sign-in as the real 2.0.15 shows it with root's requirements file (sign_in_chooser on):
+// a menu between Cursor's and Grok's sign-in, "▶" before the chosen row (control.grokRow: cursor,
+// the default, or grok), redrawn after each key; Down and Up move, Enter chooses, Escape cancels.
+// Grok's row prints a link on cursor.com/api/auth/login and no code; Cursor's row prints Cursor's
+// own page, /loginDeepControl. control.login `no-chooser` prints Cursor's own page at once, as the
+// program does without the chooser. After `approved` it writes the login (what the real one prints
+// then was never seen).
 async function grokLogin() {
+  requireTty();
   fs.writeFileSync(path.join(stateDir, 'login.pid'), String(process.pid));
   const scenarioName = control.login ?? 'normal';
   if (scenarioName === 'hang') return forever();
-  const host = scenarioName === 'evil-host' ? 'accounts.x.ai.evil.example' : 'accounts.x.ai';
-  const userCode = control.userCode ?? 'FAKE-1234';
-  if (scenarioName !== 'no-link') out(`Open this URL in your browser to approve:\n  https://${host}/device?user_code=${userCode}\n\nMake sure your browser shows this code.\n  ${userCode}\n\n`);
-  out('Waiting for the sign-in to finish...\n');
+  const query = 'client=grok-cli&state=STAND-IN-state';
+  let link;
+  if (scenarioName === 'no-chooser') {
+    link = `https://cursor.com/loginDeepControl?${query}`;
+    out(`Open this URL in a browser to sign in:\n\n  ${link}\n\nWaiting for the sign-in to finish...\n`);
+  } else {
+    const rows = ['Sign in with Cursor', 'Sign in with Grok'];
+    let at = control.grokRow === 'grok' ? 1 : 0;
+    const menu = () => {
+      out('\x1b[2J\x1b[H\x1b[1mChoose a sign-in method\x1b[0m\r\n');
+      for (const [i, row] of rows.entries()) out(`${i === at ? '\x1b[36m▶' : ' '} ${row}\x1b[0m\r\n`);
+      out('\x1b[2mSelect ↑/↓ | Continue Enter | Cancel Esc\x1b[0m\r\n');
+    };
+    process.stdin.setRawMode?.(true);
+    process.stdin.resume();
+    menu();
+    const chosen = await new Promise((resolve) => {
+      const onData = (chunk) => {
+        const keys = chunk.toString('utf8');
+        if (keys.includes('\r') || keys.includes('\n')) {
+          process.stdin.off('data', onData);
+          resolve(at);
+          return;
+        }
+        if (keys === '\x1b' || keys === '\x03') process.exit(130);
+        if (keys.includes('\x1b[B')) at = Math.min(rows.length - 1, at + 1);
+        else if (keys.includes('\x1b[A')) at = Math.max(0, at - 1);
+        menu();
+      };
+      process.stdin.on('data', onData);
+    });
+    process.stdin.pause();
+    fs.appendFileSync(path.join(stateDir, 'grok-menu.log'), `${rows[chosen]}\n`);
+    const host = scenarioName === 'evil-host' ? 'cursor.com.evil.example' : 'cursor.com';
+    link = chosen === 1 ? `https://${host}/api/auth/login?${query}` : `https://${host}/loginDeepControl?${query}`;
+    out(`\x1b[32m✓\x1b[0m ${rows[chosen]}\r\n`);
+    if (scenarioName !== 'no-link') out(`Open this URL in a browser to sign in:\r\n  ${link}\r\n`);
+    if (chosen === 1) out('This sign-in goes through Cursor, so some pages may say Cursor.\r\n');
+    out('Waiting for the sign-in to finish...\r\n');
+  }
   if (scenarioName === 'fail' || scenarioName === 'no-link') {
     await sleep(100);
-    process.stderr.write('Error: the device code expired before it was approved\n');
+    process.stderr.write('Error: the sign-in was not approved in time\n');
     process.exit(1);
   }
   while (!fs.existsSync(path.join(stateDir, 'approved'))) await sleep(50);
   fs.mkdirSync(path.dirname(GROK_LOGIN), { recursive: true, mode: 0o700 });
   fs.writeFileSync(GROK_LOGIN, JSON.stringify({ access_token: 'STAND-IN-not-a-real-token', refresh_token: 'STAND-IN-refresh' }), { mode: 0o600 });
-  out('Signed in.\n');
+  out('Signed in.\r\n');
   process.exit(0);
 }
 
