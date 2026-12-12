@@ -1,5 +1,5 @@
 // Build-time pre-compression for static shell assets.
-// Emits `.br`, `.gz`, and (on Node builds with zstd) `.zst` siblings beside compressible files in
+// Emits `.br`, `.gz` and `.zst` siblings beside compressible files in
 // `shell/dist/` so the hub serves compressed assets with zero runtime CPU cost.
 // `index.html` is intentionally excluded because hub/src/static.ts mutates it per request with
 // visitor-scoped CSP frame hosts and serves it with Cache-Control: no-store.
@@ -14,7 +14,6 @@ const distDir = path.join(shellDir, 'dist');
 
 const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.json', '.map', '.svg', '.txt', '.webmanifest']);
 const MIN_BYTES = 512;
-const HAS_ZSTD = typeof zlib.zstdCompressSync === 'function';
 
 async function walk(dir) {
   const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -60,13 +59,10 @@ for (const file of files) {
     written++;
   }
 
-  if (HAS_ZSTD) {
-    const levelParam = zlib.constants.ZSTD_c_compressionLevel;
-    const zst = zlib.zstdCompressSync(raw, levelParam !== undefined ? { params: { [levelParam]: 11 } } : undefined);
-    if (zst.byteLength < raw.byteLength) {
-      await fs.writeFile(`${file}.zst`, zst);
-      written++;
-    }
+  const zst = zlib.zstdCompressSync(raw, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 11 } });
+  if (zst.byteLength < raw.byteLength) {
+    await fs.writeFile(`${file}.zst`, zst);
+    written++;
   }
 }
 
