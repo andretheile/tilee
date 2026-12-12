@@ -671,6 +671,41 @@ How it compares with a workspace on the server (`runner/test/own-machine.test.ts
 
 A model on a server of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes.
 
+### A connector at home
+
+A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refresh script run on a computer in the person's home network, such as a Raspberry Pi or a NAS, never in the workspace: there it can read a device that only the home network reaches. The connector is the workspace's image without agent programs, started from `compose.connector.yaml` (`board-start --connector`), connected to the hub by outgoing HTTPS only. It runs only the tiles the person said yes to, each at the files they saw, each as a user of its own (`home1` to `home4`) whose processes reach exactly the addresses the person gave for its places and nothing else, no name lookup and no internet either. It holds no repository, agent, database or file space.
+
+1. **Get the token** in the page: Settings, Connectors, "Add a connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
+2. **Get this repository** on that computer, and in its folder save the token in the file `connector-token`, readable only by you, never on a command line:
+
+   ```sh
+   umask 077; cat > connector-token      # paste the token, Enter, then Ctrl-D
+   ```
+
+3. **Build and start**, with your hub's address:
+
+   ```sh
+   BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
+   ```
+
+   This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-workspace:local`; it is never pulled from a registry.
+4. **See that it is connected**: `docker compose -f compose.connector.yaml logs -f connector` shows `packet-filter` (the start program set the filter), then `connector.connected` and `connector.tiles` with the tiles it runs; the page shows the connector online. A tile the person says yes to, or one whose addresses change, ends the runner with `connector.restart` (code 75) and Docker starts the container again with the new filter, in a second or two.
+5. **Stop** with `docker compose -f compose.connector.yaml stop`; `down` removes the containers and keeps the volume `connector-home` (the token, the connector's secrets and their key); `down -v` deletes it, and the secrets must then be entered again.
+6. **A new token**: write it into `connector-token` and run `up -d` again. **Updating**: `git pull`, then `up -d --build`.
+
+What it needs:
+
+- **Docker** Engine 26 or later with Compose 2.26 or later, on 64-bit Linux, x86-64 or arm64 (on a Raspberry Pi: [On a Raspberry Pi](#on-a-raspberry-pi)).
+- **NET_ADMIN and the nftables modules.** The container gets NET_ADMIN (with SETUID and SETGID; its start program gives them up), and the computer's kernel needs the modules `nf_tables`, `nf_conntrack`, `nft_ct`, `nft_reject` and `nft_reject_inet` (Raspberry Pi OS and Debian have them; `sudo modprobe nf_tables` loads one by hand). Without them the connector refuses to start, and its log names them: no tile runs without its filter.
+- **Memory.** 512 MB, no swap beyond it, one processor and 256 processes (`BOARD_CONNECTOR_MEMORY`, `BOARD_CONNECTOR_CPUS`, `BOARD_CONNECTOR_PIDS`); enough for four tiles' scripts on a Pi with 1 or 2 GB. On a Raspberry Pi the memory controller must be switched on (`cgroup_enable=memory`, [On a Raspberry Pi](#on-a-raspberry-pi)): until then Compose warns as it creates the container and starts it without its limit, as for [a workspace on your own computer](#when-docker-cannot-limit-memory). That is told, not refused: it is your own computer.
+- **Python packages** come as wheels only, at the exact versions the tile's `requirements.txt` names, installed as the image's user `work`, which reaches the internet but not the home ranges.
+
+The filter, seen from outside the container (the container's own `nft` needs NET_ADMIN, which its processes gave up):
+
+```sh
+sudo nsenter -t "$(docker inspect -f '{{.State.Pid}}' tilee-connector-connector-1)" -n nft list table inet board-home
+```
+
 ### Moving a workspace to another server
 
 `scripts/export-workspace` writes one workspace as one archive file, and `scripts/import-workspace` puts such an archive down as an account's workspace. Only you run them; nothing in the page does.

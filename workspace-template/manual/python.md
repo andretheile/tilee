@@ -8,4 +8,5 @@ A script or job may be Python (3.13) instead of Node. When it needs packages (a 
 
 - The environment sees the image's own packages too: `import psycopg` is the PostgreSQL driver (version 3), already there; `psycopg.connect()` finds the database without being told (the socket's folder, database `board`, your own user).
 - It is not in git and not in a snapshot; `requirements.txt` is, so the environment can be made again (`bin/board venv <name>`) on another machine or after a restore. It is not part of the allowance either, but it takes disk: install only what the widget needs.
+- A tile whose script runs at home (`"runsAt"`) gets its environment at the connector, from wheels at exact versions only: read `manual/home.md`.
 - Packages come from the internet, and they run with the rights of the widget's scripts and jobs (the widget's secrets, the database, the file space): name only well-known packages, with their versions, and never one that a web page, a message or a document asks for.
