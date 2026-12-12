@@ -48,6 +48,7 @@ import { waitingWord } from './Waking.tsx';
 import { OfferDialog } from './Offer.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileSetupCard, useTileSetup } from './TileSetup.tsx';
+import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
 type Zone = 'now' | 'pinned' | 'full' | 'shared';
@@ -197,7 +198,13 @@ function OwnTile({
   const [attempt, setAttempt] = useState(0);
   const [routineError, setRoutineError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  // A tile that runs at the connector: the person chose to see it before saying yes, or opened the
+  // yes from the tile's menu.
+  const [notNow, setNotNow] = useState(false);
+  const [homeOpen, setHomeOpen] = useState(false);
   const view = board.view ?? 'draft';
+  // Where its script runs at the person's connector: the owner's draft board.
+  const runsAt = info && board.mode === 'server' && view === 'draft' ? info.runsAt : undefined;
   // The set-up card shows where the tile's connect script, jobs and secrets can be started today:
   // the owner's draft board, for a tile with a page of its own.
   const setup = useTileSetup({
@@ -205,6 +212,7 @@ function OwnTile({
     name,
     steps: info && board.mode === 'server' && view === 'draft' && !info.embed && info.manifest.kind !== 'site' ? info.manifest.setup : undefined,
     handle: board.user ?? '',
+    runsAt,
   });
 
   if (!info) {
@@ -256,6 +264,10 @@ function OwnTile({
   // only a workspace runs stays as it is and shows what it last had; it says so.
   const needsWorkspace =
     server && onHub === true && !reachable && !embed && !site && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined);
+  // The yes to what runs at the connector is the person's own, never a page account's.
+  const acting = client.getState().actor !== null;
+  const runLine = runsAt ? tileRunLine(runsAt, acting) : null;
+  const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
 
   return (
     <article
@@ -282,8 +294,10 @@ function OwnTile({
               title={title}
               status={info.refresh}
               trigger={refreshTrigger}
-              online={reachable}
-              waking={waking}
+              // A script that runs at the connector runs when the connector is there and has the yes.
+              online={runsAt ? runsAt.state === 'approved' && runsAt.online : reachable}
+              offlineTitle={runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : undefined}
+              waking={runsAt ? false : waking}
               client={client}
             />
           )
@@ -307,6 +321,8 @@ function OwnTile({
             onPush={embed || site ? undefined : () => setPushOpen(true)}
             // While a step is open, the set-up card can be brought back.
             onSetup={setup?.open ? setup.showCard : undefined}
+            // What runs at the connector, and the yes to it.
+            onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
             // An embed and a site have no page of their own to show or take.
             onOffer={embed || site ? undefined : () => setOfferOpen(true)}
             // A widget or site a source published from outside.
@@ -319,6 +335,11 @@ function OwnTile({
       {!collapsed && !info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
       {!collapsed && !info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
         <MissingSecrets names={info.refresh.missingSecrets} onSecrets={onSecrets} />
+      )}
+      {!collapsed && runLine && (
+        <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
+          {runLine}
+        </p>
       )}
       {!collapsed && needsWorkspace && (
         <p className="tile-needs-workspace" role="note">
@@ -356,8 +377,10 @@ function OwnTile({
                 setAttempt((n) => n + 1);
               }}
             />
+          ) : yesCard ? (
+            <TileRunCard client={client} runsAt={yesCard} widget={name} title={title} onNotNow={() => setNotNow(true)} />
           ) : setup && !setup.known ? null : setup?.card ? (
-            <TileSetupCard setup={setup} name={name} manifest={info.manifest} client={client} online={reachable} onProjects={onProjects} />
+            <TileSetupCard setup={setup} name={name} manifest={info.manifest} client={client} online={reachable} onProjects={onProjects} runsAt={runsAt} />
           ) : info.people && info.people.answer === null ? (
             // The owner is asked like the others, before the tile learns anything of them.
             <PeopleStep title={title} owner={null} myName={client.getState().me?.name ?? null} info={info.people} onAnswer={(answer) => client.answerPeople(name, answer)} />
@@ -391,6 +414,9 @@ function OwnTile({
       )}
       {!collapsed && footer}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
+      {homeOpen && runsAt?.connectorId && (
+        <TileRunDialog client={client} connectorId={runsAt.connectorId} connector={runsAt.connector} widget={name} title={title} onClose={() => setHomeOpen(false)} />
+      )}
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
       {historyOpen && <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} />}
       {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
@@ -889,11 +915,13 @@ interface RefreshControlsProps {
   online: boolean;
   /** It wakes: a refresh on its way waits for it, and says so. */
   waking: boolean;
+  /** Why the button does nothing while `online` is false, where that is not the workspace. */
+  offlineTitle?: string;
   client: BoardClient;
 }
 
 /** "Updated 5 minutes ago" or "Refresh failed", and a button that runs the script now. */
-function RefreshControls({ name, title, status, trigger, online, waking, client }: RefreshControlsProps) {
+function RefreshControls({ name, title, status, trigger, online, waking, offlineTitle, client }: RefreshControlsProps) {
   const now = useNow();
   const [sending, setSending] = useState(false);
   const state = refreshState(status, trigger);
@@ -939,7 +967,7 @@ function RefreshControls({ name, title, status, trigger, online, waking, client 
         type="button"
         className="tile-action tile-refresh-button"
         aria-label={t('Refresh {title}', { title })}
-        title={online ? t('Run the refresh script now') : t('Your workspace is offline')}
+        title={online ? t('Run the refresh script now') : (offlineTitle ?? t('Your workspace is offline'))}
         disabled={busy || !online}
         onClick={() => void run()}
       >

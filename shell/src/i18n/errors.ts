@@ -219,6 +219,23 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   forbidden_origin: () => t('The server refused a request from this page. Load the page again and try again.'),
   not_found: () => t('This is not there any more.'),
   internal_error: () => t('Something went wrong on the server. Try again in a moment.'),
+  // Connectors and the tiles that run there. `acting_for_another`, `too_many_tokens`,
+  // `invalid_address` and `refresh_timeout` say something else elsewhere: the connector's parts of the
+  // page have their own words for them (Connectors.tsx).
+  hub_board: () => t('Your board runs on the hub, which runs no scripts, so a connector would have nothing to run.'),
+  connector_limit: () => t('An account has one connector. Remove it first to make another.'),
+  name_taken: () => t('You have a connector of this name already.'),
+  unknown_connector: () => t('This connector is not there any more.'),
+  unknown_tile: () => t('This tile does not run at this connector any more.'),
+  connector_refused: () => t('This tile cannot run at a connector as it is. Ask your agent what keeps it.'),
+  no_files: () => t('Your workspace has not sent the files of this tile yet. Try again once it has.'),
+  digest_changed: () => t('The files of this tile changed while you were reading them. Look at them again.'),
+  invalid_reaches: () => t('Enter one address for each place the tile wants to reach.'),
+  connector_offline: () => t('Your connector is not connected. Start it, then try again.'),
+  connector_missing: () => t('This tile runs at a connector you do not have yet. Make it in {place}.', { place: settingsPlace('connectors') }),
+  connector_waits: () => t('Nothing of this tile runs at your connector until you allow its current files on the board.'),
+  connector_not_published: () => t('This tile runs at your connector once your agent has committed it.'),
+  not_this_connector: () => t('This connector does not run this tile.'),
   // Downloading one's tiles: the limit is the person's, over all their accounts, and a download the workspace did not answer counts.
   too_many_exports: () => t('You can download tiles 6 times an hour, for all your accounts together; a download your workspace did not answer in time counts too. Try again later.'),
   export_too_large: () => t('Your board holds more than one download can take (1 GB with its data).'),

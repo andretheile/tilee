@@ -115,6 +115,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Connect your own workspace or request a hosted one for AI building, scripts, and routines.'),
     words: () => t('container computer hosted pairing#search'),
   },
+  // A computer of the person's at home that runs the scripts of the tiles they allow there.
+  connectors: {
+    heading: 'data',
+    icon: PlugIcon,
+    lead: () => t('A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.'),
+    words: () => t('home network smart plug Raspberry Pi local device#search'),
+  },
   'your-page': {
     heading: 'sharing',
     icon: PageIcon,
@@ -207,6 +214,7 @@ export const ENTRY_ORDER: readonly SettingsEntry[] = [
   'projects',
   'sources',
   'workspace',
+  'connectors',
   'your-page',
   'page',
   'page-accounts',
@@ -254,6 +262,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     sources: true,
     // A person's own account, on a server that offers it.
     workspace: offersOwnWorkspace(state),
+    // A person's own account on a server; never while acting for a page account.
+    connectors: server && state.actor === null,
     'your-page': page,
     page,
     'page-accounts': true,

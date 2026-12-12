@@ -6,7 +6,7 @@
 // The page draws the card; the tile's page never does. What the tile brings is shown as text only: a
 // step's title, as the hub checked it and cut here again. Which steps are done comes from the tile's
 // data, read as data from outside (setupDone); a secret's step is done also once the workspace says
-// the secret is set. A step's button starts exactly what the tile's "Connect", the job's "Start" in
+// the secret is set, or, for a tile whose script runs at the person's connector, the connector. A step's button starts exactly what the tile's "Connect", the job's "Start" in
 // the Jobs list, or the secret's field in the settings start, through their own code, with their
 // checks, and only on the person's click.
 //
@@ -18,13 +18,13 @@
 // code calls a widget.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
 import { CloseIcon, PlayIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { JobAskField, JobDefinitionView, jobErrorText, jobsBlocked, JobStrip, useJobAnswer, useJobs } from './Jobs.tsx';
-import { secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
+import { connectorSecretsNotice, secretsNotice, ValueForm, valueNote } from './Secrets.tsx';
 import { Step, type StepState } from './Steps.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
@@ -56,16 +56,20 @@ interface UseTileSetupOptions {
   steps: readonly WidgetSetupStep[] | undefined;
   /** The account's handle, for what this browser keeps. */
   handle: string;
+  /** Its script runs at the person's connector: its secrets are the connector's. */
+  runsAt?: TileRunInfo;
 }
 
 /** Whether a tile shows its set-up card, and what it knows of its steps; null for a tile without steps. */
-export function useTileSetup({ client, name, steps, handle }: UseTileSetupOptions): TileSetup | null {
+export function useTileSetup({ client, name, steps, handle, runsAt }: UseTileSetupOptions): TileSetup | null {
   const has = Boolean(steps && steps.length > 0);
   const [data, setData] = useState<{ value: unknown } | null>(null);
   const [chosen, setChosen] = useState(() => (has ? tilePageChosen(handle, name) : false));
   const [asked, setAsked] = useState(0);
   const secretSteps = has && steps!.some((s) => setupAction(s.does)?.kind === 'secret');
   const secrets = useSyncExternalStore(client.subscribe, () => client.getState().secrets);
+  const connectors = useSyncExternalStore(client.subscribe, () => client.getState().connectors);
+  const atConnector = runsAt !== undefined;
 
   // The tile's data, as its frame gets it: read once, and followed.
   useEffect(() => {
@@ -83,12 +87,17 @@ export function useTileSetup({ client, name, steps, handle }: UseTileSetupOption
     };
   }, [client, name, has]);
 
-  // A secret's step is done once the workspace says the secret is set: its list is kept while the tile has one.
+  // A secret's step is done once the workspace, or the connector the tile runs at, says the secret is
+  // set: its list is kept while the tile has one.
   useEffect(() => {
     if (!secretSteps) return;
+    if (atConnector) {
+      void client.openConnectors();
+      return () => client.dropConnectors();
+    }
     void client.openSecrets();
     return () => client.dropSecrets();
-  }, [client, secretSteps]);
+  }, [client, secretSteps, atConnector]);
 
   const showTile = useCallback(() => {
     keepTilePageChosen(handle, name, true);
@@ -102,7 +111,8 @@ export function useTileSetup({ client, name, steps, handle }: UseTileSetupOption
 
   if (!has) return null;
   const fromData = setupDone(data?.value);
-  const set = new Set((secrets?.secrets ?? []).map((s) => s.name));
+  const held = atConnector ? (connectors?.connectors.find((c) => c.name === runsAt.connector)?.secrets ?? []) : (secrets?.secrets ?? []);
+  const set = new Set(held.map((s) => s.name));
   const done = new Set(
     steps!
       .filter((s) => {
@@ -132,10 +142,12 @@ interface TileSetupCardProps {
   online: boolean;
   /** Opens the settings at Projects; none where the page has no settings. */
   onProjects?: () => void;
+  /** Its script runs at the person's connector: a secret's step enters the secret there. */
+  runsAt?: TileRunInfo;
 }
 
 /** The card, in the tile's body: the whole list, or one line and a dialog where the tile is small. */
-export function TileSetupCard({ setup, name, manifest, client, online, onProjects }: TileSetupCardProps) {
+export function TileSetupCard({ setup, name, manifest, client, online, onProjects, runsAt }: TileSetupCardProps) {
   const ref = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -169,6 +181,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
       level={level}
       onProjects={onProjects}
       onConnect={() => setDialog(false)}
+      runsAt={runsAt}
     />
   );
 
@@ -248,9 +261,10 @@ interface SetupBodyProps {
   onProjects?: () => void;
   /** A connect script was started: its own dialog follows. */
   onConnect: () => void;
+  runsAt?: TileRunInfo;
 }
 
-function SetupBody({ setup, name, manifest, client, online, level, onProjects, onConnect }: SetupBodyProps) {
+function SetupBody({ setup, name, manifest, client, online, level, onProjects, onConnect, runsAt }: SetupBodyProps) {
   const jobs = useJobs(client);
   const project = useProject(client, manifest.project);
   const ready = !manifest.project || project?.state === 'ready';
@@ -279,7 +293,7 @@ function SetupBody({ setup, name, manifest, client, online, level, onProjects, o
             title={bounded(step.title)}
             reason={states[i] === 'blocked' ? (i === first ? t('Possible once the program for this tile is ready.') : t('Possible once the step before is done.')) : null}
           >
-            {i === next && <StepAction step={step} name={name} manifest={manifest} client={client} online={online} onConnect={onConnect} />}
+            {i === next && <StepAction step={step} name={name} manifest={manifest} client={client} online={online} onConnect={onConnect} runsAt={runsAt} />}
           </Step>
         ))}
       </ol>
@@ -334,10 +348,11 @@ interface StepActionProps {
   client: BoardClient;
   online: boolean;
   onConnect: () => void;
+  runsAt?: TileRunInfo;
 }
 
 /** The button of the next step: the tile's own connect script, job or secret, and nothing else. */
-function StepAction({ step, name, manifest, client, online, onConnect }: StepActionProps) {
+function StepAction({ step, name, manifest, client, online, onConnect, runsAt }: StepActionProps) {
   const action = setupAction(step.does);
   if (action?.kind === 'connect' && manifest.connect) {
     return (
@@ -359,7 +374,9 @@ function StepAction({ step, name, manifest, client, online, onConnect }: StepAct
     );
   }
   if (action?.kind === 'job' && manifest.jobs?.[action.job]) return <JobAction job={action.job} name={name} client={client} online={online} />;
-  if (action?.kind === 'secret') return <SecretAction secret={action.name} client={client} online={online} />;
+  if (action?.kind === 'secret') {
+    return runsAt ? <ConnectorSecretAction secret={action.name} client={client} runsAt={runsAt} /> : <SecretAction secret={action.name} client={client} online={online} />;
+  }
   return null;
 }
 
@@ -431,6 +448,27 @@ function SecretAction({ secret, client, online }: { secret: string; client: Boar
       <ValueForm name={secret} client={client} noteId={noteId} action="Set" />
       <p className="field-hint" id={noteId}>
         {valueNote()}
+      </p>
+    </>
+  );
+}
+
+/** A secret's field for a tile that runs at the person's connector: the same form, for the connector's key and route. */
+function ConnectorSecretAction({ secret, client, runsAt }: { secret: string; client: BoardClient; runsAt: TileRunInfo }) {
+  const noteId = useId();
+  const connectors = useSyncExternalStore(client.subscribe, () => client.getState().connectors);
+  if (!connectors) return <p className="share-hint">{t('Loading…')}</p>;
+  const connector = connectors.connectors.find((c) => c.name === runsAt.connector) ?? null;
+  const notice = connectorSecretsNotice(connector, runsAt.connector);
+  if (!connector || notice !== null) return <p className="first-step-reason">{notice}</p>;
+  return (
+    <>
+      <p className="tile-setup-secret">
+        <code>{secret}</code>
+      </p>
+      <ValueForm name={secret} client={client} noteId={noteId} action="Set" connector={connector} />
+      <p className="field-hint" id={noteId}>
+        {valueNote(connector.name)}
       </p>
     </>
   );
