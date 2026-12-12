@@ -1,10 +1,10 @@
 // What the hub says to a person. Every sentence the hub makes for a
 // person to read (a notice in the chat, why a routine was skipped, a line of the share log) has a
-// code here with its English, and goes out as both: the English text, unchanged, for older pages,
-// for the agents and for logs, and beside it `xSaid`, the code with its values, from which the page
-// makes its own sentence in its language (shell/src/i18n/said.ts). runner/src/said.ts is the same
-// for the runner's sentences; hub/test/said.test.ts checks that the page knows every code of both,
-// with the same English.
+// code here with its English, and goes out as both: the English text, which a page shows for a code
+// it does not know, for the agents and for logs, and beside it `xSaid`, the code with its values,
+// from which the page makes its own sentence in its language (shell/src/i18n/said.ts).
+// runner/src/said.ts is the same for the runner's sentences; hub/test/said.test.ts checks that the
+// page knows every code of both, with the same English.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of
 // its own), make it with `say(code, values)`, and add the page's sentence for the code, with its
