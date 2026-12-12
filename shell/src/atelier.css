@@ -78,6 +78,8 @@
 :root[data-style='atelier'] {
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
   --tile-shadow: var(--tile-rim), var(--board-shadow);
+  /* The display serif's own weight, between the page's regular and strong. */
+  --atelier-display-weight: 480;
 }
 
 /*
@@ -109,14 +111,14 @@
 :root[data-style='atelier'] .board-title {
   font-family: var(--board-display);
   font-size: clamp(23px, 1.9vw + 13px, 30px);
-  font-weight: 480;
+  font-weight: var(--atelier-display-weight);
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
 
 :root[data-style='atelier'] .board-date {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   letter-spacing: 0.02em;
 }
 
@@ -145,8 +147,8 @@
 
 :root[data-style='atelier'] .tile-title {
   color: var(--board-fg);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.005em;
 }
 
@@ -170,8 +172,8 @@
 
 :root[data-style='atelier'] .zone-label {
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.11em;
 }
 
@@ -182,7 +184,7 @@
 :root[data-style='atelier'] .now-by {
   border-radius: calc(min(var(--board-radius), 10px) * 0.5);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.02em;
 }
 
@@ -221,7 +223,7 @@
  */
 :root[data-style='atelier'] .conn[data-connection='live'] {
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 :root[data-style='atelier'] .conn[data-connection='live'] .conn-dot {
@@ -296,7 +298,7 @@
 
 /* Collapsed, the board's title stays the display serif, smaller. */
 :root[data-style='atelier'] .page[data-collapsed-all] .board-title {
-  font-size: 1.4rem;
+  font-size: var(--fs-4xl);
 }
 
 /* The tab strip of a main tile shown as tabs: atelier's rounded keys, the chosen one with the tile's rim. */
@@ -315,7 +317,7 @@
  * select's box (language.spec.ts at desktop width). Nothing that shows changes.
  */
 .arrange-bundle-select-wrap {
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 /* A topic opened as a board of its own: its bar sits as a tile does, its title in the board title's serif. */
@@ -325,8 +327,8 @@
 
 :root[data-style='atelier'] .subboard-title {
   font-family: var(--board-display);
-  font-size: 1.4rem;
-  font-weight: 480;
+  font-size: var(--fs-4xl);
+  font-weight: var(--atelier-display-weight);
   letter-spacing: -0.015em;
 }
 
@@ -363,20 +365,20 @@
   border-radius: 12px;
   background: var(--board-surface);
   box-shadow: var(--tile-rim);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 :root[data-style='atelier'] .passkey-name {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 :root[data-style='atelier'] .passkey-meta {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 :root[data-style='atelier'] .passkey-confirm p {
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
 }
 
@@ -387,12 +389,12 @@
 }
 
 :root[data-style='atelier'] .given-file-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 :root[data-style='atelier'] .given-file-where {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* A kept original's box takes the accent when chosen. */
@@ -418,8 +420,8 @@
 }
 
 :root[data-style='atelier'] :is(.project-update-header, .project-item-head) strong {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.005em;
 }
 
@@ -456,8 +458,8 @@
 :root[data-style='atelier'] :is(.project-update-card, .project-item) summary {
   margin-top: 6px;
   color: var(--board-fg);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -491,7 +493,7 @@
 
 :root[data-style='atelier'] .workspace-handover-note a {
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   text-underline-offset: 3px;
 }
 
@@ -571,7 +573,7 @@
   border-radius: calc(min(var(--board-radius), 12px) * 0.85);
   background: var(--board-accent);
   color: var(--board-accent-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .board-dock .chat-button svg {
@@ -594,8 +596,8 @@
   border-radius: 4px;
   background: rgb(0 0 0 / 0.16);
   font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
   line-height: 1.3;
   opacity: 0.88;
 }
@@ -650,8 +652,8 @@
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -724,8 +726,8 @@
 }
 
 .auth-brand-name {
-  font-size: 16px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.015em;
 }
 
@@ -740,8 +742,8 @@
   border: 1px solid var(--board-border);
   border-radius: 50%;
   color: var(--board-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   line-height: 1;
   text-decoration: none;
 }
@@ -765,8 +767,8 @@
 .auth-kicker {
   color: var(--board-accent);
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -774,8 +776,8 @@
 /* The panel's sentence under the kicker; a quieter one under it takes .auth-note. */
 .auth-text {
   color: var(--board-fg);
-  font-size: 19px;
-  font-weight: 450;
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-regular);
   letter-spacing: -0.01em;
   line-height: 1.38;
   text-wrap: pretty;
@@ -783,7 +785,7 @@
 
 .auth-aside .auth-note {
   margin-top: 0;
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   line-height: 1.55;
 }
 
@@ -795,7 +797,7 @@
   padding: 0;
   list-style: none;
   color: var(--board-fg);
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
   text-wrap: pretty;
 }
@@ -821,7 +823,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .auth-aside .auth-links {
@@ -832,7 +834,7 @@
 .auth-links a {
   border-radius: 4px;
   color: var(--board-muted);
-  font-weight: 550;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -868,8 +870,9 @@
 }
 
 .auth-shell .auth-title {
+  /* The sign-in page's one heading, as large as the board's title at its largest. */
   font-size: 26px;
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   letter-spacing: -0.02em;
 }
 

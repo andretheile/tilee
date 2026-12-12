@@ -5845,7 +5845,7 @@ button.share-badge[data-public]:hover {
 
 :root[data-style='neon'] .tile-title {
   color: color-mix(in srgb, var(--board-accent) 60%, var(--board-muted));
-  font-size: 11px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -5880,19 +5880,19 @@ button.share-badge[data-public]:hover {
 
 :root[data-style='paper'] .tile-title {
   color: var(--board-fg);
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   font-style: italic;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   letter-spacing: 0;
 }
 
 :root[data-style='paper'] .board-title {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   letter-spacing: -0.005em;
 }
 
 :root[data-style='paper'] .zone-label {
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-variant: small-caps;
   letter-spacing: 0.06em;
   text-transform: lowercase;
@@ -5920,7 +5920,7 @@ button.share-badge[data-public]:hover {
 
 :root[data-style='calm'] .tile-title {
   color: var(--board-fg);
-  font-size: 13px;
+  font-size: var(--fs-m);
   letter-spacing: 0;
 }
 
@@ -5988,8 +5988,8 @@ button.share-badge[data-public]:hover {
 
 :root[data-style='contrast'] .tile-title {
   color: var(--board-fg);
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
 }
 
 :root[data-style='contrast'] .tile-action {
@@ -6121,7 +6121,7 @@ button.share-badge[data-public]:hover {
   gap: 7px;
   margin: 0;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .waiting-wake svg {
@@ -6175,8 +6175,8 @@ button.share-badge[data-public]:hover {
 }
 
 .settings-side-head h2 {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
 }
 
@@ -6203,7 +6203,7 @@ button.share-badge[data-public]:hover {
 .settings-search .input {
   height: 34px;
   padding-left: 31px;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .settings-nav {
@@ -6221,8 +6221,8 @@ button.share-badge[data-public]:hover {
 .settings-group-name {
   padding: 6px 10px 4px;
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -6243,7 +6243,7 @@ button.share-badge[data-public]:hover {
   padding: 6px 10px;
   border-radius: 9px;
   color: var(--board-fg);
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.3;
   text-decoration: none;
   transition: background-color 0.14s;
@@ -6274,7 +6274,7 @@ button.share-badge[data-public]:hover {
   max-width: 96px;
   overflow: hidden;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6288,7 +6288,7 @@ button.share-badge[data-public]:hover {
 .settings-entry[aria-current='page'] {
   background: var(--board-surface);
   box-shadow: var(--shadow), 0 0 0 1px var(--board-border);
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .settings-entry[aria-current='page'] > svg {
@@ -6306,7 +6306,7 @@ button.share-badge[data-public]:hover {
 .settings-none {
   padding: 4px 22px 16px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .settings-main {
@@ -6404,7 +6404,7 @@ button.share-badge[data-public]:hover {
   }
 
   .settings-side-head h2 {
-    font-size: 17px;
+    font-size: var(--fs-2xl);
   }
 
   .settings-side-close {
@@ -6417,7 +6417,7 @@ button.share-badge[data-public]:hover {
 
   .settings-search .input {
     height: 40px;
-    font-size: 16px;
+    font-size: var(--fs-xl);
   }
 
   .settings-nav {
@@ -6426,7 +6426,7 @@ button.share-badge[data-public]:hover {
 
   .settings-entry {
     min-height: 44px;
-    font-size: 14.5px;
+    font-size: var(--fs-l);
   }
 
   .settings-entry-value {
@@ -6498,19 +6498,19 @@ button.share-badge[data-public]:hover {
   justify-content: space-between;
   gap: 8px;
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .settings-subheading {
   color: var(--board-muted);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .settings-value {
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -6578,8 +6578,9 @@ button.share-badge[data-public]:hover {
 }
 
 .style-word {
+  /* Off the scale: a word inside a 64px miniature of the look. */
   font-size: 10px;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   line-height: 1;
 }
 
@@ -6610,8 +6611,8 @@ button.share-badge[data-public]:hover {
   align-items: center;
   gap: 4px;
   padding: 0 2px;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .style-name svg {
@@ -6621,7 +6622,7 @@ button.share-badge[data-public]:hover {
 .style-text {
   padding: 0 2px;
   color: var(--board-muted);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.3;
 }
 
@@ -6659,8 +6660,8 @@ button.share-badge[data-public]:hover {
     var(--board-surface);
   color: var(--board-fg);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .accent-custom {
@@ -6690,7 +6691,7 @@ button.share-badge[data-public]:hover {
 }
 
 .accent-shown {
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .range-row {
@@ -6734,8 +6735,8 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: var(--board-fg);
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
 
@@ -6830,13 +6831,13 @@ button.share-badge[data-public]:hover {
 }
 
 .model-name {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .model-text {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .model-field {
@@ -6849,7 +6850,7 @@ button.share-badge[data-public]:hover {
   grid-column: 2 / -1;
   min-height: 16px;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .model-status[data-error] {
@@ -6928,26 +6929,26 @@ button.share-badge[data-public]:hover {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .internet-default {
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 550;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
 }
 
 .internet-level-meaning {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.4;
 }
 
 /* What the active agent gets instead of a level it cannot give here. */
 .internet-level-cannot {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-style: italic;
   line-height: 1.4;
 }
@@ -6956,7 +6957,7 @@ button.share-badge[data-public]:hover {
 .internet-level-cannot[data-fit='refuses'] {
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
   font-style: normal;
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 .internet-sites {
@@ -6982,7 +6983,7 @@ button.share-badge[data-public]:hover {
   padding: 1px 2px 1px 9px;
   border: 1px solid var(--board-border);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .internet-site code {
@@ -7021,7 +7022,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-warning) 10%, transparent);
   color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   line-height: 1.45;
 }
 
@@ -7080,13 +7081,13 @@ button.share-badge[data-public]:hover {
 .arrange-lead {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .arrange-offline {
   color: var(--board-warning);
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .arrange-tray {
@@ -7100,15 +7101,15 @@ button.share-badge[data-public]:hover {
 
 .arrange-tray-label {
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .arrange-tray-empty {
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .arrange-tray-list {
@@ -7198,8 +7199,8 @@ button.share-badge[data-public]:hover {
   border-radius: 999px;
   background: var(--board-accent);
   color: var(--board-accent-fg);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
@@ -7297,13 +7298,13 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .routine-widget strong,
 .routine-writes strong {
   color: var(--board-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 /* Started by its widget too; its last runs with what asked for each. */
@@ -7316,7 +7317,7 @@ button.share-badge[data-public]:hover {
 .routine-on-event-hint {
   margin: 2px 0 0 17px;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 /* A routine that waits for its turn behind another routine's run. */
@@ -7331,7 +7332,7 @@ button.share-badge[data-public]:hover {
   padding: 0;
   list-style: none;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .routine-run {
@@ -7366,7 +7367,7 @@ button.share-badge[data-public]:hover {
   background: transparent;
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -7381,7 +7382,7 @@ button.share-badge[data-public]:hover {
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .routine-orphan {
@@ -7412,14 +7413,14 @@ button.share-badge[data-public]:hover {
 /* A routine an agent made or changed: a proposal, shown in full. */
 .routine-waiting {
   color: var(--board-warning);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .routine-row[data-waiting] .routine-title > span:first-child::after {
   content: ' · proposal';
   color: var(--board-warning);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .routine-proposal {
@@ -7431,7 +7432,7 @@ button.share-badge[data-public]:hover {
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
   color: var(--board-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   line-height: 1.45;
 }
 
@@ -7467,7 +7468,7 @@ button.share-badge[data-public]:hover {
   border-radius: 8px;
   background: color-mix(in srgb, var(--board-warning) 11%, transparent);
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.45;
 }
 
@@ -7509,7 +7510,7 @@ button.share-badge[data-public]:hover {
 
 .routine-proposal-what dt {
   color: var(--board-muted);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .routine-proposal-what dd {
@@ -7526,7 +7527,7 @@ button.share-badge[data-public]:hover {
   border-radius: 6px;
   background: var(--board-surface);
   box-shadow: inset 0 0 0 1px var(--board-border);
-  font: 12px/1.45 var(--mono, ui-monospace, monospace);
+  font: var(--fs-s)/1.45 var(--mono, ui-monospace, monospace);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -7540,7 +7541,7 @@ button.share-badge[data-public]:hover {
 
 .routine-proposal-hint {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 /* What an agent changed since the user allowed it: before, then now. */
@@ -7567,7 +7568,7 @@ pre.routine-change-before {
 }
 
 .routine-change-after {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -7589,7 +7590,7 @@ pre.routine-change-before {
 
 .tile-refresh[data-state='waiting'] {
   color: var(--board-warning);
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 /* ---------------------------------------------------------------- narrow screens */
@@ -8010,7 +8011,7 @@ pre.routine-change-before {
   flex: none;
   width: 48px;
   height: 48px;
-  font-size: 16px;
+  font-size: var(--fs-xl);
 }
 
 .avatar-square {
@@ -8029,8 +8030,8 @@ pre.routine-change-before {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
-  font-size: clamp(20px, 1.6vw + 12px, 26px);
-  font-weight: 650;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
@@ -8038,7 +8039,7 @@ pre.routine-change-before {
 .page-handle {
   color: var(--board-muted);
   font-size: 0.56em;
-  font-weight: 550;
+  font-weight: var(--fw-strong);
   letter-spacing: 0;
 }
 
@@ -8052,14 +8053,14 @@ pre.routine-change-before {
   border-radius: 999px;
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
-  font-size: 11px;
-  font-weight: 650;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.02em;
 }
 
 .page-about-line {
   max-width: 68ch;
-  font-size: 14.5px;
+  font-size: var(--fs-l);
   line-height: 1.45;
 }
 
@@ -8068,7 +8069,7 @@ pre.routine-change-before {
   align-items: center;
   gap: 5px;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .page-head-actions {
@@ -8106,14 +8107,8 @@ pre.routine-change-before {
   background: var(--tile-fill, var(--board-surface));
 }
 
-.page-view[data-full] .page-avatar {
-  width: 26px;
-  height: 26px;
-  font-size: 10px;
-}
-
 .page-view[data-full] .page-name {
-  font-size: 15px;
+  font-size: var(--fs-xl);
 }
 
 .page-view[data-full] .page-main {
@@ -8200,8 +8195,8 @@ pre.routine-change-before {
   background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
   font: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
@@ -8222,8 +8217,8 @@ pre.routine-change-before {
   align-items: center;
   gap: 4px;
   color: var(--board-success);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -8275,7 +8270,7 @@ pre.routine-change-before {
   min-width: 0;
   max-width: 40%;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   cursor: help;
 }
 
@@ -8290,7 +8285,7 @@ pre.routine-change-before {
 }
 
 .embed-host {
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -8306,7 +8301,7 @@ pre.routine-change-before {
   border-radius: 10px;
   background: var(--subtle);
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -8321,7 +8316,7 @@ pre.routine-change-before {
   gap: 8px;
   margin: 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.5;
 }
 
@@ -8345,7 +8340,7 @@ pre.routine-change-before {
 }
 
 .page-switch-name {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .page-options {
@@ -8373,7 +8368,7 @@ pre.routine-change-before {
 
 .export-what {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   line-height: 1.5;
 }
 
@@ -8397,7 +8392,7 @@ pre.routine-change-before {
 
 .export-done {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   color: var(--board-muted);
 }
 
@@ -8433,7 +8428,7 @@ pre.routine-change-before {
 .menu-actor {
   margin-top: 4px;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .page-account-list {
@@ -8466,7 +8461,7 @@ pre.routine-change-before {
 
 .page-account-name {
   overflow: hidden;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -8474,13 +8469,13 @@ pre.routine-change-before {
 .page-account-handle,
 .page-account-label {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .page-account-open {
   color: var(--board-success);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .page-account-managers {
@@ -8500,7 +8495,7 @@ pre.routine-change-before {
   border: 1px solid var(--board-border);
   border-radius: 999px;
   background: var(--board-surface);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .chip-handle {
@@ -8512,8 +8507,8 @@ pre.routine-change-before {
   flex: none;
   padding: 0 6px 0 2px;
   color: var(--board-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
@@ -8542,7 +8537,7 @@ pre.routine-change-before {
   padding: 8px 11px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-accent) 9%, transparent);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .page-account-removed p {
@@ -8584,7 +8579,7 @@ pre.routine-change-before {
 
 .arrange-tray-handle {
   color: var(--board-muted);
-  font-weight: 500;
+  font-weight: var(--fw-regular);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -8633,17 +8628,17 @@ pre.routine-change-before {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
 }
 
 .explore-handle {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .explore-about {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 @media (max-width: 720px) {
@@ -8655,7 +8650,7 @@ pre.routine-change-before {
   .page-avatar {
     width: 40px;
     height: 40px;
-    font-size: 14px;
+    font-size: var(--fs-l);
   }
 
   .page-identity {
@@ -8727,7 +8722,7 @@ pre.routine-change-before {
   background: color-mix(in srgb, var(--board-warning) 10%, var(--board-surface));
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
-  font-size: 13px;
+  font-size: var(--fs-m);
   transform: translateX(-50%);
   animation: fade-in 0.3s 0.4s both;
 }
@@ -8744,7 +8739,7 @@ pre.routine-change-before {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .outdated-banner {
@@ -8802,7 +8797,7 @@ pre.routine-change-before {
   gap: 7px;
   margin: 6px 2px 0;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .chat-waiting svg {
@@ -8821,7 +8816,7 @@ pre.routine-change-before {
   border-radius: 10px;
   background: var(--subtle);
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .secret-note svg {
@@ -8863,8 +8858,8 @@ pre.routine-change-before {
 }
 
 .secret-name {
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -8872,7 +8867,7 @@ pre.routine-change-before {
   flex: 1 1 180px;
   min-width: 0;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .secret-actions {
@@ -8894,7 +8889,7 @@ pre.routine-change-before {
   min-width: 0;
   height: 34px;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .secret-form .button {
@@ -8919,7 +8914,7 @@ pre.routine-change-before {
   gap: 6px;
   margin: 0;
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .secret-status svg {
@@ -8934,7 +8929,7 @@ pre.routine-change-before {
   padding: 8px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--board-danger) 7%, var(--subtle));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .secret-confirm p {
@@ -8952,7 +8947,7 @@ pre.routine-change-before {
 .secret-add .input {
   height: 34px;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .secret-add-actions {
@@ -9023,8 +9018,8 @@ pre.routine-change-before {
   border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
   border-radius: 999px;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   white-space: nowrap;
   opacity: 1;
 }
@@ -9056,8 +9051,8 @@ pre.routine-change-before {
 .connect-host {
   margin: 0;
   color: var(--board-fg);
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-bold);
   line-height: 1.2;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
@@ -9069,7 +9064,7 @@ pre.routine-change-before {
   gap: 6px;
   margin: 0;
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .connect-origin svg {
@@ -9080,7 +9075,7 @@ pre.routine-change-before {
 .connect-note {
   margin: 0;
   color: var(--board-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
@@ -9107,7 +9102,7 @@ pre.routine-change-before {
 .push-used {
   margin: 0;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .push-example {
@@ -9117,7 +9112,7 @@ pre.routine-change-before {
   border-radius: 8px;
   background: var(--subtle);
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -9149,7 +9144,7 @@ pre.routine-change-before {
   border-radius: calc(min(var(--board-radius), 14px) * 0.6);
   background: color-mix(in srgb, var(--board-accent) 8%, transparent);
   color: var(--board-fg);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .tile-job[data-state='done'] {
@@ -9195,7 +9190,7 @@ pre.routine-change-before {
   flex: 0 1 auto;
   min-width: 3em;
   overflow: hidden;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -9233,7 +9228,7 @@ pre.routine-change-before {
   flex: none;
   height: 24px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .tile-job .icon-button {
@@ -9297,8 +9292,8 @@ pre.routine-change-before {
 
 .jobs-popover-head {
   margin: 0 2px 8px;
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .jobs-list {
@@ -9327,8 +9322,8 @@ pre.routine-change-before {
 
 .jobs-item-title {
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .jobs-item-meta,
@@ -9336,7 +9331,7 @@ pre.routine-change-before {
 .jobs-popover-foot {
   margin: 2px 0 0;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   line-height: 1.4;
 }
 
@@ -9366,7 +9361,7 @@ pre.routine-change-before {
   display: grid;
   gap: 1px;
   margin: 4px 0 0;
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   line-height: 1.4;
 }
 
@@ -9390,7 +9385,7 @@ pre.routine-change-before {
 }
 
 .job-definition code {
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .tile-job .job-definition {
@@ -9410,8 +9405,8 @@ pre.routine-change-before {
 .job-ask-label {
   padding: 0;
   color: var(--board-fg);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -9423,7 +9418,7 @@ pre.routine-change-before {
 
 .job-ask-choices span {
   padding: 4px 9px;
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -9436,7 +9431,7 @@ pre.routine-change-before {
 .job-ask-wrong {
   margin: 0;
   color: var(--board-danger);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .tile-job .job-ask {
@@ -9457,7 +9452,7 @@ pre.routine-change-before {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   font-variant-numeric: tabular-nums;
 }
 
@@ -9501,7 +9496,7 @@ pre.routine-change-before {
   gap: 4px 6px;
   margin: 0;
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 
@@ -9525,7 +9520,7 @@ pre.routine-change-before {
   border-radius: 9px;
   background: color-mix(in srgb, var(--board-warning) 11%, transparent);
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   line-height: 1.45;
 }
 
@@ -9552,7 +9547,7 @@ pre.routine-change-before {
 
 .database-summary p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .database-summary span {
@@ -9584,14 +9579,14 @@ pre.routine-change-before {
 }
 
 .database-table-name {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
 .database-table-size {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 
@@ -9613,7 +9608,7 @@ pre.routine-change-before {
   border-radius: 6px;
   background: var(--hover);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .database-column-name {
@@ -9646,7 +9641,7 @@ pre.routine-change-before {
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--hover);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .database-grant-question p {
@@ -9666,7 +9661,7 @@ pre.routine-change-before {
   gap: 6px;
   margin: 0;
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .database-kept-file .database-table-head {
@@ -9707,7 +9702,7 @@ pre.routine-change-before {
   .unpublished {
     height: 44px;
     padding: 0 16px;
-    font-size: 13.5px;
+    font-size: var(--fs-l);
   }
 
   .unpublished {
@@ -9723,7 +9718,7 @@ pre.routine-change-before {
     position: relative;
     height: 40px;
     padding: 0 14px;
-    font-size: 13px;
+    font-size: var(--fs-m);
   }
 
   /* The tap area of a dense control grows to 44 pixels (from inside its border). */
@@ -9735,7 +9730,7 @@ pre.routine-change-before {
 
   .button-block {
     height: 48px;
-    font-size: 15px;
+    font-size: var(--fs-xl);
   }
 
   .icon-button {
@@ -9774,12 +9769,12 @@ pre.routine-change-before {
   .account-button .avatar {
     width: 36px;
     height: 36px;
-    font-size: 13px;
+    font-size: var(--fs-m);
   }
 
   .menu-item {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--fs-l);
   }
 
   .back-link {
@@ -9926,7 +9921,7 @@ pre.routine-change-before {
     min-width: 44px;
     min-height: 44px;
     padding: 0 14px;
-    font-size: 13px;
+    font-size: var(--fs-m);
   }
 
   .stay-choice {
@@ -9949,7 +9944,7 @@ pre.routine-change-before {
   .day-chip span {
     min-width: 44px;
     height: 44px;
-    font-size: 13px;
+    font-size: var(--fs-m);
   }
 
   .switch {
@@ -10006,7 +10001,7 @@ pre.routine-change-before {
   .input,
   .chat-input,
   .agent-stay-select {
-    font-size: 16px !important;
+    font-size: var(--fs-xl) !important;
   }
 
   :is(.share-link, .signin-code-form, .secret-form, .secret-add, .inline-form, .list-rename, .page-account-add) .input,
@@ -10218,8 +10213,8 @@ pre.routine-change-before {
   background: none;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
   font: inherit;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -10237,8 +10232,8 @@ pre.routine-change-before {
   margin: 0 0 18px;
   padding: 0;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   list-style: none;
 }
 
@@ -10265,7 +10260,7 @@ pre.routine-change-before {
   border-radius: 50%;
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .stepper [data-state='on'] {
@@ -10293,7 +10288,7 @@ pre.routine-change-before {
   border-radius: 12px;
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-accent) 22%, var(--board-border));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .ws > svg {
@@ -10303,8 +10298,8 @@ pre.routine-change-before {
 }
 
 .ws-title {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .ws-text {
@@ -10386,13 +10381,13 @@ pre.routine-change-before {
 }
 
 .choice-name {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .choice-sub {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .choice-radio {
@@ -10418,7 +10413,7 @@ pre.routine-change-before {
   border: 1px dashed var(--board-border);
   border-radius: 14px;
   color: var(--board-muted);
-  font-size: 13.5px;
+  font-size: var(--fs-l);
   text-align: center;
 }
 
@@ -10491,7 +10486,7 @@ pre.routine-change-before {
   border-radius: calc(min(var(--board-radius), 16px) * 0.75);
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 /* The next step stands out: the accent, as the step that is on in the stepper of /welcome. */
@@ -10527,14 +10522,14 @@ pre.routine-change-before {
 }
 
 .first-step-title {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .first-step-state {
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .first-step[data-next] .first-step-state {
@@ -10587,12 +10582,12 @@ pre.routine-change-before {
   gap: 6px;
   padding-top: 12px;
   border-top: 1px solid var(--board-border);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .first-steps-how-title {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .first-steps-how ul {
@@ -10606,7 +10601,7 @@ pre.routine-change-before {
 .first-steps-how a {
   width: fit-content;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 :root[data-translucent] .first-steps {
@@ -10636,7 +10631,7 @@ pre.routine-change-before {
   gap: 10px;
   overflow: auto;
   padding: 2px 12px 12px;
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: start;
 }
 
@@ -10650,8 +10645,8 @@ pre.routine-change-before {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 8px;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .tile-setup-title:focus {
@@ -10666,8 +10661,8 @@ pre.routine-change-before {
 
 .tile-setup-progress {
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .tile-setup-lead,
@@ -10689,7 +10684,7 @@ pre.routine-change-before {
 }
 
 .tile-setup-secret code {
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -10702,7 +10697,7 @@ pre.routine-change-before {
   padding: 6px 10px;
   border-radius: calc(min(var(--board-radius), 14px) * 0.6);
   background: color-mix(in srgb, var(--board-fg) 6%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .tile-setup-project p {
@@ -10732,8 +10727,8 @@ pre.routine-change-before {
 }
 
 .tile-setup-count {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .tile-setup-dialog {
@@ -10760,8 +10755,8 @@ pre.routine-change-before {
 }
 
 .tile-run-heading {
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .tile-run-places .input {
@@ -10824,8 +10819,8 @@ button.ws-offline:hover {
   background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-align: left;
   cursor: pointer;
 }
@@ -10875,8 +10870,8 @@ button.ws-offline:hover {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -10896,7 +10891,7 @@ button.ws-offline:hover {
   min-width: 0;
   height: 34px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .input.newlink-link:read-only {
@@ -10960,8 +10955,8 @@ button.ws-offline:hover {
   align-items: baseline;
   gap: 0 6px;
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -10969,12 +10964,12 @@ button.ws-offline:hover {
 .inv-handle {
   flex: none;
   color: var(--board-muted);
-  font-weight: 550;
+  font-weight: var(--fw-strong);
 }
 
 .inv-sub {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 
@@ -10985,8 +10980,8 @@ button.ws-offline:hover {
   border-radius: 10px;
   background: var(--hover);
   color: var(--board-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
@@ -11013,7 +11008,7 @@ button.ws-offline:hover {
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-danger) 7%, transparent);
   color: var(--board-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .inv-confirm-actions {
@@ -11047,15 +11042,15 @@ button.ws-offline:hover {
 
 .delete-what-title {
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .delete-list {
   margin: 4px 0;
   padding-left: 18px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -11124,7 +11119,7 @@ button.ws-offline:hover {
   align-items: center;
   gap: 8px;
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 @media (max-width: 480px) {
@@ -11135,7 +11130,7 @@ button.ws-offline:hover {
   /* No connecting lines on a phone: a line that wraps would start with one. */
   .stepper {
     gap: 6px 12px;
-    font-size: 11.5px;
+    font-size: var(--fs-s);
   }
 
   .stepper li + li::before {
@@ -11224,8 +11219,8 @@ button.ws-offline:hover {
 }
 
 .gallery-heading {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
 }
 
 .gallery-heading-text {
@@ -11233,7 +11228,7 @@ button.ws-offline:hover {
   margin-top: 3px;
   margin-bottom: 14px;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .gallery-heading + .gallery-grid,
@@ -11292,8 +11287,8 @@ button.ws-offline:hover {
   padding: 16px;
   background: var(--subtle);
   color: var(--board-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -11307,8 +11302,8 @@ button.ws-offline:hover {
 
 .gallery-card-title {
   overflow-wrap: anywhere;
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
   letter-spacing: -0.008em;
   line-height: 1.3;
 }
@@ -11321,7 +11316,7 @@ button.ws-offline:hover {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .gallery-facts {
@@ -11333,7 +11328,7 @@ button.ws-offline:hover {
   padding: 0;
   list-style: none;
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .gallery-facts li {
@@ -11349,7 +11344,7 @@ button.ws-offline:hover {
 }
 
 .gallery-by {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .gallery-card[data-starter] .gallery-by {
@@ -11361,7 +11356,7 @@ button.ws-offline:hover {
    */
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 40%, var(--board-fg));
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .gallery-actions {
@@ -11378,7 +11373,7 @@ button.ws-offline:hover {
   .gallery-card :is(.gallery-actions, .preview-try-slot) .button {
     height: 30px;
     padding: 0 10px;
-    font-size: 12px;
+    font-size: var(--fs-s);
   }
 }
 
@@ -11388,8 +11383,8 @@ button.ws-offline:hover {
   align-items: center;
   gap: 6px 8px;
   color: var(--board-success);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
 }
 
 .gallery-added .button {
@@ -11411,7 +11406,7 @@ button.ws-offline:hover {
   padding: 8px 10px;
   border: 1px solid var(--board-border);
   border-radius: var(--board-radius);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .gallery-proposal p {
@@ -11420,7 +11415,7 @@ button.ws-offline:hover {
 
 .gallery-proposal[data-state='merged'] > p[role='status'] {
   color: var(--board-success);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .gallery-proposal-reason {
@@ -11487,7 +11482,7 @@ button.ws-offline:hover {
 
 .gallery-idea-text {
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .gallery-idea-needs {
@@ -11495,8 +11490,8 @@ button.ws-offline:hover {
   align-items: baseline;
   gap: 6px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .gallery-idea-needs svg {
@@ -11541,21 +11536,21 @@ button.ws-offline:hover {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 8px;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .chat-offer-title strong {
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 
 .chat-offer-title span {
   color: var(--board-muted);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .chat-offer-sentence {
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -11563,7 +11558,7 @@ button.ws-offline:hover {
 
 .chat-offer-gone {
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .chat-offer-actions,
@@ -11575,7 +11570,7 @@ button.ws-offline:hover {
 
 .chat-empty-gallery a {
   color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--board-accent) 45%, transparent);
   text-underline-offset: 3px;
@@ -11614,12 +11609,12 @@ button.ws-offline:hover {
 
 .offer-description {
   color: var(--board-muted);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .offer-none-title {
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
 }
 
 .offer-none .button {
@@ -11634,7 +11629,7 @@ button.ws-offline:hover {
   border-radius: 10px;
   background: color-mix(in srgb, var(--board-danger) 8%, transparent);
   color: color-mix(in srgb, var(--board-danger) 70%, var(--board-fg));
-  font-size: 12.5px;
+  font-size: var(--fs-m);
   list-style: none;
 }
 
@@ -11646,7 +11641,7 @@ button.ws-offline:hover {
 }
 
 .offer-problem-list code {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .offer-problems .button {
@@ -11661,7 +11656,7 @@ button.ws-offline:hover {
   border: 1px solid var(--board-border);
   border-radius: 10px;
   background: var(--subtle);
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.5;
   cursor: pointer;
 }
@@ -11697,7 +11692,7 @@ button.ws-offline:hover {
   gap: 4px 10px;
   margin: 0;
   padding: 8px 12px;
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 summary.code-file-name {
@@ -11705,12 +11700,12 @@ summary.code-file-name {
 }
 
 .code-file-name code {
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 
 .code-file-size {
   color: var(--board-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-s);
 }
 
 .code-file-problems {
@@ -11718,8 +11713,8 @@ summary.code-file-name {
   align-items: center;
   gap: 4px;
   color: var(--board-danger);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
 }
 
 .code-file-text {
@@ -11731,7 +11726,7 @@ summary.code-file-name {
   background: var(--board-surface);
   border-radius: 0 0 10px 10px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.5;
   white-space: pre;
   tab-size: 2;
@@ -11764,7 +11759,7 @@ summary.code-file-name {
 
 .code-line[data-problem]::before {
   color: var(--board-danger);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 
 .script-notes {
@@ -11773,7 +11768,7 @@ summary.code-file-name {
   margin: 0;
   padding: 0 0 0 18px;
   color: var(--board-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-m);
 }
 
 .script-notes svg {
@@ -11789,7 +11784,7 @@ summary.code-file-name {
   border-radius: 4px;
   background: color-mix(in srgb, var(--board-danger) 12%, transparent);
   color: var(--board-danger);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -11923,8 +11918,8 @@ summary.code-file-name {
   justify-content: center;
   gap: 6px;
   color: var(--board-muted);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
 }
 
 .preview-stopped-line svg,
@@ -12010,8 +12005,8 @@ summary.code-file-name {
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -12063,7 +12058,7 @@ summary.code-file-name {
 .channel-code code {
   font-size: 1.6em;
   letter-spacing: 0.12em;
-  font-weight: 650;
+  font-weight: var(--fw-strong);
   user-select: all;
 }
 
@@ -12132,7 +12127,7 @@ summary.code-file-name {
 .passkey-name {
   flex: 1;
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   overflow-wrap: anywhere;
 }
 .passkey-actions {
