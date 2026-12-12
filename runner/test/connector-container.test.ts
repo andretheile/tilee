@@ -279,6 +279,7 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
     expect(must(['exec', '--user', 'runner', C, 'ls', '/home/runner/.board']).split('\n')).toContain('home-rules.json.refused');
     // The runner wrote the hub's rules again and the container started once more with them. (Docker
     // counts restarts from zero again after a restart by hand, so the filter itself is the witness.)
-    await until('the filter with the device again', () => must(['run', '--rm', '--network', `container:${C}`, '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--user', '0', '--entrypoint', '/usr/sbin/nft', IMAGE, 'list', 'table', 'inet', 'board-home']).includes(dev2));
+    // Asked without `must`: between the runner's end and Docker's restart nobody can join the container's network.
+    await until('the filter with the device again', () => docker(['run', '--rm', '--network', `container:${C}`, '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--user', '0', '--entrypoint', '/usr/sbin/nft', IMAGE, 'list', 'table', 'inet', 'board-home']).stdout.includes(dev2));
   });
 });
