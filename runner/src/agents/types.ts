@@ -2,7 +2,6 @@
 // login state, how to start and recognise its own sign-in, how to sign out, and how to run a prompt
 // without a person and read what it prints.
 
-// GitHub Copilot CLI is the fifth, OpenCode the sixth.
 import type { Said } from '../said.ts';
 
 export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
@@ -100,8 +99,7 @@ interface RunInvocation {
 /** `unavailable`: the agent is paused, or its time to stay signed in has ended. */
 export type ErrorKind = 'auth' | 'rate_limit' | 'timeout' | 'cancelled' | 'crash' | 'unavailable';
 
-/** What a parser sees while the agent works. */
-/** An activity line keeps the code of its sentence in `labelSaid`. */
+/** What a parser sees while the agent works; an activity line keeps the code of its sentence in `labelSaid`. */
 export type ParsedEvent = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
 
 export interface ProcessEnd {
@@ -253,12 +251,12 @@ export interface Adapter {
    * setting, and then `effort` is ignored.
    */
   readonly efforts: readonly string[];
-  /** Per point, what the runner knows without a run (see SeparationState). */
   /**
    * The internet levels this CLI's own web tools can really give in an assistant or
    * routine run, in the order off, search, sites, open (the agents report carries them).
    */
   readonly internetLevels: ReadonlyArray<'off' | 'search' | 'sites' | 'open'>;
+  /** Per point, what the runner knows without a run (see SeparationState). */
   readonly separation: Readonly<Record<SeparationPoint, SeparationState>>;
   /**
    * A whole number that is raised when the way the runner runs this CLI changes (it starts
