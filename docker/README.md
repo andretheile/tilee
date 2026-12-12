@@ -682,10 +682,11 @@ A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refres
    umask 077; cat > connector-token      # paste the token, Enter, then Ctrl-D
    ```
 
-3. **Build and start**, with your hub's address:
+3. **Build and start**, with your hub's address. Every command with this file needs the address, also `logs` and `stop`, so set it once in the terminal:
 
    ```sh
-   BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
+   export BOARD_HUB_URL=https://board.example.org
+   docker compose -f compose.connector.yaml up -d --build
    ```
 
    This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-connector:local` (`TILEE_CONNECTOR_IMAGE` names another); it is never pulled from a registry. A workspace on the same computer keeps its own image, `tilee-workspace:local`, with its agents.

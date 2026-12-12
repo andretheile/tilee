@@ -14,7 +14,7 @@ Some data is reachable only from the user's home network: a smart plug, a solar 
 ```
 
 - `runsAt` is the connector's name as the user gave it in Settings, Connectors (ask them; `home` is the usual one). The refresh script then runs there, never in the workspace, also not with `bin/board refresh`.
-- `reaches` declares the places the script talks to, by name, with a label that tells the user what to enter: at most 8. Never an address: the user enters each address when they say yes to the tile, and you do not need to know it.
+- `reaches` declares the places the script talks to: at most 8, each with a name (lower-case letters, digits and `_`, starting with a letter, at most 24 characters) and a label of at most 80 characters that tells the user what to enter. Never an address: the user enters each address when they say yes to the tile, and you do not need to know it.
 - The script reads each address from the environment variable `BOARD_REACH_<NAME>`, the name in upper case (`BOARD_REACH_PLUG` above), and fails with a clear message when it is missing. That address and nothing else is what it reaches: no other device, no name lookup (use the address, never a host name), no internet.
 
 ## What a script at home has
