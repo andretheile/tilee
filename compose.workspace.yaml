@@ -15,7 +15,8 @@
 #
 # Until an image is published, the image is built here from docker/workspace.Dockerfile under the
 # local name tilee-workspace:local, and never pulled from a registry (pull_policy). Every agent CLI
-# is built in; set WITH_<CLI>=0 in the environment (or in .env, beside this file) to leave one out.
+# is built in; set WITH_<CLI>=0 in the environment (or in .env, beside this file) to leave one out,
+# or WITH_AGENTS=0 for an image without any agent program (then WITH_<CLI>=1 builds that one in).
 #
 # Point by point as scripts/add-workspace on a server:
 #   - workspace-prep runs once before every start as root with no network and only the rights to give
@@ -71,12 +72,12 @@ services:
       context: .
       dockerfile: docker/workspace.Dockerfile
       args:
-        WITH_CLAUDE: ${WITH_CLAUDE:-1}
-        WITH_CODEX: ${WITH_CODEX:-1}
-        WITH_GROK: ${WITH_GROK:-1}
-        WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-1}
-        WITH_COPILOT: ${WITH_COPILOT:-1}
-        WITH_OPENCODE: ${WITH_OPENCODE:-1}
+        WITH_CLAUDE: ${WITH_CLAUDE:-${WITH_AGENTS:-1}}
+        WITH_CODEX: ${WITH_CODEX:-${WITH_AGENTS:-1}}
+        WITH_GROK: ${WITH_GROK:-${WITH_AGENTS:-1}}
+        WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-${WITH_AGENTS:-1}}
+        WITH_COPILOT: ${WITH_COPILOT:-${WITH_AGENTS:-1}}
+        WITH_OPENCODE: ${WITH_OPENCODE:-${WITH_AGENTS:-1}}
     hostname: workspace
     # A terminal opened without --workdir starts in `/`, root's, not in the
     # repository, where an agent CLI could take files a builder's run wrote for its own settings

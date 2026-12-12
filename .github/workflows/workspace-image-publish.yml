@@ -1,0 +1,168 @@
+# Publishes the workspace image without agent programs (every WITH_<CLI> at 0: it redistributes no
+# vendor's program) to GitHub's registry as ghcr.io/<owner>/tilee-workspace, for x86-64 and arm64
+# under one name: when a version tag v<major>.<minor>.<patch> is pushed, and by hand.
+#
+#   a tag v0.2.0         <version> (0.2.0) and latest
+#   a tag v0.2.0-rc.1    <version> (0.2.0-rc.1) only: latest stays at the last release
+#   by hand on a tag     the same as its push
+#   by hand on a branch  sha-<the commit's first 12 characters> only
+#
+# Each architecture is built on a runner of its own (ubuntu-24.04, ubuntu-24.04-arm) and pushed by
+# its digest; the last job puts the two under the tags, with the source, the licence and the
+# description on the index, as each image carries them as labels. The owner is the repository's, in
+# lowercase, as the registry wants it. A package GitHub makes at the first publication is private
+# until its owner makes it public in the package's settings.
+#
+# Only the jobs that push have `packages: write`; nothing else is written, no other secret is used.
+# Every action is pinned to a commit, its tag beside it.
+name: Publish the workspace image
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  names:
+    name: Name and tags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      image: ${{ steps.names.outputs.image }}
+      version: ${{ steps.names.outputs.version }}
+      tags: ${{ steps.names.outputs.tags }}
+    steps:
+      - id: names
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${OWNER,,}/tilee-workspace"
+          if [[ "$REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
+            version="${BASH_REMATCH[1]}"
+            tags="$image:$version"
+            if [[ "$version" != *-* ]]; then tags="$tags $image:latest"; fi
+          elif [[ "$REF" == refs/tags/* ]]; then
+            echo "::error::$REF is no version tag (v<major>.<minor>.<patch>, such as v0.2.0): nothing is published."
+            exit 1
+          else
+            version="sha-${SHA:0:12}"
+            tags="$image:$version"
+          fi
+          {
+            echo "image=$image"
+            echo "version=$version"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishes $tags"
+
+  build:
+    name: Build and push for ${{ matrix.arch }}
+    needs: names
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/workspace.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            WITH_CLAUDE=0
+            WITH_CODEX=0
+            WITH_GROK=0
+            WITH_ANTIGRAVITY=0
+            WITH_COPILOT=0
+            WITH_OPENCODE=0
+          labels: |
+            org.opencontainers.image.title=tilee-workspace
+            org.opencontainers.image.description=Tilee's workspace, without agent programs
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.version=${{ needs.names.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ needs.names.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          provenance: false
+          # The layers the checks' builds left, where this run may read them; it writes none.
+          cache-from: type=gha,scope=workspace-${{ matrix.arch }}
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest from the build"; exit 1; }
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  tags:
+    name: One name for both
+    needs: [names, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: digests
+          pattern: digest-*
+          merge-multiple: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Tag the two architectures as one
+        env:
+          IMAGE: ${{ needs.names.outputs.image }}
+          TAGS: ${{ needs.names.outputs.tags }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          digests=(digests/*)
+          [[ "${#digests[@]}" == 2 ]] || { echo "::error::Expected the digests of two architectures, found ${#digests[@]}"; exit 1; }
+          args=()
+          for tag in $TAGS; do args+=(--tag "$tag"); done
+          for file in "${digests[@]}"; do args+=("$IMAGE@sha256:$(basename "$file")"); done
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.source=$SOURCE" \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
+            --annotation "index:org.opencontainers.image.description=Tilee's workspace, without agent programs" \
+            "${args[@]}"
+          for tag in $TAGS; do docker buildx imagetools inspect "$tag"; done

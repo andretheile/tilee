@@ -15,7 +15,8 @@
 // raceSubnets (subnets that another create takes the moment before this one asks
 // for them: a network other-<n> is made with it, and this create is refused as Docker refuses an
 // overlapping pool), raceCount (the same for whatever block the next so many creates ask for),
-// noConnect (container names whose log never says that the runner connected).
+// noConnect (container names whose log never says that the runner connected). state.memoryLimit
+// false is a Docker that cannot limit a container's memory (`docker info`, MemoryLimit).
 //
 // Networks have a subnet (state.networks[n].subnet); one made without --subnet gets a
 // /16 of 172.18.0.0 and on, as Docker's own pools give. A container on the host's network (--network
@@ -285,7 +286,8 @@ function run(s, rest) {
     running: true,
     exitCode: 0,
     stopTimeout: one('--stop-timeout') ? Number(one('--stop-timeout')) : null,
-    memory: bytes(one('--memory')),
+    // Docker drops the limit, with a warning only, where it cannot set one.
+    memory: s.memoryLimit === false ? 0 : bytes(one('--memory')),
     nanoCpus: one('--cpus') ? Math.round(Number(one('--cpus')) * 1e9) : 0,
     pids: one('--pids-limit') ? Number(one('--pids-limit')) : null,
     runtime: one('--runtime') ?? 'runc',
@@ -355,6 +357,12 @@ function main() {
   const s = load();
   const [a0, a1, ...rest] = args;
   if (a0 === 'info') {
+    // Whether it can limit a container's memory: state.memoryLimit false is a kernel whose memory
+    // controller is off.
+    if (args.includes('{{.MemoryLimit}}')) {
+      out(s.memoryLimit === false ? 'false\n' : 'true\n');
+      finish(0);
+    }
     const runtimes = s.runtimes ?? ['runc'];
     out(runtimes.map((r) => `${r}\n`).join(''));
     finish(0);

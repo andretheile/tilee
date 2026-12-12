@@ -30,6 +30,7 @@
 # network, look no further. A route that comes later (a VPN set up afterwards) is seen at the
 # provisioner's next start. On macOS with Docker Desktop the check is left out, saying so
 # (PROVISION_ROUTES_CHECKED=left-out); anywhere else that cannot read the routes, it does not start.
+# Nor does it start where Docker cannot limit a container's memory ("No memory limit support").
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,7 +49,7 @@ SOCKET_GROUP=4410
 ROLE_LABEL="board.role"
 
 usage() {
-  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -149,6 +150,11 @@ if [[ -n "$runtime" ]]; then
     echo "The workspaces it makes run under the runtime $runtime (PROVISION_RUNTIME)"
   fi
 fi
+
+# The workspaces it makes are other people's: none of them may run without its memory limit,
+# and PROVISION_MEMORY_BUDGET counts limits that hold. Looked at here before anything changes;
+# scripts/add-workspace looks again at every create.
+need_memory_limit "every workspace the provisioner makes would run without its limit (PROVISION_MEMORY), and PROVISION_MEMORY_BUDGET would count limits that do not hold. Switch the memory controller on (docker/README.md, \"When Docker cannot limit memory\") and start it again"
 
 if [[ "$build" == 1 ]]; then
   echo "Building $PROVISIONER_IMAGE"

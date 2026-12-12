@@ -1,0 +1,93 @@
+# The workspace image without agent programs (WITH_AGENTS=0 in compose.workspace.yaml: every
+# WITH_<CLI> at 0), built for x86-64 and for arm64, each on a runner of its own architecture
+# (GitHub's free ubuntu-24.04-arm for arm64, no emulation), and never published: that is
+# workspace-image-publish.yml's. It runs only when something that goes into the image changes, on a
+# push to dev, on a pull request and by hand; Docker's layers are kept in GitHub's cache, one scope
+# per architecture, so that a change of the runner rebuilds only the layers from it on. Each build
+# prints the image's size and its largest layers.
+#
+# It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no
+# secret. Every action is pinned to a commit, its tag beside it.
+name: Workspace image
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - docker/**
+      - runner/**
+      - workspace-template/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - hub/package.json
+      - shell/package.json
+      - .dockerignore
+      - .github/workflows/workspace-image.yml
+  pull_request:
+    # The same as for a push.
+    paths:
+      - docker/**
+      - runner/**
+      - workspace-template/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - hub/package.json
+      - shell/package.json
+      - .dockerignore
+      - .github/workflows/workspace-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/workspace.Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            WITH_CLAUDE=0
+            WITH_CODEX=0
+            WITH_GROK=0
+            WITH_ANTIGRAVITY=0
+            WITH_COPILOT=0
+            WITH_OPENCODE=0
+          tags: tilee-workspace:check
+          push: false
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=workspace-${{ matrix.arch }}
+          # A pull request reads the cache and writes none.
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=workspace-{0}', matrix.arch) || '' }}
+      - name: Size, largest layers, and no agent program
+        run: |
+          docker image inspect --format '{{.Architecture}} {{.Size}} bytes' tilee-workspace:check
+          docker history --human=false --no-trunc --format '{{.Size}}\t{{.CreatedBy}}' tilee-workspace:check | sort -n -r | head -n 8 | cut -c1-160
+          listed="$(docker run --rm --entrypoint cat tilee-workspace:check /opt/board/agent-clis.txt)"
+          [[ -z "$listed" ]] || { echo "::error::The image without agent programs lists one: $listed"; exit 1; }
