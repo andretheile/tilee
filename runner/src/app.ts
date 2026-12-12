@@ -252,16 +252,16 @@ async function runConnector(o: {
 }
 
 /** The runner's own settings for tests with a stand-in git host; never passed on. */
-const PROJECT_TEST_KEYS = ['BOARD_PROJECTS_TEST_HOSTS', 'BOARD_PROJECTS_TEST_CA', 'BOARD_PROJECTS_TEST_PYPI', 'BOARD_PROJECTS_TEST_NPM'];
+const PROJECT_TEST_KEYS = ['BOARD_PROJECTS_TEST_HOSTS', 'BOARD_PROJECTS_TEST_CA', 'BOARD_PROJECTS_TEST_PYPI'];
 
 /**
  * For tests only: `BOARD_PROJECTS_TEST_HOSTS=githost.test=172.18.0.5:8443,...` lets a
  * project reach a stand-in host at a private address, `BOARD_PROJECTS_TEST_CA` names the stand-in's
- * certificate, `BOARD_PROJECTS_TEST_PYPI` and `..._NPM` its package indexes. They come from the
+ * certificate, `BOARD_PROJECTS_TEST_PYPI` its Python package index. They come from the
  * container's environment, which only the administrator sets; the log says when they are on.
  */
-function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } {
-  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } = {};
+function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } {
+  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } = {};
   const hosts = env.BOARD_PROJECTS_TEST_HOSTS?.trim();
   if (hosts) {
     out.testHosts = new Map();
@@ -272,7 +272,6 @@ function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?:
   }
   if (env.BOARD_PROJECTS_TEST_CA?.trim()) out.ca = env.BOARD_PROJECTS_TEST_CA.trim();
   if (env.BOARD_PROJECTS_TEST_PYPI?.trim()) out.pythonIndex = env.BOARD_PROJECTS_TEST_PYPI.trim();
-  if (env.BOARD_PROJECTS_TEST_NPM?.trim()) out.npmRegistry = env.BOARD_PROJECTS_TEST_NPM.trim();
   if (Object.keys(out).length) log.warn('projects.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in git host' });
   return out;
 }

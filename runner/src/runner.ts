@@ -211,8 +211,8 @@ export interface RunnerOptions {
   handover?: HandoverTaken | null;
   /**
    * Projects. Without separate users they are refused, unless `withoutUsers` (tests on
-   * one machine, where everything runs as the developer). `testHosts`, `ca`, `pythonIndex` and
-   * `npmRegistry` come from the runner's own environment, for tests with a stand-in git host only.
+   * one machine, where everything runs as the developer). `testHosts`, `ca` and
+   * `pythonIndex` come from the runner's own environment, for tests with a stand-in git host only.
    */
   projects?: {
     stateFile?: string;
@@ -224,7 +224,6 @@ export interface RunnerOptions {
     testHosts?: ReadonlyMap<string, { address: string; port: number }>;
     ca?: string;
     pythonIndex?: string;
-    npmRegistry?: string;
     /**
      * In a container: the folder of the projects' BOARD_SECRETS_OUT files (/run/board/project-out),
      * with one folder per slot that only its user's group may enter. Without it a project's script
@@ -461,7 +460,6 @@ export class Runner {
       ...(projectsOpts.testHosts ? { testHosts: projectsOpts.testHosts } : {}),
       ...(projectsOpts.ca ? { ca: projectsOpts.ca } : {}),
       ...(projectsOpts.pythonIndex ? { pythonIndex: projectsOpts.pythonIndex } : {}),
-      ...(projectsOpts.npmRegistry ? { npmRegistry: projectsOpts.npmRegistry } : {}),
       onChange: () => {
         this.mark('projects');
         this.allowance?.touch();

@@ -88,7 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): RunnerConfig | { error: stri
     workspaceDir,
     templateDir: path.resolve(env.BOARD_TEMPLATE_DIR?.trim() || DEFAULT_TEMPLATE),
     homeDir,
-    stateDir: path.resolve(env.BOARD_STATE_DIR?.trim() || path.join(homeDir, '.board-runner')),
+    stateDir: path.join(homeDir, '.board-runner'),
     secretsFile: path.join(homeDir, '.board', 'secrets.json'),
     accessFile: path.join(homeDir, '.board', 'agent-access.json'),
   };
