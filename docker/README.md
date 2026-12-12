@@ -13,7 +13,6 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-ws-<handle>` | One person's workspace: the runner, the agent CLIs, the database | `board-ws-<handle>-repo` (the board's files and history), `-home` (the agents' sign-ins, the secrets), `-db` (the database), `-files` (the file space); network `board-ws-<handle>` |
 | `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
-| `board-redis` | Redis server (optional, [Redis](#redis)) | `board-redis-secret`; network `board-redis` |
 
 A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub node hub/dist/admin.js <command>` ([The admin CLI](#the-admin-cli)).
 
@@ -404,39 +403,6 @@ The hub's `EMBED_URL` is set by `compose.embed.yaml` (`http://board-embed:8080`)
 **What is reachable.** The service runs as its own user with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its log holds counts and times, never a text. Its network `board-embed` is internal (no way out of the server) and holds only the hub and the service.
 
 **Switching it off.** Take `compose.embed.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-embed && docker network rm board-embed`, and if you like `docker image rm board-embed:latest`. The hub keeps the vectors it made (about 3 KB per part of a tile in `hub.sqlite`) and uses them again when the service comes back with the same model.
-
-### Redis
-
-`compose.redis.yaml` adds a Redis server of the hub's own, `board-redis` ([Valkey](https://valkey.io), under the BSD 3-Clause licence, from its official image fixed by its digest; an image of Redis 7.2 or later works too). It prepares the hub to run as several processes that share their state. Today `compose.yaml` starts one hub process; with the server, that process connects to it, holds its once-only duties there (polling Telegram, collecting unused board files, fetching galleries), and keeps the rest of its state in its own memory. While the hub cannot reach the server, `/api/health` answers 503 and the hub's container is unhealthy.
-
-**Switching it on.** Add `compose.redis.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. The first time, `scripts/up` makes the server's password (`Made the Redis server's password in the volume board-redis-secret`) and pulls the image (about 45 MB). `docker logs board-hub 2>&1 | grep '^redis\.'` then shows `redis.ready board-redis:6379`; while the server cannot be reached, `redis.down board-redis:6379 reason=<code>` once per reason, and the hub tries again by itself.
-
-**What it holds is lost, on purpose.** Only what a restart of the hub loses anyway, each key with its end, under the prefix `hub:`; never a password, a session's id, a token, or an address but as the hash the limits use. It keeps nothing on disk: a restart of `board-redis` empties it, and the hub goes on as after a restart of its own. Its memory limit is `REDIS_MEMORY`, of which the server takes three quarters; when that is full it refuses writes and drops nothing.
-
-**Its password** is never in `.env`, an environment or a command line, and never printed: `scripts/up` makes it once inside a short-lived container without network, as the file `redis-password` in the volume `board-redis-secret` (mode 0440, group 4420, which the hub and the server are in). The server keeps only its hash. A new password: `docker rm -f board-hub board-redis && docker volume rm board-redis-secret && scripts/up --no-build`.
-
-**What is reachable.** The server runs as user 4421 with a read-only root file system, no capabilities and `no-new-privileges`, publishes no port, and its network `board-redis` is internal and holds only the hub and the server. Its users are in `docker/redis/users.acl`: `default` is off; `hub` may run only the commands the hub sends, on the keys under `hub:`; `look` may read and never write. `CONFIG`, `FLUSHALL`, `KEYS`, `DEBUG`, `MODULE`, `ACL`, `MONITOR`, `EVAL`, `SHUTDOWN` and every other command are refused to both.
-
-**Looking at it.** `docker/redis/look`, inside the server's container, is `valkey-cli` as the user `look`:
-
-```sh
-docker inspect -f '{{.State.Health.Status}}' board-redis      # healthy
-docker exec board-redis sh /opt/board-redis/look info memory  # used_memory_human, maxmemory_human
-docker exec board-redis sh /opt/board-redis/look dbsize       # how many keys
-docker exec board-redis sh /opt/board-redis/look --scan --pattern 'hub:*' | head
-docker exec board-redis sh /opt/board-redis/look client list  # the hub's connections
-docker exec -it board-redis sh /opt/board-redis/look          # commands one after another
-```
-
-| Setting (read only with `compose.redis.yaml`) | What it does | When not set |
-|---|---|---|
-| `REDIS_IMAGE` | The server's image, best with its digest | the Valkey image named in `compose.redis.yaml` |
-| `REDIS_MEMORY` | The server's container's memory limit, as Docker writes it | `256m` |
-| `REDIS_CPUS` | How many processors it may use | `1` |
-
-The hub's `REDIS_URL` (`redis://hub@board-redis:6379`) and `REDIS_PASSWORD_FILE` (`/run/board-redis/redis-password`) are set by `compose.redis.yaml` and never written into `.env`; with only one of them, or a file the hub cannot read, the hub does not start.
-
-**Switching it off.** Take `compose.redis.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, then `docker rm -f board-redis && docker network rm board-redis`, and if you like `docker volume rm board-redis-secret`.
 
 ### Metrics for Prometheus
 
@@ -933,6 +899,8 @@ To have the hub's health address name the commit it runs (`/api/health` answers 
 
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 
+The hub runs without Redis and the repository has no `compose.redis.yaml`: take it out of `COMPOSE_FILE` if it is there (Compose stops with "no such file" while it is named), then remove its container, network and volume with `docker rm -f board-redis && docker network rm board-redis && docker volume rm board-redis-secret`; a `REDIS_URL` left in `.env` is ignored.
+
 `scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits, allowance and runtime its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
 
 - **It stops** (exit code 5) at the first workspace that does not come back within 3 minutes, or that lost a sign-in it had, and touches no further one. Look at that workspace (`docker logs board-ws-<handle>`), then either let its person sign in again, or put it back: `scripts/update-workspaces --image board-workspace:before --only <handle>`. Then run `scripts/update-workspaces` again for the rest. An agent whose time ran out meanwhile is not a lost sign-in.
@@ -963,7 +931,6 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | nftables | `NFTABLES_VERSION`, for `nftables` and `libnftables1` | `docker run --rm <NODE_IMAGE> sh -c 'apt-get update -qq && apt-cache policy nftables'`. A Debian security update removes the old version from the archive; the build then fails until this is raised |
 | age (the archives' encryption) | `AGE_VERSION`, `AGE_SHA256_AMD64`, `AGE_SHA256_ARM64` | The release and its files at `github.com/FiloSottile/age` |
 | The embedding service | `PYTHON_IMAGE` in `docker/embed.Dockerfile`; the packages and their hashes in `embed/requirements.txt`; the model's files, revisions and checksums in `embed/model.json`, and the reference vectors in `embed/reference.json` | Python: the digest of `python:3.13.x-slim-trixie`, as for the base image. Packages: the wheels for `manylinux` x86_64 and aarch64, Python 3.13, with their `sha256` from `https://pypi.org/pypi/<name>/<version>/json`. A new model revision is a new `name` in `model.json`, so that the hub embeds everything again; the rule in `hub/src/embed.ts` that decides a match was measured for the current model and must be measured again |
-| Redis | `REDIS_IMAGE`'s default in `compose.redis.yaml`: Valkey's version and digest | `docker pull valkey/valkey:<version>-trixie` prints its `Digest`; keep the exact tag in front of it. Then run `BOARD_REDIS_TEST=1 pnpm --filter @tilee/hub exec vitest run test/redis-server.test.ts` |
 
 The Antigravity CLI's installer cannot be told a version, and Grok Build's is not run either: the Dockerfile does their steps itself with the version fixed and the checksum checked; when an installer changes its steps or addresses, read it again before raising that CLI. The other Debian packages (git, Python, curl and the rest) are not fixed: they come from Debian 13's repository at build time, with its security updates.
 

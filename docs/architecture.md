@@ -36,7 +36,6 @@ flowchart LR
     Provisioner["Provisioner"] -->|Unix socket| Page
     Provisioner -->|Docker socket| Docker["Docker"]
     Page -->|internal network| Embed["Embedding service"]
-    Page -->|internal network| Redis["Redis (optional)"]
     Page -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
     CI["Another repository's CI"] -->|"PUT /api/publish/…"| Proxy
 ```
@@ -45,7 +44,7 @@ flowchart LR
 - **A tile** runs in a sandboxed frame from the second origin. It talks only to the page, by `postMessage`, through the SDK; the page reads and writes its data at the hub. The tile never sees the session or who is looking.
 - **A runner** always connects to the hub, never the other way round. It holds a stream open (`GET /api/workspace/triggers`) on which the hub sends requests (a chat message, a sign-in, a restore, a query of a tile), answers each (`POST /api/workspace/triggers/:id/result`), and uploads the board's files (`PUT /api/workspace/snapshot/draft` and `…/published`) and its history. While the stream is open, the workspace is online. On a server a workspace reaches the hub at `http://hub:4400` on its own Docker network; a workspace on a person's own computer uses HTTPS.
 - **The provisioner** connects to the hub's third listener, a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
-- **The hub** reaches out only to the embedding service and Redis on internal networks, to a mail relay, to Telegram, and to the galleries it follows.
+- **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, and to the galleries it follows.
 
 ## Where the data is
 

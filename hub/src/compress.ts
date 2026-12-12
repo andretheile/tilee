@@ -16,10 +16,8 @@ import * as zlib from 'node:zlib';
 
 export type ContentEncoding = 'zstd' | 'br' | 'gzip';
 
-const HAS_ZSTD = typeof (zlib as unknown as { zstdCompressSync?: unknown }).zstdCompressSync === 'function';
-
 /** Server preference order among equal-priority encodings accepted by the client. */
-export const SUPPORTED_ENCODINGS: readonly ContentEncoding[] = HAS_ZSTD ? ['zstd', 'br', 'gzip'] : ['br', 'gzip'];
+export const SUPPORTED_ENCODINGS: readonly ContentEncoding[] = ['zstd', 'br', 'gzip'];
 
 const COMPRESSIBLE_EXTENSIONS = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.map', '.svg', '.txt', '.webmanifest']);
 const SIDECAR_EXTENSIONS = new Set(['.br', '.gz', '.zst']);
@@ -100,9 +98,7 @@ export function negotiateEncoding(
 /** Compresses `data` with `encoding` at the fast levels of each: zstd 3, Brotli 4, gzip 6. */
 export function compressBytes(data: Uint8Array, encoding: ContentEncoding): Uint8Array {
   if (encoding === 'zstd') {
-    const fn = (zlib as unknown as { zstdCompressSync: (buf: Uint8Array, opts?: { params?: Record<number, number> }) => Buffer }).zstdCompressSync;
-    const zstdParams = (zlib.constants as unknown as { ZSTD_c_compressionLevel?: number }).ZSTD_c_compressionLevel;
-    return fn(data, zstdParams !== undefined ? { params: { [zstdParams]: 3 } } : undefined);
+    return zlib.zstdCompressSync(data, { params: { [zlib.constants.ZSTD_c_compressionLevel]: 3 } });
   }
   if (encoding === 'br') {
     return zlib.brotliCompressSync(data, {

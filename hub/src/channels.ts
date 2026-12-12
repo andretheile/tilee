@@ -17,8 +17,8 @@
 //   is reached on the board only.
 // - Topics: when the server's bot has topics on (getMe's has_topics_enabled, asked when the loop
 //   starts and every botEveryMs, and kept in telegram_offset for every process), each tile chat of a
-//   paired account gets a topic of its own in the paired chat, made by the process that holds the
-//   duty; General stays the board's assistant's. A removed tile chat's topic is renamed as removed,
+//   paired account gets a topic of its own in the paired chat, made by the loop (`start()`);
+//   General stays the board's assistant's. A removed tile chat's topic is renamed as removed,
 //   never closed (Telegram closes topics of forum groups only) or deleted: what the person wrote
 //   there stays theirs. A topic the person deleted is made anew.
 // - What goes out is only: the answer to a message that came in through that channel; a
@@ -30,9 +30,8 @@
 //   message entities (never a parse mode), by mail as that text alone. The hub's own sentences to a
 //   chat go out as they are. A tile chat's text goes into its topic; without one (topics off, or not
 //   made yet) into the chat with the tile chat's title on a line of its own in front, plain text.
-// - One process sends and polls: the hub holds the duty `telegram` for
-//   `start()`; the offset is moved on only by a compare-and-set in the same transaction that takes the
-//   update, so a second process could never take one twice.
+// - The hub's one process sends and polls, from `start()` (hub.ts); the offset is moved on only by a
+//   compare-and-set in the same transaction that takes the update, so no update is taken twice.
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -383,7 +382,7 @@ export class ChannelHub {
   readonly #strangerAnswers: RateLimiter;
   /** The bot's user name, once Telegram said it. */
   #bot: string | null = null;
-  /** While this process holds the duty: the loop's controller. */
+  /** While the loop runs (start()): its controller. */
   #running: AbortController | null = null;
   #polling: Promise<void> | null = null;
   #pumping = false;
@@ -571,7 +570,7 @@ export class ChannelHub {
     return 'ok';
   }
 
-  // --- The loop (one process: the duty `telegram`) --------------------------------------------
+  // --- The loop (started by the hub, hub.ts) --------------------------------------------------
 
   /** Starts polling and sending until `signal` aborts or stop(); nothing without a bot. */
   start(signal?: AbortSignal): void {

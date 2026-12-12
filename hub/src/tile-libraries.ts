@@ -786,7 +786,7 @@ export class TileLibraries {
   }
 
   /**
-   * Starts the collector's rounds (the duty `libraries`, hub.ts): the first after a minute, then every
+   * Starts the collector's rounds (at the hub's start, hub.ts): the first after a minute, then every
    * hour, and one as soon as an account was suspended or marked for deletion, which this process sees
    * within `suspensionsMs` whichever process marked it (the
    * mirror does not ask who names a file, so what only such accounts name goes at this round).
