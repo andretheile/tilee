@@ -7,7 +7,7 @@
 // The packet filter itself, the users home1 to home4 and the restart of the container are in
 // connector-container.test.ts (BOARD_CONTAINER_TEST=1).
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -266,6 +266,67 @@ describe('board-start --connector\'s check of the rules file', () => {
   });
 });
 
+// The start program is root WITHOUT DAC_OVERRIDE or DAC_READ_SEARCH: to the runner's home (0700,
+// runner's) it is a stranger, as any other user is. So everything it does there is done as runner
+// (as_runner). A developer who is not root stands where that root stands before a folder of mode 0.
+describe('board-start --connector reads the runner\'s files as runner', () => {
+  it('touches the token file and the rules file only inside a task given to as_runner', () => {
+    const check = [
+      'import ast',
+      `tree = ast.parse(open(${JSON.stringify(path.join(RUNNER_DIR, 'exec', 'board-start'))}).read())`,
+      'out = []',
+      "FILES = {'CONNECTOR_TOKEN_FILE', 'RULES_FILE'}",
+      "funcs = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}",
+      "for name in ('connector_main', 'connector_filter', 'check_connector_token'):",
+      '    def walk(node, inside):',
+      "        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'as_runner':",
+      '            inside = True',
+      '        if isinstance(node, ast.Call) and not inside:',
+      '            names = {n.id for a in node.args for n in ast.walk(a) if isinstance(n, ast.Name)}',
+      "            if names & FILES and not (isinstance(node.func, ast.Name) and node.func.id in ('fail', 'say')) and not (isinstance(node.func, ast.Attribute) and node.func.attr in ('say',)):",
+      '                out.append(f"{name}: {ast.unparse(node)[:120]}")',
+      '        for child in ast.iter_child_nodes(node):',
+      '            walk(child, inside)',
+      '    walk(funcs[name], False)',
+    ].join('\n');
+    expect(boardStart(check, null)).toEqual({ ok: true, out: [] });
+  });
+
+  it('runs a task with another user\'s ids and gives back its answer, its refusal or its failure', () => {
+    const run = (task: string) => boardStart(`out = m.as_runner(${task}, drop=lambda user: None)`, null);
+    expect(run("lambda: ['a', 1]")).toEqual({ ok: true, out: ['a', 1] });
+    expect(run('lambda: None')).toEqual({ ok: true, out: null });
+    expect(run("lambda: (_ for _ in ()).throw(m.RulesError('not right'))")).toEqual({ ok: false, out: 'not right' });
+    expect(() => run("lambda: open('/nonexistent/x')")).toThrow(/FileNotFoundError/);
+    // A child that could not become the user answers nothing: a refusal, not a hang.
+    expect(boardStart("out = m.as_runner(lambda: 1, drop=lambda user: os._exit(70))", null)).toMatchObject({ ok: false, out: expect.stringMatching(/ended without an answer/) });
+  });
+
+  it.skipIf(process.getuid?.() === 0)('tells a token file that is missing from one it cannot read, and says which to the person', () => {
+    const dir = tmpDir('token-');
+    const board = path.join(dir, '.board');
+    fs.mkdirSync(board, { mode: 0o700 });
+    const token = path.join(board, 'connector-token');
+    expect(boardStart('out = m.token_state(arg)', token)).toEqual({ ok: true, out: 'missing' });
+    fs.writeFileSync(token, `${TOKEN}\n`, { mode: 0o600 });
+    expect(boardStart('out = m.token_state(arg)', token)).toEqual({ ok: true, out: 'ok' });
+    fs.symlinkSync(token, path.join(board, 'link'));
+    expect(boardStart('out = m.token_state(arg)', path.join(board, 'link'))).toEqual({ ok: true, out: 'not a plain file' });
+    // Where root without DAC_OVERRIDE stood: before the runner's home of mode 0700.
+    fs.chmodSync(board, 0o000);
+    try {
+      expect(boardStart('out = m.token_state(arg)', token)).toEqual({ ok: true, out: 'unreadable: Permission denied' });
+      expect(boardStart('out = m.read_home_rules(arg)', path.join(board, 'home-rules.json'))).toEqual({ ok: false, out: 'it cannot be opened (Permission denied)' });
+    } finally {
+      fs.chmodSync(board, 0o700);
+    }
+    const said = (state: string) => spawnSync('python3', ['-I', '-B', '-c', `import importlib.machinery, importlib.util\nl = importlib.machinery.SourceFileLoader('b', ${JSON.stringify(path.join(RUNNER_DIR, 'exec', 'board-start'))})\ns = importlib.util.spec_from_loader('b', l); m = importlib.util.module_from_spec(s); l.exec_module(m)\nm.check_connector_token(${JSON.stringify(state)})\nprint('passed')`], { encoding: 'utf8' });
+    expect(said('missing').stderr).toMatch(/token is not in \/home\/runner\/\.board\/connector-token/);
+    expect(said('unreadable: Permission denied').stderr).toMatch(/is there, but the runner cannot read it \(unreadable: Permission denied\)/);
+    expect(said('ok').stdout).toContain('passed');
+  });
+});
+
 // ---------------------------------------------------------------- the runner as a connector
 
 interface Hub {
@@ -367,7 +428,7 @@ async function connectorHub(): Promise<Hub> {
 
 // The plug's script writes what it was given: its place's address, and whether its secret is there.
 const PLUG_SCRIPT = `#!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 const board = new URL('../../bin/board', import.meta.url).pathname;
 const value = JSON.stringify({ address: process.env.BOARD_REACH_PLUG ?? null, password: Boolean(process.env.PLUG_PASSWORD), at: Date.now() });
 execFileSync(process.execPath, [board, 'data', 'set', 'plug', '-'], { input: value, stdio: ['pipe', 'inherit', 'inherit'] });

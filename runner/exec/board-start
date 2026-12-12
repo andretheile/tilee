@@ -555,10 +555,12 @@ def parse_home_rules(raw):
     return out
 
 
-def read_home_rules(path=RULES_FILE, owner=None):
+def read_rules_text(path=RULES_FILE, owner=None):
     """
-    The rules file, opened without following a link: the runner's own, a plain file nobody else may
-    write. None when it is missing (no tile yet: every tile's user reaches nothing).
+    The rules file's text, opened without following a link: the runner's own, a plain file nobody
+    else may write, at most 64 KB. None when it is missing (no tile yet: every tile's user reaches
+    nothing). Called as runner (as_runner): root here has no DAC_OVERRIDE and cannot pass the
+    runner's home, which is the runner's alone (0700).
     """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -575,7 +577,90 @@ def read_home_rules(path=RULES_FILE, owner=None):
         os.close(fd)
     if len(raw) > RULES_MAX_BYTES:
         raise RulesError(f'it is larger than {RULES_MAX_BYTES // 1024} KB')
-    return parse_home_rules(raw.decode('utf-8', 'replace'))
+    return raw.decode('utf-8', 'replace')
+
+
+def read_home_rules(path=RULES_FILE, owner=None):
+    """The rules file, read (read_rules_text) and checked (parse_home_rules); None when it is missing."""
+    raw = read_rules_text(path, owner)
+    return None if raw is None else parse_home_rules(raw)
+
+
+def as_runner(task, user='runner', drop=None):
+    """
+    Runs task() in a child process with the ids of `user` and no capability, and returns what it
+    returned (text, a number, a list: JSON). The start program is root without DAC_OVERRIDE and
+    DAC_READ_SEARCH, so it cannot pass the runner's home (0700): what is in it is read and moved
+    by its owner. A RulesError of the task is raised again here; any other failure is one too, with
+    its text. `drop` is the switch of user (drop_to; tests pass another).
+    """
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        code = 0
+        try:
+            os.close(r)
+            (drop or drop_to)(user)
+            try:
+                out = {'ok': task()}
+            except RulesError as e:
+                out = {'rules': str(e)}
+            except Exception as e:  # noqa: BLE001 - reported to the parent, never lost
+                out = {'error': f'{type(e).__name__}: {e}'}
+            data = json.dumps(out).encode()
+            while data:
+                data = data[os.write(w, data):]
+        except BaseException:  # noqa: BLE001
+            code = 71
+        finally:
+            os._exit(code)
+    os.close(w)
+    chunks = []
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    os.close(r)
+    _, status_ = os.waitpid(pid, 0)
+    try:
+        out = json.loads(b''.join(chunks).decode('utf-8'))
+    except ValueError:
+        raise RulesError(f'the check as {user} ended without an answer (status {status_})')
+    if 'rules' in out:
+        raise RulesError(out['rules'])
+    if 'error' in out:
+        raise OSError(out['error'])
+    return out['ok']
+
+
+def token_state(path=CONNECTOR_TOKEN_FILE):
+    """
+    Where the token file stands, as its owner sees it: 'ok', 'missing', 'unreadable: <why>' or
+    'not a plain file'. Opened without following a link.
+    """
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return 'missing'
+    except OSError as e:
+        return f'unreadable: {e.strerror}'
+    if not stat.S_ISREG(st.st_mode):
+        return 'not a plain file'
+    try:
+        os.close(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC))
+    except OSError as e:
+        return f'unreadable: {e.strerror}'
+    return 'ok'
+
+
+def check_connector_token(state):
+    if state == 'missing':
+        fail(f'the connector\'s token is not in {CONNECTOR_TOKEN_FILE}. Save it in the file connector-token beside compose.connector.yaml '
+             '(docker/README.md, "A connector at home"); connector-prep puts it there.')
+    if state != 'ok':
+        fail(f'the connector\'s token file {CONNECTOR_TOKEN_FILE} is there, but the runner cannot read it ({state}). '
+             'Run `docker compose -f compose.connector.yaml up -d` again: connector-prep gives it back to the runner.')
 
 
 def resolvers(path='/etc/resolv.conf'):
@@ -636,15 +721,16 @@ def connector_filter():
     Reads the rules file and sets the filter; a file that is not right is moved aside and the filter
     is set without tiles (the runner then writes it again from the hub's answer). Returns the rules.
     """
-    runner_uid = pwd.getpwnam('runner').pw_uid
+    # Read and moved aside as runner: root here cannot pass the runner's home (as_runner).
     try:
-        rules = read_home_rules(RULES_FILE, owner=runner_uid) or []
-    except RulesError as e:
+        raw = as_runner(lambda: read_rules_text(RULES_FILE, owner=os.getuid()))
+        rules = [] if raw is None else parse_home_rules(raw)
+    except (RulesError, OSError) as e:
         aside = f'{RULES_FILE}.refused'
         try:
-            os.replace(RULES_FILE, aside)
-        except OSError:
-            fail(f'the rules file {RULES_FILE} is not right ({e}) and cannot be moved aside.')
+            as_runner(lambda: os.replace(RULES_FILE, aside))
+        except (RulesError, OSError) as moved:
+            fail(f'the rules file {RULES_FILE} is not right ({e}) and cannot be moved aside ({moved}).')
         say('rules-refused', file=RULES_FILE, reason=str(e), moved=aside, effect='no tile reaches anything until the runner writes the rules again')
         rules = []
     home_uids = {u: pwd.getpwnam(u).pw_uid for u in HOME_USERS}
@@ -672,13 +758,12 @@ def connector_policy():
 
 def connector_main(argv):
     check_rights()
+    # As runner: root here cannot pass the runner's home (as_runner).
     try:
-        st = os.lstat(CONNECTOR_TOKEN_FILE)
-    except OSError:
-        fail(f'the connector\'s token is not in {CONNECTOR_TOKEN_FILE}. Save it in the file connector-token beside compose.connector.yaml '
-             '(docker/README.md, "A connector at home"); connector-prep puts it there.')
-    if not stat.S_ISREG(st.st_mode):
-        fail(f'{CONNECTOR_TOKEN_FILE} is not a plain file.')
+        state = as_runner(token_state)
+    except (RulesError, OSError) as e:
+        state = f'unreadable: {e}'
+    check_connector_token(state)
     check_layout()
     connector_filter()
     socket_folders(CONNECTOR_SERVICES, database=False)

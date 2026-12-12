@@ -53,8 +53,18 @@ function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {
 
 function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
   const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-3000)}`);
+  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-3000)}${made.containers.has(C) ? `\n${explain()}` : ''}`);
   return r.stdout;
+}
+
+/**
+ * The connector's state and its last log lines (the start program's refusal is in them): a
+ * container that restarts again and again otherwise says only "is restarting".
+ */
+function explain(): string {
+  const state = docker(['inspect', '-f', 'status={{.State.Status}} restarts={{.RestartCount}} exit={{.State.ExitCode}} error={{.State.Error}}', C]);
+  const log = docker(['logs', '--tail', '60', C]);
+  return `--- the connector: ${(state.stdout || state.stderr).trim()}\n--- its last log lines\n${`${log.stdout}${log.stderr}`.trim()}`;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -63,7 +73,7 @@ async function until<T>(what: string, check: () => T | undefined | null | false,
   for (;;) {
     const value = check();
     if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}\n--- connector log\n${docker(['logs', '--tail', '80', C]).stdout}${docker(['logs', '--tail', '80', C]).stderr}`);
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}\n${explain()}`);
     await sleep(500);
   }
 }
