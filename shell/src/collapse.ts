@@ -7,7 +7,7 @@
 // person's handle nor another person's, in a shared tile's `@owner/name`, is in the storage.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { accountMark } from './client.ts';
+import { accountMark } from './marks.ts';
 
 const KEY = 'tilee.collapsed';
 

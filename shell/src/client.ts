@@ -148,12 +148,12 @@ import { accountMark } from './marks.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 
-export { UnreachableError, accountMark };
+export { UnreachableError };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
-export type Auth = 'unknown' | 'signed-in' | 'signed-out';
+type Auth = 'unknown' | 'signed-in' | 'signed-out';
 
 /** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
@@ -169,7 +169,7 @@ export interface TriggerState {
 }
 
 /** A widget's History: loading, loaded, without versions yet, or failed. */
-export interface WidgetHistoryView {
+interface WidgetHistoryView {
   name: string;
   data: WidgetHistoryResponse | null;
   /** The hub has no history of this widget yet (a widget not committed, or one whose history the workspace has not reported). */
@@ -587,7 +587,7 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
 const EDIT_SETTLE_MS = 15_000;
 
 /** One value per conversation: the assistant's and the builder's always, a tile chat's once it is known. */
-export type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
+type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
 
 const NO_CHATS: PerConversation<ChatView | null> = { assistant: null, builder: null };
 const NOTHING_UNSEEN: PerConversation<boolean> = { assistant: false, builder: false };
@@ -942,7 +942,7 @@ const signinOptionsListeners = new Set<() => void>();
  * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
  * that a page and its foot that ask together ask once; every answer is kept for the foot.
  */
-export function askSigninOptions(): Promise<SigninOptions> {
+function askSigninOptions(): Promise<SigninOptions> {
   signinOptionsTried = true;
   signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
     .then((answer) => {

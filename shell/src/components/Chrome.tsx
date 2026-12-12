@@ -129,7 +129,7 @@ function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: H
  * Server mode, in the top bar: the way to what other people share with the user, with how many of
  * those tiles they have not seen there yet (shared-seen.ts).
  */
-export function SharedWithMeLink({ count, current = false }: { count: number; current?: boolean }) {
+function SharedWithMeLink({ count, current = false }: { count: number; current?: boolean }) {
   const name = count > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: count }) : t('Shared with me');
   return (
     <a
@@ -152,7 +152,7 @@ export function SharedWithMeLink({ count, current = false }: { count: number; cu
 }
 
 /** The bar's way to the gallery, beside "Shared with me". */
-export function GalleryLink({ current = false }: { current?: boolean }) {
+function GalleryLink({ current = false }: { current?: boolean }) {
   return (
     <a
       className="button gallery-link"
@@ -279,7 +279,7 @@ export function BackToBoard({ board }: { board: BoardResponse }) {
  * stays in view, it takes its smaller form then (styles.css). Set on the element itself, so that a
  * scroll does not render the board again.
  */
-export function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
+function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
   useEffect(() => {
     let frame = 0;
     const look = () => {
@@ -596,7 +596,7 @@ function wakeFailureText(failure: 'start' | 'full'): string {
  * Before there is a workspace it says that there is none yet (`missing`, the board is on the hub),
  * or that the server is setting it up (`making`); both open the First steps card at the workspace's step.
  */
-export function WorkspaceIndicator({
+function WorkspaceIndicator({
   workspace,
   missing = false,
   making = false,

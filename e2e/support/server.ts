@@ -192,7 +192,7 @@ export async function createAccount(server: ServerHub, handle: string, name = ha
  * The First steps card stays put away in this context for `handle`, as for a person who hid it, so that
  * the tests of everything else see the board as it was without it; first-steps.spec.ts shows it.
  */
-export async function hideFirstSteps(context: BrowserContext, server: ServerHub, handle: string): Promise<void> {
+async function hideFirstSteps(context: BrowserContext, server: ServerHub, handle: string): Promise<void> {
   await context.addInitScript(
     ({ origin, key }) => {
       if (window.location.origin === origin && window.localStorage.getItem(key) === null) window.localStorage.setItem(key, 'hidden');

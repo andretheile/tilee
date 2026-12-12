@@ -5,7 +5,7 @@
 import { accountMark } from './marks.ts';
 
 /** The key of an account's mark for one of its tiles. */
-export function tileSetupKey(handle: string, widget: string): string {
+function tileSetupKey(handle: string, widget: string): string {
   return `tilee.tile-setup:${accountMark(handle)}:${widget}`;
 }
 

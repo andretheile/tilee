@@ -110,7 +110,7 @@ const TILE_TAB = {
   },
 };
 
-export function ChatButton({ ref, open, running, onToggle }: { ref?: React.Ref<HTMLButtonElement>; open: boolean; running: boolean; onToggle: () => void }) {
+function ChatButton({ ref, open, running, onToggle }: { ref?: React.Ref<HTMLButtonElement>; open: boolean; running: boolean; onToggle: () => void }) {
   const shortcut = chatShortcutLabel();
   return (
     <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} aria-expanded={open} aria-controls="chat-panel" onClick={onToggle}>
@@ -317,7 +317,7 @@ interface ChatPanelProps {
   onFirstSteps?: () => void;
 }
 
-export function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet, onFirstSteps }: ChatPanelProps) {
+function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet, onFirstSteps }: ChatPanelProps) {
   const tab = state.chatTab;
   const mode = conversationMode(tab);
   const tileChats = state.tileChats ?? [];
