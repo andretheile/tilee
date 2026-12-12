@@ -115,6 +115,18 @@ describe('contrast of every style and colour plate', () => {
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
   });
 
+  it('calm keeps its text at 7:1 on every colour of the mist gradient, where the pages around the board set text without a plate', () => {
+    const source = fs.readFileSync(new URL('../../shell/src/components/Backdrop.tsx', import.meta.url), 'utf8');
+    const mist = /mist: \{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'/.exec(source);
+    expect(mist).not.toBeNull();
+    for (const [mode, css] of [['light', mist![1]!], ['dark', mist![2]!]] as const) {
+      const stops = css.match(/#[0-9a-f]{6}/g) ?? [];
+      expect(stops.length).toBeGreaterThan(2);
+      const tokens = resolveTheme({ ...DEFAULT_THEME, mode }, mode === 'dark');
+      for (const text of [tokens.fg, tokens.muted]) expect(lowest(text, stops)).toBeGreaterThanOrEqual(7);
+    }
+  });
+
   it('keeps the hue of an accent it has to darken or lighten', () => {
     // Pure yellow cannot be text on white; its shade for text is a dark yellow, not grey or brown.
     const yellow = resolveTheme(theme('soft', 'light', '#ffff00', 1), false).accent;
@@ -154,7 +166,7 @@ describe('a board that names no style shows the standard look; a named style is 
       accent: '#57534e',
     });
     const standard = {
-      mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#545454', accent: '#57534e', accentFg: '#ffffff',
+      mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#57534e', accentFg: '#ffffff',
       danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 12, font: systemStack, gap: 16, density: 'comfortable',
       fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
     };
@@ -175,12 +187,12 @@ describe('a board that names no style shows the standard look; a named style is 
     expect(themeTokenSet(validated)).toEqual({
       mode: 'auto',
       light: {
-        mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#545454', accent: '#294ccc', accentFg: '#ffffff',
+        mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#294ccc', accentFg: '#ffffff',
         danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
         fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
       },
       dark: {
-        mode: 'dark', style: 'calm', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#a6a6a6', accent: '#6f97ff', accentFg: '#0b0b10',
+        mode: 'dark', style: 'calm', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#b3b3b3', accent: '#6f97ff', accentFg: '#0b0b10',
         danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#3d3d3d', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
         fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)', glow: 'none', tileOpacity: 1,
       },

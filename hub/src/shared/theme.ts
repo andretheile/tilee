@@ -291,13 +291,15 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
   // The standard: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
-  // that reads as second, quiet hairlines and one soft shadow.
+  // that reads as second, quiet hairlines and one soft shadow. The second level keeps 7:1 also on
+  // the mist gradient itself (light: #e7e2ef at its darkest, dark: #1e2633 at its lightest), where
+  // the pages around the board set text without a plate.
   calm: {
     light: {
       bg: '#ffffff',
       surface: '#ffffff',
       fg: '#000000',
-      muted: '#545454',
+      muted: '#494949',
       border: '#cccccc',
       danger: '#a3001b',
       warning: '#5e3c00',
@@ -308,7 +310,7 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
       bg: '#000000',
       surface: '#000000',
       fg: '#ffffff',
-      muted: '#a6a6a6',
+      muted: '#b3b3b3',
       border: '#3d3d3d',
       danger: '#ff9aa8',
       warning: '#ffd27a',

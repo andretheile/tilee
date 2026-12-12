@@ -12,7 +12,7 @@
   --board-bg: #ffffff;
   --board-surface: #ffffff;
   --board-fg: #000000;
-  --board-muted: #545454;
+  --board-muted: #494949;
   --board-border: #cccccc;
   --board-accent: #57534e;
   --board-accent-fg: #ffffff;
@@ -32,7 +32,7 @@
     --board-bg: #000000;
     --board-surface: #000000;
     --board-fg: #ffffff;
-    --board-muted: #a6a6a6;
+    --board-muted: #b3b3b3;
     --board-border: #3d3d3d;
     --board-accent: #9e9a93;
     --board-accent-fg: #0b0b10;
