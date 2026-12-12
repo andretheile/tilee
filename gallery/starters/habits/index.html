@@ -35,8 +35,9 @@
   .streak.hot svg { fill: var(--board-accent); stroke: var(--board-accent); }
   .days { display: flex; gap: 3px; }
   .days > * { width: 26px; flex: none; text-align: center; }
-  /* "Today" is wider than its day: it ends where the day's circle ends, never past the tile's edge. */
-  .head .today { width: 32px; margin-left: -6px; text-align: right; color: var(--board-accent); font-weight: 700; }
+  /* "Today" is wider than its day: it starts a little before the day's circle and reaches a little
+     past it, into the tile's padding, so that it keeps a gap to the day before it in both languages. */
+  .head .today { text-align: left; text-indent: -2px; white-space: nowrap; color: var(--board-accent); font-weight: 700; }
   .day {
     height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
     border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: 50%; background: none; color: var(--board-accent-fg);
