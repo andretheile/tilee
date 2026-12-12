@@ -129,7 +129,7 @@ async function run(values) {
           result = await runTask(hub, session, task, rep, log);
         } catch (error) {
           // The hub went away, say: what ran so far is written, and nothing more is tried.
-          results.push({ task: task.id, job: task.job, rep, passed: false, failed: `harness: ${error.message}`, harnessFailed: true, ms: null, run: null, answer: '', checks: [] });
+          results.push({ task: task.id, job: task.job, rep, passed: false, failed: `harness: ${error.message}`, notRun: 'harness', ms: null, run: null, answer: '', checks: [] });
           log(`  stopped: ${error.message}`);
           break tasks;
         }

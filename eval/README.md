@@ -42,14 +42,14 @@ A run of all nine tasks once takes a few minutes of setting up (the hub takes on
 
 ## Results
 
-Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), the model the answer named, the number of activity lines, the answer itself and the tiles the run added.
+Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself and the tiles the run added.
 
 ```sh
 node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job, the median time of a run, and the tasks that failed, with how often. A task whose board could not be set up, or a hub that went away, is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job, the median time of a run, and the tasks that failed, with how often. A task that did not start (its board could not be set up, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
 
 ## The tasks
 

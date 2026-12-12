@@ -32,7 +32,7 @@ describe('the table', () => {
       madeUp([
         run('countdown-build', 'builder', false, 90_000),
         run('todo-nothing', 'assistant', false, 12_000),
-        { task: 'shopping-add', job: 'assistant', rep: 1, passed: false, failed: 'setup: 409 workspace_offline', setupFailed: true, ms: null, run: null, answer: '', checks: [] },
+        { task: 'shopping-add', job: 'assistant', rep: 1, passed: false, failed: 'setup: 409 workspace_offline', notRun: 'setup', ms: null, run: null, answer: '', checks: [] },
       ]),
     ]);
     assert.equal(rows.length, 2);
@@ -44,7 +44,7 @@ describe('the table', () => {
         '| Label | Agent, model | Builder | Assistant | Median time | Failed tasks |',
         '| --- | --- | --- | --- | --- | --- |',
         '| stand-in codex | codex | 0/3 (0 %) | 0/6 (0 %) | 1.0 s | birthday-shopping, birthdays-next-week, countdown-build, countdown-change, einkauf-loeschen-de, packing-list-build, shopping-add, shopping-delete, todo-nothing |',
-        '| claude fake | claude: claude-fake | 1/2 (50 %) | 1/3 (33 %) | 20 s | countdown-build, todo-nothing (2×); 1 not run (setup or hub) |',
+        '| claude fake | claude: claude-fake | 1/2 (50 %) | 1/3 (33 %) | 20 s | countdown-build, todo-nothing (2×); 1 not run |',
         '',
       ].join('\n'),
     );

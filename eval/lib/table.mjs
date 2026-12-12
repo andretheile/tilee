@@ -41,8 +41,9 @@ export function summarize(results) {
     if (result.agent) row.agents.add(result.agent);
     for (const r of result.results) {
       if (r.run?.model) row.models.add(r.run.model);
-      // A task whose board could not be set up, or a hub that went away, says nothing of the agent.
-      if (r.setupFailed || r.harnessFailed) row.notRun += 1;
+      // A task whose board could not be set up, a message the hub did not start, or a hub that went
+      // away says nothing of the agent.
+      if (r.notRun) row.notRun += 1;
       else row.runs.push(r);
     }
     byLabel.set(result.label, row);
@@ -75,7 +76,7 @@ export function renderTable(rows) {
   for (const row of rows) {
     const who = [row.agents.join(', '), row.models.join(', ')].filter(Boolean).join(': ') || '–';
     let failed = row.failed.length === 0 ? 'none' : row.failed.map((f) => (f.n > 1 ? `${f.task} (${f.n}×)` : f.task)).join(', ');
-    if (row.notRun > 0) failed += `; ${row.notRun} not run (setup or hub)`;
+    if (row.notRun > 0) failed += `; ${row.notRun} not run`;
     lines.push(`| ${cell(row.label)} | ${cell(who)} | ${share(row.builder.passed, row.builder.all)} | ${share(row.assistant.passed, row.assistant.all)} | ${seconds(row.medianMs)} | ${cell(failed)} |`);
   }
   return `${lines.join('\n')}\n`;
@@ -87,7 +88,7 @@ export function resultsDocument(rows, files) {
   return [
     '# Results',
     '',
-    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; runs whose board could not be set up are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run. A few repetitions are anecdotes, not measurements.',
+    'Made by `node eval/bench.mjs table` from ' + (files.length > 0 ? sources : 'no result files') + '. A share is of task runs (each repetition counts; runs that did not start, because the board could not be set up or the hub refused the message, are left out and counted as not run); the median time is of all runs of the label, from the message to the end of the run. A few repetitions are anecdotes, not measurements.',
     '',
     renderTable(rows),
   ].join('\n');

@@ -73,7 +73,8 @@ export class Hub {
       const error = json?.error;
       throw new HubError(res.status, error?.code ?? 'error', error?.message ?? text.slice(0, 200));
     }
-    return { status: res.status, body: json };
+    // The hub's own time (to the second), for what is compared with times the hub wrote.
+    return { status: res.status, body: json, date: res.headers.get('date') };
   }
 
   async get(path) {

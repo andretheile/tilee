@@ -135,16 +135,19 @@ async function converse(hub, task, log) {
   };
   hub.listeners.add(listener);
   const started = Date.now();
-  const startedAt = new Date(started).toISOString();
+  let startedAt = new Date(started).toISOString();
   try {
     let answer;
     try {
-      answer = (await hub.call('POST', '/api/chat/messages', { text: task.message, conversation, key: randomUUID().replace(/-/g, '') })).body;
+      const sent = await hub.call('POST', '/api/chat/messages', { text: task.message, conversation, key: randomUUID().replace(/-/g, '') });
+      answer = sent.body;
+      // A tile's data is "written in the run" by the hub's clock, not this machine's.
+      if (sent.date && !Number.isNaN(Date.parse(sent.date))) startedAt = new Date(Date.parse(sent.date)).toISOString();
     } catch (error) {
       if (!(error instanceof HubError)) throw error;
-      return { startedAt, ms: Date.now() - started, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '' };
+      return { startedAt, ms: null, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '' };
     }
-    if (!answer?.run) return { startedAt, ms: Date.now() - started, run: { status: 'refused', refused: 'command', error: null }, answer: '' };
+    if (!answer?.run) return { startedAt, ms: null, run: { status: 'refused', refused: 'command', error: null }, answer: '' };
     const runId = answer.run.id;
     const seen = of(runId);
     seen.run ??= answer.run;
@@ -214,7 +217,7 @@ export async function runTask(hub, session, rawTask, rep, log) {
       if (tile.data !== null) await hub.call('PUT', `/api/data/${encodeURIComponent(baseline.names[key])}`, JSON.stringify(tile.data), { raw: true });
     }
   } catch (error) {
-    return { ...base, passed: false, failed: `setup: ${error.message}`, setupFailed: true, ms: null, run: null, answer: '', checks: [] };
+    return { ...base, passed: false, failed: `setup: ${error.message}`, notRun: 'setup', ms: null, run: null, answer: '', checks: [] };
   }
   const boardBefore = await hub.get('/api/board?view=published');
   const tilesBefore = {};
@@ -249,6 +252,8 @@ export async function runTask(hub, session, rawTask, rep, log) {
     ...base,
     passed: verdict.passed,
     failed: verdict.failed,
+    // The hub did not start the run (the workspace offline, the agent signed out or paused): nothing of the agent's.
+    ...(talk.run.status === 'refused' ? { notRun: 'refused' } : {}),
     ms: talk.ms,
     run: talk.run,
     answer: talk.answer.slice(0, 4000),
