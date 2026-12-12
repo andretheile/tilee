@@ -48,7 +48,11 @@ export type RunCommand = (command: string, args: readonly string[], opts?: { tim
 
 /** How an adapter's sign-in looks in a terminal. */
 export interface SignInSpec {
-  /** `paste-code`: a link, then the vendor shows a code that goes back to the CLI. `device-code`: a link and a user code to enter on the vendor's site. */
+  /**
+   * `paste-code`: a link, then the vendor shows a code that goes back to the CLI. `device-code`: a
+   * link (with a user code to enter on the vendor's site when the spec has `userCode`), and the CLI
+   * notices by itself when the person is done there.
+   */
   kind: 'paste-code' | 'device-code';
   command: string;
   args: readonly string[];
@@ -58,7 +62,7 @@ export interface SignInSpec {
   hosts: readonly string[];
   /** Whether a URL on the screen is the sign-in link (checked before the host). */
   isLink(url: URL): boolean;
-  /** The user code on the screen, for a device-code sign-in. */
+  /** The user code on the screen, for a device-code sign-in that has one; without it the link is sent as soon as it is on the screen. */
   userCode?(screen: string): string | null;
   /** The CLI waits for the pasted code. */
   wantsCode?(screen: string): boolean;
