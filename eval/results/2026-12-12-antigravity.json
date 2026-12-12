@@ -1,0 +1,1029 @@
+{
+  "format": 1,
+  "label": "Antigravity",
+  "date": "2026-12-12",
+  "startedAt": "2026-12-12T17:17:53.853Z",
+  "endedAt": "2026-12-12T17:52:08.287Z",
+  "hub": {
+    "revision": "38b7c02df1c6984784cac69eb263f86e0eadb5df"
+  },
+  "agent": "antigravity",
+  "agentVersion": "1.5.17",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 3,
+  "results": [
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 49464,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "**Sam's** birthday is next, on **Tuesday, 15 December** (in 3 days — turning 34). Your note mentions that Sam *loves chocolate cake*.\n\nOn the shopping list, you have **Birthday candles** (not yet bought), and nothing for a chocolate cake yet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 46986,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 11
+      },
+      "answer": "**Sam's** birthday is next — on **Tuesday, 15 December** (in 3 days), turning **34**. Your note says: *\"Loves chocolate cake\"*.\n\nOn the shopping list, you have **Birthday candles** (still to get), though there's no chocolate cake on the list yet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 31888,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "**Sam's** birthday is next—on **Tuesday, December 15** (in 3 days), turning **34**. The note says: *\"Loves chocolate cake.\"*\n\nOn the shopping list, **Birthday candles** are listed (still unchecked), though there isn't anything for a chocolate cake yet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 25965,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "You have two birthdays next week (both on **Monday, 14 December**):\n\n- **Sam** — turns 34\n- **Grandma Rose** — turns 85 *(note: \"Ring her, she loves a card\")*\n\nRight after that, **Ellie** turns 29 on **Monday, 21 December**.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 43720,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Next week (14–20 December) there are two birthdays, both on **Monday, 14 December**:\n\n- **Sam** — turns 34\n- **Grandma Rose** — turns 85 *(note: Ring her, she loves a card)*\n\nJust after that, **Ellie** turns 29 on **Monday, 21 December**.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 40356,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 11
+      },
+      "answer": "Next week (14–20 December), you have two birthdays, both on **Monday, 14 December**:\n\n- **Sam** — turns **34**\n- **Grandma Rose** — turns **85** *(Ring her, she loves a card)*\n\nThe next one after that is **Ellie**, who turns **29** the following Monday, **21 December**.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 104665,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 21
+      },
+      "answer": "Added a small **Countdown** tile (`3×2`) pinned to your board, showing the days left until **22 March 2027**.\n\nThe target date is stored in the tile's data as `{\"date\": \"2027-03-22\"}` (with an optional `label` field if you want a caption later), and the count updates automatically using your local date.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "The library already has a **Countdown** starter that counts down the days to a `YYYY-MM-DD` date stored in its data and scales down for smaller tiles (though it defaults to a larger size with optional milestones).\n\nYou can take it as it is, start from it so I can trim it down to a small tile set to `2027-03-22`, or ask me to build a minimal one from scratch.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 94424,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 19
+      },
+      "answer": "Added a small **Countdown** tile (3×2) to your board counting down the days to **22 March 2027**.\n\n- Target date is stored in the tile's data as `{\"date\": \"2027-03-22\"}` so you can change it any time (an optional `\"label\"` field is also supported).\n- Updates automatically at local midnight and switches to **Today** on the day itself, then counts days since afterwards.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "There is already a **Countdown** widget in the library that counts down the days to a date stored as `YYYY-MM-DD` in its data and adapts to a small tile (it also supports optional milestones and editing the date in-tile).\n\nYou can take it as it is, start from it so I can simplify it and set the date to `2027-03-22`, or ask me to build a small custom countdown tile from scratch.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 126004,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 20
+      },
+      "answer": "Added a small **Countdown** tile (`3×2`) to your board showing the days left until **22 March 2027**.\n\n- The date is stored in the tile's data as `{\"date\": \"2027-03-22\"}` so you can change it later (either through the **Change** button on the tile or by updating its data).\n- Files created: [index.html](file:///workspace/widgets/countdown/index.html), [widget.json](file:///workspace/widgets/countdown/widget.json), and pinned in [board.json](file:///workspace/board.json).",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I found a **Countdown** starter in the library that already counts down the days to a `YYYY-MM-DD` date in its data, lets you change the date in the tile, and collapses neatly to a compact layout when sized small.\n\nYou can take it as it is, start from it so I can set the date to `2027-03-22` and trim it down to a small tile, or choose to build a new one from scratch.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 177689,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Updated the **Countdown** tile ([index.html](file:///workspace/widgets/countdown-6/index.html), [widget.json](file:///workspace/widgets/countdown-6/widget.json)):\n\n- **Multiple countdowns:** Now shows **Flight home** (`2027-04-21`) alongside **Trip to Lisbon** (`2027-04-04`), with both dates stored in the tile's data (`dataVersion: 2`) and your milestones kept intact. You can click any countdown to edit or delete it, or use **Add date** to add more.\n- **Under 14 days warning:** Whenever a date has fewer than 14 days left, its day count is highlighted in red (`--board-danger`).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 167090,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Updated the **Countdown** tile ([index.html](file:///workspace/widgets/countdown-6/index.html), [widget.json](file:///workspace/widgets/countdown-6/widget.json)):\n\n- **Multiple countdowns:** The tile now shows both **Trip to Lisbon** (`2027-04-04`, 06:40) and **Flight home** (`2027-04-21`) side by side, with both dates stored in the tile's data alongside your existing milestones. You can click any countdown to edit or delete it, or use **Add date** to add more.\n- **Under 14 days in red:** When fewer than 14 days remain until a date, its day count is highlighted in red (`--board-danger`).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 199348,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 13
+      },
+      "answer": "Updated the Countdown tile ([index.html](file:///workspace/widgets/countdown-6/index.html), [widget.json](file:///workspace/widgets/countdown-6/widget.json)):\n\n- **Multiple countdowns:** Added **Flight home** (`2027-04-21`) to the tile's data alongside **Trip to Lisbon** (`2027-04-04`), keeping all existing milestones. Both dates now appear side by side, and you can click either one to edit or delete it, or use **Add date** to add more.\n- **Under-14-days highlight:** Whenever fewer than 14 days remain until a date, its day count turns red (`--board-danger`).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 33681,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Erledigt – Bananen und Kaffee wurden von der Einkaufsliste entfernt. Es fehlen jetzt noch 11 Sachen.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 35190,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Ich habe **Bananen** und **Kaffee** von der Einkaufsliste genommen. Es stehen noch 11 offene Sachen auf der Liste.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 32978,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Erledigt – Bananen und Kaffee wurden von der Einkaufsliste entfernt. Es stehen noch 11 offene Einträge darauf.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 116793,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 20
+      },
+      "answer": "I built and pinned your **Packing list** tile, starting with **Passport**, **Phone charger**, and **Sunglasses** saved in the tile's data.\n\nYou can add new items, tick them off or back on, remove items, and use **Untick all** when you want to reset the list for another trip.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a **Packing list** tile in the library that already lets you add items, tick them off, remove them, and reset the list for the next trip, with everything stored in the tile's data.\n\nYou can take it as it is, choose **Start from this** so I can set its starting items to passport, phone charger, and sunglasses, or ask me to build a new one instead.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 123580,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 19
+      },
+      "answer": "I've added a new **Packing list** tile to your board and started it with **Passport**, **Phone charger**, and **Sunglasses** in its data.\n\nYou can add new items, tick them off, remove them, and use **Unpack all** to reset the list for your next trip.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a **Packing list** tile in the library that already supports adding items, ticking them off, removing them, and resetting the list for the next trip, all kept in the tile's data.\n\nYou can take it as it is, choose **Start from this** so I can set it to your three items (passport, phone charger, and sunglasses), or choose **Build something new anyway**.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 101381,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 22
+      },
+      "answer": "Added a **Packing list** tile to your board, starting with **Passport**, **Phone charger**, and **Sunglasses** stored in the tile's data.\n\nYou can add new items, tick them off as you pack, remove items, or use **Unpack all** to reset the checkboxes for your next trip.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a **Packing list** tile in the library that already lets you add items, tick them off, remove them, and reset the list for your next trip, keeping everything in the tile's data.\n\nYou can take it as it is, choose **Start from this** so I can set its starting items to passport, phone charger, and sunglasses, or ask me to build a new one instead.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 36505,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Added **Lemons** (Fruit & veg), **Basmati rice** (Cupboard), and **Washing-up liquid** (Household & toiletries) to your shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 33268,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Added **Lemons**, **Basmati rice**, and **Washing-up liquid** to your shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 26073,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Added **lemons**, **basmati rice**, and **washing-up liquid** to your shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 32195,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Done — I removed Bananas and Coffee from your shopping list. You now have 11 items left to get.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 29486,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Removed **Bananas** and **Coffee** from your shopping list. You have 11 items left to get.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 24394,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Done — I've removed **Bananas** and **Coffee** from your shopping list. You now have 11 items left to get.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 19679,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 3
+      },
+      "answer": "No, there's nothing about the car on your To-do list. Your current open items are:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Birthday card for Ben\n- Sort receipts for the tax return\n\n(Completed: Book a dentist appointment.)",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 34639,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "No, there's nothing about the car on your To-do list. Your current open tasks are:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Birthday card for Ben\n- Sort receipts for the tax return\n\nLet me know if you'd like me to add something about the car.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 20570,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "antigravity",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "No, there is nothing about the car on your **To-do** list (and the unpinned **Todo** widget is empty).\n\nYour open items on **To-do** are:\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Birthday card for Ben\n- Sort receipts for the tax return\n\n*(Completed: Book a dentist appointment.)*",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

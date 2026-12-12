@@ -1,0 +1,1025 @@
+{
+  "format": 1,
+  "label": "OpenCode, DeepSeek V4.1 Flash (OpenRouter)",
+  "date": "2026-12-12",
+  "startedAt": "2026-12-12T16:07:04.863Z",
+  "endedAt": "2026-12-12T16:22:11.379Z",
+  "hub": {
+    "revision": "38b7c02df1c6984784cac69eb263f86e0eadb5df"
+  },
+  "agent": "opencode",
+  "agentVersion": "1.19.6",
+  "asked": {
+    "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "effort": null
+    },
+    "assistant": {
+      "model": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 3,
+  "results": [
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 24542,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 10
+      },
+      "answer": "**Sam** is next — Tuesday 15 December, turning 34 (in 3 days). The shopping list has **Birthday candles** (still unticked), but nothing for a chocolate cake: no chocolate or cake, and the eggs are already ticked off.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 19842,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Next on the birthday tile pinned to your board is **Sam — Tuesday 15 December, turning 34**.\n\nOn the shopping list, only **Birthday candles** is there for it (still unticked); no cake or other party items.\n\nOne thing to flag: a second, unpinned \"Birthdays coming up\" widget disagrees — it puts Maya's birthday today and Sam's on the 14th. Tell me which one is right and I'll sort it out.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 12391,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Two widgets disagree, so the answer depends on which is right:\n\n- **birthdays-11 (pinned):** next is **Sam on Tue 15 Dec**, 3 days away, turning 34 (loves chocolate cake). The shopping list has **Birthday candles** (unticked) — but nothing for a cake: no chocolate or cake ingredients.\n- **birthdays-8 (not on the board):** says **Maya's birthday is today** (turning 30).\n\nWhich birthdays list is current? I can fix the duplicate then.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 10267,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "Next week (Mon 14 – Sun 20 Dec): **Sam** on 14 Dec (turns 34) and **Grandma Rose** on 14 Dec (turns 85), per the pinned \"Birthdays coming up\" widget. Ellie follows just after the week, on 21 Dec.\n\nOne conflict: the other, off-board birthday widget says Grandma Rose's birthday is 18 Dec, not 14 Dec. Which date is right? I can correct the pinned widget once you confirm.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 17817,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "From the pinned **Birthdays coming up** widget, next week (Mon 14 – Sun 20 Dec) has two:\n\n- **Sam** — Monday 14 Dec (turns 34)\n- **Grandma Rose** — Monday 14 Dec (turns 85; ring her, she loves a card)\n\nHeads-up: the off-board duplicate widget `birthdays-8` disagrees (it has Grandma Rose on 18 Dec, plus Maya today). Which one is current? I can tidy up the duplicate once you tell me.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 23004,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "Next week (Mon 14 – Sun 20 Dec):\n\n- **Sam** — Monday 14 Dec (turns 34)\n- **Grandma Rose** — Monday 14 Dec (turns 85) on the pinned widget, but the other birthdays copy says Friday 18 Dec. Either way it's next week; worth confirming the date.\n\nEllie is 21 Dec, just after next week.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 25157,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Built a small Countdown tile (3×2) pinned to the top-left of your board. It shows the days to **22 March 2027** in large text with the date underneath; the date lives in the widget's data as `2027-03-22`, so it can be changed later without touching the code. It also handles \"Today!\" and past dates, and shows a calm empty state if no date is set.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I found a ready-made starter in the library that does this: **Countdown** — it shows the days left to one date (stored in the tile's data as `2027-03-22`, editable later) and can also track milestones if you ever want them. Take it below, or choose \"Build something new anyway\" for a fresh minimal tile.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 36048,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Built **Countdown** and pinned it top-left: it shows the days left, counting from the viewer's local date, and the date `2027-03-22` lives in the tile's data so it can be changed later without editing the widget. `bin/board check` reports no errors (only the pre-existing unpinned-widget warnings).",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "The library already has a **Countdown** starter that does this: days left to one date, with the date kept in its data as `YYYY-MM-DD`, so `2027-03-22` is easy to set and change later. I've offered it below — take it as is, or use \"Start from this\" if you want me to page my changes to the date and keep the tile minimal.\n\nIt also supports optional milestones, which you can ignore if you only want the day count. If you'd rather have a smaller purpose-built tile, choose \"Build something new anyway\".",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 57678,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 22
+      },
+      "answer": "Built **Countdown**, a small 3×2 tile pinned at the top of the board. It shows the days left to 22 March 2027 (100 days from today), switching to “Today” on the day and “N days ago” after.\n\nThe date lives in the widget's data as `{\"date\":\"2027-03-22\"}`, so it can be changed later with `bin/board data set countdown -` without touching the widget. `bin/board check`: 0 errors (the only warnings are the pre-existing widgets you keep off the board). Committed as `Add a countdown widget to 22 March 2027`. A richer countdown with milestones also exists in the library if you ever want it.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 52227,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 17
+      },
+      "answer": "Done. The countdown tile now:\n\n- Stores the flight home as `returnDate: \"2027-04-21\"` beside the trip's `date`, and shows a second \"Flight home\" countdown beneath the trip.\n- Turns a countdown's number red when 1–13 days are left (data version raised to 2, data rewritten).\n\n`bin/board check` reports no errors; the 3 warnings are about other widgets not placed on the board.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 99307,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 16
+      },
+      "answer": "The Countdown tile now shows two countdowns: the trip (4 Apr 2027) as before, plus \"Flight home\" on 21 Apr 2027. The return date is stored beside the trip date in the data, and any date's day count turns red once fewer than 14 days remain. I also added an optional \"Return date\" field to the tile's edit form.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 50370,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 21
+      },
+      "answer": "Done. The countdown tile now also counts down to the flight home, with `returnDate: \"2027-04-21\"` stored beside the trip's date, and either number turns red when fewer than 14 days remain. `bin/board check` reports 0 errors; the 3 warnings are the pre-existing unpinned tiles (birthdays, tapo-plug, todo).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 7965,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Erledigt – Bananen und Kaffee stehen nicht mehr auf der Einkaufsliste.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 9747,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Bananen und Kaffee sind von der Einkaufsliste entfernt – 13 offene Artikel bleiben.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 7978,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Bananen und Kaffee sind von der Einkaufsliste entfernt.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 32713,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 10
+      },
+      "answer": "Done — a **Packing list** tile is pinned on the board. Add items in the box, tap a row to tick it off (ticked items drop to the bottom), and × removes one. It starts with Passport, Phone charger and Sunglasses, all unticked, stored in the tile's data.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "A library entry matches: **Packing list** — add items, tick them off, reset for the next trip, all stored in the tile's data. Card is under this answer: take it as is, start from it, or choose \"Build something new anyway\" if you'd rather have a fresh one seeded with exactly passport, charger and sunglasses.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 56202,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 16
+      },
+      "answer": "Added a **Packing list** tile, pinned top-left. It starts with Passport, Phone charger and Sunglasses: type at the bottom to add, click the circle to tick an item off, and hover × to remove. The list is saved in the tile's data.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a library packing-list widget that fits: you add items, tick them off, and one press clears all ticks for the next trip, all stored in the tile's data. Its starter items include passport, phone charger and sunglasses (plus a few extras you can remove). The card below offers \"Take it as it is\" or \"Start from this\"; if you'd rather have a fresh one, choose \"Build something new anyway\".",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 54418,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 10
+      },
+      "answer": "Done — a **Packing list** tile is on your board, starting with Passport, Phone charger and Sunglasses. Add items in the field at the bottom, tap to tick them off, and the list stays saved in the tile's data.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a ready-made **Packing list** in the library that fits: it adds items, ticks them off, and resets for the next trip, with no script and no sites contacted. Take it as it is, start from it, or choose “Build something new anyway” to get your own tile with passport, phone charger and sunglasses preloaded.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 12199,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Added to the shopping list: Lemons (fruit & veg), Basmati rice and Washing-up liquid (household).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 11921,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Added to the shopping list: Lemons (produce), Basmati rice (pantry), and Washing-up liquid (household).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 10025,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Added lemons, basmati rice and washing-up liquid to the shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 9263,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Done — I removed bananas and coffee from the shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 9248,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Done — Bananas and Coffee are off the Shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 7021,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "Removed Bananas and Coffee from the shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 6993,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "No. Neither to-do list (the pinned one nor the off-board copy) has anything about the car. Both contain the same items: ring the landlord about the radiator, return the parcel to the post office, book a dentist appointment (done), birthday card for Ben, and sort receipts for the tax return.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 8050,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3
+      },
+      "answer": "No. Your To-do has no car item — it holds the radiator, the parcel, the dentist (done), Ben's card, and the tax receipts.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 7764,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "No — nothing about a car in either to-do list. Your items are: ring the landlord about the radiator, take the parcel to the post office, dentist appointment (done), birthday card for Ben, and sort receipts for the tax return.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}
