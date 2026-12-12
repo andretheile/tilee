@@ -26,7 +26,7 @@
 import { plain, say, type Sentence } from './said.ts';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { EXEC_SCRIPT } from './exec.ts';
+import { EXEC_SCRIPT, pythonCommand } from './exec.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 
@@ -78,7 +78,7 @@ export function isMounted(path: string, mountinfo = '/proc/self/mountinfo'): boo
 }
 
 /** The walk, as a program of its own (Python reads a big tree faster, and apart from the runner). */
-export function walkFiles(dir: string, python = process.env.BOARD_PYTHON ?? (fs.existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3'), timeoutMs = 5 * 60_000): Promise<FilesMeasure> {
+export function walkFiles(dir: string, python = pythonCommand(true), timeoutMs = 5 * 60_000): Promise<FilesMeasure> {
   return new Promise((resolve, reject) => {
     const child = spawn(python, ['-I', EXEC_SCRIPT, 'du', dir], { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';

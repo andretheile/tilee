@@ -25,7 +25,7 @@ const AUTHOR_MAX = 200;
 const TITLE_MAX = 200;
 
 /** One version of a widget, as the hub keeps it: the commit, and the data version its widget.json names. */
-export interface WidgetCommit {
+interface WidgetCommit {
   sha: string;
   message: string;
   at: string;
@@ -33,7 +33,7 @@ export interface WidgetCommit {
   dataVersion: number | null;
 }
 
-export interface RemovedWidget {
+interface RemovedWidget {
   /** The commit that removed it. */
   removed: string;
   /** The title it last had. */

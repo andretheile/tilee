@@ -60,7 +60,7 @@ export function approvedTiles(body: unknown): { tiles: ApprovedTile[]; skipped: 
 }
 
 /** One tile's line of the rules file. */
-export interface TileRule {
+interface TileRule {
   widget: string;
   user: HomeUserName;
   /** Place → address, as the person entered it. */
@@ -277,7 +277,7 @@ export function requirementsProblem(text: string): string | null {
 }
 
 /** Where a tile's environment is: the folder its script's first line names, as in a workspace. */
-export function venvDir(workspaceDir: string, widget: string): string {
+function venvDir(workspaceDir: string, widget: string): string {
   return path.join(workspaceDir, '.board', 'venvs', widget);
 }
 

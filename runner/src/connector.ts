@@ -40,14 +40,14 @@ import {
   type HomeUserName,
 } from './connector-tiles.ts';
 import type { Exec, ExecUser } from './exec.ts';
-import { HubError, TriggerStream, type HubClient, type RefreshState, type TriggerResult } from './hub.ts';
+import { HubError, TriggerStream, answerTrigger, takeTrigger, type HubClient, type RefreshState, type Trigger, type TriggerResult } from './hub.ts';
 import { errorText, type Logger } from './log.ts';
 import { isProblem, readManifest, resolveRefresh, type RefreshEntry } from './manifest.ts';
 import { createLauncher, type Launch } from './process.ts';
 import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore } from './secrets.ts';
 import type { SseEvent } from './sse.ts';
-import { Coalescer, backoffDelay } from './timing.ts';
+import { Coalescer } from './timing.ts';
 import { tileRunDigest } from './tile-runs.ts';
 
 /** The exit code that has the container start again with new rules (compose.connector.yaml). */
@@ -76,7 +76,7 @@ export interface ConnectorOptions {
   secretsFile: string;
   /** In a container: the socket the start program set up for bin/board. */
   socket?: { listen: string; inner: string; listenFd: number | null };
-  /** The environment a script starts from (no token in it). */
+  /** The environment a script starts from, already without RUNNER_KEYS (runConnector). */
   scriptEnv: NodeJS.ProcessEnv;
   /** The rules changed: the runner ends with RESTART_CODE. */
   onRestart: (reason: string) => void;
@@ -89,7 +89,6 @@ interface Running {
   pid: number;
 }
 
-type Trigger = { id: string; type: string; [key: string]: unknown };
 
 export class Connector {
   private readonly opts: ConnectorOptions;
@@ -121,7 +120,7 @@ export class Connector {
     // A script's BOARD_SECRETS_OUT is in its own user's folder in a container (the image's
     // /run/board/home-out/<user>), in a private folder of the runner's without users.
     this.store = new SecretStore(opts.secretsFile, opts.log);
-    const launcher = createLauncher(withoutRunnerKeys(opts.scriptEnv), 3000, opts.exec.spawner('script'), (user) => opts.exec.spawner(user));
+    const launcher = createLauncher(opts.scriptEnv, 3000, opts.exec.spawner('script'), (user) => opts.exec.spawner(user));
     const launch: Launch = (spec, extraEnv) => {
       const place = this.places.get(spec.widget);
       const env: Record<string, string> = { ...extraEnv, ...(place?.env ?? {}), BOARD_SOCKET: this.socket.path };
@@ -344,26 +343,17 @@ export class Connector {
   // ---------------------------------------------------------------- triggers
 
   private onEvent(event: SseEvent): void {
-    if (event.event !== 'trigger') return;
-    let trigger: Trigger;
-    try {
-      trigger = JSON.parse(event.data) as Trigger;
-    } catch {
-      this.log.warn('trigger.invalid', { reason: 'data is not JSON' });
-      return;
-    }
-    if (!trigger || typeof trigger.id !== 'string' || !trigger.id || typeof trigger.type !== 'string') {
-      this.log.warn('trigger.invalid', { reason: 'no id or type' });
-      return;
-    }
-    const key = `${trigger.type}:${trigger.id}`;
-    let result = this.answered.get(key);
-    if (!result) {
-      result = this.carryOut(trigger);
-      this.answered.set(key, result);
-      if (this.answered.size > 200) this.answered.delete(this.answered.keys().next().value as string);
-    }
-    void result.then((r) => this.answer(trigger.id, r));
+    const taken = takeTrigger(event, { seen: this.answered, carryOut: (trigger) => this.carryOut(trigger), log: this.log, needsType: true });
+    if (!taken) return;
+    const { id } = taken.trigger;
+    void taken.result.then((result) =>
+      answerTrigger(() => this.opts.hub.request('POST', `/api/connector/triggers/${encodeURIComponent(id)}/result`, result), {
+        id,
+        log: this.log,
+        retryMinMs: this.timings.retryMinMs,
+        stopped: () => this.stopped,
+      }),
+    );
   }
 
   private async carryOut(trigger: Trigger): Promise<TriggerResult> {
@@ -389,27 +379,4 @@ export class Connector {
       return { ok: false, message: errorText(error).slice(0, 500) };
     }
   }
-
-  private async answer(id: string, result: TriggerResult): Promise<void> {
-    for (let attempt = 0; attempt < 4 && !this.stopped; attempt++) {
-      try {
-        await this.opts.hub.request('POST', `/api/connector/triggers/${encodeURIComponent(id)}/result`, result);
-        return;
-      } catch (error) {
-        if (error instanceof HubError && !error.retryable) {
-          this.log.warn('trigger.answer-rejected', { id, error: errorText(error) });
-          return;
-        }
-        if (attempt === 3) this.log.warn('trigger.answer-failed', { id, error: errorText(error) });
-        else await new Promise((r) => setTimeout(r, backoffDelay(attempt, this.timings.retryMinMs, 8000)));
-      }
-    }
-  }
-}
-
-/** What the start program gives the runner and no script gets. */
-function withoutRunnerKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const out = { ...env };
-  for (const key of ['BOARD_TOKEN', 'BOARD_TOKEN_FILE', 'BOARD_EXEC_DIR', 'BOARD_FRONT_FD', 'BOARD_ROLE', 'BOARD_UNSEPARATED_FOR_TESTS']) delete out[key];
-  return out;
 }

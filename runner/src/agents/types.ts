@@ -2,7 +2,6 @@
 // login state, how to start and recognise its own sign-in, how to sign out, and how to run a prompt
 // without a person and read what it prints.
 
-// GitHub Copilot CLI is the fifth, OpenCode the sixth.
 import type { Said } from '../said.ts';
 
 export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
@@ -47,7 +46,7 @@ export interface CommandResult {
 export type RunCommand = (command: string, args: readonly string[], opts?: { timeoutMs?: number; env?: Readonly<Record<string, string>> }) => Promise<CommandResult>;
 
 /** How an adapter's sign-in looks in a terminal. */
-export interface SignInSpec {
+interface SignInSpec {
   /**
    * `paste-code`: a link, then the vendor shows a code that goes back to the CLI. `device-code`: a
    * link (with a user code to enter on the vendor's site when the spec has `userCode`), and the CLI
@@ -89,7 +88,7 @@ export interface SignInSpec {
   answers?: ReadonlyArray<{ readonly when: RegExp; readonly input: string }>;
 }
 
-export interface RunInvocation {
+interface RunInvocation {
   command: string;
   args: string[];
   /** Written to the CLI's stdin, which is then closed; null leaves stdin closed from the start. */
@@ -100,8 +99,7 @@ export interface RunInvocation {
 /** `unavailable`: the agent is paused, or its time to stay signed in has ended. */
 export type ErrorKind = 'auth' | 'rate_limit' | 'timeout' | 'cancelled' | 'crash' | 'unavailable';
 
-/** What a parser sees while the agent works. */
-/** An activity line keeps the code of its sentence in `labelSaid`. */
+/** What a parser sees while the agent works; an activity line keeps the code of its sentence in `labelSaid`. */
 export type ParsedEvent = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
 
 export interface ProcessEnd {
@@ -198,7 +196,7 @@ export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
  * confirm it), `not_built` (the CLI could do it, the runner does not yet: "Check" shows where it
  * stands), `not_possible` (the CLI has no way to do it).
  */
-export type SeparationState = 'built' | 'not_built' | 'not_possible';
+type SeparationState = 'built' | 'not_built' | 'not_possible';
 
 export interface Adapter {
   readonly name: AgentName;
@@ -253,12 +251,12 @@ export interface Adapter {
    * setting, and then `effort` is ignored.
    */
   readonly efforts: readonly string[];
-  /** Per point, what the runner knows without a run (see SeparationState). */
   /**
    * The internet levels this CLI's own web tools can really give in an assistant or
    * routine run, in the order off, search, sites, open (the agents report carries them).
    */
   readonly internetLevels: ReadonlyArray<'off' | 'search' | 'sites' | 'open'>;
+  /** Per point, what the runner knows without a run (see SeparationState). */
   readonly separation: Readonly<Record<SeparationPoint, SeparationState>>;
   /**
    * A whole number that is raised when the way the runner runs this CLI changes (it starts

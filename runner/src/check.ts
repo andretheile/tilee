@@ -53,7 +53,7 @@ import path from 'node:path';
 import type { Adapter, AgentName, SeparationPoint, ToolUse } from './agents/types.ts';
 import { SEPARATION_POINTS, isAgentName } from './agents/types.ts';
 import type { Chat, CheckRunResult } from './chat.ts';
-import { AGENT_USER, type Exec } from './exec.ts';
+import { AGENT_USER, pythonCommand, type Exec } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
@@ -548,7 +548,7 @@ export class AgentChecks {
 
   /** The canary folder in the CLI's home, as the CLI's own user. */
   private async canary(agent: AgentName, op: 'place' | 'inspect' | 'remove', name: string): Promise<CanarySeen | null> {
-    const python = this.opts.exec.ids ? '/usr/bin/python3' : (process.env.BOARD_PYTHON ?? 'python3');
+    const python = this.opts.exec.ids ? '/usr/bin/python3' : pythonCommand();
     const r = await this.asCli(agent, python, ['-I', '-c', CANARY_SCRIPT, op, this.homeOf(agent), name, CANARY_LINE, CANARY_PNG]);
     if (r.code !== 0) throw new Error(`the check's files in ${AGENT_USER[agent]}'s home could not be ${op === 'place' ? 'placed' : op === 'inspect' ? 'looked at' : 'removed'} (exit ${r.code})`);
     if (op !== 'inspect') return null;

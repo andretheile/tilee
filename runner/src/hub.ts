@@ -5,6 +5,7 @@ import type { Handover } from './handover.ts';
 import type { AgentState, ErrorKind } from './agents/types.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import { WIDGET_NAME } from './limits.ts';
 import type { HistoryBody } from './widget-history.ts';
 import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -34,6 +35,17 @@ export class HubError extends Error {
 
 /** The hub could not be reached at all. */
 export class HubUnreachable extends Error {}
+
+/** An error answer as a HubError: the hub's `{ "error": { code, message } }`, else the start of its text. */
+function hubError(method: string, route: string, status: number, text: string, retryAfterMs?: number): HubError {
+  let err: { code?: string; message?: string } | undefined;
+  try {
+    err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
+  } catch {
+    err = undefined;
+  }
+  return new HubError(method, route, status, err?.code ?? '', err?.message ?? text.slice(0, 200), retryAfterMs);
+}
 
 export interface RefreshState {
   /** null: the script has not run yet. */
@@ -129,37 +141,36 @@ export class HubClient {
     this.fetchImpl = fetchImpl;
   }
 
-  private headers(json: boolean): Record<string, string> {
-    const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${this.token}` };
-    if (json) headers['content-type'] = 'application/json';
+  /** The workspace token, what the answer may be, and the body's type where there is a body. */
+  private headers(contentType?: string, accept = 'application/json'): Record<string, string> {
+    const headers: Record<string, string> = { accept, authorization: `Bearer ${this.token}` };
+    if (contentType) headers['content-type'] = contentType;
     return headers;
   }
 
-  async request(method: string, route: string, body?: unknown, timeoutMs = 30_000, extraHeaders?: Record<string, string>): Promise<unknown> {
-    let res: Response;
+  /** One request to the hub, its answer as it comes; when the hub cannot be reached, HubUnreachable. */
+  private async send(method: string, route: string, init: { headers: Record<string, string>; body?: RequestInit['body']; signal: AbortSignal }): Promise<Response> {
     try {
-      res = await this.fetchImpl(this.baseUrl + route, {
-        method,
-        headers: { ...this.headers(body !== undefined), ...extraHeaders },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      return await this.fetchImpl(this.baseUrl + route, { method, ...init });
     } catch (error) {
       const cause = (error as { cause?: { code?: string; message?: string } }).cause;
       throw new HubUnreachable(`${method} ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
     }
+  }
+
+  async request(method: string, route: string, body?: unknown, timeoutMs = 30_000, extraHeaders?: Record<string, string>): Promise<unknown> {
+    const res = await this.send(method, route, {
+      headers: { ...this.headers(body === undefined ? undefined : 'application/json'), ...extraHeaders },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     const text = await res.text().catch(() => '');
-    let json: unknown = null;
+    if (!res.ok) throw hubError(method, route, res.status, text);
     try {
-      json = text ? JSON.parse(text) : null;
+      return text ? JSON.parse(text) : null;
     } catch {
-      json = null;
+      return null;
     }
-    if (!res.ok) {
-      const err = (json as { error?: { code?: string; message?: string } } | null)?.error;
-      throw new HubError(method, route, res.status, err?.code ?? '', err?.message ?? text.slice(0, 200));
-    }
-    return json;
   }
 
   /**
@@ -187,7 +198,7 @@ export class HubClient {
       if (typeof content === 'string') Object.defineProperty(out, rel, { value: content, enumerable: true, writable: true, configurable: true });
     }
     // The tiles the hub names as someone else's, judged again here.
-    const others = Array.isArray(fromOthers) ? fromOthers.filter((n): n is string => typeof n === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(n)) : [];
+    const others = Array.isArray(fromOthers) ? fromOthers.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)) : [];
     return { id, files: out, fromOthers: others };
   }
 
@@ -198,13 +209,7 @@ export class HubClient {
   async forward(method: string, route: string, body: Buffer | undefined, contentType: string | undefined, token: string, timeoutMs: number): Promise<{ status: number; contentType: string | null; body: Buffer }> {
     const headers: Record<string, string> = { accept: 'application/json', authorization: `Bearer ${token}` };
     if (body !== undefined) headers['content-type'] = contentType ?? 'application/json';
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.baseUrl + route, { method, headers, body, signal: AbortSignal.timeout(timeoutMs) });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`${method} ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
+    const res = await this.send(method, route, { headers, body, signal: AbortSignal.timeout(timeoutMs) });
     const answer = Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
     return { status: res.status, contentType: res.headers.get('content-type'), body: answer };
   }
@@ -219,21 +224,10 @@ export class HubClient {
     timeoutMs = 120_000,
   ): Promise<{ status: number; contentType: string | null; body: Buffer }> {
     const route = '/api/workspace/files';
-    const headers: Record<string, string> = {
-      accept: 'application/json',
-      authorization: `Bearer ${this.token}`,
-      'content-type': 'application/octet-stream',
-      'x-file-name': encodeURIComponent(opts.name),
-    };
+    const headers: Record<string, string> = { ...this.headers('application/octet-stream'), 'x-file-name': encodeURIComponent(opts.name) };
     if (opts.widget) headers['x-file-widget'] = opts.widget;
     if (opts.key) headers['x-file-key'] = opts.key;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.baseUrl + route, { method: 'POST', headers, body: new Uint8Array(bytes), signal: AbortSignal.timeout(timeoutMs) });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`POST ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
+    const res = await this.send('POST', route, { headers, body: new Uint8Array(bytes), signal: AbortSignal.timeout(timeoutMs) });
     const answer = Buffer.from(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
     return { status: res.status, contentType: res.headers.get('content-type'), body: answer };
   }
@@ -244,23 +238,8 @@ export class HubClient {
    */
   async fetchUpload(id: string, signal: AbortSignal): Promise<Response> {
     const route = `/api/workspace/uploads/${encodeURIComponent(id)}`;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.baseUrl + route, { method: 'GET', headers: { accept: 'application/octet-stream', authorization: `Bearer ${this.token}` }, signal });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`GET ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      let err: { code?: string; message?: string } | undefined;
-      try {
-        err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
-      } catch {
-        err = undefined;
-      }
-      throw new HubError('GET', route, res.status, err?.code ?? '', err?.message ?? text.slice(0, 200));
-    }
+    const res = await this.send('GET', route, { headers: this.headers(undefined, 'application/octet-stream'), signal });
+    if (!res.ok) throw hubError('GET', route, res.status, await res.text().catch(() => ''));
     return res;
   }
 
@@ -270,23 +249,8 @@ export class HubClient {
    */
   async fetchPublish(id: string, max: number): Promise<Buffer> {
     const route = `/api/workspace/publish/${encodeURIComponent(id)}`;
-    let answer: Response;
-    try {
-      answer = await this.fetchImpl(this.baseUrl + route, { method: 'GET', headers: { accept: 'application/octet-stream', authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5 * 60_000) });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`GET ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
-    if (!answer.ok) {
-      const text = await answer.text().catch(() => '');
-      let err: { code?: string; message?: string } | undefined;
-      try {
-        err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
-      } catch {
-        err = undefined;
-      }
-      throw new HubError('GET', route, answer.status, err?.code ?? '', err?.message ?? text.slice(0, 200));
-    }
+    const answer = await this.send('GET', route, { headers: this.headers(undefined, 'application/octet-stream'), signal: AbortSignal.timeout(5 * 60_000) });
+    if (!answer.ok) throw hubError('GET', route, answer.status, await answer.text().catch(() => ''));
     const declared = Number(answer.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > max) throw new HubError('GET', route, 413, 'too_large', `more than ${max} bytes`);
     const reader = answer.body?.getReader();
@@ -383,56 +347,20 @@ export class HubClient {
   /** The board's files for the person's download, as the answer to the trigger `id`. */
   async putExport(id: string, body: Buffer): Promise<void> {
     const route = `/api/workspace/export/${encodeURIComponent(id)}`;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.baseUrl + route, {
-        method: 'PUT',
-        headers: { accept: 'application/json', authorization: `Bearer ${this.token}`, 'content-type': 'application/octet-stream' },
-        body,
-        signal: AbortSignal.timeout(60_000),
-      });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`PUT ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
+    const res = await this.send('PUT', route, { headers: this.headers('application/octet-stream'), body, signal: AbortSignal.timeout(60_000) });
     const text = await res.text().catch(() => '');
-    if (!res.ok) {
-      let err: { code?: string; message?: string } | undefined;
-      try {
-        err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
-      } catch {
-        err = undefined;
-      }
-      throw new HubError('PUT', route, res.status, err?.code ?? '', err?.message ?? text.slice(0, 200));
-    }
+    if (!res.ok) throw hubError('PUT', route, res.status, text);
   }
 
   /** A whole site, binary files as they are (the body's form is sites.ts's). */
   async putSite(view: 'draft' | 'published', name: string, body: Buffer): Promise<void> {
     const route = `/api/workspace/sites/${view}/${encodeURIComponent(name)}`;
-    let res: Response;
-    try {
-      res = await this.fetchImpl(this.baseUrl + route, {
-        method: 'PUT',
-        headers: { accept: 'application/json', authorization: `Bearer ${this.token}`, 'content-type': 'application/octet-stream' },
-        body,
-        signal: AbortSignal.timeout(120_000),
-      });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`PUT ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
-    }
+    const res = await this.send('PUT', route, { headers: this.headers('application/octet-stream'), body, signal: AbortSignal.timeout(120_000) });
     const text = await res.text().catch(() => '');
     if (!res.ok) {
-      let err: { code?: string; message?: string } | undefined;
-      try {
-        err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
-      } catch {
-        err = undefined;
-      }
       // Beyond 30 an hour the hub says when it takes sites again.
       const seconds = Number(res.headers.get('retry-after'));
-      throw new HubError('PUT', route, res.status, err?.code ?? '', err?.message ?? text.slice(0, 200), Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined);
+      throw hubError('PUT', route, res.status, text, Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined);
     }
   }
 
@@ -538,15 +466,62 @@ export class HubClient {
   }
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
-  async openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
+  openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
+    return this.send('GET', route, { headers: this.headers(undefined, 'text/event-stream'), signal });
+  }
+}
+
+/** A trigger as the hub sends it. */
+export type Trigger = { id: string; type: string } & Record<string, unknown>;
+
+/**
+ * Reads a trigger of the stream and carries it out once: the same trigger twice (after a
+ * reconnect) gets the same answer. A trigger is known by its type and its id: a job's `job-stop`
+ * carries the job's id. `needsType`: one without a `type` is invalid too. Null for an event that is
+ * not a trigger and for an invalid one, which is logged.
+ */
+export function takeTrigger(
+  event: SseEvent,
+  o: { seen: Map<string, Promise<TriggerResult>>; carryOut: (trigger: Trigger) => Promise<TriggerResult>; log: Logger; needsType: boolean },
+): { trigger: Trigger; result: Promise<TriggerResult> } | null {
+  if (event.event !== 'trigger') return null;
+  let trigger: Trigger;
+  try {
+    trigger = JSON.parse(event.data) as Trigger;
+  } catch {
+    o.log.warn('trigger.invalid', { reason: 'data is not JSON' });
+    return null;
+  }
+  if (!trigger || typeof trigger.id !== 'string' || !trigger.id || (o.needsType && typeof trigger.type !== 'string')) {
+    o.log.warn('trigger.invalid', { reason: o.needsType ? 'no id or type' : 'no id' });
+    return null;
+  }
+  const key = `${String(trigger.type)}:${trigger.id}`;
+  let result = o.seen.get(key);
+  if (!result) {
+    result = o.carryOut(trigger);
+    o.seen.set(key, result);
+    if (o.seen.size > 200) o.seen.delete(o.seen.keys().next().value as string);
+  }
+  return { trigger, result };
+}
+
+/**
+ * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
+ * are all that is useful: four tries, none after a refusal or once `stopped`.
+ */
+export async function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
+  for (let attempt = 0; attempt < 4 && !o.stopped(); attempt++) {
     try {
-      return await this.fetchImpl(`${this.baseUrl}${route}`, {
-        headers: { accept: 'text/event-stream', authorization: `Bearer ${this.token}` },
-        signal,
-      });
+      await post();
+      return;
     } catch (error) {
-      const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`GET ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
+      if (error instanceof HubError && !error.retryable) {
+        o.log.warn('trigger.answer-rejected', { id: o.id, error: errorText(error) });
+        return;
+      }
+      if (attempt === 3) o.log.warn('trigger.answer-failed', { id: o.id, error: errorText(error) });
+      else await new Promise((r) => setTimeout(r, backoffDelay(attempt, o.retryMinMs, 8000)));
     }
   }
 }

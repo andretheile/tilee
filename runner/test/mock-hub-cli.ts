@@ -16,9 +16,6 @@
 //   POST /mock/agents/<user>/assume-signed-in { "agent" } -> the hub treats that agent as signed in,
 //                                                      whatever the runner reports (a real CLI without
 //                                                      a login, against a stand-in of its vendor)
-//
-// drive-mock-hub.ts plays the page against it: guided sign-in, a builder and an assistant run at once,
-// then a layout edit.
 
 import { MockHub } from './mock-hub.ts';
 

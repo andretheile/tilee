@@ -17,7 +17,6 @@
     "typecheck": "tsc -p tsconfig.json",
     "mock-hub": "node test/mock-hub-cli.ts",
     "login-code-vector": "node scripts/login-code-vector.mjs --write",
-    "drive-mock-hub": "node test/drive-mock-hub.ts",
     "secret-vector": "node scripts/secret-vector.mjs --write"
   },
   "devDependencies": {

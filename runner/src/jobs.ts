@@ -73,7 +73,7 @@ export function jobDigest(spec: Pick<JobSpec, 'command' | 'limitMs' | 'secrets' 
 }
 
 /** Why the answer that came with a start is not taken, as the tile shows it; null when it is. */
-export function answerRefusal(spec: Pick<JobSpec, 'ask'>, input: unknown, now = Date.now()): Sentence | null {
+function answerRefusal(spec: Pick<JobSpec, 'ask'>, input: unknown, now = Date.now()): Sentence | null {
   const why: JobAskRefusal | null = checkAnswer(spec.ask, input, utcDay(now), ASK_TODAY_SLACK_DAYS);
   if (!why) return null;
   const ask = spec.ask;
