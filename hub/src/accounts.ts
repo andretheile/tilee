@@ -1496,7 +1496,7 @@ export function transaction<T>(db: DatabaseSync, fn: () => T): T {
 }
 
 /** A person signs in; a page account stands for a thing and never signs in. */
-export type AccountKind = 'person' | 'page';
+type AccountKind = 'person' | 'page';
 
 /**
  * What one change of an account's workspace mode did: `toHub` when the

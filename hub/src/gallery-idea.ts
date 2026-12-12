@@ -106,7 +106,7 @@ export const GALLERY_LIMITS = {
   credit: 60,
 } as const;
 
-export interface CardText {
+interface CardText {
   title: string;
   description: string;
 }
@@ -298,7 +298,7 @@ function ideaJsonText(card: IdeaCard): string {
 // --- index.json --------------------------------------------------------------------------------
 
 /** One idea of an index, checked; or why it is not one, with its name when it has one. */
-export type IndexEntryCheck = { ok: true; entry: IndexIdea } | { ok: false; name: string | null; problem: string };
+type IndexEntryCheck = { ok: true; entry: IndexIdea } | { ok: false; name: string | null; problem: string };
 
 function checkIndexEntry(raw: unknown): IndexEntryCheck {
   if (!isObject(raw)) return { ok: false, name: null, problem: 'an idea of the index must be an object' };

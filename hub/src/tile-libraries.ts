@@ -121,7 +121,7 @@ export interface LibraryBounds {
   suspensionsMs: number;
 }
 
-export const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
+const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
   fileBytes: 10 * MB,
   requestMs: 30_000,
   viewPaths: 128,

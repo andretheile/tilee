@@ -65,7 +65,7 @@ const PROVISION_SYNC_MS = 5_000;
 
 type SleepJobType = 'start' | 'stop';
 export const JOB_STEPS = ['accepted', 'network', 'volumes', 'prepare', 'start'] as const;
-export type JobStep = (typeof JOB_STEPS)[number];
+type JobStep = (typeof JOB_STEPS)[number];
 
 /** The codes a provisioner ends a job with; the hub's own are no_connect and timeout. */
 export const PROVISIONER_CODES = [
@@ -81,7 +81,7 @@ export const PROVISIONER_CODES = [
   'start_failed',
   'docker_error',
 ] as const;
-export type ProvisionerCode = (typeof PROVISIONER_CODES)[number];
+type ProvisionerCode = (typeof PROVISIONER_CODES)[number];
 
 /** The codes of a create that is queued once more. */
 const TRIED_AGAIN: ReadonlySet<string> = new Set(['docker_error', 'prepare_failed', 'start_failed', 'no_connect', 'timeout']);
@@ -213,7 +213,7 @@ export interface ProvisionerRow {
  * 5 minutes while its job stream is connected, so a machine whose last report is younger than this
  * counts as connected for whoever cannot see the stream (the admin CLI's forget-inventory).
  */
-export const PROVISIONER_SILENT_MS = 15 * 60_000;
+const PROVISIONER_SILENT_MS = 15 * 60_000;
 
 /** Whether a machine's last report (`reported_at`) is recent enough that its provisioner counts as connected. */
 export function reportedRecently(reportedAt: string | null, now: number): boolean {

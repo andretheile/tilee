@@ -15,9 +15,9 @@ import { createHash } from 'node:crypto';
 import { exportPathProblem } from './export.ts';
 
 /** At most this many bytes of one tile's files. */
-export const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
+const TILE_RUN_MAX_BYTES = 5 * 1024 * 1024;
 /** At most this many files in one tile's files. */
-export const TILE_RUN_MAX_FILES = 500;
+const TILE_RUN_MAX_FILES = 500;
 /** The body of an upload: the files in base64 and the JSON around them. */
 export const TILE_RUN_BODY_MAX_BYTES = Math.ceil((TILE_RUN_MAX_BYTES * 4) / 3) + 512 * 1024;
 export const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
@@ -40,7 +40,7 @@ export function tileRunDigest(files: readonly TileRunFileBytes[]): string {
 }
 
 /** Why `rel`, a path inside the tile's folder, cannot be one of its files; null when it can. */
-export function tileRunPathProblem(widget: string, rel: string): string | null {
+function tileRunPathProblem(widget: string, rel: string): string | null {
   if (typeof rel !== 'string') return 'a path is text';
   if (rel === 'index.html') return 'index.html is the page, which does not run at a connector';
   return exportPathProblem(`widgets/${widget}/${rel}`);

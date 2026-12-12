@@ -27,7 +27,7 @@ import {
 export { isModelName } from './shared/model-names.ts';
 
 /** Suggestions for the model, and the thinking levels each CLI documents, lowest first. */
-export const MODEL_CHOICES: Record<AgentName, ModelChoices> = {
+const MODEL_CHOICES: Record<AgentName, ModelChoices> = {
   claude: { models: ['opus', 'sonnet', 'haiku', 'fable'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   codex: { models: [], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
   // Grok Build's thinking levels as its configuration reference names them; a model takes only those

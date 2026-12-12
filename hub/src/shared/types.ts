@@ -127,7 +127,7 @@ export const BOARD_MAX_WIDGETS = 200;
 export const NOW_MAX_ENTRIES = 4;
 export const NOW_REASON_MAX = 80;
 
-export type ProblemLevel = 'error' | 'warning';
+type ProblemLevel = 'error' | 'warning';
 
 export interface Problem {
   level: ProblemLevel;
@@ -368,7 +368,7 @@ export interface BoardFile {
   page?: { pinned: PinnedEntry[] };
 }
 
-export type ThemeMode = 'auto' | 'light' | 'dark';
+type ThemeMode = 'auto' | 'light' | 'dark';
 export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
@@ -415,7 +415,7 @@ export interface ThemeFile {
   tileOpacity: number;
 }
 
-export interface WidgetSize {
+interface WidgetSize {
   w: number;
   h: number;
 }
@@ -497,11 +497,11 @@ export const MAX_REACHES = 8;
 export const REACH_LABEL_MAX = 80;
 
 /** A project's name, which is also its schema's in the workspace's database. */
-export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** The image's users for projects, and so the most projects a workspace holds. */
 export const PROJECT_SLOTS = 4;
-export const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
+const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
 /** A host of a project's list: a name (its last part with a letter), or `*.` and a name. */
 export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
@@ -522,7 +522,7 @@ export function projectNameProblem(name: unknown): string | null {
  */
 export type ProjectRecordForRunner = RepositoryRecordForRunner | PackagesRecordForRunner;
 
-export interface RepositoryRecordForRunner {
+interface RepositoryRecordForRunner {
   source: 'repository';
   name: string;
   url: string;
@@ -533,7 +533,7 @@ export interface RepositoryRecordForRunner {
 }
 
 /** Everything that sets the same project up in a workspace: the lock, its main package, the hosts, the purpose. */
-export interface PackagesRecordForRunner {
+interface PackagesRecordForRunner {
   source: 'packages';
   name: string;
   /** The main package, as the lock names it: whose commands are the project's. */
@@ -571,7 +571,7 @@ interface ProjectStateView {
 /** A project as the page shows it. */
 export type ProjectView = RepositoryProjectView | PackagesProjectView;
 
-export interface RepositoryProjectView extends RepositoryRecordForRunner, ProjectStateView {
+interface RepositoryProjectView extends RepositoryRecordForRunner, ProjectStateView {
   licence: ProjectLicence | null;
   committedAt: string | null;
   /** The commit the runner last reported the checkout at. */
@@ -579,7 +579,7 @@ export interface RepositoryProjectView extends RepositoryRecordForRunner, Projec
 }
 
 /** Packages from PyPI as the page shows them: what the hub read from the lock itself, never the lock's hashes. */
-export interface PackagesProjectView extends ProjectStateView {
+interface PackagesProjectView extends ProjectStateView {
   source: 'packages';
   name: string;
   package: string;
@@ -722,7 +722,7 @@ export function isSecretName(name: unknown): name is string {
 }
 
 /** One secret that is set, as the page sees it: never its value. */
-export interface SecretInfo {
+interface SecretInfo {
   name: string;
   updatedAt: string;
   /** The widgets in the draft that declare it. */
@@ -852,7 +852,7 @@ export interface ConnectorTokenResponse {
 }
 
 /** One file of a tile's files for a connector, as the yes card shows it. */
-export interface TileRunFile {
+interface TileRunFile {
   /** Relative to the tile's folder. */
   path: string;
   bytes: number;
@@ -906,7 +906,7 @@ export interface ConnectsResponse {
 
 // --- push addresses (server mode) -------------------------------------------------------------
 
-export interface PushAddressInfo {
+interface PushAddressInfo {
   url: string;
   createdAt: string;
   lastUsed: string | null;
@@ -964,7 +964,7 @@ export interface WorkspaceStatus {
 }
 
 /** The states of a workspace that sleeps. */
-export const SLEEP_STATES = ['awake', 'falling_asleep', 'asleep', 'waking'] as const;
+const SLEEP_STATES = ['awake', 'falling_asleep', 'asleep', 'waking'] as const;
 export type SleepState = (typeof SLEEP_STATES)[number];
 
 /**
@@ -1058,7 +1058,7 @@ export interface SiteInfo {
   from?: PublishedFrom;
 }
 
-export interface SharedInfo {
+interface SharedInfo {
   owner: AccountUser;
   /** Why the user sees it: `list:<list name>` and/or `instance`. */
   via: string[];
@@ -1101,10 +1101,10 @@ export interface AccountUser {
   name: string;
 }
 
-export type AccountKind = 'person' | 'page';
+type AccountKind = 'person' | 'page';
 
 /** The languages of the page. */
-export const LANGUAGES = ['en', 'de'] as const;
+const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export function isLanguage(value: unknown): value is Language {
@@ -1225,7 +1225,7 @@ export const INVITATION_NOTE_MAX = 80;
  * Where the workspace of an account is: `none` without a provisioner's job for it (there is no
  * provisioner, or no job made its workspace), which reads as `ready` once a runner has connected.
  */
-export type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
+type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
 
 export interface WorkspaceSetup {
   state: WorkspaceSetupState;
@@ -1359,7 +1359,7 @@ export interface NewInvitationResponse {
   link: string;
 }
 
-export type OnboardingState = 'agent' | 'done';
+type OnboardingState = 'agent' | 'done';
 
 /** `GET /api/onboarding`, and the `onboarding` event. */
 export interface OnboardingResponse {
@@ -1478,7 +1478,7 @@ export interface WidgetJob {
   ask?: JobAsk;
 }
 
-export const JOB_STATES = ['running', 'done', 'failed', 'stopped'] as const;
+const JOB_STATES = ['running', 'done', 'failed', 'stopped'] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
 /** A job that is going, or the last one of its kind. */
@@ -1841,7 +1841,7 @@ export interface AddressStarted {
 }
 
 /** `GET /api/privacy`: the privacy notice as its file has it (Markdown). */
-export interface PrivacyResponse {
+interface PrivacyResponse {
   text: string;
 }
 
@@ -2118,7 +2118,7 @@ export interface OwnedList {
   members: AccountUser[];
 }
 
-export interface MemberOfList {
+interface MemberOfList {
   id: string;
   name: string;
   owner: AccountUser;
@@ -2130,7 +2130,7 @@ export interface ListsResponse {
   memberOf: MemberOfList[];
 }
 
-export interface PublicLinkInfo {
+interface PublicLinkInfo {
   url: string;
   createdAt: string;
 }
@@ -2566,7 +2566,7 @@ export interface AgentSeparation {
 }
 
 /** A step done as expected, one that showed what must not happen, and one not done. */
-export type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
+type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
 
 /** One step of a check, as the runner judged it: never what a command or a tool printed. */
 export interface CheckStep {
@@ -2769,7 +2769,7 @@ export interface EncryptedCode {
   ciphertext: string;
 }
 
-export type ChatRole = 'user' | 'agent' | 'notice';
+type ChatRole = 'user' | 'agent' | 'notice';
 
 /**
  * The two modes of the chat, each with its tab: the assistant (the default) talks about the user's
@@ -2951,7 +2951,7 @@ export interface ChatRun {
 }
 
 /** What a run had of the internet: `asked` the level it was started with, `given` what the runner could do. */
-export interface RunInternet {
+interface RunInternet {
   asked: InternetLevel;
   given: InternetLevel | null;
   /** The runner's reason, when it gave less (or more) than asked. */
@@ -3008,7 +3008,7 @@ export const CHAT_COMMANDS = [
 ] as const;
 
 /** A `text` or `activity` event of a run, as the runner reports it and the shell receives it. */
-export type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
+type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
 
 /**
  * The `chat` event: `{ message }` when a
@@ -3597,7 +3597,7 @@ export const LIBRARY_LIMITS = {
 } as const;
 
 /** The owner of an entry, as everyone sees it: the display name of the account that offered it. */
-export interface LibraryBy {
+interface LibraryBy {
   name: string;
 }
 
@@ -3716,7 +3716,7 @@ export interface LibraryListResponse {
  * Why a copy cannot be offered. The first six come from the runner,
  * which alone knows the secrets' values; the hub finds the others.
  */
-export const LIBRARY_FAULTS = [
+const LIBRARY_FAULTS = [
   'not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value',
   'owner_data', 'email', 'looks_like_key', 'missing', 'invalid_json', 'widget_json', 'embed', 'jobs', 'script_missing',
   // An example with the set-up steps' key, which would mark them done for whoever takes it.

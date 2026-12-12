@@ -44,7 +44,7 @@ export function sessionCookieName(config: HubConfig): string {
 }
 
 /** How a request was authenticated: `token` is a workspace token, `run` a run token, `connector` a connector's. */
-export type AuthKind = 'local' | 'session' | 'token' | 'run' | 'connector' | 'none';
+type AuthKind = 'local' | 'session' | 'token' | 'run' | 'connector' | 'none';
 
 /**
  * The run a run token belongs to. `mode` is the kind of run, its conversation: `builder`, or
@@ -339,7 +339,7 @@ const CONNECTOR_TOKEN_SCOPE =
 export type RunKind = ChatMode | 'routine';
 
 /** The kind of `run` for runTokenMay. */
-export function runKind(run: RunInfo): RunKind {
+function runKind(run: RunInfo): RunKind {
   return run.routine !== null ? 'routine' : run.mode;
 }
 

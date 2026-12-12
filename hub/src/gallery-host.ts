@@ -35,7 +35,7 @@ export const HOST_LIMITS = {
  * The largest answer of a commit's whole tree: a gallery of 500 tiles of 7 files and their projects
  * lists in well under 1 MB; a larger one is the host's failure `too_large`.
  */
-export const TREE_BYTES = 4 * 1024 * 1024;
+const TREE_BYTES = 4 * 1024 * 1024;
 
 /** Whether `child` is `<parent>/<name>`, with a name that is one, never `.`, `..` or a deeper path. */
 export function isChildOf(child: string, parent: string): boolean {
@@ -45,7 +45,7 @@ export function isChildOf(child: string, parent: string): boolean {
 }
 
 /** How long before its end an installation token is renewed. */
-export const TOKEN_RENEW_MS = 5 * 60_000;
+const TOKEN_RENEW_MS = 5 * 60_000;
 
 /** The hub's App at the gallery's host, as the settings give it. */
 export interface GalleryAccountSettings {
@@ -76,7 +76,7 @@ export function readGalleryKey(file: string): KeyObject {
 const base64url = (data: string | Buffer): string => Buffer.from(data).toString('base64url');
 
 /** A JWT of the App, as the host takes it: RS256; `iss` its id, `iat` a minute back, `exp` nine minutes ahead. */
-export function appJwt(appId: string, key: KeyObject, nowMs: number): string {
+function appJwt(appId: string, key: KeyObject, nowMs: number): string {
   const now = Math.floor(nowMs / 1000);
   const body = `${base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${base64url(JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: appId }))}`;
   return `${body}.${base64url(sign('RSA-SHA256', Buffer.from(body), key))}`;
@@ -105,7 +105,7 @@ export class HostError extends Error {
 }
 
 /** The host's text with the secrets given and anything shaped like a token or a JWT taken out; one line of at most 200 characters. */
-export function cleanHostText(text: unknown, secrets: readonly (string | null)[] = []): string {
+function cleanHostText(text: unknown, secrets: readonly (string | null)[] = []): string {
   if (typeof text !== 'string') return '';
   let clean = text;
   for (const secret of secrets) if (secret) clean = clean.split(secret).join('[token]');
