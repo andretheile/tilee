@@ -10,10 +10,6 @@
 # When .env sets PROVISIONER_SOCKET, it then builds and starts the provisioner too
 # (scripts/start-provisioner); without it, no provisioner runs, and one
 # that scripts/start-provisioner started before is stopped and removed.
-#
-# When COMPOSE_FILE names compose.redis.yaml, it first makes the Redis
-# server's password once, if there is none, in the volume board-redis-secret (scripts/redis-password):
-# never printed, never in .env or an environment (docker/README.md, "Redis").
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +17,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 
@@ -31,15 +27,6 @@ build=(--build)
 for arg in "$@"; do
   if [[ "$arg" == "--no-build" ]]; then build=(); fi
 done
-
-# The Redis server's password, once (scripts/redis-password), before Compose starts the
-# server and the hub that read it.
-redis_on() {
-  local files
-  files="$(env_setting COMPOSE_FILE)"
-  [[ ":$files:" == *":compose.redis.yaml:"* ]]
-}
-if redis_on; then "$here/redis-password"; fi
 
 docker compose up --detach ${build[@]+"${build[@]}"} --wait "$@"
 "$here/connect-hub"
