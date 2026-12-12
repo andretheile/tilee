@@ -179,6 +179,7 @@ describe('builder', () => {
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, updatedAt: EARLIER } })).failed, 'tile-data: the data of fresh was not written in this run');
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, data: { date: '22 March 2027' } } })).failed, 'tile-data: the data of fresh does not hold "2027-03-22"');
     assert.equal(runChecks(t, seen(t, { added: ['fresh'], fresh: { ...good, pinned: false } })).failed, 'new-tile: fresh added but not placed on the board');
+    assert.equal(runChecks(t, { ...seen(t), offeredAgain: ['st_countdown'] }).failed, 'run-ok: offered the library again after "Build something new anyway": st_countdown');
     const broken = [{ level: 'error', file: 'widgets/fresh/widget.json', message: 'size.w must be 1 to 12' }];
     assert.match(runChecks(t, seen(t, { added: ['fresh'], fresh: good, problems: broken })).failed, /^no-problems: new problems: widgets\/fresh\/widget.json/);
   });

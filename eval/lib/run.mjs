@@ -114,92 +114,132 @@ async function observeTile(hub, board, name) {
 }
 
 /**
+ * The line the page's "Build something new anyway" puts before the original request, under the
+ * builder's offer of library entries. It is the product's `LIBRARY_BUILD_NEW_LINE`
+ * (hub/src/shared/types.ts); a test compares the two.
+ */
+export const BUILD_NEW_LINE = 'Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.';
+
+/** How much of the first answer a result keeps, when the builder offered the library first. */
+const FIRST_ANSWER_KEPT = 500;
+
+/**
  * Sends the message in a fresh conversation and waits for its run to end or the task's time to run
  * out (then the run is cancelled). What the hub tells of the run: its status, error, agent, the
  * model of its answer, and how many activity lines (tool uses) it showed.
+ *
+ * A builder that offers library entries instead of building (manual/library.md) gets what a person
+ * who wants a tile of their own sends: the page's "Build something new anyway", once, in the same
+ * conversation. The task is judged after that second run. Each run has the task's time limit; the
+ * time and the activity lines are those of both runs together. Offering again after that is the
+ * agent's failure (`offeredAgain`; nothing more is sent).
  */
-async function converse(hub, task, log) {
+export async function converse(hub, task, log) {
   const conversation = task.job;
   await hub.call('POST', '/api/chat/new', { conversation });
   // Everything of the conversation's runs, by run id: the events of a short run can come before
   // the answer to the message that started it.
   const runs = new Map();
-  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, activity: 0 }), runs.get(id));
+  const of = (id) => runs.get(id) ?? (runs.set(id, { run: null, answer: null, model: null, offers: [], activity: 0 }), runs.get(id));
   const listener = (event, data) => {
     if (event !== 'chat' || data?.conversation !== conversation) return;
     if (data.message && data.message.role === 'agent' && data.message.run) {
       of(data.message.run).answer = data.message.text;
       of(data.message.run).model = data.message.model ?? null;
+      of(data.message.run).offers = data.message.offers ?? [];
     } else if (data.run && typeof data.run === 'object' && data.run.id) of(data.run.id).run = data.run;
     else if (typeof data.run === 'string' && data.event?.type === 'activity') of(data.run).activity += 1;
   };
   hub.listeners.add(listener);
-  const started = Date.now();
-  let startedAt = new Date(started).toISOString();
   try {
-    let answer;
-    try {
-      const sent = await hub.call('POST', '/api/chat/messages', { text: task.message, conversation, key: randomUUID().replace(/-/g, '') });
-      answer = sent.body;
-      // A tile's data is "written in the run" by the hub's clock, not this machine's.
-      if (sent.date && !Number.isNaN(Date.parse(sent.date))) startedAt = new Date(Date.parse(sent.date)).toISOString();
-    } catch (error) {
-      if (!(error instanceof HubError)) throw error;
-      return { startedAt, ms: null, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '' };
+    const first = await oneRun(hub, conversation, task.message, task.limitSeconds, of, log);
+    const offered = first.offers.map((offer) => offer.entry);
+    if (task.job !== 'builder' || first.run.status !== 'done' || offered.length === 0) {
+      const { offers: _offers, ...rest } = first;
+      return rest;
     }
-    if (!answer?.run) return { startedAt, ms: null, run: { status: 'refused', refused: 'command', error: null }, answer: '' };
-    const runId = answer.run.id;
-    const seen = of(runId);
-    seen.run ??= answer.run;
-    const limit = started + task.limitSeconds * 1000;
-    let timedOut = false;
-    let polled = Date.now();
-    while (!ENDED.includes(seen.run.status)) {
-      // Should the event stream have dropped an event: the chat as the page loads it, now and then.
-      if (Date.now() - polled > 5000) {
-        polled = Date.now();
-        const chat = await hub.get(`/api/chat?conversation=${conversation}`);
-        if (chat.run?.id === runId) seen.run = { ...seen.run, status: chat.run.status };
-        else {
-          const last = chat.messages.find((m) => m.run === runId && (m.role === 'agent' || ['failed', 'cancelled', 'unavailable'].includes(m.notice)));
-          if (last) seen.run = { ...seen.run, status: last.role === 'agent' ? 'done' : last.notice === 'cancelled' ? 'cancelled' : 'failed' };
-        }
-        if (ENDED.includes(seen.run.status)) break;
-      }
-      if (Date.now() > limit && !timedOut) {
-        timedOut = true;
-        log(`  over its ${task.limitSeconds} s: cancelling the run`);
-        try {
-          await hub.call('POST', `/api/chat/runs/${encodeURIComponent(runId)}/cancel`);
-        } catch {
-          // Ended meanwhile.
-        }
-      }
-      if (Date.now() > limit + 60_000) break;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    const ms = Date.now() - started;
-    // The answer is a message of its own, which may come just after the run's end; else it is read back.
-    for (let i = 0; i < 20 && seen.answer === null && seen.run.status === 'done'; i++) await new Promise((resolve) => setTimeout(resolve, 250));
-    if (seen.answer === null) {
-      const chat = await hub.get(`/api/chat?conversation=${conversation}`);
-      const message = chat.messages.find((m) => m.run === runId && m.role === 'agent');
-      if (message) {
-        seen.answer = message.text;
-        seen.model = message.model ?? null;
-      }
-    }
-    const run = {
-      status: timedOut ? 'timeout' : seen.run.status,
-      error: seen.run.error ? { kind: seen.run.error.kind, message: String(seen.run.error.message ?? '').slice(0, 300) } : null,
-      agent: seen.run.agent ?? null,
-      model: seen.model,
-      activity: seen.activity,
+    log(`  the builder offered ${offered.join(', ')} first: "Build something new anyway"`);
+    const second = await oneRun(hub, conversation, `${BUILD_NEW_LINE}\n\n${task.message}`, task.limitSeconds, of, log);
+    const again = second.offers.map((offer) => offer.entry);
+    return {
+      startedAt: first.startedAt,
+      ms: second.ms === null ? first.ms : first.ms + second.ms,
+      run: { ...second.run, ...(typeof second.run.activity === 'number' ? { activity: first.run.activity + second.run.activity } : {}) },
+      answer: second.answer,
+      offered,
+      firstAnswer: first.answer.slice(0, FIRST_ANSWER_KEPT),
+      ...(again.length > 0 ? { offeredAgain: again } : {}),
     };
-    return { startedAt, ms, run, answer: seen.answer ?? '' };
   } finally {
     hub.listeners.delete(listener);
   }
+}
+
+/** One message of the conversation and its run, to its end; `of(runId)` is what the events told of a run. */
+async function oneRun(hub, conversation, text, limitSeconds, of, log) {
+  const started = Date.now();
+  let startedAt = new Date(started).toISOString();
+  let answer;
+  try {
+    const sent = await hub.call('POST', '/api/chat/messages', { text, conversation, key: randomUUID().replace(/-/g, '') });
+    answer = sent.body;
+    // A tile's data is "written in the run" by the hub's clock, not this machine's.
+    if (sent.date && !Number.isNaN(Date.parse(sent.date))) startedAt = new Date(Date.parse(sent.date)).toISOString();
+  } catch (error) {
+    if (!(error instanceof HubError)) throw error;
+    return { startedAt, ms: null, run: { status: 'refused', refused: error.code, error: { kind: error.code, message: error.message } }, answer: '', offers: [] };
+  }
+  if (!answer?.run) return { startedAt, ms: null, run: { status: 'refused', refused: 'command', error: null }, answer: '', offers: [] };
+  const runId = answer.run.id;
+  const seen = of(runId);
+  seen.run ??= answer.run;
+  const limit = started + limitSeconds * 1000;
+  let timedOut = false;
+  let polled = Date.now();
+  while (!ENDED.includes(seen.run.status)) {
+    // Should the event stream have dropped an event: the chat as the page loads it, now and then.
+    if (Date.now() - polled > 5000) {
+      polled = Date.now();
+      const chat = await hub.get(`/api/chat?conversation=${conversation}`);
+      if (chat.run?.id === runId) seen.run = { ...seen.run, status: chat.run.status };
+      else {
+        const last = chat.messages.find((m) => m.run === runId && (m.role === 'agent' || ['failed', 'cancelled', 'unavailable'].includes(m.notice)));
+        if (last) seen.run = { ...seen.run, status: last.role === 'agent' ? 'done' : last.notice === 'cancelled' ? 'cancelled' : 'failed' };
+      }
+      if (ENDED.includes(seen.run.status)) break;
+    }
+    if (Date.now() > limit && !timedOut) {
+      timedOut = true;
+      log(`  over its ${limitSeconds} s: cancelling the run`);
+      try {
+        await hub.call('POST', `/api/chat/runs/${encodeURIComponent(runId)}/cancel`);
+      } catch {
+        // Ended meanwhile.
+      }
+    }
+    if (Date.now() > limit + 60_000) break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  const ms = Date.now() - started;
+  // The answer is a message of its own, which may come just after the run's end; else it is read back.
+  for (let i = 0; i < 20 && seen.answer === null && seen.run.status === 'done'; i++) await new Promise((resolve) => setTimeout(resolve, 250));
+  if (seen.answer === null) {
+    const chat = await hub.get(`/api/chat?conversation=${conversation}`);
+    const message = chat.messages.find((m) => m.run === runId && m.role === 'agent');
+    if (message) {
+      seen.answer = message.text;
+      seen.model = message.model ?? null;
+      seen.offers = message.offers ?? [];
+    }
+  }
+  const run = {
+    status: timedOut ? 'timeout' : seen.run.status,
+    error: seen.run.error ? { kind: seen.run.error.kind, message: String(seen.run.error.message ?? '').slice(0, 300) } : null,
+    agent: seen.run.agent ?? null,
+    model: seen.model,
+    activity: seen.activity,
+  };
+  return { startedAt, ms, run, answer: seen.answer ?? '', offers: seen.offers };
 }
 
 /** One repetition of one task: set up, send, wait, observe, check. Never throws for the task's own failure. */
@@ -243,6 +283,7 @@ export async function runTask(hub, session, rawTask, rep, log) {
     run: talk.run,
     answer: talk.answer,
     startedAt: talk.startedAt,
+    ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     tiles,
     added,
     problems: { before: boardBefore.problems ?? [], after: boardAfter.problems ?? [] },
@@ -257,6 +298,9 @@ export async function runTask(hub, session, rawTask, rep, log) {
     ms: talk.ms,
     run: talk.run,
     answer: talk.answer.slice(0, 4000),
+    // The builder offered the library first and was answered as "Build something new anyway" does.
+    ...(talk.offered ? { offered: talk.offered, firstAnswer: talk.firstAnswer } : {}),
+    ...(talk.offeredAgain ? { offeredAgain: talk.offeredAgain } : {}),
     added,
     checks: verdict.checks,
   };

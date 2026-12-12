@@ -5,6 +5,7 @@
 //   run      { status, error: { kind, message } | null, agent, model, activity, refused }
 //   answer   the agent's answer, '' when there was none
 //   startedAt  when the message was sent (ISO)
+//   offeredAgain  the library entries a builder offered again after "Build something new anyway" (if it did)
 //   tiles    { <key>: { name, before: { data, revision, html }, after: { data, updatedAt, revision, html, pinned } } }
 //            the task's own tiles, and `new` for the tile the builder added (if it added one)
 //   added    the names of the tiles that are on the published board now and were not before
@@ -99,11 +100,15 @@ const STOPWORDS = {
  * wrong with the check as written in a task, or nothing.
  */
 export const CHECKS = {
-  /** The run ended as done: not failed, cancelled, refused or out of time. */
+  /**
+   * The run ended as done: not failed, cancelled, refused or out of time; and a builder that was
+   * answered "Build something new anyway" did not offer the library again.
+   */
   'run-ok': {
     run(_check, seen) {
       const run = seen.run ?? {};
       if (run.refused) return failed(`the hub refused the message: ${run.refused}`);
+      if (seen.offeredAgain?.length) return failed(`offered the library again after "Build something new anyway": ${seen.offeredAgain.join(', ')}`);
       if (run.status === 'done') return pass;
       const error = run.error ? ` (${run.error.kind}${run.error.message ? `: ${run.error.message}` : ''})` : '';
       return failed(`the run ended ${run.status ?? 'without a status'}${error}`);

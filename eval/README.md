@@ -40,16 +40,20 @@ node eval/bench.mjs run --test-account evaltester --label "opencode local own-pc
 
 A run of all nine tasks once takes a few minutes of setting up (the hub takes only so many board updates a minute from a workspace, so the benchmark paces itself, and it waits up to a minute once for the runner to commit the cleared board) plus the agent's own time. The task's time limit cancels a run that goes over it.
 
+### When the builder offers the gallery first
+
+The builder's manual (`workspace-template/manual/library.md`) tells it to search the library before it builds and, when an entry fits, to offer it and end its run without building; the page then shows the entries as cards with "Build something new anyway" below them. The benchmark answers such an offer as a person who wants a tile of their own does: it sends what that button sends (the product's `LIBRARY_BUILD_NEW_LINE`, then the original request), once, in the same conversation, and judges the task after that second run. Each of the two runs has the task's time limit; the task's time, and its activity lines, are those of both runs together. A builder that offers again after "Build something new anyway" fails the task (`run-ok`), and nothing more is sent.
+
 ## Results
 
-Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself and the tiles the run added.
+Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself and the tiles the run added. Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
 ```sh
 node eval/bench.mjs table                       # every file in eval/results/
 node eval/bench.mjs table eval/results/2027-*.json
 ```
 
-prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job, the median time of a run, and the tasks that failed, with how often. A task that did not start (its board could not be set up, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
+prints one table and writes it to `eval/RESULTS.md`: per label (files with the same label count together), the share of task runs passed for each job (for the builder also how many of its runs offered the gallery first, as "2× gallery first"), the median time of a run, and the tasks that failed, with how often. A task that did not start (its board could not be set up, the hub refused the message, for instance because the workspace was offline or the agent signed out) is not counted against the agent: it shows as "not run".
 
 ## The tasks
 
@@ -97,4 +101,4 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`). It needs no hub.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`). It needs no hub.
