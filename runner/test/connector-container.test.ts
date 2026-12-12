@@ -216,7 +216,7 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
     expect(table).toContain(dev1);
     expect(table).toContain(dev2);
     expect(table).toMatch(/reject/);
-    const rules = must(['exec', '--user', '0', C, 'stat', '-c', '%U %a', '/home/runner/.board/home-rules.json']).trim();
+    const rules = must(['exec', '--user', 'runner', C, 'stat', '-c', '%U %a', '/home/runner/.board/home-rules.json']).trim();
     expect(rules).toBe('runner 600');
   });
 
@@ -234,8 +234,13 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
   it('has no token in its environment, and the token only in the runner\'s file', () => {
     const env = must(['inspect', '-f', '{{json .Config.Env}}', C]);
     expect(env).not.toContain(TOKEN);
-    expect(must(['exec', '--user', '0', C, 'stat', '-c', '%U %a', '/home/runner/.board/connector-token']).trim()).toBe('runner 600');
-    expect(must(['exec', '--user', '0', C, 'sh', '-c', 'cat /proc/[0-9]*/environ 2>/dev/null | tr "\\0" "\\n" | grep -c "^BOARD_TOKEN=" || true']).trim()).toBe('0');
+    expect(must(['exec', '--user', 'runner', C, 'stat', '-c', '%U %a', '/home/runner/.board/connector-token']).trim()).toBe('runner 600');
+    // As runner: root in this container has no right to look into the runner's folder or at its
+    // processes (no DAC_OVERRIDE, no SYS_PTRACE). The runner's own processes are the ones that could hold it.
+    const environ = must(['exec', '--user', 'runner', C, 'sh', '-c', 'cat /proc/[0-9]*/environ 2>/dev/null | tr "\\0" "\\n"']);
+    expect(environ).toContain('BOARD_ROLE=connector');
+    expect(environ).not.toMatch(/^BOARD_TOKEN=/m);
+    expect(environ).not.toContain(TOKEN);
   });
 
   it('gives a secret set from the page to the script that declares it', async () => {
@@ -272,7 +277,7 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
     const before = restarts();
     must(['restart', C]);
     await until('the refusal in the log', () => /rules-refused/.test(logs()));
-    expect(must(['exec', '--user', '0', C, 'ls', '/home/runner/.board']).split('\n')).toContain('home-rules.json.refused');
+    expect(must(['exec', '--user', 'runner', C, 'ls', '/home/runner/.board']).split('\n')).toContain('home-rules.json.refused');
     // The runner wrote the hub's rules again and the container started once more with them.
     await until('the rules written again', () => restarts() > before);
     await until('the filter with the device again', () => must(['run', '--rm', '--network', `container:${C}`, '--cap-drop', 'ALL', '--cap-add', 'NET_ADMIN', '--user', '0', '--entrypoint', '/usr/sbin/nft', IMAGE, 'list', 'table', 'inet', 'board-home']).includes(dev2));
