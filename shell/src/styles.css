@@ -5950,11 +5950,11 @@ button.share-badge[data-public]:hover {
   box-shadow: none;
 }
 
-/* A focused field shows its line in the text colour, and no ring besides. */
+/* A focused field draws its own line in the text colour, twice as strong, and no ring besides. */
 :root[data-style='calm'] :is(.input:focus, .chat-composer:focus-within) {
   border-color: var(--board-fg);
   outline: none;
-  box-shadow: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
 }
 
 /* contrast: strong lines, full-strength titles, actions always visible, a thick focus ring. */
