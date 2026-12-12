@@ -1,11 +1,10 @@
+import { useEffect, useRef } from 'react';
 import type { BoardResponse, ThemeTokens } from '@tilee/hub/shared';
 import type { BoardClient, ClientState } from '../client.ts';
-import { linkTo, navigate } from '../hooks.ts';
 import { Backdrop } from './Backdrop.tsx';
-import { ConnectionIndicator, PublishedBanner, WakeNotice, WorkspaceIndicator } from './Chrome.tsx';
-import { workspaceBeingMade } from './FirstSteps.tsx';
+import { usePageChat } from './Chat.tsx';
+import { BackToBoard, firstSteps, PublishedBanner, TopBar, WakeNotice } from './Chrome.tsx';
 import { PageFoot } from './Foot.tsx';
-import { BackIcon } from './icons.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
 
@@ -17,33 +16,29 @@ interface FullViewProps {
   state: ClientState;
 }
 
-/** One widget on its own page, at /widget/<name>. */
+/**
+ * One widget on its own page, at /widget/<name>, under the board's bar. The dock's chat opens on the
+ * tile's own chat when it has one, else on the assistant's chat of the board.
+ */
 export function FullView({ name, board, tokens, client, state }: FullViewProps) {
   const server = board.mode === 'server';
   const sharing = useSharing(board, state, client);
+  const bar = useRef<HTMLElement>(null);
+  // Which tiles have a chat of their own, for the dock's chat.
+  const known = state.tileChats !== null;
+  useEffect(() => {
+    if (server && !known) void client.loadTileChats();
+  }, [server, known, client]);
+  const chat = usePageChat({
+    board,
+    state,
+    client,
+    tokens,
+    onShow: () => client.setChatTab(state.tileChats?.find((c) => c.widget === name)?.conversation ?? 'assistant'),
+  });
   return (
-    <div className="page page-full">
-      <header className="topbar topbar-compact">
-        <a className="back-link" href="/" onClick={linkTo('/')}>
-          <BackIcon size={16} />
-          <span>{board.board.title}</span>
-        </a>
-        <div className="topbar-actions">
-          {server && (
-            <WorkspaceIndicator
-              workspace={board.workspace}
-              missing={state.workspaceMode === 'hub'}
-              making={workspaceBeingMade(board, state)}
-              onFirstSteps={() => {
-                // The First steps card is on the board.
-                client.showFirstSteps('workspace');
-                navigate('/');
-              }}
-            />
-          )}
-          <ConnectionIndicator connection={state.connection} />
-        </div>
-      </header>
+    <div className="page page-full" data-has-dock={server ? '' : undefined} data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place="tile" heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
       {server && board.view === 'published' && <PublishedBanner onBack={() => client.setView('draft')} />}
       {server && <WakeNotice workspace={board.workspace} client={client} />}
       <main className="full-main">
@@ -52,6 +47,8 @@ export function FullView({ name, board, tokens, client, state }: FullViewProps) 
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       {sharing.dialog}
+      {chat.dock}
+      {chat.panel}
       <Backdrop background={board.theme.background} tokens={tokens} pictureUrl={state.assets?.background?.url ?? null} />
     </div>
   );

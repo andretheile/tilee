@@ -198,7 +198,7 @@ function Page({ path, widgetName, sharedWidget, board, tokens, state }: PageProp
       const [, owner = '', name = ''] = sharedWidget;
       return <SharedFullView key={`${owner}/${name}`} owner={owner} name={name} board={board} tokens={tokens} state={state} client={client} />;
     }
-    if (LISTS_ROUTE.test(path)) return <ListsView board={board} state={state} client={client} />;
+    if (LISTS_ROUTE.test(path)) return <ListsView board={board} tokens={tokens} state={state} client={client} />;
     if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} client={client} />;
   }
   if (widgetName) {

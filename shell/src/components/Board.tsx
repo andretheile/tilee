@@ -17,31 +17,15 @@ import {
 import { addSubTile, bundleInto, setGroupSubMode, setGroupTitle, unbundleFrom, updateSubTiles } from '../bundles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { useCollapsedTiles } from '../collapse.ts';
-import { useNewShared } from '../shared-seen.ts';
-import { linkTo, navigate, useNowUntil, usePath, useToday } from '../hooks.ts';
+import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
-import { AccountMenu } from './Account.tsx';
 import { PageFoot } from './Foot.tsx';
 import { LoginExpiryNotice } from './Agents.tsx';
 import { ArrangeBar, ArrangeButton, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { Backdrop } from './Backdrop.tsx';
-import { ChatButton, ChatPanel } from './Chat.tsx';
-import {
-  ConnectionIndicator,
-  EditNotice,
-  MoreMenu,
-  ProblemsButton,
-  ProblemsPanel,
-  PublishedBanner,
-  SharedWithMeLink,
-  UnpublishedIndicator,
-  ToTop,
-  usePinnedBar,
-  WakeNotice,
-  WorkspaceIndicator,
-} from './Chrome.tsx';
-import { FirstSteps, useFirstSteps, workspaceBeingMade } from './FirstSteps.tsx';
-import { GalleryLink } from './Gallery.tsx';
+import { useChatDock } from './Chat.tsx';
+import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, UnpublishedIndicator, WakeNotice } from './Chrome.tsx';
+import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
@@ -57,7 +41,6 @@ import {
   ChevronRightIcon,
   CollapseAllIcon,
   ExpandAllIcon,
-  GalleryIcon,
   LayersIcon,
   PencilIcon,
   SpinnerIcon,
@@ -65,7 +48,6 @@ import {
   UnbundleIcon,
 } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
-import { useChatShortcut } from '../shortcut.ts';
 
 interface BoardProps {
   board: BoardResponse;
@@ -114,14 +96,6 @@ function takeArrange(): ArrangeTarget | null {
   return arrange;
 }
 
-/** The marker of a history entry the board pushed for the settings window: closing it goes back. */
-const PUSHED = 'settings';
-
-/** Whether the settings window's history entry was pushed by this page, so that closing it goes back to what was before. */
-function pushedHere(): boolean {
-  const state: unknown = window.history.state;
-  return typeof state === 'object' && state !== null && (state as Record<string, unknown>)[PUSHED] === true;
-}
 
 export function Board({ board, tokens, client, state }: BoardProps) {
   // Pages exist only when the instance has them (PAGES): otherwise nothing here offers them.
@@ -132,21 +106,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   });
   const [problemsOpen, setProblemsOpen] = useState(false);
   const closeProblems = useCallback(() => setProblemsOpen(false), []);
-  const [chatOpen, setChatOpen] = useState(false);
-  const closeChat = useCallback(() => setChatOpen(false), []);
-  // Until the account's first chat message, the chat opens on the builder when
-  // this page first shows the board. On a narrow screen, where the open chat covers the tiles, only
-  // the first time this browser shows the account's board; later the tiles come first.
-  useEffect(() => {
-    const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
-    if (board.mode === 'server' && client.takeFirstChat(narrow)) setChatOpen(true);
-  }, [client, board.mode]);
-  // Text for the builder from the gallery or an offer dialog: the chat opens
-  // on the builder with it in the input.
-  const draft = state.chatDraft;
-  useEffect(() => {
-    if (draft && board.mode === 'server') setChatOpen(true);
-  }, [draft, board.mode]);
   // The settings window is open while the address is `/settings` or one of its entries'.
   const path = usePath();
   const settings = board.mode === 'server' ? settingsOfPath(path) : null;
@@ -158,7 +117,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     if (open) navigate(settingsPath(entry), { replace: true, state: window.history.state, scroll: false });
     else {
       setSettingsFocus(null);
-      navigate(settingsPath(entry), { state: { [PUSHED]: true }, scroll: false });
+      navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
     }
   }, []);
   // The browser goes back a moment after it is asked to. A second close before that (one Escape can
@@ -167,13 +126,40 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const closeSettings = useCallback(() => {
     if (closingSettings.current || settingsOfPath(window.location.pathname) === null) return;
     setSettingsFocus(null);
-    if (pushedHere()) {
+    if (pushedEntry(SETTINGS_ENTRY)) {
       closingSettings.current = true;
       window.addEventListener('popstate', () => (closingSettings.current = false), { once: true });
       window.history.back();
     } else navigate('/', { replace: true, scroll: false });
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
+  const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
+  const chat = useChatDock({
+    board,
+    state,
+    client,
+    tokens,
+    onAgents: openAgents,
+    onFirstSteps: showFirstSteps,
+    onInternet: () => {
+      openSettings('agent');
+      setSettingsFocus('internet');
+    },
+  });
+  const { show: showChat, close: closeChat } = chat;
+  // Until the account's first chat message, the chat opens on the builder when
+  // this page first shows the board. On a narrow screen, where the open chat covers the tiles, only
+  // the first time this browser shows the account's board; later the tiles come first.
+  useEffect(() => {
+    const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+    if (board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
+  }, [client, board.mode, showChat]);
+  // Text for the builder from the gallery or an offer dialog: the chat opens
+  // on the builder with it in the input.
+  const draft = state.chatDraft;
+  useEffect(() => {
+    if (draft && board.mode === 'server') showChat();
+  }, [draft, board.mode, showChat]);
   // The hint to add an e-mail address, the person's, whose handle the session signed in with.
   const person = state.actor?.id ?? board.user ?? '';
   const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
@@ -228,11 +214,11 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // The First steps card: on the person's own board, not while acting for a page account, arranging
   // or in a sub-board. Asked for, it closes what covers it.
   const uncoverFirstSteps = useCallback(() => {
-    setChatOpen(false);
+    closeChat();
     closeSettings();
     setActiveGroup(null);
     if (arranging) stopArranging();
-  }, [arranging, stopArranging, closeSettings]);
+  }, [arranging, stopArranging, closeSettings, closeChat]);
   const firstSteps = useFirstSteps({
     board,
     state,
@@ -240,7 +226,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     eligible: server && !published && state.actor === null && !arranging && !groupEntry,
     onAsked: uncoverFirstSteps,
   });
-  const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
@@ -291,97 +276,66 @@ export function Board({ board, tokens, client, state }: BoardProps) {
 
   const activeTopicTitle = groupEntry ? (groupEntry.groupTitle || titleOf(groupEntry.widget)) : null;
 
-  // What others share with the person: the count of what is new in the bar's "Shared with me", and
-  // the arrange tray's list.
-  useEffect(() => {
-    if (server && !state.shared) void client.loadShared();
-  }, [server, state.shared, client]);
-  const newShared = useNewShared(board.user ?? '', server ? state.shared : null);
   const bar = useRef<HTMLElement>(null);
-  usePinnedBar(bar);
-
-  // Cmd+K on Apple systems, never while typing (shortcut.ts).
-  useChatShortcut(server, () => setChatOpen((open) => !open));
+  const collapseLabel = folded.allCollapsed ? t('Expand all') : t('Collapse all');
+  const collapseIcon = folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />;
 
   return (
     <div
       className="page"
-      data-chat-open={server && chatOpen ? '' : undefined}
+      data-chat-open={chat.open ? '' : undefined}
       data-collapsed-all={allCollapsed ? '' : undefined}
       data-has-dock={server ? '' : undefined}
     >
-      {/*
-        One bar: the board's name, then its buttons in one row, each the same height, the account at
-        the end. On a wide screen it stays in view, smaller once the board scrolls; on a phone it
-        scrolls away, the title goes under it, and what does not fit is in "More" (styles.css).
-      */}
-      <header className="topbar board-bar" ref={bar}>
-        <div className="topbar-heading">
-          <div className="topbar-title-row">
-            <span className="topbar-mark" aria-hidden="true">
-              <BoardMark size={22} />
-            </span>
-            <h1 className="board-title" tabIndex={-1}>
-              {title}
-            </h1>
-          </div>
-          {!allCollapsed && <Today />}
-        </div>
-        <div className="topbar-actions">
-          {server && !published && board.hasUnpublishedChanges && (
-            <UnpublishedIndicator onShowPublished={() => client.setView('published')} />
-          )}
-          <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
-          {server && <WorkspaceIndicator workspace={board.workspace} missing={noWorkspace} making={workspaceBeingMade(board, state)} onFirstSteps={showFirstSteps} />}
-          <ConnectionIndicator connection={state.connection} />
-          {!empty && (
+      <TopBar
+        bar={bar}
+        board={board}
+        state={state}
+        client={client}
+        place="board"
+        heading={
+          <>
+            <div className="topbar-title-row">
+              <span className="topbar-mark" aria-hidden="true">
+                <BoardMark size={22} />
+              </span>
+              <h1 className="board-title" tabIndex={-1}>
+                {title}
+              </h1>
+            </div>
+            {!allCollapsed && <Today />}
+          </>
+        }
+        states={
+          <>
+            {server && !published && board.hasUnpublishedChanges && <UnpublishedIndicator onShowPublished={() => client.setView('published')} />}
+            <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
+          </>
+        }
+        actions={
+          !empty && (
             <button
               type="button"
               className="button collapse-all-button"
-              aria-label={folded.allCollapsed ? t('Expand all') : t('Collapse all')}
+              aria-label={collapseLabel}
               aria-pressed={folded.allCollapsed}
               disabled={arranging}
               title={folded.allCollapsed ? t('Expand all tiles') : t('Collapse all tiles into title bars')}
               onClick={() => folded.setAll(!folded.allCollapsed)}
             >
-              {folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />}
-              <span>{folded.allCollapsed ? t('Expand all') : t('Collapse all')}</span>
+              {collapseIcon}
+              <span>{collapseLabel}</span>
             </button>
-          )}
-          {server && <SharedWithMeLink count={newShared} />}
-          {server && <GalleryLink />}
-          {canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
-          <MoreMenu
-            entries={[
-              ...(!empty
-                ? [
-                    {
-                      key: 'collapse',
-                      label: folded.allCollapsed ? t('Expand all') : t('Collapse all'),
-                      icon: folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />,
-                      disabled: arranging,
-                      onSelect: () => folded.setAll(!folded.allCollapsed),
-                    },
-                  ]
-                : []),
-              ...(server ? [{ key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery' }] : []),
-            ]}
-          />
-          {server && (
-            <AccountMenu
-              user={board.user}
-              me={state.me}
-              client={client}
-              onSettings={() => openSettings()}
-              nudge={nudge}
-              onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
-              actor={state.actor}
-              options={state.mailOptions}
-            />
-          )}
-        </div>
+          )
+        }
+        tail={canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
+        more={!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []}
+        onSettings={() => openSettings()}
+        nudge={nudge}
+        onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
+      >
         {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
-      </header>
+      </TopBar>
 
       {server && <ActingBanner state={state} client={client} />}
       {server && <LoginExpiryNotice state={state} client={client} />}
@@ -448,7 +402,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             onWorkspaceSettings={() => openSettings('workspace')}
             onBuilder={() => {
               client.setChatTab('builder');
-              setChatOpen(true);
+              showChat();
             }}
           />
         )}
@@ -516,36 +470,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           </>
         )}
       </main>
-      {server && (
-        <div className="board-dock-wrap">
-          <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-            <ChatButton
-              open={chatOpen}
-              running={Object.values(state.chats).some((c) => Boolean(c?.run))}
-              onToggle={() => setChatOpen((open) => !open)}
-            />
-          </nav>
-        </div>
-      )}
+      {chat.dock}
       <ToTop bar={bar} />
       {/* A local hub has no settings; the language switch is at the foot, kept in this browser. A local hub has none of the operator's texts. */}
       {!server && <PageFoot language options={null} />}
       {sharing.dialog}
-      {server && chatOpen && (
-        <ChatPanel
-          board={board}
-          state={state}
-          client={client}
-          tokens={tokens}
-          onClose={closeChat}
-          onAgents={openAgents}
-          onFirstSteps={showFirstSteps}
-          onInternet={() => {
-            openSettings('agent');
-            setSettingsFocus('internet');
-          }}
-        />
-      )}
+      {chat.panel}
       {settings && (
         <SettingsWindow
           state={state}

@@ -4324,12 +4324,26 @@ button.share-badge[data-public]:hover {
   border-bottom: 1px solid var(--board-border);
 }
 
-.chat-tile-chips {
+/* The chips, and beside them the menu of the tile chat shown (its Telegram topic, its removal). */
+.chat-tiles-row {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.chat-tile-chips {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+.chat-tile-more {
+  position: relative;
+  flex: none;
 }
 
 .chat-tile-chip {
@@ -4384,37 +4398,6 @@ button.share-badge[data-public]:hover {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-.chat-tile-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.chat-tile-link,
-.chat-tile-remove {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--board-muted);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.chat-tile-link:hover,
-.chat-tile-remove:hover {
-  color: var(--board-fg);
-}
-
-.chat-tile-remove {
-  margin-left: auto;
 }
 
 .chat-view {
@@ -5979,6 +5962,16 @@ button.share-badge[data-public]:hover {
   margin: -8px 0 -8px -14px;
   padding: 8px 18px 8px 14px;
   border-radius: calc(min(var(--board-radius), 16px));
+}
+
+/* Where the bar's heading is the way back to the board (the pages around it), the link has the plate. */
+:root[data-backdrop] .board-bar:not([data-place='board']) .topbar-heading {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 :root[data-backdrop] .zone-label {

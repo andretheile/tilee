@@ -12,7 +12,7 @@
 // Under the answer of a run that proposed a routine, or changed one, the chat
 // shows the routine in full with Allow and Discard, as the routines panel does.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -36,11 +36,13 @@ import {
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
-import { fullTime, linkTo, useNow, useNowUntil } from '../hooks.ts';
+import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
+import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
-import { chatShortcutLabel } from '../shortcut.ts';
+import { settingsOfPath } from '../settings-place.ts';
+import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { OfferCards } from './OfferCards.tsx';
@@ -108,10 +110,10 @@ const TILE_TAB = {
   },
 };
 
-export function ChatButton({ open, running, onToggle }: { open: boolean; running: boolean; onToggle: () => void }) {
+export function ChatButton({ ref, open, running, onToggle }: { ref?: React.Ref<HTMLButtonElement>; open: boolean; running: boolean; onToggle: () => void }) {
   const shortcut = chatShortcutLabel();
   return (
-    <button type="button" className="button chat-button" aria-label={t('Chat')} aria-expanded={open} aria-controls="chat-panel" onClick={onToggle}>
+    <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} aria-expanded={open} aria-controls="chat-panel" onClick={onToggle}>
       <ChatIcon size={14} />
       <span>{t('Chat')}</span>
       {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
@@ -119,6 +121,143 @@ export function ChatButton({ open, running, onToggle }: { open: boolean; running
       {running && <span className="chat-button-dot" aria-label={t('The agent is working')} />}
     </button>
   );
+}
+
+/** The marker of the history entry pushed while the chat is the whole screen (a phone). */
+const CHAT_ENTRY = 'chat';
+/** Where the chat is the whole screen (styles.css): there it has a history entry, and the back gesture closes it. */
+const CHAT_WHOLE_SCREEN = '(max-width: 720px)';
+
+interface ChatDockOptions {
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  tokens: ThemeTokens;
+  /** Opens the agents panel. */
+  onAgents: () => void;
+  onInternet?: () => void;
+  onFirstSteps?: () => void;
+  /** Runs before the chat opens from the dock (or the shortcut): chooses its conversation. */
+  onShow?: () => void;
+}
+
+export interface ChatDock {
+  open: boolean;
+  /** Opens the chat as it is (its conversation chosen elsewhere). */
+  show: () => void;
+  close: () => void;
+  /** The dock with the chat button, at the foot of the screen. */
+  dock: React.ReactNode;
+  /** The chat panel while it is open. */
+  panel: React.ReactNode;
+}
+
+/**
+ * The chat of a page: the dock's button, the panel and Cmd+K. On a phone, where the chat is the whole
+ * screen, opening it pushes a history entry, so that the back gesture closes the chat and leaves the
+ * page where it was; closing it in the page goes back over that entry, as the settings window does
+ * (Board.tsx). A second close before the browser went back does not go back again. On a wide screen
+ * the chat is a panel beside the page and makes no entry. When the chat closes, the focus returns to
+ * what had it before, else to the chat button.
+ */
+export function useChatDock({ board, state, client, tokens, onAgents, onInternet, onFirstSteps, onShow }: ChatDockOptions): ChatDock {
+  const [open, setOpen] = useState(false);
+  const pushed = useRef(false);
+  const closing = useRef(false);
+  const opener = useRef<HTMLElement | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const server = board.mode === 'server';
+
+  const show = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) opener.current = document.activeElement;
+    setOpen(true);
+  }, []);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    if (pushed.current && pushedEntry(CHAT_ENTRY)) {
+      closing.current = true;
+      window.history.back();
+    } else {
+      pushed.current = false;
+      setOpen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || pushed.current || !window.matchMedia(CHAT_WHOLE_SCREEN).matches) return;
+    // The settings window has its own entry and lies over the chat; it is not left by this one.
+    if (settingsOfPath(window.location.pathname) !== null) return;
+    window.history.pushState({ [CHAT_ENTRY]: true }, '', window.location.href);
+    pushed.current = true;
+  }, [open]);
+
+  useEffect(() => {
+    const onPop = () => {
+      closing.current = false;
+      if (pushed.current && !pushedEntry(CHAT_ENTRY)) {
+        pushed.current = false;
+        setOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Back where the focus was when the chat opened.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    const back = opener.current?.isConnected ? opener.current : button.current;
+    opener.current = null;
+    // Only where the focus went with the panel: what the chat closed for may have taken it (First steps).
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost) back?.focus({ preventScroll: true });
+  }, [open]);
+
+  const toggle = () => {
+    if (open) close();
+    else {
+      onShow?.();
+      show();
+    }
+  };
+  // Cmd+K on Apple systems, never while typing (shortcut.ts).
+  useChatShortcut(server, toggle);
+
+  const dock = server ? (
+    <div className="board-dock-wrap">
+      <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
+        <ChatButton ref={button} open={open} running={Object.values(state.chats).some((c) => Boolean(c?.run))} onToggle={toggle} />
+      </nav>
+    </div>
+  ) : null;
+  const panel =
+    server && open ? (
+      <ChatPanel board={board} state={state} client={client} tokens={tokens} onClose={close} onAgents={onAgents} onFirstSteps={onFirstSteps} onInternet={onInternet} />
+    ) : null;
+  return { open: server && open, show, close, dock, panel };
+}
+
+/**
+ * The chat of a page around the board (Shared with me, the gallery, a tile's full view): the settings
+ * and the First steps card it points to open on the board.
+ */
+export function usePageChat(options: Pick<ChatDockOptions, 'board' | 'state' | 'client' | 'tokens' | 'onShow'>): ChatDock {
+  const { client } = options;
+  return useChatDock({
+    ...options,
+    onAgents: () => openSettingsFrom('agents'),
+    onInternet: () => openSettingsFrom('agent'),
+    onFirstSteps: () => {
+      client.showFirstSteps('workspace');
+      navigate('/');
+    },
+  });
 }
 
 /**
@@ -463,8 +602,20 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
       </button>
     );
   };
+  // The tile chat's own actions are in the menu beside the chips; the question before removing it
+  // takes the focus, and Keep gives it back to the menu's button.
+  const menu = useRef<HTMLDivElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
+  const keepIt = () => {
+    setAsking(false);
+    menu.current?.querySelector<HTMLElement>('.chat-tile-more-button')?.focus();
+  };
   return (
     <div className="chat-tiles">
+      <div className="chat-tiles-row">
       <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
         {chip('assistant', t('Board'))}
         {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget)))}
@@ -488,35 +639,38 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           </select>
         )}
       </div>
-      {tileChat &&
-        (asking ? (
-          <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
-            <p>
-              {tileChat.telegramLink
-                ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
-                : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
-            </p>
-            <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
-              {t('Remove')}
-            </button>
-            <button type="button" className="button" disabled={busy} onClick={() => setAsking(false)}>
-              {t('Keep')}
-            </button>
-          </div>
-        ) : (
-          <div className="chat-tile-bar">
-            {tileChat.telegramLink && (
-              <a className="chat-tile-link" href={tileChat.telegramLink} target="_blank" rel="noopener noreferrer">
-                <ExternalIcon size={11} />
-                <span>{t('Open its topic in Telegram')}</span>
-              </a>
-            )}
-            <button type="button" className="chat-tile-remove" disabled={busy} onClick={() => setAsking(true)}>
-              <TrashIcon size={12} />
-              <span>{t('Remove this tile chat')}</span>
-            </button>
-          </div>
-        ))}
+      {tileChat && (
+        <div ref={menu}>
+          <MoreMenu
+            label={t('More for the chat of {title}', { title: tileChat.title })}
+            className="chat-tile-more"
+            buttonClassName="icon-button chat-tile-more-button"
+            iconSize={15}
+            entries={[
+              ...(tileChat.telegramLink
+                ? [{ key: 'telegram', label: t('Open its topic in Telegram'), icon: <ExternalIcon size={13} />, href: tileChat.telegramLink, external: true }]
+                : []),
+              { key: 'remove', label: t('Remove this tile chat'), icon: <TrashIcon size={13} />, disabled: busy, onSelect: () => setAsking(true) },
+            ]}
+          />
+        </div>
+      )}
+      </div>
+      {tileChat && asking && (
+        <div className="secret-confirm chat-tile-confirm" role="group" aria-label={t('Remove this tile chat?')}>
+          <p>
+            {tileChat.telegramLink
+              ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
+              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
+          </p>
+          <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
+            {t('Remove')}
+          </button>
+          <button ref={keep} type="button" className="button" disabled={busy} onClick={keepIt}>
+            {t('Keep')}
+          </button>
+        </div>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}

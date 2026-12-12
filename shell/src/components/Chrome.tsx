@@ -3,13 +3,17 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { Problem, WorkspaceStatus } from '@tilee/hub/shared';
-import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type Connection } from '../client.ts';
-import { linkTo, relativeTime, useDismiss, useNow } from '../hooks.ts';
+import type { BoardResponse, Problem, WorkspaceStatus } from '@tilee/hub/shared';
+import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type ClientState, type Connection } from '../client.ts';
+import { linkTo, navigate, relativeTime, SETTINGS_ENTRY, useDismiss, useNow } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
-import { CloseIcon, EyeIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
+import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { useNewShared } from '../shared-seen.ts';
+import { AccountMenu } from './Account.tsx';
+import { workspaceBeingMade } from './FirstSteps.tsx';
+import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { saidText, toldText, type Told } from '../i18n/said.ts';
 
 /**
@@ -125,10 +129,17 @@ function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: H
  * Server mode, in the top bar: the way to what other people share with the user, with how many of
  * those tiles they have not seen there yet (shared-seen.ts).
  */
-export function SharedWithMeLink({ count }: { count: number }) {
+export function SharedWithMeLink({ count, current = false }: { count: number; current?: boolean }) {
   const name = count > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: count }) : t('Shared with me');
   return (
-    <a className="button shared-link" href="/shared" onClick={linkTo('/shared')} aria-label={name} title={count > 0 ? name : t('Tiles other people share with you')}>
+    <a
+      className="button shared-link"
+      href="/shared"
+      onClick={linkTo('/shared')}
+      aria-label={name}
+      aria-current={current ? 'page' : undefined}
+      title={count > 0 ? name : t('Tiles other people share with you')}
+    >
       <UsersIcon size={14} />
       <span>{t('Shared with me')}</span>
       {count > 0 && (
@@ -136,6 +147,129 @@ export function SharedWithMeLink({ count }: { count: number }) {
           {formatNumber(count)}
         </span>
       )}
+    </a>
+  );
+}
+
+/** The bar's way to the gallery, beside "Shared with me". */
+export function GalleryLink({ current = false }: { current?: boolean }) {
+  return (
+    <a
+      className="button gallery-link"
+      href="/gallery"
+      onClick={linkTo('/gallery')}
+      aria-label={t('Gallery')}
+      aria-current={current ? 'page' : undefined}
+      title={t('Tiles to take, and ideas to ask for')}
+    >
+      <GalleryIcon size={14} />
+      <span>{t('Gallery')}</span>
+    </a>
+  );
+}
+
+/**
+ * Opens the settings window from a page other than the board: the board shows it, and closing it
+ * goes back to the page (Board.tsx, `closeSettings`).
+ */
+export function openSettingsFrom(entry: ShownEntry | null = null): void {
+  navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
+}
+
+/** The page the bar stands on, when it is not the board: its own link in the bar is marked as the current page. */
+type BarPlace = 'board' | 'shared' | 'lists' | 'gallery' | 'tile';
+
+interface TopBarProps {
+  bar: React.RefObject<HTMLElement | null>;
+  board: BoardResponse;
+  state: ClientState;
+  client: BoardClient;
+  place: BarPlace;
+  /** The board's name, or on another page the way back to the board. */
+  heading: React.ReactNode;
+  /** At the bar's start, before the workspace and the connection: the board's own states. */
+  states?: React.ReactNode;
+  /** Before "Shared with me": the page's own buttons. */
+  actions?: React.ReactNode;
+  /** After the gallery's link. */
+  tail?: React.ReactNode;
+  /** What "More" holds on a phone besides the gallery. */
+  more?: readonly MoreEntry[];
+  /** Opens the settings window; on another page than the board, it opens over the board. */
+  onSettings?: () => void;
+  /** Shows the First steps card; null where it is not offered. */
+  onFirstSteps?: () => void;
+  /** The account menu's hint to add an e-mail address. */
+  nudge?: boolean;
+  /** Under the bar's row, such as the problems panel. */
+  children?: React.ReactNode;
+}
+
+/**
+ * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
+ * the heading, then one row of buttons, each the same height, the account at the end. On a wide
+ * screen it stays in view, smaller once the page scrolls; on a phone it scrolls away, the heading goes
+ * under it, and what does not fit is in "More" (styles.css). Server mode adds the workspace, "Shared
+ * with me", the gallery and the account.
+ */
+export function TopBar({ bar, board, state, client, place, heading, states, actions, tail, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, children }: TopBarProps) {
+  const server = board.mode === 'server';
+  usePinnedBar(bar);
+  // What others share with the person: the count of what is new in "Shared with me".
+  useEffect(() => {
+    if (server && !state.shared) void client.loadShared();
+  }, [server, state.shared, client]);
+  const newShared = useNewShared(board.user ?? '', server ? state.shared : null);
+  const workspaceSteps = () => {
+    client.showFirstSteps('workspace');
+    // The First steps card is on the board.
+    if (place !== 'board') navigate('/');
+  };
+  return (
+    <header className="topbar board-bar" ref={bar} data-place={place}>
+      <div className="topbar-heading">{heading}</div>
+      <div className="topbar-actions">
+        {states}
+        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} onFirstSteps={workspaceSteps} />}
+        <ConnectionIndicator connection={state.connection} />
+        {actions}
+        {server && <SharedWithMeLink count={newShared} current={place === 'shared'} />}
+        {server && <GalleryLink current={place === 'gallery'} />}
+        {tail}
+        <MoreMenu entries={[...more, ...(server && place !== 'gallery' ? [{ key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery' }] : [])]} />
+        {server && (
+          <AccountMenu
+            user={board.user}
+            me={state.me}
+            client={client}
+            onSettings={onSettings}
+            nudge={nudge}
+            onFirstSteps={onFirstSteps}
+            actor={state.actor}
+            options={state.mailOptions}
+          />
+        )}
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** On a page other than the board, the account menu's "First steps": the card is on the board. */
+export function firstSteps(state: ClientState, client: BoardClient): (() => void) | undefined {
+  if (state.actor !== null) return undefined;
+  return () => {
+    client.showFirstSteps();
+    navigate('/');
+  };
+}
+
+/** On a page other than the board, the bar's heading: the way back to the board, by its name. */
+export function BackToBoard({ board }: { board: BoardResponse }) {
+  return (
+    <a className="back-link" href="/" onClick={linkTo('/')} aria-label={t('Back to the board: {title}', { title: board.board.title })}>
+      <BackIcon size={16} />
+      <span>{board.board.title}</span>
     </a>
   );
 }
@@ -215,15 +349,30 @@ export interface MoreEntry {
   icon: React.ReactNode;
   /** A link's address; otherwise `onSelect` runs. */
   href?: string;
+  /** The link leads out of the page, into a new tab. */
+  external?: boolean;
   onSelect?: () => void;
   disabled?: boolean;
 }
 
 /**
  * On a phone the top bar is one row: what does not fit in it is in this menu (styles.css shows it up
- * to 720 pixels, and hides there the bar's own buttons for the same things).
+ * to 720 pixels, and hides there the bar's own buttons for the same things). The chat's tile chips
+ * have one too, with its own name and class.
  */
-export function MoreMenu({ entries }: { entries: readonly MoreEntry[] }) {
+export function MoreMenu({
+  entries,
+  label = t('More'),
+  className = 'topbar-more',
+  buttonClassName = 'button topbar-more-button',
+  iconSize = 16,
+}: {
+  entries: readonly MoreEntry[];
+  label?: string;
+  className?: string;
+  buttonClassName?: string;
+  iconSize?: number;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -234,26 +383,41 @@ export function MoreMenu({ entries }: { entries: readonly MoreEntry[] }) {
   }, []);
   if (entries.length === 0) return null;
   return (
-    <div className="topbar-more">
+    <div className={className}>
       <button
         ref={button}
         type="button"
-        className="button topbar-more-button"
+        className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('More')}
-        title={t('More')}
+        aria-label={label}
+        title={label}
         onClick={() => setOpen((o) => !o)}
       >
-        <MoreIcon size={16} />
+        <MoreIcon size={iconSize} />
       </button>
-      {open && <MorePopover ref={ref} entries={entries} onClose={close} onEscape={closeAndReturn} />}
+      {open && <MorePopover ref={ref} label={label} toggle={`.${buttonClassName.split(' ').pop()}`} entries={entries} onClose={close} onEscape={closeAndReturn} />}
     </div>
   );
 }
 
-function MorePopover({ ref, entries, onClose, onEscape }: { ref: React.RefObject<HTMLDivElement | null>; entries: readonly MoreEntry[]; onClose: () => void; onEscape: () => void }) {
-  useDismiss(ref, onClose, '.topbar-more-button');
+function MorePopover({
+  ref,
+  label,
+  toggle,
+  entries,
+  onClose,
+  onEscape,
+}: {
+  ref: React.RefObject<HTMLDivElement | null>;
+  label: string;
+  /** The selector of the button that opens the menu: a press on it toggles, rather than closes and opens again. */
+  toggle: string;
+  entries: readonly MoreEntry[];
+  onClose: () => void;
+  onEscape: () => void;
+}) {
+  useDismiss(ref, onClose, toggle);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
@@ -272,7 +436,7 @@ function MorePopover({ ref, entries, onClose, onEscape }: { ref: React.RefObject
     }
   };
   return (
-    <div className="menu topbar-more-menu" role="menu" aria-label={t('More')} ref={ref} onKeyDown={onKeyDown}>
+    <div className="menu topbar-more-menu" role="menu" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
       {entries.map((entry) =>
         entry.href ? (
           <a
@@ -280,8 +444,10 @@ function MorePopover({ ref, entries, onClose, onEscape }: { ref: React.RefObject
             role="menuitem"
             className="menu-item"
             href={entry.href}
+            target={entry.external ? '_blank' : undefined}
+            rel={entry.external ? 'noopener noreferrer' : undefined}
             onClick={(event) => {
-              linkTo(entry.href!)(event);
+              if (!entry.external) linkTo(entry.href!)(event);
               onClose();
             }}
           >
