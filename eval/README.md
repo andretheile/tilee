@@ -53,6 +53,8 @@ The builder's manual (`workspace-template/manual/library.md`) tells it to search
 
 ## Results
 
+The first results, with what they show and what they do not, are in [`REPORT.md`](REPORT.md).
+
 Each run writes `eval/results/<date>-<label>.json`: the label, the date and times, the hub's revision (where the hub was built with one), the agent and its version, the model and thinking level asked for and the account's settings, the internet level of the assistant, the time zone the dates were made in, and per task and repetition: passed or not, the failing check's words, the result of every check, the time, how the run ended (`done`, `failed`, `cancelled`, `timeout`, or `refused` with the hub's code), `notRun` when it did not start (the board could not be set up, the hub refused the message, the hub went away), the model the answer named, the number of activity lines, the answer itself and the tiles the run added. Where the builder offered the library first, also `offered` (the entries it offered), `firstAnswer` (the first 500 characters of that first answer) and, if it offered again after "Build something new anyway", `offeredAgain`.
 
 ```sh
