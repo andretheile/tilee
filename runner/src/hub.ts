@@ -471,6 +471,61 @@ export class HubClient {
   }
 }
 
+/** A trigger as the hub sends it. */
+export type Trigger = { id: string; type: string } & Record<string, unknown>;
+
+/**
+ * Reads a trigger of the stream and carries it out once: the same trigger twice (after a
+ * reconnect) gets the same answer. A trigger is known by its type and its id: a job's `job-stop`
+ * carries the job's id. `needsType`: one without a `type` is invalid too. Null for an event that is
+ * not a trigger and for an invalid one, which is logged.
+ */
+export function takeTrigger(
+  event: SseEvent,
+  o: { seen: Map<string, Promise<TriggerResult>>; carryOut: (trigger: Trigger) => Promise<TriggerResult>; log: Logger; needsType: boolean },
+): { trigger: Trigger; result: Promise<TriggerResult> } | null {
+  if (event.event !== 'trigger') return null;
+  let trigger: Trigger;
+  try {
+    trigger = JSON.parse(event.data) as Trigger;
+  } catch {
+    o.log.warn('trigger.invalid', { reason: 'data is not JSON' });
+    return null;
+  }
+  if (!trigger || typeof trigger.id !== 'string' || !trigger.id || (o.needsType && typeof trigger.type !== 'string')) {
+    o.log.warn('trigger.invalid', { reason: o.needsType ? 'no id or type' : 'no id' });
+    return null;
+  }
+  const key = `${String(trigger.type)}:${trigger.id}`;
+  let result = o.seen.get(key);
+  if (!result) {
+    result = o.carryOut(trigger);
+    o.seen.set(key, result);
+    if (o.seen.size > 200) o.seen.delete(o.seen.keys().next().value as string);
+  }
+  return { trigger, result };
+}
+
+/**
+ * Posts a trigger's result. The hub counts a trigger as failed after 60 s, so a few quick retries
+ * are all that is useful: four tries, none after a refusal or once `stopped`.
+ */
+export async function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
+  for (let attempt = 0; attempt < 4 && !o.stopped(); attempt++) {
+    try {
+      await post();
+      return;
+    } catch (error) {
+      if (error instanceof HubError && !error.retryable) {
+        o.log.warn('trigger.answer-rejected', { id: o.id, error: errorText(error) });
+        return;
+      }
+      if (attempt === 3) o.log.warn('trigger.answer-failed', { id: o.id, error: errorText(error) });
+      else await new Promise((r) => setTimeout(r, backoffDelay(attempt, o.retryMinMs, 8000)));
+    }
+  }
+}
+
 interface TriggerStreamOptions {
   open: (signal: AbortSignal) => Promise<Response>;
   onOpen: () => void;

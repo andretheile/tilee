@@ -39,7 +39,7 @@ import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
 import { IMAGE_UPLOAD, Uploads } from './uploads.ts';
 import type { Git } from './git.ts';
-import { HubError, HubUnreachable, TriggerStream, type ConnectStep, type HubClient, type LoginStep, type TriggerResult } from './hub.ts';
+import { HubError, HubUnreachable, TriggerStream, answerTrigger, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
 import { notTakenOf, readTaken, takeHandover } from './handover.ts';
 import type { HandoverTaken } from './init.ts';
 import { DEFAULT_LOGIN_TIMINGS, LoginSession, type LoginTimings } from './login.ts';
@@ -232,8 +232,6 @@ export interface RunnerOptions {
     secretsOutRoot?: string;
   };
 }
-
-type Trigger = { id: string; type: string } & Record<string, unknown>;
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
@@ -1406,31 +1404,13 @@ export class Runner {
   // ---------------------------------------------------------------- triggers
 
   private onEvent(event: SseEvent): void {
-    if (event.event !== 'trigger') return;
-    let trigger: Trigger;
-    try {
-      trigger = JSON.parse(event.data) as Trigger;
-    } catch {
-      this.log.warn('trigger.invalid', { reason: 'data is not JSON' });
-      return;
-    }
-    if (!trigger || typeof trigger.id !== 'string' || !trigger.id) {
-      this.log.warn('trigger.invalid', { reason: 'no id' });
-      return;
-    }
-    // The same trigger twice (after a reconnect) gets the same answer, and is carried out once. A
-    // trigger is known by its type and its id: a job's `job-stop` carries the job's id.
-    const key = `${String(trigger.type)}:${trigger.id}`;
-    let result = this.triggers.get(key);
-    if (!result) {
-      result = this.handle(trigger);
-      this.triggers.set(key, result);
-      if (this.triggers.size > 200) this.triggers.delete(this.triggers.keys().next().value as string);
-    }
+    const taken = takeTrigger(event, { seen: this.triggers, carryOut: (trigger) => this.handle(trigger), log: this.log, needsType: false });
+    if (!taken) return;
+    const { id, type } = taken.trigger;
     // A query and the database's view are answered on their own path, once; a
     // job reports through its events. None of these four gets a trigger result.
-    if (OWN_ANSWER.has(trigger.type)) return;
-    void result.then((r) => this.answer(trigger.id, r));
+    if (OWN_ANSWER.has(type)) return;
+    void taken.result.then((result) => answerTrigger(() => this.hub.postTriggerResult(id, result), { id, log: this.log, retryMinMs: this.timings.retryMinMs, stopped: () => this.stopped }));
   }
 
   private async handle(trigger: Trigger): Promise<TriggerResult> {
@@ -1943,22 +1923,5 @@ export class Runner {
     const run = this.gitLock.then(fn, fn);
     this.gitLock = run.catch(() => {});
     return run;
-  }
-
-  private async answer(id: string, result: TriggerResult): Promise<void> {
-    // The hub counts a trigger as failed after 60 s, so a few quick retries are all that is useful.
-    for (let attempt = 0; attempt < 4 && !this.stopped; attempt++) {
-      try {
-        await this.hub.postTriggerResult(id, result);
-        return;
-      } catch (error) {
-        if (error instanceof HubError && !error.retryable) {
-          this.log.warn('trigger.answer-rejected', { id, error: errorText(error) });
-          return;
-        }
-        if (attempt === 3) this.log.warn('trigger.answer-failed', { id, error: errorText(error) });
-        else await new Promise((r) => setTimeout(r, backoffDelay(attempt, this.timings.retryMinMs, 8000)));
-      }
-    }
   }
 }
