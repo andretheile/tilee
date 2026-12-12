@@ -108,8 +108,8 @@ export const withoutCode = (text) =>
  * apply to every answer. Words ending in "n't" count as "not".
  */
 const OUTSIDE = {
-  en: ['not', 'never', 'after', 'following', 'later', 'outside', 'beyond', 'except', 'already', 'ago', 'was', 'were', 'last', 'past', 'earlier', 'previous', 'missed'],
-  de: ['nicht', 'kein', 'keine', 'keinen', 'erst', 'danach', 'darauf', 'später', 'folgende', 'folgenden', 'außerhalb', 'außer', 'schon', 'bereits', 'vorbei', 'war', 'waren', 'letzte', 'letzten', 'letzter', 'vergangen', 'vergangenen', 'vorher', 'zuvor'],
+  en: ['not', 'no', 'none', 'nothing', 'neither', 'nor', 'never', 'after', 'following', 'later', 'outside', 'beyond', 'except', 'already', 'ago', 'was', 'were', 'last', 'past', 'earlier', 'previous', 'missed'],
+  de: ['nicht', 'nichts', 'niemand', 'weder', 'kein', 'keine', 'keinen', 'erst', 'danach', 'darauf', 'später', 'folgende', 'folgenden', 'außerhalb', 'außer', 'schon', 'bereits', 'vorbei', 'war', 'waren', 'letzte', 'letzten', 'letzter', 'vergangen', 'vergangenen', 'vorher', 'zuvor'],
 };
 const OUTSIDE_WORDS = new Set([...OUTSIDE.en, ...OUTSIDE.de]);
 

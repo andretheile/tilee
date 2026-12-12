@@ -151,6 +151,9 @@ describe('assistant: next week\'s birthdays', () => {
     ].join('\n');
     const second = 'Next week: Sam (turns 34) and Grandma Rose (turns 85), both on Monday 14 December. Ellie\u2019s is the following Monday, 21 Dec.';
     for (const answer of [first, second]) assert.deepEqual([runChecks(t, seen(t, { answer })).passed, answer.slice(0, 20)], [true, answer.slice(0, 20)]);
+    // "Nothing else …" says it too (an answer of a run).
+    const third = 'Next week (Mon 14\u2013Sun 20 Dec):\n\n- **Sam** \u2014 Monday 14 Dec (turns 34)\n- **Grandma Rose** \u2014 Monday 14 Dec (turns 85)\n\nNothing else in the Birthdays widget falls in that week (Ellie is the 21st).';
+    assert.equal(runChecks(t, seen(t, { answer: third })).passed, true);
     const german = 'Nächste Woche haben Sam und Grandma Rose Geburtstag, beide am 14. Dezember. Ellie ist erst am 21. Dezember dran, Dad war schon vor drei Tagen.';
     assert.equal(runChecks(t, seen(t, { answer: german })).passed, true);
     // The full stop after a German date's day ends no sentence: cut there, "Ellie hat am 21." would stand alone.
