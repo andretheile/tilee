@@ -44,6 +44,8 @@ echo "== the token in the runner's file (read as runner: root in the container h
 docker exec --user runner "$ws" stat -c '%U %a' /home/runner/.board/workspace-token
 cmp <(docker exec --user runner "$ws" cat /home/runner/.board/workspace-token) workspace-token && echo "same token"
 echo "== limits, network, rights, folder"
+# Where the kernel's memory controller is off, Docker drops the limit and only warns: mem=0 below.
+[[ "$(docker info --format '{{.MemoryLimit}}' 2>/dev/null)" == true ]] || echo "DOCKER CANNOT LIMIT MEMORY HERE (docker info: No memory limit support): the workspace runs without its limit (docker/README.md, \"When Docker cannot limit memory\")"
 docker inspect -f 'mem={{.HostConfig.Memory}} swap={{.HostConfig.MemorySwap}} pids={{.HostConfig.PidsLimit}} nano={{.HostConfig.NanoCpus}} stop={{.Config.StopTimeout}} workdir={{.Config.WorkingDir}} capadd={{.HostConfig.CapAdd}} capdrop={{.HostConfig.CapDrop}} secopt={{.HostConfig.SecurityOpt}} ports={{.HostConfig.PortBindings}} nets={{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$ws"
 docker inspect -f 'user={{.Config.User}} net={{.HostConfig.NetworkMode}} capadd={{.HostConfig.CapAdd}} secopt={{.HostConfig.SecurityOpt}} mounts={{range .Mounts}}{{.Destination}}:{{.Type}} {{end}}' "$prep"
 echo "== a terminal without --workdir starts in:"
