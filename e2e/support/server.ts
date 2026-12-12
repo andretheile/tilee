@@ -4,10 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { BrowserContext, Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { test as base } from './browser.ts';
-import { FakeRunner, type FakeRunnerOptions, type Files } from './fake-runner.ts';
+import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from './fake-runner.ts';
 import { FIXTURE_WORKSPACE, startServerHub, type ServerHub } from './hub.ts';
 
 export const PASSWORD = 'correct horse battery staple';
@@ -231,6 +231,25 @@ export async function apiCall(page: Page, server: ServerHub, method: string, pat
     data: data === undefined ? undefined : JSON.stringify(data),
   });
   return res.status();
+}
+
+/** Claude Code as a runner reports it: installed, and signed in with a subscription. */
+const CLAUDE: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+
+/**
+ * A user "Ada Example" whose workspace is connected with separate users and has reported Claude Code
+ * signed in, made the active agent (`PUT /api/agents/active`), with the board open.
+ */
+export async function claudeReady(world: World, prefix: string, options: UserOptions = {}): Promise<{ handle: string; runner: FakeRunner; page: Page }> {
+  const user = await world.user(prefix, { name: 'Ada Example', ...options });
+  await user.runner.connect();
+  await user.runner.reportAgents({ claude: CLAUDE });
+  await user.runner.reportSecrets(true);
+  const res = await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: user.runner.hubUrl }, data: { agent: 'claude' } });
+  expect(res.status()).toBe(200);
+  await user.page.goto('/');
+  await user.page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
+  return user;
 }
 
 const ECHO_HTML = fs.readFileSync(path.join(FIXTURE_WORKSPACE, 'widgets', 'echo', 'index.html'), 'utf8');

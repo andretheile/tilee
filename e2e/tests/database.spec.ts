@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeDatabase, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { accountMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
@@ -124,15 +124,7 @@ const files = () => {
 
 /** A user whose workspace runs with separate users and has a database. */
 async function ready(world: World, prefix: string, options: UserOptions = {}, viewport?: { width: number; height: number }) {
-  const user = await world.user(prefix, { name: 'Ada Example', files: () => files(), database: DATABASE, ...(viewport ? { viewport } : {}), ...options });
-  await user.runner.connect();
-  await user.runner.reportAgents({ claude: agent });
-  await user.runner.reportSecrets(true);
-  const res = await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: user.runner.hubUrl }, data: { agent: 'claude' } });
-  expect(res.status()).toBe(200);
-  await user.page.goto('/');
-  await user.page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
-  return user;
+  return claudeReady(world, prefix, { files: () => files(), database: DATABASE, ...(viewport ? { viewport } : {}), ...options });
 }
 
 const weekly = (page: Page) => frame(page, 'weekly');
