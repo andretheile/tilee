@@ -4324,12 +4324,26 @@ button.share-badge[data-public]:hover {
   border-bottom: 1px solid var(--board-border);
 }
 
-.chat-tile-chips {
+/* The chips, and beside them the menu of the tile chat shown (its Telegram topic, its removal). */
+.chat-tiles-row {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.chat-tile-chips {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+
+.chat-tile-more {
+  position: relative;
+  flex: none;
 }
 
 .chat-tile-chip {
@@ -4384,37 +4398,6 @@ button.share-badge[data-public]:hover {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-.chat-tile-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.chat-tile-link,
-.chat-tile-remove {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--board-muted);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.chat-tile-link:hover,
-.chat-tile-remove:hover {
-  color: var(--board-fg);
-}
-
-.chat-tile-remove {
-  margin-left: auto;
 }
 
 .chat-view {
@@ -5035,6 +5018,23 @@ button.share-badge[data-public]:hover {
 }
 
 .chat-input:focus {
+  outline: none;
+}
+
+/*
+ * The focus ring is the composer's, around its rounded edge (:focus-within, above), never a
+ * rectangle on the field inside it; in the contrast style it is that style's ring.
+ */
+:root .chat-composer .chat-input:focus-visible {
+  outline: none;
+}
+
+:root[data-style='contrast'] .chat-composer:focus-within {
+  outline: 3px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+:root[data-style='contrast'] .chat-composer .chat-input:focus-visible {
   outline: none;
 }
 
@@ -5962,6 +5962,16 @@ button.share-badge[data-public]:hover {
   margin: -8px 0 -8px -14px;
   padding: 8px 18px 8px 14px;
   border-radius: calc(min(var(--board-radius), 16px));
+}
+
+/* Where the bar's heading is the way back to the board (the pages around it), the link has the plate. */
+:root[data-backdrop] .board-bar:not([data-place='board']) .topbar-heading {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 :root[data-backdrop] .zone-label {
@@ -7818,6 +7828,13 @@ pre.routine-change-before {
     display: block;
   }
 
+  /* The account is as large as the bar's other buttons. */
+  .board-bar .account-button,
+  .board-bar .account-button .avatar {
+    width: var(--bar-control);
+    height: var(--bar-control);
+  }
+
   /* Waking: the spinner says it, and the words stay for screen readers and in the tooltip. */
   .board-bar .ws-waking-label {
     position: absolute;
@@ -8135,6 +8152,21 @@ pre.routine-change-before {
 
 .place .place-off {
   opacity: 1;
+}
+
+/* On "Shared with me" the owner heads the group of their tiles: a tile does not name them again. */
+.owner-group .tile-owner {
+  display: none;
+}
+
+/* There the button keeps its words at every width: the tile's bar has the room the owner left. */
+.owner-group .place-put {
+  width: auto;
+  padding: 0 9px 0 7px;
+}
+
+.owner-group .place-put span {
+  display: inline;
 }
 
 /* ---------------------------------------------------------------- embeds */
@@ -9932,10 +9964,11 @@ pre.routine-change-before {
     justify-content: center;
   }
 
+  /* The button is 24 pixels high: its tap reaches 11 pixels above and below it, 44 in all. */
   .place-put::after {
     content: '';
     position: absolute;
-    inset: -10px 0;
+    inset: -11px 0;
   }
 
   .md-copy {
@@ -10318,8 +10351,22 @@ pre.routine-change-before {
   box-shadow: var(--tile-shadow);
 }
 
+/* Its head wraps rather than pushing "Hide" past the card's edge: the title may take two lines. */
+.first-steps-bar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--bar);
+  /* As a tile's bar is on a wide screen, also on a touch screen (there a tile's bar has none at its end). */
+  padding: 0 6px 0 14px;
+}
+
+.first-steps-bar .tile-title {
+  white-space: normal;
+}
+
 .first-steps-bar .button {
   flex: none;
+  margin-left: auto;
 }
 
 .first-steps :is(.tile-title, .first-step-title):focus {
@@ -11003,6 +11050,33 @@ button.ws-offline:hover {
   justify-content: space-between;
   gap: 12px 16px;
   margin-bottom: 28px;
+}
+
+/*
+ * The filter is one row. Where it does not fit (a phone), it scrolls sideways, without a scrollbar,
+ * and the chosen segment is scrolled into view (Gallery.tsx).
+ */
+.gallery-filters {
+  position: relative;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.gallery-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.gallery-filters label {
+  flex: none;
+}
+
+.gallery-filters span {
+  white-space: nowrap;
 }
 
 .gallery-search {

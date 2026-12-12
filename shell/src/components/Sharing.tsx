@@ -8,7 +8,8 @@ import type { AccountUser, BoardResponse, OwnedList, SharedWidget, SharesRespons
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ConnectionIndicator, EditNotice, ToTop } from './Chrome.tsx';
+import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
+import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
@@ -48,19 +49,12 @@ export function peopleText(count: number): string {
 
 type Section = 'shared' | 'lists';
 
-function SubPage({ board, state, client, current, children }: { board: BoardResponse; state: ClientState; client: BoardClient; current: Section; children: React.ReactNode }) {
+function SubPage({ board, tokens, state, client, current, children }: { board: BoardResponse; tokens: ThemeTokens; state: ClientState; client: BoardClient; current: Section; children: React.ReactNode }) {
   const bar = useRef<HTMLElement>(null);
+  const chat = usePageChat({ board, state, client, tokens });
   return (
-    <div className="page page-sub">
-      <header className="topbar topbar-compact" ref={bar}>
-        <a className="back-link" href="/" onClick={linkTo('/')}>
-          <BackIcon size={16} />
-          <span>{board.board.title}</span>
-        </a>
-        <div className="topbar-actions">
-          <ConnectionIndicator connection={state.connection} />
-        </div>
-      </header>
+    <div className="page page-sub" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place={current} heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />
@@ -76,6 +70,8 @@ function SubPage({ board, state, client, current, children }: { board: BoardResp
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
+      {chat.dock}
+      {chat.panel}
     </div>
   );
 }
@@ -112,7 +108,7 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
   }
 
   return (
-    <SubPage board={board} state={state} client={client} current="shared">
+    <SubPage board={board} tokens={tokens} state={state} client={client} current="shared">
       <div className="sub-intro">
         <h1 className="sub-title">{t('Shared with me')}</h1>
         <p className="sub-lead">
@@ -194,21 +190,28 @@ export function SharedFullView({ owner, name, board, tokens, state, client }: Sh
     void client.loadShared();
   }, [client]);
   const widget = state.shared?.widgets.find((w) => w.owner.id === owner && w.name === name);
+  const bar = useRef<HTMLElement>(null);
+  const chat = usePageChat({ board, state, client, tokens });
   useEffect(() => {
     if (widget) document.title = [widget.manifest.title, `${widget.owner.name} (@${widget.owner.id})`, board.appName].join(' · ');
   }, [widget, board.appName]);
 
   return (
-    <div className="page page-full">
-      <header className="topbar topbar-compact">
-        <a className="back-link" href="/shared" onClick={linkTo('/shared')}>
-          <BackIcon size={16} />
-          <span>{t('Shared with me')}</span>
-        </a>
-        <div className="topbar-actions">
-          <ConnectionIndicator connection={state.connection} />
-        </div>
-      </header>
+    <div className="page page-full" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
+      <TopBar
+        bar={bar}
+        board={board}
+        state={state}
+        client={client}
+        place="tile"
+        heading={
+          <a className="back-link" href="/shared" onClick={linkTo('/shared')}>
+            <BackIcon size={16} />
+            <span>{t('Shared with me')}</span>
+          </a>
+        }
+        onFirstSteps={firstSteps(state, client)}
+      />
       <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />
       <main className="full-main">
         {widget ? (
@@ -247,6 +250,8 @@ export function SharedFullView({ owner, name, board, tokens, state, client }: Sh
         )}
       </main>
       <PageFoot options={state.mailOptions} />
+      {chat.dock}
+      {chat.panel}
     </div>
   );
 }
@@ -255,6 +260,7 @@ export function SharedFullView({ owner, name, board, tokens, state, client }: Sh
 
 interface ListsProps {
   board: BoardResponse;
+  tokens: ThemeTokens;
   state: ClientState;
   client: BoardClient;
 }
@@ -280,7 +286,7 @@ function useAction() {
   return { busy, error: failed ? messageFor(failed.error) : null, run, clear };
 }
 
-export function ListsView({ board, state, client }: ListsProps) {
+export function ListsView({ board, tokens, state, client }: ListsProps) {
   const title = t('Your lists');
   useEffect(() => {
     document.title = [title, board.appName].join(' · ');
@@ -292,7 +298,7 @@ export function ListsView({ board, state, client }: ListsProps) {
   const lists = state.lists;
 
   return (
-    <SubPage board={board} state={state} client={client} current="lists">
+    <SubPage board={board} tokens={tokens} state={state} client={client} current="lists">
       <div className="sub-intro">
         <h1 className="sub-title">{t('Your lists')}</h1>
         <p className="sub-lead">{t('A list is a group of people, such as your family. Share a tile with a list and everyone on it sees it. Only you see who is on your lists.')}</p>

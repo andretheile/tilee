@@ -14,10 +14,11 @@ import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySou
 import { saidText } from '../i18n/said.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { ConnectionIndicator, EditNotice, ToTop } from './Chrome.tsx';
+import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
+import { usePageChat } from './Chat.tsx';
 import { ContributeDialog } from './Contribute.tsx';
 import { PageFoot } from './Foot.tsx';
-import { BackIcon, CheckIcon, GalleryIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace } from './Offer.tsx';
 import { PreviewFrame } from './Preview.tsx';
@@ -136,19 +137,12 @@ export function GalleryView({ board, tokens, state, client }: Props) {
 
   const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true };
   const loading = source === null && !(q ? searchError : allError);
+  const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = filter === 'all' || filter === 'ideas';
 
   return (
-    <div className="page page-sub gallery-page">
-      <header className="topbar topbar-compact" ref={bar}>
-        <a className="back-link" href="/" onClick={linkTo('/')}>
-          <BackIcon size={16} />
-          <span>{board.board.title}</span>
-        </a>
-        <div className="topbar-actions">
-          <ConnectionIndicator connection={state.connection} />
-        </div>
-      </header>
+    <div className="page page-sub gallery-page" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <main className="sub-main">
@@ -256,6 +250,8 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
+      {chat.dock}
+      {chat.panel}
     </div>
   );
 }
@@ -269,6 +265,17 @@ function searchErrorText(error: unknown): string {
 
 function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
+  // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = row.current;
+    const label = box?.querySelector('input:checked')?.closest('label');
+    if (!box || !label) return;
+    const start = label.offsetLeft;
+    const end = start + label.offsetWidth;
+    if (start < box.scrollLeft) box.scrollLeft = start - 3;
+    else if (end > box.scrollLeft + box.clientWidth) box.scrollLeft = end - box.clientWidth + 3;
+  }, [filter]);
   const labels: Record<GalleryFilter, () => string> = {
     all: () => t('All'),
     starters: () => t('Starters'),
@@ -277,7 +284,7 @@ function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter:
     ideas: () => t('Ideas'),
   };
   return (
-    <div className="segmented segmented-wrap gallery-filters" role="radiogroup" aria-label={t('Show')}>
+    <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
       {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).map((value) => (
         <label key={value}>
           <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
@@ -736,15 +743,5 @@ function IdeaCard({ idea, client }: { idea: GalleryIdea; client: BoardClient }) 
         </button>
       </div>
     </article>
-  );
-}
-
-/** The header's way to the gallery, beside "Shared with me". */
-export function GalleryLink() {
-  return (
-    <a className="button gallery-link" href="/gallery" onClick={linkTo('/gallery')} aria-label={t('Gallery')} title={t('Tiles to take, and ideas to ask for')}>
-      <GalleryIcon size={14} />
-      <span>{t('Gallery')}</span>
-    </a>
   );
 }

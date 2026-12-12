@@ -265,7 +265,9 @@ test('sharing works at phone width', async ({ world }) => {
   const bob = await world.user('bob', { name: 'Bob Example', viewport: phone });
   await bob.page.goto('/shared');
   const group = bob.page.getByRole('region', { name: 'Shared by Phil Example' });
-  await expect(group.locator('.tile-owner-name')).toHaveText('Phil Example');
+  // The group's head names the owner; the tile does not again.
+  await expect(group.locator('.owner-name')).toHaveText('Phil Example');
+  await expect(group.locator('.tile-owner')).toBeHidden();
   const scroll = await bob.page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(phone.width);
   await expect(group.locator('.shared-caption')).toContainText('Via everyone here');

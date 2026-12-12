@@ -427,3 +427,180 @@ test('Escape pressed twice in a row in the settings closes them and leaves the b
   expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.locator(pinned('echo'))).toBeVisible();
 });
+
+test('the back gesture with the chat open closes the chat and leaves the board where it was; a second back does what it did before; a wide screen keeps no entry for the chat', async ({ world }) => {
+  const { page } = await phone(world, { width: 390, height: 844 });
+  // The board was reached from the gallery: one back from the board goes there.
+  await page.goto('/gallery');
+  await page.getByRole('link', { name: /^Back to the board/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  const chatButton = page.getByRole('button', { name: 'Chat' });
+  await page.locator(pinned('weather')).scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
+  const entries = await page.evaluate(() => window.history.length);
+
+  // The assistant's chat.
+  await chatButton.click();
+  await expect(panel).toBeVisible();
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator(pinned('echo'))).toBeAttached();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+
+  // A tile chat shown in it counts the same; the way back in the chat goes back over the same entry.
+  await chatButton.click();
+  await panel.getByRole('group', { name: 'Assistant chats' }).getByRole('combobox', { name: 'Open a chat for one tile' }).selectOption({ label: 'Echo' });
+  await expect(page.getByLabel('Message in the chat of Echo')).toBeVisible();
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await chatButton.click();
+  // Two presses before the browser has gone back: the second must not go back again, out of the board.
+  await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Escape')]);
+  await expect(panel).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(new URL(page.url()).pathname).toBe('/');
+  await chatButton.click();
+  await panel.getByRole('button', { name: 'Back to the board' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(chatButton).toBeFocused();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
+
+  // The second back is the one there was before the chat: to the gallery.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery$/);
+
+  // On a wide screen the chat is a panel beside the board and makes no entry.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const wide = await page.evaluate(() => window.history.length);
+  await chatButton.click();
+  await expect(panel).toBeVisible();
+  expect(await page.evaluate(() => window.history.length)).toBe(wide);
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+test('the First steps card keeps "Hide" inside its head, and every page ends below the dock', async ({ world }) => {
+  const { page } = await phone(world, { width: 360, height: 740 });
+  const dockTop = async () => (await box(page.locator('.board-dock'))).y;
+  const toEnd = () => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    // The board's last tile ends above the dock once the board is scrolled to its end.
+    await toEnd();
+    const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-item')].map((el) => el.getBoundingClientRect().bottom)));
+    expect(last, `the last tile at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('.account-button').click();
+    await page.getByRole('menuitem', { name: 'First steps' }).click();
+    const card = page.getByTestId('first-steps');
+    await expect(card).toBeVisible();
+    const c = await box(card);
+    const hide = await box(card.getByRole('button', { name: 'Hide' }));
+    expect(hide.x + hide.width, `Hide inside the card at ${size.width}`).toBeLessThanOrEqual(c.x + c.width - 2);
+    const head = await box(card.getByRole('heading', { name: 'First steps' }));
+    expect(head.x + head.width, `the card's title inside it at ${size.width}`).toBeLessThanOrEqual(hide.x + 0.5);
+
+    // The pages around the board too: their foot ends above the dock.
+    for (const to of ['/shared', '/gallery', '/widget/echo']) {
+      await page.goto(to);
+      await expect(page.locator('.page-foot')).toBeAttached();
+      await page.waitForTimeout(300);
+      await toEnd();
+      expect((await box(page.locator('.page-foot'))).y + (await box(page.locator('.page-foot'))).height, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+    }
+  }
+});
+
+test('on "Shared with me" a tile names its owner once, in the group\'s head, and "Put on my board" shows its words', async ({ world }) => {
+  const other = await world.user('theo', { name: 'Theo Example' });
+  await other.runner.connect();
+  await other.page.goto('/');
+  const origin = new URL(other.page.url()).origin;
+  expect((await other.page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  const { page } = await phone(world, { width: 360, height: 740 });
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/shared');
+    const group = page.getByRole('region', { name: 'Shared by Theo Example' }).first();
+    await expect(group.locator('.owner-name')).toHaveText('Theo Example');
+    await expect(group.getByText('Theo Example', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(group.locator('.tile-owner')).toBeHidden();
+    const put = group.getByRole('button', { name: 'Put Echo on my board' });
+    await expect(put).toBeVisible();
+    await expect(put.getByText('Put on my board', { exact: true })).toBeVisible();
+    const tile = await box(group.locator('.tile').first());
+    const p = await box(put);
+    expect(p.x + p.width, `the button inside the tile at ${size.width}`).toBeLessThanOrEqual(tile.x + tile.width);
+    await expectTappable(put, `Put on my board at ${size.width}`);
+    expect(await sideways(page), `/shared at ${size.width}`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the gallery\'s filter is one row that scrolls sideways without a scrollbar, with the chosen segment in view', async ({ world }) => {
+  const { page } = await phone(world, { width: 360, height: 740 });
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/gallery');
+    const filter = page.getByRole('radiogroup', { name: 'Show' });
+    await expect(filter).toBeVisible();
+    const segments = filter.locator('label');
+    const ys = new Set<number>();
+    for (const segment of await segments.all()) ys.add(Math.round((await box(segment)).y));
+    expect(ys.size, `one row at ${size.width}`).toBe(1);
+    const f = await box(filter);
+    expect(f.x + f.width).toBeLessThanOrEqual(size.width);
+    // It scrolls sideways, and no scrollbar takes room under it.
+    expect(await filter.evaluate((el) => el.scrollWidth > el.clientWidth), `scrolls at ${size.width}`).toBe(true);
+    expect(await filter.evaluate((el) => (el as HTMLElement).offsetHeight - el.clientHeight - parseFloat(getComputedStyle(el).borderTopWidth) - parseFloat(getComputedStyle(el).borderBottomWidth))).toBe(0);
+    // The last segment, chosen, is scrolled into view; the first again too.
+    for (const name of ['Ideas', 'All']) {
+      await filter.getByRole('radio', { name, exact: true }).check({ force: true });
+      const s = await box(filter.locator('label').filter({ has: page.getByRole('radio', { name, exact: true }) }));
+      expect(s.x, `${name} in view at ${size.width}`).toBeGreaterThanOrEqual(f.x - 0.5);
+      expect(s.x + s.width, `${name} in view at ${size.width}`).toBeLessThanOrEqual(f.x + f.width + 0.5);
+    }
+    expect(await sideways(page), `the gallery at ${size.width}`).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the chat\'s focus ring goes around the composer, never on the field inside it, with a finger and with the keyboard on a wide screen', async ({ world }) => {
+  const { page } = await phone(world, { width: 390, height: 844 });
+  const ring = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { outline: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0, shadow: s.boxShadow !== 'none' };
+    });
+  await page.getByRole('button', { name: 'Chat' }).click();
+  const input = page.getByLabel('Message to the assistant');
+  await page.setViewportSize(KEYBOARD);
+  await input.focus();
+  expect((await ring('.chat-input')).outline, 'no ring on the field').toBe(false);
+  const composer = await ring('.chat-composer');
+  expect(composer.outline || composer.shadow, 'a ring around the composer').toBe(true);
+  await page.getByRole('button', { name: 'Back to the board' }).click();
+
+  // A wide screen, by the keyboard.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('button', { name: 'Attach files' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(input).toBeFocused();
+  expect(await input.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+  expect((await ring('.chat-input')).outline, 'no ring on the field').toBe(false);
+  const wide = await ring('.chat-composer');
+  expect(wide.outline || wide.shadow, 'a ring around the composer').toBe(true);
+});

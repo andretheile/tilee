@@ -1040,6 +1040,7 @@ export const de = {
   'New conversation': 'Neue Unterhaltung',
   'Close the chat': 'Chat schließen',
   'Back to the board': 'Zurück zum Board',
+  'Back to the board: {title}': 'Zurück zum Board: {title}',
   Conversations: 'Unterhaltungen',
   Working: 'Arbeitet',
   working: 'arbeitet',
@@ -4129,6 +4130,7 @@ export const de = {
   Keep: 'Behalten',
   'Open its topic in Telegram': 'Sein Thema in Telegram öffnen',
   'Remove this tile chat': 'Diesen Kachel-Chat entfernen',
+  'More for the chat of {title}': 'Mehr zum Chat von {title}',
   'Chat of the tile {title}': 'Chat der Kachel {title}',
   'Ask about {title}': 'Frag zu {title}',
   'This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.':
