@@ -157,12 +157,29 @@ describe('a connector and its token', () => {
     const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
     const acting = await world.api('POST', '/api/connectors', { headers: cookie, body: { name: 'home', password: PASSWORD } });
     expect(acting.status).toBe(403);
-    expect(acting.body.error.code).toBe('acting_for_another');
+    expect(acting.body.error.code).toBe('connector_not_for_page_account');
     expect(accounts.moveWorkspace('bob', 'hub')).not.toBeNull();
     const hub = await world.api('POST', '/api/connectors', { as: 'bob', body: { name: 'home', password: PASSWORD } });
     expect(hub.status).toBe(409);
     expect(hub.body.error.code).toBe('hub_board');
     expect((await world.api<ConnectorsResponse>('GET', '/api/connectors', { as: 'bob' })).body.unavailable).toBe('hub_board');
+  });
+
+  it('a page account\'s tile that names runsAt is refused, and says that a page account has no connectors', async () => {
+    const accounts = world.hub.context.server!.accounts;
+    expect(accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    await publish('club');
+    const session = accounts.createSession('alice');
+    accounts.setActingAs(session, 'club');
+    const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
+    const board = await world.api('GET', '/api/board', { headers: cookie });
+    expect(board.status, board.text).toBe(200);
+    expect(board.body.widgets.plug.runsAt).toMatchObject({ connector: 'home', connectorId: null, online: false, state: 'refused', reason: { messageSaid: expect.objectContaining({ code: 'problem.connector_page_account' }) } });
+    expect(board.body.problems).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'error', file: 'widgets/plug/widget.json', messageSaid: expect.objectContaining({ code: 'problem.connector_page_account' }) })]));
+    expect(board.body.problems.some((p: { messageSaid?: { code: string } }) => p.messageSaid?.code === 'problem.connector_missing')).toBe(false);
+    const refresh = await world.api('POST', '/api/workspace/refresh/plug', { token: 'club' });
+    expect(refresh.body.error.code).toBe('connector_refused');
+    expect(refresh.body.error.message).toContain('a page account has no connectors');
   });
 
   it('reaches only its own routes', async () => {
@@ -257,8 +274,9 @@ describe('a tile that runs at a connector', () => {
     expect((await yes({ digest: 'f'.repeat(64), reaches: { plug: '192.168.1.2' } })).body.error.code).toBe('digest_changed');
     expect((await yes({ digest: sent.body.digest, reaches: {} })).body.error.code).toBe('invalid_reaches');
     expect((await yes({ digest: sent.body.digest, reaches: { plug: '192.168.1.2', lamp: '192.168.1.3' } })).body.error.code).toBe('invalid_reaches');
-    expect((await yes({ digest: sent.body.digest, reaches: { plug: '8.8.8.8' } })).body.error.code).toBe('invalid_address');
-    expect((await yes({ digest: sent.body.digest, reaches: { plug: ['192.168.1.2'] } })).body.error.code).toBe('invalid_address');
+    const outside = await yes({ digest: sent.body.digest, reaches: { plug: '8.8.8.8' } });
+    expect(outside.body.error).toMatchObject({ code: 'invalid_home_address', place: 'plug', message: expect.stringMatching(/^plug: an address of the home network/) });
+    expect((await yes({ digest: sent.body.digest, reaches: { plug: ['192.168.1.2'] } })).body.error).toMatchObject({ code: 'invalid_home_address', place: 'plug' });
     // Bob cannot say yes to Alice's tile.
     expect((await world.api('POST', `/api/connectors/${id}/tiles/plug/approval`, { as: 'bob', body: { digest: sent.body.digest, reaches: { plug: '192.168.1.2' } } })).status).toBe(404);
     // The connector itself cannot either.
@@ -334,6 +352,10 @@ describe('a tile that runs at a connector', () => {
     const board = await world.api('GET', '/api/board', { as: 'alice' });
     expect(['a1', 'a2', 'a3', 'a4'].map((w) => board.body.widgets[w].runsAt.state)).toEqual(['no_files', 'no_files', 'no_files', 'no_files']);
     expect(board.body.widgets.plug.runsAt.state).toBe('refused');
+    expect(board.body.widgets.plug.runsAt.reason).toEqual({ message: 'the connector "home" runs at most 4 tiles, so this one runs nowhere', messageSaid: expect.objectContaining({ code: 'problem.connector_too_many' }) });
+    expect(board.body.widgets.a1.runsAt.reason).toBeUndefined();
+    const listed = await world.api<ConnectorsResponse>('GET', '/api/connectors', { as: 'alice' });
+    expect(listed.body.connectors[0]!.tiles.find((t) => t.widget === 'plug')?.reason?.messageSaid?.code).toBe('problem.connector_too_many');
     expect((await world.api('POST', '/api/workspace/refresh/plug', { token: 'alice' })).body.error.code).toBe('connector_refused');
   });
 
@@ -353,6 +375,10 @@ describe('a tile that runs at a connector', () => {
     expect(sent.status).toBe(200);
     const yes = await world.api('POST', `/api/connectors/${id}/tiles/plug/approval`, { as: 'alice', body: { digest: sent.body.digest, reaches: { plug: '192.168.1.2' } } });
     expect(yes.body.error.code).toBe('connector_refused');
+    expect(yes.body.error.message).toContain('a connector has no database');
+    const board = await world.api('GET', '/api/board', { as: 'alice' });
+    expect(board.body.widgets.plug.runsAt).toMatchObject({ state: 'refused', reason: { message: expect.stringContaining('a connector has no database'), messageSaid: expect.objectContaining({ code: 'problem.runs_at_database' }) } });
+    expect(board.body.widgets.plug.manifest.runsAt.refusedFor).toEqual(['problem.runs_at_database']);
     const check = await world.api('GET', '/api/check', { token: 'alice' });
     expect(check.body.problems).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'error', file: 'widgets/plug/widget.json' })]));
   });

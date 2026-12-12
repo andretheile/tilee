@@ -247,7 +247,7 @@ export async function readConnect(dir: string, widget: string, files?: RepoFiles
 }
 
 /** A widget.json as an object; 'missing', or 'unreadable' for one too large, not JSON or not an object. */
-async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
+export async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
   if (files) {
     // Read as work, through no link.
     const found = await files.read(file, MAX_FILE_BYTES).catch((error: unknown) => ((error as { code?: string }).code === 'EFBIG' ? ('unreadable' as const) : ('missing' as const)));

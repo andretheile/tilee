@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { ADAPTERS } from './agents/index.ts';
 import { loadConfig } from './config.ts';
+import { Connector, RESTART_CODE } from './connector.ts';
 import { DatabaseLink, NO_DATABASE, pipeTo, type Database } from './db.ts';
 import { containerExec, plainExec, readUserIds, type Exec } from './exec.ts';
 import { Git } from './git.ts';
@@ -131,6 +132,9 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     });
   }
 
+  // A connector (board-start --connector) runs its tiles' scripts and nothing of a workspace.
+  if (env.BOARD_ROLE === 'connector') return runConnector({ env, log, exec, execDir: execDir ?? null, config, stop, serviceGone });
+
   const hub = new HubClient(config.hubUrl, config.token);
   const git = new Git(config.workspaceDir, env, exec.ids ? exec.spawner('work') : undefined, exec.git);
   // The start waits for the hub's answer about the board it held; a stop ends the waiting.
@@ -205,6 +209,46 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
   const why = await Promise.race([stop, serviceGone]);
   await runner.stop();
   return why === 'service-gone' ? 1 : 0;
+}
+
+/** The runner as a connector until a stop, a service gone (exit 1), or new rules (exit 75). */
+async function runConnector(o: {
+  env: NodeJS.ProcessEnv;
+  log: Logger;
+  exec: Exec;
+  execDir: string | null;
+  config: { hubUrl: string; token: string; workspaceDir: string; templateDir: string; homeDir: string };
+  stop: Promise<unknown>;
+  serviceGone: Promise<string>;
+}): Promise<number> {
+  let restart: () => void = () => {};
+  const restarting = new Promise<string>((resolve) => {
+    restart = () => resolve('restart');
+  });
+  const scriptEnv = { ...o.env };
+  for (const key of ['BOARD_TOKEN', 'BOARD_TOKEN_FILE', 'BOARD_EXEC_DIR', 'BOARD_FRONT_FD', 'BOARD_ROLE', 'BOARD_HUB_PLAIN_HTTP_HOST', UNSEPARATED_FOR_TESTS]) delete scriptEnv[key];
+  const connector = new Connector({
+    hub: new HubClient(o.config.hubUrl, o.config.token),
+    log: o.log,
+    exec: o.exec,
+    workspaceDir: o.config.workspaceDir,
+    templateDir: o.config.templateDir,
+    rulesFile: path.join(o.config.homeDir, '.board', 'home-rules.json'),
+    secretsFile: path.join(o.config.homeDir, '.board', 'secrets.json'),
+    socket: o.execDir ? { listen: path.join(o.execDir, 'runner', 'board.sock'), inner: path.join(o.config.homeDir, '.board-runner', 'bin-board.sock'), listenFd: o.env.BOARD_FRONT_FD ? Number(o.env.BOARD_FRONT_FD) : null } : undefined,
+    scriptEnv,
+    onRestart: () => restart(),
+  });
+  try {
+    await connector.start();
+  } catch (error) {
+    o.log.error('connector.start-failed', { error: errorText(error) });
+    await connector.stop().catch(() => {});
+    return 1;
+  }
+  const why = await Promise.race([o.stop, o.serviceGone, restarting]);
+  await connector.stop();
+  return why === 'restart' ? RESTART_CODE : why === 'service-gone' ? 1 : 0;
 }
 
 /** The runner's own settings for tests with a stand-in git host; never passed on. */

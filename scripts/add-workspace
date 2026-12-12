@@ -36,6 +36,8 @@
 # Limits (environment): BOARD_WS_MEMORY (default 2g), BOARD_WS_CPUS (2), BOARD_WS_PIDS (1024), and
 # BOARD_WS_ALLOWANCE (8g): the allowance for the file space and the database together,
 # which the runner keeps; it is not a limit of the file system. See scripts/lib.sh for the rest.
+# Where Docker cannot limit memory (`docker info`: "No memory limit support") it refuses, changing
+# nothing; BOARD_WS_MEMORY=0 starts the workspace without a memory limit, knowingly.
 #
 # Its runtime: BOARD_WS_RUNTIME=<name> starts the container under that runtime of
 # Docker's, which `docker info` must list; without it a new container gets Docker's default, and
@@ -65,7 +67,7 @@ ALLOWANCE="${BOARD_WS_ALLOWANCE:-8g}"
 RUNTIME="${BOARD_WS_RUNTIME:-}"
 
 usage() {
-  sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -127,6 +129,16 @@ fi
 container_running "$HUB_CONTAINER" || die "the hub container $HUB_CONTAINER is not running; start it with: scripts/up"
 docker image inspect "$WORKSPACE_IMAGE" >/dev/null 2>&1 \
   || die "image $WORKSPACE_IMAGE not found; build it with: docker build -f docker/workspace.Dockerfile -t $WORKSPACE_IMAGE ."
+# A limit that Docker would drop is refused (docker/README.md, "When Docker cannot limit
+# memory"); BOARD_WS_MEMORY=0 asks for none, which an administrator may choose knowingly, never the
+# provisioner.
+if [[ "$(allowance_bytes "$MEMORY" 2>/dev/null)" != 0 ]]; then
+  if [[ -n "$managed" ]]; then
+    need_memory_limit "$CONTAINER would run without its limit of $MEMORY (PROVISION_MEMORY)"
+  else
+    need_memory_limit "$CONTAINER would run without its limit of BOARD_WS_MEMORY=$MEMORY. Switch the memory controller on (docker/README.md, \"When Docker cannot limit memory\"), or start it knowingly without a limit with BOARD_WS_MEMORY=0"
+  fi
+fi
 # Not while an archive of it is written or read (the provisioner's creates wait at the hub).
 if [[ "$token_stdin" != 1 ]]; then hold_check "$handle"; fi
 

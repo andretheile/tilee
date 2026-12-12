@@ -85,6 +85,10 @@ def fmt_value(fmt, obj, kind):
 
 
 if a[0] == 'info':
+    # Whether it can limit a container's memory, as `docker info --format '{{.MemoryLimit}}'` says.
+    if '{{.MemoryLimit}}' in a:
+        print('true')
+        sys.exit(0)
     # The runtimes Docker has, as `docker info --format '{{range $k, $_ := .Runtimes}}...'` lists them.
     print('\n'.join(s.get('runtimes', ['runc'])))
     sys.exit(0)

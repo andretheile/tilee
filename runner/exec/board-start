@@ -20,11 +20,22 @@
 #
 # After this no process in the container is root and none has a capability. The users, their
 # groups, homes and socket folders come from the image, so nothing here needs CHOWN or more.
+#
+# With --connector it starts a connector instead (compose.connector.yaml): the same image and the
+# same three capabilities, but only the exec services of `work` (which makes the tiles' Python
+# environments) and of `home1` to `home4` (one per tile the person said yes to), no database, and
+# a packet filter set from the rules file the runner wrote (/home/runner/.board/home-rules.json):
+# each tile's user reaches exactly the addresses of its places and nothing else, no name lookups
+# either; `work` reaches what the computer reaches but the home ranges (pip). The runner runs as a
+# connector (BOARD_ROLE=connector) with the connector's token; it ends with 75 when the rules must
+# change, and the container starts again with them.
 
 import grp
+import ipaddress
 import json
 import os
 import pwd
+import re
 import socket
 import stat
 import subprocess
@@ -71,6 +82,19 @@ CAP_NAMES = ['CHOWN', 'DAC_OVERRIDE', 'DAC_READ_SEARCH', 'FOWNER', 'FSETID', 'KI
              'CHECKPOINT_RESTORE']
 
 RECREATE = 'Prepare it with: scripts/add-workspace <handle> --recreate.'
+
+# A connector's.
+CONNECTOR_TOKEN_FILE = '/home/runner/.board/connector-token'
+RULES_FILE = '/home/runner/.board/home-rules.json'
+HOME_USERS = ('home1', 'home2', 'home3', 'home4')
+CONNECTOR_SERVICES = ('work', *HOME_USERS)
+# The ranges of a home network (and the hub's own check, hub/src/connectors.ts homeAddressProblem).
+HOME_NETS = tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fc00::/7', 'fe80::/10'))
+MAX_REACHES = 8
+RULES_MAX_BYTES = 64 * 1024
+NFT_MODULES = 'nf_tables, nf_conntrack, nft_ct, nft_reject and nft_reject_inet'
+WIDGET_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
+REACH_RE = re.compile(r'^[a-z][a-z0-9_]{0,23}$')
 
 
 def say(event, **fields):
@@ -345,12 +369,12 @@ def policy():
     return rules
 
 
-def socket_folders():
+def socket_folders(services=SERVICES, database=True):
     """
     Every socket folder belongs to root and the group ask-<user>, mode 2750;
     a mode that is off is put right (root owns it), an owner that is off stops the start.
     """
-    for user in (*SERVICES, 'runner'):
+    for user in (*services, 'runner'):
         folder = os.path.join(RUN_DIR, user)
         group = grp.getgrnam(f'ask-{user}').gr_gid
         try:
@@ -361,6 +385,8 @@ def socket_folders():
             fail(f'{folder} must be a folder of root and the group ask-{user}; this image is not built right.')
         if stat.S_IMODE(st.st_mode) != 0o2750:
             os.chmod(folder, 0o2750)
+    if not database:
+        return
     # The database's: db's own (it cannot be root's, because the server makes its socket and lock
     # file there itself), and nobody else may write it. Its mode is db's to keep (board-db does).
     try:
@@ -425,18 +451,18 @@ def start_database():
     return mine
 
 
-def listeners():
+def listeners(services=SERVICES):
     """Every service's listening socket and the runner's socket for bin/board, set up here as root."""
     made = {}
-    for user in SERVICES:
+    for user in services:
         made[user] = board_exec.bind_listener(os.path.join(RUN_DIR, user, 'exec.sock'))
     made['runner'] = board_exec.bind_listener(os.path.join(RUN_DIR, 'runner', 'board.sock'), backlog=128)
     return made
 
 
-def start_services(sockets):
-    rules = policy()
-    for service in SERVICES:
+def start_services(sockets, services=SERVICES, rules=None):
+    rules = rules or policy()
+    for service in services:
         r, w = os.pipe()
         pid = os.fork()
         if pid == 0:
@@ -473,7 +499,294 @@ def start_services(sockets):
         say('service', user=service, pid=pid)
 
 
+# --------------------------------------------------------------------------- a connector
+
+class RulesError(Exception):
+    pass
+
+
+def home_address(value):
+    """An address or a range (CIDR) wholly inside the home ranges, as a network; RulesError otherwise."""
+    if not isinstance(value, str) or not value or len(value) > 64:
+        raise RulesError('an address is text')
+    if not re.fullmatch(r'[0-9a-fA-F.:/]+', value):
+        raise RulesError(f'{value[:64]!r} is no IP address or range (CIDR); names are not taken')
+    try:
+        # A range given with an address inside it (192.168.1.20/24) is that range, as the hub takes it.
+        net = ipaddress.ip_network(value, strict=False) if '/' in value else ipaddress.ip_network(ipaddress.ip_address(value))
+    except ValueError:
+        raise RulesError(f'{value[:64]!r} is no IP address or range (CIDR); names are not taken')
+    if not any(net.version == home.version and net.subnet_of(home) for home in HOME_NETS):
+        raise RulesError(f'{value[:64]} is not inside the ranges of a home network (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10)')
+    return net
+
+
+def parse_home_rules(raw):
+    """
+    The rules file's text, checked strictly: {"version": 1, "tiles": [{"widget", "user", "reaches":
+    {place: address}}]}, at most four tiles, each with a user of its own among home1 to home4 and at
+    most eight places, each address inside the home ranges. A list of (user, widget, networks).
+    """
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise RulesError('it is not JSON')
+    if not isinstance(data, dict) or set(data) != {'version', 'tiles'} or data['version'] != 1 or not isinstance(data['tiles'], list):
+        raise RulesError('it is not {"version": 1, "tiles": [...]}')
+    if len(data['tiles']) > len(HOME_USERS):
+        raise RulesError(f'it names more than {len(HOME_USERS)} tiles')
+    out, users, widgets = [], set(), set()
+    for tile in data['tiles']:
+        if not isinstance(tile, dict) or set(tile) != {'widget', 'user', 'reaches'}:
+            raise RulesError('a tile is {"widget", "user", "reaches"}')
+        widget, user, reaches = tile['widget'], tile['user'], tile['reaches']
+        if not isinstance(widget, str) or not WIDGET_RE.match(widget) or widget in widgets:
+            raise RulesError('a tile\'s name is a widget\'s name, each once')
+        if user not in HOME_USERS or user in users:
+            raise RulesError('each tile has a user of its own among ' + ', '.join(HOME_USERS))
+        if not isinstance(reaches, dict) or len(reaches) > MAX_REACHES or not all(isinstance(k, str) and REACH_RE.match(k) for k in reaches):
+            raise RulesError(f'{widget}: "reaches" is at most {MAX_REACHES} places by name')
+        nets = []
+        for place, value in sorted(reaches.items()):
+            try:
+                nets.append(home_address(value))
+            except RulesError as e:
+                raise RulesError(f'{widget}, {place}: {e}')
+        users.add(user)
+        widgets.add(widget)
+        out.append((user, widget, nets))
+    return out
+
+
+def read_rules_text(path=RULES_FILE, owner=None):
+    """
+    The rules file's text, opened without following a link: the runner's own, a plain file nobody
+    else may write, at most 64 KB. None when it is missing (no tile yet: every tile's user reaches
+    nothing). Called as runner (as_runner): root here has no DAC_OVERRIDE and cannot pass the
+    runner's home, which is the runner's alone (0700).
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise RulesError(f'it cannot be opened ({e.strerror})')
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or (owner is not None and st.st_uid != owner) or st.st_mode & 0o022:
+            raise RulesError('it is not a plain file of the runner\'s that only the runner may write')
+        raw = os.read(fd, RULES_MAX_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(raw) > RULES_MAX_BYTES:
+        raise RulesError(f'it is larger than {RULES_MAX_BYTES // 1024} KB')
+    return raw.decode('utf-8', 'replace')
+
+
+def read_home_rules(path=RULES_FILE, owner=None):
+    """The rules file, read (read_rules_text) and checked (parse_home_rules); None when it is missing."""
+    raw = read_rules_text(path, owner)
+    return None if raw is None else parse_home_rules(raw)
+
+
+def as_runner(task, user='runner', drop=None):
+    """
+    Runs task() in a child process with the ids of `user` and no capability, and returns what it
+    returned (text, a number, a list: JSON). The start program is root without DAC_OVERRIDE and
+    DAC_READ_SEARCH, so it cannot pass the runner's home (0700): what is in it is read and moved
+    by its owner. A RulesError of the task is raised again here; any other failure is one too, with
+    its text. `drop` is the switch of user (drop_to; tests pass another).
+    """
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        code = 0
+        try:
+            os.close(r)
+            (drop or drop_to)(user)
+            try:
+                out = {'ok': task()}
+            except RulesError as e:
+                out = {'rules': str(e)}
+            except Exception as e:  # noqa: BLE001 - reported to the parent, never lost
+                out = {'error': f'{type(e).__name__}: {e}'}
+            data = json.dumps(out).encode()
+            while data:
+                data = data[os.write(w, data):]
+        except BaseException:  # noqa: BLE001
+            code = 71
+        finally:
+            os._exit(code)
+    os.close(w)
+    chunks = []
+    while True:
+        chunk = os.read(r, 65536)
+        if not chunk:
+            break
+        chunks.append(chunk)
+    os.close(r)
+    _, status_ = os.waitpid(pid, 0)
+    try:
+        out = json.loads(b''.join(chunks).decode('utf-8'))
+    except ValueError:
+        raise RulesError(f'the check as {user} ended without an answer (status {status_})')
+    if 'rules' in out:
+        raise RulesError(out['rules'])
+    if 'error' in out:
+        raise OSError(out['error'])
+    return out['ok']
+
+
+def token_state(path=CONNECTOR_TOKEN_FILE):
+    """
+    Where the token file stands, as its owner sees it: 'ok', 'missing', 'unreadable: <why>' or
+    'not a plain file'. Opened without following a link.
+    """
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return 'missing'
+    except OSError as e:
+        return f'unreadable: {e.strerror}'
+    if not stat.S_ISREG(st.st_mode):
+        return 'not a plain file'
+    try:
+        os.close(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC))
+    except OSError as e:
+        return f'unreadable: {e.strerror}'
+    return 'ok'
+
+
+def check_connector_token(state):
+    if state == 'missing':
+        fail(f'the connector\'s token is not in {CONNECTOR_TOKEN_FILE}. Save it in the file connector-token beside compose.connector.yaml '
+             '(docker/README.md, "A connector at home"); connector-prep puts it there.')
+    if state != 'ok':
+        fail(f'the connector\'s token file {CONNECTOR_TOKEN_FILE} is there, but the runner cannot read it ({state}). '
+             'Run `docker compose -f compose.connector.yaml up -d` again: connector-prep gives it back to the runner.')
+
+
+def resolvers(path='/etc/resolv.conf'):
+    """The name servers the container asks (Docker's own, or the computer's), as addresses."""
+    found = []
+    try:
+        with open(path) as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2 and parts[0] == 'nameserver':
+                    try:
+                        found.append(ipaddress.ip_address(parts[1].split('%')[0]))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return found
+
+
+def nft_set(items):
+    return '{ ' + ', '.join(str(i) for i in items) + ' }'
+
+
+def home_rules_text(rules, home_uids, work_uid, dns):
+    """
+    The packet filter of a connector, in a table of its own. A tile's user reaches exactly the
+    addresses of its places (its own rule first) and is refused everything else, name lookups
+    included: every user of home1 to home4 ends in the reject, also one that runs no tile. `work`
+    asks the container's name servers and reaches what the computer reaches, but none of the home
+    ranges: pip fetches wheels, and nothing it installs reaches the home network.
+    """
+    lines = [
+        'add table inet board-home',
+        'flush table inet board-home',
+        'table inet board-home {',
+        '  chain output {',
+        '    type filter hook output priority filter; policy accept;',
+    ]
+    for user, _widget, nets in rules:
+        uid = home_uids[user]
+        for family, version in (('ip', 4), ('ip6', 6)):
+            mine = list(ipaddress.collapse_addresses(n for n in nets if n.version == version))
+            if mine:
+                lines.append(f'    meta skuid {uid} {family} daddr {nft_set(mine)} accept')
+    lines.append(f'    meta skuid {nft_set(sorted(home_uids.values()))} counter reject')
+    for family, version in (('ip', 4), ('ip6', 6)):
+        servers = sorted({d for d in dns if d.version == version})
+        if servers:
+            lines.append(f'    meta skuid {work_uid} {family} daddr {nft_set(servers)} meta l4proto {{ tcp, udp }} th dport 53 accept')
+        homes = [n for n in HOME_NETS if n.version == version]
+        lines.append(f'    meta skuid {work_uid} {family} daddr {nft_set(homes)} counter reject')
+    lines += ['  }', '}']
+    return '\n'.join(lines) + '\n'
+
+
+def connector_filter():
+    """
+    Reads the rules file and sets the filter; a file that is not right is moved aside and the filter
+    is set without tiles (the runner then writes it again from the hub's answer). Returns the rules.
+    """
+    # Read and moved aside as runner: root here cannot pass the runner's home (as_runner).
+    try:
+        raw = as_runner(lambda: read_rules_text(RULES_FILE, owner=os.getuid()))
+        rules = [] if raw is None else parse_home_rules(raw)
+    except (RulesError, OSError) as e:
+        aside = f'{RULES_FILE}.refused'
+        try:
+            as_runner(lambda: os.replace(RULES_FILE, aside))
+        except (RulesError, OSError) as moved:
+            fail(f'the rules file {RULES_FILE} is not right ({e}) and cannot be moved aside ({moved}).')
+        say('rules-refused', file=RULES_FILE, reason=str(e), moved=aside, effect='no tile reaches anything until the runner writes the rules again')
+        rules = []
+    home_uids = {u: pwd.getpwnam(u).pw_uid for u in HOME_USERS}
+    work_uid = pwd.getpwnam('work').pw_uid
+    text = home_rules_text(rules, home_uids, work_uid, resolvers())
+    done = subprocess.run([NFT, '-f', '-'], input=text, text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter of the connector ({done.stderr.strip()[:300]}). It needs NET_ADMIN in the container '
+             f'and these modules of the computer\'s kernel: {NFT_MODULES} (load them with modprobe, or install the kernel\'s modules package). '
+             'No tile runs without it.')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-home'], text=True, capture_output=True).stdout
+    missing = [u for u, uid in home_uids.items() if str(uid) not in listed and u not in listed]
+    if 'reject' not in listed or missing or (str(work_uid) not in listed and 'work' not in listed):
+        fail(f'the packet filter of the connector is not in place (missing: {", ".join(missing) or "the rule of work"}); no tile runs without it.')
+    say('packet-filter', table='inet board-home', tiles=','.join(f'{w}:{u}' for u, w, _ in rules) or 'none')
+    return rules
+
+
+def connector_policy():
+    runner = {pwd.getpwnam('runner').pw_uid}
+    # The runner makes a tile's environment as work, and runs each tile's script as its user; nothing
+    # of either stays after the runner's last call.
+    return {name: {'run': runner, 'end-all': runner, 'idle-end': True} for name in CONNECTOR_SERVICES}
+
+
+def connector_main(argv):
+    check_rights()
+    # As runner: root here cannot pass the runner's home (as_runner).
+    try:
+        state = as_runner(token_state)
+    except (RulesError, OSError) as e:
+        state = f'unreadable: {e}'
+    check_connector_token(state)
+    check_layout()
+    connector_filter()
+    socket_folders(CONNECTOR_SERVICES, database=False)
+    sockets = listeners(CONNECTOR_SERVICES)
+    start_services(sockets, CONNECTOR_SERVICES, connector_policy())
+    front = sockets['runner']
+    front.set_inheritable(True)
+    command = argv or ['node', '/opt/board/runner/dist/main.js']
+    env = {k: v for k, v in os.environ.items() if k not in ('BOARD_TOKEN', 'HOME', 'USER', 'LOGNAME', 'BOARD_FRONT_FD', 'BOARD_DB_FD', 'BOARD_FILES_STATE', 'BOARD_ROLE')}
+    pw = drop_to('runner')
+    env.update(HOME=pw.pw_dir, USER='runner', LOGNAME='runner', BOARD_EXEC_DIR=RUN_DIR, BOARD_TOKEN_FILE=CONNECTOR_TOKEN_FILE,
+               BOARD_FRONT_FD=str(front.fileno()), BOARD_ROLE='connector')
+    os.chdir('/workspace')
+    say('runner', uid=pw.pw_uid, role='connector')
+    os.execve(TINI, [TINI, '--', *command], env)
+
+
 def main(argv):
+    if argv[:1] == ['--connector']:
+        return connector_main(argv[1:])
     check_rights()
     check_layout()
     packet_filter()

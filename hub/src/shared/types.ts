@@ -478,9 +478,10 @@ export interface WidgetManifest {
    * Its refresh script runs at a connector of the account, never in the workspace:
    * `"runsAt": "<connector>"` and `"reaches": [{ "name", "label" }]` in its widget.json. `refused`:
    * the tile declares something a connector does not run (a database, the file space, a project,
-   * a connect script, jobs); a problem of the widget says what. Only the owner's own board gets it.
+   * a connect script, jobs); a problem of the widget says what, and `refusedFor` names the codes of
+   * those problems (`problem.runs_at_database`, ...). Only the owner's own board gets it.
    */
-  runsAt?: { connector: string; reaches: WidgetReach[]; refused?: true };
+  runsAt?: { connector: string; reaches: WidgetReach[]; refused?: true; refusedFor?: string[] };
 }
 
 /** A place in the home network a tile at a connector wants to reach; the person gives its address. */
@@ -782,6 +783,16 @@ export interface WorkspaceSecretsResponse {
  */
 export type TileRunState = 'no_connector' | 'refused' | 'no_files' | 'waits' | 'changed' | 'approved';
 
+/**
+ * Why a tile is `refused`, as a problem of the board says it: the hub's sentence and its code
+ * (`problem.runs_at_database`, `problem.connector_too_many`, `problem.connector_page_account`, or
+ * several joined). Only with the state `refused`.
+ */
+export interface TileRunReason {
+  message: string;
+  messageSaid?: Said;
+}
+
 /** `WidgetInfo.runsAt`: the owner's own board only. */
 export interface TileRunInfo {
   /** The name `runsAt` gives. */
@@ -791,6 +802,8 @@ export interface TileRunInfo {
   /** Whether that connector is connected now. */
   online: boolean;
   state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
 }
 
 /** One connector as `GET /api/connectors` lists it. */
@@ -820,6 +833,8 @@ export interface ConnectorTile {
   widget: string;
   title: string;
   state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
 }
 
 /** `GET /api/connectors` */
@@ -857,6 +872,8 @@ export interface TileRunResponse {
   widget: string;
   title: string;
   state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
   /** The files the connector would run, and their digest; null before the workspace sent them. */
   digest: string | null;
   commit: string | null;

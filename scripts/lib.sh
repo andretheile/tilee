@@ -431,6 +431,21 @@ docker_has_runtime() {
   runtimes="$(docker info --format '{{range $k, $_ := .Runtimes}}{{println $k}}{{end}}' 2>/dev/null)" || return 1
   grep -Fxq -- "$1" <<<"$runtimes"
 }
+
+# Stops the script, before anything changes, where Docker cannot limit a container's memory: with
+# the kernel's memory controller off (Raspberry Pi OS's kernels, for one, until cgroup_enable=memory)
+# Docker starts a container without its --memory and only warns ("Limitation discarded"; `docker info`:
+# "No memory limit support"). $1 says what would run without its limit, and what to do instead.
+need_memory_limit() {
+  local answer
+  answer="$(docker info --format '{{.MemoryLimit}}' 2>/dev/null)" \
+    || die "Docker did not say whether it can limit a container's memory (docker info); nothing was changed"
+  case "$answer" in
+    true) ;;
+    false) die "Docker on this machine cannot limit a container's memory (docker info: \"No memory limit support\"; the kernel's memory controller is off): $1; nothing was changed" ;;
+    *) die "Docker did not say whether it can limit a container's memory (docker info gave \"$answer\"); nothing was changed" ;;
+  esac
+}
 network_exists() { docker_ network inspect "$1" >/dev/null 2>&1; }
 volume_exists() { docker_ volume inspect "$1" >/dev/null 2>&1; }
 

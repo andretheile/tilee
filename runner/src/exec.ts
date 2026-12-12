@@ -23,7 +23,9 @@ import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
 
 /** The image's users for projects, one per project (project1 to project4). */
 export type ProjectUser = `project${number}`;
-export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser;
+/** The image's users for the tiles a connector runs, one per tile (home1 to home4). */
+export type HomeUser = `home${number}`;
+export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser | HomeUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
 const dbUser = (user: string) => DB_USERS.has(user) || /^project[0-9]+$/.test(user);
@@ -178,6 +180,8 @@ export interface UserIds {
   job?: number;
   /** The projects' users, project1 first (none in an image without them, or in a test's list). */
   projects?: readonly number[];
+  /** The users of the tiles a connector runs, home1 first (none in an image without them). */
+  homes?: readonly number[];
   repoGroup: number;
   memoryGroup: number;
 }
@@ -209,6 +213,7 @@ export function readUserIds(passwd = '/etc/passwd', group = '/etc/group'): UserI
     job: ids.get('job'),
     // The projects' users: an image without them, or a test's list, has none.
     ...(projectUids(ids).length ? { projects: projectUids(ids) } : {}),
+    ...(numbered(ids, 'home').length ? { homes: numbered(ids, 'home') } : {}),
     repoGroup: need(gids, 'repo', 'group'),
     memoryGroup: need(gids, 'memory', 'group'),
   };
@@ -216,8 +221,13 @@ export function readUserIds(passwd = '/etc/passwd', group = '/etc/group'): UserI
 
 /** The uids of project1, project2, ... as long as they follow one another. */
 function projectUids(ids: Map<string, number>): number[] {
+  return numbered(ids, 'project');
+}
+
+/** The uids of <stem>1, <stem>2, ... as long as they follow one another. */
+function numbered(ids: Map<string, number>, stem: string): number[] {
   const out: number[] = [];
-  for (let n = 1; ids.has(`project${n}`); n++) out.push(ids.get(`project${n}`)!);
+  for (let n = 1; ids.has(`${stem}${n}`); n++) out.push(ids.get(`${stem}${n}`)!);
   return out;
 }
 
@@ -231,7 +241,7 @@ export interface Exec {
    * before and after a run of that kind for work and quiet, after a script for script. Resolves to
    * how many there were; rejects when any is left. Nothing without users.
    */
-  endAll(user: 'work' | 'quiet' | 'script' | 'job' | CliUser | ProjectUser): Promise<number>;
+  endAll(user: 'work' | 'quiet' | 'script' | 'job' | CliUser | ProjectUser | HomeUser): Promise<number>;
   /**
    * The files of memory/ (paths relative to the repo, `memory/...`), changed
    * and read through the repo's helper as quiet, which work cannot be there; without users as the
