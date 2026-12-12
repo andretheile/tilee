@@ -16,7 +16,6 @@ import { DEFAULT_APP_NAME, GALLERY_REPOSITORY_URL, type HubMode, type Registrati
 import type { TileLibrariesMode } from './tile-library-rules.ts';
 import { MAX_WORKERS } from './workers.ts';
 
-export type { HubMode };
 
 /**
  * The only user in local mode. Every layer takes a user id all the same, so that both modes run the

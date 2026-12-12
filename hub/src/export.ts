@@ -26,23 +26,23 @@ import { WIDGET_NAME_PATTERN } from './shared/types.ts';
  */
 export const EXPORTS_PER_HOUR = 6;
 /** Parts of archives made at once on the hub, each while a worker makes it; one download at a time for an account. */
-export const EXPORTS_AT_ONCE = 2;
+const EXPORTS_AT_ONCE = 2;
 /** How long the hub waits for the runner's answer to begin, from the trigger. */
 export const EXPORT_WAIT_MS = 60_000;
 /** How long the runner's answer may take to arrive, once it began: as long as a published site's. */
-export const EXPORT_BODY_MS = 5 * 60_000;
+const EXPORT_BODY_MS = 5 * 60_000;
 /**
  * How long one archive may take to go out in all, once its first part was made: what its size needs at
  * EXPORT_TOTAL_RATE, and at least EXPORT_SEND_MS (a fixed 5 minutes would cut honest readers of a
  * large archive well above the least rate).
  */
-export const EXPORT_SEND_MS = 5 * 60_000;
+const EXPORT_SEND_MS = 5 * 60_000;
 export const EXPORT_TOTAL_RATE = 64 * 1024;
 /** From this long after its first part on, an archive is read at least EXPORT_MIN_RATE bytes a second on average, or cut. */
-export const EXPORT_GRACE_MS = 30_000;
+const EXPORT_GRACE_MS = 30_000;
 export const EXPORT_MIN_RATE = 16 * 1024;
 /** What all archives being sent hold of the hub's memory together: their files and the parts on their way. */
-export const EXPORT_HELD_BYTES = 256 * 1024 * 1024;
+const EXPORT_HELD_BYTES = 256 * 1024 * 1024;
 
 /** The bounds of the downloads in time and memory (tests make them small). */
 export interface ExportBounds {
@@ -64,7 +64,7 @@ export function exportSendMs(bounds: ExportBounds, bytes: number): number {
   return Math.max(bounds.sendMs, Math.ceil((bytes / bounds.totalRate) * 1000));
 }
 
-export const EXPORT_BOUNDS: Readonly<ExportBounds> = {
+const EXPORT_BOUNDS: Readonly<ExportBounds> = {
   waitMs: EXPORT_WAIT_MS,
   bodyMs: EXPORT_BODY_MS,
   sendMs: EXPORT_SEND_MS,
@@ -90,8 +90,8 @@ const EXPORT_DEPTH_MAX = 10;
 export const EXPORT_MAX_BYTES = 1024 * 1024 * 1024;
 
 /** Why a runner left a file out, as its header says. */
-export const EXPORT_LEFT_WHY = ['secret', 'too_large', 'too_many', 'total', 'name', 'link', 'same_name'] as const;
-export type ExportLeftWhy = (typeof EXPORT_LEFT_WHY)[number] | 'damaged' | 'device';
+const EXPORT_LEFT_WHY = ['secret', 'too_large', 'too_many', 'total', 'name', 'link', 'same_name'] as const;
+type ExportLeftWhy = (typeof EXPORT_LEFT_WHY)[number] | 'damaged' | 'device';
 
 /** Why the workspace's files could not be had (409 `workspace_unreachable`). */
 export type UnreachableReason = 'offline' | 'timeout' | 'failed';
@@ -136,7 +136,7 @@ function isDeviceName(part: string): boolean {
 }
 
 /** A part of a name as a file system that ignores case and form takes it: NFKC, then a case fold (upper case, then lower case). */
-export function foldedName(part: string): string {
+function foldedName(part: string): string {
   return part.normalize('NFKC').toUpperCase().toLowerCase().normalize('NFKC');
 }
 
@@ -174,7 +174,7 @@ export function unpackableNames<T extends { path: string }>(files: readonly T[])
 }
 
 /** A file the runner sent, its bytes a view into the body. */
-export interface ExportFile {
+interface ExportFile {
   path: string;
   bytes: Uint8Array;
   executable: boolean;
@@ -198,7 +198,7 @@ const SHA = /^[0-9a-f]{4,64}$/;
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu;
 
 /** A name or a message of the runner's as the README and the page may show it: one line, visible letters, at most `max` characters. */
-export function shownText(text: string, max: number): string {
+function shownText(text: string, max: number): string {
   const clean = text.replace(HIDDEN, '?').trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }

@@ -54,7 +54,7 @@ import { validateManifest } from './validate.ts';
 
 /** The faults a runner may report: those only it can find, and those of the files it left out. */
 const RUNNER_FAULTS = ['not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value'] as const;
-export type RunnerFault = (typeof RUNNER_FAULTS)[number];
+type RunnerFault = (typeof RUNNER_FAULTS)[number];
 
 export interface RunnerProblem {
   file: string;
@@ -141,7 +141,7 @@ export interface ReadCopy {
  * A project of a gallery, for an idea of the same gallery that names it: `problem` says why it may not
  * go with the idea (the gallery has none of that name, or it failed); null when it may.
  */
-export interface GalleryProjectStanding {
+interface GalleryProjectStanding {
   kind: 'gallery';
   problem: Sentence | null;
 }

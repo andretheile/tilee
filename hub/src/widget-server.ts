@@ -116,7 +116,7 @@ const PREVIEW_NOTICE: Readonly<Record<'en' | 'de', string>> = Object.freeze({
 });
 
 /** `html` with the notice of PREVIEW_NOTICE before its last `</body>`, or at its end. */
-export function withPreviewNotice(html: string, lang: 'en' | 'de'): string {
+function withPreviewNotice(html: string, lang: 'en' | 'de'): string {
   const notice =
     '<div role="status" data-tilee-preview-notice style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;margin:0;' +
     'padding:4px 8px;font:12px/1.4 system-ui,sans-serif;background:#fff8d6;color:#3a3000;border-top:1px solid #e0c860">' +

@@ -23,7 +23,7 @@ export type CodeHost = keyof typeof CODE_HOSTS;
 export type TileLibrariesMode = 'hub' | 'direct';
 
 /** The paths of the tiles' origin that mirror a host's, each the host's own. */
-export const MIRROR_PREFIXES = ['/npm/', '/gh/', '/ajax/libs/'] as const;
+const MIRROR_PREFIXES = ['/npm/', '/gh/', '/ajax/libs/'] as const;
 
 /** Whether a path of the tiles' origin is the mirror's. */
 export function isMirrorPath(pathname: string): boolean {
@@ -71,13 +71,13 @@ const FORMS: readonly [CodeHost, RegExp][] = [
 ];
 
 /** The longest path the hub looks at. */
-export const MAX_PATH_LENGTH = 512;
+const MAX_PATH_LENGTH = 512;
 
 /**
  * Why an address at a host is not one the hub serves: no exact version, not a script, no form of the
  * host's, a query or a fragment, or put together while the page runs (`${…}` in its path).
  */
-export type PathFault = 'version' | 'kind' | 'form' | 'query' | 'built';
+type PathFault = 'version' | 'kind' | 'form' | 'query' | 'built';
 
 export type MirrorPath = { ok: true; host: CodeHost; path: string } | { ok: false; fault: PathFault };
 
@@ -126,7 +126,7 @@ function hostPattern(): RegExp {
 const ADDRESS_END = /["'`\s<>\\^{}|()[\],;]/;
 
 /** One address a page names at a host, as it reads there. */
-export interface NamedAddress {
+interface NamedAddress {
   /** As written in the page, from its scheme to its end, without control characters, at most 200 characters. */
   address: string;
   host: CodeHost;

@@ -5,7 +5,7 @@
 // What crosses to a worker is data that the main loop read first, never the database handle, a
 // token or a secret of the hub's: the files of a copy and the owner's data as text, the vectors of a
 // search as buffers, the text of a page, the bytes of an upload, the folder of a stored snapshot.
-// What the work does is in worker.ts; the same functions the hub ran on its loop before.
+// What the work does is in worker.ts, which calls the functions of the hub's modules that do it.
 //
 // Each kind of task has a limit of tasks that wait for a worker and a limit of time once it runs.
 // A task beyond the first is refused at once, one beyond the second is ended by ending its worker

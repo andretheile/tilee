@@ -91,7 +91,7 @@ const eventSchema = z.union(
 const JOB_ID = /^[0-9a-f-]{36}$/;
 
 /** Why `input` does not answer the job's question, for a developer or an agent; null when it does. */
-export function inputProblem(ask: JobAsk | undefined, input: string | null, now: number): string | null {
+function inputProblem(ask: JobAsk | undefined, input: string | null, now: number): string | null {
   const why = checkAnswer(ask, input ?? undefined, utcDay(now), ASK_TODAY_SLACK_DAYS);
   if (!why || !ask) return why === 'not_asked' ? 'this job asks nothing, so it takes no input' : null;
   const answers = ask.type === 'choice' ? `one of ${ask.choices.map((c) => c.value).join(', ')}` : 'a day YYYY-MM-DD';

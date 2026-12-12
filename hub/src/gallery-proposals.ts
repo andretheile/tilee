@@ -69,7 +69,7 @@ export const PROPOSAL_LIMITS = {
   listed: 200,
 } as const;
 
-export const PROPOSAL_ID_PATTERN = /^gp_[A-Za-z0-9_-]{12}$/;
+const PROPOSAL_ID_PATTERN = /^gp_[A-Za-z0-9_-]{12}$/;
 
 /**
  * The hash of an idea's files as a proposal names them: SHA-256 of their paths and texts, in their

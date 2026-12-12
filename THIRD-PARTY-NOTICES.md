@@ -19,40 +19,6 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
-### Day.js
-
-- **Where:** `hub/test/fixtures/embed-widgets/stunden/index.html`. This is test data for measuring
-  the search for tiles, and the hub never serves it.
-- **What:** `dayjs.min.js` of Day.js 1.11.13, unchanged, plus the parts of its German locale
-  (`dayjs/locale/de`) that the widget uses. It is there because a widget that a coding agent writes
-  sometimes copies a library like this.
-- **Origin:** the npm package `dayjs`, version 1.11.13.
-- **Licence:** MIT.
-
-```
-MIT License
-
-Copyright (c) 2018-present, iamkun
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

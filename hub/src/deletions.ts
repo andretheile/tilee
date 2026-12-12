@@ -83,7 +83,7 @@ export function pageAccountsChangedWords(pageAccounts: readonly string[]): strin
 export const HANDLE_MISMATCH_WORDS = 'The handle did not match: nothing was deleted.';
 
 /** The days the person's mail promises where the administrator removes the workspace. */
-export const ADMIN_REMOVE_DAYS = 7;
+const ADMIN_REMOVE_DAYS = 7;
 
 export interface DeletionTimes {
   /** How long the `logout` triggers are waited for. */
@@ -112,7 +112,7 @@ const CHECKPOINT_TRIES = 120;
  * answer busy at once (it is tried again later), where the connection's busy timeout would hold the
  * hub's main loop for 5 seconds a try. True when the log was written back and emptied.
  */
-export function checkpointNow(db: DatabaseSync): boolean {
+function checkpointNow(db: DatabaseSync): boolean {
   const before = (db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout;
   db.exec('PRAGMA busy_timeout = 0');
   try {

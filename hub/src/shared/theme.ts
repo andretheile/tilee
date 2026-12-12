@@ -15,7 +15,6 @@
 // checks all of this for every preset, both modes and a spread of accents.
 
 import type {
-  ThemeBackground,
   ThemeDensity,
   ThemeFile,
   ThemeFont,
@@ -477,7 +476,7 @@ export const FONT_STACKS: Record<ThemeFont, string> = {
 };
 
 /** `fontSize` as the zoom factor the SDK applies to a widget's root element. */
-export const FONT_ZOOM: Record<ThemeFontSize, number> = { small: 0.9, medium: 1, large: 1.12, xlarge: 1.25 };
+const FONT_ZOOM: Record<ThemeFontSize, number> = { small: 0.9, medium: 1, large: 1.12, xlarge: 1.25 };
 
 const GAPS: Record<ThemeDensity, number> = { comfortable: 16, compact: 10 };
 
@@ -519,7 +518,7 @@ function rgbToHex(rgb: Rgb): string {
 }
 
 /** WCAG 2 relative luminance. */
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as Rgb;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -580,7 +579,7 @@ function fromOklch(L: number, C: number, h: number): string {
  * `color`, or the nearest shade of it (same hue, lighter or darker in OKLCH) that has at least `min`
  * contrast with every colour in `against`. Text colours move darker in light mode, lighter in dark.
  */
-export function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
+function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
   const passes = (c: string) => against.every((bg) => contrastRatio(c, bg) >= min);
   if (passes(color)) return color;
   const [L, C, h] = toOklch(color);
@@ -737,11 +736,6 @@ export function themeTokenSet(theme: ThemeFile): ThemeTokenSet {
  */
 export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
   return { ...theme, background: { kind: 'none' }, tileOpacity: 1 };
-}
-
-/** The background of a theme, or none. */
-export function themeBackground(theme: ThemeFile | undefined): ThemeBackground {
-  return theme?.background ?? { kind: 'none' };
 }
 
 /**

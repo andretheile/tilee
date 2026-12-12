@@ -104,7 +104,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * How long a take waits for the packages of its project to be installed: a minute's wait of a take
  * would not do for some hundred megabytes of wheels. The page waits a little longer.
  */
-export const PROJECT_TAKE_WAIT_MS = 20 * 60_000;
+const PROJECT_TAKE_WAIT_MS = 20 * 60_000;
 
 /** The kinds of preview document: an entry, a starter, an owner's prepared copy, an idea of a gallery, a proposal to the gallery. */
 type PreviewKind = 'e' | 's' | 'p' | 'g' | 'q';
