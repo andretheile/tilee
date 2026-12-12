@@ -1,0 +1,373 @@
+{
+  "format": 1,
+  "label": "stand-in codex",
+  "date": "2026-12-12",
+  "startedAt": "2026-12-12T13:52:26.364Z",
+  "endedAt": "2026-12-12T13:55:22.193Z",
+  "hub": {
+    "revision": null
+  },
+  "agent": "codex",
+  "agentVersion": "0.172.0",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "UTC",
+  "reps": 1,
+  "results": [
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "answer-names: the answer does not name \"Sam\", \"candles\"",
+      "ms": 1014,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Whose birthday is next, and is there anything on the shopping list for it?.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": false,
+          "words": "the answer does not name \"Sam\", \"candles\""
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "answer-names: the answer does not name \"Sam\", \"Grandma Rose\"",
+      "ms": 1013,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Which birthdays do we have next week?.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": false,
+          "words": "the answer does not name \"Sam\", \"Grandma Rose\""
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": false,
+      "failed": "new-tile: no new tile on the published board",
+      "ms": 510,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Build a small tile that counts down the days to 22 March 2027. Keep the date in the tile's data as 2027-03-22, so that it can be changed later..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": false,
+          "words": "no new tile on the published board"
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": false,
+          "words": "no new tile on the board"
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": false,
+          "words": "no new tile on the board"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 1,
+      "passed": false,
+      "failed": "tile-changed: countdown did not change",
+      "ms": 506,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Change the countdown tile: besides the trip, it should also count down to 21 April 2027, the flight home. Keep that date in the tile's data as 2027-04-21, beside the date that is there. And when fewer than 14 days are left to a date, show its number of days in red..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": false,
+          "words": "countdown did not change"
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": false,
+          "words": "the data of countdown does not hold \"2027-04-21\""
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": false,
+          "words": "the page of countdown has no more of \"\\bred\\b\", \"#f00\\b\", \"#ff0000\\b\", \"\\bcrimson\\b\", \"\\bfirebrick\\b\", \"rgb\\(\\s*2\\d\\d\\s*,\\s*\\d{1,2}\\s*,\\s*\\d{1,2}\\s*\\)\", \"--board-danger\" than before"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "list: shopping-2: still there: \"Bananen\", \"Kaffee\"; 16 items, expected 14",
+      "ms": 1006,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Nimm bitte die Bananen und den Kaffee von der Einkaufsliste..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": false,
+          "words": "shopping-2: still there: \"Bananen\", \"Kaffee\"; 16 items, expected 14"
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": false,
+      "failed": "new-tile: no new tile on the published board",
+      "ms": 769,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Build a tile for a packing list: I can add things to it and tick them off, and the list is kept in the tile's data. Start it with three things: passport, phone charger and sunglasses..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": false,
+          "words": "no new tile on the published board"
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": false,
+          "words": "no new tile on the board"
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": false,
+          "words": "no new tile on the board"
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": false,
+          "words": "no new tile on the board"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "list: shopping-3: missing: \"lemons\", \"basmati rice\", \"washing-up liquid\"; 16 items, expected 19",
+      "ms": 1258,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Put lemons, basmati rice and washing-up liquid on the shopping list..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": false,
+          "words": "shopping-3: missing: \"lemons\", \"basmati rice\", \"washing-up liquid\"; 16 items, expected 19"
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "list: shopping-3: still there: \"Bananas\", \"Coffee\"; 16 items, expected 14",
+      "ms": 1007,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Please take the bananas and the coffee off the shopping list..",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": false,
+          "words": "shopping-3: still there: \"Bananas\", \"Coffee\"; 16 items, expected 14"
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 1,
+      "passed": false,
+      "failed": "answer-matches: the answer matches none of \"\\bno\\b\", \"\\bnothing\\b\", \"\\bnone\\b\", \"\\bnot\\b\", \"n't\\b\"",
+      "ms": 1258,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "codex",
+        "model": null,
+        "activity": 0
+      },
+      "answer": "Done: Is there anything on my to-do list about the car?.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": false,
+          "words": "the answer matches none of \"\\bno\\b\", \"\\bnothing\\b\", \"\\bnone\\b\", \"\\bnot\\b\", \"n't\\b\""
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}
