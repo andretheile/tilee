@@ -16,9 +16,12 @@
 # it is BuildKit's alone (no `RUN --network` or `--mount`, no heredocs, no syntax line), which
 # runner/test/dockerfiles.test.ts checks.
 #
-# Claude Code and Codex are always installed. Grok Build, Antigravity CLI and GitHub Copilot CLI can
-# be left out when a vendor's download is broken: --build-arg WITH_GROK=0, --build-arg
-# WITH_ANTIGRAVITY=0, --build-arg WITH_COPILOT=0.
+# Each agent CLI can be left out with its build argument (WITH_CLAUDE, WITH_CODEX, WITH_GROK,
+# WITH_ANTIGRAVITY, WITH_COPILOT =0; OpenCode comes in only with WITH_OPENCODE=1), for one when a
+# vendor's download is broken. With all six at 0 the image has no agent program: the one that may be
+# published, as it redistributes no vendor's program (compose.workspace.yaml builds it with
+# WITH_AGENTS=0; .github/workflows/workspace-image.yml publishes it). It then leaves out, too, the
+# tools only the agent programs use.
 #
 # Every version is fixed: the base image by digest, each
 # agent CLI by version, Grok Build's, Antigravity's, Copilot's and OpenCode's packages also by checksum, and pnpm. A build
@@ -61,6 +64,9 @@ ARG WITH_CLAUDE=1
 ARG WITH_CODEX=1
 ARG WITH_GROK=1
 ARG WITH_ANTIGRAVITY=1
+ARG WITH_COPILOT=1
+# OpenCode is off by default on a server (below, before its install).
+ARG WITH_OPENCODE=0
 # Claude Code: the package version in the stable channel of Anthropic's apt repository.
 ARG CLAUDE_CHANNEL=stable
 ARG CLAUDE_CODE_VERSION=2.1.326-1
@@ -93,9 +99,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     AGY_CLI_DISABLE_AUTO_UPDATE=true \
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true
 
-RUN apt-get update \
+# ripgrep (the agent programs' search), less (their pager) and bubblewrap (a sandbox they look for)
+# only when at least one agent program is built in.
+RUN case "${WITH_CLAUDE}${WITH_CODEX}${WITH_GROK}${WITH_ANTIGRAVITY}${WITH_COPILOT}${WITH_OPENCODE}" in \
+      *1*) for_agents="ripgrep less bubblewrap" ;; \
+      *) for_agents="" ;; \
+    esac \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git python3 tini ripgrep less procps bubblewrap \
+      ca-certificates curl git python3 tini procps ${for_agents} \
  && rm -rf /var/lib/apt/lists/*
 
 # The base image's user `node` (uid 1000) and its home go: the image's own users are made further
@@ -242,10 +254,19 @@ RUN apt-get update \
 # the workspace's database volume, with the configuration in /etc/board/db (docker/postgres/). A new
 # version comes only with a change of these ARGs ("Raising a version" in docker/README.md; a new major
 # version needs more: "A major upgrade" there).
+#
+# Without its just-in-time compiler: the configuration switches it off (jit = off in
+# docker/postgres/postgresql.conf), and a session that switches it on finds no compiler and runs without
+# it. So dpkg leaves out, on this install and any later one, the compiler's module and bitcode and the
+# libraries only it loads, LLVM and Z3 (about 155 MB on amd64, by Debian's
+# installed sizes, and the compiler's own files); the packages stay installed, so that apt
+# sees nothing missing. The build fails when a program or library of PostgreSQL then lacks a library.
 ARG POSTGRES_MAJOR=17
 ARG POSTGRES_VERSION=17.12-0+deb13u1
 ARG POSTGRES_COMMON_VERSION=278+deb13u1
-RUN install -d /etc/postgresql-common/createcluster.d \
+RUN printf '%s\n' 'path-exclude=/usr/lib/postgresql/*/lib/llvmjit*' 'path-exclude=/usr/lib/postgresql/*/lib/bitcode/*' \
+      'path-exclude=/usr/lib/*libLLVM*' 'path-exclude=/usr/lib/*/libz3.so*' > /etc/dpkg/dpkg.cfg.d/board-no-jit \
+ && install -d /etc/postgresql-common/createcluster.d \
  && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.d/board.conf \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -256,7 +277,11 @@ RUN install -d /etc/postgresql-common/createcluster.d \
  && rm -rf /var/lib/postgresql /var/log/postgresql /etc/postgresql /run/postgresql \
  && for tool in psql pg_dump pg_restore pg_dumpall; do ln -sf "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/${tool}" "/usr/local/bin/${tool}"; done \
  && "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin/postgres" --version | grep -q " ${POSTGRES_VERSION%%-*}" \
- && psql --version
+ && psql --version \
+ && left="$(find /usr/lib \( -path '/usr/lib/postgresql/*/lib/llvmjit*' -o -path '/usr/lib/postgresql/*/lib/bitcode/*' -o -name 'libLLVM*' -o -name 'libz3.so*' \) -print)" \
+ && { [ -z "${left}" ] || { echo "the just-in-time compiler or its libraries are in the image: ${left}" >&2; exit 1; }; } \
+ && missing="$(find "/usr/lib/postgresql/${POSTGRES_MAJOR}/bin" "/usr/lib/postgresql/${POSTGRES_MAJOR}/lib" -type f \( -perm -u+x -o -name '*.so*' \) -exec ldd {} + 2>/dev/null | grep 'not found' || true)" \
+ && { [ -z "${missing}" ] || { echo "PostgreSQL lacks a library: ${missing}" >&2; exit 1; }; }
 
 # Python packages for a widget's scripts and jobs (the running-coach case needs a
 # Postgres driver and a parser for a watch's files): Debian's own way to make a virtual environment
@@ -299,7 +324,6 @@ RUN apt-get update \
 # variable pointing at a listener of the build that fails the step when anything connects to it
 # (which catches a request that honours the proxy variables, not one that ignores them).
 # Placed here, after the other installs, so that a new version leaves their layers as they are.
-ARG WITH_COPILOT=1
 ARG COPILOT_VERSION=1.0.116
 ARG COPILOT_SHA256_AMD64=ffea833980a9767a18aff7fd8459085a044266c26ca6a9edafe59cdcff718c79
 ARG COPILOT_SHA256_ARM64=ba3207afd858a93b63c5ccd83c53f43fdb20fc00fd43260a532fb14b5f8d0776
@@ -414,7 +438,6 @@ RUN if [ "${WITH_COPILOT}" = "1" ]; then \
 # OpenCode's switches for every start, whoever starts it and in whatever folder. Nobody can write
 # it, so it never updates itself. Its version is asked as `nobody`, with a
 # throwaway home, and goes into /opt/board/agent-clis.txt with the program's checksum.
-ARG WITH_OPENCODE=0
 ARG OPENCODE_VERSION=1.19.6
 ARG OPENCODE_SHA256_AMD64=8443113b3f3dfebf8b0fa91c4377e5519a62b9231732d9344a5df001e4a852b3
 ARG OPENCODE_SHA256_ARM64=5b68c1f4c5e75b4134e664cc8f36d634d64208d4fcfe5bcf3b48bab699c2dbac
