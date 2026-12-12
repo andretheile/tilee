@@ -44,6 +44,8 @@ const WHAT_IT_CHANGES = (handle, origin) => `This changes the board of the accou
     places only a task's tiles on it, and writes those tiles' data;
   - it chooses the agent (and with --model or --effort the model and thinking level of the
     builder and the assistant) in the account's settings, and leaves them so;
+  - it sets the account's language to each task's language (the agents answer in it), and back
+    at the end;
   - it starts new conversations with the builder and the assistant, whose agent changes the board
     and spends the agent's usage.
 At the end the board is restored to what it was; every step stays in its history, and the data of

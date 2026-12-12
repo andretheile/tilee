@@ -48,7 +48,8 @@ export async function openSession(hub, log) {
   const before = history.head;
   if (!before) throw new Error('the board has no history yet; open it once in the browser first');
   log(`Board before: ${before.slice(0, 7)}; today is ${dateIn(timeZone)} (${timeZone}).`);
-  const session = { me, timeZone, before, empty: before, baselines: new Map() };
+  // The account's language is the one its agents answer in; every task sets its own (`lang`).
+  const session = { me, timeZone, before, empty: before, baselines: new Map(), language: me.language ?? null, languageBefore: me.language ?? null };
   const board = await hub.get('/api/board');
   if (board.board.pinned.length > 0) {
     log('Clearing the board (the runner commits a layout edit within a minute) …');
@@ -248,6 +249,12 @@ export async function runTask(hub, session, rawTask, rep, log) {
   const base = { task: task.id, job: task.job, rep };
   let baseline;
   try {
+    // The agents answer in the account's language (the page saves the browser's at the first
+    // sign-in): a task is asked as a person of its language would ask it.
+    if (session.language !== task.lang) {
+      await hub.call('PUT', '/api/me', { language: task.lang });
+      session.language = task.lang;
+    }
     baseline = await baselineFor(hub, session, task, log);
     // An assistant leaves the board's files as they were; after a builder, or another task's
     // board, the baseline is restored.
@@ -309,6 +316,7 @@ export async function runTask(hub, session, rawTask, rep, log) {
 /** Back to the board as it was before; the history keeps every step. */
 export async function closeSession(hub, session, log) {
   try {
+    if (session.languageBefore && session.language !== session.languageBefore) await hub.call('PUT', '/api/me', { language: session.languageBefore });
     await restore(hub, session.before);
     await hub.quiet();
     log(`Board restored to ${session.before.slice(0, 7)}.`);
