@@ -513,6 +513,36 @@ function validateManifest(name, problems) {
   }
 }
 
+// "runsAt": the name of a connector of the account, a program on a computer of the user's own, where
+// the tile's refresh script runs instead of here; "reaches": the places in the home network it may
+// reach, by name. The user enters each address when they say yes; the script reads it from the
+// environment variable BOARD_REACH_<NAME>. An address never goes into widget.json.
+const CONNECTOR_RE = /^[a-z][a-z0-9-]{0,39}$/;
+const REACH_RE = /^[a-z][a-z0-9_]{0,23}$/;
+function validateRunsAt(m, bad, warn) {
+  if (m.runsAt === undefined) {
+    if (m.reaches !== undefined) warn('"reaches" is read only with "runsAt"');
+    return;
+  }
+  if (typeof m.runsAt !== 'string' || !CONNECTOR_RE.test(m.runsAt)) return bad('"runsAt" must be the name of a connector: lowercase letters, digits and hyphens, starting with a letter, such as "home"');
+  if (m.refresh === undefined) warn('"runsAt" names where the refresh script runs, and there is none: add "refresh" or remove "runsAt"');
+  if (isObj(m.refresh) && m.refresh.database === true) bad('a tile that runs at a connector cannot use the workspace database: remove "refresh.database"');
+  if (isObj(m.refresh) && m.refresh.files === true) bad('a tile that runs at a connector cannot use the file space: remove "refresh.files"');
+  if (isObj(m.refresh) && m.refresh.whileAsleep !== undefined) warn('"refresh.whileAsleep" means nothing at a connector, which does not sleep with the workspace: remove it');
+  for (const key of ['project', 'connect', 'jobs']) if (m[key] !== undefined) bad(`a tile that runs at a connector has no ${key}: remove "${key}"`);
+  if (m.queries !== undefined) warn('"queries" read the workspace database, which a tile that runs at a connector does not fill');
+  if (m.reaches === undefined) return;
+  if (!Array.isArray(m.reaches) || m.reaches.length > 8) return bad('"reaches" must be a list of at most 8 places, such as [{ "name": "plug", "label": "The plug\'s address" }]: names, never addresses');
+  const seen = new Set();
+  for (const [i, r] of m.reaches.entries()) {
+    if (!isObj(r) || typeof r.name !== 'string' || !REACH_RE.test(r.name)) { bad(`"reaches[${i}].name" must be lowercase letters, digits and _, starting with a letter, at most 24 characters; the script reads the address from BOARD_REACH_<NAME>`); continue; }
+    if (seen.has(r.name)) bad(`"reaches": "${r.name}" is there twice`);
+    seen.add(r.name);
+    if (typeof r.label !== 'string' || !r.label.trim() || [...r.label].length > 80 || /[\u0000-\u001f\u007f]/.test(r.label)) bad(`"reaches[${i}].label" must be a short text, at most 80 characters, that tells the user which address to enter`);
+    for (const key of Object.keys(r)) if (key !== 'name' && key !== 'label') bad(`"reaches[${i}].${key.slice(0, 40)}": a place has only "name" and "label"; the user enters its address when they say yes`);
+  }
+}
+
 // Embeds, sites, declared secrets, connect scripts, jobs and queries. Checked here and always shown,
 // also when the hub is reachable.
 function validateExtras(name, problems) {
@@ -550,6 +580,7 @@ function validateExtras(name, problems) {
     return;
   }
   if (m.embed !== undefined) warn('"embed" is read only with "kind": "embed"');
+  validateRunsAt(m, bad, warn);
   if (isObj(m.refresh)) {
     const p = secretListProblem(m.refresh.secrets, 'refresh');
     if (p) bad(p);
