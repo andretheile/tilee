@@ -51,7 +51,7 @@ flowchart LR
 
 | Data | Where |
 |---|---|
-| Accounts, lists and shares, chat, routines, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/accounts.ts` |
+| Accounts, lists and shares, chat, routines, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
 | A tile's data and the Now zone | `users/<handle>/data.sqlite` |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |

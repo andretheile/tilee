@@ -56,7 +56,7 @@ The suites are held on Linux, where the workflow runs them. On macOS a few of th
 
 - For anything larger than a small fix, open an issue first and say what you want to change and why.
 - In a pull request, say which behaviour the change adds or changes, and add or change the tests that show it. A security fix comes with a test that fails before it.
-- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/accounts.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
+- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/schema.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
 - A security weakness is not reported in an issue: see [`SECURITY.md`](SECURITY.md).
 
 By contributing you agree that your contribution is licensed under the [Apache License, Version 2.0](LICENSE).
