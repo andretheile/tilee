@@ -17,6 +17,18 @@
   --subtle: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
   --shadow: 0 1px 2px rgb(20 20 24 / 0.04), 0 2px 6px -2px rgb(20 20 24 / 0.05);
   --shadow-raised: 0 18px 48px -12px rgb(20 20 24 / 0.22), 0 2px 6px rgb(20 20 24 / 0.06);
+  /* Rings of the shared chrome: a focused field, a chosen option, the halo round a status dot. */
+  --ring-focus: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
+  --ring-chosen: 0 0 0 2px color-mix(in srgb, var(--board-accent) 30%, transparent);
+  --halo-accent: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
+  --halo-warning: 0 0 0 3px color-mix(in srgb, var(--board-warning) 20%, transparent);
+  /* Corners of the shared chrome (chips, fields, buttons, cards, menus); a look's own radius is
+     --board-radius. */
+  --radius-s: 6px;
+  --radius-m: 8px;
+  --radius-l: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
   /* How tiles sit on the page; the style presets change these. */
   --tile-border: var(--board-border);
   --tile-shadow: var(--shadow);
@@ -200,7 +212,7 @@ a {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-accent);
   color: var(--board-accent-fg);
   font-size: var(--fs-xs);
@@ -280,7 +292,7 @@ a {
   height: 40px;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-surface) 94%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   backdrop-filter: blur(14px) saturate(1.4);
@@ -350,7 +362,7 @@ a {
 .conn[data-connection='connecting'] .conn-dot,
 .conn[data-connection='reconnecting'] .conn-dot {
   background: var(--board-warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-warning) 20%, transparent);
+  box-shadow: var(--halo-warning);
   animation: pulse 1.4s ease-in-out infinite;
 }
 
@@ -376,7 +388,7 @@ a {
   height: 34px;
   padding: 0 13px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
@@ -468,7 +480,7 @@ a {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: transparent;
   color: var(--board-muted);
   cursor: pointer;
@@ -539,7 +551,7 @@ a {
 .problem-level {
   margin-top: 1px;
   padding: 1px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   font-size: var(--fs-xs);
   font-weight: var(--fw-strong);
   letter-spacing: 0.02em;
@@ -593,7 +605,7 @@ a {
   height: 6px;
   border-radius: 50%;
   background: var(--board-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
+  box-shadow: var(--halo-accent);
 }
 
 .grid,
@@ -653,7 +665,7 @@ a {
   flex: none;
   margin-left: auto;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 11%, transparent);
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
   font-size: var(--fs-xs);
@@ -811,7 +823,7 @@ button.tile-action {
 
 .tile-error-list code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: var(--hover);
   color: var(--board-fg);
 }
@@ -840,7 +852,7 @@ button.tile-action {
   min-width: 0;
   margin-left: -8px;
   padding: 6px 10px 6px 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   color: var(--board-fg);
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
@@ -922,7 +934,7 @@ button.tile-action {
   gap: 6px;
   height: 26px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -937,7 +949,7 @@ button.tile-action {
   height: 30px;
   padding: 0 4px 0 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
   color: var(--board-fg);
   font: inherit;
@@ -951,7 +963,7 @@ button.tile-action {
   height: 7px;
   border-radius: 50%;
   background: var(--board-warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-warning) 22%, transparent);
+  box-shadow: var(--halo-warning);
 }
 
 .unpublished-action {
@@ -960,7 +972,7 @@ button.tile-action {
   gap: 5px;
   height: 22px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -978,7 +990,7 @@ button.tile-action {
   margin: 0 0 calc(var(--board-gap) * 1.25);
   padding: 9px 10px 9px 14px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
   font-size: var(--fs-m);
 }
@@ -1047,7 +1059,7 @@ button.tile-action {
   overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
 }
@@ -1094,7 +1106,7 @@ button.tile-action {
   width: 100%;
   padding: 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: transparent;
   color: var(--board-fg);
   font: inherit;
@@ -1160,7 +1172,7 @@ a.menu-item {
   gap: 8px;
   margin: 10px 12px 0;
   padding: 8px 8px 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--hover);
   font-size: var(--fs-m);
 }
@@ -1251,7 +1263,7 @@ a.menu-item {
 
 .commit[data-current] .commit-rail::before {
   background: var(--board-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
+  box-shadow: var(--halo-accent);
 }
 
 .commit-message {
@@ -1298,7 +1310,7 @@ a.menu-item {
 
 .badge {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 13%, transparent);
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
   font-size: var(--fs-xs);
@@ -1317,7 +1329,7 @@ a.menu-item {
 .commit-confirm {
   margin-top: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-size: var(--fs-m);
 }
@@ -1567,7 +1579,7 @@ a.menu-item {
   width: 40px;
   height: 40px;
   margin-bottom: 18px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-accent) 13%, var(--board-surface));
   color: var(--board-accent);
 }
@@ -1682,7 +1694,7 @@ a.menu-item {
 .language-link {
   padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: none;
   color: var(--board-muted);
   font: inherit;
@@ -1731,7 +1743,7 @@ a.menu-item {
   height: 38px;
   padding: 0 11px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--board-bg);
   color: var(--board-fg);
   font: inherit;
@@ -1746,7 +1758,7 @@ a.menu-item {
 .input:focus {
   border-color: var(--board-accent);
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
+  box-shadow: var(--ring-focus);
 }
 
 .input:read-only {
@@ -1756,7 +1768,7 @@ a.menu-item {
 
 .form-error {
   padding: 8px 11px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 10%, transparent);
   color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
   font-size: var(--fs-m);
@@ -1812,7 +1824,7 @@ a.menu-item {
 
 .form-note {
   padding: 8px 11px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 9%, transparent);
   font-size: var(--fs-m);
 }
@@ -1842,7 +1854,7 @@ a.menu-item {
   gap: 8px;
   margin: 4px 6px 6px;
   padding: 10px 11px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
   font-size: var(--fs-m);
 }
@@ -1892,7 +1904,7 @@ a.menu-item {
   margin-top: 22px;
   padding: 14px 18px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--subtle);
 }
 
@@ -1999,7 +2011,7 @@ a.menu-item {
   height: 22px;
   padding: 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
   font: inherit;
@@ -2077,7 +2089,7 @@ button.share-badge[data-public]:hover {
   max-width: 55%;
   padding: 0 8px 0 3px;
   height: 22px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-fg);
@@ -2119,7 +2131,7 @@ button.share-badge[data-public]:hover {
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-success) 14%, transparent);
   color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
   font-size: var(--fs-s);
@@ -2151,7 +2163,7 @@ button.share-badge[data-public]:hover {
   min-height: 22px;
   margin-bottom: 6px;
   padding: 3px 8px;
-  border-radius: 11px;
+  border-radius: var(--radius-l);
   white-space: normal;
 }
 
@@ -2336,7 +2348,7 @@ button.share-badge[data-public]:hover {
   max-width: calc(100vw - 32px);
   padding: 8px 10px 8px 14px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   color: var(--board-fg);
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
@@ -2469,7 +2481,7 @@ button.share-badge[data-public]:hover {
 
 .dialog-notice {
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-warning) 12%, transparent);
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
   font-size: var(--fs-m);
@@ -2493,7 +2505,7 @@ button.share-badge[data-public]:hover {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   list-style: none;
 }
 
@@ -2567,7 +2579,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--hover);
   color: var(--board-muted);
 }
@@ -2688,13 +2700,13 @@ button.share-badge[data-public]:hover {
   margin-bottom: 22px;
   padding: 3px;
   width: fit-content;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--hover);
 }
 
 .tab {
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
@@ -2732,7 +2744,7 @@ button.share-badge[data-public]:hover {
 .sub-lead code,
 .sub-text code {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: var(--hover);
   color: var(--board-fg);
 }
@@ -2923,7 +2935,7 @@ button.share-badge[data-public]:hover {
 
 .confirm {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 7%, var(--subtle));
   font-size: var(--fs-m);
 }
@@ -3002,7 +3014,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--hover);
   color: var(--board-muted);
 }
@@ -3109,7 +3121,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 13%, var(--board-surface));
   color: var(--board-accent);
 }
@@ -3246,7 +3258,7 @@ button.share-badge[data-public]:hover {
 .agents-empty {
   padding: 22px 16px;
   border: 1px dashed var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   color: var(--board-muted);
   font-size: var(--fs-m);
   text-align: center;
@@ -3257,7 +3269,7 @@ button.share-badge[data-public]:hover {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   list-style: none;
 }
 
@@ -3276,7 +3288,7 @@ button.share-badge[data-public]:hover {
   align-items: baseline;
   gap: 7px;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -3372,7 +3384,7 @@ button.share-badge[data-public]:hover {
 
 .separation-chip {
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--subtle);
   color: var(--board-muted);
   font-size: var(--fs-xs);
@@ -3400,7 +3412,7 @@ button.share-badge[data-public]:hover {
   align-items: baseline;
   gap: 7px;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 9%, transparent);
   color: color-mix(in srgb, var(--board-danger) 75%, var(--board-fg));
   font-size: var(--fs-m);
@@ -3414,7 +3426,7 @@ button.share-badge[data-public]:hover {
 /* What an agent that is not kept from its login is still fine for: calm, like the note without separate users. */
 .separation-not-built {
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -3429,7 +3441,7 @@ button.share-badge[data-public]:hover {
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -3580,7 +3592,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-fg);
@@ -3645,7 +3657,7 @@ button.share-badge[data-public]:hover {
  */
 .agent-row[data-availability='paused'] .agent-dot {
   background: var(--board-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
+  box-shadow: var(--halo-accent);
 }
 
 .agent-row[data-availability='time-up'] .agent-dot,
@@ -3748,7 +3760,7 @@ button.share-badge[data-public]:hover {
   height: 26px;
   padding: 0 10px 0 8px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--board-muted);
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
@@ -3816,7 +3828,7 @@ button.share-badge[data-public]:hover {
   height: 32px;
   padding: 0 12px 0 10px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--board-fg);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
@@ -3905,7 +3917,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
 }
 
@@ -3950,7 +3962,7 @@ button.share-badge[data-public]:hover {
 .signin-usercode code {
   padding: 6px 12px;
   border: 1px dashed color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
   font-size: var(--fs-3xl);
   font-weight: var(--fw-strong);
@@ -3998,7 +4010,7 @@ button.share-badge[data-public]:hover {
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-danger) 9%, transparent);
 }
 
@@ -4161,7 +4173,7 @@ button.share-badge[data-public]:hover {
   margin-left: -8px;
   padding: 0 10px 0 4px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: transparent;
   color: var(--board-fg);
   font: inherit;
@@ -4182,7 +4194,7 @@ button.share-badge[data-public]:hover {
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--board-fg);
   font: inherit;
@@ -4241,7 +4253,7 @@ button.share-badge[data-public]:hover {
   height: 36px;
   padding: 0 12px;
   border: 0;
-  border-radius: 9px 9px 0 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
   background: transparent;
   color: var(--board-muted);
   font: inherit;
@@ -4295,7 +4307,7 @@ button.share-badge[data-public]:hover {
   height: 7px;
   border-radius: 50%;
   background: var(--board-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 20%, transparent);
+  box-shadow: var(--halo-accent);
 }
 
 /* Under the assistant's tab: the board's chat and the chats of tiles. */
@@ -4339,7 +4351,7 @@ button.share-badge[data-public]:hover {
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-muted);
   font: inherit;
@@ -4376,7 +4388,7 @@ button.share-badge[data-public]:hover {
   height: 26px;
   padding: 0 8px;
   border: 1px dashed var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--board-muted);
   font: inherit;
@@ -4433,7 +4445,7 @@ button.share-badge[data-public]:hover {
   min-width: 0;
   padding: 4px 4px 4px 8px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-size: var(--fs-s);
   overflow: hidden;
@@ -4450,7 +4462,7 @@ button.share-badge[data-public]:hover {
 .chat-file-preview {
   width: 26px;
   height: 26px;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   object-fit: cover;
 }
 
@@ -4556,7 +4568,7 @@ button.share-badge[data-public]:hover {
   max-width: 100%;
   padding: 5px 9px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-size: var(--fs-s);
 }
@@ -4575,7 +4587,7 @@ button.share-badge[data-public]:hover {
   min-height: 56px;
   max-width: min(200px, 100%);
   max-height: 160px;
-  border-radius: 7px;
+  border-radius: var(--radius-s);
   object-fit: cover;
 }
 
@@ -4602,7 +4614,7 @@ button.share-badge[data-public]:hover {
   gap: 4px;
   max-width: 100%;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-size: var(--fs-s);
   overflow: hidden;
@@ -4616,7 +4628,7 @@ button.share-badge[data-public]:hover {
   display: block;
   max-width: min(360px, 100%);
   max-height: 320px;
-  border-radius: 7px;
+  border-radius: var(--radius-s);
   object-fit: contain;
 }
 
@@ -4676,7 +4688,7 @@ button.share-badge[data-public]:hover {
   width: 40px;
   height: 40px;
   margin-bottom: 4px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-accent);
 }
@@ -4742,7 +4754,7 @@ button.share-badge[data-public]:hover {
 
 .chat-bubble code {
   padding: 1px 4px;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: var(--hover);
 }
 
@@ -4828,7 +4840,7 @@ button.share-badge[data-public]:hover {
   align-self: center;
   max-width: 94%;
   padding: 7px 10px 7px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--hover);
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -4901,7 +4913,7 @@ button.share-badge[data-public]:hover {
   width: min(88%, 340px);
   padding: 10px 12px;
   border: 1px dashed color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-accent) 5%, var(--board-surface));
 }
 
@@ -4946,7 +4958,7 @@ button.share-badge[data-public]:hover {
   flex-wrap: wrap;
   gap: 8px;
   padding: 9px 10px 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--hover);
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -4993,7 +5005,7 @@ button.share-badge[data-public]:hover {
 
 .chat-composer:focus-within {
   border-color: var(--board-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-accent) 22%, transparent);
+  box-shadow: var(--ring-focus);
 }
 
 .chat-input {
@@ -5091,7 +5103,7 @@ button.share-badge[data-public]:hover {
   width: 16px;
   height: 16px;
   margin-top: 1px;
-  border-radius: 5px;
+  border-radius: var(--radius-s);
   background: color-mix(in srgb, var(--board-accent) 14%, transparent);
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
   font-family: var(--mono);
@@ -5106,7 +5118,7 @@ button.share-badge[data-public]:hover {
   margin: 0;
   padding: 4px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
   list-style: none;
@@ -5119,7 +5131,7 @@ button.share-badge[data-public]:hover {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: transparent;
   color: var(--board-fg);
   font: inherit;
@@ -5269,7 +5281,7 @@ button.share-badge[data-public]:hover {
   min-width: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--board-border) 80%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--hover);
 }
 
@@ -5292,7 +5304,7 @@ button.share-badge[data-public]:hover {
   height: 22px;
   padding: 0 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: transparent;
   color: var(--board-muted);
   font: inherit;
@@ -5393,7 +5405,7 @@ button.share-badge[data-public]:hover {
 .routine-meter {
   height: 6px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--hover);
 }
 
@@ -5420,7 +5432,7 @@ button.share-badge[data-public]:hover {
   gap: 6px;
   padding: 22px 18px;
   border: 1px dashed var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   color: var(--board-muted);
   font-size: var(--fs-m);
   text-align: center;
@@ -5431,7 +5443,7 @@ button.share-badge[data-public]:hover {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   list-style: none;
 }
 
@@ -5476,7 +5488,7 @@ button.share-badge[data-public]:hover {
 .routine-quiet {
   flex: none;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--board-muted);
   font-size: var(--fs-xs);
@@ -5594,7 +5606,7 @@ button.share-badge[data-public]:hover {
 .switch span {
   width: 100%;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-fg) 18%, var(--board-surface));
   transition: background-color 0.15s;
   pointer-events: none;
@@ -5651,7 +5663,7 @@ button.share-badge[data-public]:hover {
   display: inline-flex;
   justify-self: start;
   padding: 3px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--hover);
 }
 
@@ -5669,7 +5681,7 @@ button.share-badge[data-public]:hover {
 .segmented span {
   display: block;
   padding: 5px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
@@ -5738,7 +5750,7 @@ button.share-badge[data-public]:hover {
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--board-border);
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   color: var(--board-muted);
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
@@ -5772,7 +5784,7 @@ button.share-badge[data-public]:hover {
 .routine-quiet-option {
   padding: 10px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .routine-quiet-option .share-option-name,
@@ -6055,19 +6067,19 @@ button.share-badge[data-public]:hover {
   width: fit-content;
   margin-left: -8px;
   padding: 4px 12px 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 :root[data-backdrop] .now-reason {
   margin: 0;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 :root[data-backdrop] .conn {
   height: 26px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 :root[data-backdrop] .ws-offline {
@@ -6241,7 +6253,7 @@ button.share-badge[data-public]:hover {
   gap: 9px;
   min-height: 34px;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   color: var(--board-fg);
   font-size: var(--fs-m);
   line-height: 1.3;
@@ -6536,7 +6548,7 @@ button.share-badge[data-public]:hover {
   min-width: 0;
   padding: 6px 6px 8px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
@@ -6551,7 +6563,7 @@ button.share-badge[data-public]:hover {
 
 .style-card[aria-checked='true'] {
   border-color: var(--board-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--board-accent) 30%, transparent);
+  box-shadow: var(--ring-chosen);
 }
 
 .style-sample {
@@ -6562,7 +6574,7 @@ button.share-badge[data-public]:hover {
   margin-bottom: 4px;
   padding: 7px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
 }
 
 .style-tile {
@@ -6654,7 +6666,7 @@ button.share-badge[data-public]:hover {
   width: auto;
   height: 28px;
   padding: 0 10px 0 26px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background:
     radial-gradient(circle at 13px 50%, var(--swatch) 7px, transparent 7.5px),
     var(--board-surface);
@@ -6731,7 +6743,7 @@ button.share-badge[data-public]:hover {
   min-width: 0;
   padding: 4px 2px 6px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: transparent;
   color: var(--board-fg);
   font: inherit;
@@ -6759,7 +6771,7 @@ button.share-badge[data-public]:hover {
 
 .background-option[aria-checked='true'] {
   border-color: var(--board-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--board-accent) 28%, transparent);
+  box-shadow: var(--ring-chosen);
 }
 
 .background-swatch {
@@ -6767,7 +6779,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 100%;
   aspect-ratio: 4 / 3;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--board-bg);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-muted);
@@ -6887,7 +6899,7 @@ button.share-badge[data-public]:hover {
 .internet-levels {
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .internet-level {
@@ -6982,7 +6994,7 @@ button.share-badge[data-public]:hover {
   max-width: 100%;
   padding: 1px 2px 1px 9px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-s);
 }
 
@@ -7019,7 +7031,7 @@ button.share-badge[data-public]:hover {
   align-items: baseline;
   gap: 8px;
   padding: 9px 11px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-warning) 10%, transparent);
   color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
   font-size: var(--fs-m);
@@ -7196,7 +7208,7 @@ button.share-badge[data-public]:hover {
   top: 7px;
   right: 40px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-accent);
   color: var(--board-accent-fg);
   font-size: var(--fs-s);
@@ -7215,7 +7227,7 @@ button.share-badge[data-public]:hover {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   box-shadow: 0 0 0 1px var(--board-border);
   color: var(--board-danger);
@@ -7234,7 +7246,7 @@ button.share-badge[data-public]:hover {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--board-accent);
   color: var(--board-accent-fg);
   cursor: nwse-resize;
@@ -7380,7 +7392,7 @@ button.share-badge[data-public]:hover {
   margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
   font-size: var(--fs-m);
 }
@@ -7429,7 +7441,7 @@ button.share-badge[data-public]:hover {
   margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -7465,7 +7477,7 @@ button.share-badge[data-public]:hover {
   gap: 7px;
   margin: 4px 0 0;
   padding: 7px 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: color-mix(in srgb, var(--board-warning) 11%, transparent);
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-s);
@@ -7491,7 +7503,7 @@ button.share-badge[data-public]:hover {
   gap: 8px;
   margin: 0;
   padding: 7px 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: color-mix(in srgb, var(--board-warning) 10%, transparent);
 }
 
@@ -7524,7 +7536,7 @@ button.share-badge[data-public]:hover {
   margin: 0;
   padding: 6px 8px;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--board-surface);
   box-shadow: inset 0 0 0 1px var(--board-border);
   font: var(--fs-s)/1.45 var(--mono, ui-monospace, monospace);
@@ -7547,7 +7559,7 @@ button.share-badge[data-public]:hover {
 /* What an agent changed since the user allowed it: before, then now. */
 .routine-proposal-changes {
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--board-surface);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
 }
@@ -8050,7 +8062,7 @@ pre.routine-change-before {
   align-self: center;
   height: 20px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
   font-size: var(--fs-xs);
@@ -8191,7 +8203,7 @@ pre.routine-change-before {
   height: 24px;
   padding: 0 9px 0 7px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
   font: inherit;
@@ -8298,7 +8310,7 @@ pre.routine-change-before {
   align-items: flex-start;
   gap: 8px;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-family: var(--mono);
   font-size: var(--fs-m);
@@ -8444,7 +8456,7 @@ pre.routine-change-before {
   gap: 8px;
   padding: 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--subtle);
 }
 
@@ -8493,7 +8505,7 @@ pre.routine-change-before {
   height: 26px;
   padding: 0 4px 0 10px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   font-size: var(--fs-s);
 }
@@ -8535,7 +8547,7 @@ pre.routine-change-before {
   display: grid;
   gap: 4px;
   padding: 8px 11px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 9%, transparent);
   font-size: var(--fs-m);
 }
@@ -8718,7 +8730,7 @@ pre.routine-change-before {
   max-width: calc(100vw - 32px);
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-warning) 10%, var(--board-surface));
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
@@ -8813,7 +8825,7 @@ pre.routine-change-before {
   gap: 7px;
   margin: 0;
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -8839,7 +8851,7 @@ pre.routine-change-before {
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--board-surface);
 }
 
@@ -8927,7 +8939,7 @@ pre.routine-change-before {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: color-mix(in srgb, var(--board-danger) 7%, var(--subtle));
   font-size: var(--fs-m);
 }
@@ -9016,7 +9028,7 @@ pre.routine-change-before {
   padding: 0 8px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
@@ -9044,7 +9056,7 @@ pre.routine-change-before {
   gap: 6px;
   padding: 12px 14px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
 }
 
@@ -9109,7 +9121,7 @@ pre.routine-change-before {
   display: block;
   overflow-x: auto;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--subtle);
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -9240,7 +9252,7 @@ pre.routine-change-before {
 .tile-job-bar {
   height: 4px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 16%, transparent);
 }
 
@@ -9445,7 +9457,7 @@ pre.routine-change-before {
   gap: 6px;
   padding: 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .allowance-head {
@@ -9460,7 +9472,7 @@ pre.routine-change-before {
   display: flex;
   height: 8px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--hover);
 }
 
@@ -9517,7 +9529,7 @@ pre.routine-change-before {
   gap: 7px;
   margin: 2px 0 0;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-warning) 11%, transparent);
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-m);
@@ -9567,7 +9579,7 @@ pre.routine-change-before {
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .database-table-head {
@@ -9605,7 +9617,7 @@ pre.routine-change-before {
   gap: 5px;
   max-width: 100%;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   background: var(--hover);
   font-family: var(--mono);
   font-size: var(--fs-xs);
@@ -9639,7 +9651,7 @@ pre.routine-change-before {
   display: grid;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   background: var(--hover);
   font-size: var(--fs-m);
 }
@@ -9737,7 +9749,7 @@ pre.routine-change-before {
     flex-shrink: 0;
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
   }
 
   /* In a strip of its own, the button keeps the strip low; its tap still covers 44 pixels. */
@@ -9800,7 +9812,7 @@ pre.routine-change-before {
     width: 44px;
     min-width: 28px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
   }
 
   /*
@@ -10125,7 +10137,7 @@ pre.routine-change-before {
     bottom: 2px;
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
   }
 
   .arrange-hint-pointer {
@@ -10285,7 +10297,7 @@ pre.routine-change-before {
   grid-template-columns: 18px minmax(0, 1fr);
   gap: 2px 10px;
   padding: 11px 13px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-accent) 22%, var(--board-border));
   font-size: var(--fs-m);
@@ -10337,7 +10349,7 @@ pre.routine-change-before {
 .choices {
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .choice {
@@ -10815,7 +10827,7 @@ button.ws-offline:hover {
   min-height: 30px;
   padding: 5px 11px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
   color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
   font: inherit;
@@ -10860,7 +10872,7 @@ button.ws-offline:hover {
   gap: 8px;
   min-width: 0;
   padding: 11px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--board-success) 9%, var(--board-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-success) 28%, var(--board-border));
 }
@@ -10908,7 +10920,7 @@ button.ws-offline:hover {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   list-style: none;
 }
 
@@ -10936,7 +10948,7 @@ button.ws-offline:hover {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   box-shadow: inset 0 0 0 1px var(--board-border);
   color: var(--board-muted);
@@ -10977,7 +10989,7 @@ button.ws-offline:hover {
   justify-self: start;
   margin-top: 4px;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--hover);
   color: var(--board-muted);
   font-size: var(--fs-s);
@@ -11005,7 +11017,7 @@ button.ws-offline:hover {
   gap: 8px;
   margin-top: 8px;
   padding: 9px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 7%, transparent);
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -11105,7 +11117,7 @@ button.ws-offline:hover {
   gap: 6px;
   margin-top: 8px;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 6%, transparent);
 }
 
@@ -11349,7 +11361,7 @@ button.ws-offline:hover {
 
 .gallery-card[data-starter] .gallery-by {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   /*
    * Text at AA on the tinted pill in every style, with every accent the page offers (the contrast
    * style: AAA); hub/test/starter-badge.test.ts reads both shares from here and checks them.
@@ -11475,7 +11487,7 @@ button.ws-offline:hover {
   width: 28px;
   height: 28px;
   margin-bottom: 2px;
-  border-radius: 9px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-accent);
 }
@@ -11521,7 +11533,7 @@ button.ws-offline:hover {
   gap: 6px;
   padding: 10px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
 }
 
@@ -11626,7 +11638,7 @@ button.ws-offline:hover {
   gap: 6px;
   margin: 0;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--board-danger) 8%, transparent);
   color: color-mix(in srgb, var(--board-danger) 70%, var(--board-fg));
   font-size: var(--fs-m);
@@ -11654,7 +11666,7 @@ button.ws-offline:hover {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
   font-size: var(--fs-m);
   line-height: 1.5;
@@ -11677,7 +11689,7 @@ button.ws-offline:hover {
 .code-file {
   min-width: 0;
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   background: var(--subtle);
 }
 
@@ -12001,7 +12013,7 @@ summary.code-file-name {
 .frame-cover span {
   padding: 5px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
@@ -12281,7 +12293,7 @@ summary.code-file-name {
     min-width: 28px;
     height: 44px;
     margin: 0 0 0 -6px;
-    border-radius: 12px;
+    border-radius: var(--radius-xl);
   }
 
   @container (max-width: 300px) {
@@ -12317,7 +12329,7 @@ summary.code-file-name {
   height: 22px;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--board-accent) 32%, var(--board-border));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 10%, transparent);
   color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
   font: inherit;
@@ -12379,7 +12391,7 @@ summary.code-file-name {
   flex: none;
   padding: 4px 10px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-muted);
   font: inherit;
@@ -12410,7 +12422,7 @@ summary.code-file-name {
   height: 26px;
   padding: 0;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-muted);
   cursor: pointer;
@@ -12473,7 +12485,7 @@ summary.code-file-name {
   min-width: 0;
   overflow: hidden;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-fg) 7%, transparent);
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
@@ -12532,7 +12544,7 @@ summary.code-file-name {
 .subboard-count {
   flex: none;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--board-accent) 12%, transparent);
   color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
   font-size: var(--fs-s);
@@ -12590,7 +12602,7 @@ summary.code-file-name {
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--board-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
@@ -12621,7 +12633,7 @@ summary.code-file-name {
   height: 26px;
   padding: 0 8px;
   border: 1px solid var(--board-accent);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--board-surface);
   color: var(--board-fg);
   font: inherit;
@@ -12681,7 +12693,7 @@ summary.code-file-name {
 .project-update-card,
 .project-item {
   border: 1px solid var(--board-border);
-  border-radius: 10px;
+  border-radius: var(--radius-l);
   padding: 10px 12px;
   background: var(--subtle);
   overflow-wrap: anywhere;
@@ -12699,7 +12711,7 @@ summary.code-file-name {
   font: 12px/1.4 var(--mono);
   white-space: pre;
   background: var(--board-surface);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
 }
 .project-subjects ul,
 .project-files {
@@ -12730,7 +12742,7 @@ summary.code-file-name {
   column-gap: 8px;
   padding: 8px 12px;
   border: 1px solid var(--board-border);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 }
 
 .given-file-icon {
