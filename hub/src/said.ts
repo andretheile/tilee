@@ -239,6 +239,24 @@ export const HUB_SAID = {
   // The manifest's word that the tile is made to know its people.
   'problem.people_not_true': '"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored',
   'problem.people_kind': 'an embed or a site cannot know its people; "people" is ignored',
+  'problem.runs_at_name': "runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is",
+  'problem.runs_at_no_refresh': "runsAt says where a refresh script runs, and this tile has none; it is ignored",
+  'problem.reaches_without_runs_at': "reaches is read only with runsAt; it is ignored",
+  'problem.runs_at_while_asleep': "a tile that runs at a connector never wakes the workspace, so whileAsleep is ignored",
+  'problem.runs_at_queries': "the queries of a tile that runs at a connector read the workspace database, which its script at the connector cannot write",
+  'problem.runs_at_database': "a connector has no database, so a tile that runs there cannot use one (refresh.database); its script runs nowhere until that goes",
+  'problem.runs_at_files': "a connector has no file space, so a tile that runs there cannot write one (refresh.files); its script runs nowhere until that goes",
+  'problem.runs_at_project': "a connector runs no project, so a tile that runs there cannot name one; its script runs nowhere until that goes",
+  'problem.runs_at_connect': "a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes",
+  'problem.runs_at_jobs': "a connector runs refresh scripts only, so a tile that runs there cannot have jobs yet; its script runs nowhere until they go",
+  'problem.runs_at_reaches': "reaches is a list of at most 8 places such as [{ \"name\": \"plug\", \"label\": \"The plug's address\" }], each name lower-case letters, digits and _, starting with a letter, at most 24 characters, once, and each label text of at most 80 characters; never an address. The script runs nowhere until it is one",
+  'problem.connector_missing': "this tile runs at the connector \"{connector}\", which you do not have: make it in Settings, Connectors",
+  'problem.connector_too_many': "the connector \"{connector}\" runs at most {n} tile, so this one runs nowhere|the connector \"{connector}\" runs at most {n} tiles, so this one runs nowhere",
+  'problem.connector_no_files': "this tile runs at the connector \"{connector}\"; the workspace has not sent its files yet",
+  'problem.connector_waits': "this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board",
+  'problem.connector_changed': "the files of this tile changed: the connector \"{connector}\" runs nothing of it until you say yes to them on the board",
+  'problem.connector_offline': "this tile runs at the connector \"{connector}\", which is not connected; nothing of it runs until it is",
+  'problem.refresh_failed': "its refresh script failed at its last run: {message}",
   'problem.site_html': 'a site shows the files of sites/{name}/, not a document; this file is ignored',
   'problem.site_missing': 'the site "{name}" has not reached the hub: sites/{name}/ is missing, or bin/board check names what keeps it out',
   'problem.not_shared_local': '{ref} is not shared with you: sharing needs a hub in server mode',
@@ -301,6 +319,8 @@ export const HUB_SAID = {
   // --- A workspace of one's own ------------------------------------------------------------------
   'workspace.connected':
     'A workspace of your own was connected to your board with a new token. Whoever runs it sees your chats with the agents, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.',
+  'workspace.connector_connected':
+    "Your connector \"{name}\" was connected for the first time with its token. It runs the scripts of the tiles you said yes to, with their secrets, in your home network. If this was not you, remove it in Settings, Connectors.",
   'workspace.uploads_full':
     "Your workspace's last upload was not taken: its snapshots, sites and history, with the files and pictures it gave you, would keep {holds} on the hub, and at most {limit} may be kept. Your board here stays as it was until an upload fits: make a site or the board smaller, remove a site, or delete a file it gave you (Settings, Database).",
   'workspace.handover_waits':

@@ -298,6 +298,24 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.people_not_true': () =>
     t('"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored'),
   'problem.people_kind': () => t('an embed or a site cannot know its people; "people" is ignored'),
+  'problem.runs_at_name': () => t("runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is"),
+  'problem.runs_at_no_refresh': () => t("runsAt says where a refresh script runs, and this tile has none; it is ignored"),
+  'problem.reaches_without_runs_at': () => t("reaches is read only with runsAt; it is ignored"),
+  'problem.runs_at_while_asleep': () => t("a tile that runs at a connector never wakes the workspace, so whileAsleep is ignored"),
+  'problem.runs_at_queries': () => t("the queries of a tile that runs at a connector read the workspace database, which its script at the connector cannot write"),
+  'problem.runs_at_database': () => t("a connector has no database, so a tile that runs there cannot use one (refresh.database); its script runs nowhere until that goes"),
+  'problem.runs_at_files': () => t("a connector has no file space, so a tile that runs there cannot write one (refresh.files); its script runs nowhere until that goes"),
+  'problem.runs_at_project': () => t("a connector runs no project, so a tile that runs there cannot name one; its script runs nowhere until that goes"),
+  'problem.runs_at_connect': () => t("a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes"),
+  'problem.runs_at_jobs': () => t("a connector runs refresh scripts only, so a tile that runs there cannot have jobs yet; its script runs nowhere until they go"),
+  'problem.runs_at_reaches': () => t("reaches is a list of at most 8 places such as [{ \"name\": \"plug\", \"label\": \"The plug's address\" }], each name lower-case letters, digits and _, starting with a letter, at most 24 characters, once, and each label text of at most 80 characters; never an address. The script runs nowhere until it is one"),
+  'problem.connector_missing': (v) => t("this tile runs at the connector \"{connector}\", which you do not have: make it in Settings, Connectors", v),
+  'problem.connector_too_many': (v) => t("the connector \"{connector}\" runs at most {n} tile, so this one runs nowhere|the connector \"{connector}\" runs at most {n} tiles, so this one runs nowhere", v),
+  'problem.connector_no_files': (v) => t("this tile runs at the connector \"{connector}\"; the workspace has not sent its files yet", v),
+  'problem.connector_waits': (v) => t("this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board", v),
+  'problem.connector_changed': (v) => t("the files of this tile changed: the connector \"{connector}\" runs nothing of it until you say yes to them on the board", v),
+  'problem.connector_offline': (v) => t("this tile runs at the connector \"{connector}\", which is not connected; nothing of it runs until it is", v),
+  'problem.refresh_failed': (v) => t("its refresh script failed at its last run: {message}", v),
   'problem.site_html': (v) => t('a site shows the files of sites/{name}/, not a document; this file is ignored', v),
   'problem.site_missing': (v) => t('the site "{name}" has not reached the hub: sites/{name}/ is missing, or bin/board check names what keeps it out', v),
   'problem.not_shared_local': (v) => t('{ref} is not shared with you: sharing needs a hub in server mode', v),
@@ -356,6 +374,8 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'workspace.failed': (v) => t("Your workspace couldn't be set up. The person who runs {app} has been told and will fix it.", v),
   'workspace.connected': () =>
     t('A workspace of your own was connected to your board with a new token. Whoever runs it sees your chats with the agents, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.'),
+  'workspace.connector_connected': (v) =>
+    t("Your connector \"{name}\" was connected for the first time with its token. It runs the scripts of the tiles you said yes to, with their secrets, in your home network. If this was not you, remove it in Settings, Connectors.", v),
   'workspace.uploads_full': (v) =>
     t("Your workspace's last upload was not taken: its snapshots, sites and history, with the files and pictures it gave you, would keep {holds} on the hub, and at most {limit} may be kept. Your board here stays as it was until an upload fits: make a site or the board smaller, remove a site, or delete a file it gave you (Settings, Database).", v),
   'workspace.handover_waits': (v) =>

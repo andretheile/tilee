@@ -118,7 +118,9 @@ type TriggerRequest =
       project?: { name: string; lockSha256: string };
     }
   /** The person asks for the checksums of the kept originals again (none named: all). */
-  | { type: 'kept-verify'; refs?: string[] };
+  | { type: 'kept-verify'; refs?: string[] }
+  /** A connector's tiles, or their addresses, changed: it asks for them again (GET /api/connector/tiles). */
+  | { type: 'tiles' };
 type Trigger = TriggerRequest & { id: string };
 
 /**
@@ -241,6 +243,7 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'sync':
     case 'sleep':
     case 'kept-verify':
+    case 'tiles':
       break;
   }
   return record;

@@ -44,6 +44,12 @@ export class PairingNotices {
     mail.queueNotice('workspace-connected', address, accounts.language(user) ?? 'en', { handle: user, time });
   }
 
+  /** A connector's token was used for the first time: the board says so (no mail: the connector sees no chat). */
+  connectorFirstUse(user: string, name: string): void {
+    this.#options.log(`connector.first-use @${user} ${name}`);
+    this.#options.chat().notice(user, 'assistant', say('workspace.connector_connected', { name }), 'workspace');
+  }
+
   /**
    * An upload of the workspace was refused for UPLOADS_LIMIT_MB, the
    * first time since one was last taken. The runner takes the refusal as final, so the board says what
