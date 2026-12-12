@@ -116,7 +116,7 @@ describe('who may start a check (refusals first)', () => {
   it('one check at a time, and none while signed out, paused, out of time, offline or while a run is going', async () => {
     const codes = async (agent = 'claude') => (await start(agent)).body.error?.code ?? 'started';
     // Signed out, and not installed.
-    expect(await codes('cursor')).toBe('not_installed');
+    expect(await codes('grok')).toBe('not_installed');
     await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn({ claude: { ...REPORT.agents.claude, signedIn: false, method: null } }) });
     expect(await codes()).toBe('not_signed_in');
     await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn() });
@@ -424,7 +424,8 @@ describe('a point that is not built', () => {
     models: [],
     ...change,
   });
-  const cursor = (change: Record<string, unknown> = {}) => ({ installed: true, version: '2026.11.20', signedIn: null, method: null, expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, models: [], ...change });
+  // OpenCode run the first way (separationRev 1), whose three points are not built.
+  const openCodeFirst = (change: Record<string, unknown> = {}) => ({ installed: true, version: '1.19.0', signedIn: null, method: null, expiresAt: null, detail: '', internetLevels: ['off', 'open'], separationRev: 1, models: [], ...change });
   const reportAgents = async (agents: Record<string, unknown>) => expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn(agents) })).status).toBe(200);
   const level = async (assistant: string) => expect((await world.api('PUT', '/api/agents/models', { as: 'alice', body: { internet: { assistant } } })).status).toBe(200);
   const separation = async (agent: string) => (await agents()).agents[agent as 'claude']!.separation;
@@ -434,40 +435,40 @@ describe('a point that is not built', () => {
   };
 
   it('says "not_built" for each such point, at every level, and a check of an agent with nothing a check could confirm is refused', async () => {
-    await reportAgents({ cursor: cursor() });
+    await reportAgents({ opencode: openCodeFirst() });
     for (const at of ['off', 'search', 'sites']) {
       await level(at);
-      expect(await separation('cursor'), at).toMatchObject({ commands: 'not_built', tools: 'not_built', network: 'not_built', internet: at });
-      expect(await code('cursor'), at).toBe('409 nothing_to_check');
+      expect(await separation('opencode'), at).toMatchObject({ commands: 'not_built', tools: 'not_built', network: 'not_built', internet: at });
+      expect(await code('opencode'), at).toBe('409 nothing_to_check');
     }
     // At `open` the third point is the user's choice, as for every agent; there is still nothing to confirm.
     await level('open');
-    expect(await separation('cursor')).toMatchObject({ commands: 'not_built', tools: 'not_built', network: 'open' });
-    const refused = await start('cursor');
-    expect(refused.body.error.message).toBe('a check cannot confirm anything of Cursor in your workspace: each point is not built yet, not possible with it, or open by your choice');
+    expect(await separation('opencode')).toMatchObject({ commands: 'not_built', tools: 'not_built', network: 'open' });
+    const refused = await start('opencode');
+    expect(refused.body.error.message).toBe('a check cannot confirm anything of OpenCode in your workspace: each point is not built yet, not possible with it, or open by your choice');
     expect(triggers('agent-check')).toEqual([]);
   });
 
   it('is refused in its place: after offline, not protected, a check going and not installed; before paused, signed out and a run going', async () => {
     await level('off');
     // Not installed comes first: without a report there is no way of running it to judge.
-    expect(await code('cursor')).toBe('409 not_installed');
-    await reportAgents({ cursor: cursor({ signedIn: false }) });
-    expect(await code('cursor')).toBe('409 nothing_to_check');
-    await reportAgents({ cursor: cursor() });
-    await world.api('POST', '/api/agents/cursor/pause', { as: 'alice', body: { hours: null } });
-    expect(await code('cursor')).toBe('409 nothing_to_check');
-    await world.api('POST', '/api/agents/cursor/resume', { as: 'alice' });
+    expect(await code('opencode')).toBe('409 not_installed');
+    await reportAgents({ opencode: openCodeFirst({ signedIn: false }) });
+    expect(await code('opencode')).toBe('409 nothing_to_check');
+    await reportAgents({ opencode: openCodeFirst() });
+    await world.api('POST', '/api/agents/opencode/pause', { as: 'alice', body: { hours: null } });
+    expect(await code('opencode')).toBe('409 nothing_to_check');
+    await world.api('POST', '/api/agents/opencode/resume', { as: 'alice' });
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'hello' } })).status).toBe(202);
     const run = await waitFor(() => triggers('agent-run')[0]);
-    expect(await code('cursor')).toBe('409 nothing_to_check');
+    expect(await code('opencode')).toBe('409 nothing_to_check');
     await world.api('POST', `/api/workspace/runs/${run.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'ok', error: null, commit: null }] } });
     // A check of another agent going, and a workspace that is not protected or offline, come first.
     await started();
-    expect(await code('cursor')).toBe('409 check_in_progress');
+    expect(await code('opencode')).toBe('409 check_in_progress');
     await secretsReport('alice', false);
-    expect(await code('cursor')).toBe('409 workspace_not_protected');
-    expect((await start('cursor', 'bob')).body.error.code).toBe('workspace_offline');
+    expect(await code('opencode')).toBe('409 workspace_not_protected');
+    expect((await start('opencode', 'bob')).body.error.code).toBe('workspace_offline');
   });
 
   it('Antigravity at separationRev 1: its commands and tools are not built, and its search not possible at off; a check only where its third point can be confirmed', async () => {
@@ -729,7 +730,7 @@ describe('what each CLI cannot do at all, and what is not built for it', () => {
   it.each([
     ['claude', 'claude.ts'],
     ['codex', 'codex.ts'],
-    ['cursor', 'cursor.ts'],
+    ['grok', 'grok.ts'],
     ['antigravity', 'antigravity.ts'],
     ['copilot', 'copilot.ts'],
     ['opencode', 'opencode.ts'],
@@ -741,15 +742,14 @@ describe('what each CLI cannot do at all, and what is not built for it', () => {
   });
 
   it('take a number from its entry on', () => {
-    expect(separationPoints(SEPARATION_NOT_BUILT, 'cursor', 1)).toEqual(['commands', 'tools', 'network']);
-    expect(separationPoints(SEPARATION_NOT_BUILT, 'cursor', 7)).toEqual(['commands', 'tools', 'network']);
+    expect(separationPoints(SEPARATION_NOT_BUILT, 'opencode', 7)).toEqual([]);
     expect(separationPoints(SEPARATION_NOT_BUILT, 'antigravity', 1)).toEqual(['commands', 'tools']);
     expect(separationPoints(SEPARATION_NOT_POSSIBLE, 'antigravity', 1)).toEqual(['network']);
     for (const rev of [2, 3]) {
       expect(separationPoints(SEPARATION_NOT_BUILT, 'antigravity', rev)).toEqual([]);
       expect(separationPoints(SEPARATION_NOT_POSSIBLE, 'antigravity', rev)).toEqual([]);
     }
-    for (const agent of ['claude', 'codex', 'copilot'] as const) {
+    for (const agent of ['claude', 'codex', 'grok', 'copilot'] as const) {
       for (const rev of [1, 2]) expect([...separationPoints(SEPARATION_NOT_BUILT, agent, rev), ...separationPoints(SEPARATION_NOT_POSSIBLE, agent, rev)]).toEqual([]);
     }
     // OpenCode's first way counts as not built; its second is the one confirmed against the real 1.19.6.

@@ -23,7 +23,7 @@ afterEach(async () => {
   cleanupTmp();
 });
 
-const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, cursor: 1004, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, repoGroup: 1100, memoryGroup: 1101 };
+const ids: UserIds = { runner: 1001, cli: { claude: 1002, codex: 1003, grok: 1013, agy: 1005, copilot: 1011, opencode: 1012 }, work: 1006, quiet: 1007, script: 1008, repoGroup: 1100, memoryGroup: 1101 };
 const builder: RunPlace = { run: 'run_b', mode: 'builder', agent: 'claude', pids: [500], token: 'br_builder' };
 const assistant: RunPlace = { run: 'run_a', mode: 'assistant', agent: 'claude', pids: [600, 610], token: 'br_assistant' };
 const codexRun: RunPlace = { run: 'run_c', mode: 'assistant', agent: 'codex', pids: [700], token: 'br_codex' };
@@ -291,7 +291,7 @@ describe('one run of a kind at a time', () => {
 describe('pieces the container relies on', () => {
   it('reads the users and groups of the image', () => {
     const dir = tmpDir();
-    write(dir, 'passwd', ['root:x:0:0::/root:/bin/sh', 'runner:x:1001:1001::/home/runner:/usr/sbin/nologin', 'claude:x:1002:1002::/home/claude:/bin/bash', 'codex:x:1003:1003::/home/codex:/bin/bash', 'cursor:x:1004:1004::/home/cursor:/bin/bash', 'agy:x:1005:1005::/home/agy:/bin/bash', 'copilot:x:1011:1011::/home/copilot:/opt/board/shim/bash', 'opencode:x:1012:1012::/home/opencode:/opt/board/shim/bash', 'work:x:1006:1006::/home/work:/bin/bash', 'quiet:x:1007:1007::/home/quiet:/bin/bash', 'script:x:1008:1008::/home/script:/usr/sbin/nologin'].join('\n'));
+    write(dir, 'passwd', ['root:x:0:0::/root:/bin/sh', 'runner:x:1001:1001::/home/runner:/usr/sbin/nologin', 'claude:x:1002:1002::/home/claude:/bin/bash', 'codex:x:1003:1003::/home/codex:/bin/bash', 'grok:x:1013:1013::/home/grok:/opt/board/shim/bash', 'agy:x:1005:1005::/home/agy:/bin/bash', 'copilot:x:1011:1011::/home/copilot:/opt/board/shim/bash', 'opencode:x:1012:1012::/home/opencode:/opt/board/shim/bash', 'work:x:1006:1006::/home/work:/bin/bash', 'quiet:x:1007:1007::/home/quiet:/bin/bash', 'script:x:1008:1008::/home/script:/usr/sbin/nologin'].join('\n'));
     write(dir, 'group', ['repo:x:1100:runner,claude', 'memory:x:1101:runner'].join('\n'));
     expect(readUserIds(path.join(dir, 'passwd'), path.join(dir, 'group'))).toEqual(ids);
     // The projects' users, in order, as long as they follow one another.

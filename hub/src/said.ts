@@ -28,6 +28,8 @@ export const HUB_SAID = {
   'chat.offers_only': 'I found something in the gallery that may fit.',
   'chat.signed_in': 'Signed in to {agent} again. Send your message again to go on.',
   'chat.took_over': '{agent} answers the chat now, because {from} was signed out. Routines do not run with {agent} until you choose it.',
+  'chat.agent_gone': '{next} takes the place of {agent} here: sign in to it in Settings, Agent sign-in, to choose it.',
+  'chat.agent_not_offered': '{agent} is not offered here, so this run did not finish. Choose another agent and send your message again.',
   'chat.auth': 'Your sign-in to {agent} has ended. Sign in again, then send your message again.',
   'chat.policy':
     'The organisation that pays for your subscription has switched {agent} off for your account, so it cannot answer. Its administrators can allow it again; until then, choose another agent in Settings, Agent sign-in.',

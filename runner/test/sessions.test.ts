@@ -20,7 +20,7 @@ describe('SessionStore', () => {
     fs.writeFileSync(file, JSON.stringify({
       version: 1,
       conversations: {
-        main: { updatedAt: '', agents: { claude: '--dangerously-skip-permissions', codex: '-c', cursor: 'a b', antigravity: 42 } },
+        main: { updatedAt: '', agents: { claude: '--dangerously-skip-permissions', codex: '-c', grok: 'a b', antigravity: 42 } },
         other: { updatedAt: '', agents: { claude: 'ok-id_1.2:3' } },
         toString: { updatedAt: '', agents: {} },
       },
@@ -28,7 +28,7 @@ describe('SessionStore', () => {
     const store = new SessionStore(file);
     expect(store.get('main', 'claude')).toBeNull();
     expect(store.get('main', 'codex')).toBeNull();
-    expect(store.get('main', 'cursor')).toBeNull();
+    expect(store.get('main', 'grok')).toBeNull();
     expect(store.get('main', 'antigravity')).toBeNull();
     expect(store.get('other', 'claude')).toBe('ok-id_1.2:3');
     expect(store.get('constructor', 'claude')).toBeNull();

@@ -33,7 +33,7 @@ import { CodeError, EcdhKey, SECRET_INFO, type EncryptedCode, type PublicJwk } f
 
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** Names a secret may not have, so that it can never replace a login or change how a tool runs. */
-const RESERVED_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'] as const;
+const RESERVED_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'] as const;
 const RESERVED_NAMES = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'] as const;
 export const MAX_SECRETS = 50;
 /** "a value has at most 8 KB": 8,192 bytes of UTF-8. */

@@ -679,7 +679,7 @@ export interface WidgetConnect {
 /** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
 export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 /** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
-export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
+export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
 /** Names a secret may not have. */
 export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
 /** At most this many secrets per workspace. */
@@ -1159,6 +1159,61 @@ export interface InvitationsResponse {
 /** The administrators' list names at most this many persons who have not accepted the terms. */
 export const TERMS_LIST_SHOWN = 50;
 
+/**
+ * How an account came to the server, as far as the hub knows: by an invitation (`by`: the
+ * administrator who made it in the page, null for one made with the admin command; `recorded` false
+ * where the invitation's record went 90 days after it was used and only the account's onboarding
+ * says an invitation made it), by registering itself, or as a page account (made by its first
+ * manager, or by the admin command).
+ */
+export type AccountCame = { how: 'invitation'; by: string | null; recorded: boolean } | { how: 'registration' } | { how: 'page' };
+
+/** One account on the hub, as the administrators' list "Accounts" shows it. */
+export interface AdminAccount {
+  handle: string;
+  name: string;
+  kind: AccountKind;
+  /** A page account's managers, its owner (the longest-standing) first; empty for a person. */
+  managers: string[];
+  /** The account's address; the hub keeps one only once it is confirmed. Null: none. */
+  address: { display: string; confirmedAt: string } | null;
+  came: AccountCame;
+  createdAt: string;
+  workspace: {
+    mode: UserWorkspaceMode;
+    /** Where the hub knows it (a workspace the server runs, with a provisioner): its state of sleep. */
+    sleep: SleepState | null;
+    /** When its runner was last heard from; null: never. */
+    runnerSeen: string | null;
+  };
+  /** When a session of it (for a page account: one acting for it) was last used; null when none is left. */
+  lastSeen: string | null;
+  state: 'active' | 'suspended' | 'deleting';
+  /** Named in ADMINS. */
+  admin: boolean;
+}
+
+/** `GET /api/admin/accounts`: every account on the hub, newest first. */
+export interface AdminAccountsResponse {
+  accounts: AdminAccount[];
+  /** MAX_ACCOUNTS. */
+  maxAccounts: number;
+}
+
+/** `GET /api/admin/accounts/:handle/deletion`: what a deletion of the account takes with it, or why it is refused. */
+export interface AdminDeletionPreview {
+  handle: string;
+  kind: AccountKind;
+  /** The page accounts whose last manager it is: they go with it (the admin command's --with-page-accounts). */
+  pageAccounts: string[];
+  /** Its workspace's mode, and the page accounts' (a workspace the server made is removed, or waits in the removals). */
+  workspaces: { handle: string; mode: UserWorkspaceMode }[];
+  /** How many of its tiles (and its page accounts') are shared with others: with lists, everyone on the server, on a page or by a public link. */
+  sharedTiles: number;
+  /** Why the hub refuses it, in the admin command's words; null when it may be deleted. */
+  refusal: { code: string; message: string } | null;
+}
+
 /** `POST /api/admin/invitations` (201): the link is in this answer and nowhere else, ever. */
 export interface NewInvitationResponse {
   invitation: Invitation;
@@ -1183,7 +1238,7 @@ export interface OnboardingResponse {
  * The agents /welcome offers: those with a guided sign-in, in the page's
  * order. hub/test/onboarding.test.ts checks them against the vendors' sign-in hosts (logins.ts).
  */
-export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity'];
+export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
 /**
  * Who makes each agent and the subscription it needs, for the choice on /welcome. These words are to
@@ -1194,7 +1249,7 @@ export const AGENT_PLANS: Record<AgentName, { vendor: string; needs: string; pla
   codex: { vendor: 'OpenAI', needs: 'included in paid ChatGPT plans', plan: 'a paid ChatGPT plan' },
   copilot: { vendor: 'GitHub', needs: 'included in GitHub Copilot plans', plan: 'GitHub Copilot' },
   antigravity: { vendor: 'Google', needs: 'sign in with your Google account', plan: 'Antigravity with your Google account' },
-  cursor: { vendor: 'Cursor', needs: 'a Cursor subscription', plan: 'Cursor' },
+  grok: { vendor: 'SpaceXSI', needs: 'included in SuperGrok and X Premium Plus', plan: 'SuperGrok or X Premium Plus' },
   opencode: { vendor: 'OpenCode', needs: 'an API key of a model provider, such as OpenRouter', plan: 'OpenCode' },
 };
 
@@ -2133,7 +2188,7 @@ export interface PublicResponse {
  * (runner/src/agents/), which hub/test/checks.test.ts and security.test.ts compare with the hub's
  * copies. GitHub Copilot CLI is the fifth.
  */
-export const AGENT_NAMES = ['claude', 'codex', 'cursor', 'antigravity', 'copilot', 'opencode'] as const;
+export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
 export type AgentName = (typeof AGENT_NAMES)[number];
 
 export function isAgentName(value: unknown): value is AgentName {
@@ -2149,11 +2204,29 @@ export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
 export const AGENT_LABELS: Record<AgentName, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
-  cursor: 'Cursor',
+  grok: 'Grok Build',
   antigravity: 'Antigravity',
   copilot: 'GitHub Copilot CLI',
   opencode: 'OpenCode',
 };
+
+/**
+ * Agents that left, with their product names: a run one of them did stays named for it (in the
+ * API, the page and every text that names a run's agent), and nothing offers one for choosing.
+ */
+export const GONE_AGENT_LABELS = { cursor: 'Cursor' } as const satisfies Record<string, string>;
+export type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
+/** The agent a run was done by: one of the agents, or one that left. */
+export type RunAgentName = AgentName | GoneAgentName;
+
+export function isGoneAgentName(value: unknown): value is GoneAgentName {
+  return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
+}
+
+/** The product name of the agent a run was done by. */
+export function runAgentLabel(agent: RunAgentName): string {
+  return isGoneAgentName(agent) ? GONE_AGENT_LABELS[agent] : AGENT_LABELS[agent];
+}
 
 /** What the runner found about one agent CLI. Never an account name, an email or a token. */
 export interface AgentState {
@@ -2283,7 +2356,9 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
   claude: { 1: [] },
   // Codex's file tools work in its environment, as a command user, since separationRev 2.
   codex: { 1: [], 2: [] },
-  cursor: { 1: [] },
+  // Nothing it cannot do at all: its commands are handed to work or quiet, it has no file tools in
+  // the runner's runs, and its web search only where the run may search.
+  grok: { 1: [] },
   // Its web search has no switch at 1; from 2 it can run without web tools; from 3 its check names
   // a stand-in for the login and asks again for what is open.
   antigravity: { 1: ['network'], 2: [], 3: [] },
@@ -2304,7 +2379,7 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
 export const SEPARATION_NOT_BUILT: SeparationList = {
   claude: { 1: [] },
   codex: { 1: [], 2: [] },
-  cursor: { 1: ['commands', 'tools', 'network'] },
+  grok: { 1: [] },
   // Its commands are handed over and its tools kept from its login since separationRev 2.
   antigravity: { 1: ['commands', 'tools'], 2: [], 3: [] },
   copilot: { 1: [] },
@@ -2527,7 +2602,7 @@ const quoteList = (levels: readonly InternetLevel[]) =>
 
 /**
  * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
- * sites; it will have no web tools." or "Cursor cannot be kept to searching, so its runs will not
+ * sites; it will have no web tools." or "OpenCode cannot be kept to searching, so its runs will not
  * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
  * not say which it can give.
  */
@@ -2757,7 +2832,7 @@ export interface ChatRun {
   conversation: Conversation;
   origin: RunOrigin;
   status: RunStatus;
-  agent: AgentName;
+  agent: RunAgentName;
   startedAt: string | null;
   endedAt: string | null;
   error: { kind: RunErrorKind; message: string; messageSaid?: Said } | null;

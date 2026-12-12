@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import board_exec  # noqa: E402
 
-CLI_USERS = ('claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode')
+CLI_USERS = ('claude', 'codex', 'grok', 'agy', 'copilot', 'opencode')
 HOMES = ('runner', *CLI_USERS, 'work', 'quiet', 'script', 'job')
 # One user per project, a fixed pool (runner/src/projects.ts, PROJECT_SLOTS), each with an exec
 # service only the runner may ask, and a port of the runner's proxy (4600 + n).

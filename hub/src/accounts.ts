@@ -19,7 +19,20 @@ import { DatabaseSync } from 'node:sqlite';
 import { LOCAL_USER, USER_ID_PATTERN } from './config.ts';
 import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
-import { isLanguage, isReservedHandle, isServerHandle, type AccountUser, type InvitationState, type Language, type Places, type Registration, type UserWorkspaceMode } from './shared/types.ts';
+import {
+  isLanguage,
+  isReservedHandle,
+  isServerHandle,
+  type AccountCame,
+  type AccountUser,
+  type AdminAccount,
+  type InvitationState,
+  type Language,
+  type Places,
+  type Registration,
+  type SleepState,
+  type UserWorkspaceMode,
+} from './shared/types.ts';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Records of ended invitations are deleted this long after they ended. */
@@ -1328,6 +1341,30 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE telegram_outbox ADD COLUMN thread_id INTEGER;
   ALTER TABLE telegram_offset ADD COLUMN topics INTEGER NOT NULL DEFAULT 0;
   `,
+  // 49: Grok Build takes the place of Cursor (agent id `cursor`), which leaves every table. An
+  // account whose chat Cursor answered has no agent chosen afterwards and finds one notice in its
+  // assistant's conversation (chat.agent_gone, with the hub's English text beside its code, as every
+  // notice); its models and thinking levels, the runner's report, the stay-signed-in and pause
+  // settings, the check results and the first visit's choice lose Cursor's entry; a run of Cursor's
+  // that waits or runs ends as failed (chat.agent_not_offered). Finished runs keep their history.
+  `
+  INSERT INTO chat_messages (id, user_id, conversation, role, text, at, notice, said)
+    SELECT 'msg_' || lower(hex(randomblob(12))), user_id, 'assistant', 'notice',
+      'Grok Build takes the place of Cursor here: sign in to it in Settings, Agent sign-in, to choose it.',
+      strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'agent',
+      json_object('text', json_object('code', 'chat.agent_gone', 'values', json_object('agent', 'Cursor', 'next', 'Grok Build')))
+    FROM agent_state WHERE active = 'cursor';
+  UPDATE agent_state SET active = NULL, chosen_by = NULL WHERE active = 'cursor';
+  UPDATE agent_state SET models = json_remove(models, '$.cursor') WHERE json_valid(models) AND json_type(models, '$.cursor') IS NOT NULL;
+  UPDATE agent_state SET report = json_remove(report, '$.cursor') WHERE json_valid(report) AND json_type(report, '$.cursor') IS NOT NULL;
+  DELETE FROM agent_access WHERE agent = 'cursor';
+  DELETE FROM agent_checks WHERE agent = 'cursor';
+  UPDATE onboarding SET agent = NULL WHERE agent = 'cursor';
+  UPDATE chat_runs SET status = 'failed', ended_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), error_kind = 'unavailable',
+      error_message = 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
+      error_said = json_object('code', 'chat.agent_not_offered', 'values', json_object('agent', 'Cursor'))
+    WHERE agent = 'cursor' AND status IN ('queued', 'running');
+  `,
 ];
 
 /** The schema version this code works with. */
@@ -1469,6 +1506,27 @@ export const PAGE_ACCOUNTS_PER_DAY = 5;
  * manager or deletes it.
  */
 export const NOT_OWNER_MESSAGE = 'only the owner of this page account, its longest-standing manager, can remove other managers or delete it';
+
+/** A row of adminAccounts' query. */
+interface AdminAccountRow {
+  id: string;
+  name: string;
+  created_at: string;
+  kind: string;
+  workspace_mode: string;
+  suspended_at: string | null;
+  address: string | null;
+  verified_at: string | null;
+  invited: number | null;
+  made_by: string | null;
+  onboarded: number;
+  managers: string | null;
+  runner_seen: string | null;
+  sleep: string | null;
+  person_seen: string | null;
+  page_seen: string | null;
+  deleting: number;
+}
 
 interface UserListing extends UserRecord {
   hasToken: boolean;
@@ -1958,6 +2016,71 @@ export class AccountStore {
       hasToken: r.has_token === 1,
       lastSeen: r.last_seen_at,
     }));
+  }
+
+  /**
+   * Every account for the administrators' list "Accounts", newest first, in one query: its address,
+   * how it came, its managers, its workspace and runner, its last session and its state. `sleep`:
+   * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS.
+   */
+  adminAccounts(options: { sleep: boolean; admins: readonly string[] }): AdminAccount[] {
+    const rows = this.#db
+      .prepare(
+        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at,
+                a.display AS address, a.verified_at,
+                inv.n AS invited, inv.made_by, o.user_id IS NOT NULL AS onboarded,
+                pm.managers, ws.last_seen_at AS runner_seen, sl.state AS sleep,
+                s.seen AS person_seen, sp.seen AS page_seen, d.user_id IS NOT NULL AS deleting
+         FROM users u
+         LEFT JOIN account_addresses a ON a.user_id = u.id
+         LEFT JOIN (SELECT used_by, COUNT(*) AS n, MAX(made_by) AS made_by FROM invites WHERE used_by IS NOT NULL AND used_at IS NOT NULL GROUP BY used_by) inv ON inv.used_by = u.id
+         LEFT JOIN onboarding o ON o.user_id = u.id
+         LEFT JOIN (SELECT account_id, json_group_array(manager_id) AS managers
+                    FROM (SELECT account_id, manager_id FROM page_managers ORDER BY account_id, added_at, rowid) GROUP BY account_id) pm ON pm.account_id = u.id
+         LEFT JOIN workspace_state ws ON ws.user_id = u.id
+         LEFT JOIN workspace_sleep sl ON sl.user_id = u.id
+         LEFT JOIN (SELECT user_id, MAX(last_used_at) AS seen FROM sessions GROUP BY user_id) s ON s.user_id = u.id
+         LEFT JOIN (SELECT acting_as, MAX(last_used_at) AS seen FROM sessions WHERE acting_as IS NOT NULL GROUP BY acting_as) sp ON sp.acting_as = u.id
+         LEFT JOIN account_deletions d ON d.user_id = u.id
+         ORDER BY u.created_at DESC, u.id`,
+      )
+      .all() as unknown as AdminAccountRow[];
+    return rows.map((r) => {
+      const kind = kindOf(r.kind);
+      const mode = workspaceModeOf(r.workspace_mode);
+      const came: AccountCame =
+        kind === 'page' ? { how: 'page' } : r.invited ? { how: 'invitation', by: r.made_by, recorded: true } : r.onboarded ? { how: 'invitation', by: null, recorded: false } : { how: 'registration' };
+      return {
+        handle: r.id,
+        name: r.name,
+        kind,
+        managers: kind === 'page' && r.managers ? (JSON.parse(r.managers) as string[]) : [],
+        address: r.address !== null && r.verified_at !== null ? { display: r.address, confirmedAt: r.verified_at } : null,
+        came,
+        createdAt: r.created_at,
+        workspace: { mode, sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null, runnerSeen: r.runner_seen },
+        lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
+        state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
+        admin: kind === 'person' && options.admins.includes(r.id),
+      };
+    });
+  }
+
+  /**
+   * How many tiles of these accounts are shared with others: with a list, with everyone on the
+   * server, on a page or by a public link (each tile once).
+   */
+  sharedTileCount(owners: readonly string[]): number {
+    if (owners.length === 0) return 0;
+    const row = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM (
+           SELECT owner_id, widget FROM audience_lists UNION SELECT owner_id, widget FROM instance_shares
+           UNION SELECT owner_id, widget FROM page_shares UNION SELECT owner_id, widget FROM public_links
+         ) WHERE owner_id IN (SELECT value FROM json_each(?))`,
+      )
+      .get(JSON.stringify(owners)) as { n: number };
+    return row.n;
   }
 
   // --- invites -----------------------------------------------

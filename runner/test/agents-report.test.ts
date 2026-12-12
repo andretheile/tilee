@@ -29,13 +29,14 @@ async function setup(opts: Parameters<typeof startAgentRunner>[4] = {}, before?:
 
 describe('agents report', () => {
   it('on start: every CLI with its version and login state, and nothing about the account', async () => {
-    const s = await setup({}, (home) => signIn(home, 'agent'));
+    const s = await setup({}, (home) => signIn(home, 'grok'));
     expect(s.user.agents).toEqual({
       // The internet levels each CLI can give an assistant or routine run; separationRev:
       // the number of the way the runner runs it.
       claude: { installed: true, version: '2.1.326', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] },
       codex: { installed: true, version: '0.172.0', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 2, models: [] },
-      cursor: { installed: true, version: '2026.11.22-e9042b2', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, models: [] },
+      // From `grok whoami --format json`; its own tools search at most.
+      grok: { installed: true, version: '2.0.15', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: 1, models: [] },
       // From its login file, through the image's program.
       antigravity: { installed: true, version: '1.5.17', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'open'], separationRev: 3, models: [] },
       copilot: { installed: true, version: '1.0.116', signedIn: false, method: null, expiresAt: null, detail: 'Not signed in.', internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] },

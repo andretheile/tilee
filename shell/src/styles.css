@@ -10244,7 +10244,7 @@ pre.routine-change-before {
   border-top: 1px solid var(--board-border);
 }
 
-.choice:hover:not([data-off]) {
+.choice:hover {
   background: var(--hover);
 }
 
@@ -10257,11 +10257,6 @@ pre.routine-change-before {
 .choice[data-on] {
   background: color-mix(in srgb, var(--board-accent) 7%, transparent);
   box-shadow: inset 3px 0 0 var(--board-accent);
-}
-
-.choice[data-off] {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .choice:has(input:focus-visible) {
@@ -10938,6 +10933,43 @@ button.ws-offline:hover {
 
 .inv-ended[open] > summary {
   margin-bottom: 8px;
+}
+
+/* Settings, Accounts: every account on the hub, and deleting one in its row. */
+.accounts .inv-list {
+  margin-bottom: 10px;
+}
+
+.account-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.account-chips:empty {
+  display: none;
+}
+
+.account-delete {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--board-danger) 6%, transparent);
+}
+
+.account-delete .field-hint,
+.account-delete .delete-list {
+  margin: 0;
+}
+
+.account-delete-pages-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
 }
 
 @media (max-width: 480px) {

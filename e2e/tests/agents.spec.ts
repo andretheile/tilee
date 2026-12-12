@@ -20,7 +20,7 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({
 const REPORT = {
   claude: agent({ version: '2.1.326' }),
   codex: agent({ version: '0.172.0' }),
-  cursor: agent({ installed: false, version: null, signedIn: null }),
+  grok: agent({ installed: false, version: null, signedIn: null }),
 };
 
 /** A deferred step for a fake runner's script, released by the test. */
@@ -69,8 +69,8 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   const agents = await openAgents(page, 'Ada Example');
   const codex = agents.locator('[data-agent="codex"]');
   await expect(codex).toContainText('Not signed in');
-  await expect(agents.locator('[data-agent="cursor"]')).toHaveCount(0);
-  await expect(agents).toContainText('Not installed in your workspace: Cursor.');
+  await expect(agents.locator('[data-agent="grok"]')).toHaveCount(0);
+  await expect(agents).toContainText('Not installed in your workspace: Grok Build.');
   await codex.getByRole('button', { name: 'Connect' }).click();
 
   const dialog = await startSignIn(page, 'Codex');
@@ -101,6 +101,45 @@ test('a device-code sign-in shows the host and the code, and opens the link with
   await expect(codex).toContainText('Signed in with a subscription');
   // The first agent signed in answers the chat.
   await expect(codex.getByRole('radio', { name: 'Chat' })).toBeChecked();
+  expect(runner.codes).toEqual([]);
+});
+
+test('Grok Build signs in through a link on cursor.com without a code, and then answers the chat', async ({ world }) => {
+  // The link's query is made up: the runner shows the link on cursor.com/api/auth/login the CLI prints.
+  const link = `https://cursor.com/api/auth/login?redirect_uri=${encodeURIComponent('/loginDeepControl?challenge=made-up&uuid=made-up&mode=login&redirectTarget=cli')}&force_login=true`;
+  const { runner, page } = await connected(
+    world,
+    'grk',
+    {
+      async onLogin(login, r) {
+        await r.loginStep(login.id, { step: 'link', url: link, userCode: null });
+      },
+    },
+    { claude: agent({ signedIn: false, method: null }), grok: agent({ version: '2.0.15', signedIn: false, method: null, internetLevels: ['off', 'search', 'open'] }) },
+  );
+  await page.goto('/');
+  const agents = await openAgents(page, 'Ada Example');
+  const grok = agents.locator('[data-agent="grok"]');
+  await expect(grok).toContainText('Grok Build');
+  await expect(grok).toContainText('Not signed in');
+  await grok.getByRole('button', { name: 'Connect' }).click();
+  const dialog = await startSignIn(page, 'Grok Build');
+  await expect(dialog.getByTestId('signin-host')).toHaveText('cursor.com');
+  await expect(dialog.getByRole('link', { name: 'Open cursor.com' })).toHaveAttribute('href', link);
+  await expect(dialog.getByTestId('signin-open-note')).toHaveText("The sign-in page is on cursor.com and may say Cursor, as Grok Build's sign-in goes through it; choose your Grok account there.");
+  // No code to enter, no field for one, and no sentence about a code.
+  await expect(dialog.getByLabel('Code to enter')).toHaveCount(0);
+  await expect(dialog.getByLabel(/^Code from/)).toHaveCount(0);
+  await expect(dialog.getByTestId('signin-code-note')).toHaveCount(0);
+  await expect(dialog).not.toContainText(/\bcode\b/i);
+  await expect(dialog.getByRole('status')).toHaveText('Waiting for you to finish on cursor.com…');
+  const start = await runner.waitForTrigger('login-start');
+  expect(start).toMatchObject({ agent: 'grok' });
+  await runner.loginStep(start.login!, { step: 'done', ok: true, message: 'Signed in to Grok Build.' });
+  await runner.setAgent('grok', { signedIn: true, method: 'subscription' });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(grok).toContainText('Signed in with a subscription');
+  await expect(grok.getByRole('radio', { name: 'Chat' })).toBeChecked();
   expect(runner.codes).toEqual([]);
 });
 

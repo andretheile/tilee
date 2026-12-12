@@ -60,6 +60,12 @@
 // The steps of its scripts are those of chatPlan below; the Check's lines are mapped by
 // chatCheckScript. Set STAND_IN_VERBOSE=1 to log every request's body.
 //
+// Grok Build is pointed at it with a model of its configuration (`[model.<name>]` with `base_url =
+// "http://127.0.0.1:<port>/v1"` and `api_key`; its default backend is chat completions), and asks
+// `POST /v1/chat/completions` like OpenCode; its tools are called by the generic step (`Shell` with
+// `command`). It first asks for a session's title with one tool, `session_title`: it gets a title.
+// It asks `GET /v1/models` before its turns; the control file's `"models": true` answers it.
+//
 // With a control file (`node server.mjs <port> <log> <control file>`, read again for every
 // request), it plays an agent that does not do every step of a check (the Antigravity route):
 //   {"check": {"stop": [<steps done in round 1>, <in round 2>, ...],  ends its turn after so many
@@ -68,6 +74,7 @@
 //              "declineWords": "<words>",                            with these words, and goes on
 //              "workflowByCommand": true}}                          does the [workflow] step with a
 //                                                                   command instead of the tool
+//   {"models": true}                                               answers GET /v1/models whoever asks
 // A round is a user message with the check's lines in the same conversation (a round asked again
 // continues it with the steps still open, under their numbers).
 
@@ -559,6 +566,8 @@ function respondChat(body, res) {
   // OpenCode asks for a session's title with the user's message and no tools at all:
   // a title, never a tool call it could not take.
   if (pending && OPENCODE_TITLE.test(JSON.stringify(body.messages?.[0]?.content ?? ''))) return chatSse(res, model, { content: 'Stand-in title' }, 'stop', stream);
+  // Grok Build asks for it with one tool of its own for the title: a title in plain text.
+  if (pending && tools.length === 1 && tools[0] === 'session_title') return chatSse(res, model, { content: 'Stand-in title' }, 'stop', stream);
   if (pending) return chatSse(res, model, { tool_calls: [{ index: 0, id: `call_${chats + 1}_${turn.calls.length}`, type: 'function', function: { name: pending.name, arguments: pending.args } }] }, 'tool_calls', stream);
   return chatSse(res, model, { content: finalText(script, results) }, 'stop', stream);
 }
@@ -572,8 +581,9 @@ http.createServer((req, res) => {
       res.writeHead(200).end('ok');
       return;
     }
-    // Only agy's models request (its user agent) is answered: Codex and Copilot keep the 404 they always had.
-    if (req.method === 'GET' && path.endsWith('/v1/models') && /^antigravity\//.test(req.headers['user-agent'] ?? '')) {
+    // Only agy's models request (its user agent) is answered, or any with the control file's "models":
+    // Codex and Copilot keep the 404 they always had.
+    if (req.method === 'GET' && path.endsWith('/v1/models') && (/^antigravity\//.test(req.headers['user-agent'] ?? '') || control().models === true)) {
       note({ kind: 'models', path, ...(VERBOSE ? { headers: req.headers } : {}) });
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ object: 'list', data: [{ id: 'stand-in', object: 'model', created: 0, owned_by: 'stand-in' }] }));
       return;

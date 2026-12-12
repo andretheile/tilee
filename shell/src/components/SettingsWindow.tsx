@@ -16,6 +16,7 @@ import { DatabaseSettings } from './Database.tsx';
 import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
+import { AccountsSettings } from './Accounts.tsx';
 import { InvitationsSettings } from './Invitations.tsx';
 import { AddressNudge, AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
@@ -401,6 +402,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <PeopleSettings state={state} client={client} />;
     case 'invitations':
       return <InvitationsSettings state={state} client={client} />;
+    case 'accounts':
+      return <AccountsSettings state={state} client={client} />;
     case 'proposals':
       return <ProposalsSettings state={state} client={client} />;
     case 'address':

@@ -57,7 +57,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'agent',
     icon: AgentIcon,
     lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
-    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Cursor pause#search'),
+    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause#search'),
   },
   agent: {
     heading: 'agent',
@@ -152,6 +152,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
     words: () => t('invite link new account#search'),
   },
+  // Every account on the hub, with deleting one.
+  accounts: {
+    heading: 'sharing',
+    icon: UsersIcon,
+    lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
+    words: () => t('users people members delete mail address handle#search'),
+  },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
     heading: 'sharing',
@@ -206,6 +213,7 @@ export const ENTRY_ORDER: readonly SettingsEntry[] = [
   'lists',
   'people',
   'invitations',
+  'accounts',
   'proposals',
   'address',
   'timezone',
@@ -253,6 +261,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     people: server,
     // Administrators only.
     invitations: state.admin,
+    // Not while acting for a page account: that session is no administrator's for the hub.
+    accounts: state.admin && !state.actor,
     proposals: state.admin && state.board?.galleryProposals === true,
     // Where mail is set up, or the account has an address already.
     address: state.mailOptions?.codes === true || Boolean(state.address),

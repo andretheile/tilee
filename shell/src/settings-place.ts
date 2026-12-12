@@ -22,6 +22,7 @@ export type SettingsEntry =
   | 'lists'
   | 'people'
   | 'invitations'
+  | 'accounts'
   | 'proposals'
   | 'address'
   | 'timezone'
@@ -64,6 +65,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   lists: () => t('Your lists'),
   people: () => t('Your name in tiles'),
   invitations: () => t('Invitations'),
+  accounts: () => t('Accounts'),
   proposals: () => t('Proposed for everyone'),
   address: () => t('E-mail address'),
   timezone: () => t('Time zone'),
@@ -87,6 +89,7 @@ const SLUGS: Record<ShownEntry, string> = {
   'page-accounts': 'page-accounts',
   people: 'your-name-in-tiles',
   invitations: 'invitations',
+  accounts: 'accounts',
   proposals: 'proposed-for-everyone',
   address: 'e-mail-address',
   timezone: 'time-zone',

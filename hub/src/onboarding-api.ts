@@ -33,7 +33,7 @@ export function registerOnboardingRoutes(app: Hono<Env>, ctx: HubContext): void 
       const keys = isPlainObject(raw) ? Object.keys(raw) : [];
       let change: 'ok' | 'done';
       if (isPlainObject(raw) && keys.length === 1 && keys[0] === 'agent') {
-        // Only an agent with a guided sign-in can be chosen here; Cursor has none.
+        // Only an agent with a guided sign-in can be chosen here; OpenCode has none.
         if (!isOnboardingAgent(raw.agent)) return apiError(c, 400, 'invalid_agent', `the AI to choose is one of ${CHOICE}`);
         change = server.onboarding.choose(user, raw.agent);
       } else if (isPlainObject(raw) && keys.length === 1 && keys[0] === 'skip' && raw.skip === true) {

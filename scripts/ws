@@ -8,11 +8,9 @@
 #   scripts/ws <handle> --as copilot copilot login --device-code
 #   scripts/ws <handle> --as agy agy
 #   scripts/ws <handle> --as opencode opencode auth login   (OpenCode's keys)
-#                                                as Claude Code's, Codex's, GitHub Copilot CLI's or the
-#                                                Antigravity CLI's user, in its home: sign in by hand.
-#                                                These four users have no shell, so name the
-#                                                command; for cursor a shell
-#                                                opens (`agent login`)
+#   scripts/ws <handle> --as grok grok login --device-auth
+#                                                as an agent CLI's user, in its home: sign in by hand.
+#                                                These users have no shell, so name the command
 #   scripts/ws <handle> --as runner|quiet|script|job the other users, to look at what they can reach
 #   scripts/ws <handle> --as db psql             the database as its administrator: only
 #                                                for repairs; no agent or script ever runs as db
@@ -80,16 +78,16 @@ fi
 
 user=work
 if [[ "${1:-}" == "--as" ]]; then
-  [[ $# -ge 2 ]] || die "--as needs a user: work, claude, codex, cursor, agy, copilot, opencode, runner, quiet, script, job, db or root"
+  [[ $# -ge 2 ]] || die "--as needs a user: work, claude, codex, grok, agy, copilot, opencode, runner, quiet, script, job, db or root"
   user="$2"
   shift 2
 fi
 case "$user" in
   work) home=/home/work; dir=/workspace ;;
-  claude | codex | cursor | agy | copilot | opencode | runner | quiet | script | job) home="/home/$user"; dir="/home/$user" ;;
+  claude | codex | grok | agy | copilot | opencode | runner | quiet | script | job) home="/home/$user"; dir="/home/$user" ;;
   db) home=/var/lib/board/db; dir=/ ;;
   root) home=/root; dir=/ ;;
-  *) die "\"$user\" is not a user of the workspace: work, claude, codex, cursor, agy, copilot, opencode, runner, quiet, script, job, db or root" ;;
+  *) die "\"$user\" is not a user of the workspace: work, claude, codex, grok, agy, copilot, opencode, runner, quiet, script, job, db or root" ;;
 esac
 check_handle "$handle"
 set_names "$handle"

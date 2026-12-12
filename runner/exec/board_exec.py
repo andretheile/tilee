@@ -100,7 +100,7 @@ ALWAYS_DROPPED = ('BOARD_TOKEN',)
 VENDOR = {
     'claude': re.compile(r'^(ANTHROPIC_[A-Z0-9_]*|CLAUDE_CODE_OAUTH_TOKEN)$'),
     'codex': re.compile(r'^(OPENAI_API_KEY|CODEX_API_KEY)$'),
-    'cursor': re.compile(r'^CURSOR_API_KEY$'),
+    'grok': re.compile(r'^XAI_API_KEY$'),
     'agy': re.compile(r'^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_GENAI_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|AGY_ADC_AUTH)$'),
     # GitHub Copilot CLI's own variable for a login (it also takes GH_TOKEN and GITHUB_TOKEN, which
     # a widget's script may need for GitHub itself and are left to the rule below).
@@ -112,7 +112,7 @@ VENDOR = {
 ANY_VENDOR = re.compile('|'.join(f'(?:{v.pattern})' for v in VENDOR.values()))
 # Names that look like a secret; dropped for the users that run an agent's commands.
 SECRETISH = re.compile(r'(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIALS?|PRIVATE_KEY)$')
-CLI_USERS = ('claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode')
+CLI_USERS = ('claude', 'codex', 'grok', 'agy', 'copilot', 'opencode')
 
 
 def filter_env(service, env):
@@ -1197,13 +1197,18 @@ SHIM_DIR = '/opt/board/shim'
 # <command>` on a pseudo-terminal of its own (seen with 1.5.17).
 # OpenCode too; its bash tool starts each command as `$SHELL -c <command>` (seen with 1.19.6), and
 # SHELL is board-sh.
-HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode')
+# Grok Build too; its shell tool runs `bash -O extglob -ilc <script>` once to read the shell's state
+# and then each command as `bash -O extglob -c <script>`, the bash of SHELL when its name is bash
+# (seen with 2.0.15), and SHELL is board-sh.
+HANDED_OVER = ('claude', 'codex', 'copilot', 'agy', 'opencode', 'grok')
 # What a CLI gives its commands of its own and no command may have, for any CLI:
 # the Antigravity CLI's address and token of its loopback server, its ids, its folders (seen with
 # 1.5.17: ten ANTIGRAVITY_ variables, and every AGY_ variable it was given);
 # OpenCode's, which it hands every command it starts (OPENCODE_PID, and every OPENCODE_ variable the
-# runner gave it, its rules among them).
-CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_')
+# runner gave it, its rules among them); Grok Build's, which gives every command of its shell tool
+# GROK_ variables (its launcher's and permission settings among them) and CURSOR_ ones of the agent
+# harness it is built on (CURSOR_AGENT, CURSOR_API_ENDPOINT and more; seen with 2.0.15).
+CLI_OWN_PREFIXES = ('ANTIGRAVITY_', 'AGY_', 'OPENCODE_', 'GROK_', 'CURSOR_')
 # The users whose CLI may use the bridge.
 BRIDGED = ('codex',)
 # The kind of run (BOARD_RUN_MODE, which the runner gives the CLI) and the user its commands run as.
@@ -1250,6 +1255,34 @@ def without_shim(env, shim_dir, homes=None):
             return n not in (shim_dir, SHIM_DIR) and not any(in_folder(n, h) for h in homes)
         out['PATH'] = ':'.join(p for p in out['PATH'].split(':') if keep(p))
     return out
+
+
+# Grok Build hands its shell three more descriptors than the standard ones: 3 (the shell's state in),
+# 4 (its state out) and 5 (the command), each one end of a socket pair its runtime made for this one
+# command (Node's pipes are socket pairs; seen with 2.0.15). Without them every command fails at
+# first. They reach the command, for grok only, and only when each is a pair's unnamed end whose
+# other end a process of grok's own made (the kernel's credentials of the peer): no socket that is
+# bound or connected to a name, such as a service's or its runtime's own socket, and no pair another
+# user handed in.
+OWN_PAIRS = {'grok': (3, 4, 5)}
+
+
+def is_unnamed_pair(fd, uid=None):
+    """Whether fd is a Unix socket with no name on either end, as one end of a socket pair is, whose
+    peer is the user uid (this process's own when None)."""
+    try:
+        s = socket.socket(fileno=os.dup(fd))
+    except OSError:
+        return False
+    try:
+        if not (s.family == socket.AF_UNIX and s.getsockname() in ('', b'') and s.getpeername() in ('', b'')):
+            return False
+        _pid, peer, _gid = struct.unpack('3i', s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize('3i')))
+        return peer == (os.getuid() if uid is None else uid)
+    except (OSError, AttributeError):
+        return False
+    finally:
+        s.close()
 
 
 def stat_is_socket(fd):
@@ -1350,8 +1383,9 @@ def shell_main(argv, base=DIR):
             fds = sorted({*fds, fd})
     # No socket reaches a command beyond the standard three (which are the CLI's own pipes to it). A
     # CLI that leaves one open (its connection to the runner, its API, an MCP server) does not hand
-    # it to work or quiet, nor anything open in /proc.
-    fds = [fd for fd in fds if fd <= 2 or not (stat_is_socket(fd) or on_proc(fd))][:MAX_FDS]
+    # it to work or quiet, nor anything open in /proc. Grok Build's own pairs (OWN_PAIRS) alone do.
+    pairs = OWN_PAIRS.get(user, ())
+    fds = [fd for fd in fds if fd <= 2 or (fd in pairs and is_unnamed_pair(fd)) or not (stat_is_socket(fd) or on_proc(fd))][:MAX_FDS]
     try:
         cwd = os.getcwd()
     except OSError:

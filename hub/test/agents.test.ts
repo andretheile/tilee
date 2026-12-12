@@ -106,7 +106,7 @@ describe('the agents report', () => {
       ['{"claude":', 'it is not JSON'],
     ] as const) {
       expect((await report('alice')).status).toBe(200);
-      expect(Object.keys((await agents('alice')).agents).sort()).toEqual(['claude', 'codex', 'cursor']);
+      expect(Object.keys((await agents('alice')).agents).sort()).toEqual(['claude', 'codex', 'grok']);
       server().db.prepare("UPDATE agent_state SET report = ? WHERE user_id = 'alice'").run(stored);
       logged.mockClear();
       expect((await agents('alice')).agents, found).toEqual({});
@@ -153,6 +153,20 @@ describe('the agents report', () => {
     expect((await world.api('GET', '/api/agents', { token: 'alice' })).status).toBe(403);
     expect((await world.api('GET', '/api/agents')).status).toBe(401);
   });
+  it('takes a report of a runner older than the hub, which still names Cursor, without it, with or without Grok Build', async () => {
+    const grok = { installed: true, version: '2.0.15', signedIn: false, method: null, expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: 1, models: [] };
+    expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: { ...REPORT.agents.claude, version: '2026.11.22' } } })).status).toBe(200);
+    expect(Object.keys((await agents('alice')).agents)).toEqual(['claude']);
+    expect(Object.keys(JSON.parse((server().db.prepare("SELECT report FROM agent_state WHERE user_id = 'alice'").get() as { report: string }).report))).toEqual(['claude']);
+    expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: REPORT.agents.claude, grok } })).status).toBe(200);
+    const listed = (await agents('alice')).agents;
+    expect(Object.keys(listed).sort()).toEqual(['claude', 'grok']);
+    expect(listed.grok).toMatchObject({ installed: true, version: '2.0.15', signedIn: false, internetLevels: ['off', 'search', 'open'] });
+    // Cursor cannot be chosen, signed in to or checked: it is no agent of this hub.
+    expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'cursor' } })).status).toBe(400);
+    expect((await world.api('POST', '/api/agents/cursor/login', { as: 'alice' })).status).toBe(400);
+  });
+
 });
 
 describe('the active agent', () => {
@@ -161,7 +175,7 @@ describe('the active agent', () => {
     const events = await world.shell('alice');
     const choose = (agent: unknown, as = 'alice') => world.api('PUT', '/api/agents/active', { as, body: { agent } });
     expect((await choose('gemini')).status).toBe(400);
-    expect((await choose('cursor')).body).toMatchObject({ error: { code: 'unknown_agent' } });
+    expect((await choose('grok')).body).toMatchObject({ error: { code: 'unknown_agent' } });
     expect((await choose('antigravity')).status).toBe(404);
     const signedOut = await choose('codex');
     expect(signedOut.status).toBe(409);
@@ -245,7 +259,7 @@ describe('starting a guided sign-in', () => {
     await world.runner('alice');
     await report('alice');
     expect((await world.api('POST', '/api/agents/gemini/login', { as: 'alice' })).status).toBe(400);
-    expect((await world.api('POST', '/api/agents/cursor/login', { as: 'alice' })).body).toMatchObject({ error: { code: 'not_installed' } });
+    expect((await world.api('POST', '/api/agents/grok/login', { as: 'alice' })).body).toMatchObject({ error: { code: 'not_installed' } });
     expect(server().logins.current('alice')).toBeNull();
   });
 

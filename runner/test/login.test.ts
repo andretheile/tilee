@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { inTerminal } from '../src/login.ts';
-import { agentWorkspace, agyLoginFile, call, copilotLoginFile, fakeState, pageEncrypt, readPid, setControl, signIn, startAgentRunner } from './agents-helpers.ts';
+import { agentWorkspace, agyLoginFile, call, copilotLoginFile, fakeState, grokLoginFile, pageEncrypt, readPid, setControl, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, isAlive, memoryLogger, until } from './helpers.ts';
 import { MockHub, type LoginRecord, type LoginStep } from './mock-hub.ts';
 
@@ -206,11 +206,11 @@ describe('guided sign-in', () => {
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/cancel`);
   });
 
-  it('Cursor: no guided sign-in until it is confirmed; the message points to a terminal', async () => {
+  it('OpenCode: no guided sign-in until it is confirmed; the message points to a terminal', async () => {
     const s = await setup();
-    const login = await startLogin(s, 'cursor');
+    const login = await startLogin(s, 'opencode');
     const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
-    expect(end).toEqual({ step: 'done', ok: false, message: `The guided sign-in for Cursor is not confirmed yet. ${inTerminal('cursor').text}` });
+    expect(end).toEqual({ step: 'done', ok: false, message: `The guided sign-in for OpenCode is not confirmed yet. ${inTerminal('opencode').text}` });
     expect(login.steps).toHaveLength(1);
     expect(fs.existsSync(path.join(fakeState(s.ws.home), 'login.pid'))).toBe(false); // no CLI was started
   });
@@ -224,10 +224,10 @@ describe('guided sign-in', () => {
     await call(s.hub, s.cookie, 'POST', `/api/agents/logins/${login.id}/cancel`);
     await s.hub.waitFor(() => done(login), 10_000, 'cancelled');
     for (let i = 0; i < 4; i++) {
-      const l = await startLogin(s, 'cursor');
+      const l = await startLogin(s, 'opencode');
       await s.hub.waitFor(() => done(l), 10_000, 'done');
     }
-    expect((await call(s.hub, s.cookie, 'POST', '/api/agents/cursor/login')).status).toBe(429);
+    expect((await call(s.hub, s.cookie, 'POST', '/api/agents/opencode/login')).status).toBe(429);
   });
 
   it('a sign-in code never appears in the runner log, the trigger results or the hub events', async () => {
@@ -360,8 +360,8 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
     const s = await setup();
     signIn(s.ws.home, 'agy');
     const report = async () => {
-      // Any sign-in that ends is followed by a fresh agents report; Cursor's ends at once.
-      const login = await startLogin(s, 'cursor');
+      // Any sign-in that ends is followed by a fresh agents report; OpenCode's ends at once.
+      const login = await startLogin(s, 'opencode');
       await s.hub.waitFor(() => done(login), 10_000, 'done');
     };
     await report();
@@ -369,6 +369,84 @@ describe('guided sign-in of the Antigravity CLI, with the stand-in agy', () => {
     fs.writeFileSync(agyLoginFile(s.ws.home), JSON.stringify({ auth_method: 'consumer', token: { access_token: 'x', token_type: 'Bearer', expiry: 'y' } }));
     await report();
     await s.hub.waitFor(() => s.user.agents?.antigravity?.signedIn === false, 10_000, 'signed out by the file');
+  });
+});
+
+describe('guided sign-in of Grok Build, with the stand-in grok', () => {
+  // The stand-in's link, as the real program's: it returns to Cursor's page for a program's sign-in.
+  const GROK_LINK = 'https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3DSTAND-IN-challenge%26uuid%3DSTAND-IN-uuid%26mode%3Dlogin%26redirectTarget%3Dcli&force_login=true';
+  const menuChoices = (home: string) => fs.readFileSync(path.join(fakeState(home), 'grok-menu.log'), 'utf8').trim().split('\n');
+  const answered = (s: Awaited<ReturnType<typeof setup>>) => s.log.events.filter((e) => e.event === 'login.answered').map((e) => e.fields.question);
+
+  it('chooses Grok on the menu, shows the cursor.com link at once without a code, finishes when the program does, and reports the login; sign-out removes the file', async () => {
+    const s = await setup();
+    expect(s.user.agents!.grok!).toMatchObject({ installed: true, signedIn: false });
+    const login = await startLogin(s, 'grok');
+    const link = await s.hub.waitFor(() => stepOf(login, 'link'), 10_000, 'link');
+    expect(link).toEqual({ step: 'link', url: GROK_LINK, userCode: null });
+    // Cursor's row was preselected: Down once, then Enter once on Grok's row.
+    expect(menuChoices(s.ws.home)).toEqual(['Sign in with Grok']);
+    expect(answered(s)).toEqual([0, 1]);
+    expect(stepOf(login, 'need-code')).toBeUndefined();
+    fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), ''); // the person approved the sign-in on the vendor's site
+    expect(await s.hub.waitFor(() => done(login), 10_000, 'done')).toEqual({ step: 'done', ok: true, message: 'Signed in to Grok Build.' });
+    expect(login.steps.map((st) => st.step)).toEqual(['link', 'done']);
+    await s.hub.waitFor(() => s.user.agents?.grok?.signedIn === true, 10_000, 'a fresh agents report');
+    expect(s.user.agents!.grok!.method).toBe('subscription');
+    expect(fs.statSync(grokLoginFile(s.ws.home)).mode & 0o777).toBe(0o600);
+    const everything = JSON.stringify([login.steps, s.user.events, s.user.outcomes, s.log.events]);
+    for (const text of ['STAND-IN-not-a-real-token', 'cursor.com/loginDeepControl', 'Choose a sign-in method']) expect(everything).not.toContain(text);
+    const out = await call(s.hub, s.cookie, 'POST', '/api/agents/grok/logout');
+    expect(out.status, JSON.stringify(out.json)).toBeLessThan(300);
+    await s.hub.waitFor(() => s.user.agents?.grok?.signedIn === false, 15_000, 'signed out');
+    expect(fs.existsSync(grokLoginFile(s.ws.home))).toBe(false);
+  });
+
+  it('when the program preselects Grok\'s row (the one used last), only Enter is typed', async () => {
+    const s = await setup();
+    setControl(s.ws.home, { grokRow: 'grok' });
+    const login = await startLogin(s, 'grok');
+    const link = await s.hub.waitFor(() => stepOf(login, 'link'), 10_000, 'link');
+    expect(link).toEqual({ step: 'link', url: GROK_LINK, userCode: null });
+    expect(menuChoices(s.ws.home)).toEqual(['Sign in with Grok']);
+    expect(answered(s)).toEqual([1]);
+    fs.writeFileSync(path.join(fakeState(s.ws.home), 'approved'), '');
+    expect((await s.hub.waitFor(() => done(login), 10_000, 'done')).ok).toBe(true);
+    expect(answered(s)).toEqual([1]);
+  });
+
+  it('Cursor\'s own sign-in page (the program without its menu) is never shown', async () => {
+    const s = await setup({ timings: { login: { limitMs: 20_000, linkWaitMs: 1000, exitWaitMs: 1000, graceMs: 300 } } });
+    setControl(s.ws.home, { login: 'no-chooser' });
+    const login = await startLogin(s, 'grok');
+    const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
+    expect(end.ok).toBe(false);
+    expect(login.steps.map((st) => st.step)).toEqual(['done']);
+    expect(JSON.stringify([s.user.events, s.log.events])).not.toContain('loginDeepControl');
+    const pid = readPid(s.ws.home, 'login.pid')!;
+    await until(() => !isAlive(pid), 5000, 'the CLI to be stopped');
+  });
+
+  it('a link to another host is never shown, and the CLI is stopped', async () => {
+    const s = await setup();
+    setControl(s.ws.home, { login: 'evil-host' });
+    const login = await startLogin(s, 'grok');
+    const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
+    expect(end.ok).toBe(false);
+    expect(end.message).toContain(inTerminal('grok').text);
+    expect(login.steps.map((st) => st.step)).toEqual(['done']);
+    expect(JSON.stringify(s.user.events)).not.toContain('evil.example');
+    const pid = readPid(s.ws.home, 'login.pid')!;
+    await until(() => !isAlive(pid), 5000, 'the CLI to be stopped');
+  });
+
+  it('a sign-in the CLI gives up on ends without a login', async () => {
+    const s = await setup();
+    setControl(s.ws.home, { login: 'fail' });
+    const login = await startLogin(s, 'grok');
+    const end = await s.hub.waitFor(() => done(login), 10_000, 'done');
+    expect(end.ok).toBe(false);
+    expect(fs.existsSync(grokLoginFile(s.ws.home))).toBe(false);
   });
 });
 

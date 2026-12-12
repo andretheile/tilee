@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { leftoversOf } from './account-stands.ts';
-import { secureDelete, transaction, type AccountStore, type DeletionRecord } from './accounts.ts';
+import { secureDelete, transaction, type AccountStore, type DeletionRecord, type UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -50,6 +50,37 @@ export type DeletionStep = (typeof DELETION_STEPS)[number];
 export function removeCommand(handle: string): string {
   return `scripts/remove-workspace ${handle} --delete-volumes --no-dump`;
 }
+
+/**
+ * What an administrator's deletion of another account refuses, the admin command's
+ * (`delete-account`) and the page's (Settings, Accounts) alike, in the command's words: an unknown
+ * handle, one being deleted, one named in ADMINS. Otherwise the account and the page accounts whose
+ * last manager it is, which go with it only when they are named (the command's --with-page-accounts).
+ */
+export function adminDeletionCheck(
+  accounts: Pick<AccountStore, 'user' | 'beingDeleted' | 'lastManagerOf'>,
+  admins: readonly string[],
+  handle: string,
+): { ok: true; user: UserRecord; pageAccounts: string[] } | { ok: false; code: 'unknown_account' | 'deleting' | 'administrator'; message: string } {
+  const user = accounts.user(handle);
+  if (!user) return { ok: false, code: 'unknown_account', message: `Failed: there is no account "${handle}"` };
+  if (accounts.beingDeleted(handle)) return { ok: false, code: 'deleting', message: `"${handle}" is being deleted already; the running hub finishes it (users shows it as [being deleted] until then).` };
+  if (admins.includes(handle)) return { ok: false, code: 'administrator', message: `Refused: "${handle}" is named in ADMINS. Take it out of ADMINS and restart the hub first.` };
+  return { ok: true, user, pageAccounts: user.kind === 'person' ? accounts.lastManagerOf(handle) : [] };
+}
+
+/** The refusal of a last manager whose page accounts were not named to go with it. */
+export function lastManagerWords(handle: string, pageAccounts: readonly string[]): string {
+  return `Refused: "${handle}" is the last manager of the page accounts ${pageAccounts.join(', ')}, which would be deleted with it. Give --with-page-accounts to delete them too, or give them another manager first.`;
+}
+
+/** The page accounts that go changed between what was shown and the mark. */
+export function pageAccountsChangedWords(pageAccounts: readonly string[]): string {
+  return `Refused: its page accounts changed meanwhile (${pageAccounts.join(', ')}); try again.`;
+}
+
+/** The handle typed again was another. */
+export const HANDLE_MISMATCH_WORDS = 'The handle did not match: nothing was deleted.';
 
 /** The days the person's mail promises where the administrator removes the workspace. */
 export const ADMIN_REMOVE_DAYS = 7;
@@ -216,11 +247,13 @@ export class AccountDeletions {
    * ended. The person is taken off the page accounts they manage with others when the mark is made,
    * and the sources they made for those end here.
    */
-  begin(user: string, options: { by: 'person' | 'admin'; pageAccounts: readonly string[] | 'all' }): ReturnType<ServerParts['accounts']['beginDeletion']> {
-    const result = this.#server.accounts.beginDeletion(user, options);
+  begin(user: string, options: { by: 'person' | 'admin'; pageAccounts: readonly string[] | 'all'; admin?: string }): ReturnType<ServerParts['accounts']['beginDeletion']> {
+    const result = this.#server.accounts.beginDeletion(user, { by: options.by, pageAccounts: options.pageAccounts });
     if (!result.ok) return result;
     const others = result.accounts.slice(1);
-    this.#options.log(`account.deleting @${user} by ${options.by}${others.length > 0 ? `, with its page accounts ${others.map((a) => `@${a}`).join(' ')}` : ''}`);
+    // An administrator in the page is named; never an address.
+    const by = options.admin ? `admin @${options.admin}` : options.by;
+    this.#options.log(`account.deleting @${user} by ${by}${others.length > 0 ? `, with its page accounts ${others.map((a) => `@${a}`).join(' ')}` : ''}`);
     for (const off of result.takenOff) {
       for (const source of off.sources) this.#server.publishes.dropSource(source.id);
       if (off.sources.length > 0) this.#ctx.bus.publish(off.account, { event: 'sources', data: {} });

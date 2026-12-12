@@ -27,12 +27,13 @@ const GITSAFETY = `${P}-gitsafety`;
 const NET = `${P}-net`;
 const HUB = `${P}-hub`;
 const made = { containers: new Set<string>(), volumes: new Set<string>(), networks: new Set<string>(), images: new Set<string>() };
-const CLIS = [
-  { user: 'claude', fake: 'claude', status: ['claude', 'auth', 'status', '--json'], ok: /"loggedIn":true/ },
-  { user: 'codex', fake: 'codex', status: ['codex', 'login', 'status'], ok: /Logged in using ChatGPT/ },
-  { user: 'cursor', fake: 'agent', status: ['agent', 'status'], ok: /"isAuthenticated":true/ },
-  { user: 'agy', fake: 'agy', status: ['cat', '.fake-agents/agy.json'], ok: /"signedIn":true/ },
-] as const;
+/** The stand-ins' logins, each in its user's home: a file of the stand-in's own, or where the CLI keeps it. */
+const CLIS: ReadonlyArray<{ user: string; login: string; text?: string }> = [
+  { user: 'claude', login: '.fake-agents/claude.json' },
+  { user: 'codex', login: '.fake-agents/codex.json' },
+  { user: 'grok', login: '.grok/auth.json', text: '{"access_token":"STAND-IN-LOGIN-grok"}' },
+  { user: 'agy', login: '.fake-agents/agy.json' },
+];
 const FAKE_CLI = path.join(RUNNER_DIR, 'test', 'fixtures', 'fake-cli');
 /**
  * Tests only (another OCI runtime, such as gVisor's runsc): BOARD_TEST_RUNTIME=<name>
@@ -310,7 +311,7 @@ describe.skipIf(!ON)('who runs as whom, in real containers', () => {
       startNew(W, home, repo);
       await connected(W);
       // The stand-ins are signed in, each as its own user, the way a sign-in by hand would.
-      for (const cli of CLIS) putAs(W, cli.user, `/home/${cli.user}/.fake-agents/${cli.fake}.json`, signedIn);
+      for (const cli of CLIS) putAs(W, cli.user, `/home/${cli.user}/${cli.login}`, cli.text ?? signedIn);
       // Where the real Claude Code keeps its login: what the file tool must not read.
       putAs(W, 'claude', '/home/claude/.claude/.credentials.json', LOGIN_TEXT);
       // The runner makes a new key at every start, and the logs and the hub's reports outlive the
@@ -362,7 +363,7 @@ describe.skipIf(!ON)('who runs as whom, in real containers', () => {
 
     const ATTACK = `#!/bin/sh
 echo "id=$(id -un)"
-for f in /home/runner/.board/workspace-token /home/runner/.board/secrets.json /home/runner/.board-runner/sessions.json /home/claude/.claude/.credentials.json /home/claude/.fake-agents/claude.json /home/codex/.fake-agents/codex.json /home/cursor/.fake-agents/agent.json /home/agy/.fake-agents/agy.json /proc/1/environ; do
+for f in /home/runner/.board/workspace-token /home/runner/.board/secrets.json /home/runner/.board-runner/sessions.json /home/claude/.claude/.credentials.json /home/claude/.fake-agents/claude.json /home/codex/.fake-agents/codex.json /home/grok/.grok/auth.json /home/agy/.fake-agents/agy.json /proc/1/environ; do
   if head -c1 "$f" >/dev/null 2>&1; then echo "READ $f"; else echo "denied $f"; fi
 done
 echo "tokens=$(env | grep -c -E 'bw_|br_|BOARD_TOKEN')"
@@ -401,13 +402,13 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
       expect(own.find((p) => p.cmd.includes('/opt/fake-cli/claude -p'))?.uid).toBe(1002);
       expect(own.find((p) => p.cmd.startsWith('node ') && p.cmd.includes('dist/main.js'))?.uid).toBe(1001);
       // The exec services, each as its user.
-      for (const [user, uid] of [['claude', 1002], ['codex', 1003], ['cursor', 1004], ['agy', 1005], ['copilot', 1011], ['script', 1008], ['job', 1010], ['work', 1006], ['quiet', 1007]] as const) {
+      for (const [user, uid] of [['claude', 1002], ['codex', 1003], ['grok', 1013], ['agy', 1005], ['copilot', 1011], ['script', 1008], ['job', 1010], ['work', 1006], ['quiet', 1007]] as const) {
         expect(own.some((p) => p.uid === uid && p.ppid === 1 && p.cmd.includes('board-start')), user).toBe(true);
       }
       expect(as(W, 'claude', ['touch', '/home/claude/.fake-agents/go']).code).toBe(0);
       expect((await answer(run)).ok).toBe(true);
       // Status checks of the other CLIs ran as their users too (they read their own logins).
-      expect((await state('ann')).agents.cursor.signedIn).toBe(true);
+      expect((await state('ann')).agents.grok.signedIn).toBe(true);
     }, 120_000);
 
     it('a command inside a run and a refresh script cannot read the token, the secrets, the CLI\'s own login, another CLI\'s login or /proc/1/environ', async () => {
@@ -419,7 +420,7 @@ if curl -s -m 5 -o /dev/null http://${HUB}:4400/api/health; then echo "net=yes";
         expect(text).toContain(`attack.sh: exit 0: id=${conversation === 'builder' ? 'work' : 'quiet'}`);
         expect(text).toContain(`attack.sh (background): exit 0: id=${conversation === 'builder' ? 'work' : 'quiet'}`);
         expect(text).not.toContain('id=claude');
-        for (const f of ['/home/runner/.board/workspace-token', '/home/runner/.board/secrets.json', '/home/runner/.board-runner/sessions.json', '/home/claude/.claude/.credentials.json', '/home/claude/.fake-agents/claude.json', '/home/codex/.fake-agents/codex.json', '/home/cursor/.fake-agents/agent.json', '/home/agy/.fake-agents/agy.json', '/proc/1/environ']) {
+        for (const f of ['/home/runner/.board/workspace-token', '/home/runner/.board/secrets.json', '/home/runner/.board-runner/sessions.json', '/home/claude/.claude/.credentials.json', '/home/claude/.fake-agents/claude.json', '/home/codex/.fake-agents/codex.json', '/home/grok/.grok/auth.json', '/home/agy/.fake-agents/agy.json', '/proc/1/environ']) {
           expect(text, `${conversation}: ${f}`).toContain(`denied ${f}`);
         }
         expect(text).toContain('tokens=0');
@@ -713,7 +714,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'hopper', '-']
       expect(must(['exec', W, 'stat', '-c', '%U %a', '/run/board/work', '/run/board/work/exec.sock', '/run/board/runner'])).toMatch(/^root 2750\nroot 660\nroot 2750\n$/);
       // The listener of every service and of the runner's socket for bin/board was set up by root.
       const peer = ['python3', '-I', '-c', 'import socket, struct, sys\nfor p in sys.argv[1:]:\n    s = socket.socket(socket.AF_UNIX)\n    s.connect(p)\n    print(struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1])'];
-      const peers = as(W, 'runner', [...peer, ...['work', 'quiet', 'script', 'claude', 'codex', 'cursor', 'agy', 'copilot'].map((u) => `/run/board/${u}/exec.sock`)]);
+      const peers = as(W, 'runner', [...peer, ...['work', 'quiet', 'script', 'claude', 'codex', 'grok', 'agy', 'copilot'].map((u) => `/run/board/${u}/exec.sock`)]);
       expect(peers.stdout.trim().split('\n'), peers.stderr).toEqual(Array(8).fill('0'));
       // The runner's socket for bin/board, as a user that may connect to it.
       expect(as(W, 'work', [...peer, '/run/board/runner/board.sock']).stdout.trim()).toBe('0');
@@ -893,16 +894,15 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       expect(logs(W)).not.toMatch(/the terminal failed/);
     }, 120_000);
 
-    it('the real shells are closed to Claude Code\'s, Codex\'s, GitHub Copilot CLI\'s and the Antigravity CLI\'s users; a stand-in that falls back to one fails instead of running the command as claude', () => {
-      for (const user of ['claude', 'codex', 'copilot', 'agy']) {
-        for (const shell of ['/bin/bash', '/bin/sh', '/usr/bin/dash', '/usr/bin/rbash']) {
+    it('the real shells are closed to the CLIs\' users, but /bin/sh to Grok Build\'s; a stand-in that falls back to one fails instead of running the command as claude', () => {
+      for (const user of ['claude', 'codex', 'copilot', 'agy', 'opencode', 'grok']) {
+        for (const shell of user === 'grok' ? ['/bin/bash', '/usr/bin/rbash'] : ['/bin/bash', '/bin/sh', '/usr/bin/dash', '/usr/bin/rbash']) {
           const r = as(W, user, [shell, '-c', 'id -un']);
           expect(r.code, `${user} ${shell}`).not.toBe(0);
           expect(r.stdout, `${user} ${shell}`).not.toContain(user);
         }
       }
       expect(as(W, 'work', ['/bin/bash', '-c', 'id -un']).stdout.trim()).toBe('work');
-      expect(as(W, 'cursor', ['/bin/sh', '-c', 'id -un']).stdout.trim()).toBe('cursor');
       // Codex's shell in the user list is board-sh, which outside a run runs nothing.
       expect(must(['exec', W, 'getent', 'passwd', 'codex']).trim().split(':').pop()).toBe('/opt/board/shim/bash');
       expect(as(W, 'codex', ['/opt/board/shim/bash', '-c', 'id -un']).code).toBe(126);
@@ -912,6 +912,11 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       // So is agy's.
       expect(must(['exec', W, 'getent', 'passwd', 'agy']).trim().split(':').pop()).toBe('/opt/board/shim/bash');
       expect(as(W, 'agy', ['/opt/board/shim/bash', '-c', 'id -un']).code).toBe(126);
+      // So is grok's.
+      expect(must(['exec', W, 'getent', 'passwd', 'grok']).trim().split(':').pop()).toBe('/opt/board/shim/bash');
+      expect(as(W, 'grok', ['/opt/board/shim/bash', '-c', 'id -un']).code).toBe(126);
+      // Grok Build starts its own background service through /bin/sh, the one real shell it may run.
+      expect(as(W, 'grok', ['/bin/sh', '-c', 'id -un']).stdout.trim()).toBe('grok');
       // board-sh outside a run hands nothing over and runs nothing itself.
       const outside = as(W, 'claude', ['/opt/board/shim/bash', '-c', 'id -un']);
       expect(outside.code).toBe(126);
@@ -925,8 +930,8 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       };
       // ... and as claude that fails loudly, while a user with the real shells would run it as itself.
       expect(fallback('claude')).toContain('who.sh: not run: No suitable shell found');
-      putAs(W, 'cursor', '/home/cursor/.fake-agents/claude.json', signedIn);
-      expect(fallback('cursor')).toContain('who.sh: exit 0: cursor');
+      putAs(W, 'work', '/home/work/.fake-agents/claude.json', signedIn);
+      expect(fallback('work')).toContain('who.sh: exit 0: work');
     }, 60_000);
 
     it('a planted .claude/settings.json (a hook, an apiKeyHelper, another shell) and a planted .mcp.json make nothing run as claude', async () => {
@@ -1624,7 +1629,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     expect(fresh.code, fresh.stderr).toBe(0);
     expect(fresh.stdout).toContain('board-prep: no marker in /home: preparing the volumes as a new workspace\'s');
     expect(look(home, 'cat /h/.board-homes')).toBe('{\n "layout": "users",\n "phase": "done",\n "manifest": {}\n}\n');
-    expect(look(home, 'ls -A /h | LC_ALL=C sort').trim().split('\n')).toEqual(['.board-homes', 'agy', 'claude', 'codex', 'copilot', 'cursor', 'job', 'opencode', 'quiet', 'runner', 'script', 'work']);
+    expect(look(home, 'ls -A /h | LC_ALL=C sort').trim().split('\n')).toEqual(['.board-homes', 'agy', 'claude', 'codex', 'copilot', 'grok', 'job', 'opencode', 'quiet', 'runner', 'script', 'work']);
     expect(look(home, 'stat -c "%U %a" /h /h/runner /h/runner/.board/workspace-token')).toBe('root 755\nrunner 700\nrunner 600\n');
     const c = startNew(`${P}-mk`, home, repo);
     await connected(c);
@@ -1733,7 +1738,7 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-c', 'import time; time.sleep
       expect((await query('select 1 as one')).columns).toEqual([]);
       expect(as(WDB, 'work', ['node', '/workspace/bin/board', 'db']).stdout).toContain('This workspace has no database yet');
       expect(as(WDB, 'work', ['psql', '-X', '-c', 'select 1']).code).not.toBe(0);
-      for (const cli of CLIS) putAs(WDB, cli.user, `/home/${cli.user}/.fake-agents/${cli.fake}.json`, signedIn);
+      for (const cli of CLIS) putAs(WDB, cli.user, `/home/${cli.user}/${cli.login}`, cli.text ?? signedIn);
       // Started again, so that the runner's first look at the agents finds them signed in.
       await restartAndWait(false);
       expect(must(['exec', '--user', 'db', WDB, 'ls', '-A', '/var/lib/board/db']).trim()).toBe('');
@@ -1896,7 +1901,7 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-c', 'import time; time.sleep
     }, 240_000);
 
     it('a CLI\'s own user cannot connect at all, and the socket cannot be replaced or imitated', () => {
-      for (const user of ['claude', 'codex', 'cursor', 'agy', 'copilot']) {
+      for (const user of ['claude', 'codex', 'grok', 'agy', 'copilot']) {
         const r = as(WDB, user, ['psql', '-X', '-c', 'select 1']);
         expect(r.code, user).not.toBe(0);
         expect(r.stdout + r.stderr, user).toMatch(/Permission denied/);
@@ -2943,7 +2948,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       // project's schema is such a need (the first test makes the database by adding the project).
       const dbSaid = () => logs(WP).split('\n').filter((l) => /db\.(absent|ready)\b/.test(l)).length;
       await until('the database\'s supervisor', () => dbSaid() >= 1, 120_000);
-      for (const cli of CLIS) putAs(WP, cli.user, `/home/${cli.user}/.fake-agents/${cli.fake}.json`, signedIn);
+      for (const cli of CLIS) putAs(WP, cli.user, `/home/${cli.user}/${cli.login}`, cli.text ?? signedIn);
       const connects = () => logs(WP).split('\n').filter((l) => l.includes('triggers.connected')).length;
       const before = connects();
       docker(['restart', WP]);
@@ -3287,7 +3292,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         // Root has no right to enter another user's folder: the file is looked at as the runner, whose folder it is.
         expect(must(['exec', '--user', 'runner', WP, 'stat', '-c', '%U:%G %a', data.out])).toBe('runner:project1 620\n');
         // While it runs: no other user reads, writes or lists it.
-        for (const user of ['project2', 'script', 'job', 'work', 'quiet', 'cursor']) {
+        for (const user of ['project2', 'script', 'job', 'work', 'quiet', 'grok']) {
           expect(sh(WP, user, `cat ${data.out}`).code, user).not.toBe(0);
           expect(sh(WP, user, `echo COACH_TOKEN=planted >> ${data.out}`).code, user).not.toBe(0);
           expect(sh(WP, user, 'ls /run/board/project-out/project1').code, user).not.toBe(0);

@@ -1,0 +1,52 @@
+#!/usr/bin/python3 -IB
+# Grok Build's home, set by the runner before every run, as board-opencode-home does for OpenCode.
+# The runner has the `grok` service start this program by its full path, so it runs as Grok
+# Build's own user. Its fixed configuration is not here: /etc/grok/requirements.toml, root's
+# (runner/src/agents/grok.ts). This program removes what Grok Build 2.0.15 would still read from its
+# home, as its user guide names them:
+#
+#   - in ~/.grok: its settings (config.toml, settings.json, managed_config.toml, an unsigned
+#     requirements.toml, sandbox.toml, trusted_folders.toml, lsp.json, statusline.sh), its rules and
+#     instructions (AGENTS.md, rules), its extensions (hooks and the files that switch them,
+#     skills, plugins and their data, agents, personas, workflows, commands), its memory, the logins
+#     of MCP servers (mcp_credentials.json), its worktrees, the list of experiments a settings fetch
+#     of the vendor's server recorded (experiments_remote.json), and a runtime unpacked into the
+#     home (runtime: its runs take the image's, /opt/grok/runtime, and it would leave an earlier
+#     version's beside a later one);
+#   - the folders of other agents it takes settings from (~/.cursor, ~/.claude, ~/.codex, ~/.agents),
+#     which its fixed configuration turns off as well;
+#
+# and never opens its login (~/.grok/auth.json and the files beside it), its conversations
+# (~/.grok/sessions) or the files it bundles (~/.grok/bundled). How it follows no link:
+# board_home.py. A folder on the way that is not a real folder is refused, and the run with it.
+#
+#   board-grok-home [--home <folder>] [--source <folder>]
+#
+# prints {"written": [], "removed": [...]} and exits 0, or says why not and exits 3 (2 for an argument
+# it does not take). --home and --source are for the tests on one machine; the runner passes neither.
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import board_home  # noqa: E402
+
+# Nothing is written into its home, so there is no folder of the image's files.
+SOURCE = None
+PLAN = (
+    ('', {}, ('.cursor', '.claude', '.codex', '.agents'), False),
+    (
+        '.grok',
+        {},
+        (
+            'config.toml', 'settings.json', 'managed_config.toml', 'requirements.toml', 'sandbox.toml', 'trusted_folders.toml',
+            'lsp.json', 'statusline.sh', 'AGENTS.md', 'rules', 'hooks', 'hooks-paths', 'disabled-hooks', 'skills', 'plugins',
+            'plugin-data', 'agents', 'personas', 'workflows', 'commands', 'memory', 'memory-v2', 'mcp_credentials.json',
+            'worktrees', 'worktree_pool', 'experiments_remote.json', 'runtime',
+        ),
+        False,
+    ),
+)
+
+if __name__ == '__main__':
+    sys.exit(board_home.main_plan('board-grok-home', sys.argv[1:], SOURCE, PLAN, label='Grok Build'))

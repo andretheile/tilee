@@ -755,4 +755,20 @@ describe('the agent that answers the chat, and how it was chosen', () => {
     // Without a chosen agent there is nothing to say how it was chosen.
     expect(admin(dir, ['import-account', 'alice', '--replace', '--check-only'], withState({ active: null, chosenBy: null })).code).toBe(0);
   });
+
+  it('an archive that names Cursor, as one made before Grok Build took its place, comes back without it: no agent chosen, no access row', async () => {
+    const { dir } = await aliceOnA();
+    const a = JSON.parse(admin(dir, ['export-account', 'alice']).out) as HubAccountArchive;
+    const entry = { agent: 'cursor', stay: '24', paused: true, pausedUntil: null, signedInUntil: null, counting: false };
+    const old = JSON.stringify({ ...a, agents: { state: { ...a.agents.state, active: 'cursor', chosenBy: 'user' }, access: [...a.agents.access, entry] } });
+    const done = admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(old, dir));
+    expect(done.code, done.err).toBe(0);
+    const db = openHubDb(dir);
+    try {
+      expect(db.prepare("SELECT active, chosen_by FROM agent_state WHERE user_id = 'alice'").get()).toEqual({ active: null, chosen_by: null });
+      expect(db.prepare("SELECT agent FROM agent_access WHERE user_id = 'alice' AND agent = 'cursor'").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
 });

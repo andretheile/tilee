@@ -7,7 +7,9 @@
 # says that the volumes are prepared: {"layout": "users", "phase": "done", "manifest": {}}.
 #
 #   - With that marker the volumes are prepared again: a home that is missing (a user the image has
-#     and the volume does not) is made, and every home is given back to its user and closed.
+#     and the volume does not) is made, and every home is given back to its user and closed. The
+#     home of a user the image does not have any more (GONE_HOMES) is removed with what it holds,
+#     a login among it; that folder only, and nothing it links to.
 #   - Without a marker the home volume is a new workspace's: it may hold this image's homes and
 #     lost+found, nothing else. It gets the homes and then the marker. A home volume without a
 #     marker that holds anything else is refused, and nothing is changed. (Docker gives a new named
@@ -33,6 +35,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import stat
 import sys
 import time
@@ -41,7 +44,10 @@ HOME = '/home'
 REPO = '/workspace'
 MARKER = os.path.join(HOME, '.board-homes')
 PREPARED = {'layout': 'users', 'phase': 'done', 'manifest': {}}
-USERS = ('runner', 'claude', 'codex', 'cursor', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
+USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
+# Homes of users that images before this one had: `cursor`, the user of the Cursor CLI, whose home
+# held its login. Removed from a prepared home volume.
+GONE_HOMES = ('cursor',)
 # The database's volume and the file space.
 DB_VOLUME = '/var/lib/board/db'
 FILES = '/files'
@@ -399,6 +405,26 @@ def prepare_database():
         say(f'note: gave {given} entries of the database volume back to db')
 
 
+def remove_gone_homes():
+    """
+    The homes of GONE_HOMES in /home, each removed with everything in it, following no link (a link
+    in its place is removed itself, and nothing it leads to).
+    """
+    for name in GONE_HOMES:
+        path = os.path.join(HOME, name)
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            if not shutil.rmtree.avoids_symlink_attacks:
+                fail(f'{path} can not be removed here without following links; nothing of it was removed.')
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+        say(f'removed {path}, the home of a user this image does not have')
+
+
 def forward(token):
     marker = read_marker()
     homes = {u: pwd.getpwnam(u).pw_dir for u in USERS}
@@ -411,6 +437,8 @@ def forward(token):
         say(f'no marker in {HOME}: preparing the volumes as a new workspace\'s')
 
     repo_groups()
+    if marker is not None:
+        remove_gone_homes()
     # A home that is missing: a new workspace's, or a user the image has and the volume does not.
     for user in USERS:
         if not lexists(homes[user]):

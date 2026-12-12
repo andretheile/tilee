@@ -137,7 +137,7 @@ async function buildTestImage(tag: string, base: string): Promise<void> {
       'COPY fake-cli /opt/fake-cli',
       'COPY board-e2e /opt/board-e2e',
       'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
-      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/agent /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
+      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
       'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
       '',
     ].join('\n'),
@@ -159,7 +159,7 @@ const logsToKeep = (c: string) => docker(['logs', c]).out;
 const connects = (c: string) => logs(c).split('\n').filter((l) => l.includes('triggers.connected')).length;
 
 /** The users whose every process is ended when their service has finished its last call. */
-const ENDED_WITH_THEIR_SERVICE = new Set(['claude', 'codex', 'cursor', 'agy', 'copilot', 'script']);
+const ENDED_WITH_THEIR_SERVICE = new Set(['claude', 'codex', 'grok', 'agy', 'copilot', 'script']);
 
 /**
  * A command as `user` inside the container, without a shell (Claude Code's user may run none). A
@@ -552,7 +552,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(table.find((p) => p.pid === 1)?.user).toBe('runner');
       expect(table.filter((p) => p.user === 'root')).toEqual([]);
       // The stand-ins are what each CLI user finds first, and they answered the runner's checks.
-      for (const [user, cli] of [['claude', 'claude'], ['codex', 'codex'], ['cursor', 'agent'], ['agy', 'agy']] as const) {
+      for (const [user, cli] of [['claude', 'claude'], ['codex', 'codex'], ['grok', 'grok'], ['agy', 'agy']] as const) {
         expect(as(W.container, user, ['python3', '-I', '-c', `import shutil; print(shutil.which(${JSON.stringify(cli)}))`]).stdout.trim(), user).toBe(`/opt/fake-cli/${cli}`);
       }
       await until('the stand-in claude to have answered its status check', () => as(W.container, 'claude', ['test', '-d', '/home/claude/.fake-agents']).code === 0);
@@ -562,7 +562,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
       await expect(page.locator(pinned('welcome'))).toBeVisible({ timeout: 60_000 });
       const agents = await openAgents(page);
-      for (const name of ['claude', 'codex', 'cursor', 'antigravity']) await expect(agents.locator(`[data-agent="${name}"]`), name).toBeVisible({ timeout: 60_000 });
+      for (const name of ['claude', 'codex', 'grok', 'antigravity']) await expect(agents.locator(`[data-agent="${name}"]`), name).toBeVisible({ timeout: 60_000 });
       await expect(agents.locator('[data-agent="claude"]')).toContainText('Not signed in');
       await expect(agents.locator('[data-agent="claude"] .agent-version')).toHaveText('2.1.326');
       await expect(agents.locator('[data-agent="codex"]')).toContainText('Not signed in');

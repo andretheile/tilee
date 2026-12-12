@@ -162,11 +162,11 @@ describe('agents <handle>', () => {
   it('says when the runner last reported, and each agent it reported', async () => {
     const lines = admin('agents', 'alice');
     expect(lines.code).toBe(0);
-    expect(lines.out).toEqual([expect.stringMatching(/^reported \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/), 'claude signed-in', 'codex signed-out', 'cursor not-installed']);
+    expect(lines.out).toEqual([expect.stringMatching(/^reported \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/), 'claude signed-in', 'codex signed-out', 'grok not-installed']);
     expect(admin('agents', 'bob')).toEqual({ code: 0, out: ['reported never'], err: '' });
     const unknown = { ...REPORT.agents, antigravity: { installed: true, version: '1.5.17', signedIn: null, method: null, expiresAt: null, detail: '', ...RUNS_WITH } };
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: unknown } })).status).toBe(200);
-    expect(admin('agents', 'alice').out.slice(1)).toEqual(['claude signed-in', 'codex signed-out', 'cursor not-installed', 'antigravity unknown']);
+    expect(admin('agents', 'alice').out.slice(1)).toEqual(['claude signed-in', 'codex signed-out', 'grok not-installed', 'antigravity unknown']);
   });
 
   it('marks an agent whose chosen time is up, and one that is paused', async () => {

@@ -1,5 +1,5 @@
 // Guided sign-in. The CLI's own sign-in runs in a pseudo-terminal without a
-// browser; the runner reads the link (and a device-code sign-in's user code) from what it prints,
+// browser; the runner reads the link (and a device-code sign-in's user code, where it has one) from what it prints,
 // and for a CLI that waits for a pasted code, it hands out a one-time key, decrypts the code the page
 // sends, types it into the terminal and forgets it.
 //
@@ -186,9 +186,10 @@ export class LoginSession {
           void this.stopWith(false, 'host-not-allowed', sentences(say('login.host_not_allowed', { agent: this.opts.adapter.label }), inTerminal(this.opts.adapter.name)));
           return;
         }
+        // A device-code sign-in with a code waits for its line; one without (no `userCode`) sends the link at once.
         let userCode: string | null = null;
-        if (spec.kind === 'device-code') {
-          userCode = spec.userCode?.(this.screen) ?? null;
+        if (spec.kind === 'device-code' && spec.userCode) {
+          userCode = spec.userCode(this.screen);
           if (!userCode || userCode.length > USER_CODE_MAX) return; // wait for the code line
         }
         this.opts.send({ step: 'link', url: url.href, userCode });

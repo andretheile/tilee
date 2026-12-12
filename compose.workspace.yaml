@@ -73,7 +73,7 @@ services:
       args:
         WITH_CLAUDE: ${WITH_CLAUDE:-1}
         WITH_CODEX: ${WITH_CODEX:-1}
-        WITH_CURSOR: ${WITH_CURSOR:-1}
+        WITH_GROK: ${WITH_GROK:-1}
         WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-1}
         WITH_COPILOT: ${WITH_COPILOT:-1}
         WITH_OPENCODE: ${WITH_OPENCODE:-1}

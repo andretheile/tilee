@@ -25,7 +25,7 @@ echo "== compose config"
 BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml config >/dev/null 2>&1 && echo "config ok" || { touch workspace-token; BOARD_HUB_URL=https://hub.invalid TILEE_WORKSPACE_IMAGE="$IMG" docker compose -p "$P" -f compose.workspace.yaml config >/dev/null && echo "config ok (with the token file present)"; rm -f workspace-token; }
 echo "== build (as compose's build section names it; without buildx here: docker build with its arguments)"
 start=$(date +%s)
-docker build -q -f docker/workspace.Dockerfile --build-arg WITH_CLAUDE=1 --build-arg WITH_CODEX=1 --build-arg WITH_CURSOR=1 --build-arg WITH_ANTIGRAVITY=1 --build-arg WITH_COPILOT=1 --build-arg WITH_OPENCODE=1 -t "$IMG" . 2>&1 | tail -25
+docker build -q -f docker/workspace.Dockerfile --build-arg WITH_CLAUDE=1 --build-arg WITH_CODEX=1 --build-arg WITH_GROK=1 --build-arg WITH_ANTIGRAVITY=1 --build-arg WITH_COPILOT=1 --build-arg WITH_OPENCODE=1 -t "$IMG" . 2>&1 | tail -25
 echo "build seconds: $(( $(date +%s) - start ))"
 docker image inspect "$IMG" >/dev/null 2>&1 || { echo "BUILD FAILED"; exit 1; }
 docker run --rm --entrypoint cat "$IMG" /opt/board/agent-clis.txt

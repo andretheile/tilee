@@ -292,7 +292,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       Board: ['Look'],
       Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace'],
-      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles', 'Invitations'],
+      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles', 'Invitations', 'Accounts'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
     });
     const dialog = settingsWindow(page);

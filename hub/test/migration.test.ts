@@ -124,8 +124,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 48', async () => {
-    expect(SCHEMA_VERSION).toBe(48);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 49', async () => {
+    expect(SCHEMA_VERSION).toBe(49);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -201,7 +201,7 @@ describe('step 48: tile chats', () => {
     db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('m1', 'alice', 'user', 'hi', '2026-12-01T00:00:00Z', 'assistant')").run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(48);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT * FROM tile_chats')).toEqual([]);
     expect(rows(dataDir, 'SELECT * FROM telegram_topic_ends')).toEqual([]);
     expect(rows(dataDir, 'SELECT user_id, chat_id, body, tile, thread_id FROM telegram_outbox')).toEqual([{ user_id: 'alice', chat_id: '9001', body: 'Hello', tile: null, thread_id: null }]);
@@ -211,6 +211,76 @@ describe('step 48: tile chats', () => {
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 49: Grok Build takes the place of Cursor', () => {
+  it('a database at 48 with Cursor chosen, configured, checked and running comes to 49 without it, and the account is told once', async () => {
+    const dataDir = await tempDir('hub-step-49-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 1));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 48 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    const entry = { installed: true, version: '1.0.0', signedIn: true, method: 'subscription', expiresAt: null, detail: '', internetLevels: ['open'], separationRev: 1, models: [] };
+    const setting = { builder: { model: 'some-model', effort: null }, assistant: { model: null, effort: null }, routine: { model: null, effort: null } };
+    db.prepare('INSERT INTO agent_state (user_id, report, reported_at, active, models, internet, chosen_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'alice', JSON.stringify({ claude: entry, cursor: entry }), '2026-12-01T00:00:00Z', 'cursor', JSON.stringify({ claude: setting, cursor: setting }), '{"assistant":"open"}', 'user',
+    );
+    // Bob answers with Claude Code and has Cursor only in his report.
+    db.prepare('INSERT INTO agent_state (user_id, report, reported_at, active, models, internet, chosen_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'bob', JSON.stringify({ claude: entry, cursor: entry }), '2026-12-01T00:00:00Z', 'claude', null, null, 'auto',
+    );
+    for (const agent of ['claude', 'cursor']) {
+      db.prepare("INSERT INTO agent_access (user_id, agent, stay, paused) VALUES ('alice', ?, '24', 1)").run(agent);
+      db.prepare("INSERT INTO agent_checks (user_id, agent, commands, tools, network, checked_at, steps) VALUES ('alice', ?, 'confirmed', 'confirmed', 'open', '2026-12-01T00:00:00Z', '[]')").run(agent);
+    }
+    db.prepare("INSERT INTO onboarding (user_id, state, agent, created_at) VALUES ('alice', 'done', 'cursor', '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO onboarding (user_id, state, agent, created_at) VALUES ('bob', 'done', 'claude', '2026-12-01T00:00:00Z')").run();
+    const run = db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES (?, 'alice', ?, ?, 'm1', 'cv_1', 0, '2026-12-01T00:00:00Z', 'assistant')");
+    run.run('run_done', 'done', 'cursor');
+    run.run('run_waiting', 'queued', 'cursor');
+    run.run('run_going', 'running', 'cursor');
+    run.run('run_other', 'queued', 'claude');
+    db.close();
+
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(49);
+    const state = rows<{ user_id: string; report: string; active: string | null; models: string | null; internet: string | null; chosen_by: string | null }>(dataDir, 'SELECT * FROM agent_state ORDER BY user_id');
+    expect(state.map((r) => [r.user_id, r.active, r.chosen_by, r.internet])).toEqual([['alice', null, null, '{"assistant":"open"}'], ['bob', 'claude', 'auto', null]]);
+    expect(state.map((r) => Object.keys(JSON.parse(r.report)))).toEqual([['claude'], ['claude']]);
+    expect(JSON.parse(state[0]!.models!)).toEqual({ claude: setting });
+    expect(state[1]!.models).toBeNull();
+    expect(rows(dataDir, 'SELECT agent FROM agent_access')).toEqual([{ agent: 'claude' }]);
+    expect(rows(dataDir, 'SELECT agent FROM agent_checks')).toEqual([{ agent: 'claude' }]);
+    expect(rows(dataDir, 'SELECT user_id, agent FROM onboarding ORDER BY user_id')).toEqual([{ user_id: 'alice', agent: null }, { user_id: 'bob', agent: 'claude' }]);
+    const runs = rows<{ id: string; status: string; error_kind: string | null; error_said: string | null }>(dataDir, 'SELECT id, status, error_kind, error_said FROM chat_runs ORDER BY id');
+    expect(runs.map((r) => [r.id, r.status, r.error_kind])).toEqual([['run_done', 'done', null], ['run_going', 'failed', 'unavailable'], ['run_other', 'queued', null], ['run_waiting', 'failed', 'unavailable']]);
+    expect(JSON.parse(runs[1]!.error_said!)).toEqual({ code: 'chat.agent_not_offered', values: { agent: 'Cursor' } });
+    // One notice, to the account whose chat Cursor answered, in its assistant's conversation.
+    const notices = rows<{ id: string; user_id: string; conversation: string; role: string; notice: string; text: string; said: string }>(dataDir, 'SELECT id, user_id, conversation, role, notice, text, said FROM chat_messages');
+    expect(notices).toEqual([
+      {
+        id: expect.stringMatching(/^msg_[0-9a-f]{24}$/),
+        user_id: 'alice',
+        conversation: 'assistant',
+        role: 'notice',
+        notice: 'agent',
+        text: 'Grok Build takes the place of Cursor here: sign in to it in Settings, Agent sign-in, to choose it.',
+        said: JSON.stringify({ text: { code: 'chat.agent_gone', values: { agent: 'Cursor', next: 'Grok Build' } } }),
+      },
+    ]);
+    // Opened again, nothing more is said.
+    openHubDb(dataDir).close();
+    expect(rows(dataDir, 'SELECT id FROM chat_messages')).toHaveLength(1);
+
+    // The page reads the notice in its language, and Alice has no agent chosen.
+    hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
+    const cookie = `board_session=${hub.context.server!.accounts.createSession('alice')}`;
+    const get = async (path: string) => (await hub!.shellApp.request(`${BASE}${path}`, { headers: { cookie } })).json() as Promise<any>;
+    const chat = await get('/api/chat?conversation=assistant');
+    expect(chat.messages).toEqual([expect.objectContaining({ role: 'notice', notice: 'agent', textSaid: { code: 'chat.agent_gone', values: { agent: 'Cursor', next: 'Grok Build' } } })]);
+    expect((await get('/api/agents')).active).toBeNull();
   });
 });
 

@@ -293,7 +293,8 @@ test('a workspace that no longer runs with separate users: the open panels say s
 // it for routines that read other people's text. "Check" only where a check can confirm something,
 // and the alarm only for a point that is built and failed.
 
-const CURSOR = agent({ version: '2026.11.20', signedIn: null, method: null, internetLevels: ['open'] });
+/** OpenCode run the first way (separationRev 1), whose three points are not built. */
+const OPENCODE_FIRST = agent({ version: '1.19.0', signedIn: null, method: null, internetLevels: ['off', 'open'], separationRev: 1 });
 /** Antigravity as the workspace reports it at a separationRev; at 1 its search had no switch, at 2 it can give `off`. */
 const antigravity = (rev: 1 | 2, change: Partial<AgentState> = {}) =>
   agent({ version: '1.5.17', internetLevels: rev === 2 ? ['off', 'search', 'open'] : ['search', 'open'], separationRev: rev, ...change });
@@ -316,16 +317,16 @@ const setLevel = async (user: { page: Page; runner: FakeRunner }, assistant: str
 
 test('an agent with nothing built: "Not built yet" for each point in a plain sentence, what it is fine for, and no Check and no alarm', async ({ world }) => {
   const user = await separated(world, 'nob');
-  await user.runner.reportAgents({ ...REPORT, cursor: CURSOR });
+  await user.runner.reportAgents({ ...REPORT, opencode: OPENCODE_FIRST });
   await user.page.goto('/');
   const agents = await openAgents(user.page);
-  const section = agents.locator('[data-agent="cursor"]').getByTestId('separation');
+  const section = agents.locator('[data-agent="opencode"]').getByTestId('separation');
   await expect(section.locator('[data-state="not_built"]')).toHaveCount(3);
   await expect(section.locator('.separation-chip')).toHaveText(['Not built yet', 'Not built yet', 'Not built yet']);
   await expect(section.locator('[data-point="commands"] .separation-text')).toHaveText('Commands this agent runs can read its login: this board does not hand them to another user yet.');
   await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools can read its login: this board does not keep them from it yet.');
   await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('In assistant and routine runs it can reach the internet: this board does not switch its web tools off yet.');
-  await expect(section.getByTestId('separation-not-built')).toHaveText(NOT_BUILT_NOTE('Cursor'));
+  await expect(section.getByTestId('separation-not-built')).toHaveText(NOT_BUILT_NOTE('OpenCode'));
   await expect(section.getByRole('button', { name: 'Check' })).toHaveCount(0);
   await expect(section.locator('.separation-failed')).toHaveCount(0);
   // Claude Code beside it: built, checkable, nothing of the kind said.
@@ -335,11 +336,11 @@ test('an agent with nothing built: "Not built yet" for each point in a plain sen
   // At the other levels, the sentence of the third point follows the level.
   await setLevel(user, 'search');
   await user.page.reload();
-  const again = (await openAgents(user.page)).locator('[data-agent="cursor"]').getByTestId('separation');
+  const again = (await openAgents(user.page)).locator('[data-agent="opencode"]').getByTestId('separation');
   await expect(again.locator('[data-point="network"] .separation-text')).toHaveText('In assistant and routine runs it can open any page: this board does not keep it to searching yet.');
   await expect(again.getByRole('button', { name: 'Check' })).toHaveCount(0);
   // The hub refuses a check that could confirm nothing, with a code of its own.
-  const start = await user.page.request.fetch('/api/agents/cursor/check', { method: 'POST', headers: { origin: new URL(user.runner.hubUrl).origin } });
+  const start = await user.page.request.fetch('/api/agents/opencode/check', { method: 'POST', headers: { origin: new URL(user.runner.hubUrl).origin } });
   expect(start.status()).toBe(409);
   expect((await start.json()).error.code).toBe('nothing_to_check');
   expect(user.runner.received.filter((t) => t.type === 'agent-check')).toEqual([]);
