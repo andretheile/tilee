@@ -18,7 +18,7 @@ import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
 
 const PASSWORD_MIN = 10;
-/** After this long without the right code, the page says where the mail may be (screen 3). */
+/** After this long without the right code, the page says where the mail may be. */
 const HINT_AFTER_MS = 60_000;
 
 /** Where an error happened: the same code has other words on the address step and on the code step. */
@@ -173,7 +173,7 @@ interface CodeFormProps {
   restart(message?: string): void;
 }
 
-/** "Code from the e-mail" with "Continue", sending again, and what the answer says (screen 3). */
+/** "Code from the e-mail" with "Continue", sending again, and what the answer says. */
 function CodeForm({ purpose, address, sent, app, verify, resend, again, restart }: CodeFormProps) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -303,7 +303,7 @@ interface AddressFormProps {
   message?: string;
 }
 
-/** "Your e-mail address" with "Send me a code" (screens 2 and 12). */
+/** "Your e-mail address" with "Send me a code". */
 function AddressForm({ start, app, options, hint, initial = '', message }: AddressFormProps) {
   const [address, setAddress] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -363,7 +363,7 @@ type InviteStep =
   | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> }
   | { kind: 'details'; address: string; handle: string | null };
 
-/** The steps of screen 2 to 5: the address, the code, then name, handle and password. */
+/** Signing up through an invitation: the address, the code, then name, handle and password. */
 export function InviteWithAddress({ code, fixed, client }: { code: string; fixed: string | null; client: BoardClient }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
@@ -505,7 +505,7 @@ export function SignupPage({ client }: { client: BoardClient }) {
 
 type HandleState = { handle: string; text: string; ok: boolean } | null;
 
-/** Name, handle and password, after the right code (screen 5). */
+/** Name, handle and password, after the right code. */
 function SignupDetails({ address, fixed, app, options, client, onExpired }: { address: string; fixed: string | null; app: string; options: SigninOptions | null; client: BoardClient; onExpired: (message: string) => void }) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState(fixed ?? '');
@@ -645,7 +645,7 @@ type ForgotStep =
   | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> }
   | { kind: 'password'; handle: string | null };
 
-/** /forgot: the address, the code, a new password (screens 12, 3 and 13). */
+/** /forgot: the address, the code, a new password. */
 export function ForgotPage({ client }: { client: BoardClient }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
@@ -717,7 +717,7 @@ export function ForgotPage({ client }: { client: BoardClient }) {
   return <NewPassword handle={step.handle} app={app} client={client} onExpired={(message) => setStep({ kind: 'address', message })} />;
 }
 
-/** "Choose a new password", after the right code (screen 13). */
+/** "Choose a new password", after the right code. */
 function NewPassword({ handle, app, client, onExpired }: { handle: string | null; app: string; client: BoardClient; onExpired: (message: string) => void }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -756,7 +756,7 @@ function NewPassword({ handle, app, client, onExpired }: { handle: string | null
 
 type DialogStep = { kind: 'show' } | { kind: 'form'; message?: string } | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> } | { kind: 'done'; address: string };
 
-/** The settings' E-mail address: the address, and adding or changing it with the password, then the code (screen 15). */
+/** The settings' E-mail address: the address, and adding or changing it with the password, then the code. */
 export function AddressPanel({ address, appName, client, nudge }: { address: string | null; appName: string; client: BoardClient; nudge: React.ReactNode }) {
   const [step, setStep] = useState<DialogStep>(address ? { kind: 'show' } : { kind: 'form' });
   // The field takes the focus when the form comes after a press in the panel, not when the entry opens with it.

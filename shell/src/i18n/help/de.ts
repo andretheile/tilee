@@ -1,5 +1,5 @@
-// Die Hilfe auf Deutsch (Vertrag, Abschnitt 114): dieselben Teile in derselben Reihenfolge wie
-// en.ts, mit "du" wie überall auf der Seite (Abschnitt 80) und den Wörtern des Glossars in de.ts.
+// Die Hilfe auf Deutsch: dieselben Teile in derselben Reihenfolge wie
+// en.ts, mit "du" wie überall auf der Seite und den Wörtern des Glossars in de.ts.
 // Knöpfe, Menüeinträge, Reiter und Überschriften der Seite stehen als `t('…')` mit dem Schlüssel, den
 // die Seite selbst benutzt: Die Hilfe nennt sie so, wie die Seite sie zeigt. Was vom Server abhängt,
 // wählt `by(Tatsache, ja, unbekannt, nein)`.
@@ -176,7 +176,7 @@ export const helpDe: HelpWriter = (f) => {
               ? `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} werden gerade keine neuen Boards angelegt; wer eins hat, meldet sich an wie bisher.`
               : `Ein Board ${onApp} beginnt mit einer Einladung von den Leuten, die ${runApp} betreiben.`,
           ),
-          // Abschnitt 117: wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
+          // Wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
           by(
             f.terms,
             `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
@@ -216,7 +216,7 @@ export const helpDe: HelpWriter = (f) => {
             `${f.mail === null ? 'Wenn dein Server E-Mails verschickt: ' : 'E-Mail: '}Sobald deine E-Mail-Adresse bestätigt ist, kannst du dort Nachrichten per E-Mail einschalten. Nichts, was du per E-Mail schreibst, erreicht das Board.`,
           f.telegram === false && f.mail === false && 'Dieser Server hat keinen Weg, dich außerhalb des Boards zu erreichen.',
           `${b(at('timezone'))} stellt die Zeit ein, in der deine Routinen laufen. ${b(at('page-accounts'))} legt Konten für eine Seite an, um die du dich mit anderen kümmerst, etwa die eines Vereins, und wechselt zu ihnen. Sein Inhaber ist, wer es am längsten verwaltet, zuerst wer es angelegt hat: Nur der Inhaber entfernt andere Verwalter oder löscht es, und jeder Verwalter kann es verlassen. ${b(t('Sign out'))} meldet dich in diesem Browser ab.`,
-          // Abschnitt 118 vor Abschnitt 76: erst, was man mitnimmt, dann das Gehen.
+          // Erst, was man mitnimmt, dann das Gehen.
           `Um deine Kacheln mitzunehmen, öffne ${b(at('account'))} und drück ${b(t('Download my tiles'))}. Du bekommst eine ZIP-Datei: den Ordner jeder Kachel mit all ihren Dateien, etwa ihrer Seite, ihrer widget.json und ihren Skripten, die Daten jeder Kachel, Anordnung und Aussehen deines Boards und einen kurzen Text, der sagt, wie du eine Kachel in ein anderes Board setzt, hier oder auf einem anderen Server. Eine Kachel, die du mit anderen teilst, ist darin. Kein Secret ist darin, keine Anmeldung eines Agenten, kein Token, kein Verlauf und nichts, was andere mit dir teilen. Ist dein Arbeitsbereich nicht erreichbar, bietet die Seite stattdessen an, was der Server hat, ohne die Skripte und anderen Dateien, die nur dein Arbeitsbereich hat.`,
           `Um dein Konto zu löschen, öffne ${b(at('account'))} und drück ${b(t('Delete account'))}; du gibst dein Passwort ein und tippst deinen Benutzernamen noch einmal. Gelöscht werden dein Board mit seinen Kacheln und ihren Daten, deine Chats und Routinen, was du teilst, deine Listen, deine Seite und deine Websites${f.mail === false ? '' : ', deine E-Mail-Adresse'}${f.passkeys === false ? '' : ', deine Passkeys'} und ein Arbeitsbereich, den der Server für dich gemacht hat.${f.ownComputer === false ? '' : ' Ein eigener Arbeitsbereich wird getrennt; seine Dateien bleiben auf deinem Computer.'} Seitenkonten, die du allein verwaltest, werden mit dir gelöscht. Die, die du mit anderen verwaltest, bleiben. Was andere aus der Galerie kopiert oder von einer Idee genommen haben, die du geteilt hast, bleibt ihres${f.mail === false ? '' : ', und verschickte E-Mails bleiben verschickt'}. Das lässt sich nicht rückgängig machen, und deinen Benutzernamen kann 12 Monate lang niemand nehmen.`,
           by(f.mail, 'Ist deine E-Mail-Adresse bestätigt, sagt dir eine E-Mail, dass es erledigt ist.', 'Wo dein Server E-Mails verschickt, bekommt eine bestätigte Adresse eine E-Mail, die sagt, dass es erledigt ist.', ''),
@@ -280,7 +280,7 @@ export const helpDe: HelpWriter = (f) => {
             f.mail !== false && 'die E-Mail-Adresse von deinem Konto entfernen;',
             'nachsehen, wenn etwas nicht so funktioniert, wie diese Hilfe sagt.',
           ),
-          // Regel 6: Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt (Abschnitt 113).
+          // Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt.
           by(f.imprint, 'Wer sie sind, steht in ihrem Impressum, unten verlinkt.', '', ''),
           by(f.privacy, f.imprint ? 'Ihre Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Ihre Datenschutzerklärung ist unten verlinkt.', '', ''),
         ),
