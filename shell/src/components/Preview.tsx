@@ -207,7 +207,12 @@ export function PreviewFrame({ url, name, example, title, tokens, onStale, tryIn
       className={small ? 'button button-small preview-try' : 'button preview-try'}
       aria-pressed={trying}
       aria-label={trying ? t('Done trying: {title}', { title }) : t('Try it: {title}', { title })}
-      onClick={() => setTried(trying ? null : key)}
+      onClick={() => {
+        // What is tried is brought into sight first: "Try it" stands below the frame, and with the frame scrolled out of sight
+        // (under the pinned bar or above the window) the watch below would end the try the moment it began.
+        if (!trying) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        setTried(trying ? null : key);
+      }}
     >
       {trying ? <CheckIcon size={12} /> : <TryIcon size={13} />}
       {trying ? t('Done#trying') : t('Try it')}
