@@ -657,6 +657,23 @@ describe('the sign-in link', () => {
     expect((shown.data as { url: string }).url).toBe(good);
   });
 
+  it('for Grok Build, only the sign-in path on cursor.com: cursor.com serves all of Cursor', () => {
+    const good = 'https://cursor.com/api/auth/login?client=grok-cli&state=made-up';
+    const refused: [string, string][] = [
+      ['Cursor\'s own sign-in page', 'https://cursor.com/loginDeepControl?state=made-up'],
+      ['another Cursor path', 'https://cursor.com/settings'],
+      ['a path beside it', 'https://cursor.com/api/auth/login/other'],
+      ['a look-alike host', 'https://cursor.com.evil.example/api/auth/login'],
+      ['another Cursor host', 'https://www.cursor.com/api/auth/login'],
+      ['plain http', 'http://cursor.com/api/auth/login'],
+      ['another port', 'https://cursor.com:8443/api/auth/login'],
+      ['the old vendor host', 'https://accounts.x.ai/device'],
+    ];
+    for (const [why, url] of refused) expect(allowedSignInLink('grok', url), why).toBe(false);
+    expect(allowedSignInLink('grok', good)).toBe(true);
+    expect(allowedSignInLink('claude', good)).toBe(false);
+  });
+
   it('for GitHub Copilot CLI, exactly GitHub\'s device page: github.com serves all of GitHub', async () => {
     const good = 'https://github.com/login/device';
     const refused: [string, string][] = [

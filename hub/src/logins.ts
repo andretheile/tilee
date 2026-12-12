@@ -15,7 +15,8 @@
 // sign-in, the link must also have the sign-in's path (SIGN_IN_LINK_RULES). Antigravity signs in at
 // Google's sign-in, the same host for every Google application: its
 // link must also have Antigravity's own page as its return address. GitHub Copilot CLI's link is
-// exactly https://github.com/login/device.
+// exactly https://github.com/login/device. Grok Build's sign-in goes through cursor.com, whose own
+// pages are no link of it: its link has the path /api/auth/login.
 
 import { reported, say, wire, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
@@ -39,7 +40,7 @@ export const LOGIN_ID_PATTERN = /^lg_[A-Za-z0-9_-]{8,64}$/;
 export const SIGN_IN_HOSTS: Readonly<Record<AgentName, readonly string[]>> = {
   claude: ['claude.com', 'claude.ai', 'platform.claude.com'],
   codex: ['auth.openai.com'],
-  grok: ['auth.x.ai', 'accounts.x.ai'],
+  grok: ['cursor.com'],
   antigravity: ['accounts.google.com'],
   copilot: ['github.com'],
   opencode: [],
@@ -52,10 +53,12 @@ export const SIGN_IN_HOSTS: Readonly<Record<AgentName, readonly string[]>> = {
  * Google's sign-in and Antigravity's own page as the address it returns to.
  * github.com serves all of GitHub, and the device sign-in is exactly /login/device; the
  * code is shown on the board, so nothing travels in the link.
+ * cursor.com serves all of Cursor; Grok Build's sign-in through it is /api/auth/login.
  */
 const SIGN_IN_LINK_RULES: Readonly<Partial<Record<AgentName, { paths: readonly string[]; redirectUri?: string; bare?: true }>>> = {
   antigravity: { paths: ['/o/oauth2/auth', '/o/oauth2/v2/auth'], redirectUri: 'https://antigravity.google/oauth-callback' },
   copilot: { paths: ['/login/device'], bare: true },
+  grok: { paths: ['/api/auth/login'] },
 };
 
 /** Whether `url` may be shown as the sign-in link of `agent`. */
