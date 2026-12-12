@@ -35,6 +35,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm provisioner:test` | The provisioner | Node |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
+| `pnpm eval:test` | The benchmark's checks and its table (`eval/`), without a hub | Node |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
@@ -49,7 +50,7 @@ The suites are held on Linux, where the workflow runs them. On macOS a few of th
 
 ### What runs on a pull request
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check` and `pnpm gallery:test`; and the browser tests. After all of them passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `BOARD_REDIS_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
+`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; and the browser tests. After all of them passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `BOARD_REDIS_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
 
 ## Proposing a change
 

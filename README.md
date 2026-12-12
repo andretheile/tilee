@@ -140,6 +140,7 @@ Inside `index.html` the hub provides `window.board`: `board.data` and `board.onD
 | [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, where trust ends, and where each part lives in the tree |
 | [`DESIGN.md`](DESIGN.md) | The board's look: what holds for every style, and the standard look |
 | [`gallery/README.md`](gallery/README.md), [`tilee-gallery`](https://github.com/andretheile/tilee-gallery) | The starters and the copy of the shared gallery in this tree; the gallery of tile ideas itself, and how to propose one |
+| [`eval/README.md`](eval/README.md) | Comparing agents and models on fixed builder and assistant tasks, against your own hub |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Getting the tree running, the tests, and proposing a change |
 
 ## Questions and reports
