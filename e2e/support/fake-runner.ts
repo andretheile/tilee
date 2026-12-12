@@ -639,14 +639,6 @@ export class FakeRunner {
     });
   }
 
-  /**
-   * `GET /api/workspace/checks/:id/probe`: whether the check's
-   * one-time address, and its redirect's target, were asked for from outside.
-   */
-  async checkProbe(check: string): Promise<{ asked: boolean; redirected: boolean }> {
-    return (await (await this.#call('GET', `/api/workspace/checks/${check}/probe`)).json()) as { asked: boolean; redirected: boolean };
-  }
-
   // --- secrets and connect scripts ------------------------------
 
   /** `PUT /api/workspace/secrets`: names, times, the key, and whether the workspace is protected. */
@@ -1272,11 +1264,6 @@ export class FakeRunner {
     await this.publishSite(name, header.site, files);
     const commit = await this.commit(`Publish site ${name} from ${source} (${version})`, next, new Date().toISOString(), 'runner');
     return done({ ok: true, commit: commit.sha });
-  }
-
-  /** The folder is gone, so is the prepared copy (`DELETE /api/workspace/offers/:widget`). */
-  async dropOffer(widget: string): Promise<void> {
-    await this.#call('DELETE', `/api/workspace/offers/${widget}`);
   }
 
   /** `bin/board offer` in a builder run: the run's offer cards. Answers the status and body. */
