@@ -675,7 +675,7 @@ A model on a server of one's own (Ollama, LM Studio) is not reachable from the w
 
 A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refresh script run on a computer in the person's home network, such as a Raspberry Pi or a NAS, never in the workspace: there it can read a device that only the home network reaches. The connector is the workspace's image without agent programs, started from `compose.connector.yaml` (`board-start --connector`), connected to the hub by outgoing HTTPS only. It runs only the tiles the person said yes to, each at the files they saw, each as a user of its own (`home1` to `home4`) whose processes reach exactly the addresses the person gave for its places and nothing else, no name lookup and no internet either. It holds no repository, agent, database or file space.
 
-1. **Get the token** in the page: Settings, Connectors, "Add a connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
+1. **Get the token** in the page: Settings, Connectors, "Make a connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
 2. **Get this repository** on that computer, and in its folder save the token in the file `connector-token`, readable only by you, never on a command line:
 
    ```sh
