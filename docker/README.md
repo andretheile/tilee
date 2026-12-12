@@ -126,7 +126,7 @@ docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose
 scripts/up --no-build
 ```
 
-The classic builder ignores the ignore files beside each Dockerfile in `docker/` and reads only the root `.dockerignore`, which lists the same paths: keep them in step. No Dockerfile here needs BuildKit, and `runner/test/dockerfiles.test.ts` fails when one starts to.
+Both builders read the root `.dockerignore`. No Dockerfile here needs BuildKit, and `runner/test/dockerfiles.test.ts` fails when one starts to.
 
 ### On a Raspberry Pi
 
@@ -250,7 +250,7 @@ sudo chown 1000 smtp-password      # the hub's user in its container; skip if `i
 ls -l smtp-password                # -rw------- 1 1000 …
 ```
 
-It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASSWORD_FILE`, set by `compose.mail.yaml`). The hub reads it at its start and at every connection to the relay, so a new password needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, the hub refuses to start and its log names the file. `.gitignore` and the `.dockerignore` files keep it out of git and out of every image.
+It is mounted read-only into the hub at `/run/secrets/smtp-password` (`SMTP_PASSWORD_FILE`, set by `compose.mail.yaml`). The hub reads it at its start and at every connection to the relay, so a new password needs no restart. While the file is missing, Compose refuses to start the hub; when the hub's user cannot read it, the hub refuses to start and its log names the file. `.gitignore` and `.dockerignore` keep it out of git and out of every image.
 
 **The privacy notice.** Put it into `privacy.md` next to `compose.yaml` (Markdown, at most 256 KB) and add `compose.privacy.yaml` to `COMPOSE_FILE`, which sets `PRIVACY_FILE`. The hub shows it at `/privacy`, linked at the foot of every page and in the account's menu on the board, beside the imprint ([The imprint](#the-imprint)), and from every page that asks for an address. It reads it at its start: after a change, `scripts/up --no-build`. Without it there is no link, and the hub's log says so at every start while mail is set up. `REGISTRATION=open` needs it. A file the hub's user cannot read, or one of more than 256 KB, stops the start, and the log names the file.
 

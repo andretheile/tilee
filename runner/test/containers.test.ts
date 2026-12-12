@@ -1463,7 +1463,6 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       expect(open).not.toBe(dockerfile);
       const file = path.join(ROOT, 'docker', `${P}-codex-shell.Dockerfile`);
       fs.writeFileSync(file, open);
-      fs.copyFileSync(path.join(ROOT, 'docker', 'workspace.Dockerfile.dockerignore'), `${file}.dockerignore`);
       made.images.add(`${P}-codex-shell`);
       try {
         // Plain output by the variable, not --progress=plain: the classic builder (the server's
@@ -1473,7 +1472,6 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
         expect(`${r.stdout}${r.stderr}`).toMatch(/codex can still run \/bin\/sh/);
       } finally {
         fs.rmSync(file, { force: true });
-        fs.rmSync(`${file}.dockerignore`, { force: true });
       }
     }, 30 * 60_000);
   });
