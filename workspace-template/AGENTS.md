@@ -94,7 +94,7 @@ This folder is a git repository, and its history is the user's undo. When a requ
 - `board.onData(fn)` calls `fn(data)` once data is known and after every change. `data` is `null` until something is stored. Render from here.
 - `board.setData(value)` replaces the whole value and returns a promise. It rejects on failure and when `board.readOnly` is true, in views that may not change data: hide or disable editing controls then.
 - `board.update(fn)` stores what `fn(data)` returns for the current data and returns a promise for it; if someone else changed the data meanwhile, it calls `fn` again with the newer data. Use it for every change that depends on the current data; a widget that several people use must use it throughout. `fn` must not change its argument and may be called more than once.
-- `board.by` is who changed the data last, `{ id, name }`, or null for a script or an agent; `board.byMe` is true when that was the person looking, never named to it unless it knows its people. Read `manual/library.md` before it does. Older boards lack these: without `board.update`, use `setData`.
+- `board.by` is who changed the data last, `{ id, name }`, or null for a script or an agent; `board.byMe` is true when that was the person looking, never named to it unless it knows its people. Read `manual/library.md` before it does.
 - `board.theme` / `board.onTheme(fn)`: the theme tokens, rarely needed.
 
 ```js
@@ -199,7 +199,7 @@ A whole web app of static files, such as a project's build, can be a site: `site
 A short row above the board for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`: it changes without a commit, and the assistant and routines keep it current too.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
-- A widget can be only in the Now zone, only pinned, or both; a Now tile has the `size` from `widget.json`. Change entries others set only when the user asks. `"now"` in `board.json` is not read, and `bin/board check` warns about it: make sure `bin/board now` has what should be there, then delete the field.
+- A widget can be only in the Now zone, only pinned, or both; a Now tile has the `size` from `widget.json`. Change entries others set only when the user asks.
 
 ## Sharing
 

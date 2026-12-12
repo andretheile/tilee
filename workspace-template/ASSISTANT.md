@@ -64,7 +64,7 @@ The user may have chosen to be told on their phone (Telegram) or by mail too. A 
     bin/board tell "Your 17:12 train is cancelled; the next one leaves at 17:42."
 
 - One or two short sentences, in the user's language; at most a few times a run, and only what they would want on their phone. Never a secret, a code or anything private of other people: it passes through Telegram's servers or their mail provider.
-- It goes only where the user switched it on, and the board shows it too. When it says "Not sent", say it in your answer instead. A script or a job cannot tell, and neither can the builder; `--file` does not work yet.
+- It goes only where the user switched it on, and the board shows it too. When it says "Not sent", say it in your answer instead. A script or a job cannot tell, and neither can the builder.
 
 ## The Now zone
 
