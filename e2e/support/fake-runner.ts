@@ -28,7 +28,8 @@
 // offer (`offers/<widget>/` of the latest commit) with prepareOffer, so that the page's tests can take
 // and offer in the browser without a real runner.
 
-import { createDecipheriv, createHash, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, type KeyObject } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { openSealed, readTriggers } from './triggers.ts';
 
 export type Files = Record<string, string>;
 
@@ -678,19 +679,6 @@ export class FakeRunner {
     await this.connectStep(connect, { step: 'need-code', publicKey: { kty: 'EC', crv: 'P-256', x, y }, label });
   }
 
-  /** Decrypts with `privateKey`, the info string and the additional data, as the runner does. */
-  #open(privateKey: KeyObject, info: string, aad: string, trigger: Trigger): string {
-    if (!trigger.ephemeralKey) throw new Error('no key in the trigger');
-    const publicKey = createPublicKey({ key: { ...trigger.ephemeralKey }, format: 'jwk' });
-    const secret = diffieHellman({ privateKey, publicKey });
-    const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), info, 32));
-    const sealed = Buffer.from(trigger.ciphertext ?? '', 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(trigger.iv ?? '', 'base64url'));
-    decipher.setAAD(Buffer.from(aad, 'utf8'));
-    decipher.setAuthTag(sealed.subarray(sealed.length - 16));
-    return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]).toString('utf8');
-  }
-
   async #handleSecretTrigger(trigger: Trigger, answer: (ok: boolean, message?: string) => Promise<unknown>): Promise<void> {
     const name = trigger.name ?? '';
     if (trigger.type === 'secret-delete') {
@@ -701,7 +689,7 @@ export class FakeRunner {
     }
     let value: string;
     try {
-      value = this.#open(this.#secretKey, 'board-secret', name, trigger);
+      value = openSealed(this.#secretKey, 'board-secret', name, trigger);
     } catch {
       await answer(false, `The value of ${name} could not be decrypted with this workspace's key, which changes when the workspace restarts. Reload the page and enter it again.`);
       return;
@@ -721,14 +709,7 @@ export class FakeRunner {
     const privateKey = this.#loginKeys.get(trigger.login ?? '');
     if (!privateKey || !trigger.ephemeralKey) throw new Error('no key for this sign-in');
     this.#loginKeys.delete(trigger.login ?? '');
-    const publicKey = createPublicKey({ key: { ...trigger.ephemeralKey }, format: 'jwk' });
-    const secret = diffieHellman({ privateKey, publicKey });
-    const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), 'board-login-code', 32));
-    const sealed = Buffer.from(trigger.ciphertext ?? '', 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(trigger.iv ?? '', 'base64url'));
-    decipher.setAAD(Buffer.from(trigger.login ?? '', 'utf8'));
-    decipher.setAuthTag(sealed.subarray(sealed.length - 16));
-    return Buffer.concat([decipher.update(sealed.subarray(0, sealed.length - 16)), decipher.final()]).toString('utf8');
+    return openSealed(privateKey, 'board-login-code', trigger.login ?? '', trigger);
   }
 
   async #call(method: string, path: string, body?: unknown): Promise<Response> {
@@ -1284,7 +1265,7 @@ export class FakeRunner {
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
-      void this.#read(res.body.pipeThrough(new TextDecoderStream()).getReader());
+      void readTriggers(res.body.pipeThrough(new TextDecoderStream()).getReader(), (data) => void this.#handle(JSON.parse(data) as Trigger));
       // As the real runner does at its start; `usage: false` plays the time before that report.
       if (this.#options.usage !== false) await this.reportUsage(this.#options.usage ?? FAKE_USAGE).catch(() => {});
     })();
@@ -1311,31 +1292,6 @@ export class FakeRunner {
     await this.connect();
     if (Object.keys(this.agents).length > 0) await this.reportAgents(this.agents);
     if (this.#secretsReported) await this.newSecretKey();
-  }
-
-  async #read(reader: ReadableStreamDefaultReader<string>): Promise<void> {
-    let buffer = '';
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return;
-        buffer += value;
-        let index: number;
-        while ((index = buffer.indexOf('\n\n')) >= 0) {
-          const block = buffer.slice(0, index);
-          buffer = buffer.slice(index + 2);
-          let event = '';
-          let data = '';
-          for (const line of block.split('\n')) {
-            if (line.startsWith('event: ')) event = line.slice(7);
-            else if (line.startsWith('data: ')) data += line.slice(6);
-          }
-          if (event === 'trigger' && data) void this.#handle(JSON.parse(data) as Trigger);
-        }
-      }
-    } catch {
-      // Disconnected.
-    }
   }
 
   async #handle(trigger: Trigger): Promise<void> {
@@ -1534,7 +1490,7 @@ export class FakeRunner {
         try {
           if (!privateKey) throw new Error('no key');
           this.#connectKeys.delete(id);
-          value = this.#open(privateKey, 'board-login-code', id, trigger);
+          value = openSealed(privateKey, 'board-login-code', id, trigger);
         } catch {
           await answer(false, 'What you pasted could not be decrypted. Paste it again.');
           return;
