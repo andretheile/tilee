@@ -4,7 +4,7 @@
 
 **A personal board of small live tiles that your own AI coding agent builds, changes and keeps current.**
 
-[What it is](#what-it-is) · [How it fits together](#how-it-fits-together) · [Try it](#try-it-on-your-computer) · [Your agent](#your-agent-and-what-it-costs) · [Security](#security-and-privacy) · [Run a server](#run-a-server) · [Docs](#more-documentation)
+[What it is](#what-it-is) · [How it fits together](#how-it-fits-together) · [Try it](#try-it-on-your-computer) · [Your agent](#your-agent-and-what-it-costs) · [Security](#security-and-privacy) · [What it needs](#what-it-needs) · [Run a server](#run-a-server) · [Docs](#more-documentation)
 
 </div>
 
@@ -104,9 +104,23 @@ Tilee has no AI of its own. Each person connects their own coding agent in their
 
 The details, and what stays open, are in [`docs/operator-guide.md`](docs/operator-guide.md). To report a security weakness, see [`SECURITY.md`](SECURITY.md).
 
+## What it needs
+
+Tilee's containers run on **64-bit Linux, on x86-64 (amd64) or arm64**: a Linux server or computer, or Docker Desktop, which runs them in a Linux machine of its own. A 32-bit system, such as the 32-bit Raspberry Pi OS, does not work. Docker Engine 26 or later and Docker Compose 2.26 or later. A Raspberry Pi 4 or 5 with the 64-bit system is expected to work but has not been tried: [`docker/README.md`, "On a Raspberry Pi"](docker/README.md#on-a-raspberry-pi).
+
+| | Memory | Processors | Disk |
+|---|---|---|---|
+| **A hub alone** (boards kept by the hub, or workspaces on people's own computers) | 1 GB; 2 GB recommended | 2 | 10 GB; an SSD recommended |
+| **A hub with the workspaces it runs** | 4 GB for one person; about 1.5 GB more for each workspace awake at the same time: 8 GB for a family, 16 GB for about ten people whose workspaces sleep when unused | 2; 4 recommended | about 25 GB, and room for each workspace's allowance (8 GB by default); an SSD |
+| **A workspace on your own computer** | 2 GB, with `BOARD_WS_MEMORY=1g` and one agent; 4 GB recommended | 2 | 15 GB free to build its image; an SSD recommended |
+
+The memory a server gives each workspace is a limit, not what it uses: the provisioner gives each 1.5 GB (`PROVISION_MEMORY`) and starts no more than fit in its budget (`PROVISION_MEMORY_BUDGET`, 12 GB), and `scripts/add-workspace` gives 2 GB (`BOARD_WS_MEMORY`). Measured on x86-64: an idle hub about 180 MB, the provisioner about 30 MB, search by meaning (optional) about 410 MB, a workspace about 180 MB while idle and about 660 MB after agent runs. Docker must be able to limit a container's memory; where it cannot, the scripts refuse to start other people's workspaces ([`docker/README.md`, "When Docker cannot limit memory"](docker/README.md#when-docker-cannot-limit-memory)). Building the workspace image with every agent program takes about 3 GB of disk for the image and more while it builds; without agent programs (`WITH_AGENTS=0`) it is much smaller.
+
+**Network.** A hub needs ports 80 and 443 reachable from its users (and from Let's Encrypt, for Caddy's certificates), two host names, and outgoing HTTPS (certificates, the tiles' script libraries it fetches, public galleries of tile ideas), plus your mail server if you set up mail. A workspace needs only outgoing HTTPS: to its hub, to its agent's vendor, to package registries and to whatever its tiles' scripts fetch. It opens no port, on a server or on your own computer.
+
 ## Run a server
 
-A server runs the hub and, if you like, the workspaces of the people on it. You need a Linux server with Docker Engine 26 or later and Docker Compose 2.24 or later, ports 80 and 443 open, and two host names pointing at it: one for the board and one for the tiles, best on different domains. In a copy of this repository on the server:
+A server runs the hub and, if you like, the workspaces of the people on it. You need a Linux server with Docker Engine 26 or later and Docker Compose 2.26 or later ([What it needs](#what-it-needs)), ports 80 and 443 open, and two host names pointing at it: one for the board and one for the tiles, best on different domains. In a copy of this repository on the server:
 
 ```sh
 cp .env.example .env     # set BOARD_HOST, WIDGET_HOST and ACME_EMAIL

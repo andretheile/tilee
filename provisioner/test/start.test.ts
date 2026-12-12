@@ -254,13 +254,38 @@ describe('scripts/start-provisioner and the runtime', () => {
     expect(docker.calls().filter(changing)).toEqual([]);
   });
 
-  it('without it Docker is not asked, nothing is said, and the provisioner is given none', () => {
+  it('without it Docker is not asked for its runtimes, nothing is said, and the provisioner is given none', () => {
     const { docker, envFile } = setUp(SOCKET);
     const r = start(docker, envFile, '--no-build');
     expect(r.code, r.stderr).toBe(0);
     expect(r.stdout).not.toMatch(/runtime/);
-    expect(docker.calls().some((c) => c.args[0] === 'info')).toBe(false);
+    expect(docker.calls().some((c) => c.args[0] === 'info' && c.args.join(' ').includes('.Runtimes'))).toBe(false);
     expect(flag(detached(docker)[0]!.args, '--env').some((e) => e.startsWith('PROVISION_RUNTIME'))).toBe(false);
+  });
+});
+
+describe('scripts/start-provisioner and the memory limit', () => {
+  const SOCKET = 'PROVISIONER_SOCKET=/run/board-provision/hub.sock\n';
+  const changing = (c: FakeCall) => ['run', 'rm', 'stop', 'start', 'exec', 'build'].includes(c.args[0]!) || ['create', 'connect', 'disconnect', 'rm'].includes(c.args[1]!);
+
+  it('does not start where Docker cannot limit a container\'s memory, before anything changes', () => {
+    const { docker, envFile } = setUp(SOCKET);
+    docker.update((s) => (s.memoryLimit = false));
+    docker.clearCalls();
+    const r = start(docker, envFile);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('Docker on this machine cannot limit a container\'s memory (docker info: "No memory limit support"; the kernel\'s memory controller is off): every workspace the provisioner makes would run without its limit (PROVISION_MEMORY)');
+    expect(r.stderr).toContain('nothing was changed');
+    expect(docker.calls().filter(changing)).toEqual([]);
+    expect(detached(docker)).toEqual([]);
+  });
+
+  it('where it can, it asks and starts', () => {
+    const { docker, envFile } = setUp(SOCKET);
+    const r = start(docker, envFile, '--no-build');
+    expect(r.code, r.stderr).toBe(0);
+    expect(docker.calls().some((c) => c.args[0] === 'info' && c.args.includes('{{.MemoryLimit}}'))).toBe(true);
+    expect(detached(docker)).toHaveLength(1);
   });
 });
 

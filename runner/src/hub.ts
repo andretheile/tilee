@@ -354,6 +354,27 @@ export class HubClient {
     return this.request('DELETE', `/api/workspace/offers/${encodeURIComponent(widget)}`);
   }
 
+  /** The files of tiles that run at a connector the hub has: the digest of each, by tile. */
+  async listTileRuns(): Promise<Map<string, string>> {
+    const answer = (await this.request('GET', '/api/workspace/tile-runs')) as { tiles?: unknown } | null;
+    const out = new Map<string, string>();
+    const tiles = answer?.tiles;
+    if (tiles && typeof tiles === 'object' && !Array.isArray(tiles)) {
+      for (const [widget, digest] of Object.entries(tiles)) if (typeof digest === 'string') out.set(widget, digest);
+    }
+    return out;
+  }
+
+  /** The files of a tile that runs at a connector, at the latest commit; `content` is base64. */
+  putTileRun(widget: string, body: { commit: string; files: Array<{ path: string; exec: boolean; content: string }> }): Promise<unknown> {
+    return this.request('PUT', `/api/workspace/tile-runs/${encodeURIComponent(widget)}`, body, 60_000);
+  }
+
+  /** The tile no longer runs at a connector, or its files cannot go. */
+  deleteTileRun(widget: string): Promise<unknown> {
+    return this.request('DELETE', `/api/workspace/tile-runs/${encodeURIComponent(widget)}`);
+  }
+
   /** What the hub has of the workspace's sites, by view: name and the hash of its upload. */
   listSites(): Promise<unknown> {
     return this.request('GET', '/api/workspace/sites');
@@ -516,15 +537,16 @@ export class HubClient {
     return this.request('POST', `/api/workspace/runs/${encodeURIComponent(run)}/events`, { events });
   }
 
-  async openTriggers(signal: AbortSignal): Promise<Response> {
+  /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
+  async openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
     try {
-      return await this.fetchImpl(`${this.baseUrl}/api/workspace/triggers`, {
+      return await this.fetchImpl(`${this.baseUrl}${route}`, {
         headers: { accept: 'text/event-stream', authorization: `Bearer ${this.token}` },
         signal,
       });
     } catch (error) {
       const cause = (error as { cause?: { code?: string; message?: string } }).cause;
-      throw new HubUnreachable(`GET /api/workspace/triggers: ${cause?.code ?? cause?.message ?? errorText(error)}`);
+      throw new HubUnreachable(`GET ${route}: ${cause?.code ?? cause?.message ?? errorText(error)}`);
     }
   }
 }

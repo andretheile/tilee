@@ -3268,6 +3268,26 @@ export const de = {
   '"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored':
     '"people" ist true (die Kachel ist dafür gemacht, die Menschen zu kennen, mit denen sie geteilt ist; ihre Besitzerin oder ihr Besitzer schaltet das im Teilen-Dialog ein) oder fehlt; so wird es ignoriert',
   'an embed or a site cannot know its people; "people" is ignored': 'eine eingebettete Seite oder eine Website kann ihre Menschen nicht kennen; "people" wird ignoriert',
+  "runsAt is the name of one of your connectors (lower-case letters, digits and -, starting with a letter, at most 40 characters); the refresh script runs nowhere until it is": "runsAt ist der Name eines deiner Connectoren (Kleinbuchstaben, Ziffern und -, am Anfang ein Buchstabe, höchstens 40 Zeichen); das Refresh-Skript läuft nirgends, bis es so ist",
+  "runsAt says where a refresh script runs, and this tile has none; it is ignored": "runsAt sagt, wo ein Refresh-Skript läuft, und diese Kachel hat keins; es wird ignoriert",
+  "reaches is read only with runsAt; it is ignored": "reaches wird nur mit runsAt gelesen; es wird ignoriert",
+  "a tile that runs at a connector never wakes the workspace, so whileAsleep is ignored": "eine Kachel, die an einem Connector läuft, weckt den Workspace nie, deshalb wird whileAsleep ignoriert",
+  "the queries of a tile that runs at a connector read the workspace database, which its script at the connector cannot write": "die queries einer Kachel, die an einem Connector läuft, lesen die Datenbank des Workspace, in die ihr Skript am Connector nicht schreiben kann",
+  "a connector has no database, so a tile that runs there cannot use one (refresh.database); its script runs nowhere until that goes": "ein Connector hat keine Datenbank, deshalb kann eine Kachel, die dort läuft, keine nutzen (refresh.database); ihr Skript läuft nirgends, bis das weg ist",
+  "a connector has no file space, so a tile that runs there cannot write one (refresh.files); its script runs nowhere until that goes": "ein Connector hat keinen Dateibereich, deshalb kann eine Kachel, die dort läuft, keinen beschreiben (refresh.files); ihr Skript läuft nirgends, bis das weg ist",
+  "a connector runs no project, so a tile that runs there cannot name one; its script runs nowhere until that goes": "ein Connector führt kein Projekt aus, deshalb kann eine Kachel, die dort läuft, keins nennen; ihr Skript läuft nirgends, bis das weg ist",
+  "a connector runs refresh scripts only, so a tile that runs there cannot have a connect script yet; its script runs nowhere until that goes": "ein Connector führt nur Refresh-Skripte aus, deshalb kann eine Kachel, die dort läuft, noch kein Connect-Skript haben; ihr Skript läuft nirgends, bis das weg ist",
+  "a connector runs refresh scripts only, so a tile that runs there cannot have jobs yet; its script runs nowhere until they go": "ein Connector führt nur Refresh-Skripte aus, deshalb kann eine Kachel, die dort läuft, noch keine Jobs haben; ihr Skript läuft nirgends, bis sie weg sind",
+  "reaches is a list of at most 8 places such as [{ \"name\": \"plug\", \"label\": \"The plug's address\" }], each name lower-case letters, digits and _, starting with a letter, at most 24 characters, once, and each label text of at most 80 characters; never an address. The script runs nowhere until it is one": "reaches ist eine Liste von höchstens 8 Orten wie [{ \"name\": \"plug\", \"label\": \"Die Adresse des Steckers\" }], jeder Name Kleinbuchstaben, Ziffern und _, am Anfang ein Buchstabe, höchstens 24 Zeichen, nur einmal, und jedes label Text von höchstens 80 Zeichen; nie eine Adresse. Das Skript läuft nirgends, bis es so eine Liste ist",
+  "this tile runs at the connector \"{connector}\", which you do not have: make it in Settings, Connectors": "diese Kachel läuft am Connector „{connector}“, den du nicht hast: Leg ihn in den Einstellungen unter Connectoren an",
+  "the connector \"{connector}\" runs at most {n} tile, so this one runs nowhere|the connector \"{connector}\" runs at most {n} tiles, so this one runs nowhere": "der Connector „{connector}“ führt höchstens {n} Kachel aus, deshalb läuft diese nirgends|der Connector „{connector}“ führt höchstens {n} Kacheln aus, deshalb läuft diese nirgends",
+  "this tile runs at the connector \"{connector}\"; the workspace has not sent its files yet": "diese Kachel läuft am Connector „{connector}“; der Workspace hat ihre Dateien noch nicht geschickt",
+  "this tile runs at the connector \"{connector}\"; nothing of it runs there until you say yes to it on the board": "diese Kachel läuft am Connector „{connector}“; dort läuft nichts von ihr, bis du auf dem Board Ja dazu sagst",
+  "the files of this tile changed: the connector \"{connector}\" runs nothing of it until you say yes to them on the board": "die Dateien dieser Kachel haben sich geändert: Der Connector „{connector}“ führt nichts von ihr aus, bis du auf dem Board Ja dazu sagst",
+  "this tile runs at the connector \"{connector}\", which is not connected; nothing of it runs until it is": "diese Kachel läuft am Connector „{connector}“, der nicht verbunden ist; nichts von ihr läuft, bis er es ist",
+  "a page account has no connectors, so this tile's refresh script runs nowhere: remove runsAt, or keep the tile on your own board": "ein Seitenkonto hat keine Connectoren, deshalb läuft das Refresh-Skript dieser Kachel nirgends: Entferne runsAt, oder behalte die Kachel auf deinem eigenen Board",
+  "this tile declares something a connector does not run; bin/board check says what": "diese Kachel gibt etwas an, das ein Connector nicht ausführt; bin/board check sagt, was",
+  "its refresh script failed at its last run: {message}": "ihr Refresh-Skript ist beim letzten Lauf gescheitert: {message}",
   'a site shows the files of sites/{name}/, not a document; this file is ignored': 'eine Website zeigt die Dateien von sites/{name}/, kein Dokument; diese Datei wird ignoriert',
   'the site "{name}" has not reached the hub: sites/{name}/ is missing, or bin/board check names what keeps it out': 'die Website „{name}“ ist nicht beim Server angekommen: sites/{name}/ fehlt, oder bin/board check nennt, was sie aufhält',
   '{ref} is not shared with you: sharing needs a hub in server mode': '{ref} ist nicht mit dir geteilt: Teilen braucht einen Server im Server-Modus',
@@ -3709,6 +3729,8 @@ export const de = {
   'As many people signed up today as this server takes in a day. Try again tomorrow.':
     'Heute haben sich so viele Leute angemeldet, wie dieser Server an einem Tag aufnimmt. Versuche es morgen wieder.',
   'This account is suspended by the person who runs this server.': 'Dieses Konto wurde von der Person gesperrt, die diesen Server betreibt.',
+  "Your connector \"{name}\" was connected for the first time with its token. It runs the scripts of the tiles you said yes to, with their secrets, in your home network. If this was not you, remove it in Settings, Connectors.":
+    "Dein Connector „{name}“ wurde zum ersten Mal mit seinem Token verbunden. Er führt die Skripte der Kacheln aus, zu denen du Ja gesagt hast, mit ihren Geheimnissen, in deinem Heimnetz. Wenn du das nicht warst, entferne ihn in den Einstellungen unter Connectoren.",
   'A workspace of your own was connected to your board with a new token. Whoever runs it sees your chats with the agents, the files you attach and the codes of your AI sign-ins. If this was not you, change your password: that ends it.':
     'Mit deinem Board wurde mit einem neuen Token ein eigener Arbeitsbereich verbunden. Wer ihn betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner KI-Anmeldungen. Warst du das nicht, ändere dein Passwort: das beendet ihn.',
   "Your managed workspace couldn't be made, so your board stays on the hub. You can ask for one again, or connect a workspace of your own in Settings, Workspace.":
@@ -4140,4 +4162,140 @@ export const de = {
     'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
   '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
     '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
+  // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------
+  Connectors: 'Connectoren',
+  'A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.':
+    'Ein kleiner Computer bei dir zu Hause, der die Skripte der Kacheln ausführt, die du dort erlaubst, in deinem Heimnetz.',
+  'home network smart plug Raspberry Pi local device#search': 'Heimnetz smarte Steckdose Raspberry Pi lokal Gerät',
+  'A connector is a small program on a computer in your home, such as a Raspberry Pi, that runs the scripts of the tiles you allow there. Only it reaches your home network, a smart plug for example, and it runs nothing of a tile before you allow that tile on your board.':
+    'Ein Connector ist ein kleines Programm auf einem Computer bei dir zu Hause, etwa einem Raspberry Pi, das die Skripte der Kacheln ausführt, die du dort erlaubst. Nur er erreicht dein Heimnetz, zum Beispiel eine smarte Steckdose, und er führt nichts von einer Kachel aus, bevor du diese Kachel auf deinem Board erlaubt hast.',
+  'Your board runs on the hub, which runs no scripts, so it has no connector: a connector runs the scripts your workspace builds, and you have no workspace yet.':
+    'Dein Board läuft auf dem Server, der keine Skripte ausführt, deshalb hat es keinen Connector: Ein Connector führt die Skripte aus, die dein Arbeitsbereich baut, und du hast noch keinen Arbeitsbereich.',
+  'Make a connector': 'Einen Connector anlegen',
+  'Its name': 'Sein Name',
+  'Lower-case letters, digits and -. A tile names it to run there.': 'Kleinbuchstaben, Ziffern und -. Eine Kachel nennt ihn, um dort zu laufen.',
+  'Make the connector': 'Connector anlegen',
+  'The token of “{name}”': 'Das Token von „{name}“',
+  'This token is shown only once. Copy it now and give it to your connector. Keep it secret: whoever has it runs the tiles you allow at home, with their secrets.':
+    'Dieses Token wird nur einmal gezeigt. Kopiere es jetzt und gib es deinem Connector. Halte es geheim: Wer es hat, führt die Kacheln aus, die du zu Hause erlaubst, mit ihren Secrets.',
+  'The connector’s token': 'Das Token des Connectors',
+  'Copy {what}': '{what} kopieren',
+  'Connected since {when}': 'Verbunden seit {when}',
+  Connected: 'Verbunden',
+  'Not connected · last seen {when}': 'Nicht verbunden · zuletzt gesehen {when}',
+  'Not connected': 'Nicht verbunden',
+  'Its token ended when your password changed. Make a new token and give it to the connector.':
+    'Sein Token ist mit der Änderung deines Passworts abgelaufen. Erstelle ein neues Token und gib es dem Connector.',
+  'Tiles that run there': 'Kacheln, die dort laufen',
+  'None yet. Ask your agent for a tile that runs at “{name}”, and allow it on your board.':
+    'Noch keine. Bitte deinen Agenten um eine Kachel, die an „{name}“ läuft, und erlaube sie auf deinem Board.',
+  Allowed: 'Erlaubt',
+  'Waits for your yes': 'Wartet auf dein Ja',
+  'Changed: waits for your yes': 'Geändert: wartet auf dein Ja',
+  'Its files have not come yet': 'Ihre Dateien sind noch nicht da',
+  'Cannot run there': 'Kann dort nicht laufen',
+  'No connector of this name': 'Kein Connector mit diesem Namen',
+  'See what runs': 'Ansehen, was läuft',
+  'Look and allow': 'Ansehen und erlauben',
+  'New token': 'Neues Token',
+  'Remove the connector': 'Connector entfernen',
+  'Removing it ends its token, and your yes to each of its tiles goes with it: they run nowhere until you make a connector again and allow them.':
+    'Das Entfernen beendet sein Token, und dein Ja zu jeder seiner Kacheln geht mit: Sie laufen nirgends, bis du wieder einen Connector anlegst und sie erlaubst.',
+  'A new token ends the one it has now: the connector stops at once, until you give it the new one.':
+    'Ein neues Token beendet das jetzige: Der Connector hält sofort an, bis du ihm das neue gibst.',
+  'A connector is for your own account only: go back to your own board first.':
+    'Ein Connector ist nur für dein eigenes Konto: Geh zuerst zurück zu deinem eigenen Board.',
+  'Enough connector tokens were made for this account today. Try again tomorrow.':
+    'Für dieses Konto wurden heute genug Connector-Tokens erstellt. Versuche es morgen wieder.',
+  'That is not an address in a home network. Enter one address such as 192.168.1.20, or a network such as 192.168.1.0/24.':
+    'Das ist keine Adresse in einem Heimnetz. Gib eine Adresse wie 192.168.1.20 ein oder ein Netz wie 192.168.1.0/24.',
+  'every {n} minute|every {n} minutes': 'jede Minute|alle {n} Minuten',
+  'every {n} hour|every {n} hours': 'jede Stunde|alle {n} Stunden',
+  'every {n} day|every {n} days': 'jeden Tag|alle {n} Tage',
+  'This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.':
+    'Das Skript dieser Kachel läuft an deinem Connector „{name}“, den du noch nicht hast, deshalb läuft es nicht. Leg ihn unter {place} an.',
+  'This tile’s script runs at your connector “{name}”. Your workspace has not sent its files yet; you can allow it once they are here.':
+    'Das Skript dieser Kachel läuft an deinem Connector „{name}“. Dein Arbeitsbereich hat ihre Dateien noch nicht geschickt; du kannst sie erlauben, sobald sie da sind.',
+  'Your connector “{name}” is not connected, so this tile’s script does not run. The tile shows what it last had.':
+    'Dein Connector „{name}“ ist nicht verbunden, deshalb läuft das Skript dieser Kachel nicht. Die Kachel zeigt, was sie zuletzt hatte.',
+  'Changed: allow it at home again': 'Geändert: zu Hause neu erlauben',
+  'Runs at home: waits for your yes': 'Läuft zu Hause: wartet auf dein Ja',
+  'At home, in the tile’s menu, brings this back.': '„Zu Hause“ im Menü der Kachel holt das zurück.',
+  '{title} at home': '{title} zu Hause',
+  'At home': 'Zu Hause',
+  'The new addresses are kept. The script reaches them from its next run.':
+    'Die neuen Adressen sind gespeichert. Das Skript erreicht sie ab seinem nächsten Lauf.',
+  'Allowed. It runs at your connector from now on.': 'Erlaubt. Es läuft ab jetzt an deinem Connector.',
+  'This tile’s script runs on your connector “{name}”, in your home network. You allowed it {when}.':
+    'Das Skript dieser Kachel läuft auf deinem Connector „{name}“, in deinem Heimnetz. Du hast es {when} erlaubt.',
+  'This tile’s script runs on your connector “{name}”, in your home network. Nothing of it runs there before you allow it here.':
+    'Das Skript dieser Kachel läuft auf deinem Connector „{name}“, in deinem Heimnetz. Nichts davon läuft dort, bevor du es hier erlaubst.',
+  'Its files changed since you allowed it. The script stands still until you allow these files.':
+    'Seine Dateien haben sich geändert, seit du es erlaubt hast. Das Skript steht still, bis du diese Dateien erlaubst.',
+  'This tile cannot run at a connector as it is. Ask your agent what keeps it.':
+    'Diese Kachel kann so, wie sie ist, nicht an einem Connector laufen. Frag deinen Agenten, was sie aufhält.',
+  'How often': 'Wie oft',
+  'Your workspace has not sent the files of this tile yet. You can allow it once they are here.':
+    'Dein Arbeitsbereich hat die Dateien dieser Kachel noch nicht geschickt. Du kannst sie erlauben, sobald sie da sind.',
+  'The files it runs': 'Die Dateien, die es ausführt',
+  'Read them before you allow it: this is the code that will run in your home network.':
+    'Lies sie, bevor du es erlaubst: Das ist der Code, der in deinem Heimnetz laufen wird.',
+  'What it may reach at home': 'Was es zu Hause erreichen darf',
+  'The script can reach exactly these addresses and nothing else in your home network.':
+    'Das Skript kann genau diese Adressen erreichen und sonst nichts in deinem Heimnetz.',
+  'It reaches nothing in your home network.': 'Es erreicht nichts in deinem Heimnetz.',
+  'Keep these addresses': 'Diese Adressen speichern',
+  'Allow at home': 'Zu Hause erlauben',
+  'Take back the yes': 'Ja zurücknehmen',
+  'Take back the yes?': 'Ja zurücknehmen?',
+  'Take back the yes? Nothing of this tile runs at your connector until you allow it again.':
+    'Ja zurücknehmen? Nichts von dieser Kachel läuft an deinem Connector, bis du sie wieder erlaubst.',
+  'This file is not text, so it cannot be shown here.': 'Diese Datei ist kein Text, deshalb kann sie hier nicht gezeigt werden.',
+  'It runs at your connector “{name}”, which does not run it now': 'Es läuft an deinem Connector „{name}“, der es gerade nicht ausführt',
+  'The value goes encrypted from this page to your connector “{name}”. The hub passes it on and cannot read it, and nobody can see it here again.':
+    'Der Wert geht verschlüsselt von dieser Seite an deinen Connector „{name}“. Der Server reicht ihn weiter und kann ihn nicht lesen, und niemand kann ihn hier wieder sehen.',
+  'This tile runs at your connector “{name}”, which you do not have yet. Make it in {place}; its secrets can be entered once it is connected.':
+    'Diese Kachel läuft an deinem Connector „{name}“, den du noch nicht hast. Leg ihn unter {place} an; ihre Secrets lassen sich eingeben, sobald er verbunden ist.',
+  'Your connector “{name}” is not connected. Its secrets can be entered once it is.':
+    'Dein Connector „{name}“ ist nicht verbunden. Seine Secrets lassen sich eingeben, sobald er es ist.',
+  'Your connector “{name}” is starting. Its secrets can be entered in a moment.':
+    'Dein Connector „{name}“ startet. Gleich lassen sich seine Secrets eingeben.',
+  'At home: {name}': 'Zu Hause: {name}',
+  'None yet. When a tile that runs there needs a key or a token, its name shows here.':
+    'Noch keine. Wenn eine Kachel, die dort läuft, einen Schlüssel oder ein Token braucht, erscheint sein Name hier.',
+  'Stored at your connector “{name}”.': 'An deinem Connector „{name}“ gespeichert.',
+  'Add a secret at your connector': 'Secret an deinem Connector hinzufügen',
+  '{name} is stored at your connector “{connector}”.': '{name} ist an deinem Connector „{connector}“ gespeichert.',
+  'Your connector “{name}” is not connected. Start it, then delete the secret again.':
+    'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und lösche das Secret dann noch einmal.',
+  'Your connector “{name}” is not connected. Start it, then enter the value again.':
+    'Dein Connector „{name}“ ist nicht verbunden. Starte ihn und gib den Wert dann noch einmal ein.',
+  'A connector keeps at most 50 secrets. Delete one first.': 'Ein Connector speichert höchstens 50 Secrets. Lösche zuerst eins.',
+  'The connector did not answer. Look at the list: it shows what is stored.':
+    'Der Connector hat nicht geantwortet. Sieh in die Liste: Sie zeigt, was gespeichert ist.',
+  'The connector did not store it.': 'Der Connector hat es nicht gespeichert.',
+  'The connector did not delete it.': 'Der Connector hat es nicht gelöscht.',
+  'Your board runs on the hub, which runs no scripts, so a connector would have nothing to run.':
+    'Dein Board läuft auf dem Server, der keine Skripte ausführt, deshalb hätte ein Connector nichts auszuführen.',
+  'An account has one connector. Remove it first to make another.': 'Ein Konto hat einen Connector. Entferne ihn zuerst, um einen anderen anzulegen.',
+  'You have a connector of this name already.': 'Du hast schon einen Connector mit diesem Namen.',
+  'This connector is not there any more.': 'Diesen Connector gibt es nicht mehr.',
+  'This tile does not run at this connector any more.': 'Diese Kachel läuft nicht mehr an diesem Connector.',
+  'Your workspace has not sent the files of this tile yet. Try again once it has.':
+    'Dein Arbeitsbereich hat die Dateien dieser Kachel noch nicht geschickt. Versuche es wieder, sobald er es getan hat.',
+  'The files of this tile changed while you were reading them. Look at them again.':
+    'Die Dateien dieser Kachel haben sich geändert, während du sie gelesen hast. Sieh sie dir noch einmal an.',
+  'Enter one address for each place the tile wants to reach.': 'Gib für jeden Ort, den die Kachel erreichen will, eine Adresse ein.',
+  'Your connector is not connected. Start it, then try again.': 'Dein Connector ist nicht verbunden. Starte ihn und versuche es dann noch einmal.',
+  'This tile runs at a connector you do not have yet. Make it in {place}.': 'Diese Kachel läuft an einem Connector, den du noch nicht hast. Leg ihn unter {place} an.',
+  'Nothing of this tile runs at your connector until you allow its current files on the board.':
+    'Nichts von dieser Kachel läuft an deinem Connector, bis du ihre jetzigen Dateien auf dem Board erlaubst.',
+  'This tile runs at your connector once your agent has committed it.': 'Diese Kachel läuft an deinem Connector, sobald dein Agent sie committet hat.',
+  'This connector does not run this tile.': 'Dieser Connector führt diese Kachel nicht aus.',
+  'This tile’s script does not run: {reason}': 'Das Skript dieser Kachel läuft nicht: {reason}',
+  'Cannot run there: {reason}': 'Kann dort nicht laufen: {reason}',
+  'On the computer at home, in a copy of this repository, save the token in the file connector-token beside compose.connector.yaml, readable only by you. Then start the connector with this command:':
+    'Speichere das Token auf dem Computer zu Hause, in einer Kopie dieses Repositorys, in der Datei connector-token neben compose.connector.yaml, nur für dich lesbar. Starte den Connector dann mit diesem Befehl:',
+  'It needs Docker there. docker/README.md, section “A connector at home”, says each step.':
+    'Dafür braucht es dort Docker. docker/README.md, Abschnitt „A connector at home“, nennt jeden Schritt.',
 } as const satisfies Record<string, string>;

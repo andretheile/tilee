@@ -234,6 +234,43 @@ describe('scripts/add-workspace for the provisioner', () => {
   });
 });
 
+describe('scripts/add-workspace where Docker cannot limit memory', () => {
+  function machine(): FakeDocker {
+    const d = new FakeDocker();
+    d.addHub();
+    d.update((s) => (s.memoryLimit = false));
+    d.clearCalls();
+    return d;
+  }
+
+  it('by hand: refused before anything changes, naming the limit and the way to start it knowingly without one', () => {
+    const d = machine();
+    const r = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_MEMORY: '1g' } });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('Docker on this machine cannot limit a container\'s memory (docker info: "No memory limit support"; the kernel\'s memory controller is off): board-ws-ann would run without its limit of BOARD_WS_MEMORY=1g.');
+    expect(r.stderr).toContain('start it knowingly without a limit with BOARD_WS_MEMORY=0; nothing was changed');
+    expect(d.calls().filter(MUTATING)).toEqual([]);
+    expect(d.read().containers['board-ws-ann']).toBeUndefined();
+  });
+
+  it('by hand with BOARD_WS_MEMORY=0: started without a limit, and Docker is not asked', () => {
+    const d = machine();
+    const r = runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: d, env: { BOARD_WS_MEMORY: '0' } });
+    expect(r.code, r.stderr).toBe(0);
+    expect(d.read().containers['board-ws-ann']!.memory).toBe(0);
+    expect(d.calls().some((c) => c.args[0] === 'info')).toBe(false);
+  });
+
+  it('for the provisioner: refused, with no way around it named', () => {
+    const d = machine();
+    const r = runScript(SCRIPTS, 'add-workspace', ['ann', ...FLAGS], { docker: d, input: `${TOKEN}\n`, env: { BOARD_WS_MEMORY: '1536m' } });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('board-ws-ann would run without its limit of 1536m (PROVISION_MEMORY); nothing was changed');
+    expect(r.stderr).not.toContain('BOARD_WS_MEMORY=0');
+    expect(d.calls().filter(MUTATING)).toEqual([]);
+  });
+});
+
 describe('scripts/add-workspace and the runtime', () => {
   function machine(runtimes: string[]): FakeDocker {
     const d = new FakeDocker();
@@ -273,14 +310,14 @@ describe('scripts/add-workspace and the runtime', () => {
     expect(d.read().containers['board-ws-ann']!.runtime).toBe('runc');
     expect(started(back.stdout)).toMatch(/, runtime runc\)$/);
     d.clearCalls();
-    // On runc (Docker's name for its default): no option, no line, no question to docker info.
+    // On runc (Docker's name for its default): no option, no line, no question to docker info for the runtimes.
     const plain = machine(['runc']);
     expect(runScript(SCRIPTS, 'add-workspace', ['ann', '--no-wait'], { docker: plain }).code).toBe(0);
     plain.clearCalls();
     const again = runScript(SCRIPTS, 'add-workspace', ['ann', '--recreate', '--no-wait'], { docker: plain });
     expect(again.code, again.stderr).toBe(0);
     expect(runOf(plain)).not.toContain('--runtime');
-    expect(plain.calls().some((c) => c.args[0] === 'info')).toBe(false);
+    expect(plain.calls().some((c) => c.args[0] === 'info' && c.args.join(' ').includes('.Runtimes'))).toBe(false);
     expect(again.stdout + again.stderr).not.toMatch(/runtime/);
   });
 

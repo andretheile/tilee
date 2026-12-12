@@ -166,6 +166,9 @@ function manifestProject(manifest: Record<string, unknown>): { project?: string 
  */
 export async function resolveRefresh(widget: string, widgetDir: string, refresh: unknown, manifest: Record<string, unknown> = {}, files?: RepoFiles): Promise<RefreshEntry | null> {
   if (refresh === undefined || refresh === null) return null;
+  // A tile that names a connector in "runsAt" runs there, never here; one whose "runsAt" is not a
+  // connector's name runs nowhere, and the hub's check says why.
+  if (manifest.runsAt !== undefined) return null;
   const r = refresh as { command?: unknown; every?: unknown; secrets?: unknown; files?: unknown; database?: unknown; whileAsleep?: unknown };
   const command = typeof r.command === 'string' ? r.command.trim() : '';
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
@@ -244,7 +247,7 @@ export async function readConnect(dir: string, widget: string, files?: RepoFiles
 }
 
 /** A widget.json as an object; 'missing', or 'unreadable' for one too large, not JSON or not an object. */
-async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
+export async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
   if (files) {
     // Read as work, through no link.
     const found = await files.read(file, MAX_FILE_BYTES).catch((error: unknown) => ((error as { code?: string }).code === 'EFBIG' ? ('unreadable' as const) : ('missing' as const)));

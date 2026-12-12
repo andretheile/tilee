@@ -212,7 +212,7 @@ describe('who may set, delete and read a secret (refusals first)', () => {
       const del = await world.api('DELETE', '/api/secrets/WEATHER_API_KEY', { as: 'alice' });
       expect(del.status).toBe(409);
       expect(del.body.error.code).toBe('workspace_not_protected');
-      expect((await world.api('GET', '/api/workspace/secrets', { token: 'alice' })).body).toEqual({ available: false, secrets: [], wanted: expect.any(Array) });
+      expect((await world.api('GET', '/api/workspace/secrets', { token: 'alice' })).body).toEqual({ available: false, secrets: [], wanted: expect.any(Array), connectors: [] });
     }
     // The hub stored no report: not the names either.
     const rows = world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all();
@@ -296,6 +296,7 @@ describe("the runner's report", () => {
       available: true,
       secrets: [{ name: 'UNUSED_KEY' }, { name: 'WEATHER_API_KEY' }],
       wanted: list.wanted,
+      connectors: [],
     });
   });
 

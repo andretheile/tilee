@@ -58,7 +58,8 @@ import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
 import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore, type SecretRun } from './secrets.ts';
-import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Skipped, type Snapshot } from './snapshot.ts';
+import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Problem, type Skipped, type Snapshot } from './snapshot.ts';
+import { buildTileRuns, type TileRun } from './tile-runs.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer, Debouncer, backoffDelay, sleep } from './timing.ts';
 import { excludeCheckFolders } from './tooling.ts';
@@ -66,7 +67,7 @@ import { WorkspaceWatcher } from './watcher.ts';
 import { SiteUploads, SitesWatcher } from './sites.ts';
 import { historyBody, type HistoryBody } from './widget-history.ts';
 
-type UploadKind = 'draft' | 'published' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'projects';
+type UploadKind = 'draft' | 'published' | 'tile-runs' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'projects';
 
 /** How long refresh scripts wait for the first upload round when the hub cannot be reached. */
 const SCHEDULER_GRACE_MS = 10_000;
@@ -77,7 +78,7 @@ const SCHEDULER_GRACE_MS = 10_000;
  * that no stop comes after this.
  */
 const SLEEP_READY_MS = 2 * 60_000;
-const KINDS: UploadKind[] = ['draft', 'published', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'projects'];
+const KINDS: UploadKind[] = ['draft', 'published', 'tile-runs', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'projects'];
 /** How long a take waits for the draft upload before it answers (as an edit from the page does). */
 const TAKE_UPLOAD_WAIT_MS = 10_000;
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -324,6 +325,10 @@ export class Runner {
    * it was asked after a connect.
    */
   private offersKnown: Map<string, string> | null = null;
+  /** The digests of the tile files for connectors that the hub has, by tile; null until asked after a connect. */
+  private tileRunsKnown: Map<string, string> | null = null;
+  /** Why tiles that run at a connector could not be sent; they travel with the draft. */
+  private tileRunProblems: Problem[] = [];
   /** The workspace's sites, uploaded on paths of their own; what keeps one out goes with the draft. */
   private readonly sites: SiteUploads;
   private readonly sitesWatcher: SitesWatcher;
@@ -413,6 +418,7 @@ export class Runner {
       this.mark('secrets');
       this.mark('draft');
       this.mark('published');
+      this.mark('tile-runs');
       // A prepared copy that holds a value goes up redacted, with a fault.
       this.mark('offers');
     });
@@ -875,6 +881,7 @@ export class Runner {
     delete this.uploaded.agents;
     delete this.uploaded.secrets;
     this.offersKnown = null;
+    this.tileRunsKnown = null;
     this.sites.forget();
     this.retryAttempt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -939,6 +946,7 @@ export class Runner {
     this.head = head;
     // The draft carries HEAD as its commit, so it changes too.
     this.mark('published');
+    this.mark('tile-runs');
     this.mark('sites');
     this.mark('offers');
     this.mark('history');
@@ -1058,7 +1066,7 @@ export class Runner {
         // Files left out, and a commit that could not be published, travel with the draft.
         const blocked = this.publishBlocked && this.publishBlocked.commit === head ? this.publishBlocked : null;
         // What keeps a site out is told with the draft too.
-        const problems = [...problemsFor(built.skipped, blocked), ...this.sites.problems()].slice(0, MAX_PROBLEMS);
+        const problems = [...problemsFor(built.skipped, blocked), ...this.sites.problems(), ...this.tileRunProblems].slice(0, MAX_PROBLEMS);
         const snapshot: Snapshot = problems.length ? { ...built.snapshot, problems } : built.snapshot;
         const hash = snapshotHash(snapshot);
         if (hash === this.uploaded.draft) return;
@@ -1106,6 +1114,9 @@ export class Runner {
         this.log.info('upload.published', { commit: head.slice(0, 7), files: Object.keys(built.snapshot.files).length, bytes: built.bytes });
         return;
       }
+      case 'tile-runs':
+        await this.uploadTileRuns();
+        return;
       case 'offers':
         await this.uploadOffers();
         return;
@@ -1165,6 +1176,52 @@ export class Runner {
         this.log.info('upload.agents');
         return;
       }
+    }
+  }
+
+  /**
+   * The files of each tile that runs at a connector, at the latest commit, go to the hub when their
+   * digest differs from what it has; a tile that no longer runs at one, or whose files cannot go, is
+   * deleted there. What keeps a tile's files back travels with the draft.
+   */
+  private async uploadTileRuns(): Promise<void> {
+    if (this.tileRunsKnown === null) {
+      try {
+        this.tileRunsKnown = await this.hub.listTileRuns();
+      } catch (error) {
+        // A hub without connectors (a local board) has nothing to take.
+        if (!(error instanceof HubError && error.status === 404)) throw error;
+        return;
+      }
+    }
+    const known = this.tileRunsKnown;
+    const head = await this.git.head();
+    const built = head ? await buildTileRuns(this.git, head, this.guard) : { runs: new Map<string, TileRun>(), problems: [] };
+    if (JSON.stringify(built.problems) !== JSON.stringify(this.tileRunProblems)) {
+      this.tileRunProblems = built.problems;
+      this.mark('draft');
+    }
+    for (const [widget, run] of built.runs) {
+      if (known.get(widget) === run.digest) continue;
+      try {
+        await this.hub.putTileRun(widget, { commit: run.commit, files: run.files.map((f) => ({ path: f.path, exec: f.exec, content: f.bytes.toString('base64') })) });
+        known.set(widget, run.digest);
+        this.log.info('upload.tile-run', { widget, files: run.files.length, digest: run.digest.slice(0, 12) });
+      } catch (error) {
+        // The hub refuses the files of a tile its published view does not mark (yet): not again until they change.
+        if (error instanceof HubError && !error.retryable) {
+          this.log.warn('upload.tile-run-rejected', { widget, error: errorText(error) });
+          known.set(widget, run.digest);
+          continue;
+        }
+        throw error;
+      }
+    }
+    for (const widget of [...known.keys()]) {
+      if (built.runs.has(widget)) continue;
+      await this.hub.deleteTileRun(widget);
+      known.delete(widget);
+      this.log.info('upload.tile-run-deleted', { widget });
     }
   }
 
@@ -1873,6 +1930,7 @@ export class Runner {
   /** `sync`: uploads both snapshots and the history again, and answers once they arrived. */
   private async syncNow(): Promise<TriggerResult> {
     this.offersKnown = null;
+    this.tileRunsKnown = null;
     this.sites.forget();
     delete this.uploaded.secrets;
     delete this.uploaded.draft;

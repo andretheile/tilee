@@ -1,4 +1,4 @@
--- user_version 49
+-- user_version 50
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -149,6 +149,14 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_chat_uploads_1 on chat_uploads
 
+-- index sqlite_autoindex_connector_secret_reports_1 on connector_secret_reports
+
+-- index sqlite_autoindex_connectors_1 on connectors
+
+-- index sqlite_autoindex_connectors_2 on connectors
+
+-- index sqlite_autoindex_connectors_3 on connectors
+
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
 
 -- index sqlite_autoindex_gallery_ideas_1 on gallery_ideas
@@ -280,6 +288,10 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_tile_library_parts_1 on tile_library_parts
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
+
+-- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
+
+-- index sqlite_autoindex_tile_runs_1 on tile_runs
 
 -- index sqlite_autoindex_users_1 on users
 
@@ -533,6 +545,25 @@ CREATE TABLE chat_uploads (
     type       TEXT NOT NULL,
     created_at TEXT NOT NULL,
     message_id TEXT
+  ) STRICT;
+
+-- table connector_secret_reports on connector_secret_reports
+CREATE TABLE connector_secret_reports (
+    connector_id TEXT PRIMARY KEY REFERENCES connectors (id) ON DELETE CASCADE,
+    names        TEXT NOT NULL,
+    reported_at  TEXT NOT NULL
+  ) STRICT;
+
+-- table connectors on connectors
+CREATE TABLE connectors (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,
+    hash          TEXT UNIQUE,
+    created_at    TEXT NOT NULL,
+    first_used_at TEXT,
+    last_seen_at  TEXT,
+    UNIQUE (user_id, name)
   ) STRICT;
 
 -- table embed_hosts on embed_hosts
@@ -1292,6 +1323,29 @@ CREATE TABLE tile_library_views (
     view    TEXT NOT NULL CHECK (view IN ('draft', 'published')),
     digest  TEXT NOT NULL,
     PRIMARY KEY (user_id, view)
+  ) STRICT;
+
+-- table tile_run_approvals on tile_run_approvals
+CREATE TABLE tile_run_approvals (
+    connector_id TEXT NOT NULL REFERENCES connectors (id) ON DELETE CASCADE,
+    widget       TEXT NOT NULL,
+    digest       TEXT NOT NULL,
+    reaches      TEXT NOT NULL,
+    approved_at  TEXT NOT NULL,
+    approved_by  TEXT NOT NULL,
+    PRIMARY KEY (connector_id, widget)
+  ) STRICT;
+
+-- table tile_runs on tile_runs
+CREATE TABLE tile_runs (
+    user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget      TEXT NOT NULL,
+    connector   TEXT NOT NULL,
+    digest      TEXT NOT NULL,
+    commit_sha  TEXT,
+    bytes       INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, widget)
   ) STRICT;
 
 -- table users on users

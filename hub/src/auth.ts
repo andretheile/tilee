@@ -8,7 +8,9 @@
 // or the session. A state-changing request authenticated by the cookie must carry Origin equal to
 // PUBLIC_ORIGIN; a request with a token needs no Origin.
 //
-// There are two kinds of token. A workspace token (`bw_`) is the runner's. A run token (`br_`)
+// There are three kinds of token. A workspace token (`bw_`) is the runner's. A connector's token
+// (`bc_`) is a connector's (connectors.ts): connectorMay says which paths, and the data route which
+// tiles. A run token (`br_`)
 // belongs to one run, of the builder, the assistant or a routine, and
 // works only while that run is running. What a run token may do, by its kind of run, is decided
 // here and nowhere else: runTokenMay says which methods and paths, runTokenMayWriteShared whether it
@@ -23,6 +25,7 @@ import type { HubContext } from './context.ts';
 import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
 import { addressKey, resolveClientAddress } from './proxies.ts';
 import { RUN_TOKEN_PREFIX } from './chat.ts';
+import { CONNECTOR_TOKEN_PREFIX } from './connectors.ts';
 import { hashSecret } from './secrets.ts';
 import type { ChatMode, RunOrigin } from './shared/types.ts';
 
@@ -40,8 +43,8 @@ export function sessionCookieName(config: HubConfig): string {
   return config.publicOrigin.startsWith('https:') ? SECURE_SESSION_COOKIE : SESSION_COOKIE;
 }
 
-/** How a request was authenticated: `token` is a workspace token, `run` a run token. */
-export type AuthKind = 'local' | 'session' | 'token' | 'run' | 'none';
+/** How a request was authenticated: `token` is a workspace token, `run` a run token, `connector` a connector's. */
+export type AuthKind = 'local' | 'session' | 'token' | 'run' | 'connector' | 'none';
 
 /**
  * The run a run token belongs to. `mode` is the kind of run, its conversation: `builder`, or
@@ -69,6 +72,8 @@ export type Env = {
     tokenHash: string | undefined;
     /** The run of a run token, for requests authenticated by one. */
     run: RunInfo | undefined;
+    /** The connector of a connector's token, for requests authenticated by one. */
+    connector: { id: string; name: string } | undefined;
     /** The hash of the session, for requests authenticated by one: its event streams belong to it. */
     session: string | undefined;
     /**
@@ -93,7 +98,9 @@ type Access =
   /** A signed-in user or the user's workspace (data, check, asking for a refresh). */
   | 'session-or-token'
   /** The workspace runner only. */
-  | 'token';
+  | 'token'
+  /** A connector only. */
+  | 'connector';
 
 /**
  * Which sign-in a path needs. Paths are already normalised by the URL parser. Everything about
@@ -142,6 +149,7 @@ function accessFor(pathname: string): Access {
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
   if (pathname === '/api/routines' || pathname.startsWith('/api/routines/')) return 'session-or-token';
   if (pathname === '/api/workspace' || pathname.startsWith('/api/workspace/')) return 'token';
+  if (pathname === '/api/connector' || pathname.startsWith('/api/connector/')) return 'connector';
   return 'session';
 }
 
@@ -170,7 +178,7 @@ function carriesBoardToken(authorization: string | undefined): boolean {
 }
 
 /** A word of the header that starts like one of the board's tokens (`Bearer bw_…`, `Bearer br_…`). */
-const BOARD_TOKEN = new RegExp(`(?:^|[\\s,;:=])(?:${TOKEN_PREFIX}|${RUN_TOKEN_PREFIX})\\S`);
+const BOARD_TOKEN = new RegExp(`(?:^|[\\s,;:=])(?:${TOKEN_PREFIX}|${RUN_TOKEN_PREFIX}|${CONNECTOR_TOKEN_PREFIX})\\S`);
 
 const NO_TOKEN_HERE =
   'a path that needs no sign-in takes no token of this board (a workspace or run token); it is for people and outside services, and a run cannot hand anything to another user through it';
@@ -300,6 +308,33 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   return false;
 }
 
+/**
+ * The methods and paths a connector's token may use; every other request with it is refused with 403
+ * `token_not_allowed`. The data route lets it read and write only the tiles that run at that
+ * connector with the person's yes to their current files (connectors-api.ts, connectorMayData).
+ *
+ *   GET             /api/connector/triggers              its trigger stream
+ *   POST            /api/connector/triggers/:id/result   its answer to one
+ *   GET             /api/connector/tiles                 the tiles it runs, with their addresses
+ *   GET             /api/connector/tiles/:widget/files   their files, by the digest the person said yes to
+ *   PUT             /api/connector/secrets               the names and times of its secrets, and its key
+ *   GET, PUT        /api/connector/refresh-status        its scripts' last runs
+ *   GET, HEAD, PUT  /api/data/:widget                    a tile it runs
+ */
+export function connectorMay(method: string, pathname: string): boolean {
+  const read = method === 'GET' || method === 'HEAD';
+  if (/^\/api\/data\/[^/]+$/.test(pathname)) return read || method === 'PUT';
+  if (pathname === '/api/connector/triggers' || pathname === '/api/connector/tiles') return method === 'GET';
+  if (/^\/api\/connector\/triggers\/[^/]+\/result$/.test(pathname)) return method === 'POST';
+  if (/^\/api\/connector\/tiles\/[^/]+\/files$/.test(pathname)) return method === 'GET';
+  if (pathname === '/api/connector/secrets') return method === 'PUT';
+  if (pathname === '/api/connector/refresh-status') return method === 'GET' || method === 'PUT';
+  return false;
+}
+
+const CONNECTOR_TOKEN_SCOPE =
+  "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, and reads and writes the data of the tiles it runs; nothing else";
+
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
 export type RunKind = ChatMode | 'routine';
 
@@ -385,6 +420,18 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
         c.set('run', runInfo);
         const owner = user;
         still = () => (server.chat.runToken(token)?.user ?? server.checks.runToken(token)?.user) === owner;
+      } else if (token.startsWith(CONNECTOR_TOKEN_PREFIX)) {
+        const found = server.connectors.lookup(token);
+        if (!found) return apiError(c, 401, 'invalid_token', 'the connector token is not valid (it may have been replaced, ended by a new password, or its connector removed)');
+        if (!connectorMay(c.req.method, c.req.path)) return apiError(c, 403, 'token_not_allowed', CONNECTOR_TOKEN_SCOPE);
+        user = found.user;
+        auth = 'connector';
+        const tokenHash = hashSecret(token);
+        c.set('tokenHash', tokenHash);
+        c.set('connector', { id: found.id, name: found.name });
+        if (found.firstUse && server.connectors.noteFirstUse(found.id, tokenHash)) server.pairing.connectorFirstUse(found.user, found.name);
+        const id = found.id;
+        still = () => server.connectors.holds(id, tokenHash);
       } else {
         // While an account that is being deleted waits for its `logout` triggers, its runner may answer
         // them and nothing else.
@@ -434,22 +481,29 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       case 'public':
         break;
       case 'account':
-        if (auth === 'token' || auth === 'run') return tokenRefused(c, apiError);
+        if (auth === 'token' || auth === 'run' || auth === 'connector') return tokenRefused(c, apiError);
         break;
       case 'session':
-        if (auth === 'token' || auth === 'run') return tokenRefused(c, apiError);
+        if (auth === 'token' || auth === 'run' || auth === 'connector') return tokenRefused(c, apiError);
         if (auth !== 'session') return notSignedIn(c, apiError);
         break;
       case 'session-or-token':
         if (auth === 'none') return notSignedIn(c, apiError);
         break;
       case 'session-or-run':
-        if (auth === 'token') return tokenRefused(c, apiError);
+        if (auth === 'token' || auth === 'connector') return tokenRefused(c, apiError);
         if (auth === 'none') return notSignedIn(c, apiError);
         break;
       case 'token':
-        if (auth === 'session') return apiError(c, 403, 'token_required', 'this path is for the workspace runner, which uses its token');
+        if (auth === 'session' || auth === 'connector') return apiError(c, 403, 'token_required', 'this path is for the workspace runner, which uses its token');
         if (auth !== 'token' && auth !== 'run') return apiError(c, 401, 'token_required', 'send the workspace token: Authorization: Bearer bw_...');
+        break;
+      case 'connector':
+        if (auth !== 'connector') {
+          return auth === 'none'
+            ? apiError(c, 401, 'token_required', 'send the connector token: Authorization: Bearer bc_...')
+            : apiError(c, 403, 'token_required', 'this path is for a connector, which uses its token');
+        }
         break;
     }
 
@@ -472,6 +526,8 @@ export function authEnded(ctx: HubContext, c: Context<Env>): Response {
       return c.json({ error: { code: 'invalid_token', message: 'the run token is not valid: its run has ended' } }, 401);
     case 'token':
       return c.json({ error: { code: 'invalid_token', message: 'the workspace token is not valid (it may have been replaced or revoked)' } }, 401);
+    case 'connector':
+      return c.json({ error: { code: 'invalid_token', message: 'the connector token is not valid (it may have been replaced, ended by a new password, or its connector removed)' } }, 401);
     default: {
       // Still signed in, but no longer for this account (a manager removed from a page account).
       const hash = c.get('session');

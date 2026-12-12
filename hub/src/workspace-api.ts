@@ -27,6 +27,7 @@ import {
   type WidgetHistoryResponse,
 } from './shared/types.ts';
 import { transferOf } from './workers.ts';
+import { markedTiles, refreshAtConnector } from './connectors-api.ts';
 import { own, readHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
 
 /** The history upload with every widget's own history. */
@@ -43,7 +44,8 @@ const MAX_SNAPSHOT_BODY_BYTES = SNAPSHOT_MAX_BYTES * 2 + 1024 * 1024;
 const isoTime = z.iso.datetime({ offset: true, error: 'must be an ISO 8601 date and time with a time zone' });
 
 
-const refreshStatusSchema = z.object({
+/** A runner's or a connector's report of its scripts' last runs. */
+export const refreshStatusSchema = z.object({
   widgets: z
     .record(
       z.string().regex(WIDGET_NAME_PATTERN, { error: 'keys must be widget names' }),
@@ -65,7 +67,28 @@ const refreshStatusSchema = z.object({
     .refine((widgets) => Object.keys(widgets).length <= 200, { error: 'at most 200 widgets' }),
 });
 
-const triggerResultSchema = z.object({
+/** The statuses of a report, of the widgets `takes`, as the hub keeps them. */
+export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['widgets'], takes: (name: string) => boolean): Record<string, RefreshStatus> {
+  const statuses: Record<string, RefreshStatus> = {};
+  for (const [name, s] of Object.entries(widgets)) {
+    if (!takes(name)) continue;
+    statuses[name] = {
+      ok: s.ok ?? null,
+      lastRun: s.lastRun ?? null,
+      lastSuccess: s.lastSuccess ?? null,
+      nextRun: s.nextRun ?? null,
+      // The end of the error output is the useful part.
+      message: (s.message ?? '').slice(-500),
+    };
+    // Its code only with the whole message.
+    if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
+    if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
+  }
+  return statuses;
+}
+
+/** The answer to a trigger, from the workspace's runner or a connector. */
+export const triggerResultSchema = z.object({
   ok: z.boolean({ error: 'ok must be true or false' }),
   message: z
     .string()
@@ -278,21 +301,9 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, refreshStatusSchema);
     if (body instanceof Response) return body;
     const draft = new Set((await server.snapshots.get(user, 'draft'))?.snapshot.widgetDirs ?? []);
-    const statuses: Record<string, RefreshStatus> = {};
-    for (const [name, s] of Object.entries(body.widgets)) {
-      if (!draft.has(name)) continue;
-      statuses[name] = {
-        ok: s.ok ?? null,
-        lastRun: s.lastRun ?? null,
-        lastSuccess: s.lastSuccess ?? null,
-        nextRun: s.nextRun ?? null,
-        // The end of the error output is the useful part.
-        message: (s.message ?? '').slice(-500),
-      };
-      // Its code only with the whole message.
-      if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
-      if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
-    }
+    // A tile that runs at a connector has its status from there, never from the workspace.
+    const atConnector = await markedTiles(server, user);
+    const statuses = refreshStatuses(body.widgets, (name) => draft.has(name) && !atConnector.has(name));
     server.records.keepRefreshStatus(user, [...draft]);
     const changed = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
@@ -316,6 +327,9 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!(await boards.widgetExists(user, name))) {
       return apiError(c, 404, 'unknown_widget', `there is no widget "${name}" in the workspace (widgets/${name}/)`);
     }
+    // A tile that runs at a connector runs there or nowhere, never in the workspace.
+    const atConnector = await refreshAtConnector(c, ctx, user, name);
+    if (atConnector) return atConnector;
     const draft = await boards.load(user, 'draft');
     if (!draft.widgets[name]?.manifest.refresh) {
       return apiError(c, 409, 'no_refresh_script', `widgets/${name}/widget.json has no refresh script`);

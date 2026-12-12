@@ -1,0 +1,122 @@
+# A connector at home: the workspace's image, started as a connector (board-start --connector) on a
+# computer in your home network (a Raspberry Pi, a NAS, a desktop), connected to your hub (such as
+# https://board.example.org) by outgoing HTTPS only; no port is opened. It runs the refresh scripts
+# of the tiles you said yes to in Settings, Connectors, each as a user of its own that reaches
+# exactly the addresses you gave for its places, and nothing else of the workspace: no agent, no
+# repository, no database, no file space.
+#
+# In a copy of this repository (docker/README.md, "A connector at home", says each step):
+#   1. Settings, Connectors: "Add a connector" shows its token once.
+#   2. Save it in the file connector-token, readable only by you (never on a command line):
+#        umask 077; cat > connector-token      # paste the token, Enter, then Ctrl-D
+#   3. Build the image and start, with your hub's address:
+#        BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
+#      `docker compose -f compose.connector.yaml logs -f connector` shows connector.connected.
+#      Stop it with `docker compose -f compose.connector.yaml stop`; `down` removes the containers.
+#
+# The image is the workspace's, built without any agent program (WITH_AGENTS=0), under the same
+# local name compose.workspace.yaml uses, and never pulled. Until an image is published it is built
+# here; once it is, the one line `pull_policy: build` of the service connector becomes
+# `pull_policy: always`, with TILEE_WORKSPACE_IMAGE naming the published image (the build section
+# is then not used).
+#
+# Point by point:
+#   - connector-prep runs once before every start as root with no network and only the rights to
+#     give the home volume's files to their users (CHOWN, DAC_OVERRIDE, FOWNER, FSETID),
+#     no-new-privileges. It reads the token from the secret file (mounted at
+#     /run/secrets/connector_token, never put into any environment) and writes it into the runner's
+#     own file, mode 0600.
+#   - connector: every capability dropped but SETUID, SETGID and NET_ADMIN, which its start program
+#     drops once the users and the packet filter are set up; no-new-privileges; 256 processes,
+#     512 MB of memory and no swap beyond it, 1 processor; no token in its environment; no published
+#     port; one named volume, no folder of your computer and no Docker socket; a network of its own.
+#   - The packet filter needs the kernel's nftables modules (nf_tables, nf_conntrack, nft_ct,
+#     nft_reject, nft_reject_inet); without them the connector refuses to start and says so.
+#   - When the tiles you said yes to or their addresses change, the runner ends with 75 and Docker
+#     starts it again (restart: unless-stopped), and the start program sets the new filter.
+#   - Where Docker cannot limit memory (a Raspberry Pi before cgroup_enable=memory), Compose warns
+#     as it creates the container and starts it without its limit: docker/README.md, "When Docker
+#     cannot limit memory".
+
+name: tilee-connector
+
+services:
+  connector-prep:
+    image: ${TILEE_WORKSPACE_IMAGE:-tilee-workspace:local}
+    pull_policy: never
+    network_mode: none
+    restart: "no"
+    user: "0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+    security_opt:
+      - no-new-privileges:true
+    entrypoint:
+      - /usr/bin/python3
+      - -I
+      - /opt/board/runner/exec/board-prep
+      - forward
+      - --connector
+      - --token-file
+      - /run/secrets/connector_token
+    secrets:
+      - connector_token
+    volumes:
+      - connector-home:/home
+
+  connector:
+    image: ${TILEE_WORKSPACE_IMAGE:-tilee-workspace:local}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: docker/workspace.Dockerfile
+      args:
+        WITH_CLAUDE: "0"
+        WITH_CODEX: "0"
+        WITH_GROK: "0"
+        WITH_ANTIGRAVITY: "0"
+        WITH_COPILOT: "0"
+        WITH_OPENCODE: "0"
+    command: ["--connector"]
+    hostname: connector
+    working_dir: /
+    restart: unless-stopped
+    stop_grace_period: 10s
+    depends_on:
+      connector-prep:
+        condition: service_completed_successfully
+    networks:
+      - connector
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: ${BOARD_CONNECTOR_PIDS:-256}
+    mem_limit: ${BOARD_CONNECTOR_MEMORY:-512m}
+    memswap_limit: ${BOARD_CONNECTOR_MEMORY:-512m}
+    cpus: ${BOARD_CONNECTOR_CPUS:-1}
+    environment:
+      BOARD_HUB_URL: ${BOARD_HUB_URL:?Set BOARD_HUB_URL to your hub's address, such as https://board.example.org}
+    volumes:
+      - connector-home:/home
+
+networks:
+  connector: {}
+
+# The token's file has one place and one name, beside this file, so that it is never in a folder an
+# image is built from: every .dockerignore and .gitignore leave `connector-token` out.
+secrets:
+  connector_token:
+    file: ./connector-token
+
+volumes:
+  connector-home:

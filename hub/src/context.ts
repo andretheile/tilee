@@ -50,6 +50,7 @@ import type { BoardView, DataBy, PublicEvent, WorkspaceStatus } from './shared/t
 import type { SnapshotStore } from './snapshots.ts';
 import type { DataStore } from './store.ts';
 import type { TriggerHub } from './triggers.ts';
+import type { ConnectorStore } from './connectors.ts';
 import type { WorkspaceRecords } from './workspace-records.ts';
 import type { HubWorkers } from './workers.ts';
 import type { SleepHub } from './sleep.ts';
@@ -83,6 +84,10 @@ export interface ServerParts {
   records: WorkspaceRecords;
   snapshots: SnapshotStore;
   triggers: TriggerHub;
+  /** The account's connectors: their tokens, the tiles' files for them, the person's yes, their secrets' names. */
+  connectors: ConnectorStore;
+  /** The connectors' trigger streams, keyed by the connector's id (connectors-api.ts). */
+  connectorTriggers: TriggerHub;
   signer: UrlSigner;
   /** Lists, audiences, public links and their log. */
   sharing: SharingStore;

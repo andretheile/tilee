@@ -19,7 +19,7 @@ A "widget" in commands, files and logs is what the page calls a tile. The admin 
 
 ## Deploying to a server
 
-You need a Linux server with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.24 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of two proxies, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has both lines):
+You need a 64-bit Linux server, x86-64 or arm64 ([What it needs](../README.md#what-it-needs) says how much memory and disk), with Docker Engine 26 or later (a workspace mounts a sub-path of a volume) and Docker Compose 2.26 or later, ports 80 and 443 open to the internet, and SSH for yourself. TLS comes from one of two proxies, chosen with `COMPOSE_FILE` in `.env` (`.env.example` has both lines):
 
 - **Caddy** (`compose.proxy.yaml`), when nothing else on the server uses ports 80 and 443. Caddy binds them and gets its own certificates. See [First start with Caddy](#first-start-with-caddy).
 - **An existing Traefik** (`compose.traefik.yaml`), when Traefik already owns ports 80 and 443. See [Behind an existing Traefik](#behind-an-existing-traefik).
@@ -127,6 +127,17 @@ scripts/up --no-build
 ```
 
 The classic builder ignores the ignore files beside each Dockerfile in `docker/` and reads only the root `.dockerignore`, which lists the same paths: keep them in step. No Dockerfile here needs BuildKit, and `runner/test/dockerfiles.test.ts` fails when one starts to.
+
+### On a Raspberry Pi
+
+A Raspberry Pi 4 or 5 with the 64-bit Raspberry Pi OS is expected to work, as a hub, as a hub with workspaces (memory permitting: [What it needs](../README.md#what-it-needs)) or for your own workspace: every image here is written for arm64 too (multi-platform base images, every download pinned for each architecture), and GitHub's checks build the workspace image without agent programs on arm64. **It has not been tried.** Four things differ from a server:
+
+- **Docker**: on the 64-bit system with [Docker's instructions for Debian](https://docs.docker.com/engine/install/debian/). Docker's page for Raspberry Pi OS is for the 32-bit system, on which Tilee does not run.
+- **Memory limits are off.** Raspberry Pi's kernels start with the memory controller switched off (`cgroup_disable=memory` on the kernel's command line), and Docker then starts every container without its memory limit. Add `cgroup_enable=memory` at the end of the one line of `/boot/firmware/cmdline.txt` (after what is there: the kernel takes the settings in their order), and reboot. Then `cat /sys/fs/cgroup/cgroup.subtree_control` names `memory`, and `docker info` no longer shows `WARNING: No memory limit support`. Until then: [When Docker cannot limit memory](#when-docker-cannot-limit-memory).
+- **An SSD, not the SD card**, for Docker's data (`/var/lib/docker`, where the images, the volumes and every workspace's database are): boot from the SSD, or move Docker's data folder onto it.
+- **The Pi 5's kernel has 16K pages.** The Pi 5 starts `kernel_2712.img`, built with `CONFIG_ARM64_16K_PAGES=y`. If an agent program aborts there, put `kernel=kernel8.img` in `/boot/firmware/config.txt` and reboot: the Pi 5 then runs the common 64-bit kernel of the Pi 4, which keeps the kernel's default of 4K pages.
+
+If you try it, an issue that says how it went (the model, the system, what worked) helps others.
 
 ### Warning: workspaces can reach the host
 
@@ -623,7 +634,7 @@ Mark by hand only a workspace you know runs with separate users: `docker exec bo
 
 ### A workspace on your own computer
 
-A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` can run their workspace on their own computer instead of the server: the same container, with the same users kept apart, started by Docker Compose from `compose.workspace.yaml`, connected to the hub by outgoing HTTPS only. Nothing else runs a workspace: the runner refuses to start outside the image, because everything it starts (an agent, a tile's script, a tile someone else made) would run as the person, with their files, keys and sign-ins in reach. It needs Docker 26 or later with a Compose of 2024 or later.
+A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` can run their workspace on their own computer instead of the server: the same container, with the same users kept apart, started by Docker Compose from `compose.workspace.yaml`, connected to the hub by outgoing HTTPS only. Nothing else runs a workspace: the runner refuses to start outside the image, because everything it starts (an agent, a tile's script, a tile someone else made) would run as the person, with their files, keys and sign-ins in reach. It needs Docker Engine 26 or later and Docker Compose 2.26 or later (the first that mounts a sub-path of a volume), on 64-bit Linux or Docker Desktop, x86-64 or arm64 ([What it needs](../README.md#what-it-needs)).
 
 1. **Get the token** in the page: Settings, Workspace, "Connect your own workspace". It is shown once.
 2. **Get this repository**, and in its folder save the token in the file `workspace-token`, readable only by you. Never put it on a command line, where the shell's history and other users' `ps` would see it:
@@ -638,7 +649,7 @@ A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` ca
    BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
    ```
 
-   This builds the image here from `docker/workspace.Dockerfile` as `tilee-workspace:local` (`TILEE_WORKSPACE_IMAGE` names another); it is never pulled from a registry. Every agent CLI is built in, OpenCode too; `WITH_<CLI>=0` leaves one out. The settings can live in `.env.workspace` (start with `--env-file .env.workspace`; `.env.workspace.example` lists them); it holds no secret.
+   This builds the image here from `docker/workspace.Dockerfile` as `tilee-workspace:local` (`TILEE_WORKSPACE_IMAGE` names another); it is never pulled from a registry. Every agent CLI is built in, OpenCode too; `WITH_<CLI>=0` leaves one out, and `WITH_AGENTS=0` leaves them all out (a `WITH_<CLI>=1` beside it builds that one in): a smaller image, which builds faster and suits a workspace that only runs its tiles' scripts. The settings can live in `.env.workspace` (start with `--env-file .env.workspace`; `.env.workspace.example` lists them); it holds no secret.
 4. **Stop** with `docker compose -f compose.workspace.yaml stop`, start again with `… up -d`. `down` removes the containers and keeps the four volumes (the repository, the agents' homes and sign-ins, the database, the file space); `down -v` deletes them.
 5. **Sign in an agent** in the page, or in a terminal, always in that CLI's home: `docker compose -f compose.workspace.yaml exec --user <the CLI's user> --workdir /home/<the CLI's user> workspace <its command>` (the users and commands are in [Signing in to an agent](#signing-in-to-an-agent)), for OpenCode `docker compose -f compose.workspace.yaml exec --user opencode --workdir /home/opencode workspace opencode auth login`. Never in `/workspace`: a CLI started there may take files of the repository for its own settings, and any builder's run can write them. A terminal without `--workdir` starts in `/`.
 6. **A new token** (Settings, Workspace): write it into `workspace-token` and run `up -d` again; the preparing container puts it in place before the workspace starts.
@@ -659,6 +670,41 @@ How it compares with a workspace on the server (`runner/test/own-machine.test.ts
 `tools/own-machine-check [image]`, run from the repository's root on a machine with Docker, builds the image as the compose file does, starts the project once with a made-up token and a hub address nobody answers, and prints what it made: no token in any environment, the token in the runner's file, the limits, rights, network and working folder. It refuses to run while a `workspace-token` file is there, and removes what it made.
 
 A model on a server of one's own (Ollama, LM Studio) is not reachable from the workspace's network as it comes.
+
+### A connector at home
+
+A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refresh script run on a computer in the person's home network, such as a Raspberry Pi or a NAS, never in the workspace: there it can read a device that only the home network reaches. The connector is the workspace's image without agent programs, started from `compose.connector.yaml` (`board-start --connector`), connected to the hub by outgoing HTTPS only. It runs only the tiles the person said yes to, each at the files they saw, each as a user of its own (`home1` to `home4`) whose processes reach exactly the addresses the person gave for its places and nothing else, no name lookup and no internet either. It holds no repository, agent, database or file space.
+
+1. **Get the token** in the page: Settings, Connectors, "Make a connector" (a name such as `home`, the one the tiles name in `runsAt`). It is shown once.
+2. **Get this repository** on that computer, and in its folder save the token in the file `connector-token`, readable only by you, never on a command line:
+
+   ```sh
+   umask 077; cat > connector-token      # paste the token, Enter, then Ctrl-D
+   ```
+
+3. **Build and start**, with your hub's address:
+
+   ```sh
+   BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
+   ```
+
+   This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-workspace:local`; it is never pulled from a registry.
+4. **See that it is connected**: `docker compose -f compose.connector.yaml logs -f connector` shows `packet-filter` (the start program set the filter), then `connector.connected` and `connector.tiles` with the tiles it runs; the page shows the connector online. A tile the person says yes to, or one whose addresses change, ends the runner with `connector.restart` (code 75) and Docker starts the container again with the new filter, in a second or two.
+5. **Stop** with `docker compose -f compose.connector.yaml stop`; `down` removes the containers and keeps the volume `connector-home` (the token, the connector's secrets and their key); `down -v` deletes it, and the secrets must then be entered again.
+6. **A new token**: write it into `connector-token` and run `up -d` again. **Updating**: `git pull`, then `up -d --build`.
+
+What it needs:
+
+- **Docker** Engine 26 or later with Compose 2.26 or later, on 64-bit Linux, x86-64 or arm64 (on a Raspberry Pi: [On a Raspberry Pi](#on-a-raspberry-pi)).
+- **NET_ADMIN and the nftables modules.** The container gets NET_ADMIN (with SETUID and SETGID; its start program gives them up), and the computer's kernel needs the modules `nf_tables`, `nf_conntrack`, `nft_ct`, `nft_reject` and `nft_reject_inet` (Raspberry Pi OS and Debian have them; `sudo modprobe nf_tables` loads one by hand). Without them the connector refuses to start, and its log names them: no tile runs without its filter.
+- **Memory.** 512 MB, no swap beyond it, one processor and 256 processes (`BOARD_CONNECTOR_MEMORY`, `BOARD_CONNECTOR_CPUS`, `BOARD_CONNECTOR_PIDS`); enough for four tiles' scripts on a Pi with 1 or 2 GB. On a Raspberry Pi the memory controller must be switched on (`cgroup_enable=memory`, [On a Raspberry Pi](#on-a-raspberry-pi)): until then Compose warns as it creates the container and starts it without its limit, as for [a workspace on your own computer](#when-docker-cannot-limit-memory). That is told, not refused: it is your own computer.
+- **Python packages** come as wheels only, at the exact versions the tile's `requirements.txt` names, installed as the image's user `work`, which reaches the internet but not the home ranges.
+
+The filter, seen from outside the container (the container's own `nft` needs NET_ADMIN, which its processes gave up):
+
+```sh
+sudo nsenter -t "$(docker inspect -f '{{.State.Pid}}' tilee-connector-connector-1)" -n nft list table inet board-home
+```
 
 ### Moving a workspace to another server
 
@@ -687,6 +733,16 @@ A workspace's container runs under Docker's own runtime, `runc`, the only runtim
 - The provisioner takes only `runc` (`PROVISION_RUNTIME`); a workspace of the provisioner's that you moved by hand keeps its runtime when the provisioner makes its container again, and `board-provisioner status` names it.
 
 **gVisor (`runsc`) does not work with this image.** gVisor's network stack has no netfilter socket, so the start program cannot set the packet filter for the assistant's user and refuses to start, as it must (`board-start: could not set the packet filter rule for quiet`); the container then restarts again and again.
+
+### When Docker cannot limit memory
+
+Where the kernel's memory controller is off (Raspberry Pi OS's kernels, for one: [On a Raspberry Pi](#on-a-raspberry-pi)), `docker info` shows `WARNING: No memory limit support`, and Docker starts a container without its memory limit, with a warning only: `Your kernel does not support memory limit capabilities or the cgroup is not mounted. Limitation discarded.` A workspace could then take all of the machine's memory, and the provisioner's `PROVISION_MEMORY_BUDGET` would count limits that do not hold. So:
+
+- `scripts/add-workspace` refuses, before anything changes, and with it `--recreate`, `scripts/update-workspaces` and `scripts/import-workspace`. `BOARD_WS_MEMORY=0 scripts/add-workspace <handle>` starts a workspace without a memory limit, knowingly: for your own on your own machine, never for other people's. `scripts/update-workspaces` keeps such a workspace without one (its list says `memory none`).
+- `scripts/start-provisioner` does not start the provisioner, and each create of a provisioner that runs already is refused the same way; the job fails with the reason.
+- A workspace on your own computer (`compose.workspace.yaml`) starts all the same, without its limit: Compose shows Docker's warning as it creates the container, and `tools/own-machine-check` says so.
+
+Switch the memory controller on and reboot (on a Raspberry Pi as above); `docker info` then shows no such warning.
 
 ### When the database does not start
 

@@ -1365,6 +1365,48 @@ export const MIGRATIONS: readonly string[] = [
       error_said = json_object('code', 'chat.agent_not_offered', 'values', json_object('agent', 'Cursor'))
     WHERE agent = 'cursor' AND status IN ('queued', 'running');
   `,
+  // 50: connectors (connectors.ts). A connector is a box of the person's own that runs the refresh
+  // scripts of the tiles whose widget.json names it; its token is kept as a hash (NULL once a new
+  // password ended it). tile_runs: what the workspace last sent of such a tile's files, by digest.
+  // tile_run_approvals: the person's latest yes per tile, to which files and with which address for
+  // each place the tile declares (a JSON object). connector_secret_reports: the names and times of
+  // the connector's secrets, never a value.
+  `
+  CREATE TABLE connectors (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name          TEXT NOT NULL,
+    hash          TEXT UNIQUE,
+    created_at    TEXT NOT NULL,
+    first_used_at TEXT,
+    last_seen_at  TEXT,
+    UNIQUE (user_id, name)
+  ) STRICT;
+  CREATE TABLE tile_runs (
+    user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget      TEXT NOT NULL,
+    connector   TEXT NOT NULL,
+    digest      TEXT NOT NULL,
+    commit_sha  TEXT,
+    bytes       INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE TABLE tile_run_approvals (
+    connector_id TEXT NOT NULL REFERENCES connectors (id) ON DELETE CASCADE,
+    widget       TEXT NOT NULL,
+    digest       TEXT NOT NULL,
+    reaches      TEXT NOT NULL,
+    approved_at  TEXT NOT NULL,
+    approved_by  TEXT NOT NULL,
+    PRIMARY KEY (connector_id, widget)
+  ) STRICT;
+  CREATE TABLE connector_secret_reports (
+    connector_id TEXT PRIMARY KEY REFERENCES connectors (id) ON DELETE CASCADE,
+    names        TEXT NOT NULL,
+    reported_at  TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */
@@ -2462,6 +2504,8 @@ export class AccountStore {
       // A new password ends the workspace token the person made; the board comes back to the hub,
       // and the caller awaits boardCameToHub.
       const move = this.#endOwnToken(userId);
+      // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
+      this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
       // A reset ends the passkeys with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
       const user = this.user(userId);
@@ -2502,6 +2546,7 @@ export class AccountStore {
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, reset.userId);
       this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.userId);
       const move = this.#endOwnToken(reset.userId);
+      this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
       // A reset ends the passkeys with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
       const user = this.user(reset.userId);

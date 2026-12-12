@@ -124,8 +124,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 49', async () => {
-    expect(SCHEMA_VERSION).toBe(49);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 50', async () => {
+    expect(SCHEMA_VERSION).toBe(50);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -245,7 +245,7 @@ describe('step 49: Grok Build takes the place of Cursor', () => {
     db.close();
 
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(49);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     const state = rows<{ user_id: string; report: string; active: string | null; models: string | null; internet: string | null; chosen_by: string | null }>(dataDir, 'SELECT * FROM agent_state ORDER BY user_id');
     expect(state.map((r) => [r.user_id, r.active, r.chosen_by, r.internet])).toEqual([['alice', null, null, '{"assistant":"open"}'], ['bob', 'claude', 'auto', null]]);
     expect(state.map((r) => Object.keys(JSON.parse(r.report)))).toEqual([['claude'], ['claude']]);
@@ -331,5 +331,24 @@ describe('a run going and one waiting when the hub stops', () => {
     });
     again.close();
     await waitFor(() => (second.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+  });
+});
+
+describe('step 50: connectors', () => {
+  it('a database at 49 with an account comes to 50 with no connectors, no tile files and no yes; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-50-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 2));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 49 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(50);
+    for (const table of ['connectors', 'tile_runs', 'tile_run_approvals', 'connector_secret_reports']) expect(rows(dataDir, `SELECT * FROM ${table}`)).toEqual([]);
+    const fresh = await tempDir('hub-step-50-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
   });
 });

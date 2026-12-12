@@ -153,6 +153,7 @@ Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.
 - Declare what the script needs: `"refresh": { ..., "secrets": ["WEATHER_API_KEY"] }`. The runner gives the script exactly those, as environment variables. The user enters each value on the board page (Settings, Secrets); `bin/board secrets` lists what is set and what widgets still want.
 - A service that needs a sign-in in the browser (OAuth) gets a connect script: `"connect": { "command": "./connect.mjs", "title": "Connect Strava", "secrets": [...] }`. The user starts it with "Connect" on the tile. Copy the pattern from `examples/connect/`: its `connect.mjs` shows the link, takes the pasted code and stores the refresh token with `bin/board secret update`; its `refresh.mjs` uses and renews it. A refresh script's or a job's update is kept even if the run then fails: store a renewed sign-in at once.
 - Never ask for a secret in the chat, never write one into a file, never look for one, and never print one: not to stdout, not to stderr, not in an error message. You do not need a value: test with `bin/board refresh <name>`.
+- Read `manual/home.md` before a script reaches a device at home (`runsAt`).
 
 ## What collects over time: the database and the file space (hosted boards)
 

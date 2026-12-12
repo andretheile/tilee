@@ -77,6 +77,7 @@ import { hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
+import { ConnectorStore } from './connectors.ts';
 import { WorkspaceWatcher } from './watcher.ts';
 import { createWidgetApp } from './widget-server.ts';
 import { createSiteParts } from './site-server.ts';
@@ -331,6 +332,23 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       }
     },
   });
+  // The connectors' streams: a refresh's outcome goes to the account's pages as the workspace's
+  // does, with the connector's id; that one connected or went away is the `connectors` event.
+  const connectors = new ConnectorStore(db, config.dataDir, options.now);
+  const connectorTriggers = new TriggerHub({
+    timeoutMs: options.triggerTimeoutMs,
+    onOutcome: (id, outcome) => {
+      // That it asked for its tiles again is nothing for a page.
+      if (outcome.type === 'tiles') return;
+      const row = connectors.byId(id);
+      if (row) bus.publish(row.user, { event: 'trigger', data: { ...outcome, connector: id } });
+    },
+    onPresence: (id, online) => {
+      connectors.presence(id, online);
+      const row = connectors.byId(id);
+      if (row) bus.publish(row.user, { event: 'connectors', data: {} });
+    },
+  });
   const models = new ModelSettings(db);
   const access = new AgentAccessStore(db, options.now);
   const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
@@ -464,6 +482,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     passwordChecks: new ConcurrencyLimit(PASSWORD_CHECKS),
     tokenCheckMs: options.tokenCheckMs ?? TOKEN_CHECK_MS,
     triggers,
+    connectors,
+    connectorTriggers,
     agents,
     models,
     access,
@@ -1101,6 +1121,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraryDuty = null;
       libraries.close();
       context.server?.triggers.close();
+      context.server?.connectorTriggers.close();
       // The downloads' waits and sends end before the database closes.
       context.server?.tileExports.close();
       context.server?.logins.close();

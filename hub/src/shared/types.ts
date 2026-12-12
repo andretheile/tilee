@@ -474,7 +474,32 @@ export interface WidgetManifest {
    * manifest's word: it makes the share dialog offer the switch, and switches nothing on by itself.
    */
   people?: true;
+  /**
+   * Its refresh script runs at a connector of the account, never in the workspace:
+   * `"runsAt": "<connector>"` and `"reaches": [{ "name", "label" }]` in its widget.json. `refused`:
+   * the tile declares something a connector does not run (a database, the file space, a project,
+   * a connect script, jobs); a problem of the widget says what, and `refusedFor` names the codes of
+   * those problems (`problem.runs_at_database`, ...). Only the owner's own board gets it.
+   */
+  runsAt?: { connector: string; reaches: WidgetReach[]; refused?: true; refusedFor?: string[] };
 }
+
+/** A place in the home network a tile at a connector wants to reach; the person gives its address. */
+export interface WidgetReach {
+  /** `^[a-z][a-z0-9_]{0,23}$`; the script reads the address from BOARD_REACH_<NAME>. */
+  name: string;
+  /** What the person is asked for, as text: at most 80 characters. */
+  label: string;
+}
+
+/** A connector's name, which `runsAt` names. */
+export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** A place's name in `reaches`. */
+export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+/** At most this many places in one tile's `reaches`. */
+export const MAX_REACHES = 8;
+/** At most this many characters of a place's label. */
+export const REACH_LABEL_MAX = 80;
 
 /** A project's name, which is also its schema's in the workspace's database. */
 export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
@@ -740,6 +765,124 @@ export interface WorkspaceSecretsResponse {
   available: boolean;
   secrets: { name: string }[];
   wanted: WantedSecret[];
+  /** The names each connector holds and still wants, for the tiles that run there. */
+  connectors: { name: string; secrets: { name: string }[]; wanted: WantedSecret[] }[];
+}
+
+// --- connectors (server mode) -----------------------------------------------------------------
+
+/**
+ * Where a tile that runs at a connector stands, for the board and the connector's settings:
+ * - `no_connector`: the account has no connector of the name its `runsAt` gives;
+ * - `refused`: the tile declares what a connector does not run, or the connector holds as many
+ *   tiles as it may already (a problem of the board says which);
+ * - `no_files`: the workspace has not sent the tile's files yet;
+ * - `waits`: the person has not said yes to these files;
+ * - `changed`: the person said yes to other files, which no longer run;
+ * - `approved`: the person said yes to exactly these files.
+ */
+export type TileRunState = 'no_connector' | 'refused' | 'no_files' | 'waits' | 'changed' | 'approved';
+
+/**
+ * Why a tile is `refused`, as a problem of the board says it: the hub's sentence and its code
+ * (`problem.runs_at_database`, `problem.connector_too_many`, `problem.connector_page_account`, or
+ * several joined). Only with the state `refused`.
+ */
+export interface TileRunReason {
+  message: string;
+  messageSaid?: Said;
+}
+
+/** `WidgetInfo.runsAt`: the owner's own board only. */
+export interface TileRunInfo {
+  /** The name `runsAt` gives. */
+  connector: string;
+  /** The account's connector of that name; null when it has none. */
+  connectorId: string | null;
+  /** Whether that connector is connected now. */
+  online: boolean;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+}
+
+/** One connector as `GET /api/connectors` lists it. */
+export interface ConnectorInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Whether it has a token: a new password ends it, and a new one is made in its settings. */
+  hasToken: boolean;
+  /** When its token was first used; null before. */
+  firstUsedAt: string | null;
+  online: boolean;
+  /** Since when it is connected; null while it is not. */
+  since: string | null;
+  /** When it was last heard from; null when never. */
+  lastSeen: string | null;
+  /** The tiles whose published widget.json names it, by name. */
+  tiles: ConnectorTile[];
+  /** The names and times of its secrets (never a value), and what its tiles still want. */
+  secrets: { name: string; updatedAt: string; usedBy: string[] }[];
+  wanted: WantedSecret[];
+  /** The connector's key for a secret's value; null while it is not connected or has not reported. */
+  publicKey: PublicJwk | null;
+}
+
+export interface ConnectorTile {
+  widget: string;
+  title: string;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+}
+
+/** `GET /api/connectors` */
+export interface ConnectorsResponse {
+  connectors: ConnectorInfo[];
+  /** At most this many connectors per account. */
+  max: number;
+  /** At most this many tiles per connector. */
+  maxTiles: number;
+  /** Null when the account may have connectors; otherwise why not (`hub_board`: its board lives on the hub, with no scripts). */
+  unavailable: 'hub_board' | null;
+}
+
+/** `POST /api/connectors` and `POST /api/connectors/:id/token`: the token, shown once. */
+export interface ConnectorTokenResponse {
+  id: string;
+  name: string;
+  token: string;
+  hubUrl: string;
+  createdAt: string;
+}
+
+/** One file of a tile's files for a connector, as the yes card shows it. */
+export interface TileRunFile {
+  /** Relative to the tile's folder. */
+  path: string;
+  bytes: number;
+  exec: boolean;
+  /** The text, when the file is UTF-8 text; null for other bytes. */
+  text: string | null;
+}
+
+/** `GET /api/connectors/:id/tiles/:widget`: everything the person says yes to. */
+export interface TileRunResponse {
+  widget: string;
+  title: string;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+  /** The files the connector would run, and their digest; null before the workspace sent them. */
+  digest: string | null;
+  commit: string | null;
+  files: TileRunFile[];
+  refresh: { command: string; every: string; secrets: string[] } | null;
+  /** The places the tile declares; the person gives each one's address. */
+  reaches: WidgetReach[];
+  /** The person's last yes: to which files, with which addresses, when; null without one. */
+  approved: { digest: string; reaches: Record<string, string>; at: string } | null;
 }
 
 // --- connecting a service (server mode) -------------------------------------------------------
@@ -893,6 +1036,8 @@ export interface WidgetInfo {
    * Left out for every other widget.
    */
   peopleOffer?: { author?: PageAuthor };
+  /** Server mode, the owner's own board: its refresh script runs at a connector, and where that stands. */
+  runsAt?: TileRunInfo;
 }
 
 /**
@@ -1810,7 +1955,9 @@ export type TriggerType =
   | 'db-assistant-table'
   | 'kept-list'
   | 'kept-remove'
-  | 'kept-verify';
+  | 'kept-verify'
+  // A connector: the tiles it runs, or the addresses they reach, changed.
+  | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
@@ -1839,6 +1986,8 @@ export interface TriggerOutcome {
    * name the runner chose for the copy, once it answered.
    */
   entry?: string;
+  /** A trigger a connector answered: the connector's id. */
+  connector?: string;
 }
 
 /**
@@ -3322,6 +3471,8 @@ export type HubEvent =
   | { event: 'page'; data: Record<string, never> }
   /** The runner's report of its secrets changed: names, times, or its key. */
   | { event: 'secrets'; data: Record<string, never> }
+  /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
+  | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */
   | { event: 'connect'; data: ConnectEvent }
   /** A push address was made, replaced, revoked or deleted. */
