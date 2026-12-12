@@ -14,11 +14,12 @@
 #      `docker compose -f compose.connector.yaml logs -f connector` shows connector.connected.
 #      Stop it with `docker compose -f compose.connector.yaml stop`; `down` removes the containers.
 #
-# The image is the workspace's, built without any agent program (WITH_AGENTS=0), under the same
-# local name compose.workspace.yaml uses, and never pulled. Until an image is published it is built
-# here; once it is, the one line `pull_policy: build` of the service connector becomes
-# `pull_policy: always`, with TILEE_WORKSPACE_IMAGE naming the published image (the build section
-# is then not used).
+# The image is the workspace's, built without any agent program (WITH_AGENTS=0), under a local
+# name of its own (tilee-connector:local; TILEE_CONNECTOR_IMAGE names another), and never pulled:
+# a workspace on the same computer keeps its image with its agents (tilee-workspace:local). Until
+# an image is published it is built here; once it is, the one line `pull_policy: build` of the
+# service connector becomes `pull_policy: always`, with TILEE_CONNECTOR_IMAGE naming the published
+# image (the build section is then not used).
 #
 # Point by point:
 #   - connector-prep runs once before every start as root with no network and only the rights to
@@ -42,7 +43,7 @@ name: tilee-connector
 
 services:
   connector-prep:
-    image: ${TILEE_WORKSPACE_IMAGE:-tilee-workspace:local}
+    image: ${TILEE_CONNECTOR_IMAGE:-tilee-connector:local}
     pull_policy: never
     network_mode: none
     restart: "no"
@@ -70,7 +71,7 @@ services:
       - connector-home:/home
 
   connector:
-    image: ${TILEE_WORKSPACE_IMAGE:-tilee-workspace:local}
+    image: ${TILEE_CONNECTOR_IMAGE:-tilee-connector:local}
     pull_policy: build
     build:
       context: .

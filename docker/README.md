@@ -688,7 +688,7 @@ A tile whose `widget.json` names a connector (`"runsAt": "home"`) has its refres
    BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
    ```
 
-   This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-workspace:local`; it is never pulled from a registry.
+   This builds the workspace's image here without agent programs (`WITH_AGENTS=0`) as `tilee-connector:local` (`TILEE_CONNECTOR_IMAGE` names another); it is never pulled from a registry. A workspace on the same computer keeps its own image, `tilee-workspace:local`, with its agents.
 4. **See that it is connected**: `docker compose -f compose.connector.yaml logs -f connector` shows `packet-filter` (the start program set the filter), then `connector.connected` and `connector.tiles` with the tiles it runs; the page shows the connector online. A tile the person says yes to, or one whose addresses change, ends the runner with `connector.restart` (code 75) and Docker starts the container again with the new filter, in a second or two.
 5. **Stop** with `docker compose -f compose.connector.yaml stop`; `down` removes the containers and keeps the volume `connector-home` (the token, the connector's secrets and their key); `down -v` deletes it, and the secrets must then be entered again.
 6. **A new token**: write it into `connector-token` and run `up -d` again. **Updating**: `git pull`, then `up -d --build`.

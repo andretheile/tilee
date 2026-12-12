@@ -641,7 +641,9 @@ describe('compose.connector.yaml', () => {
   });
 
   it('starts the workspace\'s image without agent programs as a connector, with three rights, a small memory limit and a restart on 75', () => {
-    expect(connector).toMatch(/image: \$\{TILEE_WORKSPACE_IMAGE:-tilee-workspace:local\}/);
+    // A name of its own: a workspace on the same computer keeps its image, which has its agents.
+    expect(connector).toMatch(/image: \$\{TILEE_CONNECTOR_IMAGE:-tilee-connector:local\}/);
+    expect(prep).toMatch(/image: \$\{TILEE_CONNECTOR_IMAGE:-tilee-connector:local\}/);
     expect(connector).toContain('dockerfile: docker/workspace.Dockerfile');
     for (const cli of ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT', 'OPENCODE']) expect(connector).toContain(`WITH_${cli}: "0"`);
     expect(connector).toContain('command: ["--connector"]');
