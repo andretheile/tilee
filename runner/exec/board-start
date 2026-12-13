@@ -5,8 +5,9 @@
 #   1. refuses to start when the container has more rights than these, no no-new-privileges, the
 #      workspace token in its environment, or volumes that are not prepared for this image
 #      (scripts/add-workspace prepares them);
-#   2. sets the rule that rejects everything the user `quiet` sends, in a table of its own, and the
-#      one by which a CLI user's own socket answers only that CLI user, in another;
+#   2. sets the rule that rejects everything the user `quiet` sends, in a table of its own, the
+#      one by which a CLI user's own socket answers only that CLI user, in another, and the one that
+#      lets the mail helper's user `imap` reach port 993 of public addresses and nothing else;
 #   3. sets up, while it is root, the listening socket of every exec service and the runner's
 #      socket for bin/board, in folders that belong to root (a user can neither replace nor remove
 #      its service's socket, and a client checks that the listener was set up by root);
@@ -58,7 +59,17 @@ PROJECT_PORT_BASE = 4600
 # process of the project can neither signal nor trace it.
 KEEPER_UID_BASE = 1300
 PR_SET_DUMPABLE = 4
-SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', *PROJECT_USERS)
+SERVICES = (*CLI_USERS, 'script', 'job', 'work', 'quiet', 'imap', *PROJECT_USERS)
+# The mail helper's user reaches TCP port 993 of public addresses and nothing else: every range
+# below is refused (runner/src/project-proxy.ts, CLOSED_RANGES, the runner's own check of the
+# address, which also refuses the container's own networks), and so is every other port, every
+# other protocol and every name lookup.
+IMAP_PORT = 993
+IMAP_CLOSED_V4 = ('0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24',
+                  '192.0.2.0/24', '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24',
+                  '224.0.0.0/4', '240.0.0.0/4')
+IMAP_CLOSED_V6 = ('::/128', '::1/128', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2001::/23', '2001:db8::/32',
+                  '2002::/16', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8')
 CAPS = {6: 'SETGID', 7: 'SETUID', 12: 'NET_ADMIN'}
 NEEDED = sum(1 << bit for bit in CAPS)
 MARKER = '/home/.board-homes'
@@ -195,6 +206,7 @@ def packet_filter():
     say('packet-filter', table='inet board-quiet', uid=uid)
     cli_sockets()
     project_network()
+    imap_network()
 
 
 def cli_rules(uids):
@@ -270,6 +282,39 @@ def project_network():
     if missing or 'reject' not in listed or 'drop' not in listed:
         fail('the packet filter rule that keeps the projects\' users to the proxy is not in place.')
     say('packet-filter', table='inet board-projects', uids=','.join(map(str, uids)))
+
+
+def imap_rules(uid):
+    """
+    The mail helper's user: a connection to TCP port 993 of an address outside IMAP_CLOSED_V4 and
+    IMAP_CLOSED_V6, IPv4 and IPv6 alike, and nothing else, name lookups included (the runner looks
+    the name up and hands the helper the address it checked). Every other user's reach stays as it is.
+    """
+    lines = [
+        'add table inet board-imap',
+        'flush table inet board-imap',
+        'table inet board-imap {',
+        '  chain output {',
+        '    type filter hook output priority filter; policy accept;',
+        f'    meta skuid {uid} ip daddr != {{ {", ".join(IMAP_CLOSED_V4)} }} tcp dport {IMAP_PORT} accept',
+        f'    meta skuid {uid} ip6 daddr != {{ {", ".join(IMAP_CLOSED_V6)} }} tcp dport {IMAP_PORT} accept',
+        f'    meta skuid {uid} counter reject',
+        '  }',
+        '}',
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def imap_network():
+    uid = pwd.getpwnam('imap').pw_uid
+    done = subprocess.run([NFT, '-f', '-'], input=imap_rules(uid), text=True, capture_output=True)
+    if done.returncode != 0:
+        fail(f'could not set the packet filter rule that keeps the mail helper to port {IMAP_PORT} of public addresses ({done.stderr.strip()[:300]}); the container needs NET_ADMIN.')
+    listed = subprocess.run([NFT, 'list', 'table', 'inet', 'board-imap'], text=True, capture_output=True).stdout
+    mine = [l for l in listed.splitlines() if f'meta skuid {uid} ' in l or 'meta skuid imap ' in l]
+    if len(mine) != 3 or sum(f'dport {IMAP_PORT} accept' in l for l in mine) != 2 or 'reject' not in mine[-1]:
+        fail(f'the packet filter rule that keeps the mail helper to port {IMAP_PORT} of public addresses is not in place.')
+    say('packet-filter', table='inet board-imap', uid=uid)
 
 
 def drop_to(user):
@@ -367,6 +412,9 @@ def policy():
     # (runner/exec/board-project), for the runner alone, and nothing of it stays after the last.
     for name in PROJECT_USERS:
         rules[name] = {'run': runner, 'end-all': runner, 'idle-end': True}
+    # The mail helper, by its full path and nothing else, for the runner alone; nothing of it stays
+    # after its call.
+    rules['imap'] = {'mail': runner, 'end-all': runner, 'idle-end': True}
     return rules
 
 
