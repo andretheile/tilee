@@ -1,8 +1,8 @@
 // A hub that implements the server-mode workspace interface (workspace tokens, the trigger stream,
 // sign-in, chat and runs, routines, the page's layout and theme, secrets, Connect, push addresses,
 // the page per handle, how long an agent is available, and more), for testing the runner. No
-// dependencies: node:http, and the runner's own model-names.ts (the hub's rule for model names,
-// which the hub keeps a copy of).
+// dependencies: node:http, the rules the hub and the runner share (rules/: model names, a job's
+// question, a project's request) and the runner's tile-runs.ts.
 //
 // Sessions are simplified: a session is a `board_session=<id>` cookie created with
 // createSession(); there is no password login. Routes under /mock/ are test helpers the real hub
@@ -234,11 +234,11 @@
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 // A project's request is checked as the hub checks it.
-import { projectRequestProblem } from '../src/project-request.ts';
+import { projectRequestProblem } from '../../rules/project-request.ts';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { isModelName } from '../src/model-names.ts';
-import { askDigestPart, readAsk } from '../src/job-ask.ts';
+import { isModelName } from '../../rules/model-names.ts';
+import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
 import { tileRunDigest } from '../src/tile-runs.ts';
 
 export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;

@@ -12,7 +12,7 @@ This is a small project without a bug bounty. Reports are answered as soon as we
 
 ## In scope
 
-- The hub (`hub/`) and the page (`shell/`): accounts, sessions, passwords, passkeys, mail codes, invitations and open sign-up, sharing, public links, pages and sites, publishing tokens, the admin CLI, and the channels (mail, Telegram).
+- The hub (`hub/`), the page (`shell/`) and the rules the hub and the runner share (`rules/`): accounts, sessions, passwords, passkeys, mail codes, invitations and open sign-up, sharing, public links, pages and sites, publishing tokens, the admin CLI, and the channels (mail, Telegram).
 - The tile sandbox: anything that lets a tile, a shared or public view, another account or a workspace reach what it should not.
 - What the hub takes from outside: a tile idea fetched from a gallery, a publish from another repository, and what a workspace sends, including one on its person's own computer.
 - The workspace image and the runner (`docker/`, `runner/`, `workspace-template/bin/board`), including the separate Unix users inside a workspace and what each agent CLI can reach; the provisioner (`provisioner/`), the embedding service (`embed/`) and the server's scripts (`scripts/`).

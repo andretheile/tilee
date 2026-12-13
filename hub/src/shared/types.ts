@@ -2,7 +2,7 @@
 
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
-import type { JobAsk } from './job-ask.ts';
+import type { JobAsk } from '@tilee/rules/job-ask';
 
 /**
  * Display name of the product, while APP_NAME sets none. The only place it is defined: the hub's

@@ -415,3 +415,30 @@ test('on a phone the bar\'s buttons are all as large as each other, the account 
     expect([...sizes], `at ${size.width}`).toEqual(['44x44']);
   }
 });
+
+test('the smaller bar leaves the page as it was: a small scroll stays where it was put, also on a page hardly longer than the window', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  const bar = page.locator('.board-bar');
+  const length = await page.evaluate(() => document.documentElement.scrollHeight);
+  // [how far the page can scroll, how far it is scrolled]: a long page scrolled a little, and pages
+  // that scroll by less than the bar loses, where the bar changed its form again and again.
+  for (const [range, to] of [[2000, 8], [2000, 20], [100, 100], [60, 60], [30, 30], [8, 8]] as const) {
+    await page.setViewportSize({ width: 1440, height: length - range });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(bar).not.toHaveAttribute('data-scrolled', '');
+    const seen = await page.evaluate(async (to) => {
+      const el = document.querySelector('.board-bar') as HTMLElement;
+      const page = () => ({ tile: Math.round(document.querySelector('.cell')!.getBoundingClientRect().top + window.scrollY), length: document.documentElement.scrollHeight });
+      const before = page();
+      let changes = 0;
+      const watch = new MutationObserver((list) => (changes += list.length));
+      watch.observe(el, { attributes: true, attributeFilter: ['data-scrolled'] });
+      window.scrollTo(0, to);
+      await new Promise((r) => setTimeout(r, 600));
+      watch.disconnect();
+      return { changes, small: 'scrolled' in el.dataset, at: window.scrollY, before, after: page() };
+    }, to);
+    expect(seen, `a page that scrolls by ${range}, scrolled to ${to}`).toMatchObject({ changes: 1, small: true, at: to });
+    expect(seen.after).toEqual(seen.before);
+  }
+});

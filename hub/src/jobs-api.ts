@@ -44,7 +44,7 @@ import { apiError, readBody } from './http.ts';
 import { jobDefinition, jobDigest, type JobEvent } from './jobs.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
 import { jobLimitMs } from './validate.ts';
-import { ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAsk } from './shared/job-ask.ts';
+import { ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAsk } from '@tilee/rules/job-ask';
 import { JOB_NAME_PATTERN, saidOf, WIDGET_NAME_PATTERN, type JobsResponse, type WidgetJob } from './shared/types.ts';
 
 /** An answer to a job's question: a choice's value or a day, at most 64 characters (job-ask.ts). */

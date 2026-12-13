@@ -8,7 +8,7 @@
 // whose folder is not in HEAD (a removed widget) also gets its tile in the first free spot of
 // board.json, in the same commit.
 
-import { withTile } from './board-rules.ts';
+import { withTile } from '@tilee/rules/board-rules';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { say, type Said } from './said.ts';
@@ -105,7 +105,7 @@ async function objectAt(git: Git, rev: string, file: string): Promise<string | n
 // Where a removed widget's tile goes: the first free spot, as a take places one, by the rules the
 // hub applies too (board-rules.ts); never a second tile of a widget that is a
 // tile or a sub-tile already.
-export { withTile } from './board-rules.ts';
+export { withTile } from '@tilee/rules/board-rules';
 
 /**
  * Restores widget `name` to the version of commit `requested`: saves

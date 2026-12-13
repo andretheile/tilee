@@ -1,8 +1,7 @@
 // Model names: what the hub keeps as a
-// setting and what the runner passes to a CLI after its own model switch. The hub
-// (hub/src/shared/model-names.ts) and the runner (runner/src/model-names.ts) each have this file,
-// the same byte for byte (runner/test/model-names.test.ts compares them), so that a name the hub
-// keeps is a name the runner runs, and the other way round.
+// setting and what the runner passes to a CLI after its own model switch. The hub and the runner
+// both import this one file (the workspace package @tilee/rules), so that a name the hub keeps is a
+// name the runner runs, and the other way round.
 
 /** The longest model name, in characters. */
 export const MODEL_NAME_MAX = 128;

@@ -23,15 +23,22 @@ export interface RunningHub {
   output(): string;
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
+/**
+ * As many ports as asked for that nothing listens on, each a different one: all are held open until
+ * the last is found. (Asked for one after another, the system gave the same port twice now and then,
+ * and a hub does not start with one port for the board and for the tiles.)
+ */
+export async function freePorts<const N extends 1 | 2 | 3>(count: N): Promise<N extends 1 ? [number] : N extends 2 ? [number, number] : [number, number, number]> {
+  const servers = await Promise.all(
+    Array.from({ length: count }, () => new Promise<net.Server>((resolve, reject) => {
+      const server = net.createServer();
+      server.on('error', reject);
+      server.listen(0, '127.0.0.1', () => resolve(server));
+    })),
+  );
+  const ports = servers.map((server) => (server.address() as net.AddressInfo).port);
+  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+  return ports as never;
 }
 
 async function waitForHealth(url: string, child: ChildProcess, output: () => string): Promise<void> {
@@ -137,8 +144,7 @@ async function spawnHub(
   fixed?: { port: number; widgetPort: number; publicOrigin?: string },
 ): Promise<{ hub: Omit<RunningHub, 'workspace'>; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void> }> {
   const dataDir = extraEnv.DATA_DIR ?? path.join(temp, 'data');
-  const port = fixed?.port ?? (await freePort());
-  const widgetPort = fixed?.widgetPort ?? (await freePort());
+  const [port, widgetPort] = fixed ? [fixed.port, fixed.widgetPort] : await freePorts(2);
   const url = fixed?.publicOrigin ?? `http://localhost:${port}`;
   const widgetOrigin = `http://localhost:${widgetPort}`;
   let log = '';
@@ -213,8 +219,8 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
   requireBuild();
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-restart-'));
   const dataDir = path.join(temp, 'data');
-  const ports = { port: await freePort(), widgetPort: await freePort() };
-  const proxyPort = await freePort();
+  const [port, widgetPort, proxyPort] = await freePorts(3);
+  const ports = { port, widgetPort };
   const url = `http://localhost:${proxyPort}`;
   const extra = { MODE: 'server', DATA_DIR: dataDir, MAX_WORKSPACES: '1000', ...extraEnv };
   let running = await spawnHub(temp, extra, { ...ports, publicOrigin: url });

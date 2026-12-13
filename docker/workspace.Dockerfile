@@ -53,7 +53,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY runner/package.json runner/
+COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --filter @tilee/runner
+COPY rules/ rules/
 COPY runner/ runner/
 RUN pnpm --filter @tilee/runner build
 
@@ -499,13 +501,21 @@ RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 
 # The runner, the start program and the exec services, and the template a new workspace starts from.
+# The rules the runner shares with the hub (the workspace package @tilee/rules) are TypeScript that
+# Node runs as it is; Node strips types only outside node_modules, so they lie in /opt/board/rules
+# and the runner's node_modules/@tilee/rules links to them, as pnpm links them in the tree.
+# Every Python program of runner/exec (told by its first line or by .py) is compiled here, so that a
+# script that cannot run fails the build.
 COPY --from=build /src/runner/package.json /opt/board/runner/package.json
 COPY --from=build /src/runner/dist /opt/board/runner/dist
+COPY --from=build /src/rules /opt/board/rules
 COPY runner/exec/ /opt/board/runner/exec/
 COPY workspace-template /opt/board/workspace-template
-RUN chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
+RUN install -d -m 0755 /opt/board/runner/node_modules /opt/board/runner/node_modules/@tilee \
+ && ln -s ../../../rules /opt/board/runner/node_modules/@tilee/rules \
+ && chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
  && python3 -I -c 'import ctypes, socket, os, pty, termios; socket.send_fds; os.pidfd_open' \
- && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-prep
+ && python3 -I -c 'import os, sys; d = sys.argv[1]; files = [os.path.join(d, n) for n in sorted(os.listdir(d)) if n.endswith(".py") or open(os.path.join(d, n), "rb").readline().startswith(b"#!/usr/bin/python3")]; files or sys.exit("no Python program in " + d); [compile(open(f).read(), f, "exec") for f in files]' /opt/board/runner/exec
 
 # A user of its own for each project a workspace holds, a fixed pool of four
 # (project1 to project4, uids 1201 to 1204; runner/src/projects.ts, PROJECT_SLOTS), each with the
@@ -538,7 +548,6 @@ RUN groupadd --gid 1200 project-read \
  && install -d -m 0755 -o runner -g runner /var/lib/board/project-commands \
  && for n in 1 2 3 4; do install -d -m 0750 -o "project${n}" -g project-read "/var/lib/board/projects/project${n}"; done \
  && for n in 1 2 3 4; do if getent passwd "$((1300 + n))" >/dev/null; then echo "uid $((1300 + n)) is a project service's keeper's" >&2; exit 1; fi; done \
- && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-project \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The users of a connector's tiles (compose.connector.yaml, runner/src/connector.ts): home1 to
 # home4 (uids 1401 to 1404, each with its own group of the same number), one per tile the person
@@ -638,7 +647,6 @@ COPY docker/grok/requirements.toml /etc/grok/
 # two roles can add none themselves.
 COPY docker/postgres/ /etc/board/db/
 RUN chown -R root:root /etc/board && chmod 0755 /etc/board /etc/board/db && chmod 0644 /etc/board/db/* \
- && python3 -I -c 'import sys; [compile(open(f).read(), f, "exec") for f in sys.argv[1:]]' /opt/board/runner/exec/board-db /opt/board/runner/exec/board-start /opt/board/runner/exec/board-agy-login /opt/board/runner/exec/board-agy-home /opt/board/runner/exec/board-agy-refuse /opt/board/runner/exec/board-agy-share /opt/board/runner/exec/board_share.py /opt/board/runner/exec/board-copilot-login /opt/board/runner/exec/board-copilot-home /opt/board/runner/exec/board-opencode-home /opt/board/runner/exec/board-opencode /opt/board/runner/exec/board-grok-home /opt/board/runner/exec/board-keep \
  && printf 'node_modules\npackage.json\npackage-lock.json\nbun.lock\n.gitignore\n' > /opt/board/opencode/xdg/opencode/.gitignore \
  && chown -R root:root /etc/opencode /opt/board/opencode && chmod 0755 /etc/opencode /opt/board/opencode /opt/board/opencode/xdg /opt/board/opencode/xdg/opencode && chmod 0644 /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json /opt/board/opencode/xdg/opencode/.gitignore \
  && python3 -I -c 'import json, sys; [json.load(open(f)) for f in sys.argv[1:]]' /etc/opencode/opencode.json /opt/board/opencode/xdg/opencode/opencode.json \

@@ -6,7 +6,7 @@
 
 import { detailOf, say } from './said.ts';
 import { parseVersion, truncate } from './agents/common.ts';
-import { cleanModelList } from './model-names.ts';
+import { cleanModelList } from '@tilee/rules/model-names';
 import type { Adapter, AgentName, AgentState, LoginState, RunCommand } from './agents/types.ts';
 import { AGENT_NAMES } from './agents/types.ts';
 import type { Logger } from './log.ts';

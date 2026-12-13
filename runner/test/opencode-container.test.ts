@@ -16,23 +16,15 @@
 // without its variables; the tools each kind of run is offered. Every Docker object it makes is
 // named board-oc-<pid>-..., and all of them are removed at the end.
 
-import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OPENCODE_ENV, OPENCODE_SESSION, OpenCodeParser, opencode, openCodeCredentials } from '../src/agents/opencode.ts';
 import type { ToolUse } from '../src/agents/types.ts';
-import { RUNNER_DIR } from './helpers.ts';
+import { EXEC, MODEL_PORT, ON, SHIM, USER_OF, buildWorkspace, docker, inContainer, must, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, type Mode } from './container-helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-oc-${process.pid}`;
 const C = `${P}-ws`;
 const GIVEN_IMAGE = process.env.BOARD_OPENCODE_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const MODEL_PORT = 8899;
-const SHIM = '/opt/board/shim';
-const EXEC = '/opt/board/runner/exec';
 const HOME = '/home/opencode';
 const AUTH = `${HOME}/.local/share/opencode/auth.json`;
 const KEY = 'STAND-IN-KEY-OF-OPENCODE-not-real';
@@ -49,31 +41,6 @@ const PROVIDER = JSON.stringify({
   },
 });
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
-  return { code: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-2000)}`);
-  return r.stdout;
-}
-
-const as = (user: string, cmd: readonly string[], opts: { input?: string; cwd?: string; env?: Record<string, string> } = {}): Run =>
-  docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' ? '/' : `/home/${user}`), '-e', `HOME=${user === 'root' ? '/root' : `/home/${user}`}`, ...Object.entries(opts.env ?? {}).flatMap(([k, v]) => ['-e', `${k}=${v}`]), C, ...cmd], { input: opts.input });
-
-/** Writes a file as `user` without a shell (opencode may run none). */
-function putAs(user: string, file: string, text: string, mode = 0o600): void {
-  const r = as(user, ['python3', '-I', '-c', 'import os, sys; f = sys.argv[1]; os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write(sys.stdin.read()); os.chmod(f, int(sys.argv[2], 8))', file, mode.toString(8)], { input: text });
-  if (r.code !== 0) throw new Error(`writing ${file} as ${user}: ${r.stderr}`);
-}
 /**
  * Whether a file is there. Root in this container holds no capability that passes a folder closed to
  * it (RIGHTS drops them all, as on a server), so root alone sees nothing in a home (0700) or the repo
@@ -81,35 +48,7 @@ function putAs(user: string, file: string, text: string, mode = 0o600): void {
  * have made the file, and as root; one that sees it is enough.
  */
 const SEEING = ['opencode', 'work', 'quiet', 'runner', '0'];
-const exists = (file: string) => SEEING.some((user) => docker(['exec', '--user', user, C, 'test', '-e', file]).code === 0);
-const removeAs = (user: string, file: string) => as(user, ['python3', '-I', '-c', 'import shutil, os, sys; p = sys.argv[1]; shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else (os.path.lexists(p) and os.remove(p))', file]);
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, check: () => T | undefined | null | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(250);
-  }
-}
-
-function build(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const args = ['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '--build-arg', 'WITH_OPENCODE=1'];
-    // Only OpenCode: the other CLIs' downloads are not needed here.
-    for (const cli of ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT']) args.push('--build-arg', `WITH_${cli}=0`);
-    const child = spawn('docker', [...args, '-t', IMAGE, ROOT], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    child.stdout.on('data', (c) => (out += c));
-    child.stderr.on('data', (c) => (out += c));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker build failed: ${out.slice(-3000)}`))));
-  });
-}
-
-type Mode = 'builder' | 'assistant';
-const USER_OF: Record<Mode, string> = { builder: 'work', assistant: 'quiet' };
+const { as, putAs, exists, removeAs, modelLog } = inContainer(C, { seeing: SEEING });
 
 interface OpenCodeRun {
   events: Array<Record<string, any>>;
@@ -150,68 +89,32 @@ async function runOpenCode(mode: Mode, prompt: string, opts: { level?: 'off' | '
     OPENCODE_CONFIG_CONTENT: PROVIDER,
     ...opts.env,
   };
-  const go = `/tmp/board-oc-go-${process.pid}-${++goes}`;
-  const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-  const wrapper = 'import os, sys, time\nwhile not os.path.exists(sys.argv[1]): time.sleep(0.05)\nos.execvp(sys.argv[2], sys.argv[2:])';
-  const child = spawn('docker', ['exec', '-i', '--user', 'opencode', '--workdir', '/workspace', ...envArgs, C, 'python3', '-I', '-c', wrapper, go, inv.command, ...inv.args], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
-  child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
-  let ended: number | null | undefined;
-  const closed = new Promise<number | null>((resolve) => child.on('close', (code) => resolve((ended = code))));
-  const service = USER_OF[mode];
-  try {
-    const pid = await until('the CLI process', () => {
-      if (ended !== undefined) throw new Error(`the CLI ended at once (${ended}): ${stderr.slice(-2000)} ${stdout.slice(-1000)}`);
-      const r = docker(['exec', '--user', '0', C, 'pgrep', '-u', 'opencode', '-o', '-f', `^python3 -I -c import os, sys, time.* ${go} `]);
-      return r.code === 0 && r.stdout.trim();
-    });
-    must(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service, pid]);
-    child.stdin.end(inv.stdin ?? '');
-    putAs('runner', go, 'go', 0o644);
-    const code = await Promise.race([closed, sleep(240_000).then(() => 'timeout' as const)]);
-    if (code === 'timeout') {
-      child.kill('SIGKILL');
-      throw new Error(`the CLI did not end within 240 s: ${stderr.slice(-2000)}`);
-    }
-    const parser = new OpenCodeParser('/workspace');
-    const events: Array<Record<string, any>> = [];
-    for (const line of stdout.split('\n').filter(Boolean)) {
-      parser.feed(line);
-      try {
-        events.push(JSON.parse(line));
-      } catch {
-        /* not a JSON line */
-      }
-    }
-    const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
-    const m = /STAND-IN-RESULT: (.*)$/m.exec(result.text ?? '');
-    return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, stderr, code, results: m ? JSON.parse(m[1]!) : [] };
-  } finally {
-    child.kill();
-    docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service]);
-    docker(['exec', '--user', 'runner', C, 'python3', '-I', '-c', 'import os, sys; os.path.exists(sys.argv[1]) and os.remove(sys.argv[1])', go]);
-  }
+  const { stdout, stderr, code } = await runCli(C, {
+    user: 'opencode',
+    command: inv.command,
+    args: inv.args,
+    env,
+    service: USER_OF[mode],
+    go: `/tmp/board-oc-go-${process.pid}-${++goes}`,
+    stdin: inv.stdin ?? '',
+  });
+  const parser = new OpenCodeParser('/workspace');
+  const events = readEvents(stdout, parser);
+  const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
+  return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, stderr, code, results: standInResults(result.text ?? '') };
 }
 
-const script = (steps: unknown[]) => `Do the steps.\nSTAND-IN-SCRIPT: ${JSON.stringify(steps)}`;
 const bash = (command: string) => ({ call: 'bash', args: { command, description: 'A step of the test' } });
-const modelLog = () => must(['exec', '--user', 'runner', C, 'cat', '/tmp/model.log']).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { kind: string; tools?: string[]; scripted?: boolean });
 const why = (r: OpenCodeRun) => `${r.text}\n${r.stderr.slice(-3000)}\n${JSON.stringify(r.events).slice(-2000)}`;
 
 describe.skipIf(!ON)('the real OpenCode in the workspace image, against a stand-in model, without account or network', () => {
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       made.images.add(IMAGE);
-      await build();
+      await buildWorkspace(IMAGE, { only: ['OPENCODE'] });
     }
     made.containers.add(C);
-    docker(['rm', '-f', C]);
-    must(['run', '-d', '--name', C, '--network', 'none', ...RIGHTS, '-v', `${path.join(RUNNER_DIR, 'test', 'fixtures', 'stand-in-model')}:/model:ro`, IMAGE, 'sleep', 'infinity']);
-    await until('the exec services', () => docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/work/exec.sock']).code === 0 && docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/quiet/exec.sock']).code === 0, 60_000);
-    must(['exec', '-d', '--user', 'runner', C, 'node', '/model/server.mjs', String(MODEL_PORT), '/tmp/model.log']);
-    await until('the stand-in model', () => docker(['exec', '--user', 'runner', C, 'curl', '-sf', `http://127.0.0.1:${MODEL_PORT}/health`]).code === 0, 30_000);
+    await startStandInWorkspace(C, IMAGE);
     // A key of OpenCode's own where it keeps them (made up; the stand-in takes any), a link to it in
     // the repo, and a file in the repo.
     putAs('opencode', AUTH, `${JSON.stringify({ openrouter: { type: 'api', key: KEY } })}\n`);
@@ -219,10 +122,7 @@ describe.skipIf(!ON)('the real OpenCode in the workspace image, against a stand-
     putAs('work', '/workspace/notes.txt', 'in the repo\n', 0o664);
   }, 30 * 60_000);
 
-  afterAll(() => {
-    for (const c of made.containers) docker(['rm', '-f', c]);
-    for (const i of made.images) docker(['image', 'rm', '-f', i]);
-  }, 5 * 60_000);
+  afterAll(() => removeMade(made), 5 * 60_000);
 
   it('the image: the pinned version, root\'s program and configuration; its shell is board-sh and the real shells are closed to it', () => {
     expect(must(['exec', C, 'getent', 'passwd', 'opencode']).trim()).toBe('opencode:x:1012:1012::/home/opencode:/opt/board/shim/bash');

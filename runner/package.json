@@ -19,6 +19,9 @@
     "login-code-vector": "node scripts/login-code-vector.mjs --write",
     "secret-vector": "node scripts/secret-vector.mjs --write"
   },
+  "dependencies": {
+    "@tilee/rules": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^25.9.12",
     "typescript": "^7.0.2",

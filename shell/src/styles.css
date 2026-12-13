@@ -235,7 +235,10 @@ a {
     margin-left: calc(-1 * var(--pad));
     padding-right: var(--pad);
     padding-left: var(--pad);
-    transition: padding 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    /* Its height changes at once, not over time: Chrome.tsx measures what the smaller form leaves. */
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+    /* What is in the bar moves when it takes its smaller form: the browser does not hold the page by it. */
+    overflow-anchor: none;
   }
 
   /* What the keyboard's focus scrolls to stays clear of the bar. */
@@ -244,6 +247,7 @@ a {
   }
 
   .board-bar[data-scrolled] {
+    margin-bottom: var(--bar-rest, 0px);
     padding-top: 6px;
     padding-bottom: 6px;
     background: color-mix(in srgb, var(--board-bg) 86%, transparent);

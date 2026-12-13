@@ -18,7 +18,7 @@ import type { Git } from './git.ts';
 import { FALLBACK_IDENTITY } from './git.ts';
 import type { Logger } from './log.ts';
 import { excludeMemory, updateTooling } from './tooling.ts';
-import { handoverFiles, isHandoverPath } from './board-rules.ts';
+import { handoverFiles, isHandoverPath } from '@tilee/rules/board-rules';
 import { fetchHandover, readTaken, takeHandover, type Handover } from './handover.ts';
 
 export const INITIAL_MESSAGE = 'Initial board';

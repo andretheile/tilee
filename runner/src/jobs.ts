@@ -35,7 +35,7 @@ import type { Spawner, ExecChild } from './exec.ts';
 import { plainSpawn } from './exec.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAskRefusal } from './job-ask.ts';
+import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAskRefusal } from '@tilee/rules/job-ask';
 import type { JobSpec } from './manifest.ts';
 import { Outbox } from './outbox.ts';
 import { withoutTokens } from './process.ts';

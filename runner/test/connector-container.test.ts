@@ -14,17 +14,15 @@
 // in the container's environment. Every Docker object it makes is named board-con-<pid>-..., and
 // all of them are removed at the end. No real token: a made-up one of the right form.
 
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tileRunDigest, type TileRunFile } from '../src/tile-runs.ts';
 import { pageEncryptSecret, type Jwk } from './agents-helpers.ts';
+import { ON, PREP_RIGHTS, RIGHTS, buildWorkspace, docker, makeMust, makeUntil, removeMade } from './container-helpers.ts';
 import { RUNNER_DIR } from './helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-con-${process.pid}`;
 const GIVEN_IMAGE = process.env.BOARD_CONNECTOR_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
@@ -35,27 +33,11 @@ const DEV2 = `${P}-dev2`;
 const C = `${P}-connector`;
 const HOME_VOLUME = `${P}-home`;
 const TOKEN = `bc_${'Q'.repeat(20)}-made-up_${'z'.repeat(14)}`;
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const PREP_RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER', '--cap-add', 'FSETID', '--security-opt', 'no-new-privileges:true', '--user', '0', '--network', 'none'];
 const made = { containers: new Set<string>(), volumes: new Set<string>(), networks: new Set<string>(), images: new Set<string>() };
 let tokenDir = '';
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
-  return { code: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-3000)}${made.containers.has(C) ? `\n${explain()}` : ''}`);
-  return r.stdout;
-}
+const must = makeMust(docker, (r) => `${(r.stderr || r.stdout).slice(-3000)}${made.containers.has(C) ? `\n${explain()}` : ''}`);
+const until = makeUntil({ everyMs: 500, timeoutMs: 90_000, explain });
 
 /**
  * The connector's state and its last log lines (the start program's refusal is in them): a
@@ -65,17 +47,6 @@ function explain(): string {
   const state = docker(['inspect', '-f', 'status={{.State.Status}} restarts={{.RestartCount}} exit={{.State.ExitCode}} error={{.State.Error}}', C]);
   const log = docker(['logs', '--tail', '60', C]);
   return `--- the connector: ${(state.stdout || state.stderr).trim()}\n--- its last log lines\n${`${log.stdout}${log.stderr}`.trim()}`;
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, check: () => T | undefined | null | false, timeoutMs = 90_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}\n${explain()}`);
-    await sleep(500);
-  }
 }
 
 const ip = (name: string) => must(['inspect', '-f', `{{(index .NetworkSettings.Networks "${NET}").IPAddress}}`, name]).trim();
@@ -136,10 +107,7 @@ function tile(widget: string, place: string, others: Record<string, string>, hub
 }
 
 function cleanup(): void {
-  for (const c of made.containers) docker(['rm', '-f', c]);
-  for (const v of made.volumes) docker(['volume', 'rm', '-f', v]);
-  for (const n of made.networks) docker(['network', 'rm', n]);
-  for (const i of made.images) docker(['image', 'rm', '-f', i]);
+  removeMade(made);
   if (tokenDir) fs.rmSync(tokenDir, { recursive: true, force: true });
 }
 
@@ -150,9 +118,8 @@ describe.skipIf(!ON)('a connector at home, in containers', () => {
 
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
-      const args = ['WITH_CLAUDE', 'WITH_CODEX', 'WITH_GROK', 'WITH_ANTIGRAVITY', 'WITH_COPILOT', 'WITH_OPENCODE'].flatMap((a) => ['--build-arg', `${a}=0`]);
       made.images.add(IMAGE);
-      must(['build', '-q', ...args, '-f', path.join(ROOT, 'docker', 'workspace.Dockerfile'), '-t', IMAGE, ROOT], { timeoutMs: 1_800_000 });
+      await buildWorkspace(IMAGE, { only: [], timeoutMs: 1_800_000 });
     }
     made.networks.add(NET);
     must(['network', 'create', NET]);

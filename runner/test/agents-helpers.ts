@@ -15,7 +15,7 @@ import { HubClient, type FetchLike } from '../src/hub.ts';
 import { ScriptSlot, createLauncher, oneAtATime } from '../src/process.ts';
 import { Runner, type RunnerOptions, type RunnerTimings } from '../src/runner.ts';
 import { RUNNER_DIR, commitAll, gitEnv, initRepo, memoryLogger, tmpDir, writeWorkspace, type MemoryLogger } from './helpers.ts';
-import type { MockHub } from './mock-hub.ts';
+import type { MockHub, UserState } from './mock-hub.ts';
 
 export const FAKE_CLI_DIR = path.join(RUNNER_DIR, 'test', 'fixtures', 'fake-cli');
 
@@ -258,4 +258,15 @@ export async function call(hub: MockHub, cookie: string, method: string, route: 
   });
   const text = await res.text();
   return { status: res.status, json: text ? JSON.parse(text) : null };
+}
+
+/**
+ * Makes the stand-in hub take a user's workspace as protected from here on, for tests of what needs
+ * that (jobs, files) with a runner that has no separate users. Such a runner reports "not protected"
+ * whenever it reports its secrets, and the hub then forgets the earlier report: a value set by hand
+ * was lost when a report came between the setting and the test's request. So the report is fixed.
+ */
+export function keepProtected(user: UserState): void {
+  const report = { secrets: [], publicKey: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, protected: true as const };
+  Object.defineProperty(user, 'secrets', { get: () => report, set: () => {}, configurable: true, enumerable: true });
 }

@@ -16,7 +16,7 @@ import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';
 import { createLauncher } from '../src/process.ts';
 import { Runner } from '../src/runner.ts';
-import { agentWorkspace, call } from './agents-helpers.ts';
+import { agentWorkspace, call, keepProtected } from './agents-helpers.ts';
 import { cleanupTmp, commitAll, memoryLogger, runBoard, tmpDir, until, write } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
@@ -120,7 +120,7 @@ console.log(JSON.stringify({ done: true, message: 'kept' }));
       write(dir, 'widgets/importer/job.mjs', job, 0o755);
       write(dir, 'widgets/importer/widget.json', JSON.stringify({ version: 1, title: 'Importer', jobs: { backfill: { command: './job.mjs', title: 'Import' } } }));
     });
-    user.secrets = { secrets: [], publicKey: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, protected: true };
+    keepProtected(user);
     const started = await call(hub, cookie, 'POST', '/api/widgets/importer/jobs/backfill/start');
     expect(started.status, JSON.stringify(started.json)).toBe(202);
     await until(() => user.jobs.get(started.json.id)?.state !== 'running', 30_000);

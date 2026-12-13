@@ -29,11 +29,11 @@ import { randomBytes } from 'node:crypto';
 import type { Git } from './git.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { HANDOVER_MESSAGE, handoverFiles } from './board-rules.ts';
+import { HANDOVER_MESSAGE, handoverFiles } from '@tilee/rules/board-rules';
 import type { BuiltSnapshot } from './snapshot.ts';
 import { sleep } from './timing.ts';
 
-export { HANDOVER_MESSAGE } from './board-rules.ts';
+export { HANDOVER_MESSAGE } from '@tilee/rules/board-rules';
 
 export interface Handover {
   /** The hand-over's id, named in the uploads until the hub has one. */

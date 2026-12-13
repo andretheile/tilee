@@ -9,7 +9,7 @@
 //   <gallery>/projects/<name>/project.json   { "version", "package", "hosts", "purpose": { "en", "de"? } }
 //   <gallery>/projects/<name>/lock.txt       the lock as a workspace has it: name==version --hash=sha256:…
 //
-// A project is judged by the code that judges a workspace's (shared/project-request.ts): its lock by
+// A project is judged by the code that judges a workspace's (rules/project-request.ts): its lock by
 // packageLock, its main package as a line of it, its hosts by a project's pattern and number; besides,
 // a host is a public name (never an address or a name only a private network has), and its purpose
 // is judged as an idea's texts are (bounds, no hidden character, no address, nothing like a key).
@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scanCopy } from './library-check.ts';
 import { say, type Sentence } from './said.ts';
-import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, type LockedPackage } from './shared/project-request.ts';
+import { hiddenCharacterIn, packageKey, packageLock, PACKAGE_LOCK_MAX_BYTES, type LockedPackage } from '@tilee/rules/project-request';
 import { GALLERY_PROJECT_PURPOSE_MAX, PROJECT_HOST_PATTERN, projectNameProblem, type EntryProjectPart, type LibraryFault, type LibraryProblem } from './shared/types.ts';
 import type { IdeaFile, IndexFile } from './gallery-idea.ts';
 
@@ -34,9 +34,9 @@ export const GALLERY_PROJECT_LIMITS = {
   /** Projects a hub takes from one gallery: an index with more is not taken. */
   projectsPerGallery: 100,
   projectJsonBytes: 8 * 1024,
-  /** The lock, as a workspace's (shared/project-request.ts). */
+  /** The lock, as a workspace's (rules/project-request.ts). */
   lockBytes: PACKAGE_LOCK_MAX_BYTES,
-  /** A purpose, as a workspace's (shared/project-request.ts, `purpose`), and as the page lets one be typed. */
+  /** A purpose, as a workspace's (rules/project-request.ts, `purpose`), and as the page lets one be typed. */
   purpose: GALLERY_PROJECT_PURPOSE_MAX,
   /** Hosts, as a workspace's. */
   hosts: 20,

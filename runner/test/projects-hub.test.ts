@@ -2,7 +2,6 @@
 // ProjectManager, against a stand-in git host, sends its requests to a hub made by hub/test/world.ts,
 // the person answers on the hub's paths, the hub sends the request's own row as `project-apply`, and
 // the runner carries it out. An add, an update with its comparison, and an update of the hosts alone.
-// And: the two copies of the request's description are the same file.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,7 +12,7 @@ import { createWorld, type World } from '../../hub/test/world.ts';
 import { plainSpawn } from '../src/exec.ts';
 import { HubError } from '../src/hub.ts';
 import { ProjectManager, type ApplyTrigger, type ProjectRecord } from '../src/projects.ts';
-import { PROJECT_REQUEST_MAX_BYTES, cleanCardText, fitProjectRequest, hiddenCharacterIn, projectRequestBytes, projectRequestProblem, type RepositoryRequestBody } from '../src/project-request.ts';
+import { PROJECT_REQUEST_MAX_BYTES, cleanCardText, fitProjectRequest, hiddenCharacterIn, projectRequestBytes, projectRequestProblem, type RepositoryRequestBody } from '@tilee/rules/project-request';
 import { bareRepo, makeWheel, standInHost, type StandInHost } from './project-host.ts';
 import { RUNNER_DIR, cleanupTmp, memoryLogger, tmpDir, write } from './helpers.ts';
 
@@ -38,14 +37,8 @@ afterEach(async () => {
 });
 
 describe('the request, one description on both sides', () => {
-  it('runner/src/project-request.ts is hub/src/shared/project-request.ts, byte for byte', () => {
-    const runner = fs.readFileSync(path.join(RUNNER_DIR, 'src', 'project-request.ts'));
-    const hubCopy = fs.readFileSync(path.join(RUNNER_DIR, '..', 'hub', 'src', 'shared', 'project-request.ts'));
-    expect(runner.equals(hubCopy)).toBe(true);
-  });
-
   it('the helper hides the same characters as the description, range for range, and they cover Unicode\'s control and format characters', () => {
-    const ts = fs.readFileSync(path.join(RUNNER_DIR, 'src', 'project-request.ts'), 'utf8');
+    const ts = fs.readFileSync(path.join(RUNNER_DIR, '..', 'rules', 'project-request.ts'), 'utf8');
     const py = fs.readFileSync(HELPER, 'utf8');
     const ranges = (body: string) => [...body.matchAll(/[[(](0x[0-9a-f]+), (0x[0-9a-f]+)[\])]/g)].map((m) => [Number(m[1]), Number(m[2])]);
     const inTs = ranges(/(?:export )?const HIDDEN_RANGES[^=]*= \[([\s\S]*?)\n\];/.exec(ts)![1]!);

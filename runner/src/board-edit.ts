@@ -43,7 +43,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { sleep } from './timing.ts';
 import { groupWritable } from './tooling.ts';
-import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Merged, type SubTile, type Tile } from './board-rules.ts';
+import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Merged, type SubTile, type Tile } from '@tilee/rules/board-rules';
 
 type EditKind = 'layout' | 'theme' | 'page' | 'projects';
 const KINDS: readonly EditKind[] = ['layout', 'page', 'theme', 'projects'];
@@ -67,7 +67,7 @@ const UPLOAD_WAIT_MS = 10_000;
 
 // A tile, a main tile's sub-tiles and the names they hold: the rules the hub
 // reads a layout by too, board-rules.ts.
-export type { Tile } from './board-rules.ts';
+export type { Tile } from '@tilee/rules/board-rules';
 
 /** A page edit with `pinned` null takes the page's own arrangement away: the page follows the board's order again. */
 type Edit = { kind: 'layout'; pinned: Tile[] } | { kind: 'page'; pinned: Tile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
@@ -192,8 +192,8 @@ function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile
 // ---------------------------------------------------------------- the file format, and merging a layout
 
 // The format, the merge and what an edit does to board.json are the rules the hub applies too, to a
-// board that lives on the hub: board-rules.ts, one text with the hub's.
-export { formatJson, mergePinned } from './board-rules.ts';
+// board that lives on the hub: rules/board-rules.ts, the hub's too.
+export { formatJson, mergePinned } from '@tilee/rules/board-rules';
 
 /** The widgets pinned in a board.json text (top-level and sub-tiles); empty for anything unreadable. */
 export function pinnedNames(text: string | undefined | null): Set<string> {

@@ -35,7 +35,7 @@ import type { Git } from './git.ts';
 import { AssistantCheck, REVERTED_MAX, type CheckOutcome } from './guard.ts';
 import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
-import { modelNameProblem, modelNameText } from './model-names.ts';
+import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { Outbox } from './outbox.ts';
 import { failure, redactSaid, say, type Said, type Sentence } from './said.ts';
@@ -91,7 +91,7 @@ const MANUAL_MAX = 128 * 1024;
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
-// A model name, by the rule the hub keeps it by (model-names.ts, the hub's copy byte for byte).
+// A model name, by the rule the hub keeps it by (rules/model-names.ts, the hub's too).
 // Each part starts with a letter or digit, so it is never read as an option, and it goes as one
 // argument after the CLI's own model switch.
 /** A thinking level, a plain word such as `high`; the CLI decides which it accepts. */

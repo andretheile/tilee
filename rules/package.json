@@ -1,0 +1,13 @@
+{
+  "name": "@tilee/rules",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "The rules the hub and the runner apply alike: a board's files, a job's question, model names and a project's request. TypeScript that Node runs as it is, with nothing to build and no dependency",
+  "exports": {
+    "./board-rules": "./board-rules.ts",
+    "./job-ask": "./job-ask.ts",
+    "./model-names": "./model-names.ts",
+    "./project-request": "./project-request.ts"
+  }
+}

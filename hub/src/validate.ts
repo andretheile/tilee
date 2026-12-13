@@ -57,8 +57,8 @@ import {
   type WidgetQuery,
 } from './shared/types.ts';
 import { sqlShapeProblem } from './sql-shape.ts';
-import { hiddenCharacterIn } from './shared/project-request.ts';
-import { readAsk } from './shared/job-ask.ts';
+import { hiddenCharacterIn } from '@tilee/rules/project-request';
+import { readAsk } from '@tilee/rules/job-ask';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
 export const DEFAULT_BOARD_TITLE = 'My board';
