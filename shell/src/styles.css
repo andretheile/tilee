@@ -9079,7 +9079,8 @@ pre.routine-change-before {
   font-family: var(--mono);
 }
 
-.mailbox-server {
+.mailbox-server,
+.mailbox-first {
   margin: 0;
 }
 

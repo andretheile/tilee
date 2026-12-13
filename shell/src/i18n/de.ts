@@ -4449,4 +4449,8 @@ export const de = {
   'Your board has no workspace, and a mailbox is read in one.': 'Dein Board hat keinen Arbeitsbereich, und ein Postfach wird in einem gelesen.',
   'The user name and the password may have at most 4 KB together.': 'Benutzername und Passwort dürfen zusammen höchstens 4 KB haben.',
   'A mailbox is for your own account only. Switch back to your own account first.': 'Ein Postfach gibt es nur für dein eigenes Konto. Wechsle zuerst zurück in dein eigenes Konto.',
+  'GMX: first switch on IMAP access in the settings of your GMX mailbox.': 'GMX: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines GMX-Postfachs ein.',
+  'web.de: first switch on IMAP access in the settings of your web.de mailbox.': 'web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.',
+  'T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.':
+    'T-Online: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines T-Online-Postfachs ein und leg dort ein eigenes E-Mail-Passwort an; das ist das Passwort, das du hier eingibst.',
 } as const satisfies Record<string, string>;

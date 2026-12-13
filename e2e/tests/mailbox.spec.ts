@@ -229,6 +229,23 @@ test.describe('switched on', () => {
     await expect(page).toHaveURL(/\/settings$/);
   });
 
+  test('GMX, web.de and T-Online say the step at the provider first', async ({ browser }) => {
+    const { page } = await person(browser, { codex: agent(true) });
+    await page.goto('/settings/mailbox');
+    const form = settingsWindow(page).locator('form.mailbox-form');
+    await expect(form.locator('.mailbox-first')).toHaveCount(0);
+    await form.getByLabel('Provider').selectOption('gmx');
+    await expect(form.locator('.mailbox-first')).toHaveText('GMX: first switch on IMAP access in the settings of your GMX mailbox.');
+    await form.getByLabel('Provider').selectOption('webde');
+    await expect(form.locator('.mailbox-first')).toHaveText('web.de: first switch on IMAP access in the settings of your web.de mailbox.');
+    await form.getByLabel('Provider').selectOption('tonline');
+    await expect(form.locator('.mailbox-first')).toHaveText(
+      'T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.',
+    );
+    await form.getByLabel('Provider').selectOption('posteo');
+    await expect(form.locator('.mailbox-first')).toHaveCount(0);
+  });
+
   test('at a phone’s width the form reads from top to bottom', async ({ browser }) => {
     const { page } = await person(browser, { codex: agent(true) }, { width: 390 });
     await page.goto('/settings/mailbox');
@@ -248,6 +265,8 @@ test.describe('switched on', () => {
     const body = dialog.locator('.mailbox-settings');
     await expect(body.locator('.mailbox-vendor')).toHaveText('Codex bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
     const form = body.locator('form.mailbox-form');
+    await form.getByLabel('Anbieter').selectOption('webde');
+    await expect(form.locator('.mailbox-first')).toHaveText('web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.');
     await form.getByLabel('Anbieter').selectOption('other');
     await form.getByLabel('Mailserver (IMAP)').fill('IMAP.Example.org ');
     await form.getByLabel('Benutzername').fill(USER);

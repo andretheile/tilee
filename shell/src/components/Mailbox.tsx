@@ -28,12 +28,16 @@ const VENDOR_MAIL: Readonly<Record<AgentName, boolean>> = {
   opencode: false,
 };
 
-/** A provider's preset: the server it fills, and where its app password is made, if it needs one. */
+/**
+ * A provider's preset: the server it fills, where its app password is made, if it needs one, and the
+ * step the person takes in their mailbox's own settings before the server takes a sign-in, if any.
+ */
 interface Provider {
   id: string;
   label: string;
   server: string | null;
   appPassword?: () => { text: string; link: string };
+  first?: () => string;
 }
 
 // The providers' names are the same in every language.
@@ -45,9 +49,14 @@ const PROVIDERS: readonly Provider[] = [
     server: 'imap.gmail.com',
     appPassword: () => ({ text: t('Gmail takes an app password here, not your Google password. Make one in your Google account (it needs 2-Step Verification):'), link: 'https://myaccount.google.com/apppasswords' }),
   },
-  { id: 'gmx', label: 'GMX', server: 'imap.gmx.net' },
-  { id: 'webde', label: 'web.de', server: 'imap.web.de' },
-  { id: 'tonline', label: 'T-Online', server: 'secureimap.t-online.de' },
+  { id: 'gmx', label: 'GMX', server: 'imap.gmx.net', first: () => t('GMX: first switch on IMAP access in the settings of your GMX mailbox.') },
+  { id: 'webde', label: 'web.de', server: 'imap.web.de', first: () => t('web.de: first switch on IMAP access in the settings of your web.de mailbox.') },
+  {
+    id: 'tonline',
+    label: 'T-Online',
+    server: 'secureimap.t-online.de',
+    first: () => t('T-Online: first switch on IMAP access in the settings of your T-Online mailbox and make a separate mail password there; that is the password to enter here.'),
+  },
   {
     id: 'icloud',
     label: 'iCloud',
@@ -389,6 +398,7 @@ function MailboxForm({ client, replaces, anew, server: current, onCancel, onDone
         ) : (
           <p className="field-hint mailbox-server">{t('Server {server}, port 993 with TLS.', { server: chosen.server })}</p>
         )}
+        {chosen.first && <p className="field-hint mailbox-first">{chosen.first()}</p>}
         <label className="field" htmlFor={ids.user}>
           <span className="field-label">{t('User name')}</span>
           <input
