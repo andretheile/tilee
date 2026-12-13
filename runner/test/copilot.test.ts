@@ -48,17 +48,15 @@ describe("GitHub Copilot CLI's login file", () => {
     expect(login('status', home).out).toEqual({ state: 'signed-out', why: 'no-login' });
   });
 
-  it('signed in: a user with a login and a token that is not empty, in either spelling; the answer has a stamp and nothing of the file', () => {
+  it('signed in: a user with a login and a token that is not empty, in either token store; the answer has a stamp and nothing of the file', () => {
     const home = tmpDir('copilot-home-');
     writeState(home, SIGNED_IN);
     const r = login('status', home);
     expect(r.code, r.raw).toBe(0);
     expect(r.out).toEqual({ state: 'signed-in', stamp: expect.stringMatching(/^[0-9a-f]{16}$/) });
     for (const secret of [TOKEN, 'octocat', 'elsewhere']) expect(r.raw).not.toContain(secret);
-    for (const form of [{ logged_in_users: [USER], copilot_tokens: { a: TOKEN } }, { loggedInUsers: [USER], authTokens: { a: { token: TOKEN } } }]) {
-      writeState(home, form);
-      expect(login('status', home).out.state, JSON.stringify(Object.keys(form))).toBe('signed-in');
-    }
+    writeState(home, { loggedInUsers: [USER], authTokens: { a: { token: TOKEN } } });
+    expect(login('status', home).out.state).toBe('signed-in');
   });
 
   it('a form it does not know is unknown, never signed in', () => {

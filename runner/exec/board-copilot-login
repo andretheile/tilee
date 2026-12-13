@@ -48,10 +48,10 @@ import board_login  # noqa: E402
 
 # The state file also holds trusted folders and plugins: larger than a login alone, never this big.
 MAX_BYTES = 1024 * 1024
-# The names the program holds, in its own spelling and in the older snake case it still reads
-# (changelog of 1.0.15: "Config settings ... now use camelCase names (snake_case still accepted)").
-USERS = ('loggedInUsers', 'logged_in_users')
-TOKENS = ('copilotTokens', 'copilot_tokens', 'authTokens', 'auth_tokens')
+# The names the program writes: camelCase since 1.0.15 (its changelog: "Config settings ... now use
+# camelCase names"), and every image pins a later version.
+USERS = 'loggedInUsers'
+TOKENS = ('copilotTokens', 'authTokens')
 
 
 def has_token(store):
@@ -78,11 +78,7 @@ def decide(data):
     state, why = board_login.json_object(without_comment_lines(data))
     if why:
         return {'state': 'unknown', 'why': why}
-    users = None
-    for name in USERS:
-        if name in state:
-            users = state[name]
-            break
+    users = state.get(USERS)
     stores = [state[name] for name in TOKENS if name in state]
     state = None
     if users is not None and not isinstance(users, list):
