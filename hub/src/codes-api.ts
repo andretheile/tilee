@@ -416,6 +416,11 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const noTerms = termsRefusal(c, server, body.terms);
     if (noTerms) return noTerms;
     const terms = server.texts.terms?.hash ?? null;
+    // An identity that some account has by now (its own, made with this cookie, or another's) makes none;
+    // the transaction below decides again.
+    if (identity && server.identities!.store.byIssuerSubject(identity.issuer, identity.subject)) {
+      return apiError(c, 409, 'identity_taken', `this sign-in with ${provider!.name} belongs to another account already: sign in with it`);
+    }
     const chosenLang = language ?? challenge?.language ?? 'en';
     /** The new account's password: its hash, or none with a sign-in through a provider. */
     const passwordHash = async (): Promise<string | Response> => {
