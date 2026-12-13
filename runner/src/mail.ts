@@ -430,8 +430,8 @@ export class Mail {
       const { user, password } = (parsed && typeof parsed === 'object' ? parsed : {}) as { user?: unknown; password?: unknown };
       if (typeof user !== 'string' || !user.trim() || user.length > USER_MAX || CONTROL.test(user)) return answer(false, say('mail.user_name'));
       if (typeof password !== 'string' || !password || Buffer.byteLength(password) > PASSWORD_MAX_BYTES || CONTROL.test(password)) return answer(false, say('mail.password'));
+      // The wait of "Test" goes on: set, test, set, test reaches the provider once a minute at most.
       await this.persist({ server, user: user.trim(), password, setAt: new Date(this.now()).toISOString(), refusedAt: null });
-      this.lastTest = -Infinity;
       this.opts.log.info('mail.set', { server });
       return { ok: true, message: '' };
     });
@@ -447,7 +447,10 @@ export class Mail {
     });
   }
 
-  /** `mail-test`: one try of the connection (sign in, open the inbox read-only), at most one a minute. */
+  /**
+   * `mail-test`: one try of the connection (sign in, open the inbox read-only), at most one a minute,
+   * whatever happened between: a new connection does not shorten the wait, as providers lock accounts.
+   */
   async test(): Promise<TriggerResult> {
     const c = this.connection;
     if (!c) return answer(false, say('mail.not_connected'));

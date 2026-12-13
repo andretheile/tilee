@@ -321,6 +321,25 @@ describe('the runner\'s mail connection', () => {
     expect(server.changes).toEqual([]);
   });
 
+  it('a new connection does not shorten the wait: set, test, set, test reaches the server once a minute', async () => {
+    const server = await standIn();
+    let now = 1_000_000;
+    const s = await setup(server, { now: () => now });
+    await connect(s, HOST, USER, 'wrong');
+    expect(server.logins).toBe(0); // connecting tries nothing at the server
+    expect((await s.mail.test()).ok).toBe(false);
+    expect(server.logins).toBe(1);
+    now += 5_000;
+    await connect(s);
+    expect(server.logins).toBe(1);
+    const waits = await s.mail.test();
+    expect(waits).toMatchObject({ ok: false, messageSaid: { code: 'mail.test_wait', values: { n: 55 } } });
+    expect(server.logins).toBe(1);
+    now += 55_000;
+    expect((await s.mail.test()).ok).toBe(true);
+    expect(server.logins).toBe(2);
+  });
+
   it('answers each question with what the helper found, cleaned', async () => {
     const server = await standIn();
     const s = await setup(server);
