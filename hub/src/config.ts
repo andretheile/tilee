@@ -225,6 +225,12 @@ export interface HubConfig {
    * null (or left out, as in a config made by hand) while it is not set. Server mode only.
    */
   oidc?: OidcSettings | null;
+  /**
+   * MAILBOXES=on: a person may connect a mailbox for their assistant to read in their workspace
+   * (mailboxes-api.ts). Off (or left out, as in a config made by hand) unless the administrator
+   * switches it on. Server mode only.
+   */
+  mailboxes?: boolean;
 }
 
 /** The bot's token file, and the address of Telegram's API. */
@@ -360,6 +366,8 @@ export function loadConfig(
     ...passkeySettings(mode === 'server' && parseSwitch('PASSKEYS', env.PASSKEYS), env.PASSKEY_ALGORITHMS, publicOrigin),
     // Off unless the administrator names a file of providers, in server mode only.
     oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
+    // Off unless the administrator switches it on, in server mode only.
+    mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
     ...parseMetricsSettings(env, port, widgetPort),
   };
 }
