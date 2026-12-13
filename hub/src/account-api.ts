@@ -25,7 +25,7 @@ import { RateLimiter } from './limiter.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
 import { registerIdentityRoutes } from './identities-api.ts';
-import { clearPendingCookie, pendingIdentity } from './identities.ts';
+import { clearConfirmCookie, clearPendingCookie, confirmCookie, pendingIdentity } from './identities.ts';
 import { insertCreateJob } from './provisioning.ts';
 import {
   hashPassword,
@@ -38,6 +38,7 @@ import { checkDisplayName } from './shared/names.ts';
 import {
   isLanguage,
   type AccountSettingsResponse,
+  type ConfirmReturn,
   type LinkInfo,
   type MeResponse,
   type StorageResponse,
@@ -114,18 +115,23 @@ const invalidLanguage = (c: Context) => apiError(c, 400, 'invalid_language', 'la
  * for the password again asks through this. Null when it is right; otherwise the refusal to send.
  *
  * A person without a password (made through a provider) has none to give: the request passes when
- * the session confirmed through the person's provider within five minutes, and that confirmation is
- * used up by it (identities.ts, Confirmations); otherwise, and whatever password it sends, 401
- * `confirmation_required`.
+ * the session confirmed through the person's provider within five minutes for `place` (the key of
+ * CONFIRM_RETURNS whose page asks), in this browser, which carries the confirmation's cookie; that
+ * confirmation is used up by it, and its cookie ends with this answer (identities.ts,
+ * Confirmations). Otherwise, and whatever password it sends, 401 `confirmation_required`, and a
+ * confirmation that waits stays.
  */
-export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown): Promise<Response | null> {
+export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown, place: ConfirmReturn): Promise<Response | null> {
   const server = ctx.server;
   if (!server) return apiError(c, 404, 'not_found', 'server mode only');
   const retryAfter = (ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
   const actorId = c.get('actor') || c.get('user');
   if (server.accounts.person(actorId) && !server.accounts.hasPassword(actorId)) {
     const session = c.get('session');
-    if (session !== undefined && server.identities?.confirmations.take(session, actorId)) return null;
+    if (session !== undefined && server.identities?.confirmations.take(session, actorId, place, confirmCookie(c, ctx.config))) {
+      clearConfirmCookie(c, ctx.config);
+      return null;
+    }
     return apiError(c, 401, 'confirmation_required', 'this account has no password: confirm that it is you by signing in with the service you use for it, then try again');
   }
   if (typeof rawPassword !== 'string' || rawPassword.length === 0 || rawPassword.length > PASSWORD_MAX_LENGTH) {
@@ -326,6 +332,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       server.identities?.confirmations.forgetSession(hashSecret(id));
     }
     clearSessionCookie(c, config);
+    if (server.identities) clearConfirmCookie(c, config);
     // The streams of this session end at once; a page whose session
     // is gone gets 401 when it reconnects and shows the sign-in page. The person's other sessions,
     // on other devices, are not signed out, so their streams go on.
@@ -501,7 +508,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // separate-users mark and the stored report of secrets. An account whose workspace the server made
   // (`provisioned`) gets 409 for making, replacing and removing a token.
 
-  const verifyActorPassword = (c: Context<Env>, rawPassword: unknown): Promise<Response | null> => checkActorPassword(c, ctx, rawPassword);
+  const verifyActorPassword = (c: Context<Env>, rawPassword: unknown, place: ConfirmReturn): Promise<Response | null> => checkActorPassword(c, ctx, rawPassword, place);
 
   const optionalJson = async (c: Context): Promise<Record<string, unknown>> => {
     const text = await c.req.text();
@@ -586,7 +593,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (user instanceof Response) return user;
     if (user.workspaceMode === 'provisioned') return managed(c);
     const body = await optionalJson(c);
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
     if (!tokensMade.take(user.id)) {
       retryAfter(c, tokensMade.retryAfterMs(user.id));
@@ -614,7 +621,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (user instanceof Response) return user;
     if (user.workspaceMode === 'provisioned') return managed(c);
     const body = await optionalJson(c);
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
     server.accounts.revokeWorkspaceToken(user.id);
     server.triggers.disconnect(user.id);
@@ -653,7 +660,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (config.admins.includes(actor)) {
       return apiError(c, 409, 'administrator', 'an administrator of this server is not deleted from the page: whoever runs the server takes the handle out of ADMINS first, or uses the admin CLI');
     }
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'account');
     if (refused) return refused;
     const result = server.deletions.begin(actor, { by: 'person', pageAccounts });
     if (!result.ok) {
@@ -689,7 +696,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const body = await optionalJson(c);
     if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'page-accounts');
     if (refused) return refused;
     const result = server.deletions.begin(handle, { by: 'person', pageAccounts: [] });
     if (!result.ok) return apiError(c, 409, 'deleting', 'this page account is being deleted already');

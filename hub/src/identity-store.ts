@@ -50,6 +50,20 @@ export function insertIdentity(db: DatabaseSync, identity: NewIdentity & { userI
   return stored;
 }
 
+/**
+ * How many persons have no password and no identity that signs in now (`available`): their provider
+ * left the file, or its id or issuer changed. They cannot get in until it is back or the
+ * administrator sends them a reset link.
+ */
+export function strandedAccounts(db: DatabaseSync, available: (identity: Pick<StoredIdentity, 'provider' | 'issuer'>) => boolean): number {
+  const rows = db
+    .prepare("SELECT u.id AS id, i.provider AS provider, i.issuer AS issuer FROM users u LEFT JOIN account_identities i ON i.user_id = u.id WHERE u.kind = 'person' AND u.password = ''")
+    .all() as unknown as { id: string; provider: string | null; issuer: string | null }[];
+  const signsIn = new Map<string, boolean>();
+  for (const row of rows) signsIn.set(row.id, (signsIn.get(row.id) ?? false) || (row.provider !== null && row.issuer !== null && available({ provider: row.provider, issuer: row.issuer })));
+  return [...signsIn.values()].filter((yes) => !yes).length;
+}
+
 /** What adding an identity came to. */
 export type IdentityAdded =
   | { ok: true; identity: StoredIdentity; added: boolean }

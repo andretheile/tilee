@@ -85,10 +85,19 @@ function parseProvider(value: unknown, index: number): OidcProvider {
   return { id, name: entry.name, issuer: entry.issuer, clientId: entry.clientId, clientSecret: entry.clientSecret, mailProven: entry.mailProven === true };
 }
 
-/** OIDC_FILE: the providers in the file it names, or null while it is not set (the feature is off). */
-export function parseOidcFile(value: string | undefined): OidcSettings | null {
+/**
+ * OIDC_FILE: the providers in the file it names, or null while it is not set (the feature is off).
+ * It needs PUBLIC_ORIGIN on https, or plain http on localhost or 127.0.0.1 for a trial on one's own
+ * computer: elsewhere on plain http a flow's cookies can have neither `__Host-` nor `Secure`, and a
+ * sibling host could set one.
+ */
+export function parseOidcFile(value: string | undefined, publicOrigin: string): OidcSettings | null {
   const file = (value ?? '').trim();
   if (!file) return null;
+  const origin = new URL(publicOrigin);
+  if (origin.protocol !== 'https:' && origin.hostname !== 'localhost' && origin.hostname !== '127.0.0.1') {
+    throw new Error(`OIDC_FILE needs PUBLIC_ORIGIN on https (or http://localhost on one's own computer): on plain http the cookies of a sign-in through a provider cannot be kept from other hosts; set PUBLIC_ORIGIN to the https address people open, got ${publicOrigin} ${SEE}`);
+  }
   let text: string;
   try {
     const stat = fs.statSync(file);

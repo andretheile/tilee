@@ -289,7 +289,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     const name = body.name;
     if (typeof name !== 'string' || !CONNECTOR_NAME_PATTERN.test(name)) return apiError(c, 400, 'invalid_name', 'a connector\'s name is lower-case letters, digits and -, starting with a letter, at most 40 characters, such as "home"');
-    const refused = await checkActorPassword(c, ctx, body.password);
+    const refused = await checkActorPassword(c, ctx, body.password, 'connectors');
     if (refused) return refused;
     if (!tokensMade.take(user)) return tooManyTokens(c, user);
     const made = server.connectors.create(user, name);
@@ -304,7 +304,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
     if (row instanceof Response) return row;
-    const refused = await checkActorPassword(c, ctx, (await optionalJson(c)).password);
+    const refused = await checkActorPassword(c, ctx, (await optionalJson(c)).password, 'connectors');
     if (refused) return refused;
     if (!tokensMade.take(user)) return tooManyTokens(c, user);
     const token = server.connectors.newToken(user, row.id);
@@ -320,7 +320,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (typeof user !== 'string') return user;
     const row = connectorOf(c, user);
     if (row instanceof Response) return row;
-    const refused = await checkActorPassword(c, ctx, (await optionalJson(c)).password);
+    const refused = await checkActorPassword(c, ctx, (await optionalJson(c)).password, 'connectors');
     if (refused) return refused;
     server.connectors.remove(user, row.id);
     server.connectorTriggers.disconnect(row.id);

@@ -3,6 +3,7 @@
 // and each way a token, a discovery document or an answer is refused, one at a time. Then the rules
 // of OIDC_FILE.
 
+import { sign } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -186,6 +187,64 @@ describe('an ID token', () => {
       expect(standIn.count('/jwks')).toBe(3);
     });
 
+    it('an RSA key of fewer than 2048 bits', async () => {
+      standIn.keys = [makeKey('RS256', 'small', 1024)];
+      expect(await check(standIn.idToken(good()))).toBe('key');
+    });
+
+    it('a key meant for encryption is never a candidate', async () => {
+      const enc = makeKey('RS256', 'enc');
+      standIn.keys = [{ ...enc, jwk: { ...enc.jwk, use: 'enc' } }];
+      expect(await check(standIn.idToken(good()))).toBe('kid');
+      // Beside a signing key, a token without kid takes the signing key.
+      const sig = makeKey('RS256', 'sig');
+      standIn.keys = [sig, { ...enc, jwk: { ...enc.jwk, use: 'enc' } }];
+      standIn.header = ({ kid: _, ...header }) => header;
+      expect(await check(standIn.idToken(good(), sig), client())).toBe('ok subject-of-anna');
+      expect(await check(standIn.idToken(good(), enc), client())).toBe('signature');
+    });
+
+    it('a key whose alg differs from the token\'s', async () => {
+      const rsa = makeKey('RS256', 'rsa');
+      standIn.keys = [{ ...rsa, jwk: { ...rsa.jwk, alg: 'PS256' } }];
+      expect(await check(standIn.idToken(good()))).toBe('key');
+    });
+
+    it('the same kid twice in the JWKS', async () => {
+      standIn.keys = [makeKey('RS256', 'twice'), makeKey('RS256', 'twice')];
+      expect(await check(standIn.idToken(good()))).toBe('kid');
+    });
+
+    it('an ES256 signature that is not 64 bytes', async () => {
+      const ec = makeKey('ES256', 'ec');
+      standIn.keys = [ec];
+      const [h, p] = standIn.idToken(good()).split('.');
+      // The same signature in DER, as JWS never writes it, and the right one cut short or made longer.
+      const der = sign('sha256', Buffer.from(`${h}.${p}`, 'ascii'), { key: ec.privateKey, dsaEncoding: 'der' });
+      const raw = sign('sha256', Buffer.from(`${h}.${p}`, 'ascii'), { key: ec.privateKey, dsaEncoding: 'ieee-p1363' });
+      expect(await check(`${h}.${p}.${raw.toString('base64url')}`)).toBe('ok subject-of-anna');
+      for (const signature of [der, raw.subarray(0, 63), Buffer.concat([raw, Buffer.alloc(1)])]) expect([signature.length, await check(`${h}.${p}.${signature.toString('base64url')}`)]).toEqual([signature.length, 'signature']);
+    });
+
+    it('a wrong azp with a single aud', async () => {
+      expect(await check(standIn.idToken(good({ azp: 'another-client' })))).toBe('azp');
+      expect(await check(standIn.idToken(good({ azp: standIn.clientId })))).toBe('ok subject-of-anna');
+    });
+
+    it('an iat or an nbf in the future beyond the leeway, each on its own', async () => {
+      const now = Math.floor(clock / 1000);
+      expect(await check(standIn.idToken(good({ iat: now + 61 })))).toBe('iat');
+      expect(await check(standIn.idToken(good({ nbf: now + 61 })))).toBe('nbf');
+      expect(await check(standIn.idToken(good({ iat: now + 59, nbf: now + 59 })))).toBe('ok subject-of-anna');
+    });
+
+    it('an auth_time that is no number', async () => {
+      const now = Math.floor(clock / 1000);
+      for (const authTime of [String(now), null, [now], Number.NaN]) expect([authTime, await check(standIn.idToken(good({ auth_time: authTime })))]).toEqual([authTime, 'auth_time']);
+      expect((await client().verifyIdToken(standIn.idToken(good({ auth_time: now - 3600 })), NONCE)).authTime).toBe(now - 3600);
+      expect((await client().verifyIdToken(standIn.idToken(good()), NONCE)).authTime).toBeNull();
+    });
+
     it('a header with crit, or a token that is no JWT', async () => {
       standIn.header = (header) => ({ ...header, crit: ['exp'] });
       expect(await check(standIn.idToken(good()))).toBe('crit');
@@ -219,6 +278,32 @@ describe('an ID token', () => {
     clock += 2 * 60_000;
     await check(standIn.idToken(good()), c);
     expect(standIn.count('/jwks')).toBe(2);
+  });
+  it('a JWKS that cannot be fetched again after the hour: the kept keys stay in use, and it is tried again a minute later at the earliest', async () => {
+    const c = client();
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(1);
+    clock += 61 * 60_000;
+    standIn.misbehave.set('/jwks', 'error');
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(2);
+    clock += 59_000;
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(2);
+    // A minute after the failed fetch, the next use tries again; a JWKS refused then keeps the old keys too.
+    clock += 2_000;
+    standIn.misbehave.delete('/jwks');
+    standIn.jwks = () => ({ keys: 'not a list' });
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(3);
+    expect(log).toContain('oidc.refused provider=example reason=jwks');
+    clock += 61_000;
+    standIn.jwks = (keys) => ({ keys });
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(4);
+    // Without kept keys, a failure is the use's.
+    standIn.misbehave.set('/jwks', 'error');
+    expect(await check(standIn.idToken(good()), client())).toBe('status');
   });
 });
 
@@ -276,6 +361,22 @@ describe('the discovery document and the requests', () => {
     expect(await check(standIn.idToken(good()))).toBe('discovery_endpoint');
   });
 
+  it('an https issuer: every endpoint of its discovery document must be https, none on plain http of this machine', async () => {
+    const issuer = 'https://id.example.org';
+    // The issuer's own answers, made here: nothing leaves this process.
+    const withEndpoints = (endpoint: string): typeof fetch => async () =>
+      Response.json({ issuer, authorization_endpoint: `${endpoint}/authorize`, token_endpoint: `${endpoint}/token`, jwks_uri: `${endpoint}/jwks`, id_token_signing_alg_values_supported: ['RS256'] });
+    const flow = { state: 's'.repeat(43), nonce: NONCE, verifier: 'v'.repeat(43), redirectUri: 'https://board.example.org/api/signin/oidc/example/callback' };
+    const at = (endpoint: string) => {
+      const c = new OidcClient({ provider: { ...standIn.provider(), issuer }, fetch: withEndpoints(endpoint), now: () => clock, log: (line) => log.push(line) });
+      return outcome(c.authorizationUrl(flow).then((url) => ({ subject: new URL(url).origin })));
+    };
+    for (const endpoint of ['http://127.0.0.1:8080', 'http://localhost', 'http://id.example.org']) expect([endpoint, await at(endpoint)]).toEqual([endpoint, 'discovery_endpoint']);
+    expect(await at('https://login.example.org')).toBe('ok https://login.example.org');
+    // The stand-in's own issuer is plain http on this machine, and so may its endpoints be.
+    expect(await outcome(client().authorizationUrl(flow).then((url) => ({ subject: new URL(url).origin })))).toBe(`ok ${standIn.issuer}`);
+  });
+
   it('a 3xx from the provider is refused, never followed', async () => {
     standIn.misbehave.set(DISCOVERY_PATH, 'redirect');
     expect(await check(standIn.idToken(good()))).toBe('redirect');
@@ -321,8 +422,16 @@ describe('the discovery document and the requests', () => {
     const code = back.searchParams.get('code')!;
     expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('ok subject-of-anna');
     expect(standIn.tokenRequests[0]!.body.get('code_verifier')).toBe(flow.verifier);
-    // The same code again: the provider refuses it.
-    expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('status');
+    // The same code again: the provider refuses it, which is a refusal and no sign that it is down.
+    expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('token_answer');
+    expect(log).toEqual(['oidc.ready provider=example', 'oidc.refused provider=example reason=token_answer']);
+    // A made-up code alike.
+    expect(await outcome(c.signIn({ code: 'a-made-up-code', verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('token_answer');
+    expect(log.some((line) => line.startsWith('oidc.unreachable'))).toBe(false);
+    // A 5xx is the provider failing to answer.
+    standIn.misbehave.set('/token', 'error');
+    expect(await outcome(c.signIn({ code: 'a-made-up-code', verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('status');
+    expect(log.at(-1)).toBe('oidc.unreachable provider=example reason=status');
     // Nothing of the code, the secret or the token in the log.
     expect(log.join('\n')).not.toContain(code);
     expect(log.join('\n')).not.toContain(standIn.clientSecret);
@@ -348,8 +457,19 @@ describe('OIDC_FILE', () => {
       ],
     });
     expect(loadConfig({ OIDC_FILE: file }, []).oidc).toBeNull();
-    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://127.0.0.1:8080' })] }))).not.toBeNull();
-    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://localhost' })] }))).not.toBeNull();
+    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://127.0.0.1:8080' })] }), 'http://localhost:4400')).not.toBeNull();
+    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://localhost' })] }), 'http://localhost:4400')).not.toBeNull();
+  });
+
+  it('needs PUBLIC_ORIGIN on https, or plain http on localhost or 127.0.0.1', async () => {
+    const file = await write({ providers: [provider()] });
+    const load = (origin: string) => loadConfig({ MODE: 'server', DATA_DIR: '/tmp/unused', OIDC_FILE: file, PUBLIC_ORIGIN: origin }, []).oidc;
+    for (const origin of ['https://board.example.org', 'http://localhost:4400', 'http://127.0.0.1:4400']) expect([origin, load(origin)?.providers.length]).toEqual([origin, 1]);
+    for (const origin of ['http://board.example.org', 'http://192.168.1.5:4400']) {
+      expect(() => load(origin)).toThrow(/OIDC_FILE needs PUBLIC_ORIGIN on https .*docker\/README\.md/);
+    }
+    // Without OIDC_FILE, plain http stays as it is.
+    expect(loadConfig({ MODE: 'server', DATA_DIR: '/tmp/unused', PUBLIC_ORIGIN: 'http://board.example.org' }, []).oidc).toBeNull();
   });
 
   it('anything else stops the start with a sentence that names the fix and never the secret', async () => {

@@ -602,7 +602,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const language = languageOf(body.language);
     if (language === null) return apiError(c, 400, 'invalid_language', 'language must be "en" or "de"');
     // The password again, under the limits of a sign-in; a wrong one counts as a failed sign-in.
-    const wrong = await checkActorPassword(c, ctx, body.password);
+    const wrong = await checkActorPassword(c, ctx, body.password, 'address');
     if (wrong) return wrong;
     const client = clientKey(c, config);
     if (server.accounts.address(who.person)?.lookup === address.lookup) return apiError(c, 409, 'same_address', 'this is your address already');

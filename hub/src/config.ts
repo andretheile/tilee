@@ -359,7 +359,7 @@ export function loadConfig(
     // Off unless the administrator switches it on, in server mode only.
     ...passkeySettings(mode === 'server' && parseSwitch('PASSKEYS', env.PASSKEYS), env.PASSKEY_ALGORITHMS, publicOrigin),
     // Off unless the administrator names a file of providers, in server mode only.
-    oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE) : null,
+    oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
     ...parseMetricsSettings(env, port, widgetPort),
   };
 }

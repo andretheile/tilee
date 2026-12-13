@@ -1797,13 +1797,15 @@ export type OidcCallbackFailure =
   | 'oidc_closed'
   /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
   | 'oidc_full'
-  /** Confirming: the provider did not have the person sign in again. */
+  /** Confirming: the provider let an earlier sign-in stand instead of having the person sign in again (its `auth_time`). */
   | 'oidc_stale';
 
 /**
  * The places of the page an account without a password comes back to after confirming through a
  * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
  * the password is asked again. The callback sends the person to the key's path and nowhere else.
+ * The key is also the one place the confirmation counts for: a request of another place, such as
+ * deleting the account after confirming for a new address, is refused and leaves it.
  */
 export const CONFIRM_RETURNS = {
   workspace: '/settings/workspace',

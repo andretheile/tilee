@@ -11,11 +11,12 @@
 //   be one the discovery document names, and the key's type and curve must fit it. A header's `jku`,
 //   `jwk`, `x5u` and `x5c` are never followed; a header with `crit` is refused.
 // - `kid` is required when the JWKS has more than one signing key. The JWKS is kept an hour; an
-//   unknown `kid` fetches it again at most once a minute.
+//   unknown `kid` fetches it again at most once a minute. When a fetch again fails, the kept keys
+//   stay in use, and the next use tries again a minute later at the earliest.
 // - `iss` is exactly the configured issuer; `aud` holds the client id, and `azp`, when there, is the
 //   client id (it must be there when `aud` has several values); `exp` is required; `exp`, `iat` and
 //   `nbf` are judged with 60 s of leeway; `nonce` is the flow's; `sub` is a string of 1 to 255
-//   characters.
+//   characters; `auth_time`, when there, is a number (the callback judges it for a confirmation).
 // - `email` and `email_verified` are answered beside the subject, judged as claims and nothing more:
 //   the address only when it is a string that parseAddress takes, `email_verified` only when it is
 //   the JSON value true (a string "true" is not). A token without them, or with them wrong, passes.
@@ -91,9 +92,14 @@ export type OidcReason =
   | 'iat'
   | 'nbf'
   | 'nonce'
-  | 'sub';
+  | 'sub'
+  | 'auth_time';
 
-/** The reasons that mean the provider did not answer as a provider does: they change its state to unreachable. */
+/**
+ * The reasons that mean the provider did not answer as a provider does: they change its state to
+ * unreachable. A 4xx of the token endpoint is not one of them: it is the provider's refusal of a code
+ * (a made-up or used one answers 400 `invalid_grant`), `token_answer`, which anybody can cause.
+ */
 const UNREACHABLE: ReadonlySet<OidcReason> = new Set(['timeout', 'network', 'redirect', 'too_large', 'status', 'not_json']);
 
 export class OidcError extends Error {
@@ -111,6 +117,8 @@ export interface OidcSignedIn {
   email: Address | null;
   /** Whether the token's `email_verified` is true itself. */
   emailVerified: boolean;
+  /** The token's `auth_time`, when the provider said when the person last signed in there (unix seconds); null otherwise. */
+  authTime: number | null;
 }
 
 /** What the hub takes from a discovery document. */
@@ -140,10 +148,12 @@ export function codeChallenge(verifier: string): string {
 }
 
 /**
- * Whether an endpoint of a discovery document is one the hub sends to: https, or http on this machine
- * for a test's stand-in (the rule the issuer has); never with credentials or a fragment.
+ * Whether an endpoint of a discovery document is one the hub sends to: https; http on this machine
+ * only when the configured issuer itself is plain http on this machine, a test's stand-in, so that
+ * the document of an https issuer can never send the secret or a code over plain http. Never with
+ * credentials or a fragment.
  */
-function endpointFits(raw: unknown): raw is string {
+function endpointFits(raw: unknown, issuer: string): raw is string {
   if (typeof raw !== 'string' || raw.length > 2048) return false;
   let url: URL;
   try {
@@ -153,7 +163,16 @@ function endpointFits(raw: unknown): raw is string {
   }
   if (url.username || url.password || url.hash || raw.includes('#')) return false;
   if (url.protocol === 'https:') return url.hostname !== '';
-  return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
+  return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost') && issuer.startsWith('http:');
+}
+
+/** A request to the provider. */
+interface ProviderRequest {
+  method: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+  /** The reason of a 4xx answer, when it is the provider's refusal rather than a failure to answer. */
+  refused?: OidcReason;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -202,8 +221,8 @@ export class OidcClient {
     this.#log(reachable ? `oidc.ready provider=${this.#provider.id}` : `oidc.unreachable provider=${this.#provider.id} reason=${reason}`);
   }
 
-  /** One request, its answer as parsed JSON; a 200 only. */
-  async #request(url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }): Promise<unknown> {
+  /** One request, its answer as parsed JSON; a 200 only. `refused` is the reason of a 4xx, where it is not `status`. */
+  async #request(url: string, init: ProviderRequest): Promise<unknown> {
     try {
       const json = await this.#send(url, init);
       this.#state(true);
@@ -214,7 +233,7 @@ export class OidcClient {
     }
   }
 
-  async #send(url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }): Promise<unknown> {
+  async #send(url: string, init: ProviderRequest): Promise<unknown> {
     const signal = AbortSignal.timeout(this.#limits.requestMs);
     let res: Response;
     try {
@@ -233,6 +252,7 @@ export class OidcClient {
       if (error instanceof OidcError) throw error;
       throw new OidcError(signal.aborted ? 'timeout' : 'network');
     }
+    if (init.refused && res.status >= 400 && res.status < 500) throw new OidcError(init.refused);
     if (res.status !== 200) throw new OidcError('status');
     try {
       return JSON.parse(bytes.toString('utf8'));
@@ -298,7 +318,7 @@ export class OidcClient {
     // Exactly the configured issuer, letter for letter: a trailing slash is another issuer.
     if (json.issuer !== issuer) throw new OidcError('discovery_issuer');
     const { authorization_endpoint: authorization, token_endpoint: token, jwks_uri: jwks, id_token_signing_alg_values_supported: algorithms } = json;
-    if (!endpointFits(authorization) || !endpointFits(token) || !endpointFits(jwks)) throw new OidcError('discovery_endpoint');
+    if (!endpointFits(authorization, issuer) || !endpointFits(token, issuer) || !endpointFits(jwks, issuer)) throw new OidcError('discovery_endpoint');
     if (!Array.isArray(algorithms) || !algorithms.every((a) => typeof a === 'string')) throw new OidcError('discovery');
     const document: OidcDiscovery = { authorizationEndpoint: authorization, tokenEndpoint: token, jwksUri: jwks, algorithms: algorithms as string[] };
     this.#discovery = { document, fetchedAt: this.#now() };
@@ -351,6 +371,7 @@ export class OidcClient {
       method: 'POST',
       headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code: flow.code, redirect_uri: flow.redirectUri, code_verifier: flow.verifier }).toString(),
+      refused: 'token_answer',
     });
     if (!isObject(json) || typeof json.id_token !== 'string') throw new OidcError('token_answer');
     return this.#verify(json.id_token, flow.nonce);
@@ -397,25 +418,43 @@ export class OidcClient {
     if (typeof payload.nonce !== 'string' || !safeEqual(payload.nonce, nonce)) throw new OidcError('nonce');
     const sub = payload.sub;
     if (typeof sub !== 'string' || sub.length < 1 || sub.length > 255) throw new OidcError('sub');
-    return { subject: sub, email: typeof payload.email === 'string' ? parseAddress(payload.email) : null, emailVerified: payload.email_verified === true };
+    if (payload.auth_time !== undefined && !isTime(payload.auth_time)) throw new OidcError('auth_time');
+    return {
+      subject: sub,
+      email: typeof payload.email === 'string' ? parseAddress(payload.email) : null,
+      emailVerified: payload.email_verified === true,
+      authTime: payload.auth_time === undefined ? null : payload.auth_time,
+    };
   }
 
   // --- the keys -----------------------------------------------------------------------------------
 
-  /** The JWKS, fetched when there is none, when it is older than an hour, or when `again` asks for it. */
+  /**
+   * The JWKS, fetched when there is none, when it is older than an hour, or when `again` asks for it.
+   * When that fetch fails, the kept keys stay in use (as the discovery document does), and an hour-old
+   * JWKS is asked for again a minute later at the earliest; without kept keys, the failure is the use's.
+   */
   async #keys(again: boolean): Promise<Jwks> {
     const kept = this.#jwks;
-    if (kept && !again && this.#now() - kept.fetchedAt < JWKS_KEEP_MS) return kept;
-    this.#jwksFetching ??= this.#fetchJwks().finally(() => {
-      this.#jwksFetching = null;
-    });
+    const now = this.#now();
+    if (kept && !again && (now - kept.fetchedAt < JWKS_KEEP_MS || now - this.#jwksAskedAt < JWKS_REFETCH_MS)) return kept;
+    this.#jwksFetching ??= this.#fetchJwks()
+      .catch((error: unknown) => {
+        if (!kept) throw error;
+        // A refused JWKS is said here, as nothing above it sees the refusal.
+        if (error instanceof OidcError && !UNREACHABLE.has(error.reason)) this.#log(`oidc.refused provider=${this.#provider.id} reason=${error.reason}`);
+        return kept;
+      })
+      .finally(() => {
+        this.#jwksFetching = null;
+      });
     return this.#jwksFetching;
   }
 
   async #fetchJwks(): Promise<Jwks> {
-    const found = await this.discovery();
     const fetchedAt = this.#now();
     this.#jwksAskedAt = fetchedAt;
+    const found = await this.discovery();
     const json = await this.#request(found.jwksUri, { method: 'GET' });
     if (!isObject(json) || !Array.isArray(json.keys)) throw new OidcError('jwks');
     // Only keys meant for signatures count; one for encryption is never a candidate.
