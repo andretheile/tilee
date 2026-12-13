@@ -9060,6 +9060,10 @@ pre.routine-change-before {
   white-space: nowrap;
 }
 
+.mailbox-unfold {
+  justify-self: start;
+}
+
 .mailbox-form {
   display: grid;
   gap: 12px;

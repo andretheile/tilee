@@ -141,6 +141,7 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
             now={now}
             ready={ready}
             client={client}
+            onBusy={() => setOutcome(null)}
             onReplace={() => {
               setOutcome(null);
               setReplacing(true);
@@ -154,7 +155,7 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
       )}
 
       {!connected && ready && vendorOnly && !unfolded && (
-        <button type="button" className="button" onClick={() => setUnfolded(true)}>
+        <button type="button" className="button mailbox-unfold" onClick={() => setUnfolded(true)}>
           {t('Connect here anyway')}
         </button>
       )}
@@ -193,18 +194,21 @@ interface ConnectedProps {
   now: number;
   ready: boolean;
   client: BoardClient;
+  /** Test or Remove began: what was said before goes. */
+  onBusy: () => void;
   onReplace: () => void;
   onRemoved: () => void;
 }
 
 /** The mailbox that is connected: its server and since when, "Test", "Remove" after a question, and another one in its place. */
-function Connected({ server, setAt, refused, now, ready, client, onReplace, onRemoved }: ConnectedProps) {
+function Connected({ server, setAt, refused, now, ready, client, onBusy, onReplace, onRemoved }: ConnectedProps) {
   const [mode, setMode] = useState<'idle' | 'testing' | 'remove' | 'removing'>('idle');
   const [outcome, setOutcome] = useState<Outcome>(null);
   const waking = useWaking(client);
   const test = async () => {
     setMode('testing');
     setOutcome(null);
+    onBusy();
     try {
       const answer = await client.testMailbox();
       setOutcome({ tone: answer.ok ? 'ok' : 'error', text: answerText(answer, () => (answer.ok ? t('The mailbox can be read.') : t('The workspace did not say why.'))) });
@@ -217,6 +221,7 @@ function Connected({ server, setAt, refused, now, ready, client, onReplace, onRe
   const remove = async () => {
     setMode('removing');
     setOutcome(null);
+    onBusy();
     try {
       const answer = await client.removeMailbox();
       if (answer.ok) {
@@ -253,7 +258,8 @@ function Connected({ server, setAt, refused, now, ready, client, onReplace, onRe
           </span>
         )}
       </div>
-      {refused && (
+      {/* Said once: Test's own answer says it where there is one. */}
+      {refused && !outcome && (
         <p className="form-error" role="alert">
           {t('The mail server refused the user name or password. Nothing is tried until you enter them anew below.')}
         </p>

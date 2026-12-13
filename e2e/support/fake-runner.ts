@@ -59,6 +59,10 @@ export interface Trigger {
     | 'resume'
     | 'secret-set'
     | 'secret-delete'
+    // The mailbox: its sealed sign-in, a try, and forgetting it.
+    | 'mail-set'
+    | 'mail-test'
+    | 'mail-delete'
     | 'connect-start'
     | 'connect-code'
     | 'connect-cancel'
@@ -104,6 +108,8 @@ export interface Trigger {
   runTokens?: { builder: string; assistant: string };
   /** `secret-set`, `secret-delete`: the secret's name; `library-take`: the name the copy should get. */
   name?: string;
+  /** `mail-set`: the mail server's name, the additional data of the sealed user name and password. */
+  server?: string;
   /** `connect-start`, `connect-code`, `connect-cancel`: the connection. */
   connect?: string;
   /**
@@ -293,6 +299,8 @@ export interface FakeRunnerOptions {
    * returning nothing stores it and reports the names again, as the real runner does.
    */
   onSecret?: (name: string, value: string, runner: FakeRunner) => Promise<{ ok: boolean; message?: string } | void>;
+  /** Answers `mail-test` with a connected mailbox; the default is the real runner's yes. */
+  onMailTest?: (mail: { server: string; user: string; password: string }, runner: FakeRunner) => { ok: boolean; message: string; messageSaid?: Said };
   /** Plays a widget's connect script after `connect-start` was answered; the default ends it as failed. */
   onConnect?: (connect: { id: string; widget: string }, runner: FakeRunner) => Promise<void>;
   /** What the user pasted for a connect script, decrypted; the default takes it and ends the connection well. */
@@ -509,6 +517,8 @@ export class FakeRunner {
   readonly secrets = new Map<string, { value: string; updatedAt: string }>();
   /** What the user pasted for connect scripts, as decrypted here. */
   readonly connectCodes: string[] = [];
+  /** The mailbox as opened here with the runner's key, user name and password included (the real runner keeps it in its home). */
+  mail: { server: string; user: string; password: string } | null = null;
   /** The key the page encrypts secret values for; a new runner makes a new one. */
   #secretKey: KeyObject = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;
   readonly #connectKeys = new Map<string, KeyObject>();
@@ -1338,7 +1348,7 @@ export class FakeRunner {
     // Answered on its own path by the test (or nowhere, a removal).
     if ((trigger.type as string) === 'project-apply' || (trigger.type as string) === 'project-remove') return;
     if (
-      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
+      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
         trigger.type,
       )
     ) {
@@ -1472,6 +1482,33 @@ export class FakeRunner {
       case 'secret-set':
       case 'secret-delete':
         await this.#handleSecretTrigger(trigger, answer);
+        return;
+      // As the real runner (runner/src/mail.ts): opened with its key, the server's name as the additional data.
+      case 'mail-set': {
+        const server = trigger.server ?? '';
+        try {
+          const { user, password } = JSON.parse(openSealed(this.#secretKey, 'board-mail', server, trigger)) as { user: string; password: string };
+          this.mail = { server, user, password };
+        } catch {
+          await answer(false, "The mailbox's sign-in could not be decrypted with this workspace's key.", { code: 'mail.not_decrypted' });
+          return;
+        }
+        await answer(true);
+        return;
+      }
+      case 'mail-test': {
+        if (!this.mail) {
+          await answer(false, 'No mailbox is connected.', { code: 'mail.not_connected' });
+          return;
+        }
+        const server = this.mail.server;
+        const decided = this.#options.onMailTest?.(this.mail, this) ?? { ok: true, message: `${server} took the sign-in, and the inbox can be read.`, messageSaid: { code: 'mail.test_ok', values: { server } } };
+        await answer(decided.ok, decided.message, decided.messageSaid);
+        return;
+      }
+      case 'mail-delete':
+        this.mail = null;
+        await answer(true);
         return;
       case 'connect-start': {
         const connect = { id: trigger.connect ?? '', widget: trigger.widget ?? '' };
