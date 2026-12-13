@@ -12263,6 +12263,42 @@ summary.code-file-name {
   margin: 12px 0;
 }
 
+/* Sign-ins through other services: the page's own quiet buttons, no service's colours. */
+.provider-sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.passkey-sign-in + .provider-sign-in {
+  margin-top: 8px;
+}
+.identity-line {
+  margin: 0 0 12px;
+}
+/* For an account without a password, where the password is asked again. */
+.password-again {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.password-again .field-hint {
+  margin: 0;
+}
+.password-again-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.password-again-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9em;
+  color: var(--board-muted);
+}
+
 /* -------------------------------------------------- Main & sub-tiles + Collapse all mode */
 
 .collapse-all-button[aria-pressed='true'] {

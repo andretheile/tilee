@@ -16,6 +16,7 @@ import {
   GlobeIcon,
   InviteIcon,
   KeyIcon,
+  LinkIcon,
   LockIcon,
   MailIcon,
   PageIcon,
@@ -194,6 +195,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Sign in with your device instead of typing your password.'),
     words: () => t('password sign in device fingerprint#search'),
   },
+  // Sign-ins through other services, where the server offers them or the account has one.
+  'sign-ins': {
+    heading: 'account',
+    icon: LinkIcon,
+    lead: () => t('Sign in with an account you have at another service.'),
+    words: () => t('password sign in service account login#search'),
+  },
   // First what a person takes along, then leaving. The download is every account's, deleting the
   // person's own only, so its name says which.
   account: {
@@ -228,6 +236,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'address',
   'timezone',
   'passkeys',
+  'sign-ins',
   'account',
 ];
 
@@ -281,6 +290,9 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
     passkeys: state.mailOptions?.passkeys === true && !state.actor,
+    // The person's own, where the server offers sign-ins through other services or the account has
+    // one; not while acting for a page account.
+    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
     // The download for every account, deleting for the person's own.
     account: server,
   };

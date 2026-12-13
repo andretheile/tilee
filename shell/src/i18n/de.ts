@@ -125,6 +125,8 @@ export const de = {
   "You're invited": 'Du bist eingeladen',
   'Choose your name, your handle and a password. Your board is yours alone until you share something.':
     'Wähle deinen Namen, deinen Benutzernamen und ein Passwort. Dein Board gehört dir allein, bis du etwas teilst.',
+  'Choose your name and your handle. Your board is yours alone until you share something.':
+    'Wähle deinen Namen und deinen Benutzernamen. Dein Board gehört dir allein, bis du etwas teilst.',
   'Your name': 'Dein Name',
   'People you share with see it. Up to 40 characters, without “@” or brackets.':
     'Alle, mit denen du teilst, sehen ihn. Bis zu 40 Zeichen, ohne „@“ und Klammern.',
@@ -233,6 +235,10 @@ export const de = {
   'Create your board': 'Leg dein Board an',
   'Your address {address} is confirmed. Now choose how you appear and how you sign in.':
     'Deine Adresse {address} ist bestätigt. Wähl jetzt, wie du erscheinst und wie du dich anmeldest.',
+  'Your address {address} is confirmed. Now choose how you appear.': 'Deine Adresse {address} ist bestätigt. Wähl jetzt, wie du erscheinst.',
+  'Choose how you appear.': 'Wähl, wie du erscheinst.',
+  'This address already has a board. Sign in there with your password, and add the sign-in with {name} in {place}.':
+    'Zu dieser Adresse gibt es schon ein Board. Melde dich dort mit deinem Passwort an und füg die Anmeldung mit {name} unter {place} hinzu.',
   '{handle} is free': '{handle} ist frei',
   '{handle} is taken. Try another one.': '{handle} ist schon vergeben. Versuch einen anderen.',
   '{handle} is reserved. Try another one.': '{handle} ist reserviert. Versuch einen anderen.',
@@ -279,6 +285,7 @@ export const de = {
   'Confirmed. You can sign in with it, and get a new password by e-mail.': 'Bestätigt. Du kannst dich mit ihr anmelden und ein neues Passwort per E-Mail bekommen.',
   Change: 'Ändern',
   'Enter your password again for a new code.': 'Gib für einen neuen Code dein Passwort nochmal ein.',
+  'Confirm again for a new code.': 'Bestätige für einen neuen Code nochmal.',
   'Add an e-mail address, so that you can set a new password yourself if you forget yours.':
     'Füg eine E-Mail-Adresse hinzu, damit du selbst ein neues Passwort festlegen kannst, falls du deins vergisst.',
   // What the answers about addresses and codes say (mailMessage).
@@ -1357,6 +1364,7 @@ export const de = {
   'mail password forgotten code#search': 'E-Mail Passwort vergessen Code',
   'clock time summer time#search': 'Uhr Uhrzeit Sommerzeit',
   'password sign in device fingerprint#search': 'Passwort anmelden Gerät Fingerabdruck',
+  'password sign in service account login#search': 'Passwort anmelden Dienst Konto Login',
   'export zip leave#search': 'Export ZIP verlassen',
 
   // --- Settings: the dialog and its tabs -----------------------------------------------------------
@@ -1755,6 +1763,60 @@ export const de = {
   'You signed in with your password, which works as before. In {place}, you can add a new passkey and remove the old one.':
     'Du hast dich mit deinem Passwort angemeldet, das wie bisher funktioniert. Unter {place} kannst du einen neuen Passkey hinzufügen und den alten entfernen.',
   'Open Passkeys': 'Passkeys öffnen',
+
+  // --- Sign-ins through other services: the buttons, a failure, the sign-up, Settings, confirming (SignIns.tsx)
+  'Sign-ins': 'Anmeldungen',
+  'Sign in with an account you have at another service.': 'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast.',
+  'Continue with {name}': 'Weiter mit {name}',
+  'The sign-in with the other service was cancelled there. Nothing changed.': 'Die Anmeldung beim anderen Dienst wurde dort abgebrochen. Nichts hat sich geändert.',
+  "The sign-in with the other service didn't work. Try again.": 'Die Anmeldung beim anderen Dienst hat nicht geklappt. Versuch es nochmal.',
+  'The sign-in with the other service took more than 10 minutes. Start again.': 'Die Anmeldung beim anderen Dienst hat länger als 10 Minuten gedauert. Fang nochmal an.',
+  "The other service doesn't answer right now. Try again in a while.": 'Der andere Dienst antwortet gerade nicht. Versuch es später nochmal.',
+  'Too many sign-ins right now. Try again in a few minutes.': 'Gerade gibt es zu viele Anmeldungen. Versuch es in ein paar Minuten nochmal.',
+  'No board uses this sign-in yet. A new board starts with an invitation: open its link and continue with the service there. If you have a board here, sign in with your password and add the sign-in in {place}.':
+    'Noch kein Board nutzt diese Anmeldung. Ein neues Board beginnt mit einer Einladung: Öffne ihren Link und mach dort mit dem Dienst weiter. Wenn du hier schon ein Board hast, melde dich mit deinem Passwort an und füg die Anmeldung unter {place} hinzu.',
+  'No board uses this sign-in yet. Sign in with your password and add it in {place}.': 'Noch kein Board nutzt diese Anmeldung. Melde dich mit deinem Passwort an und füg sie unter {place} hinzu.',
+  'Another board uses this sign-in already, so it was not added.': 'Ein anderes Board nutzt diese Anmeldung schon, deshalb wurde sie nicht hinzugefügt.',
+  'Your board has a sign-in with this service already.': 'Dein Board hat schon eine Anmeldung bei diesem Dienst.',
+  "No board uses this sign-in yet, and new boards can't be made on this server right now.": 'Noch kein Board nutzt diese Anmeldung, und auf diesem Server können gerade keine neuen Boards angelegt werden.',
+  "No board uses this sign-in yet, and there's no room for a new board on this server right now.": 'Noch kein Board nutzt diese Anmeldung, und auf diesem Server ist gerade kein Platz für ein neues Board.',
+  'The other service did not ask you to sign in again. Sign out there, then confirm again.': 'Der andere Dienst hat dich nicht nochmal anmelden lassen. Melde dich dort ab und bestätige dann nochmal.',
+  "You'll sign in with {provider}, as {address}. No password needed.": 'Du meldest dich mit {provider} an, als {address}. Kein Passwort nötig.',
+  "You'll sign in with {provider}. No password needed.": 'Du meldest dich mit {provider} an. Kein Passwort nötig.',
+  'Confirmed with {name}. Go on within five minutes.': 'Mit {name} bestätigt. Mach innerhalb von fünf Minuten weiter.',
+  "Your board has no password. Confirm that it's you by signing in again with the service you use for it.":
+    'Dein Board hat kein Passwort. Bestätige, dass du es bist, indem du dich nochmal bei dem Dienst anmeldest, den du dafür nutzt.',
+  'Confirm with {name}': 'Mit {name} bestätigen',
+  'Your board has no sign-in that works here now. Ask the person who runs this server.': 'Dein Board hat gerade keine Anmeldung, die hier funktioniert. Frag die Person, die diesen Server betreibt.',
+  'Your board has no password. To set one, use “Forgot your password?” on the sign-in page with your e-mail address. A password set that way removes your sign-ins with other services and your passkeys.':
+    'Dein Board hat kein Passwort. Um eins festzulegen, nutz „Passwort vergessen?“ auf der Anmeldeseite mit deiner E-Mail-Adresse. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
+  'Your board has no password. To set one, add an e-mail address in {place}, then use “Forgot your password?” on the sign-in page. A password set that way removes your sign-ins with other services and your passkeys.':
+    'Dein Board hat kein Passwort. Um eins festzulegen, füg unter {place} eine E-Mail-Adresse hinzu und nutz dann „Passwort vergessen?“ auf der Anmeldeseite. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
+  'Your board has no password. To set one, ask the person who runs {app} for a link. A password set that way removes your sign-ins with other services and your passkeys.':
+    'Dein Board hat kein Passwort. Um eins festzulegen, bitte die Person, die {app} betreibt, um einen Link. Ein so festgelegtes Passwort entfernt deine Anmeldungen über andere Dienste und deine Passkeys.',
+  'You sign in to your board with an account you have at another service. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you.':
+    'Du meldest dich bei deinem Board mit einem Konto an, das du bei einem anderen Dienst hast. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt.',
+  'Sign in with an account you have at another service instead of typing your password. That service learns that you signed in here, and when; this board keeps only which service it is and the id it gives you. Your password stays and works as before; a new password removes every sign-in with another service and every passkey.':
+    'Melde dich mit einem Konto an, das du bei einem anderen Dienst hast, statt dein Passwort zu tippen. Dieser Dienst erfährt, dass du dich hier angemeldet hast, und wann; dieses Board speichert nur, welcher Dienst es ist, und die Kennung, die er dir gibt. Dein Passwort bleibt und funktioniert wie bisher; ein neues Passwort entfernt alle Anmeldungen über andere Dienste und alle Passkeys.',
+  'Your sign-ins': 'Deine Anmeldungen',
+  'Added: {name}. You can sign in with it on this board from now on.': 'Hinzugefügt: {name}. Damit kannst du dich ab jetzt bei diesem Board anmelden.',
+  'This server no longer offers it: it does not sign you in.': 'Dieser Server bietet sie nicht mehr an: Sie meldet dich nicht an.',
+  'Remove the sign-in with {name}? It no longer signs you in.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an.',
+  'Remove the sign-in with {name}? It no longer signs you in. Your password stays.': 'Die Anmeldung mit {name} entfernen? Sie meldet dich dann nicht mehr an. Dein Passwort bleibt.',
+  'Add a sign-in with {name}': 'Anmeldung mit {name} hinzufügen',
+  'Enter your password: adding a sign-in asks for it every time.': 'Gib dein Passwort ein: Wer eine Anmeldung hinzufügt, wird jedes Mal danach gefragt.',
+  'Then {name} asks you to sign in there, and sends you back here.': 'Dann bittet dich {name}, dich dort anzumelden, und schickt dich hierher zurück.',
+  'This server offers no sign-in through another service.': 'Dieser Server bietet keine Anmeldung über einen anderen Dienst an.',
+  'This server offers no sign-in through this service.': 'Dieser Server bietet keine Anmeldung über diesen Dienst an.',
+  "Confirm that it's you first: sign in again with the service you use for this board.": 'Bestätige zuerst, dass du es bist: Melde dich nochmal bei dem Dienst an, den du für dieses Board nutzt.',
+  'Your board has a password: enter it instead.': 'Dein Board hat ein Passwort: Gib stattdessen das ein.',
+  'Your board has no sign-in with this service.': 'Dein Board hat keine Anmeldung bei diesem Dienst.',
+  'Your board has a sign-in with this service already. Remove it first to add another.': 'Dein Board hat schon eine Anmeldung bei diesem Dienst. Entferne sie zuerst, um eine andere hinzuzufügen.',
+  'This is the last way into your board, so it stays. Add another sign-in first.': 'Das ist der letzte Weg in dein Board, deshalb bleibt er. Füg zuerst eine andere Anmeldung hinzu.',
+  'The sign-in with the other service is over: it waited more than 15 minutes, or it was not started here. Start again.':
+    'Die Anmeldung beim anderen Dienst ist vorbei: Sie hat länger als 15 Minuten gewartet, oder sie wurde nicht hier begonnen. Fang nochmal an.',
+  'Another board uses this sign-in already. Sign in with it instead.': 'Ein anderes Board nutzt diese Anmeldung schon. Melde dich stattdessen damit an.',
+  'This sign-in was started for another invitation or sign-up. Start again.': 'Diese Anmeldung wurde für eine andere Einladung oder Registrierung begonnen. Fang nochmal an.',
 
   // --- Settings, Account: downloading one's tiles (Export.tsx) -----------------
   'Your account on this server: taking your tiles along, and deleting it.': 'Dein Konto auf diesem Server: deine Kacheln mitnehmen und das Konto löschen.',

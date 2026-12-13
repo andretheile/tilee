@@ -37,6 +37,11 @@ import {
   type PasskeyInfo,
   type PasskeyOptionsResponse,
   type PasskeysResponse,
+  type ConfirmReturn,
+  type IdentitiesResponse,
+  type IdentityInfo,
+  type OidcStartResponse,
+  type SignupIdentityResponse,
   type ChatEvent,
   type ChatMessage,
   type ChangedResponse,
@@ -387,6 +392,13 @@ export interface ClientState {
   mailOptions: SigninOptions | null;
   /** Server mode: the person's passkeys, loaded with the Passkeys tab. */
   passkeys: PasskeysResponse | null;
+  /**
+   * Server mode: the person's sign-ins through other services, loaded once the server is known to
+   * offer such sign-ins, or for an account without a password; null until then.
+   */
+  identities: IdentityInfo[] | null;
+  /** Server mode: the person who signed in has no password and confirms through a sign-in instead (`noPassword` of /api/me). */
+  noPassword: boolean;
   /**
    * After a sign-in with the password, the person's passkeys that no longer sign in here, for the
    * notice that says why; null when there are none, or once it is closed.
@@ -891,6 +903,9 @@ async function errorFrom(res: Response): Promise<HubError> {
   return new HubError(t('The hub answered {status}', { status: String(res.status) }), 'error', res.status, true);
 }
 
+/** The answers of a step that asks for the password again: a 401 that says nothing of the session. */
+const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required']);
+
 /**
  * fetch with a JSON body; throws HubError for an error answer of the hub, and UnreachableError when
  * the hub did not answer (reach.ts). A read waits for the hub quietly. A write that is safe to send
@@ -1034,6 +1049,8 @@ function firstState(): ClientState {
     workspacePairing: null,
     mailOptions: null,
     passkeys: null,
+    identities: null,
+    noPassword: false,
     passkeyNotice: null,
     libraryStamp: 0,
     offersStamp: null,
@@ -1410,10 +1427,17 @@ export class BoardClient implements DataSource {
 
   async #loadMe(): Promise<void> {
     try {
-      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms } = await send<MeResponse>('GET', '/api/me');
-      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null });
-      // Whether mail is set up, for the account menu's address.
-      void this.signinOptions().then((mailOptions) => this.#set({ mailOptions }), () => {});
+      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms, noPassword } = await send<MeResponse>('GET', '/api/me');
+      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
+      // Whether mail is set up, for the account menu's address; the sign-ins through other services
+      // where the server offers them, or where the account has nothing else to confirm with.
+      void this.signinOptions().then(
+        (mailOptions) => {
+          this.#set({ mailOptions });
+          if ((mailOptions.providers?.length ?? 0) > 0 || noPassword) void this.loadIdentities().catch(() => {});
+        },
+        () => {},
+      );
       // The account's language; while it has none, the page's (this browser's choice, else its
       // languages) is saved to it the first time a page learns it.
       if (chosen) setLanguage(chosen);
@@ -1557,6 +1581,57 @@ export class BoardClient implements DataSource {
     void this.loadPasskeys().catch(() => {});
   }
 
+  // --- sign-in through another service ---------------------------------------------------
+
+  /**
+   * Starts a sign-in through `provider`, from the sign-in page, the sign-up or an invitation's page
+   * (`invite`): the provider's address, which the page goes to. The flow's cookie came with it.
+   */
+  async startProviderSignIn(provider: string, invite?: string): Promise<string> {
+    const body = invite === undefined ? { purpose: 'signin' } : { purpose: 'signin', invite };
+    return (await send<OidcStartResponse>('POST', `/api/signin/oidc/${encodeURIComponent(provider)}`, body, false)).url;
+  }
+
+  /** The sign-in through another service that waits in this browser for its account; null when none waits. */
+  async signupIdentity(): Promise<SignupIdentityResponse | null> {
+    try {
+      return await send<SignupIdentityResponse>('GET', '/api/signup/identity');
+    } catch (error) {
+      if (error instanceof HubError && (error.code === 'no_identity' || error.code === 'oidc_off')) return null;
+      throw error;
+    }
+  }
+
+  async loadIdentities(): Promise<IdentityInfo[]> {
+    const { identities } = await this.#call<IdentitiesResponse>('GET', '/api/me/identities');
+    this.#set({ identities });
+    return identities;
+  }
+
+  /**
+   * Adding a sign-in through `provider`: the password again (none for an account without one, which
+   * confirmed first), then the provider's address, which the page goes to. A wrong password (401
+   * `bad_credentials`) is said on the page and signs nobody out.
+   */
+  async addIdentity(provider: string, password: string): Promise<string> {
+    return (await this.#call<OidcStartResponse>('POST', `/api/me/identities/${encodeURIComponent(provider)}`, { password }, false)).url;
+  }
+
+  async removeIdentity(id: string): Promise<void> {
+    await this.#call('DELETE', `/api/me/identities/${encodeURIComponent(id)}`);
+    const list = this.#state.identities;
+    if (list) this.#set({ identities: list.filter((identity) => identity.id !== id) });
+    void this.loadIdentities().catch(() => {});
+  }
+
+  /**
+   * An account without a password confirms through `provider` where the password is asked again:
+   * the provider's address, which the page goes to; the hub sends the person back to `back`'s place.
+   */
+  async confirmWith(provider: string, back: ConfirmReturn): Promise<string> {
+    return (await this.#call<OidcStartResponse>('POST', `/api/me/confirm/${encodeURIComponent(provider)}`, { return: back }, false)).url;
+  }
+
   // --- deleting an account ---------------------------------------------------------------
 
   /**
@@ -1667,7 +1742,7 @@ export class BoardClient implements DataSource {
    * is the ticked box of the terms of use, sent only where the page showed it: the hash of the text
    * the page has (termsHash).
    */
-  async signUp(account: { handle: string; name: string; password: string; terms?: string }): Promise<void> {
+  async signUp(account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
     const { user } = await send<MeResponse>('POST', '/api/signup', { ...account, language: language() });
     await this.#signedIn(user);
   }
@@ -1716,7 +1791,7 @@ export class BoardClient implements DataSource {
   }
 
   /** `terms` as for signUp. */
-  async acceptInvite(code: string, account: { handle: string; name: string; password: string; terms?: string }): Promise<void> {
+  async acceptInvite(code: string, account: { handle: string; name: string; password?: string; terms?: string }): Promise<void> {
     // The new account gets the language its invitation's page was in.
     const { user } = await send<MeResponse>('POST', `/api/invites/${encodeURIComponent(code)}/accept`, { ...account, language: language() });
     await this.#signedIn(user);
@@ -2092,7 +2167,7 @@ export class BoardClient implements DataSource {
     try {
       return await send<T>(method, url, body, again);
     } catch (error) {
-      if (error instanceof HubError && error.status === 401) this.#signedOut();
+      if (error instanceof HubError && error.status === 401 && !PASSWORD_STEP_REFUSALS.has(error.code)) this.#signedOut();
       if (error instanceof HubError && error.code === 'workspace_offline' && (sleeping || wakeFailure(this.#state.board?.workspace) !== null)) {
         throw new HubError(error.message, error.code, error.status, error.own, { ...error.details, [NOT_WOKEN]: true }, error.said);
       }

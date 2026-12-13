@@ -24,6 +24,7 @@ import { errorSentence, HubError, UnreachableError, type BoardClient, type Clien
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { CheckIcon, CloseIcon, LockIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** Whether this browser can use passkeys at all. */
 function passkeysSupported(): boolean {
@@ -378,15 +379,18 @@ function PasskeyRow({ passkey, address, client }: { passkey: PasskeyInfo; addres
   );
 }
 
-/** A name, the password again, then the device. */
+/** A name, the password again (or, without one, a confirmation through a sign-in), then the device. */
 function AddPasskey({ client }: { client: BoardClient }) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState(suggestedName);
+  // Back from confirming: the form again, with the name typed before.
+  const [back] = useState(() => confirmationFor<{ name: string }>('passkeys')?.remember ?? null);
+  const [open, setOpen] = useState(back !== null);
+  const [name, setName] = useState(() => back?.name ?? suggestedName());
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const hint = useId();
+  const asked = usePasswordAgain(client, 'passkeys', () => ({ name }));
   if (!open) {
     return (
       <div className="passkey-add">
@@ -410,12 +414,19 @@ function AddPasskey({ client }: { client: BoardClient }) {
         if (busy) return;
         const checked = checkPasskeyName(name);
         if (!checked.ok) return setError(t('A name has 1 to {max} characters, and no invisible ones.', { max: PASSKEY_NAME_MAX }));
-        if (!password) return setError(t('Enter your password: adding a passkey asks for it every time.'));
+        if (!asked.ready(password)) return setError(asked.without ? errorSentence(new HubError('confirmation_required', 'confirmation_required', 401)) : t('Enter your password: adding a passkey asks for it every time.'));
         setBusy(true);
         setError(null);
         void (async () => {
           try {
-            const options = await client.passkeyRegistrationOptions(password);
+            let options;
+            try {
+              options = await client.passkeyRegistrationOptions(password);
+            } catch (failure) {
+              asked.refused(failure);
+              throw failure;
+            }
+            asked.done();
             const response = await startRegistration({ optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON });
             const passkey = await client.addPasskey(checked.name, response);
             setAdded(passkey.name);
@@ -438,10 +449,14 @@ function AddPasskey({ client }: { client: BoardClient }) {
           {t('So that you know it again, such as the device it is on.')}
         </span>
       </label>
-      <label className="field">
-        <span className="field-label">{t('Your password')}</span>
-        <input className="input" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
+      {asked.without ? (
+        asked.field
+      ) : (
+        <label className="field">
+          <span className="field-label">{t('Your password')}</span>
+          <input className="input" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+      )}
       {error && (
         <p className="form-error" role="alert">
           {error}
