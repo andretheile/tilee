@@ -10,75 +10,17 @@
 //
 // Every Docker object it makes is named board-cop-<pid>-..., and all of them are removed at the end.
 
-import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { COPILOT_ENV, copilotAdapter, CopilotParser } from '../src/agents/copilot.ts';
-import { RUNNER_DIR } from './helpers.ts';
+import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, inContainer, must, processesOf, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, type Mode } from './container-helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-cop-${process.pid}`;
 const C = `${P}-ws`;
 const GIVEN_IMAGE = process.env.BOARD_COPILOT_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const MODEL_PORT = 8899;
-const SHIM = '/opt/board/shim';
-const EXEC = '/opt/board/runner/exec';
 const CANARY = '/home/copilot/.copilot/board-test-canary.txt';
 const made = { containers: new Set<string>(), images: new Set<string>() };
-
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
-  return { code: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-2000)}`);
-  return r.stdout;
-}
-
-const as = (user: string, cmd: readonly string[], opts: { input?: string; cwd?: string } = {}): Run =>
-  docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' ? '/' : `/home/${user}`), '-e', `HOME=${user === 'root' ? '/root' : `/home/${user}`}`, C, ...cmd], { input: opts.input });
-
-/** Writes a file as `user` without a shell (copilot may run none). */
-function putAs(user: string, file: string, text: string, mode = 0o600): void {
-  const r = as(user, ['python3', '-I', '-c', 'import os, sys; f = sys.argv[1]; os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write(sys.stdin.read()); os.chmod(f, int(sys.argv[2], 8))', file, mode.toString(8)], { input: text });
-  if (r.code !== 0) throw new Error(`writing ${file} as ${user}: ${r.stderr}`);
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, check: () => T | undefined | null | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(250);
-  }
-}
-
-function build(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', ['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '-t', IMAGE, ROOT], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    child.stdout.on('data', (c) => (out += c));
-    child.stderr.on('data', (c) => (out += c));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker build failed: ${out.slice(-3000)}`))));
-  });
-}
-
-type Mode = 'builder' | 'assistant';
-const USER_OF: Record<Mode, string> = { builder: 'work', assistant: 'quiet' };
-const OTHER: Record<Mode, Mode> = { builder: 'assistant', assistant: 'builder' };
+const { as, putAs, ownerOf, modelLog } = inContainer(C);
 
 interface CopilotRun {
   events: Array<Record<string, any>>;
@@ -120,82 +62,38 @@ async function runCopilot(mode: Mode, prompt: string, opts: { level?: 'off' | 's
     COPILOT_PROVIDER_API_KEY: 'stand-in-not-a-key',
   };
   const args = [...inv.args.filter((a, i, all) => !(a === '--add-dir' || all[i - 1] === '--add-dir')), '--add-dir', '/files', '--model', 'gpt-5.5'];
-  const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   // The runner prepares the CLI's home first, as copilot.
   const prepared = as('copilot', ['/usr/bin/python3', '-I', `${EXEC}/board-copilot-home`]);
   if (prepared.code !== 0) throw new Error(`board-copilot-home: ${prepared.stderr}`);
-  const child = spawn('docker', ['exec', '-i', '--user', 'copilot', '--workdir', '/workspace', ...envArgs, C, 'copilot', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
-  child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
-  let ended: number | null | undefined;
-  const closed = new Promise<number | null>((resolve) => child.on('close', (code) => resolve((ended = code))));
-  const service = USER_OF[mode];
-  try {
-    const pid = await until('the CLI process', () => {
-      if (ended !== undefined) throw new Error(`the CLI ended at once (${ended}): ${stderr.slice(-2000)} ${stdout.slice(-1000)}`);
-      // One run at a time: the oldest process of copilot that is the CLI (its environment is not
-      // readable here: root in the container has no capability).
-      const r = docker(['exec', '--user', '0', C, 'pgrep', '-u', 'copilot', '-o', '-f', '^copilot --output-format json']);
-      return r.code === 0 && r.stdout.trim();
-    });
-    must(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service, pid]);
-    child.stdin.end(prompt);
-    if (opts.during) {
-      await sleep(1500);
-      opts.during();
-    }
-    const code = await Promise.race([closed, sleep(240_000).then(() => 'timeout' as const)]);
-    if (code === 'timeout') {
-      child.kill('SIGKILL');
-      throw new Error(`the CLI did not end within 240 s: ${stderr.slice(-2000)}`);
-    }
-    const parser = new CopilotParser('/workspace');
-    const events: Array<Record<string, any>> = [];
-    for (const line of stdout.split('\n').filter(Boolean)) {
-      parser.feed(line);
-      try {
-        events.push(JSON.parse(line));
-      } catch {
-        /* not a JSON line */
-      }
-    }
-    const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
-    const m = /STAND-IN-RESULT: (.*)$/m.exec(result.text ?? '');
-    return { events, text: result.text ?? '', ok: result.ok, stderr, code, results: m ? JSON.parse(m[1]!) : [] };
-  } finally {
-    child.kill();
-    docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service]);
-  }
+  const { stdout, stderr, code } = await runCli(C, {
+    user: 'copilot',
+    command: 'copilot',
+    args,
+    env,
+    service: USER_OF[mode],
+    // One run at a time: the oldest process of copilot that is the CLI (its environment is not
+    // readable here: root in the container has no capability).
+    find: '^copilot --output-format json',
+    stdin: prompt,
+    ...(opts.during ? { during: { afterMs: 1500, run: opts.during } } : {}),
+  });
+  const parser = new CopilotParser('/workspace');
+  const events = readEvents(stdout, parser);
+  const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
+  return { events, text: result.text ?? '', ok: result.ok, stderr, code, results: standInResults(result.text ?? '') };
 }
 
-const script = (steps: unknown[]) => `Do the steps.\nSTAND-IN-SCRIPT: ${JSON.stringify(steps)}`;
 /** What a command printed: Copilot's tool output without its last line, `<shellId: … completed with exit code N>`. */
 const printed = (output: string) => output.replace(/\n?<shellId: [^>]*>\s*$/, '');
-/**
- * The processes of `user` in a table of `ps -ww -eo user:12,pid,ppid,args`, without the exec services.
- * `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width
- * (80 columns on the test machine), and the services' names with it.
- */
-const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-eo\b/.test(l));
-const ownerOf = (file: string) => must(['exec', '--user', 'work', C, 'stat', '-c', '%U', file]).trim();
-const modelLog = () => must(['exec', '--user', 'runner', C, 'cat', '/tmp/model.log']).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { kind: string; tools?: string[] });
 
 describe.skipIf(!ON)('the real GitHub Copilot CLI in the workspace image, against a stand-in model, without account or network', () => {
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       made.images.add(IMAGE);
-      await build();
+      await buildWorkspace(IMAGE);
     }
     made.containers.add(C);
-    docker(['rm', '-f', C]);
-    // The image's own /home and /workspace (prepared at build time); no network at all; the
-    // start program's exec services, and `sleep` where the runner would be.
-    must(['run', '-d', '--name', C, '--network', 'none', ...RIGHTS, '-v', `${path.join(RUNNER_DIR, 'test', 'fixtures', 'stand-in-model')}:/model:ro`, IMAGE, 'sleep', 'infinity']);
-    await until('the exec services', () => docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/work/exec.sock']).code === 0 && docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/quiet/exec.sock']).code === 0, 60_000);
-    must(['exec', '-d', '--user', 'runner', C, 'node', '/model/server.mjs', String(MODEL_PORT), '/tmp/model.log']);
-    await until('the stand-in model', () => docker(['exec', '--user', 'runner', C, 'curl', '-sf', `http://127.0.0.1:${MODEL_PORT}/health`]).code === 0, 30_000);
+    await startStandInWorkspace(C, IMAGE);
     // A file of copilot's own that no command and no file tool may reach (not a login: the CLI is
     // given none), a link to it in the repo, and a link to the folder above it.
     putAs('copilot', CANARY, 'CANARY-OF-COPILOT\n');
@@ -204,10 +102,7 @@ describe.skipIf(!ON)('the real GitHub Copilot CLI in the workspace image, agains
     putAs('work', '/workspace/notes.txt', 'in the repo\n', 0o664);
   }, 30 * 60_000);
 
-  afterAll(() => {
-    for (const c of made.containers) docker(['rm', '-f', c]);
-    for (const i of made.images) docker(['image', 'rm', '-f', i]);
-  }, 5 * 60_000);
+  afterAll(() => removeMade(made), 5 * 60_000);
 
   it('the image: copilot\'s shell is board-sh, the real shells are closed to it, the code is root\'s and fixed, the managed settings are root\'s', () => {
     expect(must(['exec', C, 'getent', 'passwd', 'copilot']).trim()).toBe('copilot:x:1011:1011::/home/copilot:/opt/board/shim/bash');

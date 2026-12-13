@@ -37,14 +37,14 @@
 // run; all of them are removed at the end, also when a test fails. Nothing here contacts the real
 // server.
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { BrowserContext, FrameLocator, Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/browser.ts';
+import { build, buildTestImage, containerLog, docker, hubInContainer, must, newMade, removeMade, run, sleep, startHub, until as untilEvery, workspaceOf as registerWorkspace, type Check, type Run } from '../support/containers.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { createAccount, frame, pinned, signIn } from '../support/server.ts';
@@ -57,8 +57,6 @@ const IMAGE = { hub: `${P}-img-hub`, ws: `${P}-img-ws`, wsTest: `${P}-img-ws-tes
 const HUB = `${P}-hub`;
 const HUB_DATA = `${P}-hub-data`;
 const HUB_NET = `${P}-hub-net`;
-const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
-const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
 /** The code the stand-in `claude` expects after its sign-in; a made-up value. */
 const FAKE_CODE = 'fake-code#fake-state';
 /**
@@ -75,87 +73,19 @@ const SKIP_FIRST_VISIT = [
   "try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(process.argv[1]); } finally { db.close(); }",
 ].join('\n');
 
-const made = { containers: new Set<string>(), networks: new Set<string>(), volumes: new Set<string>(), images: new Set<string>(), dirs: new Set<string>() };
+const made = newMade();
 const contexts: BrowserContext[] = [];
 let server: ServerHub;
 
 // ------------------------------------------------------------------------------- Docker
 
-interface Run {
-  code: number | null;
-  out: string;
-  stdout: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000 });
-  return { code: r.status, stdout: r.stdout ?? '', out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${r.out.slice(-2000)}`);
-  return r.stdout;
-}
-
-/** A long command (a build, a script), with its output kept for the report. */
-function run(command: string, args: string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number } = {}): Promise<Run> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { env: opts.env ?? process.env, stdio: [opts.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-    let out = '';
-    let stdout = '';
-    child.stdout?.on('data', (c: Buffer) => {
-      out += c.toString();
-      stdout += c.toString();
-    });
-    child.stderr?.on('data', (c: Buffer) => (out += c.toString()));
-    if (opts.input !== undefined) child.stdin?.end(opts.input);
-    const timer = setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs ?? 30 * 60_000);
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, out, stdout });
-    });
-  });
-}
-
-async function build(tag: string, args: string[]): Promise<void> {
-  made.images.add(tag);
-  const r = await run('docker', ['build', '-q', '-t', tag, ...args]);
-  if (r.code !== 0) throw new Error(`docker build of ${tag} failed: ${r.out.slice(-3000)}`);
-}
-
-/** The workspace image with the stand-in CLIs first on its PATH and the test's files at /opt/board-e2e. */
-async function buildTestImage(tag: string, base: string): Promise<void> {
-  const context = fs.mkdtempSync(path.join(os.tmpdir(), 'board-e2e-image-'));
-  made.dirs.add(context);
-  fs.cpSync(FAKE_CLI, path.join(context, 'fake-cli'), { recursive: true });
-  fs.cpSync(FIXTURES, path.join(context, 'board-e2e'), { recursive: true });
-  fs.writeFileSync(
-    path.join(context, 'Dockerfile'),
-    [
-      `FROM ${base}`,
-      'COPY fake-cli /opt/fake-cli',
-      'COPY board-e2e /opt/board-e2e',
-      'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
-      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
-      'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
-      '',
-    ].join('\n'),
-  );
-  await build(tag, [context]);
-}
-
 /**
  * A container's log. Checks read it for what is NOT there (a secret's value, `db.absent`, a job cut
  * off twice), so a `docker logs` that failed throws instead of reading as a log without it.
  */
-function logs(c: string): string {
-  const r = docker(['logs', c]);
-  if (r.code !== 0) throw new Error(`docker logs ${c} failed (${r.code}): ${r.out.slice(-1000)}`);
-  return r.out;
-}
+const logs = (c: string) => containerLog(c, { strict: true });
 /** The same for the logs kept with a test's report, which must not hide the test's own failure. */
-const logsToKeep = (c: string) => docker(['logs', c]).out;
+const logsToKeep = (c: string) => containerLog(c);
 const connects = (c: string) => logs(c).split('\n').filter((l) => l.includes('triggers.connected')).length;
 
 /** The users whose every process is ended when their service has finished its last call. */
@@ -210,18 +140,6 @@ function procs(c: string): Array<{ user: string; pid: number; args: string }> {
   });
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const address = s.address();
-      s.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
  * How long a press into a widget's frame may wait. The widget is shown by then; a press that waits
  * longer is one that something over the frame takes (another account's widget not put to use, a
@@ -229,33 +147,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 const PRESS_MS = 15_000;
 
-async function until<T>(what: string, check: () => T | undefined | null | false | Promise<T | undefined | null | false>, timeoutMs = 60_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(250);
-  }
-}
+const until = <T>(what: string, check: Check<T>, timeoutMs = 60_000) => untilEvery(what, check, timeoutMs, 250);
 
-/** The names scripts/add-workspace gives one user's workspace (scripts/lib.sh), registered for clean-up. */
-function workspaceOf(handle: string) {
-  const names = {
-    container: `board-ws-${handle}`,
-    prep: `board-prep-${handle}`,
-    network: `board-ws-${handle}`,
-    repo: `board-ws-${handle}-repo`,
-    home: `board-ws-${handle}-home`,
-    db: `board-ws-${handle}-db`,
-    files: `board-ws-${handle}-files`,
-  };
-  made.containers.add(names.container);
-  made.containers.add(names.prep);
-  made.networks.add(names.network);
-  for (const volume of [names.repo, names.home, names.db, names.files]) made.volumes.add(volume);
-  return names;
-}
+const workspaceOf = (handle: string) => registerWorkspace(made, handle);
 
 /** scripts/add-workspace (or another commit's copy of it), pointed at this test's hub and image. */
 function addWorkspace(scripts: string, image: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise<Run> {
@@ -464,54 +358,30 @@ test.beforeAll(async () => {
   test.setTimeout(45 * 60_000);
   must(['version']);
   await Promise.all([
-    build(IMAGE.hub, ['-f', path.join(ROOT, 'docker', 'hub.Dockerfile'), ROOT]),
-    build(IMAGE.ws, ['-f', path.join(ROOT, 'docker', 'workspace.Dockerfile'), ROOT]),
+    build(made, IMAGE.hub, ['-f', path.join(ROOT, 'docker', 'hub.Dockerfile'), ROOT]),
+    build(made, IMAGE.ws, ['-f', path.join(ROOT, 'docker', 'workspace.Dockerfile'), ROOT]),
   ]);
-  await buildTestImage(IMAGE.wsTest, IMAGE.ws);
+  await buildTestImage(made, IMAGE.wsTest, IMAGE.ws, { tmpPrefix: 'board-e2e-image-' });
 
   // The hub as compose.yaml runs it, on ports of its own for this test's browser.
-  const port = await freePort();
-  const widgetPort = await freePort();
-  const url = `http://localhost:${port}`;
-  const widgetOrigin = `http://localhost:${widgetPort}`;
-  made.networks.add(HUB_NET);
-  must(['network', 'create', HUB_NET]);
-  made.volumes.add(HUB_DATA);
-  must(['volume', 'create', HUB_DATA]);
-  made.containers.add(HUB);
-  must([
-    'run', '-d', '--name', HUB, '--network', HUB_NET, '--init', '--security-opt', 'no-new-privileges:true',
-    '-e', 'MODE=server', '-e', 'HOST=0.0.0.0', '-e', 'DATA_DIR=/data', '-e', 'APP_NAME=Tilee',
-    '-e', `PUBLIC_ORIGIN=${url}`, '-e', `WIDGET_ORIGIN=${widgetOrigin}`, '-e', 'ALLOWED_HOSTS=hub:4400',
-    '-p', `127.0.0.1:${port}:4400`, '-p', `127.0.0.1:${widgetPort}:4401`, '-v', `${HUB_DATA}:/data`, IMAGE.hub,
-  ]);
-  await until('the hub', async () => (await fetch(`${url}/api/health`).catch(() => null))?.ok, 60_000);
+  const at = await startHub(made, { name: HUB, network: HUB_NET, data: HUB_DATA, image: IMAGE.hub });
   // With no users yet, its start lines name the invite command as it works for this image: inside the
   // container, which compose.yaml names board-hub (this test's container has a name of its own).
   await until('the start lines', () => logs(HUB).includes('No users yet: create an invite with "docker exec board-hub node hub/dist/admin.js invite"'), 10_000);
-  server = {
-    url,
-    widgetOrigin,
-    // Its data is in the volume, not in a folder of this machine.
-    dataDir: '',
+  server = hubInContainer(HUB, at, {
     output: () => logsToKeep(HUB),
-    admin: (...args: string[]) => must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', ...args]).trim(),
     // An account without an onboarding record (createAccount makes one): it goes from the hub's
     // own database, inside its container, as the hub's user, with the image's Node.
     skipFirstVisit: (handle: string) => {
       must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', '-e', SKIP_FIRST_VISIT, handle]);
     },
-  };
+  });
 });
 
 test.afterAll(async () => {
   test.setTimeout(5 * 60_000);
   for (const context of contexts) await context.close().catch(() => {});
-  for (const c of made.containers) docker(['rm', '-f', '-v', c]);
-  for (const n of made.networks) docker(['network', 'rm', n]);
-  for (const v of made.volumes) docker(['volume', 'rm', '-f', v]);
-  for (const i of [...made.images].reverse()) docker(['image', 'rm', '-f', i]);
-  for (const d of made.dirs) fs.rmSync(d, { recursive: true, force: true });
+  removeMade(made);
 });
 
 // ------------------------------------------------------------------------------- the test

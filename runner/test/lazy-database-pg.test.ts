@@ -12,10 +12,9 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ON, buildWorkspace } from './container-helpers.ts';
 import { RUNNER_DIR } from './helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-lazy-${process.pid}`;
 const made = { containers: [] as string[], volumes: [] as string[], images: [] as string[] };
 const docker = (args: string[], timeout = 600_000) => {
@@ -33,12 +32,11 @@ interface Racer {
 }
 
 describe.skipIf(!ON)('a database made at its first need, on a real PostgreSQL 17: set up alone, opened after; a drop that loses nothing; a failed making tried again', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     if (image) return;
     image = `${P}-img`;
     made.images.push(image);
-    const built = docker(['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '-t', image, ROOT], 40 * 60_000);
-    if (built.code !== 0) throw new Error(`docker build failed: ${(built.err || built.out).slice(-3000)}`);
+    await buildWorkspace(image, { timeoutMs: 40 * 60_000 });
   }, 40 * 60_000);
 
   afterAll(() => {

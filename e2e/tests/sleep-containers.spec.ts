@@ -15,13 +15,10 @@
 // and _STOPS_PER_HOUR=100 (its log and its status say so loudly). Every Docker object is named board-e2e-sleep-<pid>-…, or, where the scripts name it,
 // board-ws-<handle> with a handle of this run; all of them are removed at the end.
 
-import { spawn, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../support/browser.ts';
+import { build, buildTestImage, containerLog, docker, hubInContainer, must, newMade, removeMade, startHub, startProvisioner, until, workspaceOf as registerWorkspace, type Run } from '../support/containers.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { createAccount, pinned, signIn } from '../support/server.ts';
 
@@ -36,113 +33,19 @@ const HUB_NET = `${P}-hub-net`;
 const PROVISIONER = `${P}-provisioner`;
 const VOLUMES = { provision: `${P}-provision`, state: `${P}-prov-state`, token: `${P}-prov-token` };
 const SOCKET = '/run/board-provision/hub.sock';
-const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
-const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
 /** The code the stand-in `claude` expects after its sign-in; a made-up value. */
 const FAKE_CODE = 'fake-code#fake-state';
 const ROUNDS = 10;
 
-const made = { containers: new Set<string>(), networks: new Set<string>(), volumes: new Set<string>(), images: new Set<string>(), dirs: new Set<string>() };
+const made = newMade();
 const contexts: BrowserContext[] = [];
 let server: ServerHub;
 let browserOf: Browser;
 
-interface Run {
-  code: number | null;
-  out: string;
-  stdout: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000 });
-  return { code: r.status, stdout: r.stdout ?? '', out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${r.out.slice(-2000)}`);
-  return r.stdout;
-}
-
-function run(command: string, args: string[], opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): Promise<Run> {
-  return new Promise((resolve) => {
-    const child = spawn(command, args, { env: opts.env ?? process.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    let stdout = '';
-    child.stdout?.on('data', (c: Buffer) => {
-      out += c.toString();
-      stdout += c.toString();
-    });
-    child.stderr?.on('data', (c: Buffer) => (out += c.toString()));
-    const timer = setTimeout(() => child.kill('SIGKILL'), opts.timeoutMs ?? 30 * 60_000);
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, out, stdout });
-    });
-  });
-}
-
-async function build(tag: string, args: string[]): Promise<void> {
-  made.images.add(tag);
-  const r = await run('docker', ['build', '-q', '-t', tag, ...args]);
-  if (r.code !== 0) throw new Error(`docker build of ${tag} failed: ${r.out.slice(-3000)}`);
-}
-
-/** The workspace image with the stand-in CLIs first on its PATH, as containers.spec.ts builds it. */
-async function buildTestImage(tag: string, base: string): Promise<void> {
-  const context = fs.mkdtempSync(path.join(os.tmpdir(), 'board-e2e-sleep-image-'));
-  made.dirs.add(context);
-  fs.cpSync(FAKE_CLI, path.join(context, 'fake-cli'), { recursive: true });
-  fs.cpSync(FIXTURES, path.join(context, 'board-e2e'), { recursive: true });
-  fs.writeFileSync(
-    path.join(context, 'Dockerfile'),
-    [
-      `FROM ${base}`,
-      'COPY fake-cli /opt/fake-cli',
-      'COPY board-e2e /opt/board-e2e',
-      'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
-      ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
-      'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
-      '',
-    ].join('\n'),
-  );
-  await build(tag, [context]);
-}
-
-const logs = (c: string) => docker(['logs', c]).out;
+const logs = (c: string) => containerLog(c);
 const provLines = (event: string, match: string) => logs(PROVISIONER).split('\n').filter((l) => l.split(/\s+/)[2] === event && l.includes(match));
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const address = s.address();
-      s.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function until<T>(what: string, check: () => T | undefined | null | false | Promise<T | undefined | null | false>, timeoutMs = 60_000, everyMs = 500): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(everyMs);
-  }
-}
-
-function workspaceOf(handle: string) {
-  const names = { container: `board-ws-${handle}`, prep: `board-prep-${handle}`, network: `board-ws-${handle}` };
-  made.containers.add(names.container);
-  made.containers.add(names.prep);
-  made.networks.add(names.network);
-  for (const v of ['repo', 'home', 'db', 'files']) made.volumes.add(`board-ws-${handle}-${v}`);
-  return names;
-}
+const workspaceOf = (handle: string) => registerWorkspace(made, handle);
 
 /** A program in the workspace's container as one of its users, as an administrator runs it. */
 function as(c: string, user: string, argv: readonly string[]): Run {
@@ -176,63 +79,39 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(60 * 60_000);
   browserOf = browser;
   must(['version']);
-  await Promise.all([build(IMAGE.hub, ['-f', path.join(ROOT, 'docker', 'hub.Dockerfile'), ROOT]), build(IMAGE.ws, ['-f', path.join(ROOT, 'docker', 'workspace.Dockerfile'), ROOT])]);
-  await buildTestImage(IMAGE.wsTest, IMAGE.ws);
+  await Promise.all([build(made, IMAGE.hub, ['-f', path.join(ROOT, 'docker', 'hub.Dockerfile'), ROOT]), build(made, IMAGE.ws, ['-f', path.join(ROOT, 'docker', 'workspace.Dockerfile'), ROOT])]);
+  await buildTestImage(made, IMAGE.wsTest, IMAGE.ws, { tmpPrefix: 'board-e2e-sleep-image-' });
   // Built for tests: only such a provisioner honours PROVISION_TEST_SLEEP_*.
-  await build(IMAGE.prov, ['-f', path.join(ROOT, 'docker', 'provisioner.Dockerfile'), '--build-arg', 'BOARD_TEST_BUILD=1', ROOT]);
+  await build(made, IMAGE.prov, ['-f', path.join(ROOT, 'docker', 'provisioner.Dockerfile'), '--build-arg', 'BOARD_TEST_BUILD=1', ROOT]);
 
-  const port = await freePort();
-  const widgetPort = await freePort();
-  const url = `http://localhost:${port}`;
-  const widgetOrigin = `http://localhost:${widgetPort}`;
-  made.networks.add(HUB_NET);
-  must(['network', 'create', HUB_NET]);
-  for (const v of [HUB_DATA, ...Object.values(VOLUMES)]) made.volumes.add(v);
-  must(['volume', 'create', HUB_DATA]);
-  made.containers.add(HUB);
+  for (const v of Object.values(VOLUMES)) made.volumes.add(v);
   // The hub as compose.yaml runs it, with sleeping at its defaults: SLEEP_AFTER is never reached
   // here; `hub admin sleep` puts the workspace to sleep.
-  must([
-    'run', '-d', '--name', HUB, '--network', HUB_NET, '--init', '--security-opt', 'no-new-privileges:true',
-    '-e', 'MODE=server', '-e', 'HOST=0.0.0.0', '-e', 'DATA_DIR=/data', '-e', 'APP_NAME=Tilee',
-    '-e', `PUBLIC_ORIGIN=${url}`, '-e', `WIDGET_ORIGIN=${widgetOrigin}`, '-e', 'ALLOWED_HOSTS=hub:4400',
-    '-e', `PROVISIONER_SOCKET=${SOCKET}`, '-e', 'MAX_WORKSPACES=20',
-    '-p', `127.0.0.1:${port}:4400`, '-p', `127.0.0.1:${widgetPort}:4401`, '-v', `${HUB_DATA}:/data`,
-    '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision`, IMAGE.hub,
-  ]);
-  await until('the hub', async () => (await fetch(`${url}/api/health`).catch(() => null))?.ok, 60_000);
-  server = {
-    url,
-    widgetOrigin,
-    dataDir: '',
+  const at = await startHub(made, {
+    name: HUB, network: HUB_NET, data: HUB_DATA, image: IMAGE.hub,
+    env: [`PROVISIONER_SOCKET=${SOCKET}`, 'MAX_WORKSPACES=20'],
+    args: ['--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision`],
+  });
+  server = hubInContainer(HUB, at, {
     output: () => logs(HUB),
-    admin: (...args: string[]) => must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', ...args]).trim(),
     skipFirstVisit: () => {
       throw new Error('not used here');
     },
-  };
+  });
 
-  made.containers.add(PROVISIONER);
-  made.containers.add(`${PROVISIONER}-setup`);
-  const started = await run(path.join(ROOT, 'scripts', 'start-provisioner'), ['--no-build'], {
-    timeoutMs: 5 * 60_000,
-    env: {
-      ...process.env,
-      BOARD_ENV_FILE: '/nonexistent/.env',
-      BOARD_PROVISIONER_CONTAINER: PROVISIONER,
-      BOARD_PROVISIONER_IMAGE: IMAGE.prov,
-      BOARD_PROVISION_VOLUME: VOLUMES.provision,
-      BOARD_PROVISIONER_STATE_VOLUME: VOLUMES.state,
-      BOARD_PROVISIONER_TOKEN_VOLUME: VOLUMES.token,
-      BOARD_HUB_CONTAINER: HUB,
-      PROVISIONER_SOCKET: SOCKET,
-      PROVISION_IMAGE: IMAGE.wsTest,
-      PROVISION_MAX_WORKSPACES: '200',
-      PROVISION_MEMORY_BUDGET: '2000g',
-      PROVISION_SLEEP: 'on',
-      PROVISION_TEST_SLEEP_YOUNG_SECONDS: '0',
-      PROVISION_TEST_SLEEP_STOPS_PER_HOUR: '100',
-    },
+  const started = await startProvisioner(made, PROVISIONER, {
+    BOARD_PROVISIONER_IMAGE: IMAGE.prov,
+    BOARD_PROVISION_VOLUME: VOLUMES.provision,
+    BOARD_PROVISIONER_STATE_VOLUME: VOLUMES.state,
+    BOARD_PROVISIONER_TOKEN_VOLUME: VOLUMES.token,
+    BOARD_HUB_CONTAINER: HUB,
+    PROVISIONER_SOCKET: SOCKET,
+    PROVISION_IMAGE: IMAGE.wsTest,
+    PROVISION_MAX_WORKSPACES: '200',
+    PROVISION_MEMORY_BUDGET: '2000g',
+    PROVISION_SLEEP: 'on',
+    PROVISION_TEST_SLEEP_YOUNG_SECONDS: '0',
+    PROVISION_TEST_SLEEP_STOPS_PER_HOUR: '100',
   });
   expect(started.code, started.out).toBe(0);
   expect(started.out).toContain('The provisioner is connected to the hub.');
@@ -242,11 +121,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   test.setTimeout(5 * 60_000);
   for (const context of contexts) await context.close().catch(() => {});
-  for (const c of made.containers) docker(['rm', '-f', '-v', c]);
-  for (const n of made.networks) docker(['network', 'rm', n]);
-  for (const v of made.volumes) docker(['volume', 'rm', '-f', v]);
-  for (const i of [...made.images].reverse()) docker(['image', 'rm', '-f', i]);
-  for (const d of made.dirs) fs.rmSync(d, { recursive: true, force: true });
+  removeMade(made);
 });
 
 test(`a workspace with a signed-in agent, data in its database and a file sleeps and wakes ${ROUNDS} times, with everything still there; the time from the page's opening to the runner's connection`, async () => {

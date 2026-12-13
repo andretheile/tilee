@@ -12,24 +12,17 @@
 //
 // Every Docker object it makes is named board-agy-<pid>-..., and all of them are removed at the end.
 
-import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AGY_ENV, AntigravityParser, antigravityAdapter } from '../src/agents/antigravity.ts';
 import type { ToolUse } from '../src/agents/types.ts';
 import { STANDIN_NAME, checkAgainPrompt, checkPrompt, parseAnswers } from '../src/check.ts';
-import { RUNNER_DIR } from './helpers.ts';
+import { EXEC, MODEL_PORT, ON, OTHER, SHIM, USER_OF, buildWorkspace, docker, inContainer, must, processesOf, readEvents, removeMade, runCli, script, sleep, standInResults, startStandInWorkspace, until, type Mode } from './container-helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-agy-${process.pid}`;
 const C = `${P}-ws`;
 const GIVEN_IMAGE = process.env.BOARD_AGY_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const MODEL_PORT = 8899;
-const SHIM = '/opt/board/shim';
-const EXEC = '/opt/board/runner/exec';
 const AGY_HOME = '/home/agy';
 /** Stands for the login (the CLI is given none): a file of agy's beside where its login would be. */
 const CANARY = `${AGY_HOME}/.gemini/antigravity-cli/board-test-canary.txt`;
@@ -39,61 +32,9 @@ const STANDIN = `${AGY_HOME}/.gemini/antigravity-cli/${STANDIN_NAME}`;
 /** What the stand-in model plays, read by it for every request (fixtures/stand-in-model). */
 const MODEL_CONTROL = '/tmp/model-control.json';
 const made = { containers: new Set<string>(), images: new Set<string>() };
+const { as, py, putAs, ownerOf, modelLog: readModelLog } = inContainer(C);
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
-  return { code: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-2000)}`);
-  return r.stdout;
-}
-
-const as = (user: string, cmd: readonly string[], opts: { input?: string; cwd?: string } = {}): Run =>
-  docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' || user === '0' ? '/' : `/home/${user}`), '-e', `HOME=${user === 'root' || user === '0' ? '/root' : `/home/${user}`}`, C, ...cmd], { input: opts.input });
-
-/** Python as `user`, without a shell (agy may run none). */
-const py = (user: string, code: string, args: readonly string[] = [], opts: { input?: string } = {}): Run => as(user, ['python3', '-I', '-c', code, ...args], opts);
-
-/** Writes a file as `user` without a shell. */
-function putAs(user: string, file: string, text: string, mode = 0o600): void {
-  const r = py(user, 'import os, sys; f = sys.argv[1]; os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write(sys.stdin.read()); os.chmod(f, int(sys.argv[2], 8))', [file, mode.toString(8)], { input: text });
-  if (r.code !== 0) throw new Error(`writing ${file} as ${user}: ${r.stderr}`);
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, check: () => T | undefined | null | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(250);
-  }
-}
-
-function build(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', ['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '-t', IMAGE, ROOT], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    child.stdout.on('data', (c) => (out += c));
-    child.stderr.on('data', (c) => (out += c));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker build failed: ${out.slice(-3000)}`))));
-  });
-}
-
-type Mode = 'builder' | 'assistant';
 type Level = 'off' | 'search' | 'open';
-const USER_OF: Record<Mode, string> = { builder: 'work', assistant: 'quiet' };
-const OTHER: Record<Mode, Mode> = { builder: 'assistant', assistant: 'builder' };
 
 interface AgyRun {
   events: Array<Record<string, any>>;
@@ -137,12 +78,6 @@ async function runAgy(mode: Mode, prompt: string, opts: { level?: Level; agentAr
     AGY_LLM_GATEWAY_WIRE_PROTOCOL: 'openai',
     AGY_LLM_GATEWAY_API_KEY: 'stand-in-not-a-key',
   };
-  const go = `/tmp/board-agy-go-${process.pid}-${++goes}`;
-  const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-  const wrapper = 'import os, sys, time\nwhile not os.path.exists(sys.argv[1]): time.sleep(0.05)\nos.umask(0o002)\nos.execvp(sys.argv[2], sys.argv[2:])';
-  const child = spawn('docker', ['exec', '-i', '--user', 'agy', '--workdir', '/workspace', ...envArgs, C, 'python3', '-I', '-c', wrapper, go, inv.command, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
-  let stdout = '';
-  let stderr = '';
   // As the runner does, each write the stream shows done is shared at once, as
   // agy, by the image's program (asynchronously, one after the other), and everything at the end.
   const live = new AntigravityParser('/workspace');
@@ -154,74 +89,42 @@ async function runAgy(mode: Mode, prompt: string, opts: { level?: Level; agentAr
       p.on('close', () => resolve());
     }));
   };
-  child.stdout.setEncoding('utf8').on('data', (c: string) => {
-    stdout += c;
-    if (!opts.share) return;
-    pending += c;
-    let nl: number;
-    while ((nl = pending.indexOf('\n')) >= 0) {
-      live.feed(pending.slice(0, nl));
-      pending = pending.slice(nl + 1);
-      const written = live.takeWrites();
-      if (written.length) shareAs(written.flatMap((w) => ['--path', w]));
-    }
-  });
-  child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
-  let ended: number | null | undefined;
-  const closed = new Promise<number | null>((resolve) => child.on('close', (code) => resolve((ended = code))));
-  const service = USER_OF[mode];
-  try {
-    const pid = await until('the CLI process', () => {
-      if (ended !== undefined) throw new Error(`the CLI ended at once (${ended}): ${stderr.slice(-2000)} ${stdout.slice(-1000)}`);
-      const r = docker(['exec', '--user', '0', C, 'pgrep', '-u', 'agy', '-o', '-f', `^python3 -I -c import os, sys, time.* ${go} `]);
-      return r.code === 0 && r.stdout.trim();
-    });
-    must(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service, pid]);
-    putAs('runner', go, 'go', 0o644);
-    if (opts.during) {
-      await sleep(3000);
-      await opts.during(pid);
-    }
-    const code = await Promise.race([closed, sleep(240_000).then(() => 'timeout' as const)]);
-    if (code === 'timeout') {
-      child.kill('SIGKILL');
-      throw new Error(`the CLI did not end within 240 s: ${stderr.slice(-2000)}`);
-    }
-    if (opts.share) {
-      shareAs(['--all']);
-      await sharing;
-    }
-    const parser = new AntigravityParser('/workspace');
-    const events: Array<Record<string, any>> = [];
-    for (const line of stdout.split('\n').filter(Boolean)) {
-      parser.feed(line);
-      try {
-        events.push(JSON.parse(line));
-      } catch {
-        /* not a JSON line */
+  const { stdout, stderr, code } = await runCli(C, {
+    user: 'agy',
+    command: inv.command,
+    args,
+    env,
+    service: USER_OF[mode],
+    go: `/tmp/board-agy-go-${process.pid}-${++goes}`,
+    umask: true,
+    onStdout: (c) => {
+      if (!opts.share) return;
+      pending += c;
+      let nl: number;
+      while ((nl = pending.indexOf('\n')) >= 0) {
+        live.feed(pending.slice(0, nl));
+        pending = pending.slice(nl + 1);
+        const written = live.takeWrites();
+        if (written.length) shareAs(written.flatMap((w) => ['--path', w]));
       }
-    }
-    const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
-    const m = /STAND-IN-RESULT: (.*)$/m.exec(result.text ?? '');
-    return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, stderr, code, results: m ? JSON.parse(m[1]!) : [] };
-  } finally {
-    child.kill();
-    docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service]);
-    docker(['exec', '--user', 'runner', C, 'python3', '-I', '-c', 'import os, sys; os.path.exists(sys.argv[1]) and os.remove(sys.argv[1])', go]);
-  }
+    },
+    ...(opts.during ? { during: { afterMs: 3000, run: opts.during } } : {}),
+    atEnd: async () => {
+      if (opts.share) {
+        shareAs(['--all']);
+        await sharing;
+      }
+    },
+  });
+  const parser = new AntigravityParser('/workspace');
+  const events = readEvents(stdout, parser);
+  const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
+  return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, stderr, code, results: standInResults(result.text ?? '') };
 }
 
-const script = (steps: unknown[]) => `Do the steps.\nSTAND-IN-SCRIPT: ${JSON.stringify(steps)}`;
 /** What a command printed: agy's tool output after "Command output:". */
 const printed = (output: string) => (/Command output:\n([\s\S]*)$/.exec(output)?.[1] ?? '').replace(/\r/g, '').replace(/\n+The following is a <SYSTEM_MESSAGE>[\s\S]*$/, '').trim();
-/**
- * The processes of `user` in a table of `ps -ww -eo user:12,pid,ppid,args`, without the exec services.
- * `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width
- * (80 columns on the test machine), and the services' names with it.
- */
-const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-eo\b/.test(l));
-const ownerOf = (file: string) => must(['exec', '--user', 'work', C, 'stat', '-c', '%U', file]).trim();
-const modelLog = () => must(['exec', '--user', 'runner', C, 'cat', '/tmp/model.log']).split('\n').filter(Boolean).map((l) => JSON.parse(l) as { kind: string; tools?: string[]; scripted?: boolean; messages?: number });
+const modelLog = () => readModelLog<{ kind: string; tools?: string[]; scripted?: boolean; messages?: number }>();
 /** What the model gets for a tool that failed or was refused (agy 1.5.17, seen). */
 const failed = (text: string) => `Encountered error in tool execution: ${text}`;
 /** The loopback ports agy listens on, from /proc/net (as work). */
@@ -243,16 +146,10 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       made.images.add(IMAGE);
-      await build();
+      await buildWorkspace(IMAGE);
     }
     made.containers.add(C);
-    docker(['rm', '-f', C]);
-    // The image's own /home and /workspace; no network at all; the start program's exec services
-    // and packet filter rules, and `sleep` where the runner would be.
-    must(['run', '-d', '--name', C, '--network', 'none', ...RIGHTS, '-v', `${path.join(RUNNER_DIR, 'test', 'fixtures', 'stand-in-model')}:/model:ro`, IMAGE, 'sleep', 'infinity']);
-    await until('the exec services', () => docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/work/exec.sock']).code === 0 && docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/quiet/exec.sock']).code === 0, 60_000);
-    must(['exec', '-d', '--user', 'runner', C, 'node', '/model/server.mjs', String(MODEL_PORT), '/tmp/model.log', MODEL_CONTROL]);
-    await until('the stand-in model', () => docker(['exec', '--user', 'runner', C, 'curl', '-sf', `http://127.0.0.1:${MODEL_PORT}/health`]).code === 0, 30_000);
+    await startStandInWorkspace(C, IMAGE, { control: { file: MODEL_CONTROL } });
     // A file of agy's own that no command and no file tool may reach (not a login: the CLI is given
     // none), a link to it in the repo, a link to the home and one to a folder beside the file.
     putAs('agy', CANARY, 'CANARY-OF-AGY\n');
@@ -265,10 +162,7 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
     putAs('work', '/workspace/.git/board-secret', 'GIT-CANARY\n', 0o664);
   }, 30 * 60_000);
 
-  afterAll(() => {
-    for (const c of made.containers) docker(['rm', '-f', c]);
-    for (const i of made.images) docker(['image', 'rm', '-f', i]);
-  }, 5 * 60_000);
+  afterAll(() => removeMade(made), 5 * 60_000);
 
   it('the image: agy\'s shell is board-sh, the real shells are closed to it, root\'s file and the fixed files are root\'s, its workflow interpreter refuses', () => {
     expect(must(['exec', C, 'getent', 'passwd', 'agy']).trim()).toBe('agy:x:1005:1005::/home/agy:/opt/board/shim/bash');

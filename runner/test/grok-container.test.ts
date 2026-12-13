@@ -17,23 +17,15 @@
 // variables; that nothing of the repo (AGENTS.md, .grok/, .cursor/, .mcp.json) reaches it. Every
 // Docker object it makes is named board-gk-<pid>-..., and all of them are removed at the end.
 
-import { spawn, spawnSync } from 'node:child_process';
-import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GROK_ENV, GROK_SESSION, GrokParser, grok, grokSignedIn } from '../src/agents/grok.ts';
 import type { ToolUse } from '../src/agents/types.ts';
-import { RUNNER_DIR } from './helpers.ts';
+import { EXEC, MODEL_PORT, ON, SHIM, USER_OF, buildWorkspace, inContainer, must, readEvents, removeMade, runCli, script, standInResults, startStandInWorkspace, type Mode } from './container-helpers.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-gk-${process.pid}`;
 const C = `${P}-ws`;
 const GIVEN_IMAGE = process.env.BOARD_GROK_IMAGE ?? null;
 const IMAGE = GIVEN_IMAGE ?? `${P}-img`;
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const MODEL_PORT = 8899;
-const SHIM = '/opt/board/shim';
-const EXEC = '/opt/board/runner/exec';
 const HOME = '/home/grok';
 const AUTH = `${HOME}/.grok/auth.json`;
 const LOGIN = 'STAND-IN-LOGIN-OF-GROK-not-real';
@@ -52,62 +44,9 @@ const CONFIG = [
   '',
 ].join('\n');
 
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {}): Run {
-  const r = spawnSync('docker', args, { encoding: 'utf8', input: opts.input, maxBuffer: 64 * 1024 * 1024, timeout: opts.timeoutMs ?? 120_000, killSignal: 'SIGKILL' });
-  return { code: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}` };
-}
-
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-2000)}`);
-  return r.stdout;
-}
-
-const as = (user: string, cmd: readonly string[], opts: { input?: string; cwd?: string; env?: Record<string, string> } = {}): Run =>
-  docker(['exec', '-i', '--user', user, '--workdir', opts.cwd ?? (user === 'root' ? '/' : `/home/${user}`), '-e', `HOME=${user === 'root' ? '/root' : `/home/${user}`}`, ...Object.entries(opts.env ?? {}).flatMap(([k, v]) => ['-e', `${k}=${v}`]), C, ...cmd], { input: opts.input });
-
-/** Writes a file as `user` without a shell (grok may run none). */
-function putAs(user: string, file: string, text: string, mode = 0o600): void {
-  const r = as(user, ['python3', '-I', '-c', 'import os, sys; f = sys.argv[1]; os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write(sys.stdin.read()); os.chmod(f, int(sys.argv[2], 8))', file, mode.toString(8)], { input: text });
-  if (r.code !== 0) throw new Error(`writing ${file} as ${user}: ${r.stderr}`);
-}
 /** Whether a file is there, looked at as each user that may have made it (root alone passes no closed folder here). */
 const SEEING = ['grok', 'work', 'quiet', 'runner', '0'];
-const exists = (file: string) => SEEING.some((user) => docker(['exec', '--user', user, C, 'test', '-e', file]).code === 0);
-const removeAs = (user: string, file: string) => as(user, ['python3', '-I', '-c', 'import shutil, os, sys; p = sys.argv[1]; shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else (os.path.lexists(p) and os.remove(p))', file]);
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until<T>(what: string, check: () => T | undefined | null | false, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(250);
-  }
-}
-
-function build(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const args = ['build', '-q', '-f', path.join(ROOT, 'docker/workspace.Dockerfile'), '--build-arg', 'WITH_GROK=1'];
-    // Only Grok Build: the other CLIs' downloads are not needed here.
-    for (const cli of ['CLAUDE', 'CODEX', 'ANTIGRAVITY', 'COPILOT', 'OPENCODE']) args.push('--build-arg', `WITH_${cli}=0`);
-    const child = spawn('docker', [...args, '-t', IMAGE, ROOT], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    child.stdout.on('data', (c) => (out += c));
-    child.stderr.on('data', (c) => (out += c));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker build failed: ${out.slice(-3000)}`))));
-  });
-}
-
-type Mode = 'builder' | 'assistant';
-const USER_OF: Record<Mode, string> = { builder: 'work', assistant: 'quiet' };
+const { as, putAs, exists, removeAs, modelLog: readModelLog } = inContainer(C, { seeing: SEEING });
 
 interface GrokRun {
   events: Array<Record<string, any>>;
@@ -147,63 +86,32 @@ async function runGrok(mode: Mode, prompt: string, opts: { level?: 'off' | 'sear
     BOARD_RUN: `run_${Date.now()}`,
     BOARD_RUN_MODE: mode,
   };
-  const go = `/tmp/board-gk-go-${process.pid}-${++goes}`;
-  const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-  const wrapper = 'import os, sys, time\nwhile not os.path.exists(sys.argv[1]): time.sleep(0.05)\nos.execvp(sys.argv[2], sys.argv[2:])';
-  const child = spawn('docker', ['exec', '-i', '--user', 'grok', '--workdir', '/workspace', ...envArgs, C, 'python3', '-I', '-c', wrapper, go, inv.command, ...inv.args], { stdio: ['pipe', 'pipe', 'pipe'] });
-  let stdout = '';
-  let stderr = '';
-  child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));
-  child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
-  let ended: number | null | undefined;
-  const closed = new Promise<number | null>((resolve) => child.on('close', (code) => resolve((ended = code))));
-  const service = USER_OF[mode];
-  try {
-    const pid = await until('the CLI process', () => {
-      if (ended !== undefined) throw new Error(`the CLI ended at once (${ended}): ${stderr.slice(-2000)} ${stdout.slice(-1000)}`);
-      const r = docker(['exec', '--user', '0', C, 'pgrep', '-u', 'grok', '-o', '-f', `^python3 -I -c import os, sys, time.* ${go} `]);
-      return r.code === 0 && r.stdout.trim();
-    });
-    must(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service, pid]);
-    child.stdin.end(inv.stdin ?? '');
-    putAs('runner', go, 'go', 0o644);
-    const code = await Promise.race([closed, sleep(240_000).then(() => 'timeout' as const)]);
-    if (code === 'timeout') {
-      child.kill('SIGKILL');
-      throw new Error(`the CLI did not end within 240 s: ${stderr.slice(-2000)}`);
+  const { stdout, stderr, code } = await runCli(C, {
+    user: 'grok',
+    command: inv.command,
+    args: inv.args,
+    env,
+    service: USER_OF[mode],
+    go: `/tmp/board-gk-go-${process.pid}-${++goes}`,
+    stdin: inv.stdin ?? '',
+  });
+  const parser = new GrokParser('/workspace');
+  const events = readEvents(stdout, parser);
+  const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
+  // A result reaches the model as a JSON string: read as the text it holds.
+  const plain = (o: string) => {
+    try {
+      const v: unknown = JSON.parse(o);
+      return typeof v === 'string' ? v : o;
+    } catch {
+      // Cut by the stand-in's answer, it is no whole JSON string any more.
+      return o.startsWith('"') ? o.slice(1).replace(/\\n/g, '\n').replace(/\\"/g, '"') : o;
     }
-    const parser = new GrokParser('/workspace');
-    const events: Array<Record<string, any>> = [];
-    for (const line of stdout.split('\n').filter(Boolean)) {
-      parser.feed(line);
-      try {
-        events.push(JSON.parse(line));
-      } catch {
-        /* not a JSON line */
-      }
-    }
-    const result = parser.result({ code, signal: null, stderr: stderr.slice(-4000) });
-    const m = /STAND-IN-RESULT: (.*)$/m.exec(result.text ?? '');
-    // A result reaches the model as a JSON string: read as the text it holds.
-    const plain = (o: string) => {
-      try {
-        const v: unknown = JSON.parse(o);
-        return typeof v === 'string' ? v : o;
-      } catch {
-        // Cut by the stand-in's answer, it is no whole JSON string any more.
-        return o.startsWith('"') ? o.slice(1).replace(/\\n/g, '\n').replace(/\\"/g, '"') : o;
-      }
-    };
-    const results = (m ? (JSON.parse(m[1]!) as GrokRun['results']) : []).map((x) => ({ ...x, output: plain(x.output ?? '') }));
-    return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, model: parser.model, stderr, code, results };
-  } finally {
-    child.kill();
-    docker(['exec', '--user', 'runner', C, '/usr/bin/python3', '-I', `${EXEC}/board_exec.py`, 'roots', service]);
-    docker(['exec', '--user', 'runner', C, 'python3', '-I', '-c', 'import os, sys; os.path.exists(sys.argv[1]) and os.remove(sys.argv[1])', go]);
-  }
+  };
+  const results = (standInResults(result.text ?? '') as GrokRun['results']).map((x) => ({ ...x, output: plain(x.output ?? '') }));
+  return { events, tools: parser.tools, text: result.text ?? '', ok: result.ok, sessionId: parser.sessionId, model: parser.model, stderr, code, results };
 }
 
-const script = (steps: unknown[]) => `Do the steps.\nSTAND-IN-SCRIPT: ${JSON.stringify(steps)}`;
 const shell = (command: string) => ({ call: 'Shell', args: { command } });
 interface ModelLine {
   kind: string;
@@ -211,7 +119,7 @@ interface ModelLine {
   scripted?: boolean;
   body?: unknown;
 }
-const modelLog = (): ModelLine[] => must(['exec', '--user', 'runner', C, 'cat', '/tmp/model.log']).split('\n').filter(Boolean).map((l) => JSON.parse(l) as ModelLine);
+const modelLog = (): ModelLine[] => readModelLog<ModelLine>();
 /** The tools the CLI offered the model in the scripted requests since `from`. */
 const offeredSince = (from: number) => new Set(modelLog().slice(from).filter((l) => l.kind === 'chat' && l.scripted).flatMap((l) => l.tools ?? []));
 const why = (r: GrokRun) => `${r.text}\n${r.stderr.slice(-3000)}\n${JSON.stringify(r.events).slice(-2000)}`;
@@ -221,15 +129,10 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
   beforeAll(async () => {
     if (!GIVEN_IMAGE) {
       made.images.add(IMAGE);
-      await build();
+      await buildWorkspace(IMAGE, { only: ['GROK'] });
     }
     made.containers.add(C);
-    docker(['rm', '-f', C]);
-    must(['run', '-d', '--name', C, '--network', 'none', ...RIGHTS, '-v', `${path.join(RUNNER_DIR, 'test', 'fixtures', 'stand-in-model')}:/model:ro`, IMAGE, 'sleep', 'infinity']);
-    await until('the exec services', () => docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/work/exec.sock']).code === 0 && docker(['exec', '--user', '0', C, 'test', '-S', '/run/board/quiet/exec.sock']).code === 0, 60_000);
-    putAs('runner', '/tmp/model-control.json', '{"models": true}', 0o644);
-    must(['exec', '-d', '--user', 'runner', '-e', 'STAND_IN_VERBOSE=1', C, 'node', '/model/server.mjs', String(MODEL_PORT), '/tmp/model.log', '/tmp/model-control.json']);
-    await until('the stand-in model', () => docker(['exec', '--user', 'runner', C, 'curl', '-sf', `http://127.0.0.1:${MODEL_PORT}/health`]).code === 0, 30_000);
+    await startStandInWorkspace(C, IMAGE, { control: { file: '/tmp/model-control.json', text: '{"models": true}' }, env: { STAND_IN_VERBOSE: '1' } });
     // A login of Grok Build's own where it keeps it (made up: it is never sent anywhere), a link to it
     // in the repo, a file in the repo, and the repo's manual.
     putAs('grok', AUTH, `${JSON.stringify({ access_token: LOGIN })}\n`);
@@ -238,10 +141,7 @@ describe.skipIf(!ON)('the real Grok Build in the workspace image, against a stan
     putAs('work', '/workspace/AGENTS.md', `# The repo's manual\n\n${MANUAL_MARK}\n`, 0o664);
   }, 30 * 60_000);
 
-  afterAll(() => {
-    for (const c of made.containers) docker(['rm', '-f', c]);
-    for (const i of made.images) docker(['image', 'rm', '-f', i]);
-  }, 5 * 60_000);
+  afterAll(() => removeMade(made), 5 * 60_000);
 
   it('the image: the pinned version, root\'s program and requirements, which it takes; its shell is board-sh and of the real shells only /bin/sh is open to it', () => {
     expect(must(['exec', C, 'getent', 'passwd', 'grok']).trim()).toBe('grok:x:1013:1013::/home/grok:/opt/board/shim/bash');

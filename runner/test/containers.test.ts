@@ -16,11 +16,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { pageEncrypt, pageEncryptSecret, type Jwk } from './agents-helpers.ts';
+import { ON, PREP_RIGHTS, RIGHTS, ROOT, dockerBuild, makeMust, makeUntil, removeMade, sleep, type Run } from './container-helpers.ts';
 import { RUNNER_DIR } from './helpers.ts';
 import { makeCertificates, makeWheel } from './project-host.ts';
 
-const ON = process.env.BOARD_CONTAINER_TEST === '1';
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const P = `board-acc-${process.pid}`;
 const NEW = `${P}-new`;
 const GITSAFETY = `${P}-gitsafety`;
@@ -35,16 +34,6 @@ const CLIS: ReadonlyArray<{ user: string; login: string; text?: string }> = [
   { user: 'agy', login: '.fake-agents/agy.json' },
 ];
 const FAKE_CLI = path.join(RUNNER_DIR, 'test', 'fixtures', 'fake-cli');
-const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
-const PREP_RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER', '--cap-add', 'FSETID', '--security-opt', 'no-new-privileges:true', '--user', '0', '--network', 'none'];
-
-interface Run {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-  /** When it did not return in time: what was still alive in its container (also at the end of stderr). */
-  alive?: string;
-}
 
 const timedOut = (r: { error?: Error }) => (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
 
@@ -104,12 +93,8 @@ function docker(args: string[], opts: { input?: string; timeoutMs?: number } = {
   }
 }
 
-function must(args: string[], opts: { input?: string; timeoutMs?: number } = {}): string {
-  const r = docker(args, opts);
-  // The end of what it said, and all of what was still alive when it did not return in time.
-  if (r.code !== 0) throw new Error(`docker ${args.slice(0, 6).join(' ')} failed (${r.code}): ${(r.stderr || r.stdout).slice(-(2000 + (r.alive?.length ?? 0)))}`);
-  return r.stdout;
-}
+// The end of what it said, and all of what was still alive when it did not return in time.
+const must = makeMust(docker, (r) => (r.stderr || r.stdout).slice(-(2000 + (r.alive?.length ?? 0))));
 
 /** One of scripts/, given 5 minutes; when it does not end in time, the containers it works on are looked at. */
 function runScript(name: string, args: string[], env: NodeJS.ProcessEnv, containers: readonly string[]) {
@@ -118,17 +103,7 @@ function runScript(name: string, args: string[], env: NodeJS.ProcessEnv, contain
   return { ...r, stderr: `${r.stderr ?? ''}\nscripts/${name} did not return within 300 s.\n${containers.map(alive).join('\n')}` };
 }
 
-/** A long docker build, with its output kept only for a failure. */
-function build(args: string[], input?: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', ['build', '-q', ...args], { stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
-    let out = '';
-    child.stdout?.on('data', (c) => (out += c));
-    child.stderr?.on('data', (c) => (out += c));
-    if (input !== undefined) child.stdin?.end(input);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`docker build failed: ${out.slice(-3000)}`))));
-  });
-}
+const build = (args: string[], input?: string) => dockerBuild(args, { input });
 
 const volume = (name: string) => {
   made.volumes.add(name);
@@ -141,17 +116,7 @@ function remove(container: string): void {
   made.containers.delete(container);
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function until<T>(what: string, check: () => T | undefined | null | false | Promise<T | undefined | null | false>, timeoutMs = 30_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await sleep(200);
-  }
-}
+const until = makeUntil({ everyMs: 200 });
 
 const running = (c: string) => docker(['inspect', '-f', '{{.State.Running}}', c]).stdout.trim() === 'true';
 const logs = (c: string) => {
@@ -261,12 +226,7 @@ describe.skipIf(!ON)('who runs as whom, in real containers', () => {
     await until('the mock hub', async () => (await fetch(`${hubUrl}/api/health`).catch(() => null))?.ok);
   }, 40 * 60_000);
 
-  afterAll(() => {
-    for (const c of made.containers) docker(['rm', '-f', c]);
-    for (const v of made.volumes) docker(['volume', 'rm', '-f', v]);
-    for (const n of made.networks) docker(['network', 'rm', n]);
-    for (const i of made.images) docker(['image', 'rm', '-f', i]);
-  }, 5 * 60_000);
+  afterAll(() => removeMade(made, docker), 5 * 60_000);
 
   // ----------------------------------------------------------------------------- the start
 
