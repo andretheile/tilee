@@ -42,6 +42,7 @@ import type { EventBus } from './events.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
+import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
@@ -141,6 +142,8 @@ export interface ServerParts {
   maxPageAccounts: number;
   /** The runners' reports of their secrets: names and times, and their keys. */
   secretReports: SecretReports;
+  /** The mailbox each person connected, as the hub keeps it (server's name and dates); null while MAILBOXES is off. */
+  mailboxes: MailboxStore | null;
   /** Connect scripts in progress, in memory only. */
   connects: ConnectHub;
   /** Push addresses. */

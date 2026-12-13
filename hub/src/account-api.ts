@@ -603,6 +603,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The runner connected with the earlier token goes at once; whatever it reported goes with it.
     server.triggers.disconnect(user.id);
     server.secretReports.forget(user.id);
+    server.mailboxes?.forget(user.id);
     // From the hub, the board is marked for the workspace to take over.
     if (user.workspaceMode === 'hub') server.accounts.moveWorkspace(user.id, 'byo');
     const info = server.accounts.workspaceTokenInfo(user.id);
@@ -626,6 +627,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     server.accounts.revokeWorkspaceToken(user.id);
     server.triggers.disconnect(user.id);
     server.secretReports.forget(user.id);
+    server.mailboxes?.forget(user.id);
     // The hub goes on from the published view, never the draft.
     const move = user.workspaceMode === 'byo' ? server.accounts.moveWorkspace(user.id, 'hub') : null;
     if (move) await boardCameToHub(ctx, user.id, move);

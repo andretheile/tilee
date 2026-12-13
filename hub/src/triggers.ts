@@ -6,7 +6,8 @@
 // nothing else: not the encrypted code of a sign-in, not a chat prompt, not a
 // run token. What a trigger carries is written to the runner's stream once and then
 // forgotten. The same holds for the encrypted value of a secret and the encrypted
-// code of a connection: only the secret's name and the connection's id are kept.
+// code of a connection: only the secret's name and the connection's id are kept; and of the
+// encrypted sign-in of a mailbox: only the server's name.
 
 import { randomUUID } from 'node:crypto';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
@@ -95,6 +96,13 @@ type TriggerRequest =
   /** A value, encrypted for the runner's key; the hub keeps only the name. */
   | ({ type: 'secret-set'; name: string } & EncryptedCode)
   | { type: 'secret-delete'; name: string }
+  /**
+   * The mailbox: its user name and password encrypted for the runner's key with the server's name as
+   * the additional data; the hub keeps the server's name only. Tried once, and forgotten.
+   */
+  | ({ type: 'mail-set'; server: string } & EncryptedCode)
+  | { type: 'mail-test' }
+  | { type: 'mail-delete' }
   /** A widget's connect script, started by the user on the page. */
   | { type: 'connect-start'; connect: string; widget: string }
   | ({ type: 'connect-code'; connect: string } & EncryptedCode)
@@ -178,6 +186,8 @@ export interface TriggerRecord {
   edit?: 'layout' | 'theme' | 'page';
   /** secret-set, secret-delete: the secret's name. */
   name?: string;
+  /** mail-set: the mail server's name. Never the encrypted user name and password. */
+  server?: string;
   /** connect-start, connect-code, connect-cancel: the connection. */
   connect?: string;
   /** agent-check: the check. Never its run tokens. */
@@ -229,6 +239,9 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'secret-delete':
       record.name = trigger.name;
       break;
+    case 'mail-set':
+      record.server = trigger.server;
+      break;
     case 'connect-start':
       record.connect = trigger.connect;
       record.widget = trigger.widget;
@@ -242,6 +255,8 @@ function recordOf(trigger: Trigger): TriggerRecord {
       break;
     case 'sync':
     case 'sleep':
+    case 'mail-test':
+    case 'mail-delete':
     case 'kept-verify':
     case 'tiles':
       break;
