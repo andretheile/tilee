@@ -1468,7 +1468,7 @@ export class Runner {
           result = await this.getReadyToSleep();
           break;
         case 'agent-run':
-          result = this.chat ? await this.startRun(this.chat, trigger) : NO_AGENTS;
+          result = this.chat ? await this.startRun(this.chat, trigger, started) : NO_AGENTS;
           break;
         case 'run-cancel':
           result = this.chat ? await this.chat.cancel(trigger.run) : NO_AGENTS;
@@ -1876,9 +1876,10 @@ export class Runner {
 
   /**
    * `agent-run`. A run of an agent that is paused or whose time is up is not started; it
-   * ends at once with the error kind `unavailable` and a message that says which.
+   * ends at once with the error kind `unavailable` and a message that says which. `received` is
+   * when the trigger arrived, from which the run's timing lines count.
    */
-  private async startRun(chat: Chat, trigger: Trigger): Promise<TriggerResult> {
+  private async startRun(chat: Chat, trigger: Trigger, received: number): Promise<TriggerResult> {
     const agent = trigger.agent;
     if (this.access && isAgentName(agent)) {
       await this.access.whenKnown(agent);
@@ -1887,7 +1888,7 @@ export class Runner {
       const refusal = this.access.refusalSentence(agent);
       if (refusal) return chat.refuse(trigger, failure('unavailable', refusal));
     }
-    return chat.start(trigger);
+    return chat.start(trigger, received);
   }
 
   private async restore(sha: string, widget?: string): Promise<TriggerResult> {
