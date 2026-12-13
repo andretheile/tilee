@@ -502,8 +502,8 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await inBoth(page, 'settings-over', settingsList(page));
 });
 
-test('a job on the tile: start, progress with the note, stop, the last result, start again; a result put away stays away when the page loads again', async ({ world }) => {
-  const { page, runner } = await ready(world, 'job');
+test('a job on the tile: start, progress with the note, stop, the last result, start again; a result put away stays away when the page loads again and on another device', async ({ world }) => {
+  const { page, runner, handle } = await ready(world, 'job');
   const tile = page.locator(pinned('weekly'));
   await tile.hover();
   await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
@@ -549,14 +549,59 @@ test('a job on the tile: start, progress with the note, stop, the last result, s
   await expect(strip.getByRole('button', { name: 'Start again' })).toBeEnabled();
   await inBoth(page, 'job-failed', tile);
 
+  // Another device of the same account shows the result too, until it is put away here: then it goes there without a reload.
+  const other = await world.page(handle);
+  await other.goto('/');
+  const otherStrip = other.locator(pinned('weekly')).getByTestId('tile-job');
+  await expect(otherStrip).toHaveAttribute('data-state', 'failed');
+
   // Put away: gone, and no older result takes its place; still gone once the page has loaded again and knows the jobs.
   await strip.getByRole('button', { name: 'Put this result away' }).click();
   await expect(strip).toHaveCount(0);
+  await expect(otherStrip).toHaveCount(0);
   await page.reload();
   await tile.hover();
   await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
   await expect(page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
   await expect(strip).toHaveCount(0);
+  // Another device that opens the board afterwards does not show it either.
+  const later = await world.page(handle);
+  await later.goto('/');
+  const laterTile = later.locator(pinned('weekly'));
+  await laterTile.hover();
+  await laterTile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await expect(later.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
+  await expect(laterTile.getByTestId('tile-job')).toHaveCount(0);
+});
+
+test('a job\'s result that finished goes from its tile after a day by itself; one that failed stays longer', async ({ world }) => {
+  const { page, runner } = await ready(world, 'jag');
+  await page.clock.install();
+  await page.reload();
+  const tile = page.locator(pinned('weekly'));
+  const strip = tile.getByTestId('tile-job');
+  const startFromList = async (job: string) => {
+    await tile.hover();
+    await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+    await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator(`[data-job="${job}"]`).getByRole('button', { name: 'Start' }).click();
+    return runner.waitForTrigger('job-start', (t) => t.job === job);
+  };
+
+  // Finished: still there a little less than a day later, gone just after.
+  const done = await startFromList('backfill');
+  await runner.jobEvent(done.id, { done: true, ok: true, message: 'Imported 812 runs.' });
+  await expect(strip).toHaveAttribute('data-state', 'done');
+  await page.clock.fastForward(24 * 60 * 60_000 - 2 * 60_000);
+  await expect(strip).toHaveAttribute('data-state', 'done');
+  await page.clock.fastForward(3 * 60_000);
+  await expect(strip).toHaveCount(0);
+
+  // Failed, and by the page's clock a day old as soon as it ends (the page is a day ahead of the hub): it shows.
+  const failed = await startFromList('sync');
+  await runner.jobEvent(failed.id, { done: true, ok: false, message: 'Garmin answered 429: too many requests.' });
+  await expect(strip).toHaveAttribute('data-state', 'failed');
+  await page.clock.fastForward(3 * 60_000);
+  await expect(strip).toHaveAttribute('data-state', 'failed');
 });
 
 test('the list, the strip and a builder\'s request show what a job runs; a job changed after it was shown starts nothing, and is shown again', async ({ world }) => {

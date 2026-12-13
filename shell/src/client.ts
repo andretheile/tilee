@@ -2995,6 +2995,12 @@ export class BoardClient implements DataSource {
     await this.loadJobs();
   }
 
+  /** Puts an ended run's result away on its tile, for every page of the account. */
+  async putAwayJob(id: string): Promise<void> {
+    await this.#call('POST', `/api/jobs/${encodeURIComponent(id)}/put-away`);
+    await this.loadJobs();
+  }
+
   /** The user answers the builder's request: start the job (with their answer to its question, when it asks one), or not now. */
   async answerJobRequest(id: string, start: boolean, input?: string): Promise<void> {
     try {
