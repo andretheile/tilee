@@ -53,7 +53,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY runner/package.json runner/
+COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --filter @tilee/runner
+COPY rules/ rules/
 COPY runner/ runner/
 RUN pnpm --filter @tilee/runner build
 
@@ -499,11 +501,17 @@ RUN groupadd --gid 1100 repo && groupadd --gid 1101 memory \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 
 # The runner, the start program and the exec services, and the template a new workspace starts from.
+# The rules the runner shares with the hub (the workspace package @tilee/rules) are TypeScript that
+# Node runs as it is; Node strips types only outside node_modules, so they lie in /opt/board/rules
+# and the runner's node_modules/@tilee/rules links to them, as pnpm links them in the tree.
 COPY --from=build /src/runner/package.json /opt/board/runner/package.json
 COPY --from=build /src/runner/dist /opt/board/runner/dist
+COPY --from=build /src/rules /opt/board/rules
 COPY runner/exec/ /opt/board/runner/exec/
 COPY workspace-template /opt/board/workspace-template
-RUN chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
+RUN install -d -m 0755 /opt/board/runner/node_modules /opt/board/runner/node_modules/@tilee \
+ && ln -s ../../../rules /opt/board/runner/node_modules/@tilee/rules \
+ && chmod 0755 /opt/board/runner/exec /opt/board/runner/exec/* \
  && python3 -I -c 'import ctypes, socket, os, pty, termios; socket.send_fds; os.pidfd_open' \
  && python3 -I -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' /opt/board/runner/exec/board-prep
 

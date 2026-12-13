@@ -16,7 +16,7 @@
 // the definition and the digest it was made with; it ends after 24 hours, and at once when the job's
 // definition changes.
 //
-// A job may ask the person one thing (`ask`, shared/job-ask.ts). Its question is part of its
+// A job may ask the person one thing (`ask`, rules/job-ask.ts). Its question is part of its
 // definition and digest; the answer goes with the start to the runner as `input`, and the run keeps
 // it, so that the tile shows what was chosen. A builder's request may propose an answer, which the
 // request keeps; the person can change it before they start.
@@ -26,7 +26,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { TriggerHub } from './triggers.ts';
 import { isPlainObject, jobLimitMs } from './validate.ts';
-import { askDigestPart } from './shared/job-ask.ts';
+import { askDigestPart } from '@tilee/rules/job-ask';
 import type { JobDefinition, JobRequest, JobRun, JobState, Said, WidgetJob } from './shared/types.ts';
 
 /** After its limit, a job that said nothing more counts as failed after this much longer. */

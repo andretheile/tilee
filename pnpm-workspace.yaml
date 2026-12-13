@@ -2,4 +2,5 @@ packages:
   - hub
   - shell
   - runner
+  - rules
   - provisioner

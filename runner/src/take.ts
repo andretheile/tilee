@@ -20,13 +20,13 @@
 
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
-import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from './board-rules.ts';
+import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
 import { groupWritable } from './tooling.ts';
 
 // What a take may bring, and its sizes, are rules the hub applies to a take into a board that
-// lives on the hub too: board-rules.ts, one text with the hub's.
-export { TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, candidate, entryShapeProblem } from './board-rules.ts';
+// lives on the hub too: rules/board-rules.ts, the hub's too.
+export { TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, candidate, entryShapeProblem } from '@tilee/rules/board-rules';
 const AVOID_MAX = 1000;
 const TITLE_MAX = 80;
 const ERROR_MAX = 300;

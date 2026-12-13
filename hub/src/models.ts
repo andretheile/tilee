@@ -3,7 +3,7 @@
 // (runner/src/agents/), which confirmed each CLI's flags against its `--help`; correct them here.
 
 import type { DatabaseSync } from 'node:sqlite';
-import { isModelName, modelNameProblem, modelNameText } from './shared/model-names.ts';
+import { isModelName, modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -22,9 +22,9 @@ import {
 } from './shared/types.ts';
 
 /**
- * Whether a name is one `agent` takes. The rule is shared with the runner (shared/model-names.ts).
+ * Whether a name is one `agent` takes. The rule is shared with the runner (rules/model-names.ts).
  */
-export { isModelName } from './shared/model-names.ts';
+export { isModelName } from '@tilee/rules/model-names';
 
 /** Suggestions for the model, and the thinking levels each CLI documents, lowest first. */
 const MODEL_CHOICES: Record<AgentName, ModelChoices> = {

@@ -7,7 +7,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from './shared/model-names.ts';
+import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from '@tilee/rules/model-names';
 import { AGENT_CHOSEN_BY, AGENT_NAMES, AGENT_NAMES_TEXT, INTERNET_LEVELS, isAgentName, saidOf, type AgentChosenBy, type AgentName, type AgentState, type Said } from './shared/types.ts';
 
 const DETAIL_MAX = 200;

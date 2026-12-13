@@ -639,7 +639,7 @@ function validateExtras(name, problems) {
 const SETUP_STEPS_MAX = 6;
 const SETUP_ID_RE = /^[a-z][a-z0-9-]{0,23}$/;
 const SETUP_TITLE_MAX = 80;
-// What does not show as itself: the hub's list (hub/src/shared/project-request.ts, HIDDEN_RANGES).
+// What does not show as itself: the hub's list (rules/project-request.ts, HIDDEN_RANGES).
 const SETUP_HIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{110bd}\u{110cd}\u{13430}-\u{1343f}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e007f}]/u;
 const SETUP_EXAMPLE = '[{ "id": "signin", "title": "Sign in to Example", "does": "connect" }, { "id": "import", "title": "Import your history", "does": "job:import" }]';
 

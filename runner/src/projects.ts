@@ -32,7 +32,7 @@ import { HubError } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { ProjectProxy, HOST_PATTERN, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
-import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from './project-request.ts';
+import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { secretNameProblem } from './secrets.ts';
 
 const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
@@ -1014,7 +1014,7 @@ export class ProjectManager {
 
   /**
    * What goes to the hub is checked first by the same description the hub
-   * checks it with (project-request.ts, a copy of the hub's own), so that a request the hub would
+   * checks it with (rules/project-request.ts, the hub's own), so that a request the hub would
    * refuse is a fault of the runner said here, not a card that never reaches the page.
    */
   private async send(request: Record<string, unknown>): Promise<void> {

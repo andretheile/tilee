@@ -12,7 +12,7 @@ import {
   withoutTile,
 } from '../../shell/src/bundles.ts';
 import { boardCameToHub, takeIntoHubBoard } from '../src/hub-board.ts';
-import * as rules from '../src/shared/board-rules.ts';
+import * as rules from '@tilee/rules/board-rules';
 import { allPinnedWidgets, BOARD_MAX_WIDGETS, hasPinnedWidget, normalizePinnedEntry, type BoardResponse, type PageResponse, type PinnedEntry, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
 import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';

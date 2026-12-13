@@ -3,10 +3,9 @@
 // the look is written into board.json and theme.json, where a new tile goes, what a board.json that
 // cannot be read means, and what a board that goes from the hub to a workspace may hold.
 //
-// One text in two places: hub/src/shared/board-rules.ts and runner/src/board-rules.ts. The runner's
-// image is built from runner/ alone and cannot import the hub's copy; hub/test/board-rules.test.ts
-// compares the two files byte for byte, so that they cannot drift, and holds the hub's and the
-// runner's use of them together. It imports nothing; Buffer is Node's.
+// One text that the hub and the runner both import (the workspace package @tilee/rules);
+// hub/test/board-rules.test.ts holds the runner's use of it together. It imports nothing, so that
+// Node runs it as it is in the hub's image and in a workspace's; Buffer is Node's.
 
 /** A widget's name. */
 export const RULES_WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;

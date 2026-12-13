@@ -38,7 +38,7 @@ import type { AgentName } from './agents/types.ts';
 import { AGENT_USER, EXEC_SCRIPT, pythonCommand, type UserIds } from './exec.ts';
 import { HubUnreachable, type HubClient } from './hub.ts';
 import { WIDGET_NAME } from './limits.ts';
-import { PACKAGE_LOCK_MAX_BYTES } from './project-request.ts';
+import { PACKAGE_LOCK_MAX_BYTES } from '@tilee/rules/project-request';
 import { runMayAsk } from './run-paths.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';

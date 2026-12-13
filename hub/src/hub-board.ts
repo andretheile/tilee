@@ -9,7 +9,7 @@
 // - Each view on its own: the draft and the published view are read, changed and written
 //   apart, so that nothing of the draft ever reaches the published view by an edit; on the hub they
 //   are the same files, and are then changed once and written twice.
-// - The same rules as the runner's: board-rules.ts, one text with the runner's copy.
+// - The same rules as the runner's: rules/board-rules.ts, the one text the runner imports too.
 // - Bounds: the snapshot check runs in a worker, an edit that changes nothing
 //   writes nothing, and each account has 60 edits a minute.
 // - Its history: the last 20 states (hub-history.ts), shown and restored as a workspace's
@@ -55,7 +55,7 @@ import {
   withoutTile,
   withTile,
   type Tile,
-} from './shared/board-rules.ts';
+} from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import { diffSnapshots } from './watcher.ts';
 import { transferOf } from './workers.ts';

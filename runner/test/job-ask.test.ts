@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';
-import { addDays, checkAnswer, readAsk, utcDay, type JobAsk } from '../src/job-ask.ts';
+import { addDays, checkAnswer, readAsk, utcDay, type JobAsk } from '@tilee/rules/job-ask';
 import { jobDigest } from '../src/jobs.ts';
 import { readJob } from '../src/manifest.ts';
 import { createLauncher } from '../src/process.ts';
@@ -41,10 +41,6 @@ const problemOf = (raw: unknown) => {
 };
 
 describe('a job\'s question in widget.json', () => {
-  it('the hub\'s copy is this file, byte for byte', () => {
-    expect(fs.readFileSync(path.join(RUNNER_DIR, '..', 'hub', 'src', 'shared', 'job-ask.ts'), 'utf8')).toBe(fs.readFileSync(path.join(RUNNER_DIR, 'src', 'job-ask.ts'), 'utf8'));
-  });
-
   it('reads a choice and a date, with their labels trimmed', () => {
     expect(readAsk({ ...HOW_FAR, label: '  How far back ' })).toEqual({ ask: HOW_FAR });
     expect(readAsk(FROM_DAY)).toEqual({ ask: FROM_DAY });

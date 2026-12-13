@@ -10,7 +10,7 @@ import { sessionCookieName } from '../src/auth.ts';
 import { HUB_EDITS_PER_MINUTE, boardCameToHub, removeFromHubBoard, seedHubBoard } from '../src/hub-board.ts';
 import { HUB_HISTORY_MAX } from '../src/hub-history.ts';
 import type { JudgedCopy } from '../src/library-check.ts';
-import { formatJson } from '../src/shared/board-rules.ts';
+import { formatJson } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from '../src/shared/theme.ts';
 import { removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
