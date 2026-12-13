@@ -29,7 +29,7 @@ The hub never runs an agent and never runs git. It holds no agent's sign-in and 
 | Source token (`bs_…`) | Another repository's pipeline ([`publishing.md`](publishing.md)) | Publishing exactly the tiles and sites it names into one account; it reads nothing | As a SHA-256 |
 | Provisioner token (`bp_…`) | The provisioner, in its own volume | The provisioner's socket and nothing else | As a SHA-256 |
 | `secret` in the hub's data | The hub | Signs and seals the addresses of tile documents and pictures; a new one makes open tiles reload once | A file in `/data` |
-| Mail relay password, Telegram bot token, metrics token | The hub, from files mounted read-only | What their names say | Never in `.env`, an environment, a log or the hub's data ([`docker/README.md`, "Optional parts"](../docker/README.md#optional-parts)) |
+| Mail relay password, Telegram bot token, metrics token, identity providers' client secrets | The hub, from files mounted read-only | What their names say | Never in `.env`, an environment, a log or the hub's data ([`docker/README.md`, "Optional parts"](../docker/README.md#optional-parts)) |
 
 Passwords are stored with scrypt and a salt of their own; invitation, reset and mail codes only as hashes. Only a person in the page, with a session, can share a tile, change who sees it, allow a routine an agent proposed, allow a site for an embed tile, or make a workspace token of their own: no workspace or run token can.
 
@@ -37,7 +37,7 @@ Passwords are stored with scrypt and a salt of their own; invitation, reset and 
 
 Sign-in cannot stall the hub or lock anyone out: only a few passwords are checked at once, and attempts are limited per client address and per handle and address, never per handle from every address, so that nobody can lock a known handle. The limits count the address a connection comes from, and believe `X-Forwarded-For` only from `TRUSTED_PROXIES`; that is why the proxy's address must be exact ([`docker/README.md`, "Caddy's address"](../docker/README.md#caddys-address)). An IPv6 client counts by its /64.
 
-A state-changing request with the session cookie must carry the page's own `Origin`. With https, the cookie's `__Host-` name keeps a site on a sibling subdomain from planting a session. Passkeys (`PASSKEYS=on`) belong to the address they were made for.
+A state-changing request with the session cookie must carry the page's own `Origin`. With https, the cookie's `__Host-` name keeps a site on a sibling subdomain from planting a session. Passkeys (`PASSKEYS=on`) belong to the address they were made for. Sign-in through an identity provider (`OIDC_FILE`) ties an account to the provider's issuer and subject, never to an address; the hub checks the ID token itself (RS256, PS256, ES256 or EdDSA, issuer, audience, nonce, expiry), and the redirect address to register is `https://BOARD_HOST/api/signin/oidc/<id>/callback` ([`docker/README.md`, "Sign-in with an identity provider"](../docker/README.md#sign-in-with-an-identity-provider)).
 
 ### Tiles and their origin
 

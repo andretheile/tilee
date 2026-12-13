@@ -20,6 +20,7 @@ smtp-password
 telegram-token
 gallery-app-key.pem
 metrics-token
+oidc.json
 privacy.md
 imprint.md
 terms.md

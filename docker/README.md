@@ -376,6 +376,51 @@ It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM
 
 **Switching it off.** Take `compose.telegram.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`. Settings then shows no Telegram; the pairings stay stored; nothing is polled or sent until the file is back. To end the bot itself, `/deletebot` with BotFather.
 
+### Sign-in with an identity provider
+
+People can sign in with an account they have elsewhere, such as Google, Microsoft (a single-tenant issuer), Keycloak, Authentik or Entra ID: any provider of OpenID Connect with a discovery document and ID tokens. It is a further way into an account beside the password: a person signs in with their password, adds "Continue with <provider>" in Settings (asked for the password again), and from then on signs in with either. An account is tied to the provider's identity for the person (its issuer and subject) and to nothing else, never to an address. A new password, by a mail code or a reset link, removes an account's sign-ins through providers, as it removes its passkeys, and the mail says so. Not offered: GitHub (no ID token), Apple, a multi-tenant Microsoft issuer, signing out at the provider.
+
+**At the provider.** Register this server as a web application (a confidential client) and give it the redirect address
+
+```
+https://BOARD_HOST/api/signin/oidc/<id>/callback
+```
+
+with the `id` you give the provider in the file below. It asks for the scopes `openid email`, sends `client_secret_basic` and PKCE (S256). The provider then learns that someone signed in to this server and when; the hub keeps which provider and the provider's id for the person, nothing else. Name the providers in your privacy notice.
+
+**The file.** It holds the client secrets, so it is never in `.env`, an environment, a log or the hub's data. Put it into `oidc.json` next to `compose.yaml`, readable by the hub's user only (`chmod 600`, `sudo chown 1000 oidc.json`):
+
+```json
+{
+  "providers": [
+    {
+      "id": "example",
+      "name": "Example ID",
+      "issuer": "https://id.example.org",
+      "clientId": "board-example-org",
+      "clientSecret": "made-up-secret-from-the-provider",
+      "mailProven": false
+    }
+  ]
+}
+```
+
+- `id`: 1 to 20 lowercase letters, digits and hyphens, starting with a letter or digit; in the redirect address and in the database. Unique in the file; at most 8 providers.
+- `name`: what the sign-in button says after "Continue with", 1 to 40 characters.
+- `issuer`: exactly as the provider names itself in its discovery document (`<issuer>/.well-known/openid-configuration`), an https address without a query or a fragment; a trailing slash matters. Each issuer once.
+- `clientId`, `clientSecret`: what the provider gave for this server.
+- `mailProven` (optional, `false` when left out): your word that an address this provider reports with `email_verified: true` is the person's. It matters only for signing up with a provider, which this version does not offer; an account is never found by an address.
+
+Anything else in the file, a field it does not know, or a file that cannot be read or parsed stops the hub's start with a sentence that names the fix, never a secret.
+
+**Switching it on.** Add `compose.oidc.yaml` to `COMPOSE_FILE`, which mounts the file read-only at `/run/secrets/oidc.json` and sets `OIDC_FILE` to it, and run `scripts/up --no-build`. The hub reads the file at its start: after a change, `scripts/up --no-build` again. A provider taken out of the file keeps its people's sign-ins stored; Settings lists them as not available, and they do not sign in.
+
+| Setting (read only with `compose.oidc.yaml`) | What it does | When not set |
+|---|---|---|
+| `OIDC_FILE` | The providers' file, set by `compose.oidc.yaml` to `/run/secrets/oidc.json`; never set it in `.env` | none: no provider, and the sign-in page offers none |
+
+**What the log shows.** A provider that cannot be reached does not stop the hub: its discovery document is fetched at the first sign-in and kept. `oidc.ready provider=<id>` and `oidc.unreachable provider=<id> reason=<reason>` once per change; `oidc.refused provider=<id> reason=<reason>` when a provider's answer was refused (`discovery_issuer`: the issuer in the file differs from the document's; `aud`: a wrong client id; `alg`: an algorithm other than RS256, PS256, ES256 and EdDSA). It never holds a secret, a code, a token or anything the provider said of a person.
+
 ### Finding widgets by meaning
 
 Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. Nothing leaves the server for this.
