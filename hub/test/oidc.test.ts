@@ -379,8 +379,19 @@ describe('OIDC_FILE', () => {
       ],
     });
     expect(loadConfig({ OIDC_FILE: file }, []).oidc).toBeNull();
-    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://127.0.0.1:8080' })] }))).not.toBeNull();
-    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://localhost' })] }))).not.toBeNull();
+    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://127.0.0.1:8080' })] }), 'http://localhost:4400')).not.toBeNull();
+    expect(parseOidcFile(await write({ providers: [provider({ issuer: 'http://localhost' })] }), 'http://localhost:4400')).not.toBeNull();
+  });
+
+  it('needs PUBLIC_ORIGIN on https, or plain http on localhost or 127.0.0.1', async () => {
+    const file = await write({ providers: [provider()] });
+    const load = (origin: string) => loadConfig({ MODE: 'server', DATA_DIR: '/tmp/unused', OIDC_FILE: file, PUBLIC_ORIGIN: origin }, []).oidc;
+    for (const origin of ['https://board.example.org', 'http://localhost:4400', 'http://127.0.0.1:4400']) expect([origin, load(origin)?.providers.length]).toEqual([origin, 1]);
+    for (const origin of ['http://board.example.org', 'http://192.168.1.5:4400']) {
+      expect(() => load(origin)).toThrow(/OIDC_FILE needs PUBLIC_ORIGIN on https .*docker\/README\.md/);
+    }
+    // Without OIDC_FILE, plain http stays as it is.
+    expect(loadConfig({ MODE: 'server', DATA_DIR: '/tmp/unused', PUBLIC_ORIGIN: 'http://board.example.org' }, []).oidc).toBeNull();
   });
 
   it('anything else stops the start with a sentence that names the fix and never the secret', async () => {
