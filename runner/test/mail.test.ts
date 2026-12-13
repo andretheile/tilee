@@ -309,6 +309,8 @@ describe('the runner\'s mail connection', () => {
     await connect(s, HOST, USER, 'wrong');
     const refused = await s.mail.test();
     expect(refused.ok).toBe(false);
+    expect(s.mail.view()?.refused).toBe(true);
+    expect(body(await s.mail.ask(PEER, run(), '{"op":"folders"}')).error).toMatchObject({ code: 'mail_refused' });
     const again = await s.mail.test();
     expect(again.ok).toBe(false);
     expect(server.logins).toBe(1);

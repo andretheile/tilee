@@ -455,7 +455,11 @@ export class Mail {
     const started = this.now();
     const result = await this.withConnection(c, 'test', {});
     this.opts.log.info('mail.test', { outcome: result.ok ? 'ok' : result.error, ms: this.now() - started });
-    if (!result.ok) return answer(false, failedSentence(result.error));
+    if (!result.ok) {
+      // A refused password is not tried again by an agent either, until the person enters it anew.
+      if (result.error === 'auth') await this.serialized(() => (this.connection === c ? this.persist({ ...c, refusedAt: new Date(this.now()).toISOString() }) : Promise.resolve()));
+      return answer(false, failedSentence(result.error));
+    }
     if (c.refusedAt !== null) await this.serialized(() => (this.connection === c ? this.persist({ ...c, refusedAt: null }) : Promise.resolve()));
     return answer(true, say('mail.test_ok', { server: c.server }));
   }
