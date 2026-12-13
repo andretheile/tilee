@@ -390,6 +390,9 @@ export class Runner {
           ids: this.exec.ids,
           spawner: this.exec.ids?.imap !== undefined ? this.exec.spawner('imap') : null,
           log: this.log,
+          onRefused: () => {
+            this.hub.request('PUT', '/api/workspace/mailbox', { refused: true }).catch((error: unknown) => this.log.warn('mail.refusal-not-told', { error: errorText(error) }));
+          },
         })
       : null;
     const database = this.database;

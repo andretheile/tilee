@@ -23,7 +23,8 @@
 //   open pages (`sites`, `open`): an address could carry a mail's text out.
 // - After the server refused the user name or password, nothing is tried again but a "Test" the
 //   person asks for, until they enter the connection anew: a provider locks an account that keeps
-//   trying. "Test" itself is held to one a minute, and the agents' calls to so many in ten minutes.
+//   trying. A refusal at an agent's call is told to the hub (PUT /api/workspace/mailbox), so that
+//   the page asks for the password anew; one at "Test" the hub reads in the answer. "Test" itself is held to one a minute, and the agents' calls to so many in ten minutes.
 // - The log names the command, its outcome and counts; never an address, a subject, a sender, a
 //   body, a folder's name or anything of the connection but the server's name.
 
@@ -317,6 +318,8 @@ export interface MailOptions {
   bounds?: Partial<MailBounds>;
   log: Logger;
   now?: () => number;
+  /** The server refused the user name or password at an agent's call: the runner tells the hub, for the page. */
+  onRefused?: () => void;
 }
 
 /** What the helper answered, before it is checked. */
@@ -492,9 +495,9 @@ export class Mail {
     const question = mailQuestion(body);
     if ('error' in question) return error(400, 'invalid', question.error);
     const c = this.connection;
-    if (!c) return error(409, 'not_connected', 'No mailbox is connected. The person connects one on the board page (Settings, Connections).');
+    if (!c) return error(409, 'not_connected', 'No mailbox is connected. The person connects one on the board page (Settings, Mailbox).');
     if (c.refusedAt !== null) {
-      return error(409, 'mail_refused', 'The mail server refused the user name or password, so nothing is tried again until the person enters them anew (Settings, Connections). Tell the person.');
+      return error(409, 'mail_refused', 'The mail server refused the user name or password, so nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.');
     }
     if (this.busy) return error(429, 'busy', 'Another mail command is going; run this one when it has ended.');
     const now = this.now();
@@ -509,7 +512,8 @@ export class Mail {
       this.opts.log.warn('mail.call', { run, op: question.op, outcome: result.error, ms });
       if (result.error === 'auth') {
         await this.serialized(() => (this.connection === c ? this.persist({ ...c, refusedAt: new Date(this.now()).toISOString() }) : Promise.resolve()));
-        return error(409, 'mail_refused', 'The mail server refused the user name or password. Nothing is tried again until the person enters them anew (Settings, Connections). Tell the person.');
+        this.opts.onRefused?.();
+        return error(409, 'mail_refused', 'The mail server refused the user name or password. Nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.');
       }
       const failed = FAILED[result.error] ?? FAILED.protocol!;
       return error(failed.status, result.error, failed.message);

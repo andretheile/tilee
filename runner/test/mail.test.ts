@@ -362,13 +362,15 @@ describe('the runner\'s mail connection', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
-  it('after the server refused the password, tries nothing again until the person enters it anew', async () => {
+  it('after the server refused the password, tries nothing again until the person enters it anew, and tells the hub once', async () => {
     const server = await standIn();
-    const s = await setup(server);
+    let told = 0;
+    const s = await setup(server, { onRefused: () => (told += 1) });
     await connect(s, HOST, USER, 'wrong');
     expect(body(await s.mail.ask(PEER, run(), '{"op":"folders"}')).error).toMatchObject({ code: 'mail_refused' });
     expect(body(await s.mail.ask(PEER, run(), '{"op":"folders"}')).error).toMatchObject({ code: 'mail_refused' });
     expect(server.logins).toBe(1);
+    expect(told).toBe(1);
     expect(s.mail.view()?.refused).toBe(true);
     await connect(s);
     expect((await s.mail.ask(PEER, run(), '{"op":"folders"}')).status).toBe(200);
