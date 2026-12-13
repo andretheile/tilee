@@ -6,13 +6,13 @@
 // count what one test does.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext } from '@playwright/test';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail } from '../../hub/test/smtp-stand-in.ts';
 import { FakeRunner } from './fake-runner.ts';
 import { startServerHub, type ServerHub } from './hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from './server.ts';
+import { tempFolder } from './temp.ts';
 
 export interface MailHub {
   server: ServerHub;
@@ -25,7 +25,7 @@ export const PRIVACY_TEXT = '# Privacy on this board\n\nWe keep your e-mail addr
 /** Starts the stand-in relay and a hub that sends through it; with a privacy notice unless `privacy` is null. */
 export async function startMailHub(options: { privacy?: string | null; env?: Record<string, string> } = {}): Promise<MailHub> {
   const relay = await StandInRelay.start();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-mail-'));
+  const dir = tempFolder('pa-e2e-mail-');
   const ca = path.join(dir, 'relay.pem');
   fs.writeFileSync(ca, relay.certificate.cert);
   const password = path.join(dir, 'smtp-password');
