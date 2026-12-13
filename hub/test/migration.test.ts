@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 51', async () => {
-    expect(SCHEMA_VERSION).toBe(51);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 52', async () => {
+    expect(SCHEMA_VERSION).toBe(52);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -367,11 +367,39 @@ describe('step 51: a job\'s result put away', () => {
     ).run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(51);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT id, state, message, ended_at, put_away_at FROM jobs').map((r) => ({ ...(r as object) }))).toEqual([
       { id: '00000000-0000-4000-8000-000000000001', state: 'done', message: 'Imported 3 runs.', ended_at: '2026-12-12T10:05:00.000Z', put_away_at: null },
     ]);
     const fresh = await tempDir('hub-step-51-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 52: sign-in through an identity provider', () => {
+  it('a database at 51 with an account comes to 52 with no identity, takes one per provider and issuer, and loses it with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-52-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 4));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 51 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(52);
+    expect(rows(dataDir, 'SELECT * FROM account_identities')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const insert = after.prepare("INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at) VALUES (?, 'alice', ?, ?, ?, '2026-12-13T00:00:00Z')");
+    insert.run('oi_aaaaaaaaaaaaaaaa', 'example', 'https://id.example.org', 'subject-1');
+    // One per account and provider, one account per issuer and subject.
+    expect(() => insert.run('oi_bbbbbbbbbbbbbbbb', 'example', 'https://id.example.org', 'subject-2')).toThrow(/UNIQUE/);
+    expect(() => insert.run('oi_cccccccccccccccc', 'other', 'https://id.example.org', 'subject-1')).toThrow(/UNIQUE/);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT COUNT(*) AS n FROM account_identities').get()).toEqual({ n: 0 });
+    after.close();
+    const fresh = await tempDir('hub-step-52-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

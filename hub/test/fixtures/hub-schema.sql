@@ -1,4 +1,4 @@
--- user_version 51
+-- user_version 52
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -122,6 +122,12 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_account_addresses_2 on account_addresses
 
 -- index sqlite_autoindex_account_deletions_1 on account_deletions
+
+-- index sqlite_autoindex_account_identities_1 on account_identities
+
+-- index sqlite_autoindex_account_identities_2 on account_identities
+
+-- index sqlite_autoindex_account_identities_3 on account_identities
 
 -- index sqlite_autoindex_agent_access_1 on agent_access
 
@@ -365,6 +371,19 @@ CREATE TABLE account_deletions (
     days        INTEGER,
     lease_owner TEXT,
     lease_until INTEGER
+  ) STRICT;
+
+-- table account_identities on account_identities
+CREATE TABLE account_identities (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    issuer       TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    UNIQUE (issuer, subject),
+    UNIQUE (user_id, provider)
   ) STRICT;
 
 -- table agent_access on agent_access

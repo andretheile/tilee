@@ -426,6 +426,8 @@ describe('nothing is left', () => {
     const db = server.db;
     const { tap } = await fixture(w);
     const filled = fillEveryTable(db, 'quentin', new Set(Object.keys(NAMES_NO_ACCOUNT)));
+    // The sign-ins through identity providers are among them, and go with the account (ON DELETE CASCADE).
+    expect(filled.map((f) => f.table)).toContain('account_identities');
     // Every table that can name an account names quentin now (or was filled), so the scan below sees it go.
     const named = new Set(scanDatabase(db, 'quentin').map((hit) => hit.split('.')[0]!));
     for (const { table } of filled) named.add(table);

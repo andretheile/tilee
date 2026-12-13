@@ -22,6 +22,7 @@ import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
+import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
 import { insertCreateJob } from './provisioning.ts';
 import {
@@ -282,8 +283,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // An address finds the account whose confirmed address it is.
     const named = login.includes('@') ? server.accounts.userByAddress(lookup ?? '') : normalizeHandle(login);
-    // An account being deleted is answered as one that does not exist.
-    const user = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
+    // An account being deleted is answered as one that does not exist, and so is one without a
+    // password (`''`), which signs in only through an identity provider.
+    const found = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
+    const user = found && found.password !== '' ? found : null;
     // An unknown login costs the same time and gives the same answer as a wrong password.
     const checked = await server.passwordChecks.run(async () => verifyPassword(body.password, user?.password ?? (await server.accounts.unknownUserHash())));
     if (checked.busy) return busy(c);
@@ -442,9 +445,9 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     passwordSet(user.id);
     // The own token ended, the board is the hub's again.
     if (reset.move) await boardCameToHub(ctx, user.id, reset.move);
-    // The passkeys ended with them, and a passkey being added in one of
+    // The passkeys and the identities ended with them, and a passkey being added in one of
     // those sessions ends too; the person's address hears of it.
-    passkeysEnded(server, user, reset.passkeysRemoved);
+    signInWaysEnded(server, user, { passkeys: reset.passkeysRemoved, identities: reset.identitiesRemoved });
     if (server.accounts.suspended(user.id)) return suspended(c);
     return signIn(c, user);
   });
@@ -682,13 +685,13 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 }
 
 /**
- * After a password reset by the administrator's link, which removes the passkeys: a registration
- * that waits in one of the ended sessions ends, and when passkeys were removed the person's address
- * hears of it (a reset by a mail code says it in its own mail, codes-api.ts).
+ * After a password reset by the administrator's link, which removes the passkeys and the identities:
+ * a registration that waits in one of the ended sessions ends, and when something was removed the
+ * person's address hears of it (a reset by a mail code says it in its own mail, codes-api.ts).
  */
-function passkeysEnded(server: ServerParts, user: UserRecord, passkeysRemoved: number): void {
+function signInWaysEnded(server: ServerParts, user: UserRecord, removed: { passkeys: number; identities: number }): void {
   server.passkeys?.challenges.forgetPerson(user.id);
-  if (passkeysRemoved === 0) return;
+  const notice = passwordNotice('link', removed);
   const address = server.accounts.address(user.id);
-  if (address) server.mail?.queueNotice('passkeys-ended', address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
+  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
 }

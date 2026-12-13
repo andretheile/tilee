@@ -1131,9 +1131,10 @@ export class AccountStore {
 
   /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
-   * links stop working, and the account's passkeys are removed. Null for an account that is not a person.
+   * links stop working, and the account's passkeys and identities are removed. Null for an account
+   * that is not a person.
    */
-  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       if (!this.person(userId)) return null;
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
@@ -1144,10 +1145,11 @@ export class AccountStore {
       const move = this.#endOwnToken(userId);
       // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
       const user = this.user(userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 
@@ -1175,8 +1177,8 @@ export class AccountStore {
     return row ? { userId: row.user_id } : null;
   }
 
-  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys. Null for a bad code. */
-  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys and identities. Null for a bad code. */
+  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       const reset = this.passwordReset(code);
       if (!reset) return null;
@@ -1185,10 +1187,11 @@ export class AccountStore {
       this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.userId);
       const move = this.#endOwnToken(reset.userId);
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(reset.userId).changes);
       const user = this.user(reset.userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 

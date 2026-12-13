@@ -23,6 +23,7 @@ import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveW
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { apiError } from './http.ts';
+import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
 import { insertCreateJob } from './provisioning.ts';
@@ -496,10 +497,11 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ctx.bus.publish(user.id, { event: 'workspace', data: workspaceStatus(server, user.id) });
     }
     setSessionCookie(c, config, server.accounts.createSession(user.id));
-    // The passkeys ended with the sessions, and the mail says so.
+    // The passkeys and the identities ended with the sessions, and the mail says so.
     server.passkeys?.challenges.forgetPerson(user.id);
     const address = server.accounts.address(user.id);
-    if (address) server.mail?.queueNotice(set.passkeysRemoved > 0 ? 'password-changed-passkeys' : 'password-changed', address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
+    const notice = passwordNotice('code', { passkeys: set.passkeysRemoved, identities: set.identitiesRemoved });
+    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
     return c.json(options.me(user));
   });
 
