@@ -388,7 +388,7 @@ describe('the cookie, the limits and the proxy', () => {
     expect((await browser.api('POST', '/api/me/identities/nobody', { password: PASSWORD })).body.error.code).toBe('unknown_provider');
   });
 
-  it('the limits: 30 starts and 30 callbacks of a valid flow per client address in 15 minutes, and 2 token exchanges at once', async () => {
+  it('the limits: 30 starts and 30 callbacks of a valid flow per client address in 15 minutes, and 8 token exchanges at once', async () => {
     const standIn = await setUp();
     const browser = w().browser();
     for (let i = 0; i < 30; i++) expect((await startSignIn(browser)).status).toBe(200);
@@ -405,9 +405,9 @@ describe('the cookie, the limits and the proxy', () => {
       const answer = where(await callback(shared, await standIn.visit(started.body.url)));
       expect([i, answer]).toEqual([i, i < 30 ? failed('oidc_unknown') : failed('oidc_busy')]);
     }
-    // Three flows at the token endpoint at once, which does not answer: the third is refused at once.
+    // Nine flows at the token endpoint at once, which does not answer: the ninth is refused at once.
     const flows = await Promise.all(
-      [0, 1, 2].map(async () => {
+      Array.from({ length: 9 }, async () => {
         const b = w().browser();
         const started = await startSignIn(b);
         return { b, back: await standIn.visit(started.body.url) };
@@ -415,7 +415,7 @@ describe('the cookie, the limits and the proxy', () => {
     );
     standIn.misbehave.set('/token', 'silent');
     const answers = await Promise.all(flows.map(({ b, back }) => callback(b, back)));
-    expect(answers.map((a) => a.location).sort()).toEqual(['/?signin=oidc_busy', '/?signin=oidc_unreachable', '/?signin=oidc_unreachable']);
+    expect(answers.map((a) => a.location).sort()).toEqual(['/?signin=oidc_busy', ...Array(8).fill('/?signin=oidc_unreachable')]);
   });
 
   it('a provider that does not answer: starting is refused with 502, and the hub goes on', async () => {

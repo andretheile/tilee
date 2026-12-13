@@ -116,8 +116,13 @@ export class OidcFlows {
 /** Flows started per client address in 15 minutes, and callbacks of a valid flow answered. */
 const OIDC_TRIES = 30;
 const OIDC_WINDOW_MS = 15 * 60_000;
-/** Token exchanges at once in the whole hub, as the password's 2 hashes. */
-const OIDC_EXCHANGES = 2;
+/**
+ * Token exchanges at once in the whole hub. An exchange waits for the provider and computes nothing
+ * here, unlike a password's hash, so the bound only keeps a provider that does not answer from
+ * holding many requests open; it is wide enough that people signing in at the same moment while the
+ * provider is slow are not sent away.
+ */
+const OIDC_EXCHANGES = 8;
 
 /**
  * The limits of sign-in through a provider, apart from the password's (limiter.ts); kept in memory
