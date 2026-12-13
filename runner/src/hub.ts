@@ -409,6 +409,11 @@ export class HubClient {
     return this.request('PUT', '/api/workspace/secrets', report);
   }
 
+  /** What mailbox the runner holds (mail.ts): the server's name, since when, whether refused; null for none. */
+  putMailbox(report: { mailbox: { server: string; setAt: string; refused: boolean } | null }): Promise<unknown> {
+    return this.request('PUT', '/api/workspace/mailbox', report);
+  }
+
   /** The one report of a "Check" (check.ts). */
   postCheck(check: string, report: unknown): Promise<unknown> {
     return this.request('POST', `/api/workspace/checks/${encodeURIComponent(check)}`, report);

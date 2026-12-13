@@ -23,8 +23,11 @@
 //   open pages (`sites`, `open`): an address could carry a mail's text out.
 // - After the server refused the user name or password, nothing is tried again but a "Test" the
 //   person asks for, until they enter the connection anew: a provider locks an account that keeps
-//   trying. A refusal at an agent's call is told to the hub (PUT /api/workspace/mailbox), so that
-//   the page asks for the password anew; one at "Test" the hub reads in the answer. "Test" itself is held to one a minute, and the agents' calls to so many in ten minutes.
+//   trying. "Test" itself is held to one a minute, and the agents' calls to so many in ten minutes.
+// - What the runner holds (the server's name, since when, whether refused; never the user name or
+//   the password) goes to the hub when the runner connects and after every change
+//   (PUT /api/workspace/mailbox), and the hub's row follows it: so the page asks for the password
+//   anew after a refusal at an agent's call, and shows what this runner holds after a new token.
 // - The log names the command, its outcome and counts; never an address, a subject, a sender, a
 //   body, a folder's name or anything of the connection but the server's name.
 
@@ -318,8 +321,8 @@ export interface MailOptions {
   bounds?: Partial<MailBounds>;
   log: Logger;
   now?: () => number;
-  /** The server refused the user name or password at an agent's call: the runner tells the hub, for the page. */
-  onRefused?: () => void;
+  /** What the runner holds changed (connected, removed, refused or cleared): the runner reports it to the hub. */
+  onChange?: () => void;
 }
 
 /** What the helper answered, before it is checked. */
@@ -390,6 +393,7 @@ export class Mail {
     if (next === null) {
       await fs.rm(this.opts.file, { force: true });
       this.connection = null;
+      this.opts.onChange?.();
       return;
     }
     const dir = path.dirname(this.opts.file);
@@ -409,6 +413,7 @@ export class Mail {
       throw error;
     }
     this.connection = next;
+    this.opts.onChange?.();
   }
 
   /**
@@ -515,7 +520,6 @@ export class Mail {
       this.opts.log.warn('mail.call', { run, op: question.op, outcome: result.error, ms });
       if (result.error === 'auth') {
         await this.serialized(() => (this.connection === c ? this.persist({ ...c, refusedAt: new Date(this.now()).toISOString() }) : Promise.resolve()));
-        this.opts.onRefused?.();
         return error(409, 'mail_refused', 'The mail server refused the user name or password. Nothing is tried again until the person enters them anew (Settings, Mailbox). Tell the person.');
       }
       const failed = FAILED[result.error] ?? FAILED.protocol!;

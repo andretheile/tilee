@@ -3,11 +3,12 @@
 // password. Never the user name or the password: the page seals them for the runner, the hub relays
 // the bytes (mailboxes-api.ts), and only the runner holds them (runner/src/mail.ts).
 //
-// The row follows the runner's answers: `mail-set` answered ok keeps the server and the time,
-// `mail-delete` answered ok forgets it, `mail-test` marks or clears the refusal, and a runner that
-// says no mailbox is connected makes the hub forget its own. A runner whose agent's use was refused
-// says so on its own path. A new workspace token forgets it (account-api.ts), as the secrets' report:
-// the runner of that token has its own file, or none.
+// The row follows the runner: its report of what it holds, at every connection and after every
+// change (PUT /api/workspace/mailbox), replaces the row, so a runner of a new workspace token shows
+// its own file, or none. Its answers to the mail triggers set the row at once for the page that
+// waits: `mail-set` answered ok keeps the server and the time, `mail-delete` answered ok forgets it,
+// `mail-test` marks or clears the refusal, and a runner that says no mailbox is connected makes the
+// hub forget its own.
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { MailboxInfo, TriggerOutcome } from './shared/types.ts';
@@ -38,9 +39,27 @@ export class MailboxStore {
     return this.#db.prepare('DELETE FROM mailboxes WHERE user_id = ?').run(user).changes > 0;
   }
 
-  /** The server refused the user name or password at an agent's use. Returns whether anything changed. */
+  /** The server refused the user name or password. Returns whether anything changed. */
   refused(user: string): boolean {
     return this.#db.prepare('UPDATE mailboxes SET refused_at = ? WHERE user_id = ? AND refused_at IS NULL').run(this.#iso(), user).changes > 0;
+  }
+
+  /**
+   * The runner's report of what it holds, or null for none: the row becomes that. A refusal keeps
+   * the time the hub first heard of it. Returns whether what the page shows changed.
+   */
+  report(user: string, held: { server: string; setAt: string; refused: boolean } | null): boolean {
+    if (held === null) return this.forget(user);
+    const before = this.get(user);
+    if (before && before.server === held.server && before.setAt === held.setAt && before.refused === held.refused) return false;
+    this.#db
+      .prepare(
+        `INSERT INTO mailboxes (user_id, server, set_at, refused_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET server = excluded.server, set_at = excluded.set_at,
+           refused_at = CASE WHEN excluded.refused_at IS NULL THEN NULL ELSE COALESCE(mailboxes.refused_at, excluded.refused_at) END`,
+      )
+      .run(user, held.server, held.setAt, held.refused ? this.#iso() : null);
+    return true;
   }
 
   /**

@@ -76,7 +76,7 @@ describe('switched off', () => {
     ] as const) {
       expect((await world.api(method, path, { as: 'alice', body })).status, `${method} ${path}`).toBe(404);
     }
-    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { refused: true } })).status).toBe(404);
+    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { mailbox: null } })).status).toBe(404);
     expect(triggers('mail-set')).toEqual([]);
     const options = await world.api<SigninOptions>('GET', '/api/signin/options');
     expect(options.body.mailboxes).toBeUndefined();
@@ -118,7 +118,7 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
       ['PUT', '/api/mailbox', value],
       ['POST', '/api/mailbox/test', undefined],
       ['DELETE', '/api/mailbox', undefined],
-      ['PUT', '/api/workspace/mailbox', { refused: true }],
+      ['PUT', '/api/workspace/mailbox', { mailbox: null }],
     ] as const) {
       const res = await world.api(method, path, { headers: { authorization: `Bearer ${run.runToken as string}` }, body });
       expect(res.status, `${method} ${path}`).toBe(403);
@@ -213,8 +213,16 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
     const huge = await world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...good, pad: 'x'.repeat(9000) } });
     expect(huge.status).toBe(413);
     expect(triggers('mail-set')).toEqual([]);
-    // The runner's own path takes its one sentence and nothing else.
-    for (const body of [{ refused: false }, { refused: true, server: SERVER }, {}]) {
+    // The runner's own path takes its report and nothing else.
+    for (const body of [
+      { refused: true },
+      {},
+      { mailbox: { server: 'IMAP.Example.org', setAt: AT, refused: false } },
+      { mailbox: { server: SERVER, setAt: 'yesterday', refused: false } },
+      { mailbox: { server: SERVER, setAt: AT, refused: 'no' } },
+      { mailbox: { server: SERVER, setAt: AT, refused: false, user: USER } },
+      { mailbox: null, more: 1 },
+    ]) {
       expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body })).status).toBe(400);
     }
   });
@@ -279,15 +287,29 @@ describe('the triggers and what the hub keeps', () => {
     expect(kept()).toEqual([]);
   });
 
-  it("the runner says an agent's use was refused; the page hears it", async () => {
+  const held = (handle: string, mailbox: { server: string; setAt: string; refused: boolean } | null) => world.api('PUT', '/api/workspace/mailbox', { token: handle, body: { mailbox } });
+
+  it("the runner's report of what it holds is the row: a refusal at an agent's use, a mailbox the hub did not know, none; the page hears each", async () => {
     await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', true);
-    const before = mailboxEvents();
-    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { refused: true } })).status).toBe(200);
-    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toMatchObject({ refused: true });
+    let before = mailboxEvents();
+    expect((await held('alice', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
+    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toEqual({ server: SERVER, setAt: AT, refused: true });
     await waitFor(() => (mailboxEvents() > before ? true : undefined));
-    // bob's runner cannot mark alice's.
-    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'bob', body: { refused: true } })).status).toBe(200);
-    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'bob' })).body.mailbox).toBeNull();
+    // The same report again changes nothing, and the time of the refusal stays the first one.
+    const first = kept()[0]!.refused_at;
+    before = mailboxEvents();
+    expect((await held('alice', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
+    expect(kept()[0]!.refused_at).toBe(first);
+    // A runner that holds none: the hub forgets its row.
+    expect((await held('alice', null)).status).toBe(200);
+    expect(kept()).toEqual([]);
+    await waitFor(() => (mailboxEvents() > before ? true : undefined));
+    // One the hub did not know (a runner's file from before a new token): the row follows it.
+    expect((await held('alice', { server: 'imap.example.net', setAt: AT, refused: false })).status).toBe(200);
+    expect(kept()).toEqual([{ user_id: 'alice', server: 'imap.example.net', set_at: AT, refused_at: null }]);
+    // bob's runner reports bob's only.
+    expect((await held('bob', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
+    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toMatchObject({ server: 'imap.example.net', refused: false });
   });
 
   it('Remove forgets it once the runner did; a trigger not answered in time keeps what was there', async () => {
@@ -298,6 +320,32 @@ describe('the triggers and what the hub keeps', () => {
     expect(Object.keys(trigger).sort()).toEqual(['id', 'type']);
     expect(res.body).toEqual({ ok: true, message: '', mailbox: null });
     expect(kept()).toEqual([]);
+  });
+});
+
+describe('a new workspace token', () => {
+  it('the row is what the new runner reports, not a special forgetting', async () => {
+    world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, config: { mailboxes: true, workspaceMode: 'byo' } });
+    world.addUser('alice');
+    world.separateUsers('alice');
+    key = runnerKey();
+    runner = await world.runner('alice');
+    await report();
+    await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', true);
+    const kept = () => world.hub.context.server!.db.prepare('SELECT * FROM mailboxes').all();
+    world.hub.context.server!.db.prepare("UPDATE users SET password = ?, workspace_mode = 'byo' WHERE id = 'alice'").run(await hashPassword('the account password of alice'));
+    const made = await world.api('POST', '/api/me/workspace/token', { as: 'alice', body: { password: 'the account password of alice' } });
+    expect(made.status, made.text).toBe(201);
+    // The runner of the old token is gone; until the new one reports, the hub keeps what it had.
+    expect(kept()).toHaveLength(1);
+    const token = (made.body as { token: string }).token;
+    const held = (mailbox: unknown) => world.api('PUT', '/api/workspace/mailbox', { headers: { authorization: `Bearer ${token}` }, body: { mailbox } });
+    // The new runner's file still holds it: the page shows it.
+    expect((await held({ server: SERVER, setAt: AT, refused: false })).status).toBe(200);
+    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toEqual({ server: SERVER, setAt: AT, refused: false });
+    // A runner without one: the page shows none.
+    expect((await held(null)).status).toBe(200);
+    expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toBeNull();
   });
 });
 
@@ -328,7 +376,7 @@ describe('the account goes, and what nobody may find', () => {
     const { res } = await played(world.api('PUT', '/api/mailbox', { as: 'alice', body }), 'mail-set', true);
     const answers = [JSON.stringify(res.body)];
     answers.push(JSON.stringify((await played(world.api('POST', '/api/mailbox/test', { as: 'alice' }), 'mail-test', false, SERVER_WORDS)).res.body));
-    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { refused: true } })).status).toBe(200);
+    expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { mailbox: { server: SERVER, setAt: AT, refused: true } } })).status).toBe(200);
     const db = world.hub.context.server!.db;
     expect(db.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 1 });
     // The pending triggers keep the server's name only.

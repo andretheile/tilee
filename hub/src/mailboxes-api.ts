@@ -9,7 +9,7 @@
 //   PUT    /api/mailbox             connects it, or replaces the one there (session): `mail-set`
 //   POST   /api/mailbox/test        one try of it (session): `mail-test`
 //   DELETE /api/mailbox             forgets it (session): `mail-delete`
-//   PUT    /api/workspace/mailbox   the runner: the server refused it at an agent's use (workspace token)
+//   PUT    /api/workspace/mailbox   the runner: what it holds, at every connection and after every change (workspace token)
 //
 // Each of the person's paths waits for the runner's answer (at most the triggers' 60 seconds) and
 // answers with it and with what the hub keeps then. Only a session reaches them (auth.ts), only for the
@@ -41,7 +41,21 @@ export const MAILBOX_LIMIT: CodeLimit = {
 /** The whole request: the server's name, the sealed bytes in base64url, the page's key and the iv. */
 export const MAILBOX_BODY_MAX = 8 * 1024;
 
-const refusedSchema = z.strictObject({ refused: z.literal(true, { error: 'refused must be true' }) }, { error: 'expected { "refused": true } and nothing else' });
+const reportSchema = z.strictObject(
+  {
+    mailbox: z
+      .strictObject(
+        {
+          server: z.string().regex(MAIL_SERVER_PATTERN, { error: 'server is a host name in lower case, such as imap.example.org' }),
+          setAt: z.iso.datetime({ offset: true, error: 'setAt must be an ISO 8601 date and time with a time zone' }),
+          refused: z.boolean({ error: 'refused must be true or false' }),
+        },
+        { error: 'mailbox is { "server", "setAt", "refused" } and nothing else' },
+      )
+      .nullable(),
+  },
+  { error: 'expected { "mailbox": { "server", "setAt", "refused" } | null } and nothing else' },
+);
 
 export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server?.mailboxes) return;
@@ -135,12 +149,13 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
     return relay(c, user, server.triggers.send(user, { type: 'mail-delete' }));
   });
 
-  // The runner: an agent's use was refused by the server, so the page asks for the password anew.
+  // The runner: what it holds. The hub's row follows it, also a refusal at an agent's use (the page
+  // then asks for the password anew) and, after a new workspace token, the new runner's file or none.
   app.put('/api/workspace/mailbox', bodyLimit({ maxSize: 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 1 KB') }), async (c) => {
-    const body = await readBody(c, refusedSchema);
+    const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    if (mailboxes.refused(user)) bus.publish(user, { event: 'mailbox', data: {} });
+    if (mailboxes.report(user, body.mailbox)) bus.publish(user, { event: 'mailbox', data: {} });
     return c.json({ ok: true });
   });
 }

@@ -9,6 +9,7 @@ import { HubClient } from '../src/hub.ts';
 import { createLauncher } from '../src/process.ts';
 import { Runner, type RunnerTimings } from '../src/runner.ts';
 import { TEMPLATE_DIR, cleanupTmp, commitAll, git, gitEnv, initRepo, memoryLogger, tmpDir, until, write, writeWorkspace } from './helpers.ts';
+import { pageEncryptMail } from './agents-helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
 // streamIdleMs is longer than the mock hub's keep-alive (25 s), as in production; the test of a dead
@@ -334,6 +335,55 @@ execFileSync(process.execPath, [cli, 'data', 'set', 'clock', '-'], { input: JSON
       const outcome = await hub.sendTrigger('ann', { type } as never).outcome;
       expect(outcome).toMatchObject({ ok: false, message: 'This workspace is not set up to read mail; it needs an update by your administrator.', messageSaid: { code: 'mail.not_set_up' } });
     }
+  });
+
+  it('reports the mailbox it holds when it connects and after every change; a runner of a new token reports its file; a hub without mailboxes is no failure', async () => {
+    const hub = await startHub({ mailboxes: true, secretsNeedProtection: false });
+    const { dir, env } = workspace();
+    const home = tmpDir('mail-home-');
+    const start = async (token: string, on: MockHub = hub) => {
+      const log = memoryLogger();
+      const runner = new Runner({
+        dir,
+        git: new Git(dir, env),
+        hub: new HubClient(on.url, token),
+        log,
+        launch: createLauncher({ ...env, BOARD_HUB_URL: on.url, BOARD_TOKEN: token }),
+        timings: FAST,
+        secretsFile: path.join(home, '.board', 'secrets.json'),
+        mail: { file: path.join(home, '.board', 'mail.json'), withoutUsers: true },
+      });
+      await runner.start();
+      cleanups.push(() => runner.stop());
+      return { runner, log };
+    };
+    const first = await start(hub.issueToken('ann'));
+    const ann = hub.user('ann');
+    // At its connection: none.
+    await hub.waitFor(() => ann.mailbox === null && ann.secrets, 5000, 'first report');
+    const sealed = await pageEncryptMail(ann.secrets!.publicKey, 'imap.example.org', 'ann@example.org', 'made-up-password');
+    expect(await hub.sendTrigger('ann', { type: 'mail-set', server: 'imap.example.org', ...sealed } as never).outcome).toMatchObject({ ok: true });
+    await hub.waitFor(() => ann.mailbox?.server === 'imap.example.org', 5000, 'report after mail-set');
+    expect(ann.mailbox).toEqual({ server: 'imap.example.org', setAt: expect.any(String), refused: false });
+    expect(JSON.stringify(ann.mailbox)).not.toContain('made-up-password');
+    const setAt = ann.mailbox!.setAt;
+    await first.runner.stop();
+
+    // A runner of a new token, with the same file: it reports what it holds, the hub forgot nothing on its own.
+    await start(hub.issueToken('bea'));
+    const bea = hub.user('bea');
+    await hub.waitFor(() => bea.mailbox, 5000, 'report of the new runner');
+    expect(bea.mailbox).toEqual({ server: 'imap.example.org', setAt, refused: false });
+    expect(await hub.sendTrigger('bea', { type: 'mail-delete' } as never).outcome).toMatchObject({ ok: true });
+    await hub.waitFor(() => bea.mailbox === null, 5000, 'report after mail-delete');
+
+    // A hub without mailboxes has no such path: the other uploads go on.
+    const plain = await startHub({ secretsNeedProtection: false });
+    const third = await start(plain.issueToken('cai'), plain);
+    const cai = plain.user('cai');
+    await plain.waitFor(() => cai.secrets && cai.snapshots.draft && cai.history && third.log.has('upload.mailbox'), 5000, 'uploads without mailboxes');
+    expect(cai.mailboxReports).toBe(0);
+    expect(third.log.events.filter((e) => e.level !== 'info' && /upload/.test(e.event))).toEqual([]);
   });
 
   it('a bad file never stops it', async () => {

@@ -381,18 +381,22 @@ describe('the runner\'s mail connection', () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
-  it('after the server refused the password, tries nothing again until the person enters it anew, and tells the hub once', async () => {
+  it('after the server refused the password, tries nothing again until the person enters it anew; each change is told for the report to the hub', async () => {
     const server = await standIn();
     let told = 0;
-    const s = await setup(server, { onRefused: () => (told += 1) });
+    const s = await setup(server, { onChange: () => (told += 1) });
     await connect(s, HOST, USER, 'wrong');
+    expect(told).toBe(1);
     expect(body(await s.mail.ask(PEER, run(), '{"op":"folders"}')).error).toMatchObject({ code: 'mail_refused' });
     expect(body(await s.mail.ask(PEER, run(), '{"op":"folders"}')).error).toMatchObject({ code: 'mail_refused' });
     expect(server.logins).toBe(1);
-    expect(told).toBe(1);
+    expect(told).toBe(2);
     expect(s.mail.view()?.refused).toBe(true);
     await connect(s);
+    expect(told).toBe(3);
     expect((await s.mail.ask(PEER, run(), '{"op":"folders"}')).status).toBe(200);
+    await s.mail.remove();
+    expect(told).toBe(4);
   });
 
   it('refuses a caller that may not read mail before anything is asked', async () => {

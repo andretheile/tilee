@@ -68,7 +68,7 @@ import { WorkspaceWatcher } from './watcher.ts';
 import { SiteUploads, SitesWatcher } from './sites.ts';
 import { historyBody, type HistoryBody } from './widget-history.ts';
 
-type UploadKind = 'draft' | 'published' | 'tile-runs' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'projects';
+type UploadKind = 'draft' | 'published' | 'tile-runs' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'mailbox' | 'projects';
 
 /** How long refresh scripts wait for the first upload round when the hub cannot be reached. */
 const SCHEDULER_GRACE_MS = 10_000;
@@ -79,7 +79,7 @@ const SCHEDULER_GRACE_MS = 10_000;
  * that no stop comes after this.
  */
 const SLEEP_READY_MS = 2 * 60_000;
-const KINDS: UploadKind[] = ['draft', 'published', 'tile-runs', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'projects'];
+const KINDS: UploadKind[] = ['draft', 'published', 'tile-runs', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'mailbox', 'projects'];
 /** How long a take waits for the draft upload before it answers (as an edit from the page does). */
 const TAKE_UPLOAD_WAIT_MS = 10_000;
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -271,7 +271,7 @@ export class Runner {
 
   private readonly dirty = new Set<UploadKind>();
   /** Hash of what the hub has for each snapshot, to skip uploads that would change nothing. */
-  private readonly uploaded: { draft?: string; published?: string; history?: string; agents?: string; secrets?: string } = {};
+  private readonly uploaded: { draft?: string; published?: string; history?: string; agents?: string; secrets?: string; mailbox?: string } = {};
   private head: string | null = null;
   /** The latest commit when it has a file over a limit and was therefore not published. */
   private publishBlocked: { commit: string; skipped: Skipped[] } | null = null;
@@ -390,9 +390,7 @@ export class Runner {
           ids: this.exec.ids,
           spawner: this.exec.ids?.imap !== undefined ? this.exec.spawner('imap') : null,
           log: this.log,
-          onRefused: () => {
-            this.hub.request('PUT', '/api/workspace/mailbox', { refused: true }).catch((error: unknown) => this.log.warn('mail.refusal-not-told', { error: errorText(error) }));
-          },
+          onChange: () => this.mark('mailbox'),
         })
       : null;
     const database = this.database;
@@ -894,6 +892,7 @@ export class Runner {
     delete this.uploaded.history;
     delete this.uploaded.agents;
     delete this.uploaded.secrets;
+    delete this.uploaded.mailbox;
     this.offersKnown = null;
     this.tileRunsKnown = null;
     this.sites.forget();
@@ -1176,6 +1175,22 @@ export class Runner {
         await this.hub.putSecrets(report);
         this.uploaded.secrets = key;
         this.log.info('upload.secrets', { count: report.secrets.length });
+        return;
+      }
+      case 'mailbox': {
+        if (!this.mail) return;
+        // The server's name, since when and whether refused; never the user name or the password.
+        const report = { mailbox: this.mail.view() };
+        const key = JSON.stringify(report);
+        if (key === this.uploaded.mailbox) return;
+        try {
+          await this.hub.putMailbox(report);
+        } catch (error) {
+          // A hub whose operator has not switched mailboxes on has no such path: nothing to report.
+          if (!(error instanceof HubError && error.status === 404)) throw error;
+        }
+        this.uploaded.mailbox = key;
+        this.log.info('upload.mailbox', { connected: report.mailbox !== null });
         return;
       }
       case 'agents': {
@@ -1939,6 +1954,7 @@ export class Runner {
     this.tileRunsKnown = null;
     this.sites.forget();
     delete this.uploaded.secrets;
+    delete this.uploaded.mailbox;
     delete this.uploaded.draft;
     delete this.uploaded.published;
     delete this.uploaded.history;
