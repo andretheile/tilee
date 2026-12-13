@@ -53,6 +53,7 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import board_exec  # noqa: E402  (disk_use)
+from board_fs import Refused  # noqa: E402
 
 COMMIT = re.compile(r'^[0-9a-f]{40}([0-9a-f]{24})?$')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
@@ -87,13 +88,6 @@ ARGS_MAX = PACKAGE_LOCK_MAX_BYTES + 64 * 1024
 LOCK_FILES = ('requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
 LICENCE_NAMES = re.compile(r'^(licen[cs]e|copying|unlicen[cs]e)([.-][a-z0-9.-]+)?$', re.I)
 GIT_ENV_KEEP = ('PATH', 'LANG')
-
-
-class Refused(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 def answer(obj):

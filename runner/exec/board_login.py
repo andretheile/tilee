@@ -30,12 +30,10 @@ import pwd
 import stat
 import sys
 
-DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from board_fs import DIR_FLAGS, Refused, lstat_at  # noqa: E402
+
 FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
-
-
-class Refused(Exception):
-    pass
 
 
 class Login:
@@ -51,13 +49,6 @@ class Login:
         self.file = file
         self.max_bytes = max_bytes
         self.decide = decide
-
-
-def lstat_at(parent, name):
-    try:
-        return os.lstat(name, dir_fd=parent)
-    except FileNotFoundError:
-        return None
 
 
 def walk(home, folders):

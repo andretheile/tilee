@@ -42,6 +42,9 @@ import stat
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from board_fs import DIR_FLAGS, mounted  # noqa: E402
+
 HOME = '/home'
 REPO = '/workspace'
 MARKER = os.path.join(HOME, '.board-homes')
@@ -239,9 +242,6 @@ def ensure_memory(memory_gid):
 
 # --------------------------------------------------------------------------- forward
 
-DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-
-
 def open_folder(parent_fd, name, owner=None, mode=0o700):
     """A folder in parent_fd, opened without following a link; made (for owner) when missing."""
     try:
@@ -315,14 +315,6 @@ def fix_homes(homes):
                 os.close(fd)
     finally:
         os.close(home_fd)
-
-
-def mounted(path):
-    try:
-        with open('/proc/self/mountinfo') as f:
-            return any(len(line.split()) > 4 and line.split()[4] == path for line in f)
-    except OSError:
-        return False
 
 
 def prepare_files():
