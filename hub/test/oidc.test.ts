@@ -3,6 +3,7 @@
 // and each way a token, a discovery document or an answer is refused, one at a time. Then the rules
 // of OIDC_FILE.
 
+import { sign } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -184,6 +185,57 @@ describe('an ID token', () => {
       standIn.keys.push(stranger);
       expect(await check(token, c)).toBe('ok subject-of-anna');
       expect(standIn.count('/jwks')).toBe(3);
+    });
+
+    it('an RSA key of fewer than 2048 bits', async () => {
+      standIn.keys = [makeKey('RS256', 'small', 1024)];
+      expect(await check(standIn.idToken(good()))).toBe('key');
+    });
+
+    it('a key meant for encryption is never a candidate', async () => {
+      const enc = makeKey('RS256', 'enc');
+      standIn.keys = [{ ...enc, jwk: { ...enc.jwk, use: 'enc' } }];
+      expect(await check(standIn.idToken(good()))).toBe('kid');
+      // Beside a signing key, a token without kid takes the signing key.
+      const sig = makeKey('RS256', 'sig');
+      standIn.keys = [sig, { ...enc, jwk: { ...enc.jwk, use: 'enc' } }];
+      standIn.header = ({ kid: _, ...header }) => header;
+      expect(await check(standIn.idToken(good(), sig), client())).toBe('ok subject-of-anna');
+      expect(await check(standIn.idToken(good(), enc), client())).toBe('signature');
+    });
+
+    it('a key whose alg differs from the token\'s', async () => {
+      const rsa = makeKey('RS256', 'rsa');
+      standIn.keys = [{ ...rsa, jwk: { ...rsa.jwk, alg: 'PS256' } }];
+      expect(await check(standIn.idToken(good()))).toBe('key');
+    });
+
+    it('the same kid twice in the JWKS', async () => {
+      standIn.keys = [makeKey('RS256', 'twice'), makeKey('RS256', 'twice')];
+      expect(await check(standIn.idToken(good()))).toBe('kid');
+    });
+
+    it('an ES256 signature that is not 64 bytes', async () => {
+      const ec = makeKey('ES256', 'ec');
+      standIn.keys = [ec];
+      const [h, p] = standIn.idToken(good()).split('.');
+      // The same signature in DER, as JWS never writes it, and the right one cut short or made longer.
+      const der = sign('sha256', Buffer.from(`${h}.${p}`, 'ascii'), { key: ec.privateKey, dsaEncoding: 'der' });
+      const raw = sign('sha256', Buffer.from(`${h}.${p}`, 'ascii'), { key: ec.privateKey, dsaEncoding: 'ieee-p1363' });
+      expect(await check(`${h}.${p}.${raw.toString('base64url')}`)).toBe('ok subject-of-anna');
+      for (const signature of [der, raw.subarray(0, 63), Buffer.concat([raw, Buffer.alloc(1)])]) expect([signature.length, await check(`${h}.${p}.${signature.toString('base64url')}`)]).toEqual([signature.length, 'signature']);
+    });
+
+    it('a wrong azp with a single aud', async () => {
+      expect(await check(standIn.idToken(good({ azp: 'another-client' })))).toBe('azp');
+      expect(await check(standIn.idToken(good({ azp: standIn.clientId })))).toBe('ok subject-of-anna');
+    });
+
+    it('an iat or an nbf in the future beyond the leeway, each on its own', async () => {
+      const now = Math.floor(clock / 1000);
+      expect(await check(standIn.idToken(good({ iat: now + 61 })))).toBe('iat');
+      expect(await check(standIn.idToken(good({ nbf: now + 61 })))).toBe('nbf');
+      expect(await check(standIn.idToken(good({ iat: now + 59, nbf: now + 59 })))).toBe('ok subject-of-anna');
     });
 
     it('an auth_time that is no number', async () => {
