@@ -127,7 +127,7 @@ export interface HubOptions {
   loginGraceMs?: number;
   /** How long a check of an agent may take before it is given up (tests shorten it). */
   checkTimeoutMs?: number;
-  /** Where the hub logs that a sign-in or a connection started and ended (tests listen). */
+  /** Where the hub logs that a sign-in or a connection started and ended, and that a chat run went to the runner (tests listen). */
   log?: (line: string) => void;
   /** How long a connect script may run, and how long the hub then waits for the runner (tests shorten both). */
   connectLimitMs?: number;
@@ -406,6 +406,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     tileChatGone: (user, files) => {
       for (const id of files) parts.uploads.delete(user, id);
     },
+    log: options.log,
     staleMs: options.runStaleMs,
     sweepMs: options.runSweepMs,
   });
