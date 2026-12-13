@@ -20,6 +20,11 @@ import {
   THEME_STYLES,
   TILE_OPACITY_MIN,
   WIDGET_NAME_PATTERN,
+  CONNECTOR_NAME_PATTERN,
+  MAX_REACHES,
+  REACH_LABEL_MAX,
+  REACH_NAME_PATTERN,
+  type WidgetReach,
   WIDGET_REF_PATTERN,
   embedHost,
   isLibraryId,
@@ -150,6 +155,9 @@ const manifestSchema = z.object(
     from: z.unknown().optional(),
     // True or left out; anything else is a warning below, and ignored.
     people: z.unknown().optional(),
+    // Where the refresh script runs, and the places it reaches; checked by runsAtOf() below.
+    runsAt: z.unknown().optional(),
+    reaches: z.unknown().optional(),
     kind: z.enum(['widget', 'embed', 'site'], { error: 'must be "widget", "embed" or "site"' }).optional(),
     // The folder under sites/ that a site's tile shows.
     site: z
@@ -638,7 +646,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
     return null;
   }
-  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people'], file, '', problems);
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches'], file, '', problems);
 
   const data = parsed.data;
   // Only the manifest's word that the tile is made for it; it switches nothing on.
@@ -656,6 +664,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
       problems.push(problemOf('warning', file, say('problem.site_no_data')));
     }
     if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
+    if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
     const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...DEFAULT_SITE_SIZE }, dataVersion: 1, kind: 'site', site: data.site };
     if (data.description !== undefined) manifest.description = data.description;
     return manifest;
@@ -692,6 +701,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     manifest.kind = 'embed';
     manifest.embed = { url: data.embed.url };
     if (data.setup !== undefined) problems.push({ level: 'warning', file, message: SETUP_NOT_READ });
+    if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
     return manifest;
   }
   if (data.project !== undefined) manifest.project = data.project;
@@ -720,7 +730,69 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
   if (jobs) manifest.jobs = jobs;
   const setup = setupOf(data.setup, manifest, file, problems);
   if (setup) manifest.setup = setup;
+  const runsAt = runsAtOf(raw as Record<string, unknown>, manifest, file, problems);
+  if (runsAt) {
+    manifest.runsAt = runsAt;
+    // A connector never wakes the workspace: it runs whether or not the workspace sleeps.
+    if (manifest.refresh?.whileAsleep) {
+      delete manifest.refresh.whileAsleep;
+      problems.push(problemOf('warning', file, say('problem.runs_at_while_asleep')));
+    }
+  }
   return manifest;
+}
+
+/**
+ * `"runsAt": "<connector>"` and `"reaches": [{ "name", "label" }]`: the refresh script runs at
+ * that connector of the account, never in the workspace, and reaches the places the person gives an
+ * address for. A name that is not a connector's is an error, and the script runs nowhere (the
+ * runner leaves out every widget.json with `runsAt`). Whatever a connector does not run (a database,
+ * the file space, a project, a connect script, jobs) and a list of places that is not one are errors
+ * too: the tile is `refused`, and its script runs nowhere until they go.
+ */
+function runsAtOf(raw: Record<string, unknown>, manifest: WidgetManifest, file: string, problems: Problem[]): WidgetManifest['runsAt'] | null {
+  if (raw.runsAt === undefined) {
+    if (raw.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.reaches_without_runs_at')));
+    return null;
+  }
+  if (typeof raw.runsAt !== 'string' || !CONNECTOR_NAME_PATTERN.test(raw.runsAt)) {
+    problems.push(problemOf('error', file, say('problem.runs_at_name')));
+    return null;
+  }
+  if (!manifest.refresh) {
+    problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
+    return null;
+  }
+  const refusedFor: string[] = [];
+  const refuse = (code: Parameters<typeof say>[0]) => {
+    problems.push(problemOf('error', file, say(code)));
+    refusedFor.push(code);
+  };
+  const refresh = raw.refresh as Record<string, unknown>;
+  if (refresh.database === true) refuse('problem.runs_at_database');
+  if (refresh.files === true) refuse('problem.runs_at_files');
+  if (raw.project !== undefined) refuse('problem.runs_at_project');
+  if (raw.connect !== undefined) refuse('problem.runs_at_connect');
+  if (raw.jobs !== undefined) refuse('problem.runs_at_jobs');
+  if (raw.queries !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_queries')));
+  const reaches = reachesOf(raw.reaches);
+  if (reaches === null) refuse('problem.runs_at_reaches');
+  return { connector: raw.runsAt, reaches: reaches ?? [], ...(refusedFor.length ? { refused: true as const, refusedFor } : {}) };
+}
+
+/** `reaches`: absent or a list of at most 8 `{ "name", "label" }`, each name once; null when it is not one. */
+function reachesOf(raw: unknown): WidgetReach[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_REACHES) return null;
+  const out: WidgetReach[] = [];
+  for (const item of raw) {
+    if (!isPlainObject(item) || Object.keys(item).some((k) => k !== 'name' && k !== 'label')) return null;
+    const { name, label } = item as { name?: unknown; label?: unknown };
+    if (typeof name !== 'string' || !REACH_NAME_PATTERN.test(name) || out.some((r) => r.name === name)) return null;
+    if (typeof label !== 'string' || !label.trim() || [...label].length > REACH_LABEL_MAX || /[\u0000-\u001f\u007f]/.test(label)) return null;
+    out.push({ name, label: label.trim() });
+  }
+  return out;
 }
 
 const SETUP_NOT_READ = 'setup is read only for a tile with a page of its own; it is ignored';

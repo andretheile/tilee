@@ -54,6 +54,7 @@ import { WaitingForWorkspace } from './Waking.tsx';
 const SEND_AFTER_MS = 600;
 
 const STYLE_TEXT: Record<ThemeStyle, { name: () => string; text: () => string }> = {
+  calm: { name: () => t('Calm'), text: () => t('Clear to read, quiet lines') },
   atelier: { name: () => t('Atelier'), text: () => t('Ceramic stone and terracotta') },
   clean: { name: () => t('Clean'), text: () => t('Calm and plain') },
   paper: { name: () => t('Paper'), text: () => t('Warm paper and ink') },
@@ -81,11 +82,12 @@ const FONTS: { value: ThemeFont; label: () => string }[] = [
   { value: 'rounded', label: () => t('Rounded') },
 ];
 
-const SIZES: { value: ThemeFontSize; label: string; name: () => string }[] = [
-  { value: 'small', label: 'A', name: () => t('Small') },
-  { value: 'medium', label: 'A', name: () => t('Medium') },
-  { value: 'large', label: 'A', name: () => t('Large') },
-  { value: 'xlarge', label: 'A', name: () => t('Extra large') },
+/** `shown`: the size of the letter that stands for the choice, a step of the page's type scale. */
+const SIZES: { value: ThemeFontSize; label: string; shown: string; name: () => string }[] = [
+  { value: 'small', label: 'A', shown: 'var(--fs-xs)', name: () => t('Small') },
+  { value: 'medium', label: 'A', shown: 'var(--fs-l)', name: () => t('Medium') },
+  { value: 'large', label: 'A', shown: 'var(--fs-xl)', name: () => t('Large') },
+  { value: 'xlarge', label: 'A', shown: 'var(--fs-2xl)', name: () => t('Extra large') },
 ];
 
 const GRADIENT_NAMES: Record<GradientPreset, () => string> = {
@@ -409,10 +411,10 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <div>
           <h3 className="settings-heading">{t('Text size')}</h3>
           <div className="segmented" role="radiogroup" aria-label={t('Text size')}>
-            {SIZES.map((size, index) => (
+            {SIZES.map((size) => (
               <label key={size.value} title={size.name()}>
                 <input type="radio" name="font-size" aria-label={size.name()} checked={draft.fontSize === size.value} onChange={() => set({ fontSize: size.value })} />
-                <span className="size-label" style={{ fontSize: `${11 + index * 2.5}px` }}>
+                <span className="size-label" style={{ fontSize: size.shown }}>
                   {size.label}
                 </span>
               </label>
@@ -521,7 +523,7 @@ function LookSettings({ state, client }: { state: ClientState; client: BoardClie
         <button type="button" className="button" onClick={() => change({ ...DEFAULT_THEME })}>
           {t('Back to the defaults')}
         </button>
-        <span className="field-hint">{t('Contrast, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
+        <span className="field-hint">{t('Calm, light, the Mist gradient and a stone-grey accent. Your picture stays until you remove it.')}</span>
       </footer>
     </fieldset>
   );

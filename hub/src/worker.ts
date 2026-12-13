@@ -1,7 +1,7 @@
 // One worker thread of the hub (workers.ts starts and ends it). It does
-// one task at a time with the data the main loop handed over, by the same functions the hub ran on
-// its loop before, and answers with what they gave. It has no database handle, no token and no
-// secret of the hub's, and keeps nothing from one task to the next.
+// one task at a time with the data the main loop handed over, by the functions of the hub's modules
+// that do that work (imported below), and answers with what they gave. It has no database handle, no
+// token and no secret of the hub's, and keeps nothing from one task to the next.
 
 import { performance } from 'node:perf_hooks';
 import { parentPort } from 'node:worker_threads';

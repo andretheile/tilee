@@ -8,40 +8,36 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* Today's progress, large. */
   .top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .score { font-size: clamp(24px, 9vmin, 36px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .score { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .label { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* What is still open today, for tiles too small for the list. */
   .open { display: none; margin: 0; color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* One row per habit: name and streak, (a heat map in wide tiles), the last seven days. */
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
-  .head { color: var(--board-muted); font-size: 11px; }
+  .grid { display: grid; grid-template-columns: minmax(7em, 1fr) auto; column-gap: 12px; align-items: center; }
+  .head { color: var(--board-muted); font-size: var(--t-xs); }
   ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { padding: 6px 0; }
-  li + li { border-top: 1px solid var(--board-border); }
   .who { min-width: 0; }
   .name {
     display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
     font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   span.name { cursor: default; }
-  .streak { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--board-muted); font-size: 12px; }
+  .streak { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--board-muted); font-size: var(--t-s); }
   .streak span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .streak svg { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--board-muted); stroke-width: 1.8; stroke-linejoin: round; }
   .streak.hot { color: var(--board-fg); }
   .streak.hot svg { fill: var(--board-accent); stroke: var(--board-accent); }
   .days { display: flex; gap: 3px; }
   .days > * { width: 26px; flex: none; text-align: center; }
-  .head .today { color: var(--board-accent); font-weight: 700; }
+  /* "Today" is wider than its day: it starts a little before the day's circle and reaches a little
+     past it, into the tile's padding, so that it keeps a gap to the day before it in both languages. */
+  .head .today { text-align: left; text-indent: -2px; white-space: nowrap; color: var(--board-accent); font-weight: 700; }
   .day {
     height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
     border: 1.5px solid color-mix(in srgb, var(--board-muted) 50%, var(--board-surface)); border-radius: 50%; background: none; color: var(--board-accent-fg);
@@ -51,33 +47,24 @@
   .day[aria-pressed="true"] svg { visibility: visible; }
   .day.today { border-color: var(--board-accent); border-width: 2px; }
   .day:disabled { cursor: default; }
-  /* Twelve weeks, a column per week from Monday to Sunday, only in wide tiles. */
+  /* Weeks, a column per week from Monday to Sunday, only in wide tiles: a day not done is a faint
+     cell, a day done a strong one, so that the two differ at a glance. */
   .heat { display: none; grid-template-rows: repeat(7, 8px); grid-auto-flow: column; grid-auto-columns: 8px; gap: 2px; }
-  .heat i { border-radius: 2px; background: var(--board-border); }
+  .heat i { border-radius: 2px; background: color-mix(in srgb, var(--board-fg) 12%, var(--board-surface)); }
   .heat i.on { background: var(--board-accent); }
   .heat i.later { background: none; }
 
   .foot { display: flex; align-items: center; gap: 10px; }
-  .add { padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; background: var(--board-surface); font-weight: 600; }
-  .add:hover { border-color: var(--board-accent); }
-  .error { color: var(--board-danger); font-size: 12px; }
-
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
-  input, select { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
-  input:focus, select:focus { border-color: var(--board-accent); }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
@@ -87,11 +74,11 @@
   @media (min-width: 540px) {
     .grid { grid-template-columns: minmax(0, 1fr) auto auto; }
     .heat { display: grid; }
-    .head .heat { display: block; width: 118px; height: 0; }   /* 12 columns of 8 px, 2 px apart */
+    .head .heat { display: block; width: calc(var(--weeks, 12) * 10px - 2px); height: 0; }   /* columns of 8 px, 2 px apart */
   }
-  /* Narrow tiles show fewer days, the oldest first to go. */
-  @media (max-width: 330px) { .days > :nth-child(-n + 2) { display: none; } }
-  @media (max-width: 250px) { .days > :nth-child(-n + 4) { display: none; } }
+  /* Narrow tiles show fewer days, the oldest first to go, so that a habit's name keeps its room. */
+  @media (max-width: 420px) { .days > :nth-child(-n + 2) { display: none; } }
+  @media (max-width: 300px) { .days > :nth-child(-n + 4) { display: none; } }
   @media (max-height: 170px) {
     ul, .head, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
     body:not(.is-empty) .open { display: block; }
@@ -103,24 +90,24 @@
 <header class="top"><span class="score" id="score">–</span><span class="label" id="label"></span></header>
 <p class="open" id="open"></p>
 <div class="grid head" id="head" aria-hidden="true"></div>
-<ul id="list" aria-label="{{t.habits}}"></ul>
-<div class="empty" id="empty" hidden>
+<ul class="t-fade" id="list" aria-label="{{t.habits}}"></ul>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
-<div class="foot"><button class="add" id="add" type="button">{{t.add}}</button></div>
+<div class="foot"><button class="add t-button" id="add" type="button">{{t.add}}</button></div>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" placeholder="{{t.fieldNameExample}}"></label>
-  <label class="field"><span>{{t.fieldOften}}</span><select id="f-often"></select></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldOften}}</span><select class="t-field" id="f-often"></select></label>
   <div class="error" id="sheet-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" id="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 
@@ -136,7 +123,10 @@
   // least n days done; the running week adds one once it has n and never breaks the streak.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const DAYS_SHOWN = 7;      // tappable days in a row, ending today
-  const HEAT_WEEKS = 12;     // weeks in the heat map of wide tiles
+  const HEAT_WEEKS = 12;     // weeks in the heat map of wide tiles, at the least; wider ones show more
+  const HEAT_MAX = 52;       // a year
+  /** The weeks the heat map shows: about two thirds of what the name and the days leave free. */
+  const heatWeeks = () => Math.max(HEAT_WEEKS, Math.min(HEAT_MAX, Math.floor((document.body.clientWidth * 0.65 - 257) / 10)));
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
@@ -261,7 +251,7 @@
 
   function rowFor(h, day, days) {
     const li = document.createElement('li');
-    li.className = 'grid';
+    li.className = 'grid t-row';
     const who = document.createElement('div');
     who.className = 'who';
     const name = document.createElement(board.readOnly ? 'span' : 'button');
@@ -288,8 +278,8 @@
     const heat = document.createElement('div');
     heat.className = 'heat';
     heat.setAttribute('aria-hidden', 'true');
-    const first = addDays(weekStart(day), -7 * (HEAT_WEEKS - 1));
-    for (let i = 0; i < HEAT_WEEKS * 7; i++) {
+    const first = addDays(weekStart(day), -7 * (weeks - 1));
+    for (let i = 0; i < weeks * 7; i++) {
       const d = addDays(first, i);
       const cell = document.createElement('i');
       cell.className = d > day ? 'later' : done.has(d) ? 'on' : '';
@@ -314,8 +304,12 @@
     return li;
   }
 
+  let weeks = HEAT_WEEKS;   // the weeks the heat map shows now
+
   function render() {
     const day = today();
+    weeks = heatWeeks();
+    document.body.style.setProperty('--weeks', String(weeks));
     const list = habits();
     document.body.classList.toggle('read-only', board.readOnly === true);
     const empty = loaded && list.length === 0;
@@ -449,6 +443,7 @@
     render();
   });
   setInterval(render, 30 * 60 * 1000);   // a new day moves the row of days on
+  window.addEventListener('resize', () => { if (heatWeeks() !== weeks) render(); });
 </script>
 </body>
 </html>

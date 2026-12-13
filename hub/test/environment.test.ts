@@ -13,7 +13,7 @@ import { loadConfig } from '../src/config.ts';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.redis.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -28,9 +28,6 @@ const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   IMPRINT_FILE: { file: 'compose.imprint.yaml', value: '/run/board/imprint.md' },
   // Where the terms of use are mounted.
   TERMS_FILE: { file: 'compose.terms.yaml', value: '/run/board/terms.md' },
-  // The Redis server, and where its password's volume is mounted.
-  REDIS_URL: { file: 'compose.redis.yaml', value: 'redis://hub@board-redis:6379' },
-  REDIS_PASSWORD_FILE: { file: 'compose.redis.yaml', value: '/run/board-redis/redis-password' },
   // Where the bot's token file is mounted.
   TELEGRAM_TOKEN_FILE: { file: 'compose.telegram.yaml', value: '/run/secrets/telegram-token' },
   // Where the gallery App's private key is mounted.
@@ -176,10 +173,9 @@ describe('the settings the hub reads, and the compose files', () => {
       expect(readme, `docker/README.md: ${name}`).toContain(`\`${name}\``);
     }
     for (const name of Object.keys(SET_BY_FILE)) expect(readme, `docker/README.md`).toContain(`\`${name}\``);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.mail\.yaml:compose\.privacy\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.imprint\.yaml$/m);
-    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.terms\.yaml$/m);
+    // Its list names every optional compose file, and one example line adds the usual ones.
+    for (const file of COMPOSE_FILES.filter((f) => f !== 'compose.yaml')) expect(example, file).toMatch(new RegExp(`^#.*\\b${file.replace(/\./g, '\\.')}\\b`, 'm'));
+    expect(example).toMatch(/^#COMPOSE_FILE=.*compose\.embed\.yaml:compose\.mail\.yaml:compose\.privacy\.yaml:compose\.imprint\.yaml:compose\.terms\.yaml$/m);
   });
 
   it('compose.embed.yaml gives the service its settings from .env, and the service and the hub one internal network', () => {
@@ -211,10 +207,8 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(privacy).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/privacy\.md\n {8}target: \/run\/board\/privacy\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     // Neither file is ever in git or in an image.
     expect(read('.gitignore')).toMatch(/^\/smtp-password$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^smtp-password$/m);
-      expect(read(file), file).toMatch(/^privacy\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^smtp-password$/m);
+    expect(read('.dockerignore')).toMatch(/^privacy\.md$/m);
     // No password in any file of the repository's settings.
     for (const file of [...COMPOSE_FILES, '.env.example']) expect(read(file), file).not.toMatch(/SMTP_PASSWORD\b(?!_FILE)/);
   });
@@ -224,9 +218,7 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(text).toMatch(/\n {4}environment:\n {6}IMPRINT_FILE: \/run\/board\/imprint\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/imprint\.md\n {8}target: \/run\/board\/imprint\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     expect(read('.gitignore')).toMatch(/^\/privacy\.md$/m);
     expect(read('.gitignore')).toMatch(/^\/imprint\.md$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^imprint\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^imprint\.md$/m);
     // The operator's guide gives an example with placeholders only.
     expect(read('docker/README.md')).toContain('Your name\nStreet and number\nPostcode and town\nCountry\n\nE-mail: you@example.org\n');
   });
@@ -235,9 +227,7 @@ describe('the settings the hub reads, and the compose files', () => {
     const text = read('compose.terms.yaml');
     expect(text).toMatch(/\n {4}environment:\n {6}TERMS_FILE: \/run\/board\/terms\.md\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/terms\.md\n {8}target: \/run\/board\/terms\.md\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     expect(read('.gitignore')).toMatch(/^\/terms\.md$/m);
-    for (const file of ['.dockerignore', 'docker/hub.Dockerfile.dockerignore', 'docker/workspace.Dockerfile.dockerignore', 'docker/provisioner.Dockerfile.dockerignore', 'docker/embed.Dockerfile.dockerignore']) {
-      expect(read(file), file).toMatch(/^terms\.md$/m);
-    }
+    expect(read('.dockerignore')).toMatch(/^terms\.md$/m);
     expect(read('docker/README.md')).toContain('### The terms of use');
   });
 });

@@ -57,7 +57,7 @@ describe('bin/board check and the extended theme', () => {
 
   it('reports wrong values as errors and fields that do nothing as warnings', { timeout: MANY_PROCESSES_MS }, async () => {
     const cases: Array<[unknown, string]> = [
-      [{ style: 'glitter' }, 'error    theme.json  "style" must be one of "atelier", "clean", "paper", "contrast", "soft", "neon"'],
+      [{ style: 'glitter' }, 'error    theme.json  "style" must be one of "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
       // A colour plate is a name of the list, never a colour.
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],

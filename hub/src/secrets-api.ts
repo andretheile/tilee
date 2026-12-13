@@ -35,7 +35,7 @@ import type { WorkspaceSnapshot } from './workspace.ts';
 /** The encrypted value of a secret has at most 8 KB plus the 16-byte tag. */
 export const SECRET_CIPHERTEXT_MAX_BYTES = SECRET_VALUE_MAX_BYTES + 16;
 
-const SECRET_LIMIT: CodeLimit = {
+export const SECRET_LIMIT: CodeLimit = {
   maxBytes: SECRET_CIPHERTEXT_MAX_BYTES,
   tooLarge: 'secret_too_large',
   invalid: 'invalid_secret',
@@ -43,7 +43,7 @@ const SECRET_LIMIT: CodeLimit = {
 };
 
 /** The whole request: the value in base64url, the page's key and the iv. */
-const SECRET_BODY_MAX = 16 * 1024;
+export const SECRET_BODY_MAX = 16 * 1024;
 
 const isoTime = z.iso.datetime({ offset: true, error: 'updatedAt must be an ISO 8601 date and time with a time zone' });
 
@@ -51,7 +51,7 @@ const isoTime = z.iso.datetime({ offset: true, error: 'updatedAt must be an ISO 
  * The runner's report: names and times, its key, and whether it runs with separate users. Strict at
  * every level, so that nothing else (a value, by mistake) can ever be kept.
  */
-const reportSchema = z.strictObject(
+export const reportSchema = z.strictObject(
   {
     secrets: z
       .array(
@@ -72,11 +72,15 @@ const reportSchema = z.strictObject(
   { error: 'expected { "secrets": [{ "name", "updatedAt" }], "publicKey", "protected" } and nothing else' },
 );
 
-/** The secrets the draft's widgets declare, each with the widgets that declare it, by name. */
-function declaredSecrets(draft: WorkspaceSnapshot): Map<string, string[]> {
+/**
+ * The secrets the draft's widgets declare, each with the widgets that declare it, by name: those of
+ * the widgets that run in the workspace, or with `connector` those of the widgets that run there.
+ */
+export function declaredSecrets(draft: WorkspaceSnapshot, connector: string | null = null): Map<string, string[]> {
   const usedBy = new Map<string, string[]>();
   for (const widget of Object.keys(draft.widgets).sort()) {
     const manifest = draft.widgets[widget]?.manifest;
+    if ((manifest?.runsAt?.connector ?? null) !== connector) continue;
     for (const name of [...(manifest?.refresh?.secrets ?? []), ...(manifest?.connect?.secrets ?? [])]) {
       const widgets = usedBy.get(name) ?? [];
       if (!widgets.includes(widget)) widgets.push(widget);
@@ -86,7 +90,7 @@ function declaredSecrets(draft: WorkspaceSnapshot): Map<string, string[]> {
   return usedBy;
 }
 
-function wantedOf(declared: Map<string, string[]>, set: ReadonlySet<string>): WantedSecret[] {
+export function wantedOf(declared: Map<string, string[]>, set: ReadonlySet<string>): WantedSecret[] {
   return [...declared]
     .filter(([name]) => !set.has(name))
     .map(([name, widgets]) => ({ name, widgets }))
@@ -157,11 +161,16 @@ export function registerSecretRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const state = server.secretReports.state(user);
     const names = state.available ? state.secrets.map((s) => s.name) : [];
-    const declared = declaredSecrets(await boards.load(user, 'draft'));
+    const draft = await boards.load(user, 'draft');
+    const declared = declaredSecrets(draft);
     const body: WorkspaceSecretsResponse = {
       available: state.available,
       secrets: names.map((name) => ({ name })),
       wanted: wantedOf(declared, new Set(names)),
+      connectors: server.connectors.list(user).map((connector) => {
+        const held = server.connectors.secrets(connector.id).map((s) => s.name);
+        return { name: connector.name, secrets: held.map((name) => ({ name })), wanted: wantedOf(declaredSecrets(draft, connector.name), new Set(held)) };
+      }),
     };
     return c.json(body);
   });

@@ -1,0 +1,60 @@
+{
+  "id": "todo-nothing",
+  "job": "assistant",
+  "about": "A question whose answer is \"nothing\"",
+  "limitSeconds": 300,
+  "tiles": {
+    "todo": {
+      "starter": "todo",
+      "data": {
+        "items": [
+          {
+            "id": "t1",
+            "text": "Ring the landlord about the radiator",
+            "done": false
+          },
+          {
+            "id": "t2",
+            "text": "Take the parcel back to the post office",
+            "done": false
+          },
+          {
+            "id": "t3",
+            "text": "Book a dentist appointment",
+            "done": true
+          },
+          {
+            "id": "t4",
+            "text": "Birthday card for Ben",
+            "done": false
+          },
+          {
+            "id": "t5",
+            "text": "Sort receipts for the tax return",
+            "done": false
+          }
+        ]
+      }
+    }
+  },
+  "message": "Is there anything on my to-do list about the car?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-matches",
+      "any": [
+        "\\bno\\b",
+        "\\bnothing\\b",
+        "\\bnone\\b",
+        "\\bnot\\b",
+        "n't\\b"
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "todo"
+    }
+  ]
+}

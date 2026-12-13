@@ -6,12 +6,9 @@
 // - what was fetched from an address that went goes at the next start;
 // - the lookup is within the request's time and the round's deadline;
 // - what a shared page loads from elsewhere names an exact version and carries its hash;
-// - the prepared workflows;
 // - the lease ends a round, and a contribution names the entry's version it was made of.
 
-import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
@@ -417,108 +414,6 @@ describe('what a shared page loads from elsewhere names an exact version and car
     const made = await world.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { consent: GALLERY_CONSENT_VERSION, name: 'confetti', credit: null, version: 1, entryVersion: entry.version, en: { title: 'Confetti', description: 'Confetti.' } } });
     expect(made.status).toBe(422);
     expect(made.body.problems.map((p: { messageSaid?: { code: string } }) => p.messageSaid?.code)).toEqual(['gallery.problem.page.unpinned']);
-  });
-});
-
-// --- the prepared workflows ----------------------------------------------------------------------
-
-describe('the prepared workflows of the gallery’s repository (read: they cannot run here)', () => {
-  const repository = path.resolve(import.meta.dirname, '../../gallery/repository');
-  it('list changed files without renames, run on pull_request only, and the code owners own everything but tiles/', () => {
-    const check = fs.readFileSync(path.join(repository, '.github/workflows/check.yml'), 'utf8');
-    expect(check).toContain('git diff --no-renames --name-only "$BASE"...HEAD');
-    expect(check).toMatch(/^on:\n {2}pull_request:/m);
-    expect(check).not.toMatch(/^\s*pull_request_target:/m);
-    const owners = fs.readFileSync(path.join(repository, '.github/CODEOWNERS'), 'utf8').split('\n').filter((line) => line && !line.startsWith('#'));
-    expect(owners).toEqual(['* @andretheile', '/tiles/']);
-    expect(fs.readFileSync(path.join(repository, 'README.md'), 'utf8')).toMatch(/Require workflows to pass before merging/);
-    const template = fs.readFileSync(path.join(repository, '.github/pull_request_template.md'), 'utf8');
-    for (const words of ['One tile per pull request', 'Apache License, Version 2.0', 'made up', 'a key, a token', 'cannot be taken back']) expect(template).toContain(words);
-  });
-
-  it('the check lets a proposal change one folder in tiles/, at most the one in projects/ its tile names, and nothing else', () => {
-    const check = fs.readFileSync(path.join(repository, '.github/workflows/check.yml'), 'utf8');
-    const step = /- name: One idea folder changes, with at most its project, and nothing else\n[\s\S]*?run: \|\n((?: {10}.*\n)+)/.exec(check);
-    expect(step).not.toBeNull();
-    const script = step![1]!.replace(/^ {10}/gm, '');
-    const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
-    const run = (change: (dir: string) => void): { ok: boolean; said: string; out: string } => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-proposal-'));
-      try {
-        const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env }).trim();
-        git('init', '--quiet');
-        fs.mkdirSync(path.join(dir, 'tiles', 'plant'), { recursive: true });
-        fs.writeFileSync(path.join(dir, 'tiles', 'plant', 'idea.json'), '{}\n');
-        fs.writeFileSync(path.join(dir, 'README.md'), '# Ideas\n');
-        git('add', '-A');
-        git('commit', '--quiet', '-m', 'Base');
-        const base = git('rev-parse', 'HEAD');
-        change(dir);
-        git('add', '-A');
-        git('commit', '--quiet', '-m', 'Proposal');
-        const ran = spawnSync('bash', ['-c', script], { cwd: dir, env: { ...env, BASE: base }, encoding: 'utf8' });
-        return { ok: ran.status === 0, said: ran.stderr, out: ran.stdout };
-      } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    };
-    const write = (dir: string, file: string, content = 'x\n') => {
-      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-      fs.writeFileSync(path.join(dir, file), content);
-    };
-    expect(run((dir) => write(dir, 'tiles/rain/idea.json')).ok).toBe(true);
-    expect(run((dir) => write(dir, 'tiles/plant/idea.json', '{ "version": 2 }\n')).ok).toBe(true);
-    expect(run((dir) => fs.rmSync(path.join(dir, 'tiles', 'plant'), { recursive: true })).ok).toBe(true);
-    const top = run((dir) => write(dir, 'rain/idea.json'));
-    expect(top.ok).toBe(false);
-    expect(top.said).toMatch(/one folder in tiles\/, and at most[\s\S]*rain\/idea\.json/);
-    expect(run((dir) => write(dir, 'README.md', '# Mine\n')).ok).toBe(false);
-    expect(run((dir) => write(dir, '.github/workflows/check.yml')).ok).toBe(false);
-    expect(run((dir) => write(dir, 'tiles/rain/deeper/x.json')).ok).toBe(false);
-    const two = run((dir) => {
-      write(dir, 'tiles/rain/idea.json');
-      write(dir, 'tiles/snow/idea.json');
-    });
-    expect(two.ok).toBe(false);
-    expect(two.said).toMatch(/changes one tile[\s\S]*rain\nsnow/);
-    // A tile with the project it names: one folder of each.
-    const named = '{ "project": "example_sync" }\n';
-    const both = run((dir) => {
-      write(dir, 'tiles/rain/widget.json', named);
-      write(dir, 'projects/example_sync/lock.txt');
-      write(dir, 'projects/example_sync/project.json');
-    });
-    expect(both.ok).toBe(true);
-    // A tile that names a project, changed alone or with it: a notice that it runs as that project's user.
-    const notice = "::notice::tiles/rain/ names the project example_sync: its scripts and jobs run as that project's user, with its files and hosts, in every workspace that has it. Read them as code of that project, whoever proposes them.";
-    expect(both.out).toContain(notice);
-    const alone2 = run((dir) => write(dir, 'tiles/rain/widget.json', named));
-    expect(alone2.ok).toBe(true);
-    expect(alone2.out).toContain(notice);
-    expect(run((dir) => write(dir, 'tiles/rain/idea.json')).out).not.toContain('::notice::');
-    // A project alone, one the tile does not name, two projects, a deeper file or a name that is not one: not.
-    const alone = run((dir) => write(dir, 'projects/example_sync/lock.txt'));
-    expect(alone.ok).toBe(false);
-    expect(alone.said).toMatch(/only together with the tile that names it/);
-    expect(run((dir) => {
-      write(dir, 'tiles/rain/widget.json', '{ "project": "other_sync" }\n');
-      write(dir, 'projects/example_sync/lock.txt');
-    }).ok).toBe(false);
-    const twoProjects = run((dir) => {
-      write(dir, 'tiles/rain/widget.json', named);
-      write(dir, 'projects/example_sync/lock.txt');
-      write(dir, 'projects/other_sync/lock.txt');
-    });
-    expect(twoProjects.ok).toBe(false);
-    expect(twoProjects.said).toMatch(/at most one project/);
-    expect(run((dir) => {
-      write(dir, 'tiles/rain/widget.json', named);
-      write(dir, 'projects/example_sync/deeper/lock.txt');
-    }).ok).toBe(false);
-    expect(run((dir) => {
-      write(dir, 'tiles/rain/widget.json', '{ "project": "Example-Sync" }\n');
-      write(dir, 'projects/Example-Sync/lock.txt');
-    }).ok).toBe(false);
   });
 });
 

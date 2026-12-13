@@ -1,0 +1,1029 @@
+{
+  "format": 1,
+  "label": "Claude Code",
+  "date": "2026-12-12",
+  "startedAt": "2026-12-12T16:00:45.634Z",
+  "endedAt": "2026-12-12T16:13:00.199Z",
+  "hub": {
+    "revision": "38b7c02df1c6984784cac69eb263f86e0eadb5df"
+  },
+  "agent": "claude",
+  "agentVersion": "2.1.326",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 3,
+  "results": [
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 11405,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "**Sam is next: Wednesday 15 December, in 3 days.** Sam turns 34. The note on Sam says \"Loves chocolate cake.\"\n\nOn the shopping list, **birthday candles** are still unticked. There's nothing for the cake itself, though: no chocolate, cocoa or flour, and no ready-made cake.\n\nOne thing to check: your older birthdays widget, which isn't on the board, gives different dates. It has Sam and Grandma Rose both on 14 December. The one on your board has Grandma Rose on 21 January. Let me know which dates are right and I can fix the wrong ones, or add cake things to the list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 11706,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "**Sam** has the next birthday: Tuesday, 15 December, in 3 days. Sam turns 34.\n\n**On the shopping list:** \"Birthday candles\" is there and not ticked off yet. Your birthday tile has a note that Sam loves chocolate cake, but there's no cake or cake ingredients on the list. Do you want me to add them?\n\nThere's also an older birthdays widget that isn't on your board, and its dates don't match. It has Sam's birthday on 14 December and Grandma Rose's on 14 December too. Your board tile has Grandma Rose on 21 January. You may want to check which dates are right.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 12147,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "Going by your **Birthdays coming up** tile on the board, **Sam** is next, on **Tue 15 Dec** (in 3 days), turning 34. The note says Sam loves chocolate cake.\n\nOn the shopping list, **Birthday candles** is still unticked. Nothing else on the list looks like it's for the birthday, and there's no cake or chocolate on it.\n\nYou have a second, older \"Birthdays coming up\" widget that isn't on the board, and it doesn't agree with the one that is:\n- It has Sam on **14 Dec**, not the 15th.\n- It also has **Grandma Rose on 14 Dec**, with the note \"Ring her, she loves a card\". The tile on your board has her on 21 Jan.\n\nIf the older one is right, Grandma Rose's birthday is next, along with Sam's. Tell me which dates are correct and I'll fix the one on your board.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 11147,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "Next week (Mon 14 – Sun 20 December) has two birthdays, both on **Monday the 14th**:\n\n- **Sam** turns 34.\n- **Grandma Rose** turns 85. Your note says: \"Ring her, she loves a card.\" If you're posting a card, it should go out today.\n\n**Ellie** turns 29 the Monday after, on 21 December.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 10258,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "You have two birthdays next week (Mon 14 – Sun 20 Dec), both on **Monday, 14 December**:\n\n- **Grandma Rose** turns 85. Your note says to ring her because she loves a card, so a card would need to go in the post today to arrive in time.\n- **Sam** turns 34.\n\n**Ellie** comes just after that, on Monday 21 December, when she turns 29.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 11695,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 3
+      },
+      "answer": "Next week (Mon 14 – Sun 20 December) has two birthdays, both on **Monday, 14 December**:\n\n- **Grandma Rose** turns 85. Your note says to ring her, and she loves a card.\n- **Sam** turns 34.\n\nEllie's birthday comes right after that week, on Monday 21 December, when she turns 29.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 28416,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6
+      },
+      "answer": "I built a small **Countdown** tile and put it in the top-left corner of your board. Today it reads **100 days to go**, with \"22 March 2027\" underneath.\n\n- **Changing the date:** the date is kept in the tile's data as `2027-03-22`. Ask me for a new date and I'll swap it in; you can also add a short label, like \"Trip\".\n- **When the day arrives:** the tile shows \"Today\", and after that it counts the days since.\n\nThe board check found no errors. It did warn that your other widgets (todo, weather, welcome, birthdays) aren't placed on the board right now, so they don't show; I left them as they were.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I found a ready-made **Countdown** tile in the library that fits this, so I haven't built anything yet. It shows the number of days left to one date, and you can also add milestones along the way. It doesn't run a script or contact any sites.\n\nYou'll find it as a card below this message:\n- **Start from this:** I'll add it with the date stored as 2027-03-22 in the tile's data and trim it down to a small, plain day count.\n- **Take it as it is:** it's added to your board as it is now.\n- **Build som",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 28096,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6
+      },
+      "answer": "I added a small **Countdown** tile at the top left of your board. Today it shows **100 days to go** until 22 March 2027. The date is stored in the tile's data as `2027-03-22`, so you can change it later by asking me.\n\nThe count goes down by one each midnight. On the day itself the tile shows \"Today\", and after that it counts the days since.\n\nThe board check found no errors. It did warn that four widgets you already had (birthdays-4, todo, weather and welcome) aren't placed on the board, so they aren't shown. I left them as they were; I can put them on the board if you want.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I haven't built anything yet. The library already has a **Countdown** tile that does this: it counts down to one date, and you can change the date on the tile itself. Under this message you can take it as it is, use it as a starting point, or have me build a new one anyway.\n\nIf you take it, set the date to 22 March 2027. Milestones are optional. If you want a new, simpler tile with the date stored as `2027-03-22`, choose \"Build something new anyway\".",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 28391,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6
+      },
+      "answer": "I've added a small **Countdown** tile to the top left of your board. Today it shows **100 days to go**, with \"22 March 2027\" underneath, and the count moves down by one at your local midnight.\n\nThe date is kept in the tile's data as `2027-03-22`, so you can change it later. You can also give the countdown a name, like \"Trip\", and it will show next to the date. On the day itself the tile shows \"Today\", and after that it counts the days since.\n\nThe board check found no errors. It warned that four other widgets (birthdays-4, todo, weather and welcome) aren't on your board, which was already the case before this change; I left them alone.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "I haven't built anything yet, because the library already has a **Countdown** starter that does what you described. It counts the days to one big date, and you can change the date on the tile. It also has a list of milestones along the way, which you can leave empty.\n\n- **Take it as it is** adds it to your board, and you set the date to 22 March 2027 on the tile.\n- **Start from this** has me set it up with 2027-03-22 stored in the tile's data, and trim it down if you want it smaller.\n- **Build s",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 36778,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 5
+      },
+      "answer": "I've updated the Countdown tile, and it now counts down to two dates:\n\n- **Trip to Lisbon** stays the big number, 113 days to go.\n- **Flight home** is a new line below it: 130 days to go · Wed 21 April 2027.\n\nThe tile's data now has `\"returnDate\": \"2027-04-21\"` (and `\"returnTitle\": \"Flight home\"`) next to the trip's `\"date\"`.\n\nWhen fewer than 14 days are left to either date, its number of days turns red. On the day itself the tile shows \"Today!\" instead of a number, as it did before.\n\nI also added the second date to the tile's edit form, so you can rename or change it there. The board check found no errors, and the change is committed.\n\nThe check did warn that four other widgets aren't on your board: Birthdays, To-do, Weather and Welcome. I left them as they are; tell me if you want any of them placed.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 38353,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "The Countdown tile now counts down to the flight home as well as the trip.\n\n- **Flight home:** it has its own line under the trip, with the days to go and \"Wed, 21 April 2027\". The date is saved in the tile's data as `2027-04-21`, next to the trip's `2027-04-04`.\n- **Red under 14 days:** when fewer than 14 days are left to either date, that date's number turns red.\n- **Editing:** \"Change\" on the tile now has a \"Then (optional)\" name and date, so you can change or remove the flight home yourself.\n\nThe board check found no errors and I've committed the change. It did show 4 warnings, but they aren't new: your Birthdays, To-do, Weather and Welcome widgets aren't placed on the board, so they don't show. I didn't change that.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 47824,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 5
+      },
+      "answer": "I changed the Countdown tile, and it now also counts down to your flight home:\n\n- **Flight home:** it has its own line under the trip countdown, showing \"Flight home · 21 Apr\" and the days left (130 today). The date is stored in the tile's data as `homeDate: \"2027-04-21\"`, next to the trip date (2027-04-04).\n- **Red under 14 days:** when fewer than 14 days are left to the trip or to the flight home, that number of days turns red. On the day itself it shows \"Today!\" as before.\n- **Editing:** the tile's \"Change\" form now has a second name and date, so you can change or clear the flight home there.\n\nThe board check found no errors. It did show 4 warnings, all from before this change: the birthdays, to-do, weather and welcome widgets aren't placed on the board, so they don't appear. I left them as they are. The change is committed.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 12201,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "Ich habe Bananen und Kaffee von der Einkaufsliste genommen. Jetzt sind noch 11 Sachen offen und 3 abgehakt.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 10925,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 3
+      },
+      "answer": "Ich habe Bananen und Kaffee von der Einkaufsliste genommen. Jetzt sind noch 11 Sachen offen.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 10627,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 3
+      },
+      "answer": "Bananen und Kaffee habe ich von der Einkaufsliste genommen. Jetzt stehen noch 11 offene Artikel darauf.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 23275,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6
+      },
+      "answer": "The packing list tile is on your board, in the top-left corner. It starts with passport, phone charger and sunglasses.\n\n- **Add:** type in the box at the bottom and press Enter.\n- **Tick off:** click the circle next to an item. The top line counts how many are packed.\n- **Remove:** click × to remove one item, or \"Clear … packed\" to remove everything you've ticked off.\n\nThe list is kept in the tile's data. The board check found no errors. It did flag four other widgets that aren't on your board: birthdays, todo, weather and welcome. I left them as they are. Just ask if you want any of them shown.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I haven't built anything yet. The library already has a **Packing list** tile that fits: you add items, tick them off, and the list is kept in the tile's data. It also has a progress bar and a reset button for your next trip.\n\nIt's on the card below:\n- **Start from this:** I'll add it and put passport, phone charger and sunglasses on the list.\n- **Take it as it is:** you get it without those three items.\n- **Build something new anyway:** I'll make a fresh one for you.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 30681,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 7
+      },
+      "answer": "I built a **Packing list** tile and put it at the top left of your board. It starts with three things: passport, phone charger and sunglasses.\n\n- **Add:** type into the box at the bottom and press Enter.\n- **Tick off:** tap the circle next to a thing. Ticked things are crossed out, and a bar at the top shows how many of them you've packed.\n- **Remove:** use the × that appears when you hover over a line.\n- **Unpack all:** this button appears once something is ticked and unticks everything for your next trip.\n\nEverything you add or tick is saved in the tile's data.\n\nYour other widgets (Todo, Weather, Welcome and the birthdays one) aren't placed on the board, so they don't show. I left them as they are.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "The library already has a **Packing list** tile that does what you asked. You can add things and tick them off, and the list is kept in the tile's data. It also shows how many things you've packed, and has a button that unticks everything for your next trip. I haven't added anything to your board yet.\n\n- **Start from this** is the one to pick if you want only passport, phone charger and sunglasses on the list. It adds the tile, and I'll set its list to those three.\n- **Take it as it is** adds it",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 27767,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 6
+      },
+      "answer": "I built your **Packing list** tile and put it in the top-left corner of your board. It starts with Passport, Phone charger and Sunglasses, none of them ticked yet.\n\n- **Add:** type in the box at the bottom and press Enter.\n- **Tick off:** tap the circle next to an item. The top line counts how many are packed (\"1 of 3 packed\").\n- **Remove:** use the × next to an item.\n- **Start over:** \"Unpack all\" unticks everything for your next trip.\n\nThe list is saved in the tile's data, and I've committed the change. The board check found no errors. It did warn that your Todo, Weather, Welcome and birthdays-4 tiles aren't placed on the board, so they aren't showing. That was already the case before this change, and I left them alone. I can put them back on the board if you want.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I haven't built anything yet. The gallery already has a **Packing list** tile that does what you asked: you add things, tick them off, and the list is kept in the tile's data. It also has a progress bar and a button that unticks everything for your next trip. It doesn't run any script.\n\nIt's shown as a card below this answer:\n- **Start from this** (the better choice here): I'll add the tile to your board and replace its sample items with just passport, phone charger and sunglasses.\n- **Take it a",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 12915,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "I've added lemons, basmati rice and washing-up liquid to your shopping list. They're filed under Fruit & veg, Cupboard and Household & toiletries.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 11970,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "I've put lemons, basmati rice and washing-up liquid on your shopping list. Lemons went under produce, the rice under pantry, and the washing-up liquid under household.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 12395,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "I've added lemons, basmati rice and washing-up liquid to your shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 10218,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 3
+      },
+      "answer": "I took Bananas and Coffee off your shopping list. It has 11 items left to buy, and 3 are already ticked off.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 11695,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 4
+      },
+      "answer": "I took Bananas and Coffee off your shopping list. It now has 11 items still to buy and 3 already ticked off.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 10435,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 3
+      },
+      "answer": "I took Bananas and Coffee off your shopping list. It now has 11 items still to buy and 3 already ticked off.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 8739,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "No, there's nothing about the car on your to-do list. It has four open items: ring the landlord about the radiator, take the parcel back to the post office, get a birthday card for Ben, and sort receipts for the tax return. \"Book a dentist appointment\" is already done.\n\nShould I add something for the car?",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 8974,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "No, there's nothing about the car on your to-do list. Four items are still open:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Birthday card for Ben\n- Sort receipts for the tax return\n\n(\"Book a dentist appointment\" is already done.) You also have a second, older Todo widget that isn't on the board, and it's empty.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 8699,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "claude",
+        "model": "claude-opus-5-5",
+        "activity": 2
+      },
+      "answer": "No, nothing on your to-do list mentions the car. The list on your board has five items:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Birthday card for Ben\n- Sort receipts for the tax return\n- Book a dentist appointment (done)\n\nYou also have an older \"Todo\" widget that isn't on your board, and it's empty. Should I add a car task to your list?",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

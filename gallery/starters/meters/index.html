@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .tabs { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
@@ -31,10 +26,9 @@
   .amount { font-size: clamp(22px, 8vmin, 32px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .label { color: var(--board-muted); }
   .plan { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
-  .chip { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface)); }
   .chip.above { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .chip.below { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
-  .method { color: var(--board-muted); font-size: 12px; }
+  .method { color: var(--board-muted); font-size: var(--t-s); }
 
   .chart { position: relative; flex: 1; min-height: 0; }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -42,53 +36,38 @@
   .before { stroke: var(--board-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-linecap: round; }
   .base { stroke: var(--board-border); stroke-width: 1; }
   .tick { fill: var(--board-muted); font-size: 10px; }
-  .value { fill: var(--board-fg); font-size: 11px; font-weight: 600; }
+  .value { fill: var(--board-fg); font-size: var(--t-xs); font-weight: 600; }
   .hit { fill: transparent; }
   .hit.on { fill: var(--board-fg); fill-opacity: 0.05; }
   .tip {
     position: absolute; top: 0; z-index: 1; pointer-events: none; white-space: nowrap; transform: translateX(-50%);
-    padding: 3px 7px; border-radius: 6px; font-size: 11px;
+    padding: 3px 7px; border-radius: 6px; font-size: var(--t-xs);
     background: var(--board-bg); color: var(--board-fg); border: 1px solid var(--board-border);
   }
-  .legend { display: flex; gap: 14px; color: var(--board-muted); font-size: 11px; }
+  .legend { display: flex; gap: 14px; color: var(--board-muted); font-size: var(--t-xs); }
   .legend span::before { content: ''; display: inline-block; vertical-align: middle; margin-right: 5px; }
   .legend .l-now::before { width: 9px; height: 9px; border-radius: 2px; background: var(--board-accent); }
   .legend .l-before::before { width: 12px; height: 2px; border-radius: 1px; background: var(--board-fg); opacity: 0.55; }
 
   .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .last { flex: 1; min-width: 0; color: var(--board-muted); }
-  .add {
-    flex: none; padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
-    background: var(--board-surface); font-weight: 600;
-  }
-  .add:hover { border-color: var(--board-accent); }
-
-  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .empty .add { margin-top: 6px; color: var(--board-fg); }
+  .add { flex: none; }
+  .empty .add { margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 2; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .sheet p { margin: 0; color: var(--board-muted); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  input, select {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus, select:focus { border-color: var(--board-accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
-  .error { color: var(--board-danger); font-size: 12px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add, body.read-only .icon { display: none; }
 
@@ -122,53 +101,53 @@
   <div class="tip" id="tip" hidden></div>
 </div>
 <div class="legend" id="legend"><span class="l-now">{{t.thisYear}}</span><span class="l-before" id="legend-before">{{t.lastYear}}</span></div>
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5 7 3.5M16 5.5l1-2"/></svg>
   <strong id="empty-title"></strong>
   <span id="empty-text"></span>
-  <button class="add" id="empty-add" type="button"></button>
+  <button class="add t-button" id="empty-add" type="button"></button>
 </div>
 <div class="foot" id="foot">
   <span class="last" id="last"></span>
-  <button class="add" id="add" type="button">{{t.addReading}}</button>
+  <button class="add t-button" id="add" type="button">{{t.addReading}}</button>
 </div>
 
 <form class="sheet" id="reading-sheet" hidden autocomplete="off" novalidate>
   <h2 id="reading-title"></h2>
   <p id="reading-last"></p>
   <div class="pair">
-    <label class="field"><span id="value-label"></span><input id="r-value" type="number" min="0" step="any" inputmode="decimal" required></label>
-    <label class="field"><span>{{t.fieldDate}}</span><input id="r-date" type="date" required></label>
+    <label class="field"><span id="value-label"></span><input class="t-field" id="r-value" type="number" min="0" step="any" inputmode="decimal" required></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="r-date" type="date" required></label>
   </div>
   <div class="error" id="reading-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="r-delete">{{t.deleteLast}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="r-delete">{{t.deleteLast}}</button>
   </div>
 </form>
 
 <form class="sheet" id="meter-sheet" hidden autocomplete="off" novalidate>
   <h2 id="meter-title"></h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="m-name" maxlength="40" required placeholder="{{t.fieldNameExample}}"></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="m-name" maxlength="40" required placeholder="{{t.fieldNameExample}}"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldKind}}</span><select id="m-kind">
+    <label class="field"><span>{{t.fieldKind}}</span><select class="t-field" id="m-kind">
       <option value="power">{{t.kindPower}}</option>
       <option value="gas">{{t.kindGas}}</option>
       <option value="water">{{t.kindWater}}</option>
     </select></label>
-    <label class="field"><span>{{t.fieldUnit}}</span><input id="m-unit" maxlength="8" required></label>
+    <label class="field"><span>{{t.fieldUnit}}</span><input class="t-field" id="m-unit" maxlength="8" required></label>
   </div>
-  <label class="field"><span>{{t.fieldPeriodStart}}</span><input id="m-start" type="date"></label>
+  <label class="field"><span>{{t.fieldPeriodStart}}</span><input class="t-field" id="m-start" type="date"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldPlanned}}</span><input id="m-planned" type="number" min="0" step="any" inputmode="decimal"></label>
-    <label class="field"><span>{{t.fieldPrice}}</span><input id="m-price" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldPlanned}}</span><input class="t-field" id="m-planned" type="number" min="0" step="any" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldPrice}}</span><input class="t-field" id="m-price" type="number" min="0" step="any" inputmode="decimal"></label>
   </div>
   <div class="error" id="meter-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="m-delete">{{t.deleteMeter}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="m-delete">{{t.deleteMeter}}</button>
   </div>
 </form>
 
@@ -397,7 +376,7 @@
       if (vs) {
         const chip = document.createElement('span');
         const on = Math.abs(vs.percent) < ON_PLAN;
-        chip.className = `chip ${on ? '' : vs.percent > 0 ? 'above' : 'below'}`;
+        chip.className = `chip t-chip ${on ? '' : vs.percent > 0 ? 'above' : 'below'}`;
         chip.textContent = on ? T.onPlan : fill(vs.percent > 0 ? T.abovePlan : T.belowPlan, { n: Math.abs(vs.percent) });
         $('plan').append(chip);
         if (!on && vs.cents !== null) $('plan').append(fill(vs.cents > 0 ? T.toPay : T.back, { amount: money(Math.abs(vs.cents)) }));

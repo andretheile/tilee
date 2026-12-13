@@ -72,7 +72,7 @@ async function ownHub(browser: Browser, env: Record<string, string>, handle: str
 const PERSON = {
   Board: ['Look'],
   Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
-  Data: ['Secrets', 'Database', 'Projects', 'Publishing'],
+  Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Connectors'],
   Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
   Account: ['Time zone', 'Download and delete'],
 };
@@ -291,7 +291,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
     expect(await structure(page)).toEqual({
       Board: ['Look'],
       Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
-      Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace'],
+      Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles', 'Invitations', 'Accounts'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
     });
@@ -320,6 +320,8 @@ test('acting for a page account: "Back to your own board" first and no first ste
     expect(await menuNames(page)).toEqual(['Back to your own board', 'Settings', 'Help', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
+      // A connector is a person's own: none while acting for a page account.
+      Data: ['Secrets', 'Database', 'Projects', 'Publishing'],
       Sharing: ['Its page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Download your tiles'],
     });

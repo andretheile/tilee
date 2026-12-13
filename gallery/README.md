@@ -7,7 +7,6 @@ What the page's gallery (`/gallery`) shows that the product brings itself. The p
 | `starters/<name>/` | The starters: tiles in both languages that come with the product, rendered by `render.mjs`. Edited here. |
 | `ideas.json` | Ideas in words, without code: a request to ask the builder for. Edited here. |
 | `shared/` | A copy of the product's gallery of shared tile ideas (`shared/tiles/<name>/`, the projects of packages they name in `shared/projects/<name>/`, with `index.json` beside), as it stood at the commit `shared/source.json` names. Every build carries it. **Not edited here**: ideas are proposed to the gallery's own repository, and the copy is renewed from it in one step (below). |
-| `repository/` | A copy of the files of the gallery's own repository: its guide for contributors (`README.md`), its licence, its owners file and its two workflows (the check of a proposed change, and publishing). Nothing in this repository uses them. |
 | `render.mjs` | Renders a starter for a language; `--check` checks the starters and `ideas.json`. |
 | `shared.mjs` | Checks a gallery's folder with the hub's own judgment (`hub/src/gallery-idea.ts`), writes `index.json`, and renews the copy. It reads and parses ideas, never runs them, and has no network code. |
 | `test/` | The starters in a browser, as the board shows them (needs Playwright's Chromium; skipped without it). |

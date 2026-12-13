@@ -1,0 +1,50 @@
+{
+  "id": "packing-list-build",
+  "job": "builder",
+  "about": "A harder build: a list a person can add to and tick off, kept in its data",
+  "limitSeconds": 900,
+  "message": "Build a tile for a packing list: I can add things to it and tick them off, and the list is kept in the tile's data. Start it with three things: passport, phone charger and sunglasses.",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "new-tile"
+    },
+    {
+      "check": "list",
+      "tile": "new",
+      "has": [
+        [
+          "passport"
+        ],
+        [
+          "phone charger",
+          "charger"
+        ],
+        [
+          "sunglasses"
+        ]
+      ],
+      "flag": true
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "board\\.(?:setData|update)\\("
+      ]
+    },
+    {
+      "check": "tile-html",
+      "tile": "new",
+      "any": [
+        "<input\\b",
+        "contenteditable"
+      ]
+    },
+    {
+      "check": "no-problems"
+    }
+  ]
+}

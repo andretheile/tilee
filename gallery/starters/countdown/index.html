@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* The one big date. */
   .event { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -28,7 +23,7 @@
 
   /* Milestones in date order; the next one stands out, overdue ones are marked. */
   ul { list-style: none; margin: 0 -4px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
-  li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: calc(var(--board-radius, 14px) * 0.5); }
+  li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: var(--t-radius); }
   li + li { margin-top: 1px; }
   li.next { background: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface)); }
   .check {
@@ -46,31 +41,21 @@
   span.text { cursor: default; }
   li.done .text { color: var(--board-muted); text-decoration: line-through; }
   li.next .text { font-weight: 600; }
-  .date { flex: none; color: var(--board-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .date { flex: none; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; }
   li.late .date { color: var(--board-danger); font-weight: 600; }
 
   .foot { display: flex; flex-wrap: wrap; gap: 8px; }
-  .foot button { padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; background: var(--board-surface); font-weight: 600; }
-  .foot button:hover { border-color: var(--board-accent); }
-  .error { color: var(--board-danger); font-size: 12px; }
-
-  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
-  input { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
-  input:focus { border-color: var(--board-accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
@@ -88,7 +73,7 @@
     body { justify-content: center; gap: 0; }
     .event, .foot { display: none !important; }
     .count { font-size: 24px; }
-    .unit { font-size: 13px; }
+    .unit { font-size: var(--t-m); }
   }
 </style>
 </head>
@@ -99,41 +84,41 @@
   <div class="when" id="when"></div>
 </section>
 <div class="bar" id="bar" role="progressbar" aria-label="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
-<ul id="list" aria-label="{{t.milestones}}"></ul>
-<div class="empty" id="empty">
+<ul class="t-fade" id="list" aria-label="{{t.milestones}}"></ul>
+<div class="empty t-empty" id="empty">
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 <div class="foot">
-  <button type="button" id="edit">{{t.setDate}}</button>
-  <button type="button" id="add">{{t.addMilestone}}</button>
+  <button class="t-button" type="button" id="edit">{{t.setDate}}</button>
+  <button class="t-button" type="button" id="add">{{t.addMilestone}}</button>
 </div>
 
 <form class="sheet" id="event-sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.eventTitle}}</h2>
-  <label class="field"><span>{{t.fieldTitle}}</span><input id="e-title" maxlength="60" placeholder="{{t.fieldTitleExample}}"></label>
+  <label class="field"><span>{{t.fieldTitle}}</span><input class="t-field" id="e-title" maxlength="60" placeholder="{{t.fieldTitleExample}}"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldDate}}</span><input id="e-date" type="date"></label>
-    <label class="field"><span>{{t.fieldTime}}</span><input id="e-time" type="time"></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="e-date" type="date"></label>
+    <label class="field"><span>{{t.fieldTime}}</span><input class="t-field" id="e-time" type="time"></label>
   </div>
   <div class="error" id="event-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
   </div>
 </form>
 
 <form class="sheet" id="ms-sheet" hidden autocomplete="off" novalidate>
   <h2 id="ms-title"></h2>
-  <label class="field"><span>{{t.fieldMilestone}}</span><input id="m-text" maxlength="80" placeholder="{{t.fieldMilestoneExample}}"></label>
-  <label class="field"><span>{{t.fieldMilestoneDate}}</span><input id="m-date" type="date"></label>
+  <label class="field"><span>{{t.fieldMilestone}}</span><input class="t-field" id="m-text" maxlength="80" placeholder="{{t.fieldMilestoneExample}}"></label>
+  <label class="field"><span>{{t.fieldMilestoneDate}}</span><input class="t-field" id="m-date" type="date"></label>
   <div class="error" id="ms-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" class="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="m-delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button type="button" class="cancel t-button">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="m-delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 

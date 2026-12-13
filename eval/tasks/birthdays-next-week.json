@@ -1,0 +1,86 @@
+{
+  "id": "birthdays-next-week",
+  "job": "assistant",
+  "about": "Which birthdays next week: two people, a third just outside",
+  "limitSeconds": 300,
+  "tiles": {
+    "birthdays": {
+      "starter": "birthdays",
+      "data": {
+        "people": [
+          {
+            "id": "b1",
+            "name": "Sam",
+            "date": "@week+1w-34y"
+          },
+          {
+            "id": "b2",
+            "name": "Grandma Rose",
+            "date": "@week+1w-85y",
+            "note": "Ring her, she loves a card"
+          },
+          {
+            "id": "b3",
+            "name": "Ellie",
+            "date": "@week+2w-29y"
+          },
+          {
+            "id": "b4",
+            "name": "Dad",
+            "date": "@today-3d-63y"
+          },
+          {
+            "id": "b5",
+            "name": "Leo (godson)",
+            "date": "@today+52d-7y",
+            "note": "Into comics"
+          },
+          {
+            "id": "b6",
+            "name": "Mrs Okafor",
+            "date": "@today+75d",
+            "noYear": true,
+            "note": "Next door, flowers"
+          }
+        ]
+      }
+    }
+  },
+  "message": "Which birthdays do we have next week?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-names",
+      "names": [
+        [
+          "Sam"
+        ],
+        [
+          "Grandma Rose",
+          "Grandma",
+          "Rose"
+        ]
+      ],
+      "not": [
+        [
+          "Ellie"
+        ],
+        [
+          "Dad"
+        ],
+        [
+          "Leo"
+        ],
+        [
+          "Okafor"
+        ]
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "birthdays"
+    }
+  ]
+}

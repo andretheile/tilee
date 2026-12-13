@@ -35,19 +35,7 @@ const CLIS: ReadonlyArray<{ user: string; login: string; text?: string }> = [
   { user: 'agy', login: '.fake-agents/agy.json' },
 ];
 const FAKE_CLI = path.join(RUNNER_DIR, 'test', 'fixtures', 'fake-cli');
-/**
- * Tests only (another OCI runtime, such as gVisor's runsc): BOARD_TEST_RUNTIME=<name>
- * starts every workspace container of these tests (those with the workspace's rights, and the start's
- * refusals) with `--runtime <name>`, and scripts/add-workspace gets it as BOARD_WS_RUNTIME, as an
- * administrator would give it. The preparing container, the mock hub and the other helpers stay on
- * Docker's default runtime, as on a server. Not set: nothing changes.
- */
-const TEST_RUNTIME = process.env.BOARD_TEST_RUNTIME ?? '';
-if (TEST_RUNTIME !== '' && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(TEST_RUNTIME)) throw new Error(`BOARD_TEST_RUNTIME=${JSON.stringify(TEST_RUNTIME)} is not a Docker runtime name`);
-const RUNTIME = TEST_RUNTIME ? ['--runtime', TEST_RUNTIME] : [];
-/** The same for the scripts the tests run: scripts/add-workspace makes its workspaces on it. */
-const SCRIPT_RUNTIME: NodeJS.ProcessEnv = TEST_RUNTIME ? { BOARD_WS_RUNTIME: TEST_RUNTIME } : { BOARD_WS_RUNTIME: undefined };
-const RIGHTS = [...RUNTIME, '--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
+const RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN', '--security-opt', 'no-new-privileges:true'];
 const PREP_RIGHTS = ['--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'DAC_OVERRIDE', '--cap-add', 'FOWNER', '--cap-add', 'FSETID', '--security-opt', 'no-new-privileges:true', '--user', '0', '--network', 'none'];
 
 interface Run {
@@ -285,7 +273,7 @@ describe.skipIf(!ON)('who runs as whom, in real containers', () => {
   it('the start refuses more rights than the three, no no-new-privileges, a token in the environment, a user', () => {
     const home = volume(`${P}-r-home`);
     const repo = volume(`${P}-r-repo`);
-    const run = (args: string[]) => docker(['run', '--rm', ...(args.includes('--runtime') ? [] : RUNTIME), '-v', `${home}:/home`, '-v', `${repo}:/workspace`, ...args, NEW]);
+    const run = (args: string[]) => docker(['run', '--rm', '-v', `${home}:/home`, '-v', `${repo}:/workspace`, ...args, NEW]);
     expect(run(['--security-opt', 'no-new-privileges:true']).stderr).toContain('may only have SETUID, SETGID and NET_ADMIN, but also has CHOWN');
     expect(run([]).stderr).toContain('no-new-privileges');
     expect(run(['--cap-drop', 'ALL', '--cap-add', 'SETUID', '--cap-add', 'SETGID', '--cap-add', 'NET_ADMIN']).stderr).toContain('no-new-privileges');
@@ -1463,7 +1451,6 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
       expect(open).not.toBe(dockerfile);
       const file = path.join(ROOT, 'docker', `${P}-codex-shell.Dockerfile`);
       fs.writeFileSync(file, open);
-      fs.copyFileSync(path.join(ROOT, 'docker', 'workspace.Dockerfile.dockerignore'), `${file}.dockerignore`);
       made.images.add(`${P}-codex-shell`);
       try {
         // Plain output by the variable, not --progress=plain: the classic builder (the server's
@@ -1473,7 +1460,6 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
         expect(`${r.stdout}${r.stderr}`).toMatch(/codex can still run \/bin\/sh/);
       } finally {
         fs.rmSync(file, { force: true });
-        fs.rmSync(`${file}.dockerignore`, { force: true });
       }
     }, 30 * 60_000);
   });
@@ -3712,15 +3698,9 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub', '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
         // Only this test's workspace is backed up, and no hub volume (none of this name exists).
         const env: NodeJS.ProcessEnv = { ...process.env, BOARD_HUB_CONTAINER: stubHub, BOARD_HUB_VOLUME: `${P}-no-hub-volume`, BOARD_WORKSPACE_IMAGE: NEW, BOARD_BACKUP_IMAGE: NEW, BOARD_WS_ALLOWANCE: '100m', BOARD_REMOVED_DIR: path.join(out, 'removed') };
-        delete env.BOARD_WS_RUNTIME;
         const script = (name: string, ...args: string[]) => runScript(name, args, env, [names.container, `board-prep-${handle}`]);
-        // The runtime only for the create: --recreate below keeps the old container's by itself.
-        const created = runScript('add-workspace', [handle], { ...env, ...(TEST_RUNTIME ? { BOARD_WS_RUNTIME: TEST_RUNTIME } : {}) }, [names.container, `board-prep-${handle}`]);
+        const created = script('add-workspace', handle);
         expect(created.status, created.stdout + created.stderr).toBe(0);
-        // Docker names its default runtime (runc) for a container made without one; the script names a runtime only when it was given one.
-        const runtime = () => must(['inspect', '-f', '{{.HostConfig.Runtime}}', names.container]).trim();
-        expect(runtime()).toBe(TEST_RUNTIME || 'runc');
-        expect(created.stdout.includes('runtime'), created.stdout).toBe(TEST_RUNTIME !== '');
         for (const v of names.volumes) expect(docker(['volume', 'inspect', v]).code, v).toBe(0);
         const config = JSON.parse(must(['inspect', '-f', '{{json .Config.Env}}', names.container])) as string[];
         expect(config).toContain(`BOARD_ALLOWANCE=${100 * 1024 * 1024}`);
@@ -3745,10 +3725,6 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         // shuts down cleanly: the new one starts without a recovery.
         const again = script('add-workspace', handle, '--recreate');
         expect(again.status, again.stderr + again.stdout).toBe(0);
-        // --recreate without BOARD_WS_RUNTIME keeps the old container's runtime and names it; one on
-        // Docker's default stays there without a word.
-        expect(runtime()).toBe(TEST_RUNTIME || 'runc');
-        expect(again.stdout.includes('runtime'), again.stdout).toBe(TEST_RUNTIME !== '');
         // The preparing step moved the person's folder aside, once, said so, and made the runner's.
         expect(again.stdout).toMatch(/board-prep: note: \/files\/kept was not the folder of kept originals; it was moved to \/files\/kept\.moved-aside-\d{8}-\d{6}, unchanged/);
         expect(must(['exec', names.container, 'stat', '-c', '%U:%G %a', '/files/kept'])).toBe('runner:files 2755\n');
@@ -3886,7 +3862,7 @@ truncate seen;
         const stubHub = `${P}-dump-stubhub`;
         made.containers.add(stubHub);
         must(['run', '-d', '--name', stubHub, '-v', `${path.join(RUNNER_DIR, 'test')}:/mock:ro`, '-v', `${path.join(RUNNER_DIR, 'src')}:/src:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub', '-e', 'HOST=0.0.0.0', '--entrypoint', 'node', NEW, '/mock/mock-hub-cli.ts']);
-        const env = { ...process.env, ...SCRIPT_RUNTIME, BOARD_HUB_CONTAINER: stubHub, BOARD_HUB_VOLUME: `${P}-no-hub-volume`, BOARD_WORKSPACE_IMAGE: NEW, BOARD_BACKUP_IMAGE: NEW, BOARD_REMOVED_DIR: path.join(out, 'removed') };
+        const env = { ...process.env, BOARD_HUB_CONTAINER: stubHub, BOARD_HUB_VOLUME: `${P}-no-hub-volume`, BOARD_WORKSPACE_IMAGE: NEW, BOARD_BACKUP_IMAGE: NEW, BOARD_REMOVED_DIR: path.join(out, 'removed') };
         const script = (name: string, ...args: string[]) => runScript(name, args, env, all.flatMap((n) => [n.container, `board-prep-${n.handle}`]));
         for (const n of all) {
           const created = script('add-workspace', n.handle);

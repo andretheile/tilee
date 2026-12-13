@@ -279,11 +279,10 @@ interface ProjectManagerOptions {
   imageHas?: (name: string) => boolean;
   /** Tests only: how long a call of the helper may take, whatever its op (HELPER_LIMIT_MS otherwise). */
   helperLimitMs?: number;
-  /** Tests only (the runner's own environment): hosts reached at a private address, an extra CA, the package indexes. */
+  /** Tests only (the runner's own environment): hosts reached at a private address, an extra CA, the Python package index. */
   testHosts?: ReadonlyMap<string, { address: string; port: number }>;
   ca?: string;
   pythonIndex?: string;
-  npmRegistry?: string;
   onChange?: () => void;
 }
 
@@ -1220,14 +1219,13 @@ export class ProjectManager {
       const lock = await this.helper(slot, 'lock', {});
       if (!lock.ok) return { ok: false as const, error: lock.error, log: '' };
       const kind = lock.kind === 'node' ? 'node' : 'python';
-      const index = kind === 'python' ? (this.opts.pythonIndex ? [new URL(this.opts.pythonIndex).hostname] : PYPI_HOSTS) : this.opts.npmRegistry ? [new URL(this.opts.npmRegistry).hostname] : NPM_HOSTS;
+      const index = kind === 'python' ? (this.opts.pythonIndex ? [new URL(this.opts.pythonIndex).hostname] : PYPI_HOSTS) : NPM_HOSTS;
       for (const host of index) this.passes.get(slot)?.hosts.add(host);
       const answer = await this.helper(slot, 'env', {
         proxy: this.proxy.url(slot),
         python: this.opts.python ?? '/usr/bin/python3',
         ...(this.opts.ca ? { ca: this.opts.ca } : {}),
         ...(this.opts.pythonIndex ? { index: this.opts.pythonIndex } : {}),
-        ...(this.opts.npmRegistry ? { registry: this.opts.npmRegistry } : {}),
       });
       const log = typeof (answer as { log?: unknown }).log === 'string' ? String((answer as { log?: unknown }).log) : '';
       if (!answer.ok) return { ok: false as const, error: answer.error, log };

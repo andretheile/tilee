@@ -1,4 +1,5 @@
-// Helpers shared by the adapters: short commands, versions, error kinds from text, activity labels.
+// Helpers shared by the adapters: short commands, versions, error kinds from text, activity labels,
+// reading JSON, and the answer of the image's login programs.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +8,26 @@ import { failure, say, type RunnerCode, type Said, type Sentence } from '../said
 import type { CommandResult, ErrorKind, ParsedResult, ProcessEnd, RunCommand } from './types.ts';
 
 const OUTPUT_KEEP = 64 * 1024;
+
+export type Json = Record<string, unknown>;
+/** A JSON object, or an empty one for anything else. */
+export const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+/** A string, or an empty one for anything else. */
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** What board-agy-login and board-copilot-login say: never anything of the file, only its state and a fixed word. */
+export type LoginAnswer = { state: 'signed-in'; stamp: string } | { state: 'signed-out'; why: string } | { state: 'unknown'; why: string };
+
+export function readLoginAnswer(stdout: string): LoginAnswer | null {
+  try {
+    const a = JSON.parse(stdout.trim()) as Record<string, unknown>;
+    if (a.state === 'signed-in' && typeof a.stamp === 'string' && /^[0-9a-f]{16}$/.test(a.stamp)) return { state: 'signed-in', stamp: a.stamp };
+    if ((a.state === 'signed-out' || a.state === 'unknown') && typeof a.why === 'string') return { state: a.state, why: a.why };
+  } catch {
+    /* not an answer */
+  }
+  return null;
+}
 
 /** Where a short command runs: as the user of the CLI it belongs to, in that user's home. */
 export type CommandPlace = (command: string) => { spawn: Spawner; cwd: string } | null;

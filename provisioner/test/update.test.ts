@@ -50,7 +50,7 @@ afterEach(async () => {
  * A machine with the hub of the tests and these workspaces, made by scripts/add-workspace (each with
  * its own limits, as BOARD_WS_* gave them), each of whose runners has reported REPORT (claude signed in).
  */
-async function machine(workspaces: Array<{ handle: string; env?: Record<string, string>; args?: string[] }>, opts: { sleeping?: boolean; runtimes?: string[] } = {}): Promise<Machine> {
+async function machine(workspaces: Array<{ handle: string; env?: Record<string, string>; args?: string[] }>, opts: { sleeping?: boolean } = {}): Promise<Machine> {
   // With sleeping, a hub that runs (its socket, its round for sleeping workspaces every 100 ms).
   const socket = opts.sleeping ? path.join(await tempDir('pa-up-'), 'hub.sock') : null;
   const hub = await createWorld({
@@ -63,8 +63,6 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
   docker.update((s) => {
     s.images[NEXT] = NEXT_ID;
     s.hubAdmin = { node: process.execPath, script: path.join(ROOT, 'hub', 'src', 'admin.ts'), env: { MODE: 'server', DATA_DIR: hub.dataDir } };
-    // The runtimes Docker has (runc alone when not given).
-    if (opts.runtimes) s.runtimes = opts.runtimes;
   });
   const runner: Machine['runner'] = {};
   const reportedFor = new Map<string, string>();
@@ -371,80 +369,6 @@ describe('scripts/update-workspaces', () => {
       expect(m.docker.calls().filter(MUTATING)).toEqual([]);
     }
     for (const args of [['--wait', 'x'], ['--only', 'Ann'], ['--frobnicate'], ['--image']]) expect((await m.update(args)).code, args.join(' ')).toBe(2);
-  }, 120_000);
-});
-
-describe('the runtime', () => {
-  const runtime = (m: Machine, handle: string) => m.docker.read().containers[`board-ws-${handle}`]!.runtime;
-
-  it('BOARD_WS_RUNTIME recreates a workspace that runs the image already under another runtime, as another image would', async () => {
-    const m = await machine([{ handle: 'ann' }, { handle: 'bob', env: { BOARD_WS_RUNTIME: 'runsc' } }], { runtimes: ['runc', 'runsc'] });
-    const r = await m.update([], { BOARD_WS_RUNTIME: 'runsc' });
-    expect(r.code, r.stdout + r.stderr).toBe(0);
-    expect(m.started()).toEqual(['board-ws-ann']);
-    expect(r.stdout).toMatch(/ann: updated in \d+ s, with memory 2g, cpus 2, pids 1024, allowance 8g, runtime runsc \(it runs under Docker's default now\);/);
-    expect(r.stdout).toContain('bob: runs board-workspace:latest (aaaaaaaaaaaa) already, on the runtime runsc');
-    expect([runtime(m, 'ann'), runtime(m, 'bob')]).toEqual(['runsc', 'runsc']);
-    // Without it, each keeps its own: a new image moves both, on runsc.
-    const next = await m.update(['--image', NEXT]);
-    expect(next.code, next.stdout + next.stderr).toBe(0);
-    expect(m.started()).toEqual(['board-ws-ann', 'board-ws-ann', 'board-ws-bob']);
-    expect(next.stdout).toMatch(/ann: updated in \d+ s, with .*, runtime runsc;/);
-    expect([runtime(m, 'ann'), runtime(m, 'bob')]).toEqual(['runsc', 'runsc']);
-    // BOARD_WS_RUNTIME=runc puts them back on Docker's default; the dry run says so first.
-    const dry = await m.update(['--image', NEXT, '--dry-run'], { BOARD_WS_RUNTIME: 'runc' });
-    expect(dry.stdout).toMatch(/ann: would recreate it from .* with .*, runtime runc, Docker's default \(it runs under runsc now\);/);
-    const back = await m.update(['--image', NEXT], { BOARD_WS_RUNTIME: 'runc' });
-    expect(back.code, back.stdout + back.stderr).toBe(0);
-    expect([runtime(m, 'ann'), runtime(m, 'bob')]).toEqual(['runc', 'runc']);
-    const again = await m.update(['--image', NEXT], { BOARD_WS_RUNTIME: 'runc' });
-    expect(again.stdout).toContain(`ann: runs ${NEXT} (bbbbbbbbbbbb) already\n`);
-  }, 180_000);
-
-  it('without BOARD_WS_RUNTIME, add-workspace keeps the runtime itself: a lost one is blamed on the container, never on a setting nobody set; a runtime that cannot be read stops that workspace', async () => {
-    const m = await machine([{ handle: 'ann', env: { BOARD_WS_RUNTIME: 'runsc' } }], { runtimes: ['runc', 'runsc'] });
-    const id = m.docker.read().containers['board-ws-ann']!.id;
-    // The add-workspace that the update starts is given no runtime: it reads and keeps the old one.
-    const kept = await m.update(['--image', NEXT]);
-    expect(kept.code, kept.stdout + kept.stderr).toBe(0);
-    const run = m.docker.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).at(-1)!;
-    expect(run.env.BOARD_WS_RUNTIME).toBeUndefined();
-    expect(runtime(m, 'ann')).toBe('runsc');
-    const keptId = m.docker.read().containers['board-ws-ann']!.id;
-    expect(keptId).not.toBe(id);
-    // Docker has lost it: add-workspace's refusal names the container's runtime as such.
-    m.docker.update((s) => (s.runtimes = ['runc']));
-    const lost = await m.update(['--image', IMAGE]);
-    expect(lost.code).toBe(5);
-    expect(lost.stdout).toContain('runtime "runsc" (the container it replaces) is not configured in Docker');
-    expect(lost.stdout + lost.stderr).not.toContain('(BOARD_WS_RUNTIME)');
-    expect(m.docker.read().containers['board-ws-ann']).toMatchObject({ id: keptId, running: true, runtime: 'runsc' });
-    // A read of the runtime that fails stops the update at that workspace, which stays as it is.
-    m.docker.update((s) => {
-      s.runtimes = ['runc', 'runsc'];
-      s.faults.runtimeReadFails = 1;
-    });
-    m.docker.clearCalls();
-    const unread = await m.update(['--image', IMAGE]);
-    expect(unread.code).toBe(5);
-    expect(unread.stdout).toContain('ann: stopped: the runtime of board-ws-ann could not be read; it was left as it is');
-    expect(m.docker.calls().filter(MUTATING)).toEqual([]);
-    expect(m.docker.read().containers['board-ws-ann']).toMatchObject({ id: keptId, running: true, runtime: 'runsc' });
-  }, 180_000);
-
-  it('a runtime Docker does not have, or no runtime\'s name, changes nothing (exit codes 1 and 2)', async () => {
-    const m = await machine([{ handle: 'ann' }]);
-    m.docker.clearCalls();
-    const missing = await m.update([], { BOARD_WS_RUNTIME: 'runsc' });
-    expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain('runtime "runsc" (BOARD_WS_RUNTIME) is not configured in Docker');
-    for (const value of ['--privileged', 'runsc --privileged', '$(id)']) {
-      const bad = await m.update([], { BOARD_WS_RUNTIME: value });
-      expect(bad.code, value).toBe(2);
-      expect(bad.stderr).toContain('BOARD_WS_RUNTIME is not a runtime name');
-    }
-    expect(m.docker.calls().filter(MUTATING)).toEqual([]);
-    expect(runtime(m, 'ann')).toBe('runc');
   }, 120_000);
 });
 

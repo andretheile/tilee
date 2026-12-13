@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "light",
-  "style": "contrast",
+  "style": "calm",
   "fontSize": "medium",
   "density": "comfortable",
   "background": { "kind": "gradient", "preset": "mist" },

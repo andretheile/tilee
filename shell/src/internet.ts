@@ -5,9 +5,10 @@
 import { internetFit, isInternetLevel, type InternetLevel } from '@tilee/hub/shared';
 import { language, t } from './i18n/index.ts';
 
-// The levels of internet in the page's words. The hub's shared constants
-// (INTERNET_LEVEL_NAMES, INTERNET_LEVEL_TEXT, ROUTINE_INTERNET_WANTS, internetCannotText) say the
-// same in English; these say it in the page's language. Functions, so that each is read at render.
+// The levels of internet in the page's words. The hub's shared INTERNET_LEVEL_TEXT and
+// internetCannotText say what each level lets a run do and what an agent does with a level it
+// cannot give, in English; these say it in the page's language. Functions, so that each is read at
+// render.
 
 const LEVEL_NAMES: Record<InternetLevel, () => string> = {
   off: () => t('Off#internet level'),
@@ -16,7 +17,7 @@ const LEVEL_NAMES: Record<InternetLevel, () => string> = {
   open: () => t('Any page'),
 };
 
-/** Each level's short name: INTERNET_LEVEL_NAMES. */
+/** Each level's short name. */
 export function levelName(level: InternetLevel): string {
   return LEVEL_NAMES[level]();
 }
@@ -46,7 +47,7 @@ export function levelWord(level: string): string {
   return isInternetLevel(level) ? LEVEL_WORDS[level]() : level;
 }
 
-/** What a routine's proposal says of its own level: ROUTINE_INTERNET_WANTS. */
+/** What a routine's proposal says of its own level. */
 export const ROUTINE_WANTS: Record<Exclude<InternetLevel, 'off'>, () => string> = {
   search: () => t('This routine wants to search the web.'),
   sites: () => t('This routine wants to open pages on your listed sites.'),

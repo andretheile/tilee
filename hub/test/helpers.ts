@@ -111,8 +111,6 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     mail: null,
     privacyFile: null,
     workers: 2,
-    // No Redis server unless a test gives one (redis-server.test.ts).
-    redis: null,
   };
 }
 

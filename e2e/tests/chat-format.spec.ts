@@ -82,13 +82,13 @@ test('a streamed answer ends up formatted, and markup in it stays text and never
   await expect(code.getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('bin/board now set weather --until +2h');
 
-  // A table that is wider than the bubble scrolls inside it.
+  // A table that is wider than the answer scrolls inside it; the answer keeps to the panel.
   const table = answer.locator('.md-table');
   await expect(table.locator('th')).toHaveCount(5);
   expect(await table.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   const bubble = (await answer.boundingBox())!;
   const box = (await panel.boundingBox())!;
-  expect(bubble.width).toBeLessThanOrEqual(box.width * 0.9);
+  expect(bubble.width).toBeLessThanOrEqual(box.width);
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-model')).toHaveText('claude-opus');
 
   // The user's own message is as typed.

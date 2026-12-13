@@ -36,14 +36,14 @@ import { settingsPlace } from '../settings-place.ts';
  * - `none`: the board is on the hub, and the server offers this account no way to a workspace;
  * - `loading`: not known yet.
  */
-export type WorkspaceStep =
+type WorkspaceStep =
   | { kind: 'ready'; own: boolean }
   | { kind: 'making'; setup: WorkspaceSetup }
   | { kind: 'waiting' }
   | { kind: 'ask' | 'full'; failed: boolean }
   | { kind: 'own-only' | 'none' | 'loading' };
 
-export interface Steps {
+interface Steps {
   /** The board has a tile. */
   tile: boolean;
   workspace: WorkspaceStep;
@@ -99,7 +99,7 @@ export function workspaceBeingMade(board: BoardResponse, state: ClientState): bo
 }
 
 /** The state of every step, from what the page knows of the account. */
-export function firstSteps(board: BoardResponse, state: ClientState): Steps {
+function firstSteps(board: BoardResponse, state: ClientState): Steps {
   const tile = board.board.now.length + board.board.pinned.length > 0;
   const workspace = workspaceStep(board, state);
   const ready = workspace.kind === 'ready';

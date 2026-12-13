@@ -9,11 +9,10 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { G } from '../support/german.ts';
 
-const G = (key: keyof typeof de): string => de[key];
 const SHOTS = process.env.SHOTS_DIR;
 
 async function inBoth(page: Page, name: string, target: Locator) {
@@ -224,7 +223,7 @@ test('in German', async ({ world, server }) => {
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
   const german = card(page);
-  await expect(german.getByRole('heading', { name: new RegExp(`^${G('Set-up')}`) })).toContainText(G('{done} of {n} done').replace('{done}', '1').replace('{n}', '2'));
+  await expect(german.getByRole('heading', { name: new RegExp(`^${G('Set-up')}`) })).toContainText(G('{done} of {n} done', { done: '1', n: '2' }));
   await expect(german).toContainText(G('A few steps set this tile up. Each one starts only when you press its button.'));
   const list = german.getByRole('list', { name: G('Steps') }).getByRole('listitem');
   await expect(list.nth(0)).toContainText(G('Done#step'));

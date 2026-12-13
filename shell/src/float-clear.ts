@@ -47,7 +47,8 @@ export function useLabelClear(cover: RefObject<HTMLElement | null>, active: bool
   useEffect(() => {
     const button = cover.current;
     if (!active || !button) return;
-    const host = button.closest<HTMLElement>('.tile') ?? button.parentElement ?? button;
+    // A tile shown as tabs: its tab strip is its head and lies over the tile's top.
+    const host = button.closest<HTMLElement>('.cell[data-tab-strip]') ?? button.closest<HTMLElement>('.tile') ?? button.parentElement ?? button;
     const gaveWay = new Set<HTMLElement>();
     let shown = false;
     let pending = 0;

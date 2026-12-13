@@ -8,12 +8,10 @@
   body {
     display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.45 var(--board-font);
   }
   p { margin: 0; }
   .lead { font-size: clamp(15px, 4vmin, 17px); line-height: 1.4; font-weight: 500; max-width: 46ch; letter-spacing: -0.01em; }
-  .kicker { font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--board-muted); margin-bottom: 8px; }
+  .kicker { margin-bottom: 8px; }
   .asks { display: flex; flex-wrap: wrap; gap: 6px; }
   .ask {
     padding: 5px 10px;
@@ -21,14 +19,14 @@
     border-radius: calc(min(var(--board-radius, 10px), 12px) * 0.65);
     background: var(--board-bg);
     color: var(--board-fg);
-    font-size: 12.5px;
+    font-size: var(--t-s);
   }
   .how { display: grid; gap: 10px; }
   .how div { display: grid; grid-template-columns: 20px 1fr; column-gap: 10px; align-items: start; }
   .how svg { width: 20px; height: 20px; fill: none; stroke: var(--board-accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   .how b { font-weight: 600; display: block; }
   .how span { color: var(--board-muted); }
-  .foot { color: var(--board-muted); font-size: 12px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--board-border); }
+  .foot { color: var(--board-muted); font-size: var(--t-s); margin-top: auto; padding-top: 10px; border-top: 1px solid var(--board-border); }
 
   .intro { display: flex; flex-direction: column; gap: 14px; }
 
@@ -56,7 +54,7 @@
 <div class="intro">
   <p class="lead">Your coding agent builds this page and keeps it up to date. Tell it what you want to see, in your own words.</p>
   <section>
-    <div class="kicker">Try asking</div>
+    <div class="kicker t-label">Try asking</div>
     <div class="asks">
       <span class="ask">“Show the weather for Hamburg”</span>
       <span class="ask">“Add my next three meetings”</span>

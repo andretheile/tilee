@@ -11,8 +11,7 @@
 #   scripts/update-workspaces --wait <minutes>        how long busy workspaces are tried again (10)
 #
 # It goes through the workspace containers (board-ws-<handle>) in the order of their names. For each:
-#   - one that runs the image already, on the runtime it is to have, is skipped, and one that is not
-#     running is left as it is;
+#   - one that runs the image already is skipped, and one that is not running is left as it is;
 #   - it asks the hub whether the workspace is in use (hub admin busy: an agent run, a job, a sign-in
 #     or a connection in progress, a take that waits, a routine due within 2 minutes); a busy one goes
 #     to the end of the list;
@@ -20,9 +19,7 @@
 #   - it recreates the workspace with scripts/add-workspace <handle> --recreate, with the limits its
 #     container has now (memory, processors, processes, the allowance of its file space and database)
 #     and, for one the provisioner made (label board.provisioned=<machine>), --managed <machine>, so
-#     that its labels stay; and with the runtime it runs under, unless BOARD_WS_RUNTIME
-#     names one: then every workspace is to have that one, and one on another is recreated even
-#     when it runs the image already (BOARD_WS_RUNTIME=runc puts them back on Docker's default);
+#     that its labels stay;
 #   - it waits until the runner is connected and has reported its agents, and compares the sign-ins.
 #
 # It stops at the first workspace that does not come back within 3 minutes, or that has lost a
@@ -46,9 +43,8 @@
 # at the end, however the script ends; one that was paused already stays paused. --dry-run pauses
 # nothing.
 #
-# Exit codes: 0 done, 1 it could not begin (the hub, the image, a runtime Docker does not have, the
-# hub's admin CLI, a provisioner that does not pause), 2 a wrong argument (or a BOARD_WS_RUNTIME that
-# is no runtime's name), 4 some left busy, 5 stopped at a workspace.
+# Exit codes: 0 done, 1 it could not begin (the hub, the image, the hub's admin CLI, a provisioner
+# that does not pause), 2 a wrong argument, 4 some left busy, 5 stopped at a workspace.
 #
 # For tests only: BOARD_UPDATE_BACK_SECONDS (180), BOARD_UPDATE_RETRY_SECONDS (30) and
 # BOARD_UPDATE_POLL_SECONDS (2).
@@ -63,7 +59,7 @@ RETRY_SECONDS="${BOARD_UPDATE_RETRY_SECONDS:-30}"
 POLL_SECONDS="${BOARD_UPDATE_POLL_SECONDS:-2}"
 
 usage() {
-  sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -108,11 +104,6 @@ wait_seconds=$((10#${wait_minutes%%.*} * 60))
 if [[ "$wait_minutes" == *.* ]]; then
   fraction="${wait_minutes#*.}000"
   wait_seconds=$((wait_seconds + 10#${fraction:0:3} * 60 / 1000))
-fi
-# The runtime every workspace is to have, when BOARD_WS_RUNTIME names one.
-want_runtime="${BOARD_WS_RUNTIME:-}"
-if [[ -n "$want_runtime" && ! "$want_runtime" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-  usage_error "BOARD_WS_RUNTIME is not a runtime name such as runc (letters, digits, . _ and -)"
 fi
 
 # The hub's admin CLI, in the hub's container, as the other scripts ask it.
@@ -181,10 +172,6 @@ image_id="$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null)" \
   || die "image $image not found; build it with: docker build -f docker/workspace.Dockerfile -t $image . (this script builds nothing)"
 short_id="${image_id#sha256:}"
 image_text="$image (${short_id:0:12})"
-if [[ -n "$want_runtime" ]]; then
-  docker_has_runtime "$want_runtime" \
-    || die "runtime \"$want_runtime\" (BOARD_WS_RUNTIME) is not configured in Docker (docker info lists the runtimes it has); nothing was changed"
-fi
 # The hub's admin CLI must answer before anything is done (`busy` without a handle lists the
 # workspaces in use).
 if ! probe="$(admin busy 2>&1)"; then
@@ -352,27 +339,9 @@ update_one() {
   fi
   local running_image
   running_image="$(docker container inspect -f '{{.Image}}' "$container" 2>/dev/null || true)"
-  # The runtime it runs under (Docker names its default runc; empty here) and the one it
-  # is to have: BOARD_WS_RUNTIME's, or else its own. Another runtime counts as another image does
-  # (else BOARD_WS_RUNTIME would move no workspace that runs the image).
-  local current_runtime="" target_runtime=""
-  # One that cannot be read is no default: the update
-  # stops at that workspace and leaves it as it is.
-  if ! current_runtime="$(docker container inspect -f '{{.HostConfig.Runtime}}' "$container" 2>/dev/null)"; then
-    OUTCOME=stopped
-    WHY="the runtime of $container could not be read; it was left as it is"
-    say "$handle: stopped: $WHY"
-    return 0
-  fi
-  if [[ "$current_runtime" == "<no value>" || "$current_runtime" == runc ]]; then current_runtime=""; fi
-  target_runtime="$current_runtime"
-  if [[ -n "$want_runtime" ]]; then
-    target_runtime="$want_runtime"
-    if [[ "$target_runtime" == runc ]]; then target_runtime=""; fi
-  fi
-  if [[ "$running_image" == "$image_id" && "$target_runtime" == "$current_runtime" ]]; then
+  if [[ "$running_image" == "$image_id" ]]; then
     OUTCOME=current
-    say "$handle: runs $image_text already${current_runtime:+, on the runtime $current_runtime}"
+    say "$handle: runs $image_text already"
     return 0
   fi
 
@@ -422,17 +391,6 @@ update_one() {
     text="$text, allowance $(human_size "$allowance")"
   else
     text="$text, allowance add-workspace's own (the container has none)"
-  fi
-  # The runtime as BOARD_WS_RUNTIME gave it (runc too); without it add-workspace --recreate keeps the
-  # container's own itself, and says so.
-  if [[ -n "$want_runtime" ]]; then limits_env+=(BOARD_WS_RUNTIME="$want_runtime"); fi
-  if [[ "$target_runtime" != "$current_runtime" ]]; then
-    local default_text="Docker's default" to_text from_text
-    to_text="${target_runtime:-runc, $default_text}"
-    from_text="${current_runtime:-$default_text}"
-    text="$text, runtime $to_text (it runs under $from_text now)"
-  elif [[ -n "$target_runtime" ]]; then
-    text="$text, runtime $target_runtime"
   fi
   local args=("$handle" --recreate --no-wait)
   if [[ -n "$managed" ]]; then

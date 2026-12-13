@@ -19,8 +19,6 @@ export interface ContainerInfo {
   /** The memory limit in bytes; 0 for none. */
   memory: number;
   image: string;
-  /** The runtime it runs under (HostConfig.Runtime; Docker names its default `runc`), shown by `status`. */
-  runtime: string;
   /** When it last started (Docker's State.StartedAt; null when it never did), and its own time to stop (Config.StopTimeout; null for Docker's default). */
   startedAt: number | null;
   stopTimeout: number | null;
@@ -113,7 +111,6 @@ export class Docker {
             running: state.Running === true,
             memory: typeof host.Memory === 'number' ? host.Memory : 0,
             image: String(c.Image ?? ''),
-            runtime: typeof host.Runtime === 'string' ? host.Runtime : '',
             startedAt: startedAt(state.StartedAt),
             stopTimeout: typeof config.StopTimeout === 'number' && Number.isInteger(config.StopTimeout) && config.StopTimeout >= 0 ? config.StopTimeout : null,
           };
@@ -150,12 +147,6 @@ export class Docker {
     if (r.code === 0) return r.stdout.trim() || null;
     if (/no such image/i.test(r.stderr)) return null;
     throw new DockerError(`docker image inspect failed: ${(r.error ?? r.stderr).trim().slice(0, 300)}`);
-  }
-
-  /** Whether Docker has a runtime of this name (`docker info`, its Runtimes). */
-  async hasRuntime(name: string): Promise<boolean> {
-    const out = await this.must(['info', '--format', '{{range $k, $_ := .Runtimes}}{{println $k}}{{end}}']);
-    return this.names(out).includes(name);
   }
 
   /**

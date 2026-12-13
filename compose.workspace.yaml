@@ -1,35 +1,8 @@
-# A workspace on your own computer: the same container a server gives each
-# of its workspaces (scripts/add-workspace), started by Docker Compose on your machine, connected to
-# a hub (such as https://board.example.org) by outgoing HTTPS only; no port is opened. The runner
-# starts only in this container, where the agents, the widgets' scripts and the runner run as users
-# of their own; there is no way to run it outside.
-#
-# In a copy of this repository (docker/README.md, "A workspace on your own computer", says each step):
-#   1. Settings, Workspace: "Connect your own workspace" shows the token once.
-#   2. Save it in the file workspace-token, readable only by you (never on a command line):
-#        umask 077; cat > workspace-token      # paste the token, Enter, then Ctrl-D
-#   3. Build the image and start, with your hub's address:
-#        BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
-#      Stop it with `docker compose -f compose.workspace.yaml stop`; `down` removes the containers and
-#      keeps the volumes (your board's repository, the agents' sign-ins, the database, the files).
-#
-# Until an image is published, the image is built here from docker/workspace.Dockerfile under the
-# local name tilee-workspace:local, and never pulled from a registry (pull_policy). Every agent CLI
-# is built in; set WITH_<CLI>=0 in the environment (or in .env, beside this file) to leave one out.
-#
-# Point by point as scripts/add-workspace on a server:
-#   - workspace-prep runs once before every start as root with no network and only the rights to give
-#     the volumes' files to their users (CHOWN, DAC_OVERRIDE, FOWNER, FSETID), no-new-privileges. It
-#     reads the token from the secret file (mounted at /run/secrets/workspace_token, never put into any
-#     environment) and writes it into the runner's own file, mode 0600.
-#   - workspace: every capability dropped but SETUID, SETGID and NET_ADMIN, which its start program
-#     drops once the users are set up; no-new-privileges; 1024 processes, 2 GB of memory and no swap
-#     beyond it, 2 processors; 30 seconds to stop, so that its database shuts down cleanly; no token
-#     in its environment (its start program refuses one); no published port; named volumes only, no
-#     folder of your computer and no Docker socket; a network of its own.
-#   - A network of its own keeps it apart from your other containers. It still reaches what your
-#     computer reaches, your home network included; commands of the assistant's runs reach nothing
-#     (the workspace's packet filter).
+# A workspace on your own computer: the same container a server gives each of its workspaces
+# (scripts/add-workspace), connected to your hub by outgoing HTTPS only. It needs the token in the
+# file workspace-token beside this file, and your hub's address:
+#   BOARD_HUB_URL=https://board.example.org docker compose -f compose.workspace.yaml up -d --build
+# docker/README.md, "A workspace on your own computer", says each step and what the settings below do.
 
 name: tilee-workspace
 
@@ -71,12 +44,12 @@ services:
       context: .
       dockerfile: docker/workspace.Dockerfile
       args:
-        WITH_CLAUDE: ${WITH_CLAUDE:-1}
-        WITH_CODEX: ${WITH_CODEX:-1}
-        WITH_GROK: ${WITH_GROK:-1}
-        WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-1}
-        WITH_COPILOT: ${WITH_COPILOT:-1}
-        WITH_OPENCODE: ${WITH_OPENCODE:-1}
+        WITH_CLAUDE: ${WITH_CLAUDE:-${WITH_AGENTS:-1}}
+        WITH_CODEX: ${WITH_CODEX:-${WITH_AGENTS:-1}}
+        WITH_GROK: ${WITH_GROK:-${WITH_AGENTS:-1}}
+        WITH_ANTIGRAVITY: ${WITH_ANTIGRAVITY:-${WITH_AGENTS:-1}}
+        WITH_COPILOT: ${WITH_COPILOT:-${WITH_AGENTS:-1}}
+        WITH_OPENCODE: ${WITH_OPENCODE:-${WITH_AGENTS:-1}}
     hostname: workspace
     # A terminal opened without --workdir starts in `/`, root's, not in the
     # repository, where an agent CLI could take files a builder's run wrote for its own settings

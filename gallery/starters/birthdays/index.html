@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* The next birthday, large, on a card of its own; today's has the accent. */
   .hero {
@@ -35,19 +30,16 @@
     border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 50%; background: none;
   }
   .add svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .tiny { display: none; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-weight: 650; font-size: 14px; }
+  .tiny { display: none; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-weight: 650; font-size: var(--t-l); }
   .tiny .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip {
-    flex: none; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
-    background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface));
-  }
+  .chip { flex: none; font-size: var(--t-xs); background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface)); }
 
   .lists { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
-  h3 { margin: 2px 6px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--board-muted); }
+  h3 { margin: 2px 6px 4px; }
   ul { list-style: none; margin: 0 0 8px; padding: 0; }
   .row {
     display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
-    width: 100%; padding: 5px 6px; border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    width: 100%; padding: 5px 6px; border: 0; border-radius: var(--t-radius);
     background: none; text-align: left; cursor: pointer;
   }
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
@@ -63,38 +55,25 @@
   .who { min-width: 0; }
   .who .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .who .age { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .rel { color: var(--board-muted); white-space: nowrap; font-size: 12px; }
+  .rel { color: var(--board-muted); white-space: nowrap; font-size: var(--t-s); }
   li.week .rel { color: var(--board-fg); font-weight: 600; }
 
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty .pill {
-    justify-self: center; margin-top: 6px; padding: 5px 12px; cursor: pointer; font-weight: 600; color: var(--board-fg);
-    border: 1px solid var(--board-border); border-radius: 999px; background: var(--board-surface);
-  }
-  .empty .pill:hover { border-color: var(--board-accent); }
+  .empty .pill { justify-self: center; margin-top: 6px; }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
-  input {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus { border-color: var(--board-accent); }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .check { display: flex; align-items: flex-start; gap: 8px; }
   .check input { width: auto; margin: 3px 0 0; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
-  .error { color: var(--board-danger); font-size: 12px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   body.read-only .add, body.read-only .pill { display: none; }
   body.read-only .hero { padding-right: 14px; }
@@ -123,29 +102,29 @@
   <button class="add" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
 </section>
 <p class="tiny" id="tiny"></p>
-<div class="lists" id="lists">
-  <h3 id="h-week">{{t.thisWeek}}</h3>
+<div class="lists t-fade" id="lists">
+  <h3 class="t-label" id="h-week">{{t.thisWeek}}</h3>
   <ul id="week" aria-labelledby="h-week"></ul>
-  <h3 id="h-later">{{t.later}}</h3>
+  <h3 class="t-label" id="h-later">{{t.later}}</h3>
   <ul id="later" aria-labelledby="h-later"></ul>
 </div>
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="pill" id="add-empty" type="button">{{t.add}}</button>
+  <button class="pill t-button" id="add-empty" type="button">{{t.add}}</button>
 </div>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="60" required></label>
-  <label class="field"><span>{{t.fieldDate}}</span><input id="f-date" type="date" required></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required></label>
+  <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="f-date" type="date" required></label>
   <label class="check"><input id="f-noyear" type="checkbox"><span>{{t.fieldNoYear}}</span></label>
-  <label class="field"><span>{{t.fieldNote}}</span><input id="f-note" maxlength="80" placeholder="{{t.fieldNoteExample}}"></label>
+  <label class="field"><span>{{t.fieldNote}}</span><input class="t-field" id="f-note" maxlength="80" placeholder="{{t.fieldNoteExample}}"></label>
   <div class="error" id="sheet-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" id="cancel">{{t.cancel}}</button>
-    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" id="cancel">{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 
@@ -280,7 +259,7 @@
       $('hero-when').textContent = first.n.days === 0 ? T.birthdayToday : fill(T.when, { when: relative(first.n.days), date });
       // "Birthday today" already says when, so the card says only the age.
       $('hero-more').textContent = [first.n.age === null ? '' : fill(T.turns, { age: first.n.age }), first.p.note].filter(Boolean).join(' · ');
-      $('tiny').append(el('span', 'chip', relative(first.n.days)), el('span', 'what', first.p.name));
+      $('tiny').append(el('span', 'chip t-chip', relative(first.n.days)), el('span', 'what', first.p.name));
     } else if (loaded && people.length) {
       $('hero-name').textContent = T.noDate;
     }

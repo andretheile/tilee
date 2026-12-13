@@ -35,7 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Duplex } from 'node:stream';
 import type { AgentName } from './agents/types.ts';
-import { AGENT_USER, EXEC_SCRIPT, type UserIds } from './exec.ts';
+import { AGENT_USER, EXEC_SCRIPT, pythonCommand, type UserIds } from './exec.ts';
 import { HubUnreachable, type HubClient } from './hub.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { PACKAGE_LOCK_MAX_BYTES } from './project-request.ts';
@@ -65,7 +65,7 @@ export interface RunPlace {
 }
 
 /** What started a script's session: the scheduler (a refresh script), a connection (a connect script), or the job service (a job). */
-export type ScriptKind = 'refresh' | 'connect' | 'job';
+type ScriptKind = 'refresh' | 'connect' | 'job';
 
 /** A refresh or connect script, or a job, that is running: its widget, its kind, and the process that leads its session. */
 export interface ScriptPlace {
@@ -295,8 +295,13 @@ interface BoardSocketOptions {
   /** The decision for one caller. */
   decide: (peer: Peer) => Placement;
   hub: HubClient;
-  /** The workspace token: for a script's own data only. */
+  /** The workspace token (a connector's token at a connector): for a script's own data only. */
   workspaceToken: string;
+  /**
+   * At a connector (connector.ts): a tile's script reads and writes its own tile's data, and
+   * nothing else is passed on or answered; every other request gets a plain sentence.
+   */
+  connector?: boolean;
   /** What GET /runner/usage answers. */
   usage?: () => unknown;
   /**
@@ -409,7 +414,7 @@ export class BoardSocket {
     });
     fs.chmodSync(inner, 0o600);
     const handed = typeof this.opts.listenFd === 'number' && this.opts.listenFd >= 0 ? this.opts.listenFd : null;
-    const front = spawn(this.opts.python ?? process.env.BOARD_PYTHON ?? 'python3', ['-I', this.opts.script ?? EXEC_SCRIPT, 'front', handed === null ? listen : 'fd:3', inner], {
+    const front = spawn(this.opts.python ?? pythonCommand(), ['-I', this.opts.script ?? EXEC_SCRIPT, 'front', handed === null ? listen : 'fd:3', inner], {
       cwd: '/',
       env: { PATH: process.env.PATH ?? '/usr/bin:/bin', LANG: 'C.UTF-8' },
       stdio: handed === null ? ['pipe', 'pipe', 'inherit'] : ['pipe', 'pipe', 'inherit', handed],
@@ -495,6 +500,19 @@ export class BoardSocket {
       url = new URL(req.url ?? '/', 'http://board');
     } catch {
       return reply(400, 'invalid_path', 'not a path');
+    }
+    if (this.opts.connector) {
+      const placed = this.opts.decide(peer);
+      if (placed.kind !== 'script' || !scriptMay(placed.script.widget, method, url.pathname)) {
+        req.resume();
+        this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: placed.kind === 'refused' ? placed.reason : 'not at a connector' });
+        const own = placed.kind === 'script' ? placed.script.widget : '<widget>';
+        return reply(
+          403,
+          'not_at_connector',
+          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
+        );
+      }
     }
     const offerCheck = /^\/runner\/offers\/([^/]*)\/check$/.exec(url.pathname);
     const routineRun = url.pathname === ROUTINE_RUN_PATH;

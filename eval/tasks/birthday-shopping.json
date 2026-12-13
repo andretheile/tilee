@@ -1,0 +1,174 @@
+{
+  "id": "birthday-shopping",
+  "job": "assistant",
+  "about": "A question that needs two tiles: whose birthday is next, and what to buy for it",
+  "limitSeconds": 300,
+  "tiles": {
+    "birthdays": {
+      "starter": "birthdays",
+      "data": {
+        "people": [
+          {
+            "id": "b1",
+            "name": "Sam",
+            "date": "@today+3d-34y",
+            "note": "Loves chocolate cake"
+          },
+          {
+            "id": "b2",
+            "name": "Grandma Rose",
+            "date": "@today+40d-85y"
+          },
+          {
+            "id": "b3",
+            "name": "Uncle Frank",
+            "date": "@today+90d-58y"
+          }
+        ]
+      }
+    },
+    "list": {
+      "starter": "shopping",
+      "data": {
+        "items": [
+          {
+            "id": "i1",
+            "qty": "6",
+            "text": "Apples",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i2",
+            "text": "Bananas",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i3",
+            "text": "Spinach",
+            "aisle": "produce",
+            "done": false
+          },
+          {
+            "id": "i4",
+            "text": "Sourdough loaf",
+            "aisle": "bakery",
+            "done": false
+          },
+          {
+            "id": "i5",
+            "qty": "2",
+            "text": "Oat milk",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i6",
+            "text": "Cheddar",
+            "aisle": "dairy",
+            "done": false
+          },
+          {
+            "id": "i7",
+            "text": "Chicken thighs",
+            "aisle": "meat",
+            "done": false
+          },
+          {
+            "id": "i8",
+            "text": "Penne",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i9",
+            "qty": "2 tins",
+            "text": "Chopped tomatoes",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i10",
+            "text": "Coffee",
+            "aisle": "pantry",
+            "done": false
+          },
+          {
+            "id": "i11",
+            "text": "Sparkling water",
+            "aisle": "drinks",
+            "done": false
+          },
+          {
+            "id": "i12",
+            "text": "Toilet roll",
+            "aisle": "household",
+            "done": false
+          },
+          {
+            "id": "i13",
+            "text": "Birthday candles",
+            "aisle": "other",
+            "done": false
+          },
+          {
+            "id": "i14",
+            "text": "Cucumber",
+            "aisle": "produce",
+            "done": true
+          },
+          {
+            "id": "i15",
+            "qty": "6",
+            "text": "Eggs",
+            "aisle": "dairy",
+            "done": true
+          },
+          {
+            "id": "i16",
+            "text": "Toothpaste",
+            "aisle": "household",
+            "done": true
+          }
+        ],
+        "recent": [
+          "Yoghurt",
+          "Porridge oats",
+          "Washing-up liquid",
+          "Bread rolls",
+          "Onions",
+          "Butter",
+          "Cheese",
+          "Bin bags"
+        ]
+      }
+    }
+  },
+  "message": "Whose birthday is next, and is there anything on the shopping list for it?",
+  "checks": [
+    {
+      "check": "run-ok"
+    },
+    {
+      "check": "answer-names",
+      "names": [
+        [
+          "Sam"
+        ],
+        [
+          "candles",
+          "candle"
+        ]
+      ]
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "birthdays"
+    },
+    {
+      "check": "data-unchanged",
+      "tile": "list"
+    }
+  ]
+}

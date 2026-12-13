@@ -11,14 +11,9 @@ import type { FrameLocator, Locator, Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { putToUse } from '../support/press.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 async function person(world: World, prefix: string, options: UserOptions = {}) {
   const user = await world.user(prefix, options);
@@ -233,6 +228,44 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(page.getByRole('button', { name: 'Done trying: Note' })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('"Try it" with the preview scrolled out of sight above its button brings the preview into sight, below the pinned bar, and it stays tried', async ({ world }) => {
+  const note = await offered(world, 'note', 'Note', FIELD);
+  const viewer = await person(world, 'kbd-sight-', { viewport: { width: 1280, height: 700 } });
+  const page = viewer.page;
+  await page.goto('/gallery');
+  // All of the gallery: a page long enough to scroll the card anywhere.
+  const card = page.locator(`article.gallery-card[data-entry="${note}"]`);
+  const frame = card.locator('iframe');
+  const tryIt = card.getByRole('button', { name: 'Try it: Note' });
+  await tryIt.scrollIntoViewIfNeeded();
+  await expect(card.locator('iframe').contentFrame().locator('#v')).toHaveText('none');
+  // The page scrolled so that "Try it" is just below the bar (72 pixels, where the failed run on GitHub had it) and the preview above it is out of the window.
+  const button = (await tryIt.boundingBox())!;
+  await page.evaluate((by) => window.scrollBy(0, by), button.y - 72);
+  await expect.poll(async () => (await frame.boundingBox())!.y + (await frame.boundingBox())!.height).toBeLessThan(0);
+  // Settled (the cards around load their previews), then pressed where it is, as a person does.
+  let at = (await tryIt.boundingBox())!;
+  await expect.poll(async () => {
+    const before = at;
+    await page.waitForTimeout(150);
+    at = (await tryIt.boundingBox())!;
+    return at.y === before.y;
+  }).toBe(true);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
+  // In sight, below the bar, and still tried a moment later (the watch for "out of sight" did not end it).
+  const bar = (await page.locator('header.board-bar').boundingBox())!;
+  const seen = (await frame.boundingBox())!;
+  expect(seen.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  expect(seen.y + seen.height).toBeLessThanOrEqual(700);
+  await page.waitForTimeout(400);
+  await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(frame).not.toHaveAttribute('inert', '');
+  await card.locator('iframe').contentFrame().locator('#f').click();
+  await page.keyboard.type('seen');
+  await expect(card.locator('iframe').contentFrame().locator('#v')).toHaveText('typed:seen');
 });
 
 // --- every widget frame ------------------------------------------------------------------------

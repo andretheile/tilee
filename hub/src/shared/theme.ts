@@ -6,7 +6,7 @@
 // one, replaces the style's palette with one of a fixed list (COLOR_PLATES); no colour of it comes
 // from the file. `clean` is a plainer look for a board that names it.
 //
-// Every other preset keeps text at WCAG AA (4.5:1; `contrast` at AAA, 7:1) in light and dark with
+// Every other preset keeps text at WCAG AA (4.5:1; `calm` and `contrast` at AAA, 7:1) in light and dark with
 // any accent: the accent's shade is moved in OKLCH lightness, keeping its hue, until it reads as text
 // on the tile and the page, and `accentFg` is whichever of white and ink reads on it. When tiles are
 // translucent over a background, the text colours are also checked against the darkest (light mode)
@@ -15,7 +15,6 @@
 // checks all of this for every preset, both modes and a spread of accents.
 
 import type {
-  ThemeBackground,
   ThemeDensity,
   ThemeFile,
   ThemeFont,
@@ -25,7 +24,7 @@ import type {
 } from './types.ts';
 
 /**
- * The standard look: the `contrast` style in light, on the mist gradient, with a stone-grey accent.
+ * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -33,7 +32,7 @@ import type {
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'contrast',
+  style: 'calm',
   fontSize: 'medium',
   density: 'comfortable',
   background: { kind: 'gradient', preset: 'mist' },
@@ -291,6 +290,40 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
+  // The standard: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
+  // that reads as second, quiet hairlines and one soft shadow. The second level keeps 7:1 also on
+  // the mist gradient itself (light: #e7e2ef at its darkest, dark: #1e2633 at its lightest), where
+  // the pages around the board set text without a plate.
+  calm: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#000000',
+      muted: '#494949',
+      border: '#cccccc',
+      danger: '#a3001b',
+      warning: '#5e3c00',
+      success: '#00592c',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)',
+    },
+    dark: {
+      bg: '#000000',
+      surface: '#000000',
+      fg: '#ffffff',
+      muted: '#b3b3b3',
+      border: '#3d3d3d',
+      danger: '#ff9aa8',
+      warning: '#ffd27a',
+      success: '#6ff0ae',
+      shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)',
+    },
+    accent: '#57534e',
+    radius: 12,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
   // atelier: travertine stone, porcelain tiles, a terracotta accent.
   atelier: {
     light: COLOR_PLATES.travertine.light,
@@ -477,7 +510,7 @@ export const FONT_STACKS: Record<ThemeFont, string> = {
 };
 
 /** `fontSize` as the zoom factor the SDK applies to a widget's root element. */
-export const FONT_ZOOM: Record<ThemeFontSize, number> = { small: 0.9, medium: 1, large: 1.12, xlarge: 1.25 };
+const FONT_ZOOM: Record<ThemeFontSize, number> = { small: 0.9, medium: 1, large: 1.12, xlarge: 1.25 };
 
 const GAPS: Record<ThemeDensity, number> = { comfortable: 16, compact: 10 };
 
@@ -519,7 +552,7 @@ function rgbToHex(rgb: Rgb): string {
 }
 
 /** WCAG 2 relative luminance. */
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as Rgb;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -580,7 +613,7 @@ function fromOklch(L: number, C: number, h: number): string {
  * `color`, or the nearest shade of it (same hue, lighter or darker in OKLCH) that has at least `min`
  * contrast with every colour in `against`. Text colours move darker in light mode, lighter in dark.
  */
-export function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
+function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
   const passes = (c: string) => against.every((bg) => contrastRatio(c, bg) >= min);
   if (passes(color)) return color;
   const [L, C, h] = toOklch(color);
@@ -737,11 +770,6 @@ export function themeTokenSet(theme: ThemeFile): ThemeTokenSet {
  */
 export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
   return { ...theme, background: { kind: 'none' }, tileOpacity: 1 };
-}
-
-/** The background of a theme, or none. */
-export function themeBackground(theme: ThemeFile | undefined): ThemeBackground {
-  return theme?.background ?? { kind: 'none' };
 }
 
 /**

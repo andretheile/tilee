@@ -10,6 +10,7 @@ import {
   AgentIcon,
   ClockIcon,
   DatabaseIcon,
+  FileIcon,
   FlagIcon,
   GalleryIcon,
   GlobeIcon,
@@ -22,6 +23,7 @@ import {
   PlugIcon,
   PushIcon,
   SendIcon,
+  SparkIcon,
   UserIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -61,7 +63,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   },
   agent: {
     heading: 'agent',
-    icon: AgentIcon,
+    icon: SparkIcon,
     lead: () => t('Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.'),
     words: () => t('model thinking level effort web sites#search'),
   },
@@ -98,7 +100,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
     heading: 'data',
-    icon: DatabaseIcon,
+    icon: FileIcon,
     lead: () => t('Repositories and packages your workspace runs, at the commits and locks you agreed to, and what waits for your answer.'),
     words: () => t('repository packages PyPI Python#search'),
   },
@@ -114,6 +116,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     icon: PlugIcon,
     lead: () => t('Connect your own workspace or request a hosted one for AI building, scripts, and routines.'),
     words: () => t('container computer hosted pairing#search'),
+  },
+  // A computer of the person's at home that runs the scripts of the tiles they allow there.
+  connectors: {
+    heading: 'data',
+    icon: PlugIcon,
+    lead: () => t('A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.'),
+    words: () => t('home network smart plug Raspberry Pi local device#search'),
   },
   'your-page': {
     heading: 'sharing',
@@ -196,7 +205,7 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
 };
 
 /** The entries in the list's order, heading by heading. */
-export const ENTRY_ORDER: readonly SettingsEntry[] = [
+const ENTRY_ORDER: readonly SettingsEntry[] = [
   'look',
   'agents',
   'agent',
@@ -207,6 +216,7 @@ export const ENTRY_ORDER: readonly SettingsEntry[] = [
   'projects',
   'sources',
   'workspace',
+  'connectors',
   'your-page',
   'page',
   'page-accounts',
@@ -254,6 +264,8 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     sources: true,
     // A person's own account, on a server that offers it.
     workspace: offersOwnWorkspace(state),
+    // A person's own account on a server; never while acting for a page account.
+    connectors: server && state.actor === null,
     'your-page': page,
     page,
     'page-accounts': true,

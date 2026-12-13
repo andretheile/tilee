@@ -20,6 +20,8 @@ export interface CodeBlockProps {
 
 interface RenderOptions {
   CodeBlock: ComponentType<CodeBlockProps>;
+  /** What stands at the very end of the text, on its last line (the caret of an answer being written). */
+  end?: ReactNode;
 }
 
 /** A code block without the copy button, for places that have no DOM. */
@@ -133,26 +135,31 @@ function inline(nodes: readonly Inline[], key = 'i'): ReactNode[] {
   });
 }
 
-function block(node: Block, k: string, options: RenderOptions): ReactNode {
+/** `end`: given to the last block only, which puts it on its own last line. */
+function block(node: Block, k: string, options: RenderOptions, end: ReactNode = null): ReactNode {
   switch (node.kind) {
     case 'paragraph':
-      return createElement('p', { key: k, className: 'md-p' }, ...inline(node.children));
+      return createElement('p', { key: k, className: 'md-p' }, ...inline(node.children), end);
     case 'heading':
       // Inside a chat bubble, headings start small.
-      return createElement(`h${Math.min(6, node.level + 2)}`, { key: k, className: `md-h md-h${node.level}` }, ...inline(node.children));
+      return createElement(`h${Math.min(6, node.level + 2)}`, { key: k, className: `md-h md-h${node.level}` }, ...inline(node.children), end);
     case 'rule':
-      return createElement('hr', { key: k, className: 'md-rule' });
+      return createElement(Fragment, { key: k }, createElement('hr', { className: 'md-rule' }), end);
     case 'code':
-      return createElement(options.CodeBlock, { key: k, lang: node.lang, text: node.text, open: node.open });
+      return createElement(Fragment, { key: k }, createElement(options.CodeBlock, { lang: node.lang, text: node.text, open: node.open }), end);
     case 'quote':
-      return createElement('blockquote', { key: k, className: 'md-quote' }, ...blocks(node.children, `${k}.`, options));
+      return createElement('blockquote', { key: k, className: 'md-quote' }, ...blocks(node.children, `${k}.`, options, end));
     case 'list': {
-      const items = node.items.map((item, index) =>
+      // An empty item at the list's end is one still being written ("- " and no words yet): not drawn.
+      let count = node.items.length;
+      while (count > 0 && node.items[count - 1]!.task === null && node.items[count - 1]!.children.length === 0) count--;
+      if (count === 0) return createElement(Fragment, { key: k }, end);
+      const items = node.items.slice(0, count).map((item, index) =>
         createElement(
           'li',
           { key: `${k}.${index}`, className: item.task === null ? undefined : 'md-task' },
           item.task === null ? null : createElement('span', { className: 'md-box', 'aria-label': item.task ? t('done') : t('not done') }, item.task ? '☑' : '☐'),
-          ...blocks(item.children, `${k}.${index}.`, options),
+          ...blocks(item.children, `${k}.${index}.`, options, index === count - 1 ? end : null),
         ),
       );
       return node.ordered
@@ -164,9 +171,9 @@ function block(node: Block, k: string, options: RenderOptions): ReactNode {
         const value = node.align[index];
         return value ? { textAlign: value } : undefined;
       };
-      return createElement(
+      const table = createElement(
         'div',
-        { key: k, className: 'md-table' },
+        { className: 'md-table' },
         createElement(
           'table',
           null,
@@ -178,15 +185,17 @@ function block(node: Block, k: string, options: RenderOptions): ReactNode {
           ),
         ),
       );
+      return createElement(Fragment, { key: k }, table, end);
     }
   }
 }
 
-function blocks(nodes: readonly Block[], key: string, options: RenderOptions): ReactNode[] {
-  return nodes.map((node, index) => block(node, `${key}${index}`, options));
+function blocks(nodes: readonly Block[], key: string, options: RenderOptions, end: ReactNode = null): ReactNode[] {
+  if (nodes.length === 0) return end === null ? [] : [createElement(Fragment, { key: `${key}end` }, end)];
+  return nodes.map((node, index) => block(node, `${key}${index}`, options, index === nodes.length - 1 ? end : null));
 }
 
 /** An answer's Markdown as React elements. */
 export function renderMarkdown(text: string, options: RenderOptions = { CodeBlock: PlainCodeBlock }): ReactNode[] {
-  return blocks(parseMarkdown(text), 'b', options);
+  return blocks(parseMarkdown(text), 'b', options, options.end ?? null);
 }

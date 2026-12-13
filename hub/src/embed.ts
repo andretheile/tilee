@@ -173,7 +173,7 @@ function indexModel(serviceModel: string): string {
 }
 
 /** One vector's place of the library: an entry (`lang` '') or a starter in one language, with a key that changes with its text. */
-export interface LibrarySlot {
+interface LibrarySlot {
   id: string;
   lang: string;
   key: string;

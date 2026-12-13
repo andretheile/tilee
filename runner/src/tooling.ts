@@ -33,6 +33,8 @@ export const TOOLING_FILES = [
   'manual/library.md',
   // A site of the account.
   'manual/sites.md',
+  // A tile whose refresh script runs at a connector at home.
+  'manual/home.md',
   // A routine that its widget's refresh script or job starts.
   'manual/routines.md',
   // Widgets and sites a source publishes from outside.

@@ -239,6 +239,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isModelName } from '../src/model-names.ts';
 import { askDigestPart, readAsk } from '../src/job-ask.ts';
+import { tileRunDigest } from '../src/tile-runs.ts';
 
 export const ALLOWED_PATH = /^(board\.json|theme\.json|widgets\/[a-z0-9][a-z0-9-]{0,39}\/(index\.html|widget\.json))$/;
 const WIDGET_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -761,6 +762,9 @@ export interface UserState {
   /** The prepared copies the runner uploaded, by widget, and every upload and deletion in order. */
   offers: Map<string, PreparedUpload>;
   offerUploads: Array<{ method: 'PUT' | 'DELETE'; widget: string }>;
+  /** The files of tiles that run at a connector, by widget, and every upload and deletion in order. */
+  tileRuns: Map<string, { commit: string; files: Array<{ path: string; exec: boolean; content: string }>; digest: string }>;
+  tileRunUploads: Array<{ method: 'PUT' | 'DELETE'; widget: string }>;
   /** The sites the runner uploaded, by view and name: the hash of each, as the hub lists them. */
   sites: { draft: Map<string, string>; published: Map<string, string> };
   /** What the runner sent to POST /api/library/check, in order. */
@@ -849,7 +853,7 @@ function newUser(id: string): UserState {
     internet: { assistant: 'search', routine: 'off', sites: [] },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
-    offers: new Map(), offerUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
+    offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
     models: Object.fromEntries(AGENTS.map((a) => [a, noSettings()])),
     access: Object.fromEntries(AGENTS.map((a) => [a, { staySignedIn: 'always', signedInUntil: null, paused: false, pausedUntil: null, counting: false } satisfies AgentAccess])),
     sessionStreams: new Set(),
@@ -2599,6 +2603,30 @@ export class MockHub {
       if (!library) throw new ApiError(404, 'not_found', `No route for ${method} ${path}`);
       if (who.via !== 'token') throw new ApiError(403, 'token_not_allowed', 'The runner lists its prepared offers with its workspace token');
       this.json(res, 200, { offers: [...user.offers].map(([widget, o]) => ({ widget, hash: o.hash })) });
+      return true;
+    }
+    // ---- the files of tiles that run at a connector (the hub's checks are its own tests')
+    if (path === '/api/workspace/tile-runs' && method === 'GET') {
+      if (!library) throw new ApiError(404, 'not_found', `No route for ${method} ${path}`);
+      this.json(res, 200, { tiles: Object.fromEntries([...user.tileRuns].map(([widget, t]) => [widget, t.digest])) });
+      return true;
+    }
+    if ((m = /^\/api\/workspace\/tile-runs\/([^/]+)$/.exec(path)) && (method === 'PUT' || method === 'DELETE')) {
+      if (!library) throw new ApiError(404, 'not_found', `No route for ${method} ${path}`);
+      if (who.via !== 'token') throw new ApiError(403, 'token_not_allowed', 'The runner uploads a tile\'s files with its workspace token');
+      const widget = decodeURIComponent(m[1] ?? '');
+      if (!WIDGET_NAME.test(widget)) throw new ApiError(400, 'invalid_widget_name', 'Not a widget name');
+      user.tileRunUploads.push({ method, widget });
+      if (method === 'DELETE') {
+        user.tileRuns.delete(widget);
+        this.json(res, 200, { ok: true });
+        return true;
+      }
+      const body = (await this.body(req, 8 * MB)) as { commit?: unknown; files?: Array<{ path: string; exec: boolean; content: string }> };
+      if (!body || typeof body.commit !== 'string' || !Array.isArray(body.files)) throw new ApiError(400, 'invalid_body', 'Body must be { "commit", "files" }');
+      const digest = tileRunDigest(body.files.map((f) => ({ path: f.path, exec: f.exec, bytes: Buffer.from(f.content, 'base64') })));
+      user.tileRuns.set(widget, { commit: body.commit, files: body.files, digest });
+      this.json(res, 200, { ok: true, digest });
       return true;
     }
     if ((m = /^\/api\/workspace\/offers\/([^/]+)$/.exec(path)) && (method === 'PUT' || method === 'DELETE')) {

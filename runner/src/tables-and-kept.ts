@@ -17,12 +17,11 @@
 // Without a file space (no /files) there are no kept originals; without users (development, tests)
 // the copy is read as the runner itself, by the same program.
 
-import fs from 'node:fs';
 import { AssistantTables } from './assistant-tables.ts';
 import type { ScriptPlace } from './board-socket.ts';
 import type { Database } from './db.ts';
 import type { Exec } from './exec.ts';
-import { IMAGE_GIT } from './exec.ts';
+import { IMAGE_GIT, pythonCommand } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import { IMAGE_KEEP, KEEP_SCRIPT, KeptFiles } from './kept-files.ts';
 import type { Logger } from './log.ts';
@@ -61,7 +60,7 @@ export class TablesAndKept {
     this.tables = new AssistantTables({ database: opts.database, hub: opts.hub, over: () => allowance?.current.over ?? false, log: opts.log });
     allowance?.onChange(() => this.tables.usageChanged());
     const inImage = opts.exec.git === IMAGE_GIT;
-    const python = opts.python ?? process.env.BOARD_PYTHON ?? (fs.existsSync('/usr/bin/python3') ? '/usr/bin/python3' : 'python3');
+    const python = opts.python ?? pythonCommand(true);
     this.kept = opts.filesDir
       ? new KeptFiles({
           filesDir: opts.filesDir,

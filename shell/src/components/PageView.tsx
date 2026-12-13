@@ -25,7 +25,7 @@ import { heardPageBuild } from '../page-build.ts';
 import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
-import { Backdrop } from './Backdrop.tsx';
+import { Backdrop, StandardBackdrop } from './Backdrop.tsx';
 import { ConnectionIndicator } from './Chrome.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink } from './Site.tsx';
@@ -131,6 +131,96 @@ export function loadErrorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Document addresses are valid 12 hours; a fresh page is fetched well before. */
+const REFRESH_MS = 60 * 60 * 1000;
+
+/**
+ * A visitor's live stream, of a page or of a public link: opened once the first load worked, with
+ * the connection's state. Back after the stream was down (the hub restarted, or closed a stream
+ * that fell behind), what changed meanwhile was not heard, so `reopened` loads again. The stream
+ * ends when the page is switched off or the link revoked: on an error it asks at once whether it
+ * still works, and gives up if not, or opens a new stream after 3 seconds if the browser closed
+ * this one. `listen` adds the stream's own events; a page build is heard on every stream. The page
+ * is loaded again every REFRESH_MS, for its documents' addresses. `listen` and `reopened` are kept
+ * by the caller (useCallback), since a new one opens a new stream.
+ */
+export function useVisitorStream(address: string, load: () => Promise<boolean>, setConnection: (connection: Connection) => void, listen: (stream: EventSource) => void, reopened: () => void): void {
+  useEffect(() => {
+    let stopped = false;
+    let events: EventSource | null = null;
+    let retry: number | undefined;
+    let opened = false;
+    const connect = (): void => {
+      if (stopped) return;
+      const stream = new EventSource(address);
+      events = stream;
+      stream.onopen = () => {
+        setConnection('live');
+        if (opened) reopened();
+        opened = true;
+      };
+      listen(stream);
+      stream.addEventListener('build', (event) => heardPageBuild((JSON.parse((event as MessageEvent<string>).data) as { id: string }).id));
+      stream.onerror = () => {
+        setConnection('reconnecting');
+        void load().then((works) => {
+          if (stopped || events !== stream) return;
+          if (!works) {
+            stream.close();
+            events = null;
+            setConnection('offline');
+          } else if (stream.readyState === EventSource.CLOSED) {
+            events = null;
+            retry = window.setTimeout(connect, 3000);
+          }
+        });
+      };
+    };
+    void load().then((works) => works && connect());
+    const refresh = window.setInterval(() => void load(), REFRESH_MS);
+    return () => {
+      stopped = true;
+      events?.close();
+      window.clearTimeout(retry);
+      window.clearInterval(refresh);
+    };
+  }, [address, load, setConnection, listen, reopened]);
+}
+
+type Refusal = { kind: 'limited' } | { kind: 'error'; error: unknown };
+
+/**
+ * What a visitor sees while there is nothing to show: "Loading…", what the caller says of a page
+ * or link that is not there (children), or, after too many requests or an error, why with "Try
+ * again"; then the foot.
+ */
+export function VisitorStatus({ loading, refused, retry, foot, children }: { loading: boolean; refused: Refusal | null; retry: () => void; foot: React.ReactNode; children?: React.ReactNode }) {
+  // No page's look is known here: the standard's, its background too.
+  const tokens = useThemeTokens(undefined);
+  return (
+    <div className="public-page">
+      <StandardBackdrop tokens={tokens} />
+      <main className="public-status">
+        {loading && <p className="status-text status-loading">{t('Loading…')}</p>}
+        {children}
+        {refused && (
+          <>
+            <span className="public-status-icon" aria-hidden="true">
+              <AlertIcon size={18} />
+            </span>
+            <h1 className="status-title">{refused.kind === 'limited' ? t('Too many requests') : t("Can't load this page")}</h1>
+            <p className="status-text">{refused.kind === 'limited' ? t('Wait a minute, then try again.') : loadErrorText(refused.error)}</p>
+            <button type="button" className="button" onClick={retry}>
+              {t('Try again')}
+            </button>
+          </>
+        )}
+      </main>
+      {foot}
+    </div>
+  );
+}
+
 /** One's own page that is off: how many widgets wait "On my page". */
 type OwnPage = { waiting: number };
 
@@ -192,8 +282,6 @@ export function useVisitorSession(known: boolean | null | undefined): boolean | 
   return known === undefined ? asked : known;
 }
 
-/** Document addresses are valid 12 hours; a fresh page is fetched well before. */
-const REFRESH_MS = 60 * 60 * 1000;
 
 /** One embed across all 12 columns, and nothing else: shown edge to edge. */
 function isFullPage(page: PageResponse): boolean {
@@ -250,25 +338,8 @@ export function PageView({ handle, client }: { handle: string; client: BoardClie
     }
   }, [handle, query]);
 
-  useEffect(() => {
-    let stopped = false;
-    let events: EventSource | null = null;
-    let retry: number | undefined;
-    let opened = false;
-    const connect = (): void => {
-      if (stopped) return;
-      const stream = new EventSource(`/api/pages/${encodeURIComponent(handle)}/events${query}`);
-      events = stream;
-      stream.onopen = () => {
-        setConnection('live');
-        // Back after the stream was down (the hub restarted, or closed a stream that fell behind):
-        // what changed meanwhile was not heard, so the page and its data are loaded again.
-        if (opened) {
-          void load();
-          source.reload();
-        }
-        opened = true;
-      };
+  const listen = useCallback(
+    (stream: EventSource) => {
       stream.addEventListener('data', (event) => {
         const { name, data, updatedAt, by } = JSON.parse((event as MessageEvent<string>).data) as { name: string } & DataEntry;
         // Who changed it only reaches a visitor the hub may tell.
@@ -276,32 +347,14 @@ export function PageView({ handle, client }: { handle: string; client: BoardClie
       });
       stream.addEventListener('widget', () => void load());
       stream.addEventListener('page', () => void load());
-      stream.addEventListener('build', (event) => heardPageBuild((JSON.parse((event as MessageEvent<string>).data) as { id: string }).id));
-      stream.onerror = () => {
-        setConnection('reconnecting');
-        // The stream ends when the page is switched off: ask at once whether it is still there.
-        void load().then((works) => {
-          if (stopped || events !== stream) return;
-          if (!works) {
-            stream.close();
-            events = null;
-            setConnection('offline');
-          } else if (stream.readyState === EventSource.CLOSED) {
-            events = null;
-            retry = window.setTimeout(connect, 3000);
-          }
-        });
-      };
-    };
-    void load().then((works) => works && connect());
-    const refresh = window.setInterval(() => void load(), REFRESH_MS);
-    return () => {
-      stopped = true;
-      events?.close();
-      window.clearTimeout(retry);
-      window.clearInterval(refresh);
-    };
-  }, [handle, query, load, source]);
+    },
+    [load, source],
+  );
+  const reopened = useCallback(() => {
+    void load();
+    source.reload();
+  }, [load, source]);
+  useVisitorStream(`/api/pages/${encodeURIComponent(handle)}/events${query}`, load, setConnection, listen, reopened);
 
   // No page here: whether it is the visitor's own that is off;
   // undefined while that is being asked.
@@ -332,34 +385,18 @@ export function PageView({ handle, client }: { handle: string; client: BoardClie
 
   if (!page) {
     return (
-      <div className="public-page">
-        <main className="public-status">
-          {(state.kind === 'loading' || (gone && own === undefined)) && <p className="status-text status-loading">{t('Loading…')}</p>}
-          {gone && own && <OwnPageOff waiting={own.waiting} />}
-          {gone && own === null && (
-            <>
-              <span className="public-status-icon" aria-hidden="true">
-                <LockIcon size={18} />
-              </span>
-              <h1 className="status-title">{t('There is no page here')}</h1>
-              <p className="status-text">{t('This address has no page, or its owner switched it off.')}</p>
-            </>
-          )}
-          {(state.kind === 'limited' || state.kind === 'error') && (
-            <>
-              <span className="public-status-icon" aria-hidden="true">
-                <AlertIcon size={18} />
-              </span>
-              <h1 className="status-title">{state.kind === 'limited' ? t('Too many requests') : t("Can't load this page")}</h1>
-              <p className="status-text">{state.kind === 'limited' ? t('Wait a minute, then try again.') : loadErrorText(state.error)}</p>
-              <button type="button" className="button" onClick={() => void load()}>
-                {t('Try again')}
-              </button>
-            </>
-          )}
-        </main>
-        {foot}
-      </div>
+      <VisitorStatus loading={state.kind === 'loading' || (gone && own === undefined)} refused={state.kind === 'limited' || state.kind === 'error' ? state : null} retry={() => void load()} foot={foot}>
+        {gone && own && <OwnPageOff waiting={own.waiting} />}
+        {gone && own === null && (
+          <>
+            <span className="public-status-icon" aria-hidden="true">
+              <LockIcon size={18} />
+            </span>
+            <h1 className="status-title">{t('There is no page here')}</h1>
+            <p className="status-text">{t('This address has no page, or its owner switched it off.')}</p>
+          </>
+        )}
+      </VisitorStatus>
     );
   }
 

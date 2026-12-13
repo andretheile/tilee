@@ -128,6 +128,18 @@ export function navigate(to: string, options: { replace?: boolean; state?: unkno
   if (options.scroll !== false) window.scrollTo(0, 0);
 }
 
+/**
+ * Whether the history entry the browser shows now is one this page pushed with `marker` set in its
+ * state (the settings window's, the chat's on a phone): closing what it opened goes back.
+ */
+export function pushedEntry(marker: string): boolean {
+  const state: unknown = window.history.state;
+  return typeof state === 'object' && state !== null && (state as Record<string, unknown>)[marker] === true;
+}
+
+/** The marker of the history entry pushed for the settings window. */
+export const SETTINGS_ENTRY = 'settings';
+
 /** Click handler for in-app links that keeps modified clicks (new tab, etc.) working. */
 export function linkTo(to: string) {
   return (event: React.MouseEvent<HTMLAnchorElement>) => {

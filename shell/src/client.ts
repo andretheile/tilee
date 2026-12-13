@@ -108,6 +108,9 @@ import {
   type RunKind,
   type RunSetting,
   type SecretsResponse,
+  type ConnectorsResponse,
+  type ConnectorTokenResponse,
+  type TileRunResponse,
   type ShareLogEntry,
   type SharedResponse,
   type SharesResponse,
@@ -145,12 +148,12 @@ import { accountMark } from './marks.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 
-export { UnreachableError, accountMark };
+export { UnreachableError };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 /** `unknown` until the first answer; a local hub is always `signed-in`. */
-export type Auth = 'unknown' | 'signed-in' | 'signed-out';
+type Auth = 'unknown' | 'signed-in' | 'signed-out';
 
 /** A restore, refresh or agent sign-out the owner asked for, until the runner answers or it times out. */
 export interface TriggerState {
@@ -166,7 +169,7 @@ export interface TriggerState {
 }
 
 /** A widget's History: loading, loaded, without versions yet, or failed. */
-export interface WidgetHistoryView {
+interface WidgetHistoryView {
   name: string;
   data: WidgetHistoryResponse | null;
   /** The hub has no history of this widget yet (a widget not committed, or one whose history the workspace has not reported). */
@@ -328,6 +331,10 @@ export interface ClientState {
   delivered: { conversation: Conversation; text: string; at: number } | null;
   /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
   secrets: SecretsResponse | null;
+  /** Server mode: the person's connectors, their tiles and secrets, while a part of the page keeps them. */
+  connectors: ConnectorsResponse | null;
+  /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
+  connectorsStamp: number;
   /** Server mode: a widget's connect script the dialog shows, if any. */
   connect: ConnectView | null;
   /** Server mode: the user's push addresses, once loaded. */
@@ -580,7 +587,7 @@ export function canReach(workspace: WorkspaceStatus | null | undefined): boolean
 const EDIT_SETTLE_MS = 15_000;
 
 /** One value per conversation: the assistant's and the builder's always, a tile chat's once it is known. */
-export type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
+type PerConversation<T> = Record<ChatMode, T> & Partial<Record<Conversation, T>>;
 
 const NO_CHATS: PerConversation<ChatView | null> = { assistant: null, builder: null };
 const NOTHING_UNSEEN: PerConversation<boolean> = { assistant: false, builder: false };
@@ -816,6 +823,15 @@ export function secretErrorText(error: unknown, deleting = false): string {
   return t("Can't reach the hub. Check your connection and try again.");
 }
 
+/** As secretErrorText, for a secret of the connector `name`: its own words where they differ. */
+export function connectorSecretErrorText(error: unknown, name: string, deleting = false): string {
+  if (error instanceof HubError && error.code === 'connector_offline') {
+    return deleting ? t('Your connector “{name}” is not connected. Start it, then delete the secret again.', { name }) : t('Your connector “{name}” is not connected. Start it, then enter the value again.', { name });
+  }
+  if (error instanceof HubError && error.code === 'too_many_secrets') return t('A connector keeps at most 50 secrets. Delete one first.');
+  return secretErrorText(error, deleting);
+}
+
 /**
  * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
  * code the page does not know, the hub's message, which is English.
@@ -862,10 +878,12 @@ function saveFile(file: Blob, name: string): void {
 
 async function errorFrom(res: Response): Promise<HubError> {
   try {
-    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } };
+    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } & Record<string, unknown> };
     if (body.error?.message) {
-      const { error, ...details } = body;
-      return new HubError(error.message!, error.code ?? 'error', res.status, false, details, saidOf(error.messageSaid));
+      // The error's own fields beside its code and message (the place of a wrong home address) are details too.
+      const { error, ...others } = body;
+      const { message, code, messageSaid, ...own } = error;
+      return new HubError(message!, code ?? 'error', res.status, false, { ...own, ...others }, saidOf(messageSaid));
     }
   } catch {
     // Not JSON.
@@ -924,7 +942,7 @@ const signinOptionsListeners = new Set<() => void>();
  * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
  * that a page and its foot that ask together ask once; every answer is kept for the foot.
  */
-export function askSigninOptions(): Promise<SigninOptions> {
+function askSigninOptions(): Promise<SigninOptions> {
   signinOptionsTried = true;
   signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
     .then((answer) => {
@@ -951,8 +969,9 @@ export function subscribeSigninOptions(listener: () => void): () => void {
   return () => signinOptionsListeners.delete(listener);
 }
 
-export class BoardClient implements DataSource {
-  #state: ClientState = {
+/** The client's state before anything is known: at the page's start, and after signing out. */
+function firstState(): ClientState {
+  return {
     board: null,
     loadError: null,
     connection: 'connecting',
@@ -994,6 +1013,8 @@ export class BoardClient implements DataSource {
     outbox: { assistant: null, builder: null },
     delivered: null,
     secrets: null,
+    connectors: null,
+    connectorsStamp: 0,
     connect: null,
     pushAddresses: null,
     sources: null,
@@ -1021,6 +1042,10 @@ export class BoardClient implements DataSource {
     firstStepsAsked: null,
     taking: null,
   };
+}
+
+export class BoardClient implements DataSource {
+  #state: ClientState = firstState();
   readonly #listeners = new Set<() => void>();
   /** This load has decided whether /welcome is shown: only the first answer does. */
   #welcomeDecided = false;
@@ -1050,9 +1075,10 @@ export class BoardClient implements DataSource {
   /** Steps of a connection that arrived before the hub's answer to starting it. */
   readonly #earlyConnect = new Map<string, ConnectEvent[]>();
   #cancelConnectStart = false;
-  /** The Secrets panel is open. */
   /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
   #secretsHolders = 0;
+  /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
+  #connectorsHolders = 0;
   #events: EventSource | null = null;
   #retry: number | undefined;
   #urlTimer: number | undefined;
@@ -1240,6 +1266,13 @@ export class BoardClient implements DataSource {
     on('secrets', () => {
       void this.loadSecrets();
     });
+    // A connector was made, removed, connected or went away, or its tiles, their yes or its secrets
+    // changed: its list, and the board's word on the tiles that run there.
+    on('connectors', () => {
+      this.#set({ connectorsStamp: this.#state.connectorsStamp + 1 });
+      void this.loadConnectors();
+      if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) void this.refreshBoard();
+    });
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
     on('push-addresses', () => {
       if (this.#state.pushAddresses) void this.loadPushAddresses();
@@ -1321,73 +1354,8 @@ export class BoardClient implements DataSource {
     this.#people.clear();
     this.#wasLive = false;
     this.#missedFirst = false;
-    this.#set({
-      auth: 'signed-out',
-      board: null,
-      me: null,
-      history: null,
-      historyError: null,
-      widgetHistory: null,
-      triggers: [],
-      loadError: null,
-      view: 'draft',
-      connection: 'connecting',
-      shares: null,
-      lists: null,
-      shared: null,
-    peopleAnswers: null,
-    markNotice: null,
-      sharedError: null,
-      shareLog: null,
-      agents: null,
-      login: null,
-      chats: NO_CHATS,
-      chatError: null,
-      chatTab: DEFAULT_CONVERSATION,
-      chatUnseen: NOTHING_UNSEEN,
-      tileChats: null,
-      chatQueued: { assistant: 0, builder: 0 },
-      routines: null,
-      routinesError: null,
-      timezone: null,
-      assets: null,
-      themePreview: null,
-      pendingTheme: null,
-      pendingLayout: null,
-      editNotice: null,
-      models: null,
-      actor: null,
-      pageSettings: null,
-      pageAccounts: null,
-      pendingPage: null,
-      outbox: { assistant: null, builder: null },
-      delivered: null,
-      secrets: null,
-      connect: null,
-      pushAddresses: null,
-      sources: null,
-      projects: null,
-      givenFiles: null,
-      channels: null,
-      jobs: null,
-      storage: null,
-      onboarding: null,
-      welcome: null,
-      admin: false,
-      invitations: null,
-      justSignedIn: null,
-      address: null,
-      terms: null,
-      workspaceMode: null,
-      workspacePairing: null,
-      mailOptions: null,
-      passkeys: null,
-      passkeyNotice: null,
-      offersStamp: null,
-      chatDraft: null,
-      firstStepsAsked: null,
-      taking: null,
-    });
+    // The first state; the two stamps go on counting, so that an open view still sees the next change.
+    this.#set({ ...firstState(), auth: 'signed-out', libraryStamp: this.#state.libraryStamp, tablesAndKeptStamp: this.#state.tablesAndKeptStamp });
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
@@ -3194,6 +3162,97 @@ export class BoardClient implements DataSource {
     const outcome = await this.#outcomeOf(trigger);
     if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     void this.loadSecrets();
+  }
+
+  // --- connectors ------------------------------------------------------------------------
+
+  /** Their settings, the Secrets settings or a tile's set-up card opened: loads the list, and keeps it current until each called dropConnectors. */
+  openConnectors(): Promise<void> {
+    this.#connectorsHolders += 1;
+    return this.loadConnectors();
+  }
+
+  async loadConnectors(): Promise<void> {
+    if (this.#connectorsHolders === 0) return;
+    try {
+      const connectors = await this.#call<ConnectorsResponse>('GET', '/api/connectors');
+      if (this.#connectorsHolders > 0) this.#set({ connectors });
+    } catch {
+      // Shown as loading until this works; the next event tries again.
+    }
+  }
+
+  dropConnectors(): void {
+    this.#connectorsHolders = Math.max(0, this.#connectorsHolders - 1);
+    if (this.#connectorsHolders === 0) this.#set({ connectors: null });
+  }
+
+  /** A new connector and its token, which is shown once. */
+  async createConnector(name: string, password: string): Promise<ConnectorTokenResponse> {
+    const made = await this.#call<ConnectorTokenResponse>('POST', '/api/connectors', { name, password }, false);
+    void this.loadConnectors();
+    return made;
+  }
+
+  /** A new token for the connector; the old one ends at once. */
+  async newConnectorToken(id: string, password: string): Promise<ConnectorTokenResponse> {
+    const made = await this.#call<ConnectorTokenResponse>('POST', `/api/connectors/${encodeURIComponent(id)}/token`, { password }, false);
+    void this.loadConnectors();
+    return made;
+  }
+
+  /** Removes the connector, with the yes of each of its tiles. */
+  async removeConnector(id: string, password: string): Promise<void> {
+    await this.#call<{ ok: true }>('DELETE', `/api/connectors/${encodeURIComponent(id)}`, { password }, false);
+    void this.loadConnectors();
+  }
+
+  /** What the person says yes to for a tile that runs at the connector: its files, command, secrets and places. */
+  connectorTile(id: string, widget: string): Promise<TileRunResponse> {
+    return this.#call<TileRunResponse>('GET', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}`);
+  }
+
+  /** The yes to exactly the files of `digest`, with an address for each place; again with the same digest, new addresses. */
+  async approveTile(id: string, widget: string, digest: string, reaches: Record<string, string>): Promise<void> {
+    await this.#call<{ ok: true }>('POST', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}/approval`, { digest, reaches }, false);
+    void this.loadConnectors();
+  }
+
+  /** The yes taken back: nothing of the tile runs at the connector any more. */
+  async withdrawTile(id: string, widget: string): Promise<void> {
+    await this.#call<{ ok: true }>('DELETE', `/api/connectors/${encodeURIComponent(id)}/tiles/${encodeURIComponent(widget)}/approval`, undefined, false);
+    void this.loadConnectors();
+  }
+
+  /**
+   * Sets a secret at a connector: the value is encrypted here for the key the connector reported, as
+   * a workspace's secret is for its runner's, and goes nowhere else. Resolves once the connector
+   * stored it; throws a RefusedError with its reason when it did not.
+   */
+  async setConnectorSecret(id: string, name: string, value: string): Promise<void> {
+    const problem = secretNameText(name);
+    if (problem) throw new Error(problem);
+    const trimmed = value.trim();
+    if (!trimmed) throw new Error(t('Enter the value first.'));
+    if (new TextEncoder().encode(trimmed).length > SECRET_VALUE_MAX_BYTES) throw new HubError('too large', 'secret_too_large', 413); // i18n-ignore
+    const current = await this.#call<ConnectorsResponse>('GET', '/api/connectors');
+    if (this.#connectorsHolders > 0) this.#set({ connectors: current });
+    const connector = current.connectors.find((c) => c.id === id);
+    if (!connector) throw new HubError('no such connector', 'unknown_connector', 404); // i18n-ignore
+    if (!connector.online || !connector.publicKey) throw new HubError('offline', 'connector_offline', 409); // i18n-ignore
+    const encrypted = await encryptSecretValue(trimmed, name, connector.publicKey);
+    const { trigger } = await this.#call<{ trigger: string }>('PUT', `/api/connectors/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`, encrypted, false);
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'secret-set', ok: false, message: t('The connector did not answer. Look at the list: it shows what is stored.') }));
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('The connector did not store it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    void this.loadConnectors();
+  }
+
+  /** Deletes a secret at a connector; resolves once it is gone. */
+  async deleteConnectorSecret(id: string, name: string): Promise<void> {
+    const { trigger } = await this.#call<{ trigger: string }>('DELETE', `/api/connectors/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`, undefined, false);
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'secret-delete', ok: false, message: t('The connector did not answer. Look at the list: it shows what is stored.') }));
+    if (!outcome.ok) throw new RefusedError(outcome.message || t('The connector did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    void this.loadConnectors();
   }
 
   // --- connecting a service --------------------------------------------------------------

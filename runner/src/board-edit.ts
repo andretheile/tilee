@@ -43,7 +43,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { sleep } from './timing.ts';
 import { groupWritable } from './tooling.ts';
-import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GROUP_TITLE_MAX, type Merged, type SubTile, type Tile } from './board-rules.ts';
+import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Merged, type SubTile, type Tile } from './board-rules.ts';
 
 type EditKind = 'layout' | 'theme' | 'page' | 'projects';
 const KINDS: readonly EditKind[] = ['layout', 'page', 'theme', 'projects'];
@@ -57,10 +57,8 @@ export function commitMessage(kinds: readonly EditKind[]): string {
   return kinds.includes('layout') && kinds.includes('page') ? BOTH_ARRANGEMENTS : EDIT_MESSAGE[kinds[0] ?? 'layout'];
 }
 
+// The rules' RULES_WIDGET_REF and RULES_MAX_ROW, which board-rules.ts keeps to itself.
 const REF = /^@[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9-]{0,39}$/;
-const GRID_COLUMNS = 12;
-/** 200 widgets of one's own and some shared ones. */
-const MAX_TILES = 400;
 const MAX_ROW = 10_000;
 const THEME_MAX_BYTES = 16 * 1024;
 const LITERAL = { GIT_LITERAL_PATHSPECS: '1' };
@@ -70,8 +68,6 @@ const UPLOAD_WAIT_MS = 10_000;
 // A tile, a main tile's sub-tiles and the names they hold: the rules the hub
 // reads a layout by too, board-rules.ts.
 export type { Tile } from './board-rules.ts';
-
-const GROUP_TITLE_MAX = RULES_GROUP_TITLE_MAX;
 
 /** A page edit with `pinned` null takes the page's own arrangement away: the page follows the board's order again. */
 type Edit = { kind: 'layout'; pinned: Tile[] } | { kind: 'page'; pinned: Tile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
@@ -122,10 +118,10 @@ export function parseEdit(trigger: Json): Edit | { error: string } {
 
 /** A list of tiles as board.json holds them: names or references, integers on the grid, no overlaps, optional 1-level subTiles. */
 function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile[] | { error: string } {
-  if (list.length > MAX_TILES) return { error: `"${what}" has more than ${MAX_TILES} tiles` };
+  if (list.length > RULES_MAX_TILES) return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles` };
   // Sub-tiles count with the tiles, valid or not, before any is looked at.
-  if (allowSubTiles && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > MAX_TILES) {
-    return { error: `"${what}" has more than ${MAX_TILES} tiles including sub-tiles` };
+  if (allowSubTiles && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > RULES_MAX_TILES) {
+    return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles including sub-tiles` };
   }
   const pinned: Tile[] = [];
   const names = new Set<string>();
@@ -135,7 +131,7 @@ function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile
     const { widget, x, y, w, h } = raw;
     if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h)) return { error: `${at} (${widget}): x, y, w and h must be integers` };
     const tile: Tile = { widget, x, y, w, h };
-    if (tile.x < 0 || tile.y < 0 || tile.w < 1 || tile.h < 1 || tile.x + tile.w > GRID_COLUMNS || tile.y + tile.h > MAX_ROW) {
+    if (tile.x < 0 || tile.y < 0 || tile.w < 1 || tile.h < 1 || tile.x + tile.w > RULES_GRID_COLUMNS || tile.y + tile.h > MAX_ROW) {
       return { error: `${at} (${widget}) is outside the grid` };
     }
     if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
@@ -145,8 +141,8 @@ function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile
 
     if (allowSubTiles) {
       if (raw.groupTitle !== undefined) {
-        if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > GROUP_TITLE_MAX) {
-          return { error: `${at} (${widget}): groupTitle must be 1 to ${GROUP_TITLE_MAX} characters` };
+        if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > RULES_GROUP_TITLE_MAX) {
+          return { error: `${at} (${widget}): groupTitle must be 1 to ${RULES_GROUP_TITLE_MAX} characters` };
         }
         tile.groupTitle = raw.groupTitle.trim();
       }
@@ -168,7 +164,7 @@ function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile
           const { widget: sw, x: sx, y: sy, w: swid, h: sh } = subRaw;
           if (!isInt(sx) || !isInt(sy) || !isInt(swid) || !isInt(sh)) return { error: `${subAt} (${sw}): x, y, w and h must be integers` };
           const sub: SubTile = { widget: sw, x: sx, y: sy, w: swid, h: sh };
-          if (sub.x < 0 || sub.y < 0 || sub.w < 1 || sub.h < 1 || sub.x + sub.w > GRID_COLUMNS || sub.y + sub.h > MAX_ROW) {
+          if (sub.x < 0 || sub.y < 0 || sub.w < 1 || sub.h < 1 || sub.x + sub.w > RULES_GRID_COLUMNS || sub.y + sub.h > MAX_ROW) {
             return { error: `${subAt} (${sw}) is outside the grid` };
           }
           if (names.has(sw)) return { error: `${subAt}: "${sw}" is pinned twice` };

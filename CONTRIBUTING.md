@@ -35,11 +35,11 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm provisioner:test` | The provisioner | Node |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
+| `pnpm eval:test` | The benchmark's checks and its table (`eval/`), without a hub | Node |
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
 | `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `opencode-container`, `embed-service`, `lazy-database-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
-| `BOARD_REDIS_TEST=1 pnpm --filter @tilee/hub exec vitest run test/redis-server.test.ts` | The hub against a real Redis server | Docker |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
 
@@ -49,13 +49,13 @@ The suites are held on Linux, where the workflow runs them. On macOS a few of th
 
 ### What runs on a pull request
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check` and `pnpm gallery:test`; and the browser tests. After all of them passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `BOARD_REDIS_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
+`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; and the browser tests. After all of them passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request. `.github/workflows/workspace-image.yml` builds the workspace image without agent programs for x86-64 and for arm64 when a change reaches what goes into it; it runs none of its tests. `.github/workflows/workspace-image-publish.yml` publishes that image to GitHub's registry for a version tag (`v*`), and by hand.
 
 ## Proposing a change
 
 - For anything larger than a small fix, open an issue first and say what you want to change and why.
 - In a pull request, say which behaviour the change adds or changes, and add or change the tests that show it. A security fix comes with a test that fails before it.
-- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/accounts.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
+- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/schema.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
 - A security weakness is not reported in an issue: see [`SECURITY.md`](SECURITY.md).
 
 By contributing you agree that your contribution is licensed under the [Apache License, Version 2.0](LICENSE).

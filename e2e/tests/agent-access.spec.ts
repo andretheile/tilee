@@ -6,11 +6,10 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { apiCall, expect, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openAgents, openSetting } from '../support/menu.ts';
 
 const HOUR = 60 * 60 * 1000;
 const NOTE = 'Your login is stored in your workspace. A time limit removes it when the time is up.';
@@ -26,13 +25,6 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({
 });
 
 const REPORT = { claude: agent({ version: '2.1.326' }), codex: agent({ version: '0.172.0' }) };
-
-async function openAgents(page: Page) {
-  await openSetting(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 /** A user whose runner is online and signs Claude Code in when asked, over a link and nothing else. */
 async function connected(world: World, prefix: string) {

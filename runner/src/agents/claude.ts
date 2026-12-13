@@ -98,7 +98,7 @@
 // Not tried for real here: the sign-in in a pseudo-terminal, and a run in this image.
 
 import { detailOf, say } from '../said.ts';
-import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeToolSaid } from './common.ts';
+import { classifyText, failureFromExit, kindFromStatus, reportedModel, truncate, activityEvent, describeToolSaid, type Json, obj, str } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'Claude Code';
@@ -161,9 +161,6 @@ const CODE_KIND: Record<string, 'auth' | 'rate_limit'> = {
   authentication_error: 'auth', permission_error: 'auth', rate_limit_error: 'rate_limit', overloaded_error: 'rate_limit',
 };
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 function resetTime(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value)) return new Date(value * (value < 1e12 ? 1000 : 1)).toISOString();

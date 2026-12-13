@@ -96,7 +96,7 @@ function siteRefusalCsp(publicOrigin: string): string {
 }
 
 /** Addresses for the owner: an HMAC over the account, the site, the view, its state and an expiry. */
-export class SiteSigner {
+class SiteSigner {
   readonly #key: Buffer;
   readonly #now: () => number;
 

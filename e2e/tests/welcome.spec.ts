@@ -4,9 +4,9 @@
 // chat that gets the agent ready; skipping; closing the tab half way and coming back; an account from
 // before that never sees /welcome; and the page on a phone, with the keyboard only, and in the dark.
 
-import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, createAccount, expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';
+import { fitsWidth } from '../support/page.ts';
 
 /** A deferred step for a fake runner's script, released by the test. */
 function gate(): { wait: Promise<void>; open: () => void } {
@@ -17,12 +17,6 @@ function gate(): { wait: Promise<void>; open: () => void } {
 
 const GREETING = "Codex is connected and builds your board here. Tell it what you'd like to see, in your own words.";
 const SUGGESTIONS = ['Show the weather where I live', 'A list of things to do this week', 'Make the colours warmer'];
-
-/** Nothing of the page leaves the screen sideways. */
-async function fitsWidth(page: Page): Promise<void> {
-  const { scroll, width } = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
-  expect(scroll).toBeLessThanOrEqual(width);
-}
 
 test('an invitation leads to /welcome; a sign-in started before the workspace was there ends well, and the board greets with suggestions', async ({ browser, server, world }) => {
   const handle = uniqueHandle('wanda');
@@ -285,7 +279,7 @@ test('/welcome on a phone, on a dark system, and with the keyboard only', async 
     await fitsWidth(page);
     // A new account has chosen no look yet: /welcome shows the standard look, light also on a dark
     // system, its card light and its words dark.
-    await expect(page.locator('html')).toHaveAttribute('data-style', 'contrast');
+    await expect(page.locator('html')).toHaveAttribute('data-style', 'calm');
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'light');
     const colours = await page.locator('.onb-card').evaluate((card) => {
       const lum = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).reduce((sum, v) => sum + Number(v), 0);

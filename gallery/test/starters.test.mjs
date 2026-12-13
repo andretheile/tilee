@@ -67,6 +67,9 @@ for (const name of listStarters()) {
                 assert.ok(text.length > 0, `${at}: shows no text at all`);
                 const background = await frame.evaluate(() => getComputedStyle(document.body).backgroundColor);
                 assert.equal(background, hex(tokens(mode).surface), `${at}: the body is not painted with the board's surface`);
+                // The base size of every tile, and figures of one width throughout.
+                const type = await frame.evaluate(() => [getComputedStyle(document.body).fontSize, [...document.body.querySelectorAll('*')].filter((e) => getComputedStyle(e).fontVariantNumeric !== 'tabular-nums').length]);
+                assert.deepEqual(type, ['13px', 0], `${at}: the body's size, and elements without tabular figures`);
                 assert.deepEqual(await frame.evaluate(layoutProblemsInPage), [], `${at}: layout`);
               }
               assert.deepEqual(await board.problems(), [], `${sizeName}: errors`);

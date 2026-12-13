@@ -25,7 +25,8 @@
     "gallery:index": "node --disable-warning=ExperimentalWarning gallery/shared.mjs index",
     "gallery:pull": "node --disable-warning=ExperimentalWarning gallery/shared.mjs pull",
     "gallery:test": "node --test --test-concurrency=3 \"gallery/test/*.test.mjs\"",
-    "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\""
+    "deploy:test": "node --test \"tools/deploy/test/*.test.mjs\"",
+    "eval:test": "node --test \"eval/test/*.test.mjs\""
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

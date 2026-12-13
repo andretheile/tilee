@@ -39,7 +39,7 @@ import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
 import { IMAGE_UPLOAD, Uploads } from './uploads.ts';
 import type { Git } from './git.ts';
-import { HubError, HubUnreachable, TriggerStream, type ConnectStep, type HubClient, type LoginStep, type TriggerResult } from './hub.ts';
+import { HubError, HubUnreachable, TriggerStream, answerTrigger, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
 import { notTakenOf, readTaken, takeHandover } from './handover.ts';
 import type { HandoverTaken } from './init.ts';
 import { DEFAULT_LOGIN_TIMINGS, LoginSession, type LoginTimings } from './login.ts';
@@ -49,7 +49,7 @@ import { MAX_HISTORY, WIDGET_NAME } from './limits.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { readConnect, readJob, readRefreshEntries, type JobSpec, type ScriptSpec } from './manifest.ts';
-import type { Launch, ScriptHandle, ScriptSlot } from './process.ts';
+import { withoutRunnerKeys, type Launch, type ScriptHandle, type ScriptSlot } from './process.ts';
 import { MAX_OFFERS, offerInFolder, offersAt, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { parseTake, takeEntry } from './take.ts';
@@ -58,7 +58,8 @@ import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
 import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore, type SecretRun } from './secrets.ts';
-import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Skipped, type Snapshot } from './snapshot.ts';
+import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Problem, type Skipped, type Snapshot } from './snapshot.ts';
+import { buildTileRuns, type TileRun } from './tile-runs.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer, Debouncer, backoffDelay, sleep } from './timing.ts';
 import { excludeCheckFolders } from './tooling.ts';
@@ -66,7 +67,7 @@ import { WorkspaceWatcher } from './watcher.ts';
 import { SiteUploads, SitesWatcher } from './sites.ts';
 import { historyBody, type HistoryBody } from './widget-history.ts';
 
-type UploadKind = 'draft' | 'published' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'projects';
+type UploadKind = 'draft' | 'published' | 'tile-runs' | 'sites' | 'offers' | 'history' | 'status' | 'agents' | 'secrets' | 'projects';
 
 /** How long refresh scripts wait for the first upload round when the hub cannot be reached. */
 const SCHEDULER_GRACE_MS = 10_000;
@@ -77,7 +78,7 @@ const SCHEDULER_GRACE_MS = 10_000;
  * that no stop comes after this.
  */
 const SLEEP_READY_MS = 2 * 60_000;
-const KINDS: UploadKind[] = ['draft', 'published', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'projects'];
+const KINDS: UploadKind[] = ['draft', 'published', 'tile-runs', 'sites', 'offers', 'history', 'status', 'agents', 'secrets', 'projects'];
 /** How long a take waits for the draft upload before it answers (as an edit from the page does). */
 const TAKE_UPLOAD_WAIT_MS = 10_000;
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -210,8 +211,8 @@ export interface RunnerOptions {
   handover?: HandoverTaken | null;
   /**
    * Projects. Without separate users they are refused, unless `withoutUsers` (tests on
-   * one machine, where everything runs as the developer). `testHosts`, `ca`, `pythonIndex` and
-   * `npmRegistry` come from the runner's own environment, for tests with a stand-in git host only.
+   * one machine, where everything runs as the developer). `testHosts`, `ca` and
+   * `pythonIndex` come from the runner's own environment, for tests with a stand-in git host only.
    */
   projects?: {
     stateFile?: string;
@@ -223,7 +224,6 @@ export interface RunnerOptions {
     testHosts?: ReadonlyMap<string, { address: string; port: number }>;
     ca?: string;
     pythonIndex?: string;
-    npmRegistry?: string;
     /**
      * In a container: the folder of the projects' BOARD_SECRETS_OUT files (/run/board/project-out),
      * with one folder per slot that only its user's group may enter. Without it a project's script
@@ -231,15 +231,6 @@ export interface RunnerOptions {
      */
     secretsOutRoot?: string;
   };
-}
-
-type Trigger = { id: string; type: string } & Record<string, unknown>;
-
-/** An environment without the workspace token, under whatever name. */
-function withoutToken(env: NodeJS.ProcessEnv, token: string): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(env)) if (key !== 'BOARD_TOKEN' && value !== token) out[key] = value;
-  return out;
 }
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
@@ -324,6 +315,10 @@ export class Runner {
    * it was asked after a connect.
    */
   private offersKnown: Map<string, string> | null = null;
+  /** The digests of the tile files for connectors that the hub has, by tile; null until asked after a connect. */
+  private tileRunsKnown: Map<string, string> | null = null;
+  /** Why tiles that run at a connector could not be sent; they travel with the draft. */
+  private tileRunProblems: Problem[] = [];
   /** The workspace's sites, uploaded on paths of their own; what keeps one out goes with the draft. */
   private readonly sites: SiteUploads;
   private readonly sitesWatcher: SitesWatcher;
@@ -413,6 +408,7 @@ export class Runner {
       this.mark('secrets');
       this.mark('draft');
       this.mark('published');
+      this.mark('tile-runs');
       // A prepared copy that holds a value goes up redacted, with a fault.
       this.mark('offers');
     });
@@ -455,7 +451,6 @@ export class Runner {
       ...(projectsOpts.testHosts ? { testHosts: projectsOpts.testHosts } : {}),
       ...(projectsOpts.ca ? { ca: projectsOpts.ca } : {}),
       ...(projectsOpts.pythonIndex ? { pythonIndex: projectsOpts.pythonIndex } : {}),
-      ...(projectsOpts.npmRegistry ? { npmRegistry: projectsOpts.npmRegistry } : {}),
       onChange: () => {
         this.mark('projects');
         this.allowance?.touch();
@@ -468,7 +463,7 @@ export class Runner {
           redact: (text: string) => store.redact(text),
         }
       : null;
-    this.cli = this.agents ? commandRunner(withoutToken(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
+    this.cli = this.agents ? commandRunner(withoutRunnerKeys(this.agents.cliEnv, opts.hub.token), this.agents.home, this.commandPlace()) : null;
     // A CLI is asked for its account's models only while its runs may start and none is going (two
     // starts of it at once might both renew its login file).
     this.monitor = this.agents && this.cli ? new AgentMonitor(this.agents.adapters, this.cli, this.log, (agent) => !!this.access && this.access.refusal(agent) === null && !this.chat?.agentGoing(agent)) : null;
@@ -875,6 +870,7 @@ export class Runner {
     delete this.uploaded.agents;
     delete this.uploaded.secrets;
     this.offersKnown = null;
+    this.tileRunsKnown = null;
     this.sites.forget();
     this.retryAttempt = 0;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -939,6 +935,7 @@ export class Runner {
     this.head = head;
     // The draft carries HEAD as its commit, so it changes too.
     this.mark('published');
+    this.mark('tile-runs');
     this.mark('sites');
     this.mark('offers');
     this.mark('history');
@@ -1058,7 +1055,7 @@ export class Runner {
         // Files left out, and a commit that could not be published, travel with the draft.
         const blocked = this.publishBlocked && this.publishBlocked.commit === head ? this.publishBlocked : null;
         // What keeps a site out is told with the draft too.
-        const problems = [...problemsFor(built.skipped, blocked), ...this.sites.problems()].slice(0, MAX_PROBLEMS);
+        const problems = [...problemsFor(built.skipped, blocked), ...this.sites.problems(), ...this.tileRunProblems].slice(0, MAX_PROBLEMS);
         const snapshot: Snapshot = problems.length ? { ...built.snapshot, problems } : built.snapshot;
         const hash = snapshotHash(snapshot);
         if (hash === this.uploaded.draft) return;
@@ -1106,6 +1103,9 @@ export class Runner {
         this.log.info('upload.published', { commit: head.slice(0, 7), files: Object.keys(built.snapshot.files).length, bytes: built.bytes });
         return;
       }
+      case 'tile-runs':
+        await this.uploadTileRuns();
+        return;
       case 'offers':
         await this.uploadOffers();
         return;
@@ -1165,6 +1165,52 @@ export class Runner {
         this.log.info('upload.agents');
         return;
       }
+    }
+  }
+
+  /**
+   * The files of each tile that runs at a connector, at the latest commit, go to the hub when their
+   * digest differs from what it has; a tile that no longer runs at one, or whose files cannot go, is
+   * deleted there. What keeps a tile's files back travels with the draft.
+   */
+  private async uploadTileRuns(): Promise<void> {
+    if (this.tileRunsKnown === null) {
+      try {
+        this.tileRunsKnown = await this.hub.listTileRuns();
+      } catch (error) {
+        // A hub without connectors (a local board) has nothing to take.
+        if (!(error instanceof HubError && error.status === 404)) throw error;
+        return;
+      }
+    }
+    const known = this.tileRunsKnown;
+    const head = await this.git.head();
+    const built = head ? await buildTileRuns(this.git, head, this.guard) : { runs: new Map<string, TileRun>(), problems: [] };
+    if (JSON.stringify(built.problems) !== JSON.stringify(this.tileRunProblems)) {
+      this.tileRunProblems = built.problems;
+      this.mark('draft');
+    }
+    for (const [widget, run] of built.runs) {
+      if (known.get(widget) === run.digest) continue;
+      try {
+        await this.hub.putTileRun(widget, { commit: run.commit, files: run.files.map((f) => ({ path: f.path, exec: f.exec, content: f.bytes.toString('base64') })) });
+        known.set(widget, run.digest);
+        this.log.info('upload.tile-run', { widget, files: run.files.length, digest: run.digest.slice(0, 12) });
+      } catch (error) {
+        // The hub refuses the files of a tile its published view does not mark (yet): not again until they change.
+        if (error instanceof HubError && !error.retryable) {
+          this.log.warn('upload.tile-run-rejected', { widget, error: errorText(error) });
+          known.set(widget, run.digest);
+          continue;
+        }
+        throw error;
+      }
+    }
+    for (const widget of [...known.keys()]) {
+      if (built.runs.has(widget)) continue;
+      await this.hub.deleteTileRun(widget);
+      known.delete(widget);
+      this.log.info('upload.tile-run-deleted', { widget });
     }
   }
 
@@ -1358,31 +1404,13 @@ export class Runner {
   // ---------------------------------------------------------------- triggers
 
   private onEvent(event: SseEvent): void {
-    if (event.event !== 'trigger') return;
-    let trigger: Trigger;
-    try {
-      trigger = JSON.parse(event.data) as Trigger;
-    } catch {
-      this.log.warn('trigger.invalid', { reason: 'data is not JSON' });
-      return;
-    }
-    if (!trigger || typeof trigger.id !== 'string' || !trigger.id) {
-      this.log.warn('trigger.invalid', { reason: 'no id' });
-      return;
-    }
-    // The same trigger twice (after a reconnect) gets the same answer, and is carried out once. A
-    // trigger is known by its type and its id: a job's `job-stop` carries the job's id.
-    const key = `${String(trigger.type)}:${trigger.id}`;
-    let result = this.triggers.get(key);
-    if (!result) {
-      result = this.handle(trigger);
-      this.triggers.set(key, result);
-      if (this.triggers.size > 200) this.triggers.delete(this.triggers.keys().next().value as string);
-    }
+    const taken = takeTrigger(event, { seen: this.triggers, carryOut: (trigger) => this.handle(trigger), log: this.log, needsType: false });
+    if (!taken) return;
+    const { id, type } = taken.trigger;
     // A query and the database's view are answered on their own path, once; a
     // job reports through its events. None of these four gets a trigger result.
-    if (OWN_ANSWER.has(trigger.type)) return;
-    void result.then((r) => this.answer(trigger.id, r));
+    if (OWN_ANSWER.has(type)) return;
+    void taken.result.then((result) => answerTrigger(() => this.hub.postTriggerResult(id, result), { id, log: this.log, retryMinMs: this.timings.retryMinMs, stopped: () => this.stopped }));
   }
 
   private async handle(trigger: Trigger): Promise<TriggerResult> {
@@ -1716,7 +1744,7 @@ export class Runner {
     const session = new LoginSession({
       id: login,
       adapter,
-      env: withoutToken(this.agents.cliEnv, this.hub.token),
+      env: withoutRunnerKeys(this.agents.cliEnv, this.hub.token),
       cwd: this.exec.ids ? this.exec.home(user) : this.agents.home,
       spawn: this.exec.spawner(user),
       send: (step) => outbox.push(step),
@@ -1873,6 +1901,7 @@ export class Runner {
   /** `sync`: uploads both snapshots and the history again, and answers once they arrived. */
   private async syncNow(): Promise<TriggerResult> {
     this.offersKnown = null;
+    this.tileRunsKnown = null;
     this.sites.forget();
     delete this.uploaded.secrets;
     delete this.uploaded.draft;
@@ -1894,22 +1923,5 @@ export class Runner {
     const run = this.gitLock.then(fn, fn);
     this.gitLock = run.catch(() => {});
     return run;
-  }
-
-  private async answer(id: string, result: TriggerResult): Promise<void> {
-    // The hub counts a trigger as failed after 60 s, so a few quick retries are all that is useful.
-    for (let attempt = 0; attempt < 4 && !this.stopped; attempt++) {
-      try {
-        await this.hub.postTriggerResult(id, result);
-        return;
-      } catch (error) {
-        if (error instanceof HubError && !error.retryable) {
-          this.log.warn('trigger.answer-rejected', { id, error: errorText(error) });
-          return;
-        }
-        if (attempt === 3) this.log.warn('trigger.answer-failed', { id, error: errorText(error) });
-        else await new Promise((r) => setTimeout(r, backoffDelay(attempt, this.timings.retryMinMs, 8000)));
-      }
-    }
   }
 }

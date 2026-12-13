@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import type { ExecChild, Spawner } from './exec.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import { WIDGET_NAME } from './limits.ts';
 
 /** runner/exec/board-keep, next to src/ and dist/: the runner's own half. */
 
@@ -52,8 +53,6 @@ const KEEP_TIME_MS = 10 * 60_000;
 const KEEP_STALL_MS = 20_000;
 /** Once the reader has ended, the rest of its copy must have come within this; a pipe something else holds open ends it. */
 const KEEP_END_GRACE_MS = 5_000;
-/** A widget's name: the folder of its kept files. */
-const KEPT_WIDGET_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** "<widget>/<name>": a kept file, as the page and removal name it. */
 const KEPT_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}\/[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
 /** At most this many keepings an hour per widget: those that kept a file, or at least read one. */
@@ -287,7 +286,7 @@ export class KeptFiles {
    * caller goes away.
    */
   async keep(user: KeepingUser, widget: string, sourcePath: string, wanted: string | undefined, signal: AbortSignal): Promise<KeepAnswer> {
-    if (typeof widget !== 'string' || !KEPT_WIDGET_PATTERN.test(widget)) return refusal('invalid', 'the caller belongs to no widget');
+    if (typeof widget !== 'string' || !WIDGET_NAME.test(widget)) return refusal('invalid', 'the caller belongs to no widget');
     if (typeof sourcePath !== 'string' || !path.posix.isAbsolute(sourcePath) || sourcePath.includes('\0') || sourcePath.length > 4096) {
       return refusal('invalid_path', 'a file to keep is named by its absolute path');
     }

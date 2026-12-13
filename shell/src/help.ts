@@ -113,7 +113,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
 };
 
 /** One part as a language writes it: a heading, Markdown, and the parts it points to. */
-export interface HelpPart {
+interface HelpPart {
   title: string;
   body: string;
   /** Other parts that say more, linked under it. */

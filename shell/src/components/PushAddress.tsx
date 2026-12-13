@@ -9,7 +9,7 @@ import type { PublishedFrom } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, CopyIcon, HistoryIcon, MoreIcon, OfferIcon, PushIcon, RefreshIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
@@ -17,7 +17,8 @@ import { CheckIcon, CloseIcon, CopyIcon, HistoryIcon, MoreIcon, OfferIcon, PushI
  */
 /**
  * `onHistory`: the widget's own history; `onPush`: its push address, which an embed has not;
- * `onSetup`: brings the tile's set-up card back, while one of its steps is open.
+ * `onSetup`: brings the tile's set-up card back, while one of its steps is open; `onHome`: what of
+ * a tile runs at the person's connector, and their yes to it.
  */
 export function TileMenu({
   title,
@@ -25,6 +26,7 @@ export function TileMenu({
   onHistory,
   onOffer,
   onSetup,
+  onHome,
   published,
 }: {
   title: string;
@@ -32,6 +34,7 @@ export function TileMenu({
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
+  onHome?: () => void;
   published?: PublishedFrom | null;
 }) {
   const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
@@ -69,6 +72,7 @@ export function TileMenu({
             onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
             onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
             onSetup={onSetup}
+            onHome={onHome && (() => (button.current?.focus(), onHome()))}
             published={published ?? null}
           />,
           document.body,
@@ -86,11 +90,12 @@ interface PopoverProps {
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
+  onHome?: () => void;
   /** The source that published this widget or site, and its word. */
   published: PublishedFrom | null;
 }
 
-function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, onSetup, published }: PopoverProps) {
+function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, onSetup, onHome, published }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button');
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), [ref]);
@@ -122,6 +127,20 @@ function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, 
         >
           <WrenchIcon size={14} />
           {t('Set-up')}
+        </button>
+      )}
+      {onHome && (
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item"
+          onClick={() => {
+            onClose();
+            onHome();
+          }}
+        >
+          <PlugIcon size={14} />
+          {t('At home')}
         </button>
       )}
       {onHistory && (

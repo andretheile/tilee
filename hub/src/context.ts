@@ -50,11 +50,11 @@ import type { BoardView, DataBy, PublicEvent, WorkspaceStatus } from './shared/t
 import type { SnapshotStore } from './snapshots.ts';
 import type { DataStore } from './store.ts';
 import type { TriggerHub } from './triggers.ts';
+import type { ConnectorStore } from './connectors.ts';
 import type { WorkspaceRecords } from './workspace-records.ts';
 import type { HubWorkers } from './workers.ts';
 import type { SleepHub } from './sleep.ts';
 import type { LoadMonitor } from './load.ts';
-import type { SharedLink } from './shared-state/link.ts';
 import type { HubBoards } from './hub-board.ts';
 import type { SiteParts } from './site-server.ts';
 import type { Passkeys } from './passkeys.ts';
@@ -83,6 +83,10 @@ export interface ServerParts {
   records: WorkspaceRecords;
   snapshots: SnapshotStore;
   triggers: TriggerHub;
+  /** The account's connectors: their tokens, the tiles' files for them, the person's yes, their secrets' names. */
+  connectors: ConnectorStore;
+  /** The connectors' trigger streams, keyed by the connector's id (connectors-api.ts). */
+  connectorTriggers: TriggerHub;
   signer: UrlSigner;
   /** Lists, audiences, public links and their log. */
   sharing: SharingStore;
@@ -235,8 +239,6 @@ export interface HubContext {
   workers: HubWorkers;
   /** The main loop's delay and the counts `hub admin load` prints. */
   load: LoadMonitor;
-  /** The state the hub's processes share: on the Redis server with REDIS_URL, else in memory. */
-  shared: SharedLink;
   /** The scripts tiles name at the two code hosts, which the hub fetches and serves. */
   libraries: TileLibraries;
 }

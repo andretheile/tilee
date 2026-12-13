@@ -6,7 +6,7 @@
 //   at its declared length (the most of its kind when it declares none). One beyond is 503 `busy` with
 //   `Retry-After`, before its body is read (a source's publishes are bounded the same way).
 // - What it keeps: UPLOADS_LIMIT_MB (100 MB) for one account's snapshots (both views), sites (both
-//   views), history and the files and pictures its workspace gave its person together,
+//   views), history, its tiles' files for a connector and the files and pictures its workspace gave its person together,
 //   counted by their bytes as stored, beside DATA_LIMIT_MB, which counts its widgets' data. An upload that would take the account beyond it is refused 413 `workspace_uploads_full`
 //   with what it holds, before anything of it is stored; what it replaces does not count, and an upload
 //   that does not raise what the account holds is always taken, so that an account above the limit
@@ -27,7 +27,7 @@ const RUNNER_ARRIVING_BYTES = 128 * 1024 * 1024;
 export const RUNNER_ARRIVING_RETRY_MS = 10_000;
 
 /** What an upload replaces: a snapshot of a view, a site of a view, or the history; `given` is what the workspace gave its person. */
-type UploadPart = { kind: 'snapshot'; view: BoardView } | { kind: 'site'; view: BoardView; name: string } | { kind: 'history' } | { kind: 'hub-history' } | { kind: 'given' };
+type UploadPart = { kind: 'snapshot'; view: BoardView } | { kind: 'site'; view: BoardView; name: string } | { kind: 'history' } | { kind: 'hub-history' } | { kind: 'given' } | { kind: 'tile-runs' };
 
 interface RunnerUploadsOptions {
   dataDir: string;
@@ -103,6 +103,8 @@ export class RunnerUploads {
     parts.set('history', row?.n ?? 0);
     // What a board on the hub keeps of its states counts as its uploads do.
     parts.set('hub-history', known.get('hub-history') ?? (await folderBytes(path.join(base, 'hub-history'))));
+    // A tile's files for a connector (connectors.ts), all of the account's together.
+    parts.set('tile-runs', await folderBytes(path.join(base, 'tile-runs')));
     // What the workspace gave its person is kept for it on the hub, within the same limit.
     parts.set('given', known.get('given') ?? this.#options.givenBytes?.(user) ?? 0);
     let total = 0;
@@ -151,7 +153,7 @@ export function megabytes(bytes: number): string {
 }
 
 function partKey(part: UploadPart): string {
-  return part.kind === 'history' || part.kind === 'hub-history' || part.kind === 'given' ? part.kind : part.kind === 'snapshot' ? `snapshot ${part.view}` : `site ${part.view} ${part.name}`;
+  return part.kind === 'history' || part.kind === 'hub-history' || part.kind === 'given' || part.kind === 'tile-runs' ? part.kind : part.kind === 'snapshot' ? `snapshot ${part.view}` : `site ${part.view} ${part.name}`;
 }
 
 /**

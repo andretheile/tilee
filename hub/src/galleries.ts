@@ -11,8 +11,8 @@
 //   (at projects/<name>/ and tiles/<name>/), each judged in a worker and kept (`fetch`); an idea that
 //   names a project is judged with what the hub has of the gallery's projects then. What the gallery
 //   no longer lists goes; one the hub could not fetch now keeps
-//   what the hub had; a gallery that fails keeps everything, and its state says why. Only the process
-//   that holds the duty `galleries` fetches (hub.ts).
+//   what the hub had; a gallery that fails keeps everything, and its state says why. The rounds run
+//   from the hub's start to its end (`start`, hub.ts).
 // - An idea the hub has from its build and from a fetch of the same gallery is listed once, in the
 //   higher version, and so is a project. One that failed is never listed, and the administrator sees
 //   why. An idea that names a project is shown only while the hub lists that project of its gallery
@@ -751,7 +751,7 @@ export class GalleryHub {
   readonly #closing = new AbortController();
   readonly #timers: NodeJS.Timeout[] = [];
   #round: Promise<RoundOutcome[]> | null = null;
-  /** The duty's lease while this process fetches (start). */
+  /** The signal the rounds run until (start). */
   #lease: AbortSignal | null = null;
 
   constructor(options: GalleryHubOptions) {
@@ -968,8 +968,8 @@ export class GalleryHub {
 
   /**
    * Starts asking by itself: the first round after GALLERY_LIMITS.firstMs, then every everyMs, and
-   * whenever an administrator asked. Until `signal` (the duty, hub.ts) or the hub's end; the duty's
-   * end also ends a round that is going, so that no two processes fetch at once.
+   * whenever an administrator asked. Until `signal` is aborted (when the hub closes, hub.ts), which
+   * also ends a round that is going.
    */
   start(signal: AbortSignal): void {
     if (!this.settings.some((g) => g.url)) return;

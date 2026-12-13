@@ -16,6 +16,7 @@ import { boardFiles, expect, pinned, test, type World } from '../support/server.
 import { downloaderSite, EXAMPLE_ENTRY, exampleSite, goodSite, grabberSite, hostileSite, manifestOf, startElsewhere, type SiteFiles } from '../support/sites.ts';
 import { putToUse } from '../support/press.ts';
 import type { Files } from '../support/fake-runner.ts';
+import { api } from '../support/page.ts';
 
 /** The test board with a site's tile across the top: 12 wide and 8 high, the others below it. */
 function siteBoard(widget: string, site: string, h = 8): (handle: string) => Files {
@@ -25,12 +26,6 @@ function siteBoard(widget: string, site: string, h = 8): (handle: string) => Fil
     board.pinned = [{ widget, x: 0, y: 0, w: 12, h }, ...board.pinned.map((t) => ({ ...t, y: t.y + h }))];
     return { ...base, 'board.json': JSON.stringify(board), [`widgets/${widget}/widget.json`]: JSON.stringify({ version: 1, title: `The ${site} site`, kind: 'site', site, size: { w: 12, h } }) };
   };
-}
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin, 'content-type': 'application/json' }, ...(data === undefined ? {} : { data: JSON.stringify(data) }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
 }
 
 /** Puts the tile on the account's page and switches the page on: the site has its public address then. */

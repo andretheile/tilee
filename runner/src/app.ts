@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { ADAPTERS } from './agents/index.ts';
 import { loadConfig } from './config.ts';
+import { Connector, RESTART_CODE } from './connector.ts';
 import { DatabaseLink, NO_DATABASE, pipeTo, type Database } from './db.ts';
 import { containerExec, plainExec, readUserIds, type Exec } from './exec.ts';
 import { Git } from './git.ts';
@@ -11,7 +12,7 @@ import { HubClient } from './hub.ts';
 import { HandoverStopped } from './handover.ts';
 import { prepareWorkspace, type HandoverTaken } from './init.ts';
 import { createLogger, errorText, type Logger } from './log.ts';
-import { ScriptSlot, createLauncher, oneAtATime } from './process.ts';
+import { ScriptSlot, UNSEPARATED_FOR_TESTS, createLauncher, oneAtATime, withoutRunnerKeys } from './process.ts';
 import { Runner, type RunnerTimings } from './runner.ts';
 import { DEFAULT_ALLOWANCE, isMounted, parseAllowance } from './usage.ts';
 
@@ -37,12 +38,7 @@ function signalled(log: Logger): Promise<NodeJS.Signals> {
   });
 }
 
-/**
- * The variable that lets the test suite start a runner without separate users.
- * Only tests set it; the image's start program, compose.workspace.yaml and every command the page or
- * the docs show never do.
- */
-export const UNSEPARATED_FOR_TESTS = 'BOARD_UNSEPARATED_FOR_TESTS';
+export { UNSEPARATED_FOR_TESTS } from './process.ts';
 
 /** Why a runner without the image's start program does not start. */
 export const UNSEPARATED_REFUSAL =
@@ -131,6 +127,9 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     });
   }
 
+  // A connector (board-start --connector) runs its tiles' scripts and nothing of a workspace.
+  if (env.BOARD_ROLE === 'connector') return runConnector({ env, log, exec, execDir: execDir ?? null, config, stop, serviceGone });
+
   const hub = new HubClient(config.hubUrl, config.token);
   const git = new Git(config.workspaceDir, env, exec.ids ? exec.spawner('work') : undefined, exec.git);
   // The start waits for the hub's answer about the board it held; a stop ends the waiting.
@@ -160,8 +159,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
   // runner's socket (BOARD_SOCKET), which knows a run or a script by its processes. Secrets are
   // never in this environment: a refresh or connect script gets the ones its widget declares when it
   // starts, and no agent process gets any.
-  const baseEnv = { ...env };
-  for (const key of ['BOARD_TOKEN', 'BOARD_TOKEN_FILE', 'BOARD_EXEC_DIR', 'BOARD_DB_FD', 'BOARD_FRONT_FD', 'BOARD_FILES_STATE', 'BOARD_ALLOWANCE', 'BOARD_HUB_PLAIN_HTTP_HOST', UNSEPARATED_FOR_TESTS, ...PROJECT_TEST_KEYS]) delete baseEnv[key];
+  const baseEnv = withoutRunnerKeys(env);
   // The allowance for the file space and the database together (scripts/add-workspace
   // sets it; 8 GB without it), and the file space, a volume of its own at BOARD_FILES (/files).
   const allowanceText = env.BOARD_ALLOWANCE?.trim();
@@ -207,17 +205,54 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
   return why === 'service-gone' ? 1 : 0;
 }
 
-/** The runner's own settings for tests with a stand-in git host; never passed on. */
-const PROJECT_TEST_KEYS = ['BOARD_PROJECTS_TEST_HOSTS', 'BOARD_PROJECTS_TEST_CA', 'BOARD_PROJECTS_TEST_PYPI', 'BOARD_PROJECTS_TEST_NPM'];
+/** The runner as a connector until a stop, a service gone (exit 1), or new rules (exit 75). */
+async function runConnector(o: {
+  env: NodeJS.ProcessEnv;
+  log: Logger;
+  exec: Exec;
+  execDir: string | null;
+  config: { hubUrl: string; token: string; workspaceDir: string; templateDir: string; homeDir: string };
+  stop: Promise<unknown>;
+  serviceGone: Promise<string>;
+}): Promise<number> {
+  let restart: () => void = () => {};
+  const restarting = new Promise<string>((resolve) => {
+    restart = () => resolve('restart');
+  });
+  const scriptEnv = withoutRunnerKeys(o.env);
+  const connector = new Connector({
+    hub: new HubClient(o.config.hubUrl, o.config.token),
+    log: o.log,
+    exec: o.exec,
+    workspaceDir: o.config.workspaceDir,
+    templateDir: o.config.templateDir,
+    rulesFile: path.join(o.config.homeDir, '.board', 'home-rules.json'),
+    secretsFile: path.join(o.config.homeDir, '.board', 'secrets.json'),
+    socket: o.execDir ? { listen: path.join(o.execDir, 'runner', 'board.sock'), inner: path.join(o.config.homeDir, '.board-runner', 'bin-board.sock'), listenFd: o.env.BOARD_FRONT_FD ? Number(o.env.BOARD_FRONT_FD) : null } : undefined,
+    scriptEnv,
+    onRestart: () => restart(),
+  });
+  try {
+    await connector.start();
+  } catch (error) {
+    o.log.error('connector.start-failed', { error: errorText(error) });
+    await connector.stop().catch(() => {});
+    return 1;
+  }
+  const why = await Promise.race([o.stop, o.serviceGone, restarting]);
+  await connector.stop();
+  return why === 'restart' ? RESTART_CODE : why === 'service-gone' ? 1 : 0;
+}
 
 /**
  * For tests only: `BOARD_PROJECTS_TEST_HOSTS=githost.test=172.18.0.5:8443,...` lets a
  * project reach a stand-in host at a private address, `BOARD_PROJECTS_TEST_CA` names the stand-in's
- * certificate, `BOARD_PROJECTS_TEST_PYPI` and `..._NPM` its package indexes. They come from the
- * container's environment, which only the administrator sets; the log says when they are on.
+ * certificate, `BOARD_PROJECTS_TEST_PYPI` its Python package index. They come from the
+ * container's environment, which only the administrator sets, and are never passed on (RUNNER_KEYS);
+ * the log says when they are on.
  */
-function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } {
-  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string; npmRegistry?: string } = {};
+function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } {
+  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string; pythonIndex?: string } = {};
   const hosts = env.BOARD_PROJECTS_TEST_HOSTS?.trim();
   if (hosts) {
     out.testHosts = new Map();
@@ -228,7 +263,6 @@ function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?:
   }
   if (env.BOARD_PROJECTS_TEST_CA?.trim()) out.ca = env.BOARD_PROJECTS_TEST_CA.trim();
   if (env.BOARD_PROJECTS_TEST_PYPI?.trim()) out.pythonIndex = env.BOARD_PROJECTS_TEST_PYPI.trim();
-  if (env.BOARD_PROJECTS_TEST_NPM?.trim()) out.npmRegistry = env.BOARD_PROJECTS_TEST_NPM.trim();
   if (Object.keys(out).length) log.warn('projects.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in git host' });
   return out;
 }

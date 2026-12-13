@@ -127,7 +127,7 @@ export const BOARD_MAX_WIDGETS = 200;
 export const NOW_MAX_ENTRIES = 4;
 export const NOW_REASON_MAX = 80;
 
-export type ProblemLevel = 'error' | 'warning';
+type ProblemLevel = 'error' | 'warning';
 
 export interface Problem {
   level: ProblemLevel;
@@ -172,11 +172,6 @@ export interface NowItem {
 /** `GET /api/now`, and the answer to `PUT /api/now` and `DELETE /api/now/:widget`. */
 export interface NowResponse {
   entries: NowItem[];
-}
-
-/** `PUT /api/now` */
-export interface NowUpdate {
-  entries: { widget: string; reason?: string; until: string }[];
 }
 
 /** How a main tile presents its bundled sub-tiles: drill-down topic sub-board or in-place tabs. */
@@ -373,12 +368,12 @@ export interface BoardFile {
   page?: { pinned: PinnedEntry[] };
 }
 
-export type ThemeMode = 'auto' | 'light' | 'dark';
+type ThemeMode = 'auto' | 'light' | 'dark';
 export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
@@ -420,7 +415,7 @@ export interface ThemeFile {
   tileOpacity: number;
 }
 
-export interface WidgetSize {
+interface WidgetSize {
   w: number;
   h: number;
 }
@@ -474,19 +469,43 @@ export interface WidgetManifest {
    * manifest's word: it makes the share dialog offer the switch, and switches nothing on by itself.
    */
   people?: true;
+  /**
+   * Its refresh script runs at a connector of the account, never in the workspace:
+   * `"runsAt": "<connector>"` and `"reaches": [{ "name", "label" }]` in its widget.json. `refused`:
+   * the tile declares something a connector does not run (a database, the file space, a project,
+   * a connect script, jobs); a problem of the widget says what, and `refusedFor` names the codes of
+   * those problems (`problem.runs_at_database`, ...). Only the owner's own board gets it.
+   */
+  runsAt?: { connector: string; reaches: WidgetReach[]; refused?: true; refusedFor?: string[] };
 }
 
+/** A place in the home network a tile at a connector wants to reach; the person gives its address. */
+export interface WidgetReach {
+  /** `^[a-z][a-z0-9_]{0,23}$`; the script reads the address from BOARD_REACH_<NAME>. */
+  name: string;
+  /** What the person is asked for, as text: at most 80 characters. */
+  label: string;
+}
+
+/** A connector's name, which `runsAt` names. */
+export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** A place's name in `reaches`. */
+export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+/** At most this many places in one tile's `reaches`. */
+export const MAX_REACHES = 8;
+/** At most this many characters of a place's label. */
+export const REACH_LABEL_MAX = 80;
+
 /** A project's name, which is also its schema's in the workspace's database. */
-export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
+const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 export const PROJECT_COMMIT_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** The image's users for projects, and so the most projects a workspace holds. */
 export const PROJECT_SLOTS = 4;
-export const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
+const PROJECT_RESERVED_NAMES: readonly string[] = ['public', 'board', 'information_schema'];
 /** A host of a project's list: a name (its last part with a letter), or `*.` and a name. */
 export const PROJECT_HOST_PATTERN = /^(\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
-export const PROJECT_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
 
 /** Why `name` cannot be a project's name; null when it can. */
 export function projectNameProblem(name: unknown): string | null {
@@ -503,7 +522,7 @@ export function projectNameProblem(name: unknown): string | null {
  */
 export type ProjectRecordForRunner = RepositoryRecordForRunner | PackagesRecordForRunner;
 
-export interface RepositoryRecordForRunner {
+interface RepositoryRecordForRunner {
   source: 'repository';
   name: string;
   url: string;
@@ -514,7 +533,7 @@ export interface RepositoryRecordForRunner {
 }
 
 /** Everything that sets the same project up in a workspace: the lock, its main package, the hosts, the purpose. */
-export interface PackagesRecordForRunner {
+interface PackagesRecordForRunner {
   source: 'packages';
   name: string;
   /** The main package, as the lock names it: whose commands are the project's. */
@@ -552,7 +571,7 @@ interface ProjectStateView {
 /** A project as the page shows it. */
 export type ProjectView = RepositoryProjectView | PackagesProjectView;
 
-export interface RepositoryProjectView extends RepositoryRecordForRunner, ProjectStateView {
+interface RepositoryProjectView extends RepositoryRecordForRunner, ProjectStateView {
   licence: ProjectLicence | null;
   committedAt: string | null;
   /** The commit the runner last reported the checkout at. */
@@ -560,7 +579,7 @@ export interface RepositoryProjectView extends RepositoryRecordForRunner, Projec
 }
 
 /** Packages from PyPI as the page shows them: what the hub read from the lock itself, never the lock's hashes. */
-export interface PackagesProjectView extends ProjectStateView {
+interface PackagesProjectView extends ProjectStateView {
   source: 'packages';
   name: string;
   package: string;
@@ -703,7 +722,7 @@ export function isSecretName(name: unknown): name is string {
 }
 
 /** One secret that is set, as the page sees it: never its value. */
-export interface SecretInfo {
+interface SecretInfo {
   name: string;
   updatedAt: string;
   /** The widgets in the draft that declare it. */
@@ -740,6 +759,124 @@ export interface WorkspaceSecretsResponse {
   available: boolean;
   secrets: { name: string }[];
   wanted: WantedSecret[];
+  /** The names each connector holds and still wants, for the tiles that run there. */
+  connectors: { name: string; secrets: { name: string }[]; wanted: WantedSecret[] }[];
+}
+
+// --- connectors (server mode) -----------------------------------------------------------------
+
+/**
+ * Where a tile that runs at a connector stands, for the board and the connector's settings:
+ * - `no_connector`: the account has no connector of the name its `runsAt` gives;
+ * - `refused`: the tile declares what a connector does not run, or the connector holds as many
+ *   tiles as it may already (a problem of the board says which);
+ * - `no_files`: the workspace has not sent the tile's files yet;
+ * - `waits`: the person has not said yes to these files;
+ * - `changed`: the person said yes to other files, which no longer run;
+ * - `approved`: the person said yes to exactly these files.
+ */
+export type TileRunState = 'no_connector' | 'refused' | 'no_files' | 'waits' | 'changed' | 'approved';
+
+/**
+ * Why a tile is `refused`, as a problem of the board says it: the hub's sentence and its code
+ * (`problem.runs_at_database`, `problem.connector_too_many`, `problem.connector_page_account`, or
+ * several joined). Only with the state `refused`.
+ */
+export interface TileRunReason {
+  message: string;
+  messageSaid?: Said;
+}
+
+/** `WidgetInfo.runsAt`: the owner's own board only. */
+export interface TileRunInfo {
+  /** The name `runsAt` gives. */
+  connector: string;
+  /** The account's connector of that name; null when it has none. */
+  connectorId: string | null;
+  /** Whether that connector is connected now. */
+  online: boolean;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+}
+
+/** One connector as `GET /api/connectors` lists it. */
+export interface ConnectorInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** Whether it has a token: a new password ends it, and a new one is made in its settings. */
+  hasToken: boolean;
+  /** When its token was first used; null before. */
+  firstUsedAt: string | null;
+  online: boolean;
+  /** Since when it is connected; null while it is not. */
+  since: string | null;
+  /** When it was last heard from; null when never. */
+  lastSeen: string | null;
+  /** The tiles whose published widget.json names it, by name. */
+  tiles: ConnectorTile[];
+  /** The names and times of its secrets (never a value), and what its tiles still want. */
+  secrets: { name: string; updatedAt: string; usedBy: string[] }[];
+  wanted: WantedSecret[];
+  /** The connector's key for a secret's value; null while it is not connected or has not reported. */
+  publicKey: PublicJwk | null;
+}
+
+export interface ConnectorTile {
+  widget: string;
+  title: string;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+}
+
+/** `GET /api/connectors` */
+export interface ConnectorsResponse {
+  connectors: ConnectorInfo[];
+  /** At most this many connectors per account. */
+  max: number;
+  /** At most this many tiles per connector. */
+  maxTiles: number;
+  /** Null when the account may have connectors; otherwise why not (`hub_board`: its board lives on the hub, with no scripts). */
+  unavailable: 'hub_board' | null;
+}
+
+/** `POST /api/connectors` and `POST /api/connectors/:id/token`: the token, shown once. */
+export interface ConnectorTokenResponse {
+  id: string;
+  name: string;
+  token: string;
+  hubUrl: string;
+  createdAt: string;
+}
+
+/** One file of a tile's files for a connector, as the yes card shows it. */
+interface TileRunFile {
+  /** Relative to the tile's folder. */
+  path: string;
+  bytes: number;
+  exec: boolean;
+  /** The text, when the file is UTF-8 text; null for other bytes. */
+  text: string | null;
+}
+
+/** `GET /api/connectors/:id/tiles/:widget`: everything the person says yes to. */
+export interface TileRunResponse {
+  widget: string;
+  title: string;
+  state: TileRunState;
+  /** Why, with the state `refused`. */
+  reason?: TileRunReason;
+  /** The files the connector would run, and their digest; null before the workspace sent them. */
+  digest: string | null;
+  commit: string | null;
+  files: TileRunFile[];
+  refresh: { command: string; every: string; secrets: string[] } | null;
+  /** The places the tile declares; the person gives each one's address. */
+  reaches: WidgetReach[];
+  /** The person's last yes: to which files, with which addresses, when; null without one. */
+  approved: { digest: string; reaches: Record<string, string>; at: string } | null;
 }
 
 // --- connecting a service (server mode) -------------------------------------------------------
@@ -769,7 +906,7 @@ export interface ConnectsResponse {
 
 // --- push addresses (server mode) -------------------------------------------------------------
 
-export interface PushAddressInfo {
+interface PushAddressInfo {
   url: string;
   createdAt: string;
   lastUsed: string | null;
@@ -827,7 +964,7 @@ export interface WorkspaceStatus {
 }
 
 /** The states of a workspace that sleeps. */
-export const SLEEP_STATES = ['awake', 'falling_asleep', 'asleep', 'waking'] as const;
+const SLEEP_STATES = ['awake', 'falling_asleep', 'asleep', 'waking'] as const;
 export type SleepState = (typeof SLEEP_STATES)[number];
 
 /**
@@ -893,6 +1030,8 @@ export interface WidgetInfo {
    * Left out for every other widget.
    */
   peopleOffer?: { author?: PageAuthor };
+  /** Server mode, the owner's own board: its refresh script runs at a connector, and where that stands. */
+  runsAt?: TileRunInfo;
 }
 
 /**
@@ -919,7 +1058,7 @@ export interface SiteInfo {
   from?: PublishedFrom;
 }
 
-export interface SharedInfo {
+interface SharedInfo {
   owner: AccountUser;
   /** Why the user sees it: `list:<list name>` and/or `instance`. */
   via: string[];
@@ -962,10 +1101,10 @@ export interface AccountUser {
   name: string;
 }
 
-export type AccountKind = 'person' | 'page';
+type AccountKind = 'person' | 'page';
 
 /** The languages of the page. */
-export const LANGUAGES = ['en', 'de'] as const;
+const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export function isLanguage(value: unknown): value is Language {
@@ -1086,7 +1225,7 @@ export const INVITATION_NOTE_MAX = 80;
  * Where the workspace of an account is: `none` without a provisioner's job for it (there is no
  * provisioner, or no job made its workspace), which reads as `ready` once a runner has connected.
  */
-export type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
+type WorkspaceSetupState = 'none' | 'queued' | 'making' | 'starting' | 'ready' | 'failed';
 
 export interface WorkspaceSetup {
   state: WorkspaceSetupState;
@@ -1220,7 +1359,7 @@ export interface NewInvitationResponse {
   link: string;
 }
 
-export type OnboardingState = 'agent' | 'done';
+type OnboardingState = 'agent' | 'done';
 
 /** `GET /api/onboarding`, and the `onboarding` event. */
 export interface OnboardingResponse {
@@ -1339,7 +1478,7 @@ export interface WidgetJob {
   ask?: JobAsk;
 }
 
-export const JOB_STATES = ['running', 'done', 'failed', 'stopped'] as const;
+const JOB_STATES = ['running', 'done', 'failed', 'stopped'] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
 /** A job that is going, or the last one of its kind. */
@@ -1702,12 +1841,9 @@ export interface AddressStarted {
 }
 
 /** `GET /api/privacy`: the privacy notice as its file has it (Markdown). */
-export interface PrivacyResponse {
+interface PrivacyResponse {
   text: string;
 }
-
-/** `GET /api/imprint`: the imprint as its file has it (Markdown), as the privacy notice's. */
-export type ImprintResponse = PrivacyResponse;
 
 /**
  * `GET /api/terms`: the terms of use as their file has them, and the SHA-256 of the
@@ -1810,7 +1946,9 @@ export type TriggerType =
   | 'db-assistant-table'
   | 'kept-list'
   | 'kept-remove'
-  | 'kept-verify';
+  | 'kept-verify'
+  // A connector: the tiles it runs, or the addresses they reach, changed.
+  | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
@@ -1839,6 +1977,8 @@ export interface TriggerOutcome {
    * name the runner chose for the copy, once it answered.
    */
   entry?: string;
+  /** A trigger a connector answered: the connector's id. */
+  connector?: string;
 }
 
 /**
@@ -1888,20 +2028,6 @@ export interface CheckResponse {
   runtimeErrors: RuntimeError[];
   /** How many browsers have the user's board open. With none, nobody can report a runtime error. */
   viewers: number;
-}
-
-/** `POST /api/widget-errors` */
-export interface WidgetErrorReport {
-  widget: string;
-  message: string;
-  stack?: string;
-  /** Server mode: the view the widget was shown in; `draft` when left out. */
-  view?: BoardView;
-}
-
-export interface ApiErrorBody {
-  /** `messageSaid`: only where the message is a sentence for a person that says more than the code. */
-  error: { code: string; message: string; messageSaid?: Said };
 }
 
 // --- what the hub and the runner say to a person ----------------------------------------------
@@ -1992,7 +2118,7 @@ export interface OwnedList {
   members: AccountUser[];
 }
 
-export interface MemberOfList {
+interface MemberOfList {
   id: string;
   name: string;
   owner: AccountUser;
@@ -2004,7 +2130,7 @@ export interface ListsResponse {
   memberOf: MemberOfList[];
 }
 
-export interface PublicLinkInfo {
+interface PublicLinkInfo {
   url: string;
   createdAt: string;
 }
@@ -2440,7 +2566,7 @@ export interface AgentSeparation {
 }
 
 /** A step done as expected, one that showed what must not happen, and one not done. */
-export type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
+type CheckStepOutcome = 'ok' | 'failed' | 'not_done';
 
 /** One step of a check, as the runner judged it: never what a command or a tool printed. */
 export interface CheckStep {
@@ -2551,21 +2677,6 @@ export const INTERNET_LEVEL_TEXT: Record<InternetLevel, string> = {
   open: 'Web search and any page: a run that was steered could send what it can read anywhere.',
 };
 
-/** Each level's short name on the page. */
-export const INTERNET_LEVEL_NAMES: Record<InternetLevel, string> = {
-  off: 'Off',
-  search: 'Search',
-  sites: 'Search and your sites',
-  open: 'Any page',
-};
-
-/** What the proposal card of a routine says of its own level, when a token gave it one other than `off`. */
-export const ROUTINE_INTERNET_WANTS: Record<Exclude<InternetLevel, 'off'>, string> = {
-  search: 'This routine wants to search the web.',
-  sites: 'This routine wants to open pages on your listed sites.',
-  open: 'This routine wants to open any page on the internet.',
-};
-
 /**
  * What an agent does with a level, by the levels its runner says it can give here: gives it;
  * gives the most open level it lists that is not more open than asked; or, when it
@@ -2648,12 +2759,6 @@ export interface ModelsResponse {
   internetDefaults: Omit<InternetSettings, 'sites'>;
 }
 
-/**
- * `PUT /api/agents/models`: the kinds left out stay as they are; null for a kind is its default.
- * `internet` changes the levels and the list of sites given; it needs no `agent`.
- */
-export type ModelsUpdate = ({ agent: AgentName } & Partial<Record<RunKind, RunSetting | null>>) | { internet: Partial<InternetSettings> };
-
 /** `POST /api/agents/logins/:login/code`: the pasted code, encrypted for the runner. */
 export interface EncryptedCode {
   /** The page's one-time public key. */
@@ -2664,7 +2769,7 @@ export interface EncryptedCode {
   ciphertext: string;
 }
 
-export type ChatRole = 'user' | 'agent' | 'notice';
+type ChatRole = 'user' | 'agent' | 'notice';
 
 /**
  * The two modes of the chat, each with its tab: the assistant (the default) talks about the user's
@@ -2846,7 +2951,7 @@ export interface ChatRun {
 }
 
 /** What a run had of the internet: `asked` the level it was started with, `given` what the runner could do. */
-export interface RunInternet {
+interface RunInternet {
   asked: InternetLevel;
   given: InternetLevel | null;
   /** The runner's reason, when it gave less (or more) than asked. */
@@ -2903,7 +3008,7 @@ export const CHAT_COMMANDS = [
 ] as const;
 
 /** A `text` or `activity` event of a run, as the runner reports it and the shell receives it. */
-export type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
+type RunProgress = { type: 'text'; text: string } | { type: 'activity'; label: string; labelSaid?: Said };
 
 /**
  * The `chat` event: `{ message }` when a
@@ -3236,12 +3341,6 @@ export interface PageResponse {
   frameHosts: string[];
 }
 
-/** `GET /api/pages/:handle/events` */
-export type PageEvent =
-  | { event: 'widget'; data: { name: string; revision: string } }
-  | { event: 'data'; data: { name: string; data: unknown; updatedAt: string; by: DataBy } }
-  | { event: 'page'; data: Record<string, never> };
-
 /** `GET /api/explore` */
 export interface ExploreResponse {
   pages: { id: string; name: string; about: string; kind: AccountKind }[];
@@ -3322,6 +3421,8 @@ export type HubEvent =
   | { event: 'page'; data: Record<string, never> }
   /** The runner's report of its secrets changed: names, times, or its key. */
   | { event: 'secrets'; data: Record<string, never> }
+  /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
+  | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */
   | { event: 'connect'; data: ConnectEvent }
   /** A push address was made, replaced, revoked or deleted. */
@@ -3496,7 +3597,7 @@ export const LIBRARY_LIMITS = {
 } as const;
 
 /** The owner of an entry, as everyone sees it: the display name of the account that offered it. */
-export interface LibraryBy {
+interface LibraryBy {
   name: string;
 }
 
@@ -3615,7 +3716,7 @@ export interface LibraryListResponse {
  * Why a copy cannot be offered. The first six come from the runner,
  * which alone knows the secrets' values; the hub finds the others.
  */
-export const LIBRARY_FAULTS = [
+const LIBRARY_FAULTS = [
   'not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value',
   'owner_data', 'email', 'looks_like_key', 'missing', 'invalid_json', 'widget_json', 'embed', 'jobs', 'script_missing',
   // An example with the set-up steps' key, which would mark them done for whoever takes it.
@@ -3669,13 +3770,6 @@ export interface PreparedOffer {
   entry: string | null;
   /** The project of packages that goes with it, from the owner's record now; null for none. */
   project: EntryProjectView | null;
-}
-
-/** `POST /api/library`. */
-export interface OfferRequest {
-  widget: string;
-  consent: string;
-  shown: string;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */

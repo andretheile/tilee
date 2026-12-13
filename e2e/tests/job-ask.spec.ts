@@ -8,11 +8,10 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
-import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { apiCall, boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { apiCall, boardFiles, claudeReady, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { G } from '../support/german.ts';
 
-const G = (key: keyof typeof de): string => de[key];
 const SHOTS = process.env.SHOTS_DIR;
 
 async function inBoth(page: Page, name: string, target: Locator) {
@@ -22,8 +21,6 @@ async function inBoth(page: Page, name: string, target: Locator) {
   await target.screenshot({ path: path.join(SHOTS, `${name}-dark.png`), animations: 'disabled' });
   await page.emulateMedia({ colorScheme: 'light' });
 }
-
-const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
 const HOW_FAR = {
   label: 'How far back',
@@ -58,15 +55,7 @@ function files(manifest: Record<string, unknown> = MANIFEST) {
 }
 
 async function ready(world: World, prefix: string, options: UserOptions = {}) {
-  const user = await world.user(prefix, { name: 'Ada Example', files: () => files(), ...options });
-  await user.runner.connect();
-  await user.runner.reportAgents({ claude: agent });
-  await user.runner.reportSecrets(true);
-  const res = await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: user.runner.hubUrl }, data: { agent: 'claude' } });
-  expect(res.status()).toBe(200);
-  await user.page.goto('/');
-  await user.page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
-  return user;
+  return claudeReady(world, prefix, { files: () => files(), ...options });
 }
 
 const tile = (page: Page) => page.locator(pinned('sync'));
@@ -188,7 +177,7 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
   const { page, runner } = await ready(world, 'ade');
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  const list = await openJobs(page, G('Jobs of {title}').replace('{title}', 'Example Sync'));
+  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }));
   const item = list.locator('[data-job="since"]');
   await item.getByLabel('From which day').fill('2024-03-15');
   await item.getByRole('button', { name: G('Start') }).click();

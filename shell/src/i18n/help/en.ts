@@ -104,7 +104,7 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('Assistant'))} answers about your data and your day, and never changes your tiles.`,
             `${b(t('Builder'))} changes tiles, the layout and the look, and saves each change.`,
           ),
-          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles. Such a chat is the assistant's, with its own history, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board. ${b(t('Remove this tile chat'))} asks first, then ends its messages, the answers that wait or run, and its session with the agent; opening it again starts afresh. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
+          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles. Such a chat is the assistant's, with its own history, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board. In the menu beside the chips, ${b(t('Remove this tile chat'))} asks first, then ends its messages, the answers that wait or run, and its session with the agent; opening it again starts afresh. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
           `Write what you want and press Enter; Shift and Enter start a new line. ${b(t('Stop'))} stops a run that is going. The paperclip (${b(t('Attach files'))}) adds files to a message; you can also drop them on the chat, or paste a picture. Typing / shows the commands. ${b(t('New conversation'))} starts afresh; the earlier messages stay.`,
           `When the assistant has an idea for your board, ${b(t('Ask the builder'))} passes it on. The chats need your agent, and a message cannot be sent while your workspace is offline.`,
           `${b(t('History'))}, at the end of ${b(at('look'))}, lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
@@ -230,7 +230,7 @@ export const helpEn: HelpWriter = (f) => {
           ownComputer(f, `On ${app}, it can run on your own computer.`),
           ownComputer(f, `Whether it can run on your own computer depends on your server: if it can, the settings have ${b(at('workspace'))}.`),
           `On ${app}, the server makes and runs the workspaces itself: there is nothing to set up, and a workspace on your own computer is not offered here.`,
-        ),
+        ) + '\n\n' + connector(),
         see: ['agent'],
       },
       keyboard: {
@@ -252,7 +252,7 @@ export const helpEn: HelpWriter = (f) => {
           `The people who run ${app} can read what the server keeps for you: your board and its tiles with their data, your conversations in the chat${f.mail === false ? '' : ', and your e-mail address'}.${f.mail === false ? '' : ' Its administrators see every account in the page, with its e-mail address.'} On a workspace the server runs for you, they can also read its files, its database and your secrets, and your agent’s login while it is signed in.`,
           f.ownComputer !== false &&
             `With a workspace on your own computer${f.ownComputer === null ? ', where your server offers it' : ''}, your agents, their sign-ins and your tiles’ scripts are there, not on this server; your board, its data and your chats still go through this server and are kept there. Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your sign-ins.`,
-          'Nobody can read your password: the server keeps it only in a form that cannot be turned back. A secret you give for a tile goes encrypted from the page to your workspace; the server passes it on and cannot read it on the way.',
+          'Nobody can read your password: the server keeps it only in a form that cannot be turned back. A secret you give for a tile goes encrypted from the page to your workspace, or to your connector for a tile that runs there; the server passes it on and cannot read it on the way.',
           `The people you share with see only the tiles you share with them, with their data, and your name. Only you see who is on your lists${f.mail === false ? '' : `, and other people on ${app} never see your e-mail address`}. Anyone can see a public link${f.pages === false ? '' : ', and your page once you switch it on'}. What you offer in the gallery, everyone on ${app} can see and copy.`,
           'Your agent works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
           someChannel &&
@@ -286,6 +286,11 @@ export const helpEn: HelpWriter = (f) => {
     },
   };
 };
+
+/** A connector at home: what it is, where it is made, and the yes before anything of a tile runs there. */
+function connector(): string {
+  return `A tile can also run its script on a computer in your home, a connector, because only that computer reaches a device of your home network, such as a smart plug. ${b(at('connectors'))} makes one, with your password, and shows its token once, with the command that starts it there; it needs Docker. Nothing of a tile runs there before you said yes on the tile to the files it runs, with the address of each place it wants to reach. The secrets of such a tile go encrypted from the page to the connector, not to your workspace.`;
+}
 
 /** The part about a workspace on one's own computer, where the server offers it (or may). */
 function ownComputer(f: HelpFacts, whether: string): string {

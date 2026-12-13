@@ -16,6 +16,7 @@ export type SettingsEntry =
   | 'projects'
   | 'sources'
   | 'workspace'
+  | 'connectors'
   | 'your-page'
   | 'page'
   | 'page-accounts'
@@ -59,6 +60,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   projects: () => t('Projects'),
   sources: () => t('Publishing'),
   workspace: () => t('Workspace'),
+  connectors: () => t('Connectors'),
   'your-page': (state) => (state?.actor ? t('Its page') : t('Your page')),
   page: () => t('Page settings'),
   'page-accounts': () => t('Page accounts'),
@@ -85,6 +87,7 @@ const SLUGS: Record<ShownEntry, string> = {
   projects: 'projects',
   sources: 'publishing',
   workspace: 'workspace',
+  connectors: 'connectors',
   page: 'page-settings',
   'page-accounts': 'page-accounts',
   people: 'your-name-in-tiles',

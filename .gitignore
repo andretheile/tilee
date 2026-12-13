@@ -20,6 +20,8 @@ coverage/
 !.env.workspace.example
 # The workspace token of a workspace on one's own computer (compose.workspace.yaml).
 /workspace-token
+# The token of a connector at home (compose.connector.yaml).
+/connector-token
 
 # On a server: the relay's password (compose.mail.yaml), the privacy notice (compose.privacy.yaml),
 # the imprint (compose.imprint.yaml) and the terms of use (compose.terms.yaml).

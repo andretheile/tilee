@@ -25,15 +25,6 @@ interface RunnerConfig {
 /** The template ships next to the runner: <root>/runner/dist/config.js and <root>/workspace-template. */
 const DEFAULT_TEMPLATE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'workspace-template');
 
-function tokenFromConfigFile(workspaceDir: string): string {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(path.join(workspaceDir, '.board', 'config.json'), 'utf8')) as { token?: unknown };
-    return typeof parsed.token === 'string' ? parsed.token.trim() : '';
-  } catch {
-    return '';
-  }
-}
-
 /**
  * The hosts a workspace token may be sent to over plain http. This computer
  * itself: `localhost`, `127.0.0.0/8`, `::1`, and `host.docker.internal` (Docker's name for the
@@ -66,8 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): RunnerConfig | { error: stri
   if (url.protocol === 'http:' && !plainHttpAllowed(url.hostname, env.BOARD_HUB_PLAIN_HTTP_HOST)) {
     return { error: `BOARD_HUB_URL must use https for ${url.hostname}: the workspace token would go over the network unencrypted. http:// is only for this computer itself (localhost, 127.0.0.1, ::1, host.docker.internal) and for the hub's name that the server's scripts declare (BOARD_HUB_PLAIN_HTTP_HOST, which scripts/add-workspace sets)` };
   }
-  // In a container from the runner's own file; elsewhere from the environment, with "token" in
-  // .board/config.json as the fallback.
+  // In a container from the runner's own file; elsewhere (the test suite) from the environment.
   let token = '';
   const tokenFile = env.BOARD_TOKEN_FILE?.trim();
   if (tokenFile) {
@@ -78,7 +68,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): RunnerConfig | { error: stri
     }
     if (!token) return { error: `${tokenFile} holds no workspace token; scripts/add-workspace writes it` };
   } else {
-    token = env.BOARD_TOKEN?.trim() || tokenFromConfigFile(workspaceDir);
+    token = env.BOARD_TOKEN?.trim() ?? '';
   }
   if (!token) return { error: 'BOARD_TOKEN is not set; scripts/add-workspace passes the workspace token to the container' };
   const homeDir = path.resolve(env.HOME?.trim() || os.homedir());
@@ -88,7 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): RunnerConfig | { error: stri
     workspaceDir,
     templateDir: path.resolve(env.BOARD_TEMPLATE_DIR?.trim() || DEFAULT_TEMPLATE),
     homeDir,
-    stateDir: path.resolve(env.BOARD_STATE_DIR?.trim() || path.join(homeDir, '.board-runner')),
+    stateDir: path.join(homeDir, '.board-runner'),
     secretsFile: path.join(homeDir, '.board', 'secrets.json'),
     accessFile: path.join(homeDir, '.board', 'agent-access.json'),
   };

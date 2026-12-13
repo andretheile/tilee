@@ -8,17 +8,10 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 2px; }
   section { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-  .btn { padding: 7px 16px; border: 1px solid var(--board-border); border-radius: 999px; background: var(--board-surface); cursor: pointer; font-weight: 600; }
-  .btn.primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow); }
-  .link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--board-accent); font-size: 12px; }
-  .muted { color: var(--board-muted); }
+  .btn.primary { box-shadow: var(--board-glow); }
+  .link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--board-accent); font-size: var(--t-s); }
 
   /* At rest: how many are due, a start button, the five boxes. */
   .rest { flex: 1; }
@@ -29,14 +22,14 @@
   .rest .btn { align-self: flex-start; }
   .boxes { flex: 1; min-height: 56px; max-height: 140px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; align-items: end; }
   .box { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; }
-  .box b { font-size: 11px; font-weight: 600; }
+  .box b { font-size: var(--t-xs); font-weight: 600; }
   .box i { width: 100%; max-width: 34px; min-height: 2px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--board-accent) 55%, var(--board-surface)); }
   .box:last-child i { background: var(--board-accent); }   /* box 5: as good as learned */
-  .box span { color: var(--board-muted); font-size: 11px; }
+  .box span { color: var(--board-muted); font-size: var(--t-xs); }
 
   /* A session: the card in the middle, the answer under it. */
   .session { flex: 1; }
-  .top { display: flex; align-items: baseline; gap: 10px; color: var(--board-muted); font-size: 12px; }
+  .top { display: flex; align-items: baseline; gap: 10px; color: var(--board-muted); font-size: var(--t-s); }
   .top .left { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card {
     flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 10px; text-align: center;
@@ -46,21 +39,16 @@
   .back { font-size: clamp(14px, 5vmin, 18px); color: var(--board-accent); overflow-wrap: anywhere; }
   .answers { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
-  .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linejoin: round; }
   .foot { display: flex; }
-  .error { color: var(--board-danger); font-size: 12px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px); background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; }
-  .field > span { color: var(--board-muted); font-size: 12px; }
-  input { width: 100%; min-width: 0; padding: 6px 8px; outline: none; background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5); }
-  input:focus { border-color: var(--board-accent); }
+  .field > span { color: var(--board-muted); font-size: var(--t-s); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
@@ -83,8 +71,8 @@
 <body>
 <section class="rest" id="rest">
   <div class="big"><span class="count" id="due"></span><span class="label" id="due-label"></span></div>
-  <div class="line muted" id="deck"></div>
-  <button class="btn primary" id="start" type="button">{{t.start}}</button>
+  <div class="line t-muted" id="deck"></div>
+  <button class="btn primary t-button t-primary" id="start" type="button">{{t.start}}</button>
   <div class="boxes" id="boxes" role="img"></div>
 </section>
 
@@ -95,37 +83,37 @@
     <div class="back" id="back" hidden></div>
   </div>
   <div class="answers">
-    <button class="btn primary" id="show" type="button">{{t.show}}</button>
-    <button class="btn" id="no" type="button" hidden>{{t.notYet}}</button>
-    <button class="btn primary" id="yes" type="button" hidden>{{t.knewIt}}</button>
+    <button class="btn primary t-button t-primary" id="show" type="button">{{t.show}}</button>
+    <button class="btn t-button" id="no" type="button" hidden>{{t.notYet}}</button>
+    <button class="btn primary t-button t-primary" id="yes" type="button" hidden>{{t.knewIt}}</button>
   </div>
 </section>
 
 <section class="session" id="finished" hidden>
   <div class="card">
     <div class="front" id="finished-title">{{t.finished}}</div>
-    <div class="muted" id="finished-text"></div>
+    <div class="t-muted" id="finished-text"></div>
   </div>
-  <div class="answers"><button class="btn primary" id="done" type="button">{{t.done}}</button></div>
+  <div class="answers"><button class="btn primary t-button t-primary" id="done" type="button">{{t.done}}</button></div>
 </section>
 
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v10"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
-<div class="foot"><button class="btn" id="add" type="button">{{t.add}}</button></div>
+<div class="foot"><button class="btn t-button" id="add" type="button">{{t.add}}</button></div>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
-  <label class="field"><span id="front-label">{{t.fieldFront}}</span><input id="f-front" maxlength="120"></label>
-  <label class="field"><span id="back-label">{{t.fieldBack}}</span><input id="f-back" maxlength="120"></label>
+  <label class="field"><span id="front-label">{{t.fieldFront}}</span><input class="t-field" id="f-front" maxlength="120"></label>
+  <label class="field"><span id="back-label">{{t.fieldBack}}</span><input class="t-field" id="f-back" maxlength="120"></label>
   <div class="error" id="sheet-error" role="status" hidden></div>
   <div class="actions">
-    <button class="btn primary" type="submit">{{t.save}}</button>
-    <button class="btn" type="button" id="cancel">{{t.cancel}}</button>
-    <button class="btn delete" type="button" id="delete" hidden>{{t.delete}}</button>
+    <button class="btn primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="btn t-button" type="button" id="cancel">{{t.cancel}}</button>
+    <button class="btn delete t-button" type="button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 

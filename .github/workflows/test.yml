@@ -8,7 +8,8 @@
 # with privileges and take half an hour; CONTRIBUTING.md says how to run them.
 #
 # It runs on `pull_request`, never `pull_request_target`: a pull request from a fork gets a token
-# that can only read, and no secret. Every action is pinned to a commit, its tag beside it.
+# that can only read, and no secret. Every action is pinned to a commit, its tag beside it. Each job's
+# set-up after its checkout is the local action .github/actions/setup.
 name: Tests
 
 on:
@@ -42,16 +43,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm runner:typecheck
       - run: pnpm build
       - run: pnpm runner:build
       - run: pnpm --filter @tilee/provisioner build
+      # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
+      - run: pnpm eval:test
 
   # Each suite on a runner of its own: some hold bounds of time that a busy machine misses, and the
   # hub's alone takes about 25 minutes on a hosted runner.
@@ -63,11 +64,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
       # One of its tests loads a tile's page in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
@@ -80,11 +79,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
       # One of its tests loads a tile's page in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm runner:test
@@ -97,11 +94,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm provisioner:test
@@ -119,11 +114,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm exec playwright test -c e2e/playwright.config.ts --reporter=list,html

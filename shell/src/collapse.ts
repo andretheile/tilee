@@ -7,35 +7,11 @@
 // person's handle nor another person's, in a shared tile's `@owner/name`, is in the storage.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { accountMark } from './client.ts';
+import { accountMark, keptMarks } from './marks.ts';
 
-const KEY = 'tilee.collapsed';
+const store = keptMarks('tilee.collapsed');
 
-const storageKey = (account: string): string => `${KEY}:${accountMark(account)}`;
 const tileMark = (account: string, name: string): string => accountMark(`${account}\n${name}`);
-
-/** The kept marks. */
-function read(account: string): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(storageKey(account));
-    if (raw !== null) {
-      const list: unknown = JSON.parse(raw);
-      if (Array.isArray(list)) return new Set(list.filter((mark): mark is string => typeof mark === 'string'));
-    }
-  } catch {
-    /* no storage, or a broken entry: nothing is collapsed */
-  }
-  return new Set();
-}
-
-function write(account: string, marks: ReadonlySet<string>): void {
-  try {
-    if (marks.size === 0) window.localStorage.removeItem(storageKey(account));
-    else window.localStorage.setItem(storageKey(account), JSON.stringify([...marks].sort()));
-  } catch {
-    /* ignore storage errors */
-  }
-}
 
 interface CollapsedTiles {
   /** Whether this tile is folded into its title bar. */
@@ -57,11 +33,11 @@ export function useCollapsedTiles(account: string, names: readonly string[], pru
   const namesKey = names.join('\n');
   // Each tile's mark, by name.
   const marks = useMemo(() => new Map(namesKey.split('\n').filter(Boolean).map((name) => [name, tileMark(account, name)])), [account, namesKey]);
-  const [kept, setKept] = useState<ReadonlySet<string>>(() => read(account));
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => store.read(account));
 
   // Whatever changes is kept under this account's key.
   useEffect(() => {
-    write(account, kept);
+    store.write(account, [...kept]);
   }, [account, kept]);
 
   useEffect(() => {

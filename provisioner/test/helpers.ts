@@ -110,7 +110,6 @@ export interface FakeContainer {
   memory: number;
   nanoCpus: number;
   pids: number | null;
-  runtime?: string;
   capAdd: string[] | null;
   capDrop: string[] | null;
   securityOpt: string[] | null;
@@ -125,7 +124,8 @@ export interface FakeState {
   networks: Record<string, { id?: string; name: string; labels: Record<string, string>; containers: string[]; subnet?: string | null }>;
   volumes: Record<string, { name: string; labels: Record<string, string>; createdAt: string }>;
   images: Record<string, string>;
-  runtimes?: string[];
+  /** false: Docker cannot limit a container's memory (`docker info`, MemoryLimit; true when not set). */
+  memoryLimit?: boolean;
   faults: Record<string, unknown>;
   counter: number;
   pulled?: string[];

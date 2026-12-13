@@ -12,7 +12,7 @@
 import crypto from 'node:crypto';
 import { checkJob, isSleepJob, redact, type DayJobType, type Job, type JobType, type SleepJobType } from './checks.ts';
 import { COMMAND_USAGE, serveCommands, type CommandAnswer, type CommandRequest } from './commands.ts';
-import { DEFAULT_RUNTIME, namedRuntime, type Settings } from './config.ts';
+import type { Settings } from './config.ts';
 import { Docker, PROVISIONED_LABEL, WORKSPACE_LABEL, type ContainerInfo, type VolumeInfo } from './docker.ts';
 import { HubClient, JobStream } from './hub.ts';
 import { errorText, HUB_LINES_PER_MINUTE, LimitedLog, type Logger } from './log.ts';
@@ -1022,11 +1022,6 @@ export class Provisioner {
       return fail('memory_budget', `The memory limits of the ${running.length} workspace containers that run (${gib(committed)}) and this one (${s.memory}) exceed PROVISION_MEMORY_BUDGET (${s.memoryBudget}).`);
     }
     if (!(await this.docker.imageId(s.image))) return fail('image_missing', `The image ${s.image} is not on this machine; the provisioner never pulls one. Build it with docker build -f docker/workspace.Dockerfile -t ${s.image} .`);
-    // scripts/start-provisioner looked at it at this start; Docker may have lost it since.
-    const named = namedRuntime(s);
-    if (named && !(await this.docker.hasRuntime(named))) {
-      return fail('docker_error', `The runtime ${named} (PROVISION_RUNTIME) is not configured in Docker (docker info lists the runtimes it has).`);
-    }
     const hub = containers.find((c) => c.name === s.hubContainer);
     if (!hub?.running) return fail('hub_missing', `The hub's container ${s.hubContainer} is not running.`);
     this.keepVolumes(a.handle, 'a workspace of this handle is made again, with these volumes');
@@ -1039,10 +1034,7 @@ export class Provisioner {
     });
     if (result.code === 0 && !result.timedOut) {
       const started = await this.docker.container(names.container).catch(() => null);
-      // A runtime that is not Docker's default is named; one the provisioner did
-      // not name itself was kept from the container it replaced.
-      const runtime = started?.runtime && started.runtime !== DEFAULT_RUNTIME ? `, runtime ${started.runtime}${started.runtime === named ? '' : ', kept from the container it replaced'}` : '';
-      return { ok: true, code: null, message: `Made the workspace: ${names.container} started, with its network and four volumes${runtime}.`, image: started?.image || s.image };
+      return { ok: true, code: null, message: `Made the workspace: ${names.container} started, with its network and four volumes.`, image: started?.image || s.image };
     }
     const tail = scriptTail(result);
     const why = result.timedOut ? 'did not end in time' : result.error ? `could not be started (${result.error})` : `ended with exit code ${result.code ?? result.signal}`;
@@ -1804,9 +1796,7 @@ export class Provisioner {
         // Whether it may sleep, and its stops of the last hour.
         const stops = this.state.sleep.stops.filter((x) => x.handle === c.handle && x.at > now - HOUR_MS).length;
         const sleeps = this.maySleep(c) ? `, may sleep${stops > 0 ? ` (${stops} of ${s.sleepStopsPerHour} stops in the last hour)` : ''}` : '';
-        // A runtime other than Docker's default, by its name.
-        const runtime = c.runtime && c.runtime !== 'runc' ? `, runtime ${c.runtime}` : '';
-        lines.push(`  ${c.handle.padEnd(20)} ${(c.running ? 'running' : 'stopped').padEnd(8)} ${kind}${sleeps}${runtime}`);
+        lines.push(`  ${c.handle.padEnd(20)} ${(c.running ? 'running' : 'stopped').padEnd(8)} ${kind}${sleeps}`);
       }
     } catch (error) {
       lines.push(`Workspaces: Docker could not be asked (${errorText(error)}).`);

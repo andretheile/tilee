@@ -8,12 +8,7 @@
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
     padding: var(--board-gap, 16px);
-    background: var(--board-surface); color: var(--board-fg);
-    font: 13px/1.4 var(--board-font);
   }
-  [hidden] { display: none !important; }
-  button, input, select { font: inherit; color: inherit; }
-  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--board-accent); outline-offset: 1px; }
 
   /* What to do, in one line, and what was spent. */
   .head { font-size: clamp(15px, 5vmin, 19px); font-weight: 650; line-height: 1.25; }
@@ -21,7 +16,7 @@
   .tiny { display: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; display: flex; flex-direction: column; gap: 12px; }
-  h3 { margin: 0 0 2px; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--board-muted); }
+  h3 { margin: 0 0 2px; }
   ul { list-style: none; margin: 0; padding: 0; }
 
   /* Settling up: who pays whom, and a button to say it happened. */
@@ -30,9 +25,9 @@
   .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .who b { font-weight: 600; }
   .arrow { color: var(--board-muted); margin: 0 3px; }
-  .money { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .money { white-space: nowrap; font-weight: 600; }
   .settle {
-    flex: none; padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 600;
+    flex: none; padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: var(--t-s); font-weight: 600;
     border: 1px solid var(--board-accent); background: none; color: var(--board-accent);
   }
   .settle:hover { background: var(--board-accent); color: var(--board-accent-fg); }
@@ -51,48 +46,32 @@
   /* Expenses, newest first; a row opens it to change. */
   .expense {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; width: 100%;
-    padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px); border: 0; border-radius: calc(var(--board-radius, 14px) * 0.5);
+    padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px); border: 0; border-radius: var(--t-radius);
     background: none; text-align: left; cursor: pointer;
   }
   button.expense:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   div.expense { cursor: default; }
   .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .paid { grid-column: 1 / -1; color: var(--board-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .paid { grid-column: 1 / -1; color: var(--board-muted); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .add {
-    padding: 5px 11px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer;
-    background: var(--board-surface); font-weight: 600;
-  }
-  .add:hover { border-color: var(--board-accent); }
   .add.quiet { font-weight: 400; color: var(--board-muted); }
-  .by { color: var(--board-muted); font-size: 11.5px; margin-left: auto; }
-  .error { color: var(--board-danger); font-size: 12px; }
-
-  .empty { flex: 1; display: grid; place-content: center; gap: 4px; text-align: center; color: var(--board-muted); }
-  .empty strong { color: var(--board-fg); font-weight: 600; }
-  .empty svg { justify-self: center; width: 34px; height: 34px; fill: none; stroke: var(--board-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .by { color: var(--board-muted); font-size: var(--t-xs); margin-left: auto; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
 
   .sheet {
     position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
     display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
     background: var(--board-surface);
   }
-  .sheet h2 { margin: 0; font-size: 14px; }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
   .field { display: grid; gap: 3px; min-width: 0; }
-  .field > span, legend { color: var(--board-muted); font-size: 12px; }
+  .field > span, legend { color: var(--board-muted); font-size: var(--t-s); }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   .people { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; }
   .people label { display: flex; align-items: center; gap: 5px; }
-  input:not([type="checkbox"]), select {
-    width: 100%; min-width: 0; padding: 6px 8px; outline: none;
-    background: var(--board-bg); border: 1px solid var(--board-border); border-radius: calc(var(--board-radius, 14px) * 0.5);
-  }
-  input:focus, select:focus { border-color: var(--board-accent); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .actions button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--board-border); background: var(--board-surface); cursor: pointer; }
-  .actions .primary { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); font-weight: 600; }
   .actions .delete { margin-left: auto; color: var(--board-danger); }
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
@@ -118,47 +97,47 @@
   <div class="sub" id="sub"></div>
 </div>
 <p class="tiny" id="tiny"></p>
-<div class="scroll" id="scroll">
-  <section id="transfers-part"><h3>{{t.settleUp}}</h3><ul id="transfers" aria-label="{{t.settleUp}}"></ul></section>
-  <section id="balances-part"><h3>{{t.balances}}</h3><ul id="balances" aria-label="{{t.balances}}"></ul></section>
-  <section id="expenses-part"><h3>{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
+<div class="scroll t-fade" id="scroll">
+  <section id="transfers-part"><h3 class="t-label">{{t.settleUp}}</h3><ul id="transfers" aria-label="{{t.settleUp}}"></ul></section>
+  <section id="balances-part"><h3 class="t-label">{{t.balances}}</h3><ul id="balances" aria-label="{{t.balances}}"></ul></section>
+  <section id="expenses-part"><h3 class="t-label">{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
 </div>
-<div class="empty" id="empty" hidden>
+<div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M3 19c0-3 2.2-5 5-5s5 2 5 5M13.5 19c.2-2.4 1.4-4 3.2-4 1.9 0 3.3 1.6 3.3 4"/></svg>
   <strong id="empty-title">{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="foot">
-  <button class="add" id="add-expense" type="button">{{t.addExpense}}</button>
-  <button class="add quiet" id="add-person" type="button">{{t.addPerson}}</button>
+  <button class="add t-button" id="add-expense" type="button">{{t.addExpense}}</button>
+  <button class="add quiet t-button" id="add-person" type="button">{{t.addPerson}}</button>
   <span class="by" id="by" hidden></span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
 
 <form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
   <h2 id="expense-title"></h2>
-  <label class="field"><span>{{t.fieldWhat}}</span><input id="f-what" maxlength="60" placeholder="{{t.fieldWhatExample}}"></label>
+  <label class="field"><span>{{t.fieldWhat}}</span><input class="t-field" id="f-what" maxlength="60" placeholder="{{t.fieldWhatExample}}"></label>
   <div class="pair">
-    <label class="field"><span>{{t.fieldAmount}}</span><input id="f-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-    <label class="field"><span>{{t.fieldDate}}</span><input id="f-date" type="date"></label>
+    <label class="field"><span>{{t.fieldAmount}}</span><input class="t-field" id="f-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="f-date" type="date"></label>
   </div>
-  <label class="field"><span>{{t.fieldPaidBy}}</span><select id="f-paid-by"></select></label>
+  <label class="field"><span>{{t.fieldPaidBy}}</span><select class="t-field" id="f-paid-by"></select></label>
   <fieldset><legend>{{t.fieldSplit}}</legend><div class="people" id="f-split"></div></fieldset>
   <div class="error" id="expense-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" data-close>{{t.cancel}}</button>
-    <button type="button" class="delete" id="delete" hidden>{{t.delete}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
+    <button type="button" class="delete t-button" id="delete" hidden>{{t.delete}}</button>
   </div>
 </form>
 
 <form class="sheet" id="person-sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.addPerson}}</h2>
-  <label class="field"><span>{{t.fieldName}}</span><input id="f-name" maxlength="30"></label>
+  <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="30"></label>
   <div class="error" id="person-error" role="status" hidden></div>
   <div class="actions">
-    <button class="primary" type="submit">{{t.save}}</button>
-    <button type="button" data-close>{{t.cancel}}</button>
+    <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
+    <button class="t-button" type="button" data-close>{{t.cancel}}</button>
   </div>
 </form>
 

@@ -39,11 +39,12 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
-import { TILE_LIBRARY_TABLES, transaction } from './accounts.ts';
+import { transaction } from './accounts.ts';
 import { LOCAL_USER } from './config.ts';
 import { fetchBounded, FetchFailure } from './gallery-fetch.ts';
 import { PUBLIC_ONLY, systemLookup, type AddressPolicy, type Lookup } from './net-guard.ts';
 import { problemOf, say, type Sentence } from './said.ts';
+import { TILE_LIBRARY_TABLES } from './schema.ts';
 import type { BoardView, Problem } from './shared/types.ts';
 import { CODE_HOSTS, looseHost, MAX_PARTS, mentionsHost, mirrorPath, pageNames, servedPaths, type CodeHost, type FetchedScan, type TileLibrariesMode } from './tile-library-rules.ts';
 import { BusyError, transferOf, type HubWorkers } from './workers.ts';
@@ -121,7 +122,7 @@ export interface LibraryBounds {
   suspensionsMs: number;
 }
 
-export const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
+const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
   fileBytes: 10 * MB,
   requestMs: 30_000,
   viewPaths: 128,
@@ -785,7 +786,7 @@ export class TileLibraries {
   }
 
   /**
-   * Starts the collector's rounds (the duty `libraries`, hub.ts): the first after a minute, then every
+   * Starts the collector's rounds (at the hub's start, hub.ts): the first after a minute, then every
    * hour, and one as soon as an account was suspended or marked for deletion, which this process sees
    * within `suspensionsMs` whichever process marked it (the
    * mirror does not ask who names a file, so what only such accounts name goes at this round).

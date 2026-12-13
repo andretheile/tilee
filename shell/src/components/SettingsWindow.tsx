@@ -39,6 +39,7 @@ import {
 } from './settings-entries.ts';
 import { SourcesSettings } from './Sources.tsx';
 import { WorkspaceSettings } from './WorkspaceSettings.tsx';
+import { ConnectorSettings } from './Connectors.tsx';
 
 /** The width at which the window fills the screen and shows the list or an entry, not both. */
 const PHONE = '(max-width: 720px)';
@@ -394,6 +395,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <SourcesSettings state={state} client={client} />;
     case 'workspace':
       return <WorkspaceSettings state={state} client={client} />;
+    case 'connectors':
+      return <ConnectorSettings state={state} client={client} />;
     case 'page':
       return <PageSettingsPanel state={state} client={client} />;
     case 'page-accounts':

@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { INTERNET_LEVEL_TEXT } from '../../hub/src/shared/types.ts';
 import { checkSteps, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openAgents, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -78,13 +78,6 @@ async function openRoutines(page: Page) {
   await openSetting(page, 'Routines');
   await expect(page.getByRole('dialog', { name: 'Routines' })).toBeVisible();
   return page.locator('dialog.settings-dialog');
-}
-
-async function openAgents(page: Page) {
-  await openSetting(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
-  await expect(dialog).toBeVisible();
-  return dialog;
 }
 
 const models = async (page: Page) => (await (await page.request.get('/api/agents/models')).json()).internet;

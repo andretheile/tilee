@@ -108,7 +108,7 @@ function problem(file: string, line: number | null, reason: LibraryFault, senten
 }
 
 /** Why a host of a gallery's project is not one; null when it is. */
-export function projectHostProblem(host: unknown): string | null {
+function projectHostProblem(host: unknown): string | null {
   if (typeof host !== 'string' || host.length > 253) return 'each host is a name of at most 253 characters';
   if (/^[0-9.]+$/.test(host) || host.includes(':') || host.startsWith('[')) return `${host.slice(0, 60)} is an address; a project names the hosts it reaches by their names`;
   if (!PROJECT_HOST_PATTERN.test(host)) return `${host.slice(0, 60)} is not a host's name: lowercase letters, digits, hyphens and dots, or *. before a name`;
@@ -166,7 +166,7 @@ export function readProjectJson(text: string): { card: ProjectCard | null; probl
 }
 
 /** project.json as the product writes it (a proposal): its fields in a fixed order. */
-export function projectJsonText(card: ProjectCard): string {
+function projectJsonText(card: ProjectCard): string {
   const purpose: Record<string, string> = { en: card.purpose.en };
   if (card.purpose.de !== null) purpose.de = card.purpose.de;
   return `${JSON.stringify({ version: card.version, package: card.package, hosts: [...card.hosts], purpose }, null, 2)}\n`;

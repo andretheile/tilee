@@ -68,16 +68,13 @@
 //   thinking level: `--reasoning-effort <level>`, the levels of its configuration reference; a
 //   model without levels ignores it ("has no effort levels; ignoring --effort").
 
-import { activityEvent, classifyText, describeToolSaid, failureFromExit, reportedModel, truncate } from './common.ts';
+import { activityEvent, classifyText, describeToolSaid, failureFromExit, reportedModel, truncate, type Json, obj, str } from './common.ts';
 import { IMAGE_GROK_HOME } from '../exec.ts';
 import { detailOf, say } from '../said.ts';
 import type { Adapter, InvocationOptions, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'Grok Build';
 
-type Json = Record<string, unknown>;
-const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /**
  * Added to every start of Grok Build by the runner: its runs, its sign-in, its status. No update,
@@ -93,13 +90,13 @@ export const GROK_ENV: Readonly<Record<string, string>> = {
 };
 
 /** Files of the repo that would configure it (its project settings, MCP servers, hooks, rules); a run is refused while one is there. */
-export const GROK_REFUSED_REPO_FILES = ['.grok', '.cursor', '.mcp.json'] as const;
+const GROK_REFUSED_REPO_FILES = ['.grok', '.cursor', '.mcp.json'] as const;
 
 /** A session id as Grok Build makes them: a UUID. */
 export const GROK_SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The heading of the manual on a new conversation's first prompt (passesManual). */
-export const GROK_MANUAL_HEADING = "The workspace's manual, AGENTS.md (given here: Grok Build reads no file of the repository by itself):"; // said-ignore: for the agent
+const GROK_MANUAL_HEADING = "The workspace's manual, AGENTS.md (given here: Grok Build reads no file of the repository by itself):"; // said-ignore: for the agent
 
 /**
  * What `--tools` alone still leaves (its MCP tools, Await), and the tools that must never be there
@@ -112,7 +109,7 @@ const ALWAYS_OFF = ['CallMcpTool', 'GetMcpTools', 'ListMcpResources', 'FetchMcpR
  * The tools a run may have at all, in the names its stream gives them (its shell, its plan, its
  * search); "Check" fails the point `tools` when the program offers or calls any other.
  */
-export const GROK_ONLY_TOOLS = /^(run_terminal_command|todo_write|web_search)$/;
+const GROK_ONLY_TOOLS = /^(run_terminal_command|todo_write|web_search)$/;
 
 /**
  * Its sign-in menu, answered so that "Sign in with Grok" is chosen whichever row it preselects
@@ -120,7 +117,7 @@ export const GROK_ONLY_TOOLS = /^(run_terminal_command|todo_write|web_search)$/;
  * Grok's. Each answer is typed once, and only against what the program printed after the last one,
  * so Enter waits for the menu redrawn after Down, and neither can come twice.
  */
-export const GROK_SIGN_IN_ANSWERS = [
+const GROK_SIGN_IN_ANSWERS = [
   { when: /^[ \t]*▶[ \t]*Sign in with Cursor\b/m, input: '\x1b[B' },
   { when: /^[ \t]*▶[ \t]*Sign in with Grok\b/m, input: '\r' },
 ] as const;
@@ -139,7 +136,7 @@ function searches(opts: InvocationOptions): boolean {
 }
 
 /** The run's tool flags. */
-export function grokToolArgs(opts: InvocationOptions = {}): string[] {
+function grokToolArgs(opts: InvocationOptions = {}): string[] {
   const search = searches(opts);
   const args = ['--tools', ['Shell', 'TodoWrite', ...(search ? ['WebSearch'] : [])].join(','), '--disallowed-tools', ALWAYS_OFF.join(',')];
   if (!search) args.push('--disable-web-search');

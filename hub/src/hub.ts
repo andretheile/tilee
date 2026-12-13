@@ -4,7 +4,6 @@
 
 import { ChannelHub } from './channels.ts';
 import type { TelegramTimes } from './telegram.ts';
-import type { Duty } from './shared-state/types.ts';
 import http from 'node:http';
 import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
@@ -77,6 +76,7 @@ import { hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
+import { ConnectorStore } from './connectors.ts';
 import { WorkspaceWatcher } from './watcher.ts';
 import { createWidgetApp } from './widget-server.ts';
 import { createSiteParts } from './site-server.ts';
@@ -88,7 +88,6 @@ import { LOAD_FILE, LoadMonitor, type LoadCounts } from './load.ts';
 import { createMetricsServer, HubMetrics } from './metrics.ts';
 import { METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
 import { logOperatorTexts, readOperatorTexts } from './operator-texts.ts';
-import { SharedLink } from './shared-state/link.ts';
 import { BODY_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, uploadTimeout } from './http.ts';
 import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
@@ -331,6 +330,23 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       }
     },
   });
+  // The connectors' streams: a refresh's outcome goes to the account's pages as the workspace's
+  // does, with the connector's id; that one connected or went away is the `connectors` event.
+  const connectors = new ConnectorStore(db, config.dataDir, options.now);
+  const connectorTriggers = new TriggerHub({
+    timeoutMs: options.triggerTimeoutMs,
+    onOutcome: (id, outcome) => {
+      // That it asked for its tiles again is nothing for a page.
+      if (outcome.type === 'tiles') return;
+      const row = connectors.byId(id);
+      if (row) bus.publish(row.user, { event: 'trigger', data: { ...outcome, connector: id } });
+    },
+    onPresence: (id, online) => {
+      connectors.presence(id, online);
+      const row = connectors.byId(id);
+      if (row) bus.publish(row.user, { event: 'connectors', data: {} });
+    },
+  });
   const models = new ModelSettings(db);
   const access = new AgentAccessStore(db, options.now);
   const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
@@ -464,6 +480,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     passwordChecks: new ConcurrencyLimit(PASSWORD_CHECKS),
     tokenCheckMs: options.tokenCheckMs ?? TOKEN_CHECK_MS,
     triggers,
+    connectors,
+    connectorTriggers,
     agents,
     models,
     access,
@@ -605,7 +623,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     searchLimiter: searchLimiter(),
     library: new LibraryStore({ db, gallery: new Gallery({ appName: config.appName, dir: options.galleryDir, ideasFile: options.galleryIdeas, log }), now: options.now }),
     // The galleries the hub follows; the build's copy is read at start(), and
-    // the rounds run in the process that holds the duty `galleries`.
+    // their rounds run from start() until close().
     galleries: new GalleryHub({
       db,
       settings: config.galleries ?? DEFAULT_GALLERIES,
@@ -642,7 +660,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     busyNow,
     judge: new CopyJudge(workers),
     mail,
-    // Channels. Telegram polls and sends only while this process holds the duty (start()).
+    // Channels. Telegram polls and sends from start() until close().
     channels: new ChannelHub({
       db,
       accounts,
@@ -885,8 +903,6 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     server,
     workers,
     load,
-    // The client is loaded and connects at start(), with REDIS_URL only.
-    shared: new SharedLink(config.redis, options.log ?? ((line) => console.error(line))),
     libraries,
   };
   // The provisioner's way back to the hub (a request that ended) reaches the board.
@@ -907,10 +923,11 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   const servers: http.Server[] = [];
   let metricsServer: http.Server | null = null;
   let vite: ViteLike | null = null;
-  let telegramDuty: Duty | null = null;
-  let snapshotDuty: Duty | null = null;
-  let galleryDuty: Duty | null = null;
-  let libraryDuty: Duty | null = null;
+  // The four once-only rounds started at start(): each runs until its controller is aborted at close().
+  let telegramRun: AbortController | null = null;
+  let snapshotRun: AbortController | null = null;
+  let galleryRun: AbortController | null = null;
+  let libraryRun: AbortController | null = null;
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -946,7 +963,6 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       load.start();
       // Whether pictures can be drawn here, said once in the log (and by `hub admin load`).
       void server?.pictures.check();
-      await context.shared.start();
       // A board that came back to the hub and was not brought back yet.
       bringBackBoards(context);
       // Server mode never reads a workspace folder.
@@ -1041,45 +1057,31 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // most once a minute, whichever process asks), so that `hub admin galleries` can say it.
       server?.proposals?.checkAccount();
 
-      // Telegram is polled and sent to by one process only: the one that holds the duty `telegram`.
-      // Losing it stops the loop at once; another process takes it within seconds, and the offset in
-      // the database says where it goes on.
+      // Telegram is polled and sent to by the hub's one process, until close(); the offset in the
+      // database says where it goes on after a restart.
       if (server?.channels.telegramSetUp) {
-        const channels = server.channels;
-        telegramDuty = context.shared.state().duties.hold('telegram', {
-          acquired: (lease) => channels.start(lease.signal),
-          lost: () => void channels.stop(),
-        });
+        telegramRun = new AbortController();
+        server.channels.start(telegramRun.signal);
       }
 
-      // The collector of snapshot files runs by itself, in one process;
-      // what it removes no view links, so a second one at the same time would do no harm.
+      // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
-        const snapshots = server.snapshots;
-        snapshotDuty = context.shared.state().duties.hold('snapshots', {
-          acquired: (lease) => void snapshots.collectEvery(lease.signal, options.snapshotCollect),
-          lost: () => {},
-        });
+        snapshotRun = new AbortController();
+        void server.snapshots.collectEvery(snapshotRun.signal, options.snapshotCollect);
       }
 
-      // The build's copy of the product's gallery, judged in the workers (every
-      // process reads it: it is the build's); the galleries with an address are fetched by one process.
+      // The build's copy of the product's gallery, judged in the workers; then the galleries with an
+      // address are fetched by themselves.
       if (server) {
-        const galleries = server.galleries;
-        void galleries.loadBuild();
-        galleryDuty = context.shared.state().duties.hold('galleries', {
-          acquired: (lease) => galleries.start(lease.signal),
-          lost: () => {},
-        });
+        void server.galleries.loadBuild();
+        galleryRun = new AbortController();
+        server.galleries.start(galleryRun.signal);
       }
 
-      // The collector of a tile's libraries, and the round that tries again what
-      // failed for a while, in one process; every process fetches for the accounts it serves.
+      // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
-        libraryDuty = context.shared.state().duties.hold('libraries', {
-          acquired: (lease) => libraries.start(lease.signal, options.libraryCollect),
-          lost: () => {},
-        });
+        libraryRun = new AbortController();
+        libraries.start(libraryRun.signal, options.libraryCollect);
       }
 
       await listen(shellServer, config.port);
@@ -1090,17 +1092,18 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       metricsServer = null;
       context.server?.deletions.close();
       const channelsClosed = context.server?.channels.close();
-      await telegramDuty?.stop();
-      telegramDuty = null;
-      await snapshotDuty?.stop();
-      snapshotDuty = null;
-      await galleryDuty?.stop();
-      galleryDuty = null;
+      telegramRun?.abort();
+      telegramRun = null;
+      snapshotRun?.abort();
+      snapshotRun = null;
+      galleryRun?.abort();
+      galleryRun = null;
       context.server?.galleries.close();
-      await libraryDuty?.stop();
-      libraryDuty = null;
+      libraryRun?.abort();
+      libraryRun = null;
       libraries.close();
       context.server?.triggers.close();
+      context.server?.connectorTriggers.close();
       // The downloads' waits and sends end before the database closes.
       context.server?.tileExports.close();
       context.server?.logins.close();
@@ -1139,7 +1142,6 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       );
       servers.length = 0;
       await load.close();
-      await context.shared.close();
       await workers.close();
       await mailClosed;
       await channelsClosed;

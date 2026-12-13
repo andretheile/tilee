@@ -1,5 +1,5 @@
-// Die Hilfe auf Deutsch (Vertrag, Abschnitt 114): dieselben Teile in derselben Reihenfolge wie
-// en.ts, mit "du" wie überall auf der Seite (Abschnitt 80) und den Wörtern des Glossars in de.ts.
+// Die Hilfe auf Deutsch: dieselben Teile in derselben Reihenfolge wie
+// en.ts, mit "du" wie überall auf der Seite und den Wörtern des Glossars in de.ts.
 // Knöpfe, Menüeinträge, Reiter und Überschriften der Seite stehen als `t('…')` mit dem Schlüssel, den
 // die Seite selbst benutzt: Die Hilfe nennt sie so, wie die Seite sie zeigt. Was vom Server abhängt,
 // wählt `by(Tatsache, ja, unbekannt, nein)`.
@@ -106,7 +106,7 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('Assistant'))} antwortet zu deinen Daten und deinem Tag und ändert nie deine Kacheln.`,
             `${b(t('Builder'))} ändert Kacheln, das Layout und das Aussehen und speichert jede Änderung.`,
           ),
-          `Eine Kachel kann einen eigenen Chat haben: Unter ${b(t('Assistant'))} listet ${b(t('+ Tile chat…'))} deine Kacheln auf. So ein Chat gehört dem Assistenten, hat seinen eigenen Verlauf und bleibt bei dieser Kachel; die Routinen der Kachel antworten dort. ${b(t('Board'))} führt zurück zum Assistenten deines ganzen Boards. ${b(t('Remove this tile chat'))} fragt erst nach und beendet dann seine Nachrichten, die wartenden und laufenden Antworten und seine Sitzung beim Agenten; öffnest du ihn wieder, fängt er neu an. Verschwindet eine Kachel von deinem Board, bleibt ihr Chat und sagt das; kommt eine Kachel mit demselben Namen zurück, geht dieser Chat weiter.`,
+          `Eine Kachel kann einen eigenen Chat haben: Unter ${b(t('Assistant'))} listet ${b(t('+ Tile chat…'))} deine Kacheln auf. So ein Chat gehört dem Assistenten, hat seinen eigenen Verlauf und bleibt bei dieser Kachel; die Routinen der Kachel antworten dort. ${b(t('Board'))} führt zurück zum Assistenten deines ganzen Boards. Im Menü neben den Chips fragt ${b(t('Remove this tile chat'))} erst nach und beendet dann seine Nachrichten, die wartenden und laufenden Antworten und seine Sitzung beim Agenten; öffnest du ihn wieder, fängt er neu an. Verschwindet eine Kachel von deinem Board, bleibt ihr Chat und sagt das; kommt eine Kachel mit demselben Namen zurück, geht dieser Chat weiter.`,
           `Schreib, was du möchtest, und drück Enter; Shift und Enter beginnen eine neue Zeile. ${b(t('Stop'))} hält einen laufenden Lauf an. Die Büroklammer (${b(t('Attach files'))}) hängt Dateien an eine Nachricht; du kannst sie auch auf den Chat ziehen oder ein Bild einfügen. Wenn du / tippst, siehst du die Befehle. ${b(t('New conversation'))} fängt neu an; die früheren Nachrichten bleiben.`,
           `Hat der Assistent eine Idee für dein Board, gibt ${b(t('Ask the builder'))} sie weiter. Die Chats brauchen deinen Agenten, und solange dein Arbeitsbereich offline ist, lässt sich keine Nachricht schicken.`,
           `${b(t('History'))}, ganz unten unter ${b(at('look'))}, zeigt jede gespeicherte Version deines Boards. ${b(t('Restore'))} holt das Board zurück, wie es damals war, als neue Version: Die aktuelle bleibt im Verlauf, und die Daten deiner Kacheln bleiben, wie sie sind. Jede Kachel hat einen eigenen Verlauf, in ihrem Menü ${b(t('More'))}.`,
@@ -176,7 +176,7 @@ export const helpDe: HelpWriter = (f) => {
               ? `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} werden gerade keine neuen Boards angelegt; wer eins hat, meldet sich an wie bisher.`
               : `Ein Board ${onApp} beginnt mit einer Einladung von den Leuten, die ${runApp} betreiben.`,
           ),
-          // Abschnitt 117: wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
+          // Wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
           by(
             f.terms,
             `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
@@ -216,7 +216,7 @@ export const helpDe: HelpWriter = (f) => {
             `${f.mail === null ? 'Wenn dein Server E-Mails verschickt: ' : 'E-Mail: '}Sobald deine E-Mail-Adresse bestätigt ist, kannst du dort Nachrichten per E-Mail einschalten. Nichts, was du per E-Mail schreibst, erreicht das Board.`,
           f.telegram === false && f.mail === false && 'Dieser Server hat keinen Weg, dich außerhalb des Boards zu erreichen.',
           `${b(at('timezone'))} stellt die Zeit ein, in der deine Routinen laufen. ${b(at('page-accounts'))} legt Konten für eine Seite an, um die du dich mit anderen kümmerst, etwa die eines Vereins, und wechselt zu ihnen. Sein Inhaber ist, wer es am längsten verwaltet, zuerst wer es angelegt hat: Nur der Inhaber entfernt andere Verwalter oder löscht es, und jeder Verwalter kann es verlassen. ${b(t('Sign out'))} meldet dich in diesem Browser ab.`,
-          // Abschnitt 118 vor Abschnitt 76: erst, was man mitnimmt, dann das Gehen.
+          // Erst, was man mitnimmt, dann das Gehen.
           `Um deine Kacheln mitzunehmen, öffne ${b(at('account'))} und drück ${b(t('Download my tiles'))}. Du bekommst eine ZIP-Datei: den Ordner jeder Kachel mit all ihren Dateien, etwa ihrer Seite, ihrer widget.json und ihren Skripten, die Daten jeder Kachel, Anordnung und Aussehen deines Boards und einen kurzen Text, der sagt, wie du eine Kachel in ein anderes Board setzt, hier oder auf einem anderen Server. Eine Kachel, die du mit anderen teilst, ist darin. Kein Secret ist darin, keine Anmeldung eines Agenten, kein Token, kein Verlauf und nichts, was andere mit dir teilen. Ist dein Arbeitsbereich nicht erreichbar, bietet die Seite stattdessen an, was der Server hat, ohne die Skripte und anderen Dateien, die nur dein Arbeitsbereich hat.`,
           `Um dein Konto zu löschen, öffne ${b(at('account'))} und drück ${b(t('Delete account'))}; du gibst dein Passwort ein und tippst deinen Benutzernamen noch einmal. Gelöscht werden dein Board mit seinen Kacheln und ihren Daten, deine Chats und Routinen, was du teilst, deine Listen, deine Seite und deine Websites${f.mail === false ? '' : ', deine E-Mail-Adresse'}${f.passkeys === false ? '' : ', deine Passkeys'} und ein Arbeitsbereich, den der Server für dich gemacht hat.${f.ownComputer === false ? '' : ' Ein eigener Arbeitsbereich wird getrennt; seine Dateien bleiben auf deinem Computer.'} Seitenkonten, die du allein verwaltest, werden mit dir gelöscht. Die, die du mit anderen verwaltest, bleiben. Was andere aus der Galerie kopiert oder von einer Idee genommen haben, die du geteilt hast, bleibt ihres${f.mail === false ? '' : ', und verschickte E-Mails bleiben verschickt'}. Das lässt sich nicht rückgängig machen, und deinen Benutzernamen kann 12 Monate lang niemand nehmen.`,
           by(f.mail, 'Ist deine E-Mail-Adresse bestätigt, sagt dir eine E-Mail, dass es erledigt ist.', 'Wo dein Server E-Mails verschickt, bekommt eine bestätigte Adresse eine E-Mail, die sagt, dass es erledigt ist.', ''),
@@ -232,7 +232,7 @@ export const helpDe: HelpWriter = (f) => {
           ownComputer(f, `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} kann er auf deinem eigenen Computer laufen.`),
           ownComputer(f, `Ob er auf deinem eigenen Computer laufen kann, hängt von deinem Server ab: Wenn ja, haben die Einstellungen ${b(at('workspace'))}.`),
           `${onApp.charAt(0).toUpperCase()}${onApp.slice(1)} legt der Server die Arbeitsbereiche selbst an und betreibt sie: Hier gibt es nichts einzurichten, und ein Arbeitsbereich auf deinem eigenen Computer wird hier nicht angeboten.`,
-        ),
+        ) + '\n\n' + connector(),
         see: ['agent'],
       },
       keyboard: {
@@ -254,7 +254,7 @@ export const helpDe: HelpWriter = (f) => {
           `Die Leute, die ${runApp} betreiben, können lesen, was der Server für dich aufbewahrt: dein Board und seine Kacheln mit ihren Daten${f.mail === false ? ' und deine Unterhaltungen im Chat' : ', deine Unterhaltungen im Chat und deine E-Mail-Adresse'}.${f.mail === false ? '' : ' Seine Admins sehen jedes Konto auf der Seite, mit seiner E-Mail-Adresse.'} In einem Arbeitsbereich, den der Server für dich betreibt, können sie auch seine Dateien, seine Datenbank und deine Secrets lesen, und die Anmeldung deines Agenten, solange er angemeldet ist.`,
           f.ownComputer !== false &&
             `Mit einem Arbeitsbereich auf deinem eigenen Computer${f.ownComputer === null ? ', wo dein Server das anbietet' : ''} sind deine Agenten, ihre Anmeldungen und die Skripte deiner Kacheln dort, nicht auf diesem Server; dein Board, seine Daten und deine Chats gehen weiter über diesen Server und werden dort aufbewahrt. Wer diesen Arbeitsbereich betreibt, sieht deine Chats mit den Agenten, die Dateien, die du anhängst, und die Codes deiner Anmeldungen.`,
-          'Niemand kann dein Passwort lesen: Der Server bewahrt es nur in einer Form auf, die sich nicht zurückverwandeln lässt. Ein Secret, das du einer Kachel gibst, geht verschlüsselt von der Seite in deinen Arbeitsbereich; der Server reicht es weiter und kann es unterwegs nicht lesen.',
+          'Niemand kann dein Passwort lesen: Der Server bewahrt es nur in einer Form auf, die sich nicht zurückverwandeln lässt. Ein Secret, das du einer Kachel gibst, geht verschlüsselt von der Seite in deinen Arbeitsbereich, oder an deinen Connector für eine Kachel, die dort läuft; der Server reicht es weiter und kann es unterwegs nicht lesen.',
           `Die Leute, mit denen du teilst, sehen nur die Kacheln, die du mit ihnen teilst, mit ihren Daten, und deinen Namen. Nur du siehst, wer auf deinen Listen steht${f.mail === false ? '' : `, und andere ${onApp} sehen deine E-Mail-Adresse nie`}. Einen öffentlichen Link kann jeder sehen${f.pages === false ? '' : ', und deine Seite, sobald du sie einschaltest'}. Was du in der Galerie anbietest, können alle ${onApp} sehen und kopieren.`,
           'Dein Agent arbeitet über das Internet mit dem Modell seines Anbieters: Was er für seine Arbeit liest, etwa deine Nachrichten, die Dateien, die du anhängst, und was er sich von deinem Board und deinen Daten ansieht, geht an den Anbieter, unter deinem Konto dort. Was der Anbieter damit tun darf, steht in deinen Bedingungen mit ihm; die zu prüfen, ist deine Sache.',
           someChannel &&
@@ -280,7 +280,7 @@ export const helpDe: HelpWriter = (f) => {
             f.mail !== false && 'die E-Mail-Adresse von deinem Konto entfernen;',
             'nachsehen, wenn etwas nicht so funktioniert, wie diese Hilfe sagt.',
           ),
-          // Regel 6: Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt (Abschnitt 113).
+          // Der Weg zu den Betreibern ist ihr Impressum, wo es eins gibt.
           by(f.imprint, 'Wer sie sind, steht in ihrem Impressum, unten verlinkt.', '', ''),
           by(f.privacy, f.imprint ? 'Ihre Datenschutzerklärung ist ebenfalls unten verlinkt.' : 'Ihre Datenschutzerklärung ist unten verlinkt.', '', ''),
         ),
@@ -288,6 +288,11 @@ export const helpDe: HelpWriter = (f) => {
     },
   };
 };
+
+/** Ein Connector zu Hause: was er ist, wo er angelegt wird, und das Ja, bevor etwas von einer Kachel dort läuft. */
+function connector(): string {
+  return `Eine Kachel kann ihr Skript auch auf einem Computer bei dir zu Hause ausführen, einem Connector, weil nur dieser Computer ein Gerät in deinem Heimnetz erreicht, etwa eine smarte Steckdose. ${b(at('connectors'))} legt einen an, mit deinem Passwort, und zeigt sein Token einmal, mit dem Befehl, der ihn dort startet; dafür braucht es dort Docker. Nichts von einer Kachel läuft dort, bevor du auf der Kachel Ja zu den Dateien gesagt hast, die sie ausführt, mit der Adresse jedes Orts, den sie erreichen will. Die Secrets einer solchen Kachel gehen verschlüsselt von der Seite an den Connector, nicht an deinen Arbeitsbereich.`;
+}
 
 /** Der Teil über einen Arbeitsbereich auf dem eigenen Computer, wo der Server ihn anbietet (oder anbieten mag). */
 function ownComputer(f: HelpFacts, whether: string): string {

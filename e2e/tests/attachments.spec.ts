@@ -8,10 +8,9 @@
 
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { expect, test, type UserOptions, type World } from '../support/server.ts';
-
-const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
+import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { claudeReady, expect, test, type UserOptions, type World } from '../support/server.ts';
+import { openChat } from '../support/page.ts';
 
 /** A picture of one red pixel, a real PNG the browser can draw. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -24,22 +23,7 @@ async function answer(run: Trigger & { run: string }, r: FakeRunner): Promise<vo
 }
 
 async function ready(world: World, prefix: string, options: UserOptions = {}) {
-  const user = await world.user(prefix, { name: 'Ada Example', onRun: answer, ...options });
-  await user.runner.connect();
-  await user.runner.reportAgents({ claude: agent });
-  await user.runner.reportSecrets(true);
-  const res = await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: user.runner.hubUrl }, data: { agent: 'claude' } });
-  expect(res.status()).toBe(200);
-  await user.page.goto('/');
-  await user.page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
-  return user;
-}
-
-async function openChat(page: Page) {
-  await page.getByRole('button', { name: 'Chat' }).click();
-  const panel = page.getByRole('complementary', { name: 'Chat' });
-  await expect(panel).toBeVisible();
-  return panel;
+  return claudeReady(world, prefix, { onRun: answer, ...options });
 }
 
 const SHOTS = process.env.SHOTS_DIR;

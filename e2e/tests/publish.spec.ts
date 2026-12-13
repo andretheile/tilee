@@ -5,20 +5,10 @@
 // alone afterwards, and the tile's menu saying who published it; a site published,
 // shown in its tile, published again changed, and the tile showing the new one; and the same in German.
 
-import type { Page } from '@playwright/test';
-import { de } from '../../shell/src/i18n/de.ts';
 import { expect, pinned, test } from '../support/server.ts';
 import { openSetting } from '../support/menu.ts';
-
-function G(key: keyof typeof de, values: Record<string, string> = {}): string {
-  return String(de[key]).replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
-}
-
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin, 'content-type': 'application/json' }, ...(data === undefined ? {} : { data: JSON.stringify(data) }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
+import { G } from '../support/german.ts';
+import { api } from '../support/page.ts';
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}body{background:var(--board-surface);color:var(--board-fg);font:14px var(--board-font)}</style></head>
 <body><p id="balance">–</p><script>board.onData((d) => { document.getElementById('balance').textContent = d ? String(d.balance) : '–'; });</script></body></html>`;

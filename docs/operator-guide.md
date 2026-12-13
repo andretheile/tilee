@@ -29,7 +29,7 @@ The hub never runs an agent and never runs git. It holds no agent's sign-in and 
 | Source token (`bs_…`) | Another repository's pipeline ([`publishing.md`](publishing.md)) | Publishing exactly the tiles and sites it names into one account; it reads nothing | As a SHA-256 |
 | Provisioner token (`bp_…`) | The provisioner, in its own volume | The provisioner's socket and nothing else | As a SHA-256 |
 | `secret` in the hub's data | The hub | Signs and seals the addresses of tile documents and pictures; a new one makes open tiles reload once | A file in `/data` |
-| Mail relay password, Telegram bot token, metrics token, Redis password | The hub, from files mounted read-only | What their names say | Never in `.env`, an environment, a log or the hub's data ([`docker/README.md`, "Optional parts"](../docker/README.md#optional-parts)) |
+| Mail relay password, Telegram bot token, metrics token | The hub, from files mounted read-only | What their names say | Never in `.env`, an environment, a log or the hub's data ([`docker/README.md`, "Optional parts"](../docker/README.md#optional-parts)) |
 
 Passwords are stored with scrypt and a salt of their own; invitation, reset and mail codes only as hashes. Only a person in the page, with a session, can share a tile, change who sees it, allow a routine an agent proposed, allow a site for an embed tile, or make a workspace token of their own: no workspace or run token can.
 
@@ -160,7 +160,7 @@ docker logs board-ws-ann | grep -E 'run\.start|exec\.refused|socket\.refused|che
 
 - **Each workspace** has a Docker network of its own, which only the hub joins, as `hub`. A workspace reaches the hub and the internet, and no other workspace. It also reaches every address the host answers on: [`docker/README.md`, "Warning: workspaces can reach the host"](../docker/README.md#warning-workspaces-can-reach-the-host) says what to do.
 - **The hub** is on every workspace's network and on `board-hub-net` with the proxy. It believes a forwarded client address only from the proxy's exact address, so that no workspace can choose the address it is counted under.
-- **The optional services** (`board-embed`, `board-redis`, the metrics listener on `board-metrics`) are on internal networks with no way out, which only the hub and the service join; no workspace is ever joined to them, and none publishes a port.
+- **The optional services** (`board-embed`, the metrics listener on `board-metrics`) are on internal networks with no way out, which only the hub and the service join; no workspace is ever joined to them, and none publishes a port.
 - **The provisioner** has no network. It holds the Docker socket, so whoever controls it is root on the server; [`docker/README.md`, "What it can and cannot do"](../docker/README.md#what-it-can-and-cannot-do) says what a hub in someone else's hands could make it do.
 
 ## What stays open

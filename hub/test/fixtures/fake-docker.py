@@ -78,24 +78,18 @@ def fmt_value(fmt, obj, kind):
         return obj.get('subnet', '')
     if '.Containers' in fmt:
         return ''
-    # Docker names its default runtime (runc) on a container made without one.
-    if 'HostConfig.Runtime' in fmt:
-        return obj.get('runtime') or 'runc'
     return ''
 
 
 if a[0] == 'info':
-    # The runtimes Docker has, as `docker info --format '{{range $k, $_ := .Runtimes}}...'` lists them.
-    print('\n'.join(s.get('runtimes', ['runc'])))
-    sys.exit(0)
+    # Whether it can limit a container's memory, as `docker info --format '{{.MemoryLimit}}'` says.
+    if '{{.MemoryLimit}}' in a:
+        print('true')
+        sys.exit(0)
+    print('fake docker: info ' + ' '.join(a[1:]) + ' is not supported', file=sys.stderr)
+    sys.exit(1)
 if a[:2] in (['container', 'inspect'], ['inspect']) or (a[0] == 'inspect'):
     fmt = a[a.index('-f') + 1] if '-f' in a else ''
-    # A read of the runtime that Docker answers with an error, as a daemon that times out once.
-    if 'HostConfig.Runtime' in fmt and s.get('failRuntimeReads', 0) > 0:
-        s['failRuntimeReads'] -= 1
-        save(s)
-        print('Error response from daemon: context deadline exceeded', file=sys.stderr)
-        sys.exit(1)
     name = a[-1]
     c = s['containers'].get(name)
     if c is None:
@@ -249,8 +243,6 @@ if a[0] == 'run':
             opts.setdefault('labels', {})[k] = v
         elif opt == '--network':
             opts['network'] = val
-        elif opt == '--runtime':
-            opts['runtime'] = val
     image, args = a[i], a[i + 1:]
     if opts.get('--detach') or opts.get('-d'):
         failing = s.get('failStarts', 0)
@@ -260,7 +252,6 @@ if a[0] == 'run':
             print('fake docker: the container could not be started', file=sys.stderr)
             sys.exit(125)
         s['containers'][opts['name']] = {'running': True, 'labels': opts.get('labels', {}), 'networks': [opts.get('network')],
-                                         'runtime': opts.get('runtime', 'runc'),
                                          'startedAt': time.strftime('%Y-%m-%dT%H:%M:%S.000000000Z', time.gmtime())}
         save(s)
         print('0' * 64)

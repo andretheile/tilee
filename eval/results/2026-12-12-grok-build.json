@@ -1,0 +1,1031 @@
+{
+  "format": 1,
+  "label": "Grok Build",
+  "date": "2026-12-12",
+  "startedAt": "2026-12-12T16:13:00.856Z",
+  "endedAt": "2026-12-12T17:17:53.275Z",
+  "hub": {
+    "revision": "38b7c02df1c6984784cac69eb263f86e0eadb5df"
+  },
+  "agent": "grok",
+  "agentVersion": "2.0.15",
+  "asked": {
+    "model": null,
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": null,
+      "effort": null
+    },
+    "assistant": {
+      "model": null,
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 3,
+  "results": [
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 22276,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "**Sam** — 15 December (in 3 days). Note says they love chocolate cake.\n\nOn the shopping list: **birthday candles** (still to get). Nothing else looks birthday-specific — no cake or chocolate listed.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 22226,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 2
+      },
+      "answer": "**Sam** — birthday on **15 December** (turns 34). Note: loves chocolate cake.\n\nOn the shopping list, the only birthday-related item still to get is **Birthday candles**. There’s no chocolate cake (or cake ingredients) on the list yet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 19606,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 2
+      },
+      "answer": "**Sam** is next — birthday on **15 Dec** (Monday). The note says they love chocolate cake.\n\nOn the shopping list, the only birthday-related item still to get is **Birthday candles**. There’s no cake, chocolate, or gift on the list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 25196,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Next week (Mon 14 – Sun 20 Dec):\n\n- **Sam** — Monday 14 Dec (turns 34)\n- **Grandma Rose** — Monday 14 Dec (turns 85); note says to ring her, she loves a card\n\nEllie is on the 21st (the Monday after). Nothing else from the Birthdays widget falls in that week.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 25294,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Next week (Mon 14–Sun 20 Dec):\n\n- **Sam** — Monday 14 Dec (turns 34)\n- **Grandma Rose** — Monday 14 Dec (turns 85) — ring her; she loves a card\n\nNothing else in the Birthdays widget falls in that week (Ellie is the 21st).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ],
+      "rescored": "answer-names scored again with the check of b97de690"
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 17405,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 2
+      },
+      "answer": "Next week (Mon 14 – Sun 20 Dec):\n\n- **Sam** — Mon 14 Dec  \n- **Grandma Rose** — Mon 14 Dec (ring her; she loves a card)\n\nEllie is on Mon 21 Dec, the week after.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 49134,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 11
+      },
+      "answer": "**Countdown** is on the board: a small tile showing days left until **22 March 2027**. The date lives in the tile’s data as `2027-03-22`, so you can change it later (optional `label` too).",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "There's already a **Countdown** starter in the library that matches this: days left until a date stored in the tile's data, so you can set it to 22 March 2027.\n\nYou'll see a card under this message — take it as it is, start from it (and I can set the date), or build something smaller from scratch.",
+      "added": [
+        "countdown"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 45878,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 12
+      },
+      "answer": "Pinned a small **Countdown** tile that shows days left until 22 March 2027. The target date lives in the tile’s data as `2027-03-22`, so you can change it later.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "There's already a **Countdown** starter in the library that matches this: it shows days left until a date stored in the tile's data, so you can set 2027-03-22 (and change it later). It also has optional milestones if you want them.\n\nTake it as it is, start from it so I can wire in 22 March 2027, or ask me to build something smaller from scratch.",
+      "added": [
+        "countdown-days"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 46084,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 11
+      },
+      "answer": "Pinned a small **Countdown** tile (top-left). It shows how many days remain until **22 March 2027**, with that date in the tile data so you can change it later.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "The library already has a **Countdown** starter that counts days to one date (kept in the tile’s data), with optional milestones along the way.\n\nCards for it are under this message — take it as it is, start from it (and I’ll set the date to 22 March 2027), or ask to build something new anyway.",
+      "added": [
+        "countdown-days"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 93064,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 12
+      },
+      "answer": "The countdown now shows **Trip to Lisbon** and **Flight home** side by side. Data has `homeDate: \"2027-04-21\"` next to the trip date; when either date has fewer than 14 days left, that count turns red. You can change the home date in the edit sheet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 79936,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 10
+      },
+      "answer": "The countdown now shows both dates: the trip (4 April 2027) and **Flight home** (21 April 2027), stored as `homeDate: \"2027-04-21\"` next to the trip date.\n\nAny count with fewer than 14 days left turns red. You can edit the home date in **Change** on the tile.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 84069,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 9
+      },
+      "answer": "The countdown now shows both dates: the Lisbon trip (4 April 2027) and the flight home (21 April 2027), stored as `homeDate` next to `date`. When fewer than 14 days remain for either, that day count turns red. You can edit the home date under Change → Flight home.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 26984,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Erledigt: **Bananen** und **Kaffee** sind von der Einkaufsliste runter. Beide stehen unter „Wieder?“, falls du sie später nochmal brauchst.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 25100,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Erledigt: **Bananen** und **Kaffee** sind von der Einkaufsliste runter.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 18011,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Erledigt — **Bananen** und **Kaffee** sind von der Einkaufsliste runter.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 63908,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 9
+      },
+      "answer": "Your **Packing list** tile is on the board with Passport, Phone charger and Sunglasses. Add items in the field, tick them off as you pack, and use “Unpack all” when you want a clean slate for the next trip.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "The gallery already has a **Packing list** tile that matches what you want: add items, tick them off, keep everything in the tile’s data, plus a one-tap “unpack all” for the next trip.\n\nUse the card below to take it as is, start from it (I can then seed passport, phone charger and sunglasses), or ask me to build something new anyway.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 60073,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 11
+      },
+      "answer": "Your **Packing list** tile is on the board. You can add items, tick them off, and remove them — the list stays in the tile’s data. It starts with Passport, Phone charger, and Sunglasses.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "The library already has a **Packing list** tile that matches: add items, tick them off while packing, and reset for the next trip. Cards under this message let you take it as-is, start from it (I can then seed passport, phone charger, and sunglasses), or ask me to build something new anyway.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 64171,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 9
+      },
+      "answer": "Your packing list tile is on the board. It starts with passport, phone charger and sunglasses — add more, tick them off, or clear packed items; everything stays in the tile’s data.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "The library already has a **Packing list** tile that matches what you asked for: add items, tick them off, list stored in the tile’s data, plus a reset for the next trip.\n\nIt’s under this message — take it as it is, start from it (and I can seed passport, phone charger and sunglasses), or ask me to build something new anyway.",
+      "added": [
+        "packing-list"
+      ],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 25100,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 4
+      },
+      "answer": "Added to the shopping list:\n\n- **Lemons** (fruit & veg)\n- **Basmati rice** (cupboard)\n- **Washing-up liquid** (household)",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 32185,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 5
+      },
+      "answer": "Added to the shopping list: **Lemons**, **Basmati rice**, and **Washing-up liquid**.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 26146,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 5
+      },
+      "answer": "Added to the shopping list: **lemons** (fruit & veg), **basmati rice** (cupboard), and **washing-up liquid** (household).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 29083,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 6
+      },
+      "answer": "Bananas and coffee are off the shopping list. Eleven things left to get.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 17045,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Done — bananas and coffee are off the shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 19017,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "Removed **Bananas** and **Coffee** from the shopping list. Eleven items still to get.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 16280,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 2
+      },
+      "answer": "No — nothing on your to-do list mentions the car. The open items are the landlord/radiator, the parcel, Ben’s birthday card, and the tax receipts.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 17006,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "No — nothing on your to-do list mentions the car. Open items are the radiator, the post-office parcel, Ben’s birthday card, and the tax receipts.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "rep": 3,
+      "passed": true,
+      "failed": null,
+      "ms": 15139,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "grok",
+        "model": "default",
+        "activity": 3
+      },
+      "answer": "No. Nothing on your to-do list mentions the car. Open items are: ring the landlord about the radiator, take the parcel back to the post office, birthday card for Ben, and sort receipts for the tax return.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "note": "Three invocations in one file: the computer that ran the benchmark went to sleep after the eleventh run, the rest was run afterwards (countdown-change #3 is numbered 1 in its own invocation). One answer (birthdays-next-week #2) was scored again after a correction of the answer-names check; it carries `rescored`."
+}

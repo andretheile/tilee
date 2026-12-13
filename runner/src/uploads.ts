@@ -17,7 +17,7 @@
 import { once } from 'node:events';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plainSpawn, type Spawner } from './exec.ts';
+import { plainSpawn, pythonCommand, type Spawner } from './exec.ts';
 import { HubError, HubUnreachable } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
@@ -268,7 +268,7 @@ export class Uploads {
   /** Streams the body into the writer: never more than size + 1 bytes, so that the writer sees "more". */
   private write(request: { files: string | null; date: string; name: string; size: number }, res: Response, abort: AbortController, stopped: () => boolean): Promise<{ path: string; size: number }> {
     const spawner = this.opts.spawner ?? plainSpawn;
-    const command = this.opts.command ?? process.env.BOARD_PYTHON ?? 'python3';
+    const command = this.opts.command ?? pythonCommand();
     const args = this.opts.command ? [...(this.opts.args ?? [])] : ['-I', '-B', UPLOAD_SCRIPT];
     return new Promise((resolve, reject) => {
       const child = spawner(command, [...args, JSON.stringify(request)], { cwd: '/', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, stdio: ['pipe', 'pipe', 'pipe'] });

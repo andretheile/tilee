@@ -1,0 +1,26 @@
+{
+  "description": "TEST VALUES ONLY. The digest of a tile's files for a connector, as the hub (hub/src/tile-runs.ts) and the workspace's runner (runner/src/tile-runs.ts) compute it: SHA-256 over the files sorted by path (byte order), each as its path, NUL, \"x\" for an executable file or \"-\", NUL, its length in bytes in decimal, NUL, then its bytes. Paths are relative to the tile's folder; index.html is never one of them. content is base64.",
+  "files": [
+    {
+      "path": "widget.json",
+      "exec": false,
+      "content": "eyJ2ZXJzaW9uIjoxLCJ0aXRsZSI6IlBsdWciLCJydW5zQXQiOiJob21lIiwicmVhY2hlcyI6W3sibmFtZSI6InBsdWciLCJsYWJlbCI6IlRoZSBwbHVnJ3MgYWRkcmVzcyJ9XSwicmVmcmVzaCI6eyJjb21tYW5kIjoiLi9yZWZyZXNoLm1qcyIsImV2ZXJ5IjoiNW0ifX0K"
+    },
+    {
+      "path": "refresh.mjs",
+      "exec": true,
+      "content": "IyEvdXNyL2Jpbi9lbnYgbm9kZQpjb25zb2xlLmxvZyhwcm9jZXNzLmVudi5CT0FSRF9SRUFDSF9QTFVHKTsK"
+    },
+    {
+      "path": "lib/parse.mjs",
+      "exec": false,
+      "content": "ZXhwb3J0IGNvbnN0IHBhcnNlID0gKHMpID0+IEpTT04ucGFyc2Uocyk7Cg=="
+    },
+    {
+      "path": "Zeta.txt",
+      "exec": false,
+      "content": "R3LDvMOfZQo="
+    }
+  ],
+  "digest": "39c1d1ceb9bad1a424889c2b5241faf5e065ec03728d77d6a29851af3c056e43"
+}

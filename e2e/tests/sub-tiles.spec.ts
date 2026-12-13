@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
+import { sideways } from '../support/page.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
@@ -33,10 +34,6 @@ async function storedText(page: Page, widget: string): Promise<unknown> {
   const res = await page.request.get(`/api/data/${widget}`);
   return ((await res.json()) as { data: { text?: string } | null }).data?.text;
 }
-
-/** How far the page reaches past the right edge of the screen. */
-const sideways = (page: Page) =>
-  page.evaluate((width) => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth, window.innerWidth) - width, page.viewportSize()!.width);
 
 type Tile = { widget: string; x: number; y: number; w: number; h: number; groupTitle?: string; subMode?: string; subTiles?: Tile[] };
 const pinnedOf = (runner: FakeRunner): Tile[] => (JSON.parse(runner.draft['board.json'] ?? '{}') as { pinned: Tile[] }).pinned;

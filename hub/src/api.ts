@@ -40,6 +40,8 @@ const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
+import { connectorMayData, connectorProblems, registerConnectorRoutes, tileRunInfos } from './connectors-api.ts';
+import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
@@ -130,11 +132,10 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerPublishIntake(app, ctx, guard);
   app.use('/api/*', authMiddleware(ctx, apiError));
 
-  // With REDIS_URL, not healthy while the server is away, so that the
-  // proxy sends requests to another process; it says no more than that to anyone, and, when healthy,
-  // the commit the image was built from if the build named one (REVISION), which a deployment waits for.
+  // Healthy while the hub answers; it says no more than that to anyone, and the commit the image was
+  // built from if the build named one (REVISION), which a deployment waits for.
   const healthy = config.revision ? { ok: true, revision: config.revision } : { ok: true };
-  app.get('/api/health', (c) => (ctx.shared.health().ok ? c.json(healthy) : c.json({ ok: false }, 503)));
+  app.get('/api/health', (c) => c.json(healthy));
 
   registerAccountRoutes(app, ctx);
   // Invitations from the page and the first visit.
@@ -158,7 +159,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   const workspaceDataWrites = new RateLimiter(WORKSPACE_DATA_WRITES_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
   const workspaceWriteRate = (c: Context<Env>): Response | null => {
     const writer = c.get('auth');
-    if ((writer !== 'token' && writer !== 'run') || workspaceDataWrites.take(c.get('user'))) return null;
+    if ((writer !== 'token' && writer !== 'run' && writer !== 'connector') || workspaceDataWrites.take(c.get('user'))) return null;
     c.header('Retry-After', String(Math.max(1, Math.ceil(workspaceDataWrites.retryAfterMs(c.get('user')) / 1000))));
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
@@ -179,6 +180,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerGivenFileRoutes(app, ctx);
   registerEditRoutes(app, ctx);
   registerSecretRoutes(app, ctx);
+  // Connectors: the person's settings and yes, the workspace's tiles' files, the connector's own paths.
+  registerConnectorRoutes(app, ctx);
   registerConnectRoutes(app, ctx);
   registerPushRoutes(app, ctx);
   // Settings' sources and the runner's way to what they publish.
@@ -209,6 +212,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // offers the switch for, decided on the published board in either view.
     const switched = ctx.server ? ctx.server.people.switches(user) : new Map();
     const publishedWidgets = ctx.server ? ((await ctx.server.snapshots.get(user, 'published'))?.snapshot.widgets ?? {}) : {};
+    // Where the tiles that run at a connector stand, by the published view.
+    const atConnector = ctx.server ? await tileRunInfos(ctx.server, user) : new Map();
     const widgets: Record<string, WidgetInfo> = {};
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
@@ -222,6 +227,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       // A site is shown at its owner's address of this view; its own state is in the revision.
       if (widget.manifest.kind === 'site' && ctx.server) Object.assign(info, await ownSiteInfo(ctx, user, view, widget.manifest, widget.revision));
       if (ctx.server && widget.manifest.refresh) info.refresh = statuses[name] ?? NOT_RUN_YET;
+      const runsAt = atConnector.get(name);
+      if (runsAt) info.runsAt = runsAt;
       // The routine that keeps it current.
       const routine = kept.get(name);
       if (routine) {
@@ -249,7 +256,13 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
-      problems: [...snapshot.problems, ...references.problems, ...(await siteProblems(ctx, user, view, snapshot)), ...(await libraryProblems(ctx, user, view, snapshot))],
+      problems: [
+        ...snapshot.problems,
+        ...references.problems,
+        ...(await siteProblems(ctx, user, view, snapshot)),
+        ...(await libraryProblems(ctx, user, view, snapshot)),
+        ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
+      ],
     };
     if (ctx.server) {
       body.view = view;
@@ -274,9 +287,19 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     return name;
   };
 
+  /** A connector reads and writes only the tiles it runs with the person's yes. */
+  const connectorRight = async (c: Context<Env>, name: string): Promise<Response | null> => {
+    const connector = c.get('connector');
+    if (c.get('auth') !== 'connector' || !connector || !ctx.server) return null;
+    if (await connectorMayData(ctx.server, c.get('user'), connector.id, name)) return null;
+    return apiError(c, 403, 'not_this_connector', `the connector does not run "${name}" with the user's yes to its current files`);
+  };
+
   app.get('/api/data/:widget', async (c) => {
     const name = await widgetParam(c);
     if (typeof name !== 'string') return name;
+    const refused = await connectorRight(c, name);
+    if (refused) return refused;
     // The owner sees who changed it, editors included.
     return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
   });
@@ -312,6 +335,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (tooMany) return tooMany;
     const name = await widgetParam(c);
     if (typeof name !== 'string') return name;
+    const refused = await connectorRight(c, name);
+    if (refused) return refused;
     const base = baseParam(c);
     if (base instanceof Response) return base;
     const user = c.get('user');
@@ -324,7 +349,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
     // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the
     // widget gets the new rows. A write from the page changes no database and keeps them.
-    if (c.get('auth') === 'token' || c.get('auth') === 'run') ctx.server?.queries.forget(user);
+    if (c.get('auth') === 'token' || c.get('auth') === 'run' || c.get('auth') === 'connector') ctx.server?.queries.forget(user);
     return c.json(written satisfies PutDataResponse);
   });
 
@@ -391,6 +416,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       ...(await resolveReferences(ctx, user, board)).problems,
       ...(await siteProblems(ctx, user, 'draft', snapshot)),
       ...(await libraryProblems(ctx, user, 'draft', snapshot)),
+      ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
+      // A refresh script that failed at its last run, wherever it runs: the end of what it said.
+      ...(ctx.server ? refreshProblems(ctx.server.records.refreshStatus(user), snapshot) : []),
     ];
     const body: CheckResponse = {
       ok: !problems.some((p) => p.level === 'error') && runtimeErrors.length === 0,
@@ -469,4 +497,18 @@ async function libraryProblems(ctx: HubContext, user: string, view: BoardView, s
     if (html !== null) pages.set(name, html);
   }
   return ctx.libraries.board(user, view, null, pages);
+}
+
+/**
+ * A refresh script of the draft that failed at its last run, wherever it ran (the workspace or a
+ * connector), as a warning of its widget with the end of what it said: the builder reads it with
+ * bin/board check, also of a script it cannot run itself.
+ */
+function refreshProblems(statuses: Readonly<Record<string, RefreshStatus>>, draft: WorkspaceSnapshot): Problem[] {
+  const problems: Problem[] = [];
+  for (const [name, status] of Object.entries(statuses)) {
+    if (status.ok !== false || !draft.widgets[name]?.manifest.refresh) continue;
+    problems.push(problemOf('warning', `widgets/${name}/widget.json`, say('problem.refresh_failed', { message: status.message.slice(-500) })));
+  }
+  return problems;
 }

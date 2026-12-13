@@ -1,0 +1,89 @@
+# A connector at home: the workspace's image without agent programs, started as a connector on a
+# computer in your home network, connected to your hub by outgoing HTTPS only; it runs the refresh
+# scripts of the tiles you said yes to in Settings, Connectors. It needs the token in the file
+# connector-token beside this file, and your hub's address:
+#   BOARD_HUB_URL=https://board.example.org docker compose -f compose.connector.yaml up -d --build
+# docker/README.md, "A connector at home", says each step and what the settings below do.
+
+name: tilee-connector
+
+services:
+  connector-prep:
+    image: ${TILEE_CONNECTOR_IMAGE:-tilee-connector:local}
+    pull_policy: never
+    network_mode: none
+    restart: "no"
+    user: "0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+    security_opt:
+      - no-new-privileges:true
+    entrypoint:
+      - /usr/bin/python3
+      - -I
+      - /opt/board/runner/exec/board-prep
+      - forward
+      - --connector
+      - --token-file
+      - /run/secrets/connector_token
+    secrets:
+      - connector_token
+    volumes:
+      - connector-home:/home
+
+  connector:
+    image: ${TILEE_CONNECTOR_IMAGE:-tilee-connector:local}
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: docker/workspace.Dockerfile
+      args:
+        WITH_CLAUDE: "0"
+        WITH_CODEX: "0"
+        WITH_GROK: "0"
+        WITH_ANTIGRAVITY: "0"
+        WITH_COPILOT: "0"
+        WITH_OPENCODE: "0"
+    command: ["--connector"]
+    hostname: connector
+    working_dir: /
+    restart: unless-stopped
+    stop_grace_period: 10s
+    depends_on:
+      connector-prep:
+        condition: service_completed_successfully
+    networks:
+      - connector
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: ${BOARD_CONNECTOR_PIDS:-256}
+    mem_limit: ${BOARD_CONNECTOR_MEMORY:-512m}
+    memswap_limit: ${BOARD_CONNECTOR_MEMORY:-512m}
+    cpus: ${BOARD_CONNECTOR_CPUS:-1}
+    environment:
+      BOARD_HUB_URL: ${BOARD_HUB_URL:?Set BOARD_HUB_URL to your hub's address, such as https://board.example.org}
+    volumes:
+      - connector-home:/home
+
+networks:
+  connector: {}
+
+# The token's file has one place and one name, beside this file, so that it is never in a folder an
+# image is built from: every .dockerignore and .gitignore leave `connector-token` out.
+secrets:
+  connector_token:
+    file: ./connector-token
+
+volumes:
+  connector-home:

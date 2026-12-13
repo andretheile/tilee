@@ -7,7 +7,7 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { plainSpawn, type Spawner } from './exec.ts';
+import { plainSpawn, pythonCommand, type Spawner } from './exec.ts';
 
 /** runner/exec/board-repo, next to src/ and dist/. */
 const HELPER_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-repo');
@@ -58,7 +58,7 @@ export class RepoFiles {
   constructor(opts: RepoFilesOptions) {
     this.root = opts.root;
     this.spawner = opts.spawner ?? plainSpawn;
-    this.command = opts.command ?? process.env.BOARD_PYTHON ?? 'python3';
+    this.command = opts.command ?? pythonCommand();
     this.args = opts.command ? (opts.args ?? []) : ['-I', '-B', HELPER_SCRIPT];
     this.wrap = opts.wrap ?? ((fn) => fn());
   }

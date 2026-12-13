@@ -16,7 +16,7 @@ import type { HubConfig } from './config.ts';
 import type { SseEvent } from './sse.ts';
 
 /** The name of the page's meta element that holds the id. */
-export const PAGE_BUILD_META = 'page-build';
+const PAGE_BUILD_META = 'page-build';
 
 /** The id of the page whose index.html is `html`. */
 export function pageBuildOf(html: Uint8Array | string): string {

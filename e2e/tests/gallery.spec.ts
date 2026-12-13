@@ -14,6 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
 const catalog: Record<string, string> = de;
@@ -32,13 +33,6 @@ function say(lang: Lang, key: string, values: Record<string, string | number> = 
 }
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-/** A request with the page's session, as the shell makes it. */
-async function api(page: Page, origin: string, method: string, path: string, data?: unknown): Promise<{ status: number; body: any }> {
-  const res = await page.request.fetch(`${origin}${path}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
-  const text = await res.text();
-  return { status: res.status(), body: text ? JSON.parse(text) : null };
-}
 
 interface Person {
   handle: string;
@@ -709,7 +703,6 @@ test('on a phone the gallery is one column, nothing scrolls sideways, and its co
   const search = page.getByRole('searchbox', { name: say('de', 'Search the gallery') });
   expect(await search.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
   for (const control of [
-    ...(await page.locator('.gallery-filters label span').all()),
     ...(await cards.first().locator('button').all()),
     page.locator('.back-link'),
     await page.locator('article.gallery-idea button').first(),
@@ -718,6 +711,10 @@ test('on a phone the gallery is one column, nothing scrolls sideways, and its co
     expect(b.height, `${await control.textContent()}`).toBeGreaterThanOrEqual(44);
     expect(b.x + b.width).toBeLessThanOrEqual(390);
   }
+  // The filter is one row on the screen that scrolls sideways (phone.spec.ts): each segment takes a finger.
+  const filter = await box(page.locator('.gallery-filters'));
+  expect(filter.x + filter.width).toBeLessThanOrEqual(390);
+  for (const segment of await page.locator('.gallery-filters label span').all()) expect((await box(segment)).height).toBeGreaterThanOrEqual(44);
   // A card's words fit: nothing sticks out of it.
   for (const each of (await cards.all()).slice(0, 3)) {
     const c = await box(each);
