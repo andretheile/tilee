@@ -207,6 +207,46 @@ describe('an ID token', () => {
 });
 
 describe('the discovery document and the requests', () => {
+  it('is kept a day, then fetched again at the next use; a failed fetch keeps the old one, and is tried again a minute later at the earliest', async () => {
+    const c = client();
+    standIn.algorithms = ['RS256'];
+    standIn.keys = [makeKey('PS256', 'ps')];
+    expect(await check(standIn.idToken(good()), c)).toBe('alg');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(1);
+    // The provider adds PS256: not seen within the day.
+    standIn.algorithms = ['RS256', 'PS256'];
+    clock += 23 * 60 * 60_000;
+    expect(await check(standIn.idToken(good()), c)).toBe('alg');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(1);
+    // A day after: fetched again at this use, and followed.
+    clock += 61 * 60_000;
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(2);
+    // Another day, and the provider fails: the kept document stays in use.
+    clock += 24 * 60 * 60_000 + 1;
+    standIn.misbehave.set(DISCOVERY_PATH, 'error');
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(3);
+    clock += 59_000;
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(3);
+    // A minute after the failed fetch, the next use tries again; a document refused then keeps the old one too.
+    clock += 2_000;
+    standIn.misbehave.delete(DISCOVERY_PATH);
+    standIn.discovery = (document) => ({ ...document, issuer: 'https://elsewhere.example.org' });
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(4);
+    expect(log).toContain('oidc.refused provider=example reason=discovery_issuer');
+    // Without a kept one, a failure is the use's, and the next use tries again at once.
+    const fresh = client();
+    standIn.misbehave.set(DISCOVERY_PATH, 'error');
+    expect(await check(standIn.idToken(good()), fresh)).toBe('status');
+    standIn.misbehave.delete(DISCOVERY_PATH);
+    standIn.discovery = (document) => document;
+    expect(await check(standIn.idToken(good()), fresh)).toBe('ok subject-of-anna');
+    expect(standIn.count(DISCOVERY_PATH)).toBe(6);
+  });
+
   it('a discovery whose issuer differs by a trailing slash is refused, and said in the log with the provider and the reason only', async () => {
     standIn.discovery = (document) => ({ ...document, issuer: `${standIn.issuer}/` });
     expect(await outcome(client().authorizationUrl({ state: 's', nonce: NONCE, verifier: 'v', redirectUri: 'http://localhost:4400/cb' }).then(() => ({ subject: '' })))).toBe('discovery_issuer');

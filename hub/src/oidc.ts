@@ -35,6 +35,10 @@ type IdTokenAlgorithm = (typeof ID_TOKEN_ALGORITHMS)[number];
 
 /** `exp`, `iat` and `nbf` are judged with this much leeway, in seconds. */
 export const CLOCK_LEEWAY_S = 60;
+/** The discovery document is kept this long, then fetched again at its next use. */
+export const DISCOVERY_KEEP_MS = 24 * 60 * 60_000;
+/** A discovery document that could not be fetched again is tried again at most this often. */
+export const DISCOVERY_RETRY_MS = 60_000;
 /** The JWKS is kept this long. */
 export const JWKS_KEEP_MS = 60 * 60_000;
 /** An unknown `kid` fetches the JWKS again at most this often. */
@@ -155,8 +159,10 @@ export class OidcClient {
   readonly #now: () => number;
   readonly #limits: OidcRequestLimits;
   readonly #log: (line: string) => void;
-  #discovery: OidcDiscovery | null = null;
+  #discovery: { document: OidcDiscovery; fetchedAt: number } | null = null;
   #discovering: Promise<OidcDiscovery> | null = null;
+  /** When the discovery document was last asked for, answered or not. */
+  #discoveryAskedAt = -Infinity;
   #jwks: Jwks | null = null;
   #jwksFetching: Promise<Jwks> | null = null;
   /** When the JWKS was last asked for, answered or not: an unknown `kid` asks again a minute after. */
@@ -248,16 +254,31 @@ export class OidcClient {
 
   // --- discovery ----------------------------------------------------------------------------------
 
-  /** The provider's discovery document, fetched at first use and kept; a failure is tried again at the next use. */
+  /**
+   * The provider's discovery document, fetched at first use and kept a day, then fetched again at the
+   * next use, so that a provider that adds an algorithm or moves an endpoint is followed without a
+   * restart. When that fetch fails, the kept document stays in use and the next use tries again a
+   * minute later at the earliest; without a kept one, the next use tries again.
+   */
   async discovery(): Promise<OidcDiscovery> {
-    if (this.#discovery) return this.#discovery;
-    this.#discovering ??= this.#discover().finally(() => {
-      this.#discovering = null;
-    });
+    const kept = this.#discovery;
+    const now = this.#now();
+    if (kept && (now - kept.fetchedAt < DISCOVERY_KEEP_MS || now - this.#discoveryAskedAt < DISCOVERY_RETRY_MS)) return kept.document;
+    this.#discovering ??= this.#discover()
+      .catch((error: unknown) => {
+        if (!kept) throw error;
+        // A refused document is said here, as nothing above it sees the refusal.
+        if (error instanceof OidcError && !UNREACHABLE.has(error.reason)) this.#log(`oidc.refused provider=${this.#provider.id} reason=${error.reason}`);
+        return kept.document;
+      })
+      .finally(() => {
+        this.#discovering = null;
+      });
     return this.#discovering;
   }
 
   async #discover(): Promise<OidcDiscovery> {
+    this.#discoveryAskedAt = this.#now();
     const issuer = this.#provider.issuer;
     const json = await this.#request(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, { method: 'GET' });
     if (!isObject(json)) throw new OidcError('discovery');
@@ -266,8 +287,9 @@ export class OidcClient {
     const { authorization_endpoint: authorization, token_endpoint: token, jwks_uri: jwks, id_token_signing_alg_values_supported: algorithms } = json;
     if (!endpointFits(authorization) || !endpointFits(token) || !endpointFits(jwks)) throw new OidcError('discovery_endpoint');
     if (!Array.isArray(algorithms) || !algorithms.every((a) => typeof a === 'string')) throw new OidcError('discovery');
-    this.#discovery = { authorizationEndpoint: authorization, tokenEndpoint: token, jwksUri: jwks, algorithms: algorithms as string[] };
-    return this.#discovery;
+    const document: OidcDiscovery = { authorizationEndpoint: authorization, tokenEndpoint: token, jwksUri: jwks, algorithms: algorithms as string[] };
+    this.#discovery = { document, fetchedAt: this.#now() };
+    return document;
   }
 
   /** Runs a step of the flow; a refusal of what the provider sent is said in the log once, with its reason. */
