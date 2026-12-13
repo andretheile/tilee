@@ -15,7 +15,7 @@ import { jobDigest } from '../src/jobs.ts';
 import { readJob } from '../src/manifest.ts';
 import { createLauncher } from '../src/process.ts';
 import { Runner } from '../src/runner.ts';
-import { agentWorkspace, call } from './agents-helpers.ts';
+import { agentWorkspace, call, keepProtected } from './agents-helpers.ts';
 import { cleanupTmp, commitAll, memoryLogger, tmpDir, until, write } from './helpers.ts';
 import { MockHub, type TriggerOutcome } from './mock-hub.ts';
 
@@ -131,13 +131,8 @@ if (process.argv[2] === 'slow') {
     // This runner has no separate users, so it never reports the workspace as protected; the page's
     // hub needs that for jobs (not_protected), as it does for secrets.
     expect((await call(hub, cookie, 'POST', '/api/widgets/importer/jobs/slow/start')).json.error.code).toBe('not_protected');
-    const protect = () => {
-      user.secrets = { secrets: [], publicKey: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, protected: true };
-    };
-    const startJob = (job: string) => {
-      protect();
-      return call(hub, cookie, 'POST', `/api/widgets/importer/jobs/${job}/start`);
-    };
+    keepProtected(user);
+    const startJob = (job: string) => call(hub, cookie, 'POST', `/api/widgets/importer/jobs/${job}/start`);
     const listed = await call(hub, cookie, 'GET', '/api/jobs');
     expect(listed.json.jobs).toEqual([
       { widget: 'importer', job: 'backfill', title: 'Import everything', limit: '1h', run: null },
@@ -180,11 +175,9 @@ if (process.argv[2] === 'slow') {
         write(dir, 'widgets/importer/widget.json', JSON.stringify({ version: 1, title: 'Importer', jobs: { backfill: { command: ' ./job.mjs ', secrets: ['ZETA', 'ALPHA', 'ZETA'] } } }));
       },
     });
-    // As the job test above: this runner has no separate users, so the hub is told so before each start.
-    const start = () => {
-      user.secrets = { secrets: [], publicKey: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, protected: true };
-      return call(hub, cookie, 'POST', '/api/widgets/importer/jobs/backfill/start');
-    };
+    // As the job test above: this runner has no separate users, so the hub is told that it is protected.
+    keepProtected(user);
+    const start = () => call(hub, cookie, 'POST', '/api/widgets/importer/jobs/backfill/start');
     const ended = async (started: { json: { id: string } }) => until(() => (user.jobs.get(started.json.id)?.state !== 'running' ? user.jobs.get(started.json.id) : null), 30_000);
     // The digest of what the page showed: the command trimmed, the limit in minutes (60 by default), the secrets sorted.
     expect(jobDigest({ command: './job.mjs', limitMs: 3_600_000, secrets: ['ZETA', 'ALPHA', 'ZETA'] })).toBe(createHash('sha256').update('{"command":"./job.mjs","limit":60,"secrets":["ALPHA","ZETA"]}').digest('hex'));
@@ -241,7 +234,7 @@ if (process.argv[2] === 'slow') {
         write(dir, 'widgets/importer/widget.json', JSON.stringify({ version: 1, title: 'Importer', jobs: { slow: { command: './job.mjs' } } }));
       },
     });
-    user.secrets = { secrets: [], publicKey: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, protected: true };
+    keepProtected(user);
     const started = await call(hub, cookie, 'POST', '/api/widgets/importer/jobs/slow/start');
     await until(() => user.jobs.get(started.json.id)?.progress === 0.1, 15_000);
     // As a container that stopped hard would leave it: the runner's own record, and no end.

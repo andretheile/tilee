@@ -5,25 +5,13 @@
 // An assistant run's token is refused; the service's log holds no text of a widget or a request.
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import net from 'node:net';
 import path from 'node:path';
 import { expect, test } from '../support/browser.ts';
 import { FakeRunner, type AgentState } from '../support/fake-runner.ts';
-import { ROOT, startServerHub } from '../support/hub.ts';
+import { ROOT, freePorts, startServerHub } from '../support/hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-}
 
 let service: ChildProcess | null = null;
 let serviceLog = '';
@@ -35,7 +23,7 @@ test.afterEach(() => {
 
 test('the builder searches the user\'s own widgets by meaning before it builds, and the page shows what it found', async ({ browser }) => {
   test.setTimeout(90_000);
-  const port = await freePort();
+  const [port] = await freePorts(1);
   service = spawn('python3', ['-I', '-B', '-u', path.join(ROOT, 'embed', 'server.py')], { env: { PATH: process.env.PATH ?? '', EMBED_BACKEND: 'hash', EMBED_PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
   service.stdout?.on('data', (chunk) => (serviceLog += String(chunk)));
   service.stderr?.on('data', (chunk) => (serviceLog += String(chunk)));

@@ -5,10 +5,9 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, type ServerHub } from './hub.ts';
+import { ROOT, freePorts, type ServerHub } from './hub.ts';
 
 const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
 const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
@@ -113,17 +112,6 @@ export function containerLog(c: string, o: { strict?: boolean } = {}): string {
   return r.out;
 }
 
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const address = s.address();
-      s.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-}
-
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export type Check<T> = () => T | undefined | null | false | Promise<T | undefined | null | false>;
@@ -163,8 +151,7 @@ export function workspaceOf(made: Made, handle: string) {
  * Resolves when it answers its health check.
  */
 export async function startHub(made: Made, o: { name: string; network: string; data: string; image: string; env?: string[]; args?: string[] }): Promise<{ url: string; widgetOrigin: string }> {
-  const port = await freePort();
-  const widgetPort = await freePort();
+  const [port, widgetPort] = await freePorts(2);
   const url = `http://localhost:${port}`;
   const widgetOrigin = `http://localhost:${widgetPort}`;
   made.networks.add(o.network);
