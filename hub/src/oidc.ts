@@ -16,6 +16,9 @@
 //   client id (it must be there when `aud` has several values); `exp` is required; `exp`, `iat` and
 //   `nbf` are judged with 60 s of leeway; `nonce` is the flow's; `sub` is a string of 1 to 255
 //   characters.
+// - `email` and `email_verified` are answered beside the subject, judged as claims and nothing more:
+//   the address only when it is a string that parseAddress takes, `email_verified` only when it is
+//   the JSON value true (a string "true" is not). A token without them, or with them wrong, passes.
 //
 // Every request to the provider has a timeout and a byte cap, follows no redirect (a 3xx is a
 // failure), and is sent to the addresses the operator's issuer and its discovery document name. The
@@ -26,6 +29,7 @@
 // the provider is ever in its message.
 
 import { constants, createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { parseAddress, type Address } from './addresses.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';
 
@@ -98,6 +102,15 @@ export class OidcError extends Error {
     super(`the identity provider's answer was refused: ${reason}`);
     this.reason = reason;
   }
+}
+
+/** What a checked ID token says of the person. */
+export interface OidcSignedIn {
+  subject: string;
+  /** The token's `email`, when it is an address; null otherwise. */
+  email: Address | null;
+  /** Whether the token's `email_verified` is true itself. */
+  emailVerified: boolean;
 }
 
 /** What the hub takes from a discovery document. */
@@ -304,8 +317,11 @@ export class OidcClient {
 
   // --- the flow -----------------------------------------------------------------------------------
 
-  /** The provider's authorization address for one flow. */
-  async authorizationUrl(flow: { state: string; nonce: string; verifier: string; redirectUri: string }): Promise<string> {
+  /**
+   * The provider's authorization address for one flow. `reauthenticate` asks the provider to have
+   * the person sign in again now (`prompt=login`, `max_age=0`), for a confirmation.
+   */
+  async authorizationUrl(flow: { state: string; nonce: string; verifier: string; redirectUri: string; reauthenticate?: boolean }): Promise<string> {
     const found = await this.#said(() => this.discovery());
     const url = new URL(found.authorizationEndpoint);
     url.searchParams.set('response_type', 'code');
@@ -316,15 +332,19 @@ export class OidcClient {
     url.searchParams.set('nonce', flow.nonce);
     url.searchParams.set('code_challenge', codeChallenge(flow.verifier));
     url.searchParams.set('code_challenge_method', 'S256');
+    if (flow.reauthenticate) {
+      url.searchParams.set('prompt', 'login');
+      url.searchParams.set('max_age', '0');
+    }
     return url.href;
   }
 
-  /** Exchanges a code at the token endpoint and checks the ID token it answers; the subject it names. */
-  async signIn(flow: { code: string; verifier: string; redirectUri: string; nonce: string }): Promise<{ subject: string }> {
+  /** Exchanges a code at the token endpoint and checks the ID token it answers; what it says of the person. */
+  async signIn(flow: { code: string; verifier: string; redirectUri: string; nonce: string }): Promise<OidcSignedIn> {
     return this.#said(() => this.#exchange(flow));
   }
 
-  async #exchange(flow: { code: string; verifier: string; redirectUri: string; nonce: string }): Promise<{ subject: string }> {
+  async #exchange(flow: { code: string; verifier: string; redirectUri: string; nonce: string }): Promise<OidcSignedIn> {
     const found = await this.discovery();
     const basic = Buffer.from(`${formEncoded(this.#provider.clientId)}:${formEncoded(this.#provider.clientSecret)}`, 'utf8').toString('base64');
     const json = await this.#request(found.tokenEndpoint, {
@@ -338,12 +358,12 @@ export class OidcClient {
 
   // --- the ID token -------------------------------------------------------------------------------
 
-  /** Checks an ID token as the head of this file says; the subject it names. */
-  async verifyIdToken(token: string, nonce: string): Promise<{ subject: string }> {
+  /** Checks an ID token as the head of this file says; what it says of the person. */
+  async verifyIdToken(token: string, nonce: string): Promise<OidcSignedIn> {
     return this.#said(() => this.#verify(token, nonce));
   }
 
-  async #verify(token: string, nonce: string): Promise<{ subject: string }> {
+  async #verify(token: string, nonce: string): Promise<OidcSignedIn> {
     if (token.length > MAX_ID_TOKEN_CHARS) throw new OidcError('token_format');
     const parts = token.split('.');
     // An empty signature is let through to the algorithm's refusal: it is what `none` sends.
@@ -363,7 +383,7 @@ export class OidcClient {
     return this.#claims(payload, nonce);
   }
 
-  #claims(payload: Record<string, unknown>, nonce: string): { subject: string } {
+  #claims(payload: Record<string, unknown>, nonce: string): OidcSignedIn {
     const clientId = this.#provider.clientId;
     if (payload.iss !== this.#provider.issuer) throw new OidcError('iss');
     const aud = typeof payload.aud === 'string' ? [payload.aud] : payload.aud;
@@ -377,7 +397,7 @@ export class OidcClient {
     if (typeof payload.nonce !== 'string' || !safeEqual(payload.nonce, nonce)) throw new OidcError('nonce');
     const sub = payload.sub;
     if (typeof sub !== 'string' || sub.length < 1 || sub.length > 255) throw new OidcError('sub');
-    return { subject: sub };
+    return { subject: sub, email: typeof payload.email === 'string' ? parseAddress(payload.email) : null, emailVerified: payload.email_verified === true };
   }
 
   // --- the keys -----------------------------------------------------------------------------------

@@ -194,6 +194,22 @@ describe('an ID token', () => {
     });
   });
 
+  it('answers its address claims beside the subject: an address only when parseAddress takes it, verified only when true itself', async () => {
+    const claims = async (more: Record<string, unknown>) => {
+      const { email, emailVerified } = await client().verifyIdToken(standIn.idToken(good(more)), NONCE);
+      return { email: email?.display ?? null, emailVerified };
+    };
+    expect(await claims({ email: 'Anna@Example.ORG', email_verified: true })).toEqual({ email: 'Anna@example.org', emailVerified: true });
+    expect(await claims({ email: 'anna@example.org', email_verified: false })).toEqual({ email: 'anna@example.org', emailVerified: false });
+    expect(await claims({ email: 'anna@example.org' })).toEqual({ email: 'anna@example.org', emailVerified: false });
+    expect(await claims({ email: 'anna@example.org', email_verified: 'true' })).toEqual({ email: 'anna@example.org', emailVerified: false });
+    expect(await claims({ email_verified: true })).toEqual({ email: null, emailVerified: true });
+    expect(await claims({ email: 'not an address', email_verified: true })).toEqual({ email: null, emailVerified: true });
+    expect(await claims({ email: ['anna@example.org'], email_verified: true })).toEqual({ email: null, emailVerified: true });
+    // None of it refuses a token.
+    expect(await check(standIn.idToken(good({ email: 42, email_verified: 'yes' })))).toBe('ok subject-of-anna');
+  });
+
   it('the JWKS is kept an hour', async () => {
     const c = client();
     await check(standIn.idToken(good()), c);
@@ -298,6 +314,9 @@ describe('the discovery document and the requests', () => {
       code_challenge: codeChallenge(flow.verifier),
       code_challenge_method: 'S256',
     });
+    // A confirmation's address asks the provider to have the person sign in again now.
+    const confirming = new URL(await c.authorizationUrl({ ...flow, reauthenticate: true }));
+    expect(Object.fromEntries(confirming.searchParams)).toEqual({ ...Object.fromEntries(url.searchParams), prompt: 'login', max_age: '0' });
     const back = new URL(await standIn.visit(url.href), 'http://localhost:4400');
     const code = back.searchParams.get('code')!;
     expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('ok subject-of-anna');
