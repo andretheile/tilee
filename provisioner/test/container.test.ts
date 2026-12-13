@@ -94,7 +94,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     made.containers.add(HUB);
     must([
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', '1000:1000', '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'provisioner')}:/work/provisioner:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
+      '-v', `${path.join(ROOT, 'provisioner')}:/work/provisioner:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
       '--entrypoint', 'node', PROVISIONER_IMAGE, '--disable-warning=ExperimentalWarning', '/work/provisioner/test/stand-in-hub-cli.ts',
