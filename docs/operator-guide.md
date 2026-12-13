@@ -69,6 +69,7 @@ A workspace container is one person's. Its main defence is that every role in it
 | `quiet` (1007) | An assistant or routine run's commands (and Codex's tools in such a run) | The repo read-only, `memory/`; the database as `board_assistant`; the file space read-only; **no network at all** (a packet filter rule, `table inet board-quiet`, rejects everything it sends) |
 | `script` (1008) | Tiles' refresh and connect scripts, one after another | The repo read-only, without `memory/` and `.git/`; the internet; the secrets its tile declares; the database as `board_rw`; the file space |
 | `job` (1010) | A tile's jobs, one at a time | What `script` reaches, with the secrets its job declares |
+| `imap` (1014) | The mail helper (`runner/exec/board-mail`), for one call of an assistant's or routine's `bin/board mail`, started only by its service | Nothing of the workspace (no home, no repo); the mailbox's password for that one call, on its standard input; the network only to TCP port 993 of a public address the runner looked up and checked (`table inet board-imap`), no name lookups |
 | `db` (1009) | The workspace's database server, nothing else | Its own volume |
 | `project1` to `project4` (1201 to 1204) | The code of a project the person added, and its tiles' scripts | Its own folder; the database as `board_rw`; the file space; the network only through the runner's proxy, to the hosts the person agreed to |
 
