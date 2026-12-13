@@ -3,7 +3,9 @@
 // - On the owner's tile, a "Jobs" button lists the widget's jobs, each with how long it may run, its
 //   last result and "Start" (or why it cannot start now).
 // - Below the tile's title, the job that is going shows its progress and note, with "Stop"; once it
-//   ended, its result with "Start again", until the user puts it away (this browser keeps that).
+//   ended, its result with "Start again", until the user puts it away (the hub keeps that, for every
+//   page of the account) or it is old: a day for one that finished, seven for one that failed or
+//   was stopped.
 // - In the chat, a builder's request shows under the run's answer with "Start" and "Not now", like a
 //   routine's proposal. Starting is always the user's click.
 // - The list, the strip and the request show what would run (the command, the names of the secrets
@@ -21,11 +23,12 @@ import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hook
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
 import { AlertIcon, CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
-import { keepResultPutAway, resultPutAway } from '../job-results.ts';
 import { useWaking, waitingWord } from './Waking.tsx';
 
-/** An ended run stays on its tile this long, unless the user puts it away. */
+/** An ended run stays on its tile this long, unless the user puts it away: one that failed or was stopped. */
 const RESULT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
+/** A run that finished without a fault stays a day. */
+const DONE_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 export function useJobs(client: BoardClient): JobsResponse | null {
   return useSyncExternalStore(client.subscribe, () => client.getState().jobs);
@@ -398,9 +401,8 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
 export function JobStrip({ widget, client, online }: { widget: string; client: BoardClient; online: boolean }) {
   const jobs = useJobs(client);
   const now = useNow(60_000);
-  // The account this browser keeps the put-away result for.
-  const account = client.getState().board?.user ?? client.getState().me?.id ?? '';
-  const [hidden, setHidden] = useState<string | null>(() => resultPutAway(account, widget));
+  // The run whose result was put away here, until the hub says so too (or refuses).
+  const [hidden, setHidden] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waking = useWaking(client);
@@ -411,11 +413,17 @@ export function JobStrip({ widget, client, online }: { widget: string; client: B
   // "Start again" asks again, with the answer of the run before picked.
   const answer = useJobAnswer(shown?.ask, run?.input ?? null);
   if (!jobs || !shown || !run) return null;
-  if (run.state !== 'running' && (hidden === run.id || now - Date.parse(run.endedAt ?? run.startedAt) > RESULT_SHOWN_MS)) return null;
-  // Away for good: also when the page loads again or the tile comes back from another board.
-  const putAway = (id: string) => {
-    keepResultPutAway(account, widget, id);
+  if (run.state !== 'running' && (run.putAway || hidden === run.id || now - Date.parse(run.endedAt ?? run.startedAt) > (run.state === 'done' ? DONE_SHOWN_MS : RESULT_SHOWN_MS))) return null;
+  // Gone at once; when the hub refuses or cannot be reached, the result comes back with why.
+  const putAway = async (id: string) => {
     setHidden(id);
+    setError(null);
+    try {
+      await client.putAwayJob(id);
+    } catch (failure) {
+      setHidden(null);
+      setError(jobErrorText(failure));
+    }
   };
   const act = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -485,7 +493,7 @@ export function JobStrip({ widget, client, online }: { widget: string; client: B
             {busy && waking ? waitingWord() : t('Start again')}
           </button>
         )}
-        <button type="button" className="icon-button" aria-label={t('Put this result away')} onClick={() => putAway(run.id)}>
+        <button type="button" className="icon-button" aria-label={t('Put this result away')} onClick={() => void putAway(run.id)}>
           <CloseIcon size={11} />
         </button>
       </div>
