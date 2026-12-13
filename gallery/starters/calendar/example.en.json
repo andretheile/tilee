@@ -1,0 +1,18 @@
+{
+  "example": true,
+  "calendars": [
+    { "id": "c1", "name": "Family", "readAt": "@hour", "problem": null },
+    { "id": "c2", "name": "Work", "readAt": "@hour", "problem": null }
+  ],
+  "events": [
+    { "calendar": "c1", "start": "@today", "end": "@today+1d", "allDay": true, "title": "Lena’s school trip" },
+    { "calendar": "c2", "start": "@hour+1h", "end": "@hour+2h", "allDay": false, "title": "Team stand-up", "place": "Room 3" },
+    { "calendar": "c2", "start": "@hour+5h", "end": "@hour+6h", "allDay": false, "title": "Review of the spring plan" },
+    { "calendar": "c1", "start": "@hour+9h", "end": "@hour+10h", "allDay": false, "title": "Football practice", "place": "Sports ground" },
+    { "calendar": "c1", "start": "@today+1d", "end": "@today+4d", "allDay": true, "title": "Grandma visits" },
+    { "calendar": "c2", "start": "@hour+25h", "end": "@hour+26h", "allDay": false, "title": "Dentist" },
+    { "calendar": "c2", "start": "@hour+49h", "end": "@hour+51h", "allDay": false, "title": "Workshop: new tools", "place": "Main office" },
+    { "calendar": "c1", "start": "@hour+76h", "end": "@hour+78h", "allDay": false, "title": "Dinner with Sam and Alex" }
+  ],
+  "refreshedAt": "@hour"
+}

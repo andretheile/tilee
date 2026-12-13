@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "size": { "w": 4, "h": 4 },
+  "dataVersion": 1,
+  "tags": ["calendar", "agenda", "appointments", "ical", "google-calendar", "outlook", "nextcloud"],
+  "refresh": { "command": "./refresh.mjs", "every": "30m", "secrets": ["CALENDAR_ADDRESSES"] },
+  "connect": { "command": "./connect.mjs", "secrets": ["CALENDAR_ADDRESSES"] },
+  "setup": [{ "id": "add", "does": "connect" }],
+  "en": {
+    "title": "Calendar",
+    "description": "Today and the coming days of up to five calendars, read from their private iCal addresses (Google Calendar, Outlook.com, Nextcloud and other CalDAV servers; iCloud only by a public link). Refreshed every 30 minutes without AI; the addresses stay secrets of the tile.",
+    "connect": "Add a calendar",
+    "steps": { "add": "Add your calendar: its private iCal address and a name" }
+  },
+  "de": {
+    "title": "Kalender",
+    "description": "Heute und die nächsten Tage aus bis zu fünf Kalendern, gelesen von ihren privaten iCal-Adressen (Google Kalender, Outlook.com, Nextcloud und andere CalDAV-Server; iCloud nur über einen öffentlichen Link). Alle 30 Minuten ohne KI aktualisiert; die Adressen bleiben Secrets der Kachel.",
+    "connect": "Kalender hinzufügen",
+    "steps": { "add": "Deinen Kalender hinzufügen: seine private iCal-Adresse und einen Namen" }
+  }
+}
