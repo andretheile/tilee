@@ -22,8 +22,11 @@ export interface MailHub {
 
 export const PRIVACY_TEXT = '# Privacy on this board\n\nWe keep your e-mail address to sign you in, and for nothing else.';
 
-/** Starts the stand-in relay and a hub that sends through it; with a privacy notice unless `privacy` is null. */
-export async function startMailHub(options: { privacy?: string | null; env?: Record<string, string> } = {}): Promise<MailHub> {
+/**
+ * Starts the stand-in relay and a hub that sends through it; with a privacy notice unless `privacy`
+ * is null, and with the providers of `oidc` (startServerHub).
+ */
+export async function startMailHub(options: { privacy?: string | null; env?: Record<string, string>; oidc?: readonly object[] } = {}): Promise<MailHub> {
   const relay = await StandInRelay.start();
   const dir = tempFolder('pa-e2e-mail-');
   const ca = path.join(dir, 'relay.pem');
@@ -46,7 +49,7 @@ export async function startMailHub(options: { privacy?: string | null; env?: Rec
     fs.writeFileSync(notice, options.privacy ?? PRIVACY_TEXT);
     env.PRIVACY_FILE = notice;
   }
-  const { hub, stop } = await startServerHub(env);
+  const { hub, stop } = await startServerHub(env, { oidc: options.oidc });
   return {
     server: hub,
     relay,
