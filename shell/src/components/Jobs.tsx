@@ -3,7 +3,7 @@
 // - On the owner's tile, a "Jobs" button lists the widget's jobs, each with how long it may run, its
 //   last result and "Start" (or why it cannot start now).
 // - Below the tile's title, the job that is going shows its progress and note, with "Stop"; once it
-//   ended, its result with "Start again", until the user puts it away.
+//   ended, its result with "Start again", until the user puts it away (this browser keeps that).
 // - In the chat, a builder's request shows under the run's answer with "Start" and "Not now", like a
 //   routine's proposal. Starting is always the user's click.
 // - The list, the strip and the request show what would run (the command, the names of the secrets
@@ -21,6 +21,7 @@ import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hook
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
 import { AlertIcon, CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
+import { keepResultPutAway, resultPutAway } from '../job-results.ts';
 import { useWaking, waitingWord } from './Waking.tsx';
 
 /** An ended run stays on its tile this long, unless the user puts it away. */
@@ -397,7 +398,9 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
 export function JobStrip({ widget, client, online }: { widget: string; client: BoardClient; online: boolean }) {
   const jobs = useJobs(client);
   const now = useNow(60_000);
-  const [hidden, setHidden] = useState<string | null>(null);
+  // The account this browser keeps the put-away result for.
+  const account = client.getState().board?.user ?? client.getState().me?.id ?? '';
+  const [hidden, setHidden] = useState<string | null>(() => resultPutAway(account, widget));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waking = useWaking(client);
@@ -409,6 +412,11 @@ export function JobStrip({ widget, client, online }: { widget: string; client: B
   const answer = useJobAnswer(shown?.ask, run?.input ?? null);
   if (!jobs || !shown || !run) return null;
   if (run.state !== 'running' && (hidden === run.id || now - Date.parse(run.endedAt ?? run.startedAt) > RESULT_SHOWN_MS)) return null;
+  // Away for good: also when the page loads again or the tile comes back from another board.
+  const putAway = (id: string) => {
+    keepResultPutAway(account, widget, id);
+    setHidden(id);
+  };
   const act = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -477,7 +485,7 @@ export function JobStrip({ widget, client, online }: { widget: string; client: B
             {busy && waking ? waitingWord() : t('Start again')}
           </button>
         )}
-        <button type="button" className="icon-button" aria-label={t('Put this result away')} onClick={() => setHidden(run.id)}>
+        <button type="button" className="icon-button" aria-label={t('Put this result away')} onClick={() => putAway(run.id)}>
           <CloseIcon size={11} />
         </button>
       </div>

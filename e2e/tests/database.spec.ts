@@ -502,7 +502,7 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await inBoth(page, 'settings-over', settingsList(page));
 });
 
-test('a job on the tile: start, progress with the note, stop, the last result, start again', async ({ world }) => {
+test('a job on the tile: start, progress with the note, stop, the last result, start again; a result put away stays away when the page loads again', async ({ world }) => {
   const { page, runner } = await ready(world, 'job');
   const tile = page.locator(pinned('weekly'));
   await tile.hover();
@@ -548,6 +548,15 @@ test('a job on the tile: start, progress with the note, stop, the last result, s
   await expect(strip).toContainText('Sync the last month failed: Garmin answered 429: too many requests.');
   await expect(strip.getByRole('button', { name: 'Start again' })).toBeEnabled();
   await inBoth(page, 'job-failed', tile);
+
+  // Put away: gone, and no older result takes its place; still gone once the page has loaded again and knows the jobs.
+  await strip.getByRole('button', { name: 'Put this result away' }).click();
+  await expect(strip).toHaveCount(0);
+  await page.reload();
+  await tile.hover();
+  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await expect(page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
+  await expect(strip).toHaveCount(0);
 });
 
 test('the list, the strip and a builder\'s request show what a job runs; a job changed after it was shown starts nothing, and is shown again', async ({ world }) => {
