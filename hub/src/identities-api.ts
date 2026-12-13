@@ -27,8 +27,8 @@
 // An account without a password confirms through a provider it has where another asks for its
 // password again: the provider has the person sign in again, the callback checks that the subject is
 // the account's own at that provider, marks the session as confirmed for one request within five
-// minutes (identities.ts, Confirmations), and sends the person back to the key's place of the page
-// (CONFIRM_RETURNS).
+// minutes, for the key's place only and only in this browser (identities.ts, Confirmations), and
+// sends the person back to the key's place of the page (CONFIRM_RETURNS).
 //
 // The callback always answers with a 302 to one of the page's fixed paths: `/` after a sign-in, the
 // settings after adding one or confirming, the sign-up or the invitation's page for an identity that
@@ -46,7 +46,7 @@ import { fromProxyOnly } from './codes-api.ts';
 import { accountLimits } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError } from './http.ts';
-import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
+import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setConfirmCookie, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
 import { OidcError, type OidcSignedIn } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';
@@ -247,7 +247,8 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   /**
    * `confirm`: only in the session it was started in, and only with the person's own identity at
    * this provider: whoever signs in to another account at the provider confirms nothing. Then the
-   * session is marked, and the person goes back to the place the key names.
+   * session is marked for the place the key names, this browser gets the confirmation's cookie, and
+   * the person goes back to that place.
    */
   const confirm = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'confirm' }>): Response => {
     const person = purpose.person;
@@ -257,7 +258,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     const identity = identities.store.byIssuerSubject(provider.issuer, subject);
     if (!identity || identity.userId !== person || identity.provider !== provider.id) return failed(c, 'oidc_failed');
     identities.store.recordUse(identity.id);
-    identities.confirmations.mark(purpose.session, person);
+    setConfirmCookie(c, config, identities.confirmations.mark(purpose.session, person, purpose.back));
     return c.redirect(CONFIRM_RETURNS[purpose.back], 302);
   };
 
@@ -306,7 +307,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 400, 'invalid_json', 'the body must be JSON');
     }
     if (identities.store.hasProvider(person.id, provider.id)) return apiError(c, 409, 'identity_exists', `this account has a sign-in with ${provider.name} already; remove it first to add another`);
-    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password);
+    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password, 'sign-ins');
     if (wrong) return wrong;
     // The session may have ended while the password was checked.
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);

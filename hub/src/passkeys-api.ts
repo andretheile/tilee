@@ -145,7 +145,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
     if (raw instanceof Response) return raw;
     if (passkeys.store.count(person.id) >= MAX_PASSKEYS) return tooMany(c);
     // The password again, whatever the session's age, under the limits of a sign-in.
-    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password);
+    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password, 'passkeys');
     if (wrong) return wrong;
     // The session may have ended while the password was checked.
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);

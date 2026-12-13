@@ -121,13 +121,60 @@ describe('an account without a password, where the password is asked again', () 
     expect((await anna.api('POST', '/api/me/address', { address: 'x@example.org' })).body.error.code).toBe('confirmation_required');
   });
 
-  it('the mark goes when the session ends', async () => {
+  it('the mark goes when the session ends, and its cookie with it', async () => {
     const standIn = await setUp();
     const anna = await passwordless(standIn);
     const hash = hashSecret(anna.cookies.get('board_session')!);
     expect(where(await confirm(standIn, anna, 'address'))).toEqual({ status: 302, location: '/settings/e-mail-address' });
+    const value = anna.cookies.get('board_confirm')!;
+    expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     await anna.api('DELETE', '/api/session');
-    expect(server().identities!.confirmations.take(hash, 'anna')).toBe(false);
+    expect(anna.cookies.has('board_confirm')).toBe(false);
+    expect(server().identities!.confirmations.take(hash, 'anna', 'address', value)).toBe(false);
+  });
+
+  it('the confirmation\'s cookie: __Host-, Secure, HttpOnly, Lax and five minutes on https; without __Host- and Secure on http; ended by the request that used it', async () => {
+    const standIn = await setUp();
+    const anna = await passwordless(standIn);
+    const answer = await confirm(standIn, anna, 'address');
+    expect(answer.cookies.find((c) => c.startsWith('board_confirm='))).toMatch(/^board_confirm=[A-Za-z0-9_-]{43}; Max-Age=300; Path=\/; HttpOnly; SameSite=Lax$/);
+    const used = await anna.request('POST', '/api/me/address', { address: 'anna.new@example.org' });
+    expect(used.status).toBe(202);
+    expect(used.headers.getSetCookie().find((c) => c.startsWith('board_confirm='))).toMatch(/^board_confirm=; Max-Age=0; Path=\/; HttpOnly; SameSite=Lax$/);
+    await opened!.close();
+    opened = null;
+    const secure = await setUp({ publicOrigin: 'https://board.example.org' });
+    const bert = await passwordless(secure, 'bert');
+    const back = await confirm(secure, bert, 'address', 'subject-of-bert');
+    expect(back.cookies.find((c) => c.startsWith('__Host-board_confirm='))).toMatch(/^__Host-board_confirm=[A-Za-z0-9_-]{43}; Max-Age=300; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  });
+
+  it('a copy of the session cookie in another browser takes no confirmation and uses none up', async () => {
+    const standIn = await setUp();
+    const anna = await passwordless(standIn);
+    const thief = w().browser();
+    thief.cookies.set('board_session', anna.cookies.get('board_session')!);
+    const asks = () => thief.api('POST', '/api/me/address', { address: 'thief@example.org' });
+    expect((await asks()).body.error.code).toBe('confirmation_required');
+    expect(where(await confirm(standIn, anna, 'address'))).toEqual({ status: 302, location: '/settings/e-mail-address' });
+    // Asked in a loop the moment the person confirmed: nothing passes, and nothing is used up.
+    for (let i = 0; i < 3; i++) expect((await asks()).body.error.code).toBe('confirmation_required');
+    // A made-up confirmation cookie neither.
+    thief.cookies.set('board_confirm', 'x'.repeat(43));
+    expect((await asks()).body.error.code).toBe('confirmation_required');
+    expect((await anna.api('POST', '/api/me/address', { address: 'anna.new@example.org' })).status).toBe(202);
+    expect((await anna.api('POST', '/api/me/address', { address: 'anna.new@example.org' })).body.error.code).toBe('confirmation_required');
+  });
+
+  it('a confirmation counts only for its own place, and a request for another place leaves it', async () => {
+    const standIn = await setUp();
+    const anna = await passwordless(standIn);
+    expect(where(await confirm(standIn, anna, 'address'))).toEqual({ status: 302, location: '/settings/e-mail-address' });
+    const deleted = await anna.api('DELETE', '/api/me', { handle: 'anna' });
+    expect([deleted.status, deleted.body.error?.code]).toEqual([401, 'confirmation_required']);
+    expect((await anna.api('POST', '/api/me/workspace/token', {})).body.error.code).toBe('confirmation_required');
+    expect(server().accounts.beingDeleted('anna')).toBe(false);
+    expect((await anna.api('POST', '/api/me/address', { address: 'anna.new@example.org' })).status).toBe(202);
   });
 
   it('an account with a password confirms with it: it starts no confirmation, and a mark does not let it through', async () => {
@@ -138,7 +185,7 @@ describe('an account without a password, where the password is asked again', () 
     const started = await startConfirm(bert, 'address');
     expect([started.status, started.body.error.code]).toEqual([409, 'has_password']);
     expect(bert.cookies.has('board_oidc')).toBe(false);
-    server().identities!.confirmations.mark(hashSecret(bert.cookies.get('board_session')!), 'bert');
+    bert.cookies.set('board_confirm', server().identities!.confirmations.mark(hashSecret(bert.cookies.get('board_session')!), 'bert', 'address'));
     expect((await bert.api('POST', '/api/me/address', { address: 'x@example.org' })).body.error.code).toBe('password_required');
     expect((await bert.api('POST', '/api/me/address', { address: 'x@example.org', password: PASSWORD })).status).toBe(202);
   });

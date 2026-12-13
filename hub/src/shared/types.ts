@@ -1802,6 +1802,8 @@ export type OidcCallbackFailure =
  * The places of the page an account without a password comes back to after confirming through a
  * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
  * the password is asked again. The callback sends the person to the key's path and nowhere else.
+ * The key is also the one place the confirmation counts for: a request of another place, such as
+ * deleting the account after confirming for a new address, is refused and leaves it.
  */
 export const CONFIRM_RETURNS = {
   workspace: '/settings/workspace',

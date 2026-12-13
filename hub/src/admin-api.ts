@@ -289,7 +289,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return c.json({ error: { code: 'last_manager', message: lastManagerWords(handle, check.pageAccounts) }, pageAccounts: check.pageAccounts }, 409);
       }
       if (typeof raw.handle !== 'string' || normalizeHandle(raw.handle) !== handle) return apiError(c, 400, 'handle_mismatch', HANDLE_MISMATCH_WORDS);
-      const refused = await checkActorPassword(c, ctx, raw.password);
+      const refused = await checkActorPassword(c, ctx, raw.password, 'accounts');
       if (refused) return refused;
       const result = server.deletions.begin(handle, { by: 'admin', pageAccounts, admin: c.get('actor') });
       if (!result.ok) {

@@ -12,8 +12,9 @@
 // second signed cookie, the pending identity, until the sign-up or the invitation's page makes its
 // account (codes-api.ts, account-api.ts); the identity is inserted in the transaction that makes the
 // account. An account without a password confirms that it is the person by signing in at a provider
-// again: the callback marks the session as confirmed, in memory here, and the next request that asks
-// for the password again passes once (checkActorPassword).
+// again: the callback marks the session as confirmed for one place of the page, in memory here, and
+// sets a cookie that only this browser has; the next request for that place that asks for the
+// password again passes once, when it carries that cookie (checkActorPassword).
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -26,6 +27,7 @@ import { IdentityStore, type StoredIdentity } from './identity-store.ts';
 import { ConcurrencyLimit, RateLimiter } from './limiter.ts';
 import { OidcClient, type OidcRequestLimits } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
+import { hashSecret } from './secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn, type IdentityInfo, type OidcProviderOption } from './shared/types.ts';
 
 export { IDENTITY_ID, type StoredIdentity } from './identity-store.ts';
@@ -217,28 +219,47 @@ const MAX_CONFIRMATIONS = 10_000;
 
 /**
  * The sessions of accounts without a password that confirmed through a provider just now, by the
- * session's hash: each mark lets one request that asks for the password again pass, within five
- * minutes, and goes with it. In memory only; a restart forgets them, and the person confirms again.
+ * session's hash. A mark holds the place of the page it was made for (a key of CONFIRM_RETURNS) and
+ * the hash of a random value that only the browser that confirmed has, in the confirmation's cookie.
+ * It lets one request pass: one of the same session, for the same place, that carries that cookie,
+ * within five minutes. Only that request uses it up; any other leaves it as it is, so that whoever
+ * holds a copy of the session cookie can neither take a person's confirmation nor throw it away. In
+ * memory only; a restart forgets them, and the person confirms again.
  */
 export class Confirmations {
-  readonly #marks = new Map<string, { person: string; until: number }>();
+  readonly #marks = new Map<string, { person: string; place: ConfirmReturn; value: string; until: number }>();
   readonly #now: () => number;
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
   }
 
-  mark(session: string, person: string): void {
+  /** Marks the session as confirmed for one place; the value for the confirmation's cookie. */
+  mark(session: string, person: string, place: ConfirmReturn): string {
+    const value = randomBytes(32).toString('base64url');
     this.#marks.delete(session);
     if (this.#marks.size >= MAX_CONFIRMATIONS) this.#marks.delete(this.#marks.keys().next().value!);
-    this.#marks.set(session, { person, until: this.#now() + CONFIRMATION_MS });
+    this.#marks.set(session, { person, place, value: hashSecret(value), until: this.#now() + CONFIRMATION_MS });
+    return value;
   }
 
-  /** Whether the session is marked for the person and the mark has not ended; the mark goes either way. */
-  take(session: string, person: string): boolean {
+  /**
+   * Whether the session is marked for the person and the place, the mark has not ended, and `value`
+   * is the confirmation cookie's; only then the mark goes. An ended mark goes too.
+   */
+  take(session: string, person: string, place: ConfirmReturn, value: string | undefined): boolean {
     const found = this.#marks.get(session);
+    if (!found) return false;
+    if (found.until <= this.#now()) {
+      this.#marks.delete(session);
+      return false;
+    }
+    // The hashes are compared in constant time; a missing cookie is compared as an empty one.
+    const presented = Buffer.from(hashSecret(value ?? ''), 'hex');
+    const held = Buffer.from(found.value, 'hex');
+    if (!timingSafeEqual(presented, held) || value === undefined || found.person !== person || found.place !== place) return false;
     this.#marks.delete(session);
-    return found !== undefined && found.person === person && found.until > this.#now();
+    return true;
   }
 
   /** The session ended. */
@@ -271,6 +292,32 @@ export function setPendingCookie(c: Context, config: Pick<HubConfig, 'publicOrig
 export function clearPendingCookie(c: Context, config: Pick<HubConfig, 'publicOrigin'>): void {
   const { name, options } = pendingCookieOptions(config);
   deleteCookie(c, name, options);
+}
+
+/** The confirmation's cookie, on plain http. */
+const CONFIRM_COOKIE = 'board_confirm';
+/** The same when PUBLIC_ORIGIN is https. */
+const SECURE_CONFIRM_COOKIE = '__Host-board_confirm';
+
+function confirmCookieOptions(config: Pick<HubConfig, 'publicOrigin'>) {
+  const https = config.publicOrigin.startsWith('https:');
+  return { name: https ? SECURE_CONFIRM_COOKIE : CONFIRM_COOKIE, options: { httpOnly: true, secure: https, sameSite: 'Lax' as const, path: '/' } };
+}
+
+/** Sets the confirmation's cookie: HttpOnly, Lax (it is set on the provider's redirect back), as long as a mark lasts. */
+export function setConfirmCookie(c: Context, config: Pick<HubConfig, 'publicOrigin'>, value: string): void {
+  const { name, options } = confirmCookieOptions(config);
+  setCookie(c, name, value, { ...options, maxAge: CONFIRMATION_MS / 1000 });
+}
+
+export function clearConfirmCookie(c: Context, config: Pick<HubConfig, 'publicOrigin'>): void {
+  const { name, options } = confirmCookieOptions(config);
+  deleteCookie(c, name, options);
+}
+
+/** The confirmation's cookie this request carries, if any. */
+export function confirmCookie(c: Context, config: Pick<HubConfig, 'publicOrigin'>): string | undefined {
+  return getCookie(c, confirmCookieOptions(config).name);
 }
 
 /**
