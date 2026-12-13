@@ -3,12 +3,12 @@
 // address or a handle; the screens of addresses and codes are in Mail.tsx.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type SigninOptions, type StorageResponse } from '@tilee/hub/shared';
+import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { linkTo, navigate, useDismiss } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
-import { BoardMark, ClockIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
-import { HELP_PATH, PageFoot, serverLinks, useServerOptions, type ServerLink } from './Foot.tsx';
+import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
+import { HELP_PATH, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
@@ -426,11 +426,9 @@ interface AccountMenuProps {
   onFirstSteps?: () => void;
   /** While the session acts for a page account: the person signed in. */
   actor?: AccountUser | null;
-  /** What the hub tells every page about itself, for the server's links; null until known. */
-  options?: SigninOptions | null;
 }
 
-export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps, actor = null, options = null }: AccountMenuProps) {
+export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -468,7 +466,6 @@ export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps,
             setBusy(true);
             void client.actAs(null).catch(() => setBusy(false));
           }}
-          links={serverLinks(options)}
           onSignOut={() => {
             setBusy(true);
             void client.signOut().finally(() => {
@@ -495,8 +492,6 @@ interface PopoverProps {
   actor: AccountUser | null;
   onBack: () => void;
   client: BoardClient;
-  /** The server's links: the help, and the operator's texts. */
-  links: ServerLink[];
 }
 
 /** A whole number as Math.round writes it, in the page's digits: no grouping. */
@@ -561,11 +556,12 @@ export function AttentionMark({ testId }: { testId?: string }) {
 }
 
 /**
- * The account menu: the head, then "Settings", "First steps", the server's links and "Sign out".
+ * The account menu: the head, then "Settings", "First steps", "Help" and "Sign out". The operator's
+ * texts are in the board's foot (Foot.tsx).
  * Every setting is in the settings window, which lists them all. Arrow up and down, Home and End
  * move through the entries.
  */
-function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, nudge, onFirstSteps, actor, onBack, client, links }: PopoverProps) {
+function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, nudge, onFirstSteps, actor, onBack, client }: PopoverProps) {
   // Over the workspace's allowance: "Settings" is marked, as the entry in the window is.
   const storage = useStorage(client);
   const attention = nudge || storage?.workspace?.over === true;
@@ -628,28 +624,20 @@ function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings,
         </button>
       )}
       <hr className="menu-divider" role="separator" />
-      {links.map((link) => (
-        // A page of its own, opened as from a page's foot (Foot.tsx): with a full load, or for the help
-        // inside the page, which keeps the account's language and closes the menu.
-        <a
-          key={link.id}
-          role="menuitem"
-          className="menu-item"
-          href={link.href}
-          data-testid={`menu-${link.id}`}
-          onClick={
-            link.inPage
-              ? (event) => {
-                  linkTo(link.href)(event);
-                  onClose();
-                }
-              : undefined
-          }
-        >
-          <link.icon size={14} />
-          {link.label}
-        </a>
-      ))}
+      {/* Opened inside the page, which keeps the account's language, as from the foot. */}
+      <a
+        role="menuitem"
+        className="menu-item"
+        href={HELP_PATH}
+        data-testid="menu-help"
+        onClick={(event) => {
+          linkTo(HELP_PATH)(event);
+          onClose();
+        }}
+      >
+        <HelpIcon size={14} />
+        {t('Help')}
+      </a>
       <hr className="menu-divider" role="separator" />
       <button type="button" role="menuitem" className="menu-item" onClick={onSignOut} disabled={busy}>
         <SignOutIcon size={14} />

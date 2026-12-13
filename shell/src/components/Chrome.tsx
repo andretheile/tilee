@@ -246,7 +246,6 @@ export function TopBar({ bar, board, state, client, place, heading, states, acti
             nudge={nudge}
             onFirstSteps={onFirstSteps}
             actor={state.actor}
-            options={state.mailOptions}
           />
         )}
       </div>

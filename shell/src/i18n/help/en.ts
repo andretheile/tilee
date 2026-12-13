@@ -177,8 +177,8 @@ export const helpEn: HelpWriter = (f) => {
           // Where the terms of use are, and when the board asks for them.
           by(
             f.terms,
-            `The terms of use of ${app} are under ${b(t('Terms of use'))}, at the foot of every page and in the account menu. You accept them when you make your board; if they came later or change, your board tells you until you press ${b(t('Accept'))}.`,
-            `If your server has terms of use, they are under ${b(t('Terms of use'))}, at the foot of every page and in the account menu, and you accept them when you make your board.`,
+            `The terms of use of ${app} are under ${b(t('Terms of use'))}, at the foot of every page. You accept them when you make your board; if they came later or change, your board tells you until you press ${b(t('Accept'))}.`,
+            `If your server has terms of use, they are under ${b(t('Terms of use'))}, at the foot of every page, and you accept them when you make your board.`,
             '',
           ),
           by(
@@ -187,7 +187,7 @@ export const helpEn: HelpWriter = (f) => {
             'You sign in with your handle and your password, or with your e-mail address where your server sends e-mail.',
             'You sign in with your handle and your password.',
           ),
-          `The account menu is the button with your initials at the top of your board. It holds ${b(t('Settings'))}, ${b(t('First steps'))}, the help and the server’s texts, and ${b(t('Sign out'))}. ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          `The account menu is the button with your initials at the top of your board. It holds ${b(t('Settings'))}, ${b(t('First steps'))}, the help, and ${b(t('Sign out'))}. ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
           by(
             f.mail,
             `Forgot your password? ${b(t('Forgot your password?'))} on the sign-in page sends a code to your e-mail address, and you choose a new password. If your board has no e-mail address, the person who runs ${app} can give you a link to set a new one.`,
