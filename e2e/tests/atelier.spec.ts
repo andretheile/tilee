@@ -304,6 +304,25 @@ test('the dock never lies over "Press to use" on another account\'s tile, wherev
   expect(await cover.evaluate((el) => (el as HTMLElement).style.getPropertyValue('--cover-lift'))).toBe('');
 });
 
+/**
+ * Where Chat lies with the dock at rest, rounded to the pixel: once the page's fonts are in and two
+ * looks one after the other agree. A label drawn in the fallback font, which another system draws
+ * wider, or a move still running puts it a pixel or two from where it rests.
+ */
+async function dockAtRest(page: Page, chat: Locator): Promise<number> {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  let last = Number.NaN;
+  await expect
+    .poll(async () => {
+      const x = Math.round((await chat.boundingBox())!.x);
+      const steady = x === last;
+      last = x;
+      return steady;
+    }, 'the dock at rest')
+    .toBe(true);
+  return last;
+}
+
 test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the dock gives way for "Press to use"', async ({ world }) => {
   const ref = await aliceSharesNote(world, 'press-alice-');
   // One row high, in the middle of the grid: at the bottom of the screen it has no room for the label above the dock.
@@ -328,7 +347,7 @@ test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the 
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const box = (await tile.boundingBox())!;
   const dockHeight = (await dock.boundingBox())!.height;
-  const atRest = Math.round((await chat.boundingBox())!.x);
+  const atRest = await dockAtRest(page, chat);
   let pressed = 0;
   for (let below = Math.round(box.height + 20); below > 0; below -= 6) {
     await page.setViewportSize({ width: 1280, height: Math.round(box.y + box.height - below + 16 + dockHeight) });
@@ -388,7 +407,7 @@ async function dockAgainst(page: Page, tile: Locator) {
   const panel = page.getByRole('complementary', { name: 'Chat' });
   const box = (await tile.boundingBox())!;
   const dockHeight = (await dock.boundingBox())!.height;
-  const atRest = Math.round((await chat.boundingBox())!.x);
+  const atRest = await dockAtRest(page, chat);
   for (const below of [10, 50, Math.round(box.height / 2), box.height - 20]) {
     await page.setViewportSize({ width: 1280, height: Math.round(box.y + box.height - below + 16 + dockHeight) });
     await page.mouse.move(5, 5);

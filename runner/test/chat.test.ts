@@ -322,6 +322,10 @@ describe('chat runs', () => {
     expect(Date.now() - started).toBeLessThan(15_000);
     expect(endOf(s, run)).toMatchObject({ ok: false, error: { kind: 'auth', message: 'Antigravity CLI is not signed in: it asked for a sign-in instead of answering. Connect it again on the board.' } });
     await until(() => !isAlive(readPid(s.ws.home, 'run.pid')!), 5000, 'the CLI to be stopped');
+    // The runner looks at the login the run refused, then checks again. A check it began before (at
+    // its start) may have reported the agent signed out already; a login written before that look
+    // would be taken for the refused one.
+    await until(() => s.log.events.some((e) => e.event === 'agents.refresh' && e.fields.reason === 'run-needs-sign-in'), 10_000, 'the refused login looked at');
     await s.hub.waitFor(() => s.user.agents?.antigravity?.signedIn === false, 10_000, 'reported as signed out');
     expect(s.log.has('run.needs-sign-in')).toBe(true);
     expect(JSON.stringify(eventsOf(s, run))).not.toContain('accounts.google.com');

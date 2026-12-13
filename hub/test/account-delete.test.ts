@@ -96,7 +96,10 @@ function scanDatabase(db: DatabaseSync, needle: string): string[] {
   }
   // The files of the galleries' ideas are what the product ships and what galleries publish, never an
   // account's data: a short handle may stand inside a word of theirs ("pia" in a tile's "Ethiopia").
-  return [...new Set(found)].filter((place) => place !== 'gallery_ideas.files').sort();
+  // A password's hash is random letters, and those of the accounts that stay spell a short handle
+  // by chance now and then.
+  const never = new Set(['gallery_ideas.files', 'users.password']);
+  return [...new Set(found)].filter((place) => !never.has(place)).sort();
 }
 
 /**

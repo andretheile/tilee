@@ -281,7 +281,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
 
   return (
     <div
-      className="page"
+      className="page board-page"
       data-chat-open={chat.open ? '' : undefined}
       data-collapsed-all={allCollapsed ? '' : undefined}
       data-has-dock={server ? '' : undefined}
@@ -471,8 +471,11 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       </main>
       {chat.dock}
       <ToTop bar={bar} />
-      {/* A local hub has no settings; the language switch is at the foot, kept in this browser. A local hub has none of the operator's texts. */}
-      {!server && <PageFoot language options={null} />}
+      {/*
+        The board's foot, after the tiles and above the dock (the page's end has room for it). A local
+        hub has no settings and none of the operator's texts: its language switch is here, kept in this browser.
+      */}
+      <PageFoot language={!server} options={server ? state.mailOptions : null} />
       {sharing.dialog}
       {chat.panel}
       {settings && (
