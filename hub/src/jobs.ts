@@ -3,9 +3,9 @@
 // a time per workspace. The runner reports progress and the end; the hub keeps the job that is
 // going and the last few of each kind, and publishes a `jobs` event on every change.
 //
-// What only the user does: start a job, stop one, and start one the builder asked for. A workspace
-// token and a run token never get here (jobs-api.ts and auth.ts); a builder's run token may only
-// ask, which starts nothing.
+// What only the user does: start a job, stop one, put an ended one's result away, and start one the
+// builder asked for. A workspace token and a run token never get here (jobs-api.ts and auth.ts); a
+// builder's run token may only ask, which starts nothing.
 //
 // A job whose end the runner never reports (the workspace went away with it) counts as failed once
 // its own limit and a grace time have passed since it started.
@@ -62,6 +62,7 @@ interface Row {
   limit_ms: number;
   code: string | null;
   input: string | null;
+  put_away_at: string | null;
 }
 
 interface RequestRow {
@@ -151,6 +152,7 @@ function toRun(row: Row): JobRun {
     stopping: row.state === 'running' && row.stop_requested === 1,
     input: row.input,
     code: row.code === 'job_changed' ? 'job_changed' : null,
+    putAway: row.put_away_at !== null,
   };
 }
 
@@ -250,6 +252,21 @@ export class JobHub {
       this.#end(row, 'stopped', say('jobs.stopped_offline'));
     }
     this.#options.publish(user);
+    return { ok: true, run: toRun(this.#row(id)!) };
+  }
+
+  /**
+   * Puts an ended run's result away on its tile, for every page of the account. A run put away
+   * already stays as it is, and nobody hears of it again.
+   */
+  putAway(user: string, id: string): { ok: true; run: JobRun } | { ok: false; reason: 'unknown_job' | 'not_ended' } {
+    const row = this.#row(id);
+    if (!row || row.user_id !== user) return { ok: false, reason: 'unknown_job' };
+    if (row.state === 'running') return { ok: false, reason: 'not_ended' };
+    if (row.put_away_at === null) {
+      this.#db.prepare('UPDATE jobs SET put_away_at = ? WHERE id = ? AND put_away_at IS NULL').run(this.#iso(), id);
+      this.#options.publish(user);
+    }
     return { ok: true, run: toRun(this.#row(id)!) };
   }
 

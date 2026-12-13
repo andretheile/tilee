@@ -44,6 +44,8 @@ const SOCKET = '/run/board-provision/hub.sock';
 const ADMIN = `adm${process.pid}`;
 const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
 const FIXTURES = path.join(ROOT, 'e2e', 'fixtures', 'containers');
+/** How long the test image's preparing of the volumes waits before it begins (buildTestImage). */
+const PREP_HOLD_S = 8;
 /** The code the stand-in `claude` expects after its sign-in; a made-up value. */
 const FAKE_CODE = 'fake-code#fake-state';
 
@@ -96,7 +98,11 @@ async function build(tag: string, args: string[]): Promise<void> {
   if (r.code !== 0) throw new Error(`docker build of ${tag} failed: ${r.out.slice(-3000)}`);
 }
 
-/** The workspace image with the stand-in CLIs first on its PATH, as containers.spec.ts builds it. */
+/**
+ * The workspace image with the stand-in CLIs first on its PATH, as containers.spec.ts builds it; and
+ * its preparing of the volumes waits PREP_HOLD_S first, so that a create is still running when the
+ * tests that restart the hub or end the provisioner in the middle of one get to it, on any machine.
+ */
 async function buildTestImage(tag: string, base: string): Promise<void> {
   const context = fs.mkdtempSync(path.join(os.tmpdir(), 'board-e2e-prov-image-'));
   made.dirs.add(context);
@@ -111,6 +117,7 @@ async function buildTestImage(tag: string, base: string): Promise<void> {
       'RUN chown -R root:root /opt/fake-cli /opt/board-e2e && chmod -R u=rwX,go=rX /opt/fake-cli /opt/board-e2e \\',
       ' && chmod 0755 /opt/fake-cli/claude /opt/fake-cli/codex /opt/fake-cli/grok /opt/fake-cli/agy /opt/board-e2e/*.sh /opt/board-e2e/widgets/*/*.mjs',
       'ENV PATH=/opt/fake-cli:/usr/local/bin:/usr/bin:/bin',
+      `RUN sed -i '1a import time; time.sleep(${PREP_HOLD_S})' /opt/board/runner/exec/board-prep && sed -n 2p /opt/board/runner/exec/board-prep | grep -q time.sleep`,
       '',
     ].join('\n'),
   );

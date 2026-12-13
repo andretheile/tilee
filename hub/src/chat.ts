@@ -158,6 +158,8 @@ interface RunRow {
   effort: string | null;
   raw: number;
   new_conversation: number;
+  /** When the message or the routine that asked for the run was accepted. */
+  created_at: string;
   started_at: string | null;
   ended_at: string | null;
   heard: number;
@@ -314,6 +316,8 @@ interface ChatHubOptions {
    * would interrupt the check's run of its kind). They go once `dispatch` is called again.
    */
   held?(user: string): boolean;
+  /** Where the hub logs that a run went to the runner (ids and times only). */
+  log?: (line: string) => void;
   staleMs?: number;
   sweepMs?: number;
   now?: () => number;
@@ -502,6 +506,7 @@ export class ChatHub {
   readonly #db: DatabaseSync;
   readonly #options: ChatHubOptions;
   readonly #now: () => number;
+  readonly #log: (line: string) => void;
   readonly #staleMs: number;
   readonly #live = new Map<string, Live>();
   /** Per run, the last batch of its events that took its place (turn()), until it is done. */
@@ -513,6 +518,7 @@ export class ChatHub {
     this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    this.#log = options.log ?? ((line) => console.log(line));
     this.#staleMs = options.staleMs ?? RUN_STALE_MS;
     // Tokens of runs that ended while the hub was down.
     this.#db.prepare("DELETE FROM run_tokens WHERE run_id NOT IN (SELECT id FROM chat_runs WHERE status = 'running')").run();
@@ -1127,6 +1133,9 @@ export class ChatHub {
       this.#live.delete(`${user}\n${next.id}`);
       return false;
     }
+    // How long the message or routine waited for its run to go to the runner, a queue included.
+    const accepted = Date.parse(next.created_at);
+    this.#log(`chat.dispatched run=${next.id} agent=${agentName} mode=${mode} origin=${origin}${Number.isFinite(accepted) ? ` ms=${this.#now() - accepted}` : ''}`);
     if (introduces && tile) this.#options.tileChatIntroduced?.(user, tile, next.session);
     // The prompt went to the runner; a routine's stays in its routine.
     if (next.prompt !== null) this.#db.prepare('UPDATE chat_runs SET prompt = NULL WHERE id = ? AND user_id = ?').run(next.id, user);
