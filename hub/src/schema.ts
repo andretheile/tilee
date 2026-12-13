@@ -1364,6 +1364,11 @@ export const MIGRATIONS: readonly string[] = [
     reported_at  TEXT NOT NULL
   ) STRICT;
   `,
+  // 51: a job's result that its owner put away on the tile (jobs.put_away_at, when), so that it
+  // stays away on every page of the account. Runs from before keep showing as they did.
+  `
+  ALTER TABLE jobs ADD COLUMN put_away_at TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

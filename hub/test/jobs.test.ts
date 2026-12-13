@@ -1,6 +1,6 @@
 // Jobs, the hub's part: the jobs a widget declares, started and stopped by the
 // user only, one at a time per workspace, reported by the runner, and the builder's request that the
-// user confirms on the page.
+// user confirms on the page; its owner puts an ended run's result away.
 //
 // Refusals first: a workspace token or a run token starts, stops or confirms nothing; only a
 // builder's run token may ask; a job of a widget that left the snapshot, a second job, a job in a
@@ -236,6 +236,41 @@ describe('what the runner reports', () => {
     runner.close();
     await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
     expect((await world.api('POST', `/api/jobs/${again}/stop`, { as: 'alice' })).body.run).toMatchObject({ state: 'stopped', message: 'Stopped while the workspace was not connected.' });
+  });
+
+  it('its owner puts an ended run\'s result away, once, and every page hears of it; nobody else does, and a running one stays', async () => {
+    const page = await world.shell('alice');
+    const { id } = (await start('sync')).body as { id: string };
+    const putAway = (as: string, run = id) => world.api('POST', `/api/jobs/${run}/put-away`, { as });
+    // Running: its result is not there yet.
+    const running = await putAway('alice');
+    expect(running.status).toBe(409);
+    expect(running.body.error.code).toBe('not_ended');
+    expect((await event(id, { done: true, ok: true, message: 'Imported 3 runs.' })).status).toBe(200);
+    expect((await jobs()).jobs.find((j) => j.job === 'sync')!.run).toMatchObject({ id, state: 'done', putAway: false });
+    // Another account gets what a stop gives for a job that is not its own; a token gets nothing.
+    expect((await putAway('bob')).status).toBe(404);
+    expect((await putAway('bob')).body.error.code).toBe('unknown_job');
+    expect((await world.api('POST', `/api/jobs/${id}/put-away`, { token: 'alice' })).status).toBe(403);
+    expect((await putAway('alice', 'not-a-job')).status).toBe(404);
+    expect((await jobs()).jobs.find((j) => j.job === 'sync')!.run!.putAway).toBe(false);
+    // The owner: away, and the page's stream says that the jobs changed.
+    const heard = page.events.filter((e) => e.event === 'jobs').length;
+    const first = await putAway('alice');
+    expect(first.status).toBe(200);
+    expect(first.body.run).toMatchObject({ id, state: 'done', putAway: true });
+    await waitFor(() => (page.events.filter((e) => e.event === 'jobs').length > heard ? true : undefined));
+    expect((await jobs()).jobs.find((j) => j.job === 'sync')!.run).toMatchObject({ id, state: 'done', message: 'Imported 3 runs.', putAway: true });
+    // A second time: the same answer, nothing changes, nobody hears of it again.
+    const after = page.events.filter((e) => e.event === 'jobs').length;
+    const second = await putAway('alice');
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.events.filter((e) => e.event === 'jobs').length).toBe(after);
+    // The next run shows its own result.
+    const next = (await start('sync')).body.id as string;
+    expect((await jobs()).jobs.find((j) => j.job === 'sync')!.run).toMatchObject({ id: next, state: 'running', putAway: false });
   });
 
   it('a job that never reports its end counts as failed after its limit and a grace time', async () => {

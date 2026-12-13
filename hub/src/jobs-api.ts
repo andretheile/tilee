@@ -9,6 +9,9 @@
 //                                                 job_changed, job_running, workspace_offline,
 //                                                 not_protected, over_allowance
 //   POST /api/jobs/:id/stop                      session
+//   POST /api/jobs/:id/put-away                  session: the result of an ended run leaves its tile
+//                                                 on every page of the account: { run }; 404
+//                                                 unknown_job, 409 not_ended; a second time the same
 //   POST /api/jobs/requests/:id/start            session, { "input" }: the user starts what the builder
 //                                                 asked for, with their answer
 //   POST /api/jobs/requests/:id/decline          session: "Not now"
@@ -234,6 +237,15 @@ export function registerJobRoutes(app: Hono<Env>, ctx: HubContext): void {
       return stopped.reason === 'not_running' ? apiError(c, 409, 'not_running', 'this job is not running') : apiError(c, 404, 'unknown_job', 'there is no such job');
     }
     return c.json({ run: stopped.run });
+  });
+
+  app.post('/api/jobs/:id/put-away', (c) => {
+    const id = c.req.param('id') ?? '';
+    const away = JOB_ID.test(id) ? jobs.putAway(c.get('user'), id) : ({ ok: false, reason: 'unknown_job' } as const);
+    if (!away.ok) {
+      return away.reason === 'not_ended' ? apiError(c, 409, 'not_ended', 'this job is still running; its result can be put away once it has ended') : apiError(c, 404, 'unknown_job', 'there is no such job');
+    }
+    return c.json({ run: away.run });
   });
 
   // --- a builder's request, which the user answers --------------------------------------------

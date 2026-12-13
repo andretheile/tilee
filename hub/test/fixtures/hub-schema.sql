@@ -1,4 +1,4 @@
--- user_version 50
+-- user_version 51
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -798,7 +798,7 @@ CREATE TABLE jobs (
     limit_ms       INTEGER NOT NULL,
     code           TEXT,
     message_said   TEXT
-  , input TEXT) STRICT;
+  , input TEXT, put_away_at TEXT) STRICT;
 
 -- table library_entries on library_entries
 CREATE TABLE library_entries (

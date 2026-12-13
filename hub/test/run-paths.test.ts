@@ -42,7 +42,7 @@ const OTHERS = [
   '/api/agents', '/api/agents/claude/check', '/api/agents/active', '/api/assets', '/api/board', '/api/chat', '/api/chat/messages', '/api/db',
   '/api/db/assistant-grants/plans', '/api/db/assistant-grants/plans/approve', '/api/db/assistant-grants/plans/decline', '/api/kept', '/api/kept/remove',
   '/api/kept/verify', '/api/workspace/assistant-grants', '/api/workspace/assistant-answers/a1', '/api/workspace/kept-answers/k1',
-  '/api/events', '/api/history', '/api/history/restore', '/api/jobs', '/api/jobs/j1/stop', '/api/jobs/requests/r1/start', '/api/layout',
+  '/api/events', '/api/history', '/api/history/restore', '/api/jobs', '/api/jobs/j1/stop', '/api/jobs/j1/put-away', '/api/jobs/requests/r1/start', '/api/layout',
   '/api/lists', '/api/me', '/api/me/page', '/api/queries/todo/latest', '/api/secrets', '/api/secrets/KEY', '/api/shared',
   '/api/shared/ann/todo/data', '/api/shared/ann/todo/queries/q', '/api/shares', '/api/shares/todo', '/api/shares/todo/public-link',
   '/api/push-addresses', '/api/widgets/todo/push-address', '/api/widgets/todo/connect', '/api/widgets/todo/jobs/j/start', '/api/theme',

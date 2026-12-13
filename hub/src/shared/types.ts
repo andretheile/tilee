@@ -1505,6 +1505,8 @@ export interface JobRun {
    * the user was shown. Null otherwise.
    */
   code: 'job_changed' | null;
+  /** Its owner put its result away on the tile (POST /api/jobs/:id/put-away): no page of the account shows it there. */
+  putAway: boolean;
 }
 
 /** What a job's "Start" shows: from its manifest, not only the title an agent wrote. */
