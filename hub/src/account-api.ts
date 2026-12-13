@@ -105,9 +105,10 @@ const invalidLanguage = (c: Context) => apiError(c, 400, 'invalid_language', 'la
 
 /**
  * The password of the person behind the session, asked again before something that cannot be undone
- * (deleting an account, a workspace token), under the limits of a sign-in: 30 attempts in 15 minutes
- * per client address, 5 failures per person and address, two hashes at once. Null when it is right;
- * otherwise the refusal to send.
+ * or that adds a way in (deleting an account, a workspace token, a connector, a new address, a
+ * passkey, a sign-in through a provider), under the limits of a sign-in: 30 attempts in 15 minutes
+ * per client address, 5 failures per person and address, two hashes at once. Every path that asks
+ * for the password again asks through this. Null when it is right; otherwise the refusal to send.
  */
 export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown): Promise<Response | null> {
   const server = ctx.server;

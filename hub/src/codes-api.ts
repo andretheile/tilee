@@ -15,6 +15,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { checkActorPassword } from './account-api.ts';
 import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type UserRecord } from './accounts.ts';
 import { maskAddress, parseAddress, type Address } from './addresses.ts';
 import { clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
@@ -27,7 +28,7 @@ import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
 import { insertCreateJob } from './provisioning.ts';
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './secrets.ts';
+import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
   isLanguage,
@@ -534,29 +535,12 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     if (body instanceof Response) return body;
     const address = parseAddress(body.address);
     if (!address) return invalidAddress(c);
-    if (typeof body.password !== 'string' || body.password.length > PASSWORD_MAX_LENGTH) return apiError(c, 400, 'invalid_body', 'send { "address", "password" }');
     const language = languageOf(body.language);
     if (language === null) return apiError(c, 400, 'invalid_language', 'language must be "en" or "de"');
-    // A wrong password counts as a failed sign-in: the same two limits first.
+    // The password again, under the limits of a sign-in; a wrong one counts as a failed sign-in.
+    const wrong = await checkActorPassword(c, ctx, body.password);
+    if (wrong) return wrong;
     const client = clientKey(c, config);
-    if (!server.signInAttempts.take(client)) {
-      retryAfter(c, server.signInAttempts.retryAfterMs(client));
-      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
-    }
-    const key = `${who.person}\n${client}`;
-    if (server.signInFailures.blocked(key)) {
-      retryAfter(c, server.signInFailures.retryAfterMs(key));
-      return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
-    }
-    const user = server.accounts.userWithPassword(who.person);
-    if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    const checked = await server.passwordChecks.run(() => verifyPassword(body.password as string, user.password));
-    if (checked.busy) return busy(c);
-    if (!checked.value) {
-      server.signInFailures.fail(key);
-      return apiError(c, 401, 'bad_credentials', 'the password is wrong');
-    }
-    server.signInFailures.clear(key);
     if (server.accounts.address(who.person)?.lookup === address.lookup) return apiError(c, 409, 'same_address', 'this is your address already');
     const refused = codes.startRefusal(client, address, 'address', { person: who.person });
     if (refused) return startRefused(c, refused);
