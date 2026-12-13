@@ -1,0 +1,250 @@
+// The paths of sign-in through an identity provider. Every one answers 404 `oidc_off` unless the
+// administrator named a file of providers (OIDC_FILE).
+//
+// Signing in, without a session (auth.ts's access `account`, as POST /api/session; with
+// TRUSTED_PROXIES only through the proxy, as the code paths; limited per client address):
+//
+//   POST   /api/signin/oidc/:provider            { purpose: "signin" } -> { url }, and the flow's cookie
+//   GET    /api/signin/oidc/:provider/callback   the provider's redirect -> 302 to a fixed path
+//
+// A person's own, with a session (auth.ts's access `session`; a session that acts for a page account
+// acts for its person, as the passkeys' paths do):
+//
+//   GET    /api/me/identities                    the person's identities, with whether each signs in now
+//   POST   /api/me/identities/:provider          { password } -> { url }, and the flow's cookie
+//   DELETE /api/me/identities/:id
+//
+// The callback always answers with a 302 to one of the page's fixed paths: `/` after a sign-in, the
+// settings after adding one, `/?signin=<code>` for a failure, the code from OidcCallbackFailure.
+// Nothing of the request (a `return_to`, the provider's `error_description`) ever reaches the answer.
+
+import type { Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { z } from 'zod';
+import { checkActorPassword } from './account-api.ts';
+import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
+import { fromProxyOnly } from './codes-api.ts';
+import type { HubContext, ServerParts } from './context.ts';
+import { apiError } from './http.ts';
+import { IDENTITY_ID, OIDC_FLOW_MS, type FlowPurpose, type Identities } from './identities.ts';
+import { OidcError } from './oidc.ts';
+import type { OidcProvider } from './oidc-settings.ts';
+import { safeEqual } from './secrets.ts';
+import type { IdentitiesResponse, OidcCallbackFailure, OidcStartResponse } from './shared/types.ts';
+
+/** The cookie that carries a flow, on plain http. */
+const FLOW_COOKIE = 'board_oidc';
+/** The same when PUBLIC_ORIGIN is https: `__Host-` keeps a sibling site from setting it. */
+const SECURE_FLOW_COOKIE = '__Host-board_oidc';
+
+/** Where the callback sends a person who added a sign-in: the settings' entry of the ways into the account. */
+export const IDENTITY_ADDED_PATH = '/settings/sign-ins';
+
+const MAX_BODY_BYTES = 16 * 1024;
+/** A provider's code is short; anything longer is no code of a provider. */
+const MAX_CODE_CHARS = 2048;
+
+const startSchema = z.strictObject({ purpose: z.literal('signin') });
+
+export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
+  const { config } = ctx;
+  if (!ctx.server) return;
+  const server: ServerParts = ctx.server;
+  const https = config.publicOrigin.startsWith('https:');
+  const cookieName = https ? SECURE_FLOW_COOKIE : FLOW_COOKIE;
+
+  const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
+  const retryAfter = (c: Context, ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
+  const off = (c: Context) => apiError(c, 404, 'oidc_off', 'this server offers no sign-in through another service (OIDC_FILE is not set)');
+  const unknownProvider = (c: Context) => apiError(c, 404, 'unknown_provider', 'this server offers no sign-in through this service');
+  const unreachable = (c: Context) => apiError(c, 502, 'oidc_unreachable', 'the sign-in service does not answer right now; try again later, or sign in with your password');
+  const notFound = (c: Context) => apiError(c, 404, 'not_found', 'there is no such sign-in');
+
+  /** Sign-in through a provider, or null while OIDC_FILE is not set. */
+  const on = (): Identities | null => server.identities;
+
+  // With TRUSTED_PROXIES, only through the proxy, as the code paths; only where the feature is on, so
+  // that a server without it answers every path 404 `oidc_off`.
+  if (server.identities) {
+    const fromProxy = fromProxyOnly(config);
+    for (const path of ['/api/signin/oidc/*', '/api/me/identities', '/api/me/identities/*']) app.use(path, fromProxy);
+  }
+
+  // Lax: a Strict cookie does not come along with the provider's redirect back to the callback. It
+  // lives as long as the flow; the flow's end is in the cookie too, signed.
+  const setFlowCookie = (c: Context, value: string) => setCookie(c, cookieName, value, { httpOnly: true, secure: https, sameSite: 'Lax', path: '/', maxAge: OIDC_FLOW_MS / 1000 });
+  const clearFlowCookie = (c: Context) => deleteCookie(c, cookieName, { httpOnly: true, secure: https, sameSite: 'Lax', path: '/' });
+
+  /** Starts a flow: the cookie, and the provider's address for the page. */
+  const start = async (c: Context, identities: Identities, provider: OidcProvider, purpose: FlowPurpose): Promise<Response> => {
+    let started: { url: string; cookie: string };
+    try {
+      started = await identities.start(provider, purpose);
+    } catch (error) {
+      if (error instanceof OidcError) return unreachable(c);
+      throw error;
+    }
+    setFlowCookie(c, started.cookie);
+    return c.json({ url: started.url } satisfies OidcStartResponse);
+  };
+
+  /** Every failure of a callback: one of the fixed codes, to the one fixed path. */
+  const failed = (c: Context, code: OidcCallbackFailure) => c.redirect(`/?signin=${code}`, 302);
+
+  // --- signing in ---------------------------------------------------------------------------------
+
+  app.post('/api/signin/oidc/:provider', limit, async (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    const provider = identities.provider(c.req.param('provider'));
+    if (!provider) return unknownProvider(c);
+    const client = clientKey(c, config);
+    if (!identities.limits.starts.take(client)) {
+      retryAfter(c, identities.limits.starts.retryAfterMs(client));
+      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
+    }
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+    }
+    if (!startSchema.safeParse(raw).success) return apiError(c, 400, 'invalid_body', 'send { "purpose": "signin" }');
+    return start(c, identities, provider, { kind: 'signin' });
+  });
+
+  app.get('/api/signin/oidc/:provider/callback', async (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    // The address of the page that follows carries nothing of this one's.
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+    const carried = getCookie(c, cookieName);
+    // The flow ends here, whatever comes of it: its cookie goes with this answer.
+    clearFlowCookie(c);
+    const client = clientKey(c, config);
+    if (!identities.limits.callbacks.take(client)) return failed(c, 'oidc_busy');
+    const provider = identities.provider(c.req.param('provider'));
+    if (!provider) return failed(c, 'oidc_failed');
+    const flow = identities.flows.read(carried);
+    if (flow === 'ended' || (flow === null && carried === undefined)) return failed(c, 'oidc_expired');
+    if (flow === null || flow.provider !== provider.id) return failed(c, 'oidc_failed');
+    const state = c.req.query('state');
+    if (state === undefined || !safeEqual(state, flow.state)) return failed(c, 'oidc_failed');
+    // The provider's own answer of a failure, with the flow's state: only its code is looked at.
+    const error = c.req.query('error');
+    if (error !== undefined) return failed(c, error === 'access_denied' ? 'oidc_cancelled' : 'oidc_failed');
+    const code = c.req.query('code');
+    if (code === undefined || code.length === 0 || code.length > MAX_CODE_CHARS) return failed(c, 'oidc_failed');
+    const exchanged = await identities.limits.exchanges.run(async () => {
+      try {
+        return await identities.client(provider).signIn({ code, verifier: flow.verifier, redirectUri: identities.redirectUri(provider), nonce: flow.nonce });
+      } catch (error) {
+        if (error instanceof OidcError) return error;
+        throw error;
+      }
+    });
+    if (exchanged.busy) return failed(c, 'oidc_busy');
+    if (exchanged.value instanceof OidcError) return failed(c, ['timeout', 'network'].includes(exchanged.value.reason) ? 'oidc_unreachable' : 'oidc_failed');
+    const subject = exchanged.value.subject;
+    // Each purpose on its own.
+    switch (flow.purpose.kind) {
+      case 'signin':
+        return signIn(c, identities, provider, subject);
+      case 'link':
+        return link(c, identities, provider, subject, flow.purpose);
+    }
+  });
+
+  /** `signin`: the identity's account signs in, refused as a password sign-in refuses it. */
+  const signIn = (c: Context, identities: Identities, provider: OidcProvider, subject: string): Response => {
+    const identity = identities.store.byIssuerSubject(provider.issuer, subject);
+    // An account being deleted is answered as one that does not exist, as a password sign-in answers it.
+    if (!identity || identity.provider !== provider.id || server.accounts.beingDeleted(identity.userId) || !server.accounts.person(identity.userId)) return failed(c, 'oidc_unknown');
+    if (server.accounts.suspended(identity.userId)) return failed(c, 'oidc_suspended');
+    let session: string;
+    try {
+      session = server.accounts.createSession(identity.userId);
+    } catch {
+      return failed(c, 'oidc_suspended');
+    }
+    identities.store.recordUse(identity.id);
+    setSessionCookie(c, config, session);
+    return c.redirect('/', 302);
+  };
+
+  /**
+   * `link`: the identity is added to the person who started the flow, only in the session it was
+   * started in (the session cookie is Lax, so it comes along with the provider's redirect).
+   */
+  const link = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'link' }>): Response => {
+    const session = c.get('session');
+    const person = purpose.person;
+    if (session === undefined || !safeEqual(session, purpose.session) || c.get('actor') !== person || !c.get('stillAuthorized')()) return failed(c, 'oidc_failed');
+    if (server.accounts.suspended(person)) return failed(c, 'oidc_suspended');
+    if (server.accounts.beingDeleted(person) || !server.accounts.person(person)) return failed(c, 'oidc_failed');
+    const added = identities.store.add({ userId: person, provider: provider.id, issuer: provider.issuer, subject });
+    if (!added.ok) return failed(c, added.reason === 'taken' ? 'oidc_taken' : 'oidc_exists');
+    if (added.added) tell(person, 'identity-added', provider.name);
+    return c.redirect(IDENTITY_ADDED_PATH, 302);
+  };
+
+  // --- the person's own ---------------------------------------------------------------------------
+
+  /** The person who signed in: also while the session acts for a page account, the identities are the person's. */
+  const personOf = (c: Context<Env>): string => c.get('actor') || c.get('user');
+
+  /** The person is told by mail whenever a sign-in is added or removed, when they have an address. */
+  const tell = (person: string, kind: 'identity-added' | 'identity-removed', provider: string) => {
+    const address = server.accounts.address(person);
+    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: person, provider });
+  };
+
+  app.get('/api/me/identities', (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    return c.json({ identities: identities.list(personOf(c)) } satisfies IdentitiesResponse);
+  });
+
+  // Adding asks for the password again, as adding a passkey does, under the password's limits.
+  app.post('/api/me/identities/:provider', limit, async (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    const person = server.accounts.person(personOf(c));
+    const session = c.get('session');
+    if (!person || !session) return apiError(c, 401, 'not_signed_in', 'sign in first');
+    const provider = identities.provider(c.req.param('provider'));
+    if (!provider) return unknownProvider(c);
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+    }
+    if (identities.store.hasProvider(person.id, provider.id)) return apiError(c, 409, 'identity_exists', `this account has a sign-in with ${provider.name} already; remove it first to add another`);
+    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password);
+    if (wrong) return wrong;
+    // The session may have ended while the password was checked.
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    return start(c, identities, provider, { kind: 'link', session, person: person.id });
+  });
+
+  app.delete('/api/me/identities/:id', (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    const person = personOf(c);
+    const id = c.req.param('id') ?? '';
+    const found = IDENTITY_ID.test(id) ? identities.store.byId(person, id) : null;
+    if (!found) return notFound(c);
+    // An account without a password keeps its last way in that signs in.
+    const withPassword = server.accounts.userWithPassword(person);
+    if (withPassword?.password === '' && identities.available(found) && !identities.store.forUser(person).some((other) => other.id !== found.id && identities.available(other))) {
+      return apiError(c, 409, 'last_sign_in', 'this is the last way into this account; add another first');
+    }
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    if (!identities.store.remove(person, found.id)) return notFound(c);
+    tell(person, 'identity-removed', identities.info(found).name);
+    return c.json({ ok: true });
+  });
+}

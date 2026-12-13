@@ -12,6 +12,8 @@ import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accou
 import { clearLeftoverFolders, registerAccountCheck, sweepLeftovers } from './account-stands.ts';
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
 import { Passkeys } from './passkeys.ts';
+import { Identities } from './identities.ts';
+import type { OidcRequestLimits } from './oidc.ts';
 import { AgentAccessStore } from './agent-access.ts';
 import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
@@ -215,6 +217,10 @@ export interface HubOptions {
   sleepTimes?: Partial<SleepTimes>;
   /** When the collector of snapshot files first runs after start(), and how often after (tests shorten both). */
   snapshotCollect?: { firstMs?: number; everyMs?: number };
+  /** How the hub reaches the identity providers of OIDC_FILE (tests count and break requests). */
+  oidcFetch?: typeof fetch;
+  /** The timeout and byte cap of a request to an identity provider (tests make them smaller). */
+  oidcLimits?: Partial<OidcRequestLimits>;
 }
 
 /** A revoked or replaced workspace token ends its runner's trigger stream within this time. */
@@ -435,6 +441,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Only where the administrator switched passkeys on.
     passkeys: config.passkeys
       ? new Passkeys({ db, accounts, appName: config.appName, publicOrigin: config.publicOrigin, algorithms: config.passkeys.algorithms, now: options.now, log, secret })
+      : null,
+    // Only where the administrator named a file of providers.
+    identities: config.oidc
+      ? new Identities({ db, providers: config.oidc.providers, publicOrigin: config.publicOrigin, secret, fetch: options.oidcFetch, now: options.now, requestLimits: options.oidcLimits, log })
       : null,
     records,
     // A stored snapshot is read and validated in a worker.

@@ -24,6 +24,7 @@ import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
+import { registerIdentityRoutes } from './identities-api.ts';
 import { insertCreateJob } from './provisioning.ts';
 import {
   hashPassword,
@@ -682,6 +683,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   registerCodeRoutes(app, ctx, { me });
   // Passkeys: a passkey sign-in answers as a password sign-in does.
   registerPasskeyRoutes(app, ctx, { me });
+  // Sign-in through an identity provider, a further way in beside the password.
+  registerIdentityRoutes(app, ctx);
 }
 
 /**

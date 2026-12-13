@@ -19,7 +19,7 @@ import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type
 import { maskAddress, parseAddress, type Address } from './addresses.ts';
 import { clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
 import { CHALLENGE_TTL_MS, sessionSecret, type Challenge, type CodeHub, type ResendResult, type VerifyResult } from './codes.ts';
-import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode } from './config.ts';
+import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode, type HubConfig } from './config.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { apiError } from './http.ts';
@@ -79,6 +79,26 @@ export function termsRefusal(c: Context, server: Pick<ServerParts, 'texts'>, giv
   return null;
 }
 
+/**
+ * The rule of the paths without a session that a workspace must never reach: a request that changes
+ * something carries the board's own Origin (403 `forbidden_origin`), and with TRUSTED_PROXIES set the
+ * request comes through a trusted proxy's connection (403 `not_from_workspace`).
+ */
+export function fromProxyOnly(config: HubConfig): MiddlewareHandler<Env> {
+  return async (c, next) => {
+    if (STATE_CHANGING(c.req.method) && c.req.header('origin') !== config.publicOrigin) {
+      return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
+    }
+    if (config.trustedProxies.length > 0) {
+      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
+      if (!isTrustedProxy(config.trustedProxies, socket)) {
+        return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
+      }
+    }
+    return next();
+  };
+}
+
 export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: CodeRoutesOptions): void {
   const { config } = ctx;
   if (!ctx.server) return;
@@ -108,6 +128,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ...(server.proposals ? { galleryProposals: true as const } : {}),
       // Left out on a server without terms.
       ...(server.texts.terms ? { terms: true as const } : {}),
+      // The providers of OIDC_FILE, left out while there is none.
+      ...(server.identities ? { providers: server.identities.options } : {}),
     } satisfies SigninOptions),
   );
 
@@ -123,18 +145,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
 
   // --- the rules of these paths ------------------------------------------------------------------
 
-  const fromProxy: MiddlewareHandler<Env> = async (c, next) => {
-    if (STATE_CHANGING(c.req.method) && c.req.header('origin') !== config.publicOrigin) {
-      return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
-    }
-    if (config.trustedProxies.length > 0) {
-      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
-      if (!isTrustedProxy(config.trustedProxies, socket)) {
-        return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
-      }
-    }
-    return next();
-  };
+  const fromProxy = fromProxyOnly(config);
   for (const path of ['/api/codes', '/api/codes/*', '/api/signup', '/api/signup/*', '/api/password-reset', '/api/me/address', '/api/me/address/*']) app.use(path, fromProxy);
 
   const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });

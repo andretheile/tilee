@@ -128,6 +128,8 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/password-reset' || pathname === '/api/signin/options') return 'account';
   // Signing in with a passkey; its paths are judged as POST /api/session is.
   if (pathname === '/api/signin/passkey' || pathname === '/api/signin/passkey/options') return 'account';
+  // Signing in through an identity provider, and the provider's redirect back; judged as POST /api/session is.
+  if (OIDC_SIGN_IN_PATH.test(pathname)) return 'account';
   if (OPERATOR_TEXT_PATHS.has(pathname)) return 'public';
   if (pathname.startsWith('/api/data/') || pathname === '/api/check') return 'session-or-token';
   // The data of a widget another user shares with this one: a person's, or an assistant's run in a
@@ -152,6 +154,9 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/connector' || pathname.startsWith('/api/connector/')) return 'connector';
   return 'session';
 }
+
+/** Starting a sign-in through a provider, and its callback: `/api/signin/oidc/:provider[/callback]`. */
+const OIDC_SIGN_IN_PATH = /^\/api\/signin\/oidc\/[^/]+(?:\/callback)?$/;
 
 /** The data of a widget shared with the user: `/api/shared/:owner/:widget/data`. */
 const SHARED_DATA_PATH = /^\/api\/shared\/[^/]+\/[^/]+\/data$/;

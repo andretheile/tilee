@@ -1743,6 +1743,66 @@ export interface SigninOptions {
    * every page links /terms, and making an account takes their acceptance. Left out without them.
    */
   terms?: true;
+  /**
+   * The identity providers the sign-in page offers ("Continue with <name>"), in the operator's
+   * order (OIDC_FILE). Left out while there is none.
+   */
+  providers?: OidcProviderOption[];
+}
+
+/** An identity provider as the pages see it: its id in the paths, and its name. */
+export interface OidcProviderOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * A sign-in through a provider (`POST /api/signin/oidc/:provider`) or adding one
+ * (`POST /api/me/identities/:provider`): the provider's address, which the page goes to with
+ * `location.assign`. The flow's cookie came with the answer.
+ */
+export interface OidcStartResponse {
+  url: string;
+}
+
+/**
+ * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
+ * the one place the callback sends a failure to.
+ */
+export type OidcCallbackFailure =
+  /** The person said no at the provider. */
+  | 'oidc_cancelled'
+  /** The flow is not this browser's, its answer was not right, or the provider's was refused. */
+  | 'oidc_failed'
+  /** The flow took more than 10 minutes, or its cookie is gone. */
+  | 'oidc_expired'
+  /** The provider did not answer. */
+  | 'oidc_unreachable'
+  /** Too many sign-ins from this address, or too many at once in the whole server. */
+  | 'oidc_busy'
+  /** No account uses this sign-in yet. */
+  | 'oidc_unknown'
+  | 'oidc_suspended'
+  /** Adding: another account uses this sign-in. */
+  | 'oidc_taken'
+  /** Adding: the account has a sign-in with this provider already. */
+  | 'oidc_exists';
+
+/** One way into the person's account through a provider (`GET /api/me/identities`). */
+export interface IdentityInfo {
+  id: string;
+  /** The provider's id. */
+  provider: string;
+  /** The provider's name; its id while the provider is no longer offered. */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Whether it signs in now: false once its provider was taken out of the server's list. */
+  available: boolean;
+}
+
+export interface IdentitiesResponse {
+  identities: IdentityInfo[];
 }
 
 /**
