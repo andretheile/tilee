@@ -192,6 +192,7 @@ export function MailboxSettings({ state, client }: { state: ClientState; client:
       <p className="field-hint mailbox-when">
         {t('Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).', { off: t('Off#internet level'), search: t('Search#internet level'), place: settingsPlace('agent') })}
       </p>
+      <p className="field-hint mailbox-calendar">{t('For your calendar, put the Calendar tile from the gallery on your board.')}</p>
     </div>
   );
 }

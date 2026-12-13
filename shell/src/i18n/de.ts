@@ -4412,6 +4412,7 @@ export const de = {
   'Connected. Test it to see that the server takes the sign-in.': 'Verbunden. Teste es, um zu sehen, dass der Server die Anmeldung annimmt.',
   'Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).':
     'Dein Assistent liest es in seinem Chat und in Routinen, solange sein Internet auf „{off}“ oder „{search}“ steht ({place}).',
+  'For your calendar, put the Calendar tile from the gallery on your board.': 'Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.',
   'The mailbox can be read.': 'Das Postfach lässt sich lesen.',
   'The workspace did not say why.': 'Der Arbeitsbereich hat nicht gesagt, warum.',
   'The workspace did not remove it.': 'Der Arbeitsbereich hat es nicht entfernt.',

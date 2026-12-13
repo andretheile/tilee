@@ -102,6 +102,7 @@ test.describe('switched on', () => {
     await expect(body.locator(':scope > *').first()).toHaveAttribute('data-testid', 'mailbox-vendors');
     await expect(body.getByLabel('App password')).toHaveCount(0);
     await expect(body).toContainText('Your assistant reads it in its chat and in routines, while its internet is “Off” or “Search” (Settings, Models and internet).');
+    await expect(body.locator('.mailbox-calendar')).toHaveText('For your calendar, put the Calendar tile from the gallery on your board.');
     await shot(page, 'mailbox-claude-folded-1440');
     await body.getByRole('button', { name: 'Connect here anyway' }).click();
     await expect(body.getByLabel('App password')).toBeVisible();
@@ -264,6 +265,7 @@ test.describe('switched on', () => {
     await expect(dialog.getByRole('heading', { level: 2, name: 'Postfach' })).toBeVisible();
     const body = dialog.locator('.mailbox-settings');
     await expect(body.locator('.mailbox-vendor')).toHaveText('Codex bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.');
+    await expect(body.locator('.mailbox-calendar')).toHaveText('Für deinen Kalender setz die Kachel „Kalender“ aus der Galerie auf dein Board.');
     const form = body.locator('form.mailbox-form');
     await form.getByLabel('Anbieter').selectOption('webde');
     await expect(form.locator('.mailbox-first')).toHaveText('web.de: Schalte zuerst den IMAP-Zugriff in den Einstellungen deines web.de-Postfachs ein.');

@@ -9089,7 +9089,8 @@ pre.routine-change-before {
   color: var(--board-muted);
 }
 
-.mailbox-when {
+.mailbox-when,
+.mailbox-calendar {
   margin: 0;
 }
 
