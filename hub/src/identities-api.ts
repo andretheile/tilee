@@ -123,8 +123,6 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     const carried = getCookie(c, cookieName);
     // The flow ends here, whatever comes of it: its cookie goes with this answer.
     clearFlowCookie(c);
-    const client = clientKey(c, config);
-    if (!identities.limits.callbacks.take(client)) return failed(c, 'oidc_busy');
     const provider = identities.provider(c.req.param('provider'));
     if (!provider) return failed(c, 'oidc_failed');
     const flow = identities.flows.read(carried);
@@ -132,6 +130,10 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (flow === null || flow.provider !== provider.id) return failed(c, 'oidc_failed');
     const state = c.req.query('state');
     if (state === undefined || !safeEqual(state, flow.state)) return failed(c, 'oidc_failed');
+    // Counted only for a flow of the hub's own: a request without one costs an HMAC and is answered at
+    // once, so that nobody spends the allowance of an address that many people share.
+    const client = clientKey(c, config);
+    if (!identities.limits.callbacks.take(client)) return failed(c, 'oidc_busy');
     // The provider's own answer of a failure, with the flow's state: only its code is looked at.
     const error = c.req.query('error');
     if (error !== undefined) return failed(c, error === 'access_denied' ? 'oidc_cancelled' : 'oidc_failed');

@@ -113,7 +113,7 @@ export class OidcFlows {
   }
 }
 
-/** Flows started per client address in 15 minutes, and callbacks answered. */
+/** Flows started per client address in 15 minutes, and callbacks of a valid flow answered. */
 const OIDC_TRIES = 30;
 const OIDC_WINDOW_MS = 15 * 60_000;
 /** Token exchanges at once in the whole hub, as the password's 2 hashes. */
@@ -125,7 +125,8 @@ const OIDC_EXCHANGES = 2;
  *
  * - `starts`: flows started without a session, per client address, bounded by refusing as the
  *   password's (a known limit: 10,000 addresses inside their window keep new ones out).
- * - `callbacks`: callbacks per client address, the same way.
+ * - `callbacks`: callbacks per client address, the same way, counted only once the flow's cookie
+ *   passed its checks (a request without a flow of the hub's own spends no address's allowance).
  * - `exchanges`: token exchanges at once, in the whole hub; more are refused at once.
  *
  * Adding an identity in a session asks for the password, under the password's own limits.

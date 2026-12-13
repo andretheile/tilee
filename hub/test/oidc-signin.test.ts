@@ -388,14 +388,23 @@ describe('the cookie, the limits and the proxy', () => {
     expect((await browser.api('POST', '/api/me/identities/nobody', { password: PASSWORD })).body.error.code).toBe('unknown_provider');
   });
 
-  it('the limits: 30 starts and 30 callbacks per client address in 15 minutes, and 2 token exchanges at once', async () => {
+  it('the limits: 30 starts and 30 callbacks of a valid flow per client address in 15 minutes, and 2 token exchanges at once', async () => {
     const standIn = await setUp();
     const browser = w().browser();
     for (let i = 0; i < 30; i++) expect((await startSignIn(browser)).status).toBe(200);
     const refused = await startSignIn(browser);
     expect([refused.status, refused.body.error.code, refused.headers.get('retry-after') !== null]).toEqual([429, 'too_many_attempts', true]);
-    for (let i = 0; i < 30; i++) expect(where(await callback(browser, '/api/signin/oidc/example/callback?code=x&state=y'))).not.toEqual(failed('oidc_busy'));
-    expect(where(await callback(browser, '/api/signin/oidc/example/callback?code=x&state=y'))).toEqual(failed('oidc_busy'));
+    // Callbacks without a flow of the hub's own spend nothing of the address's allowance.
+    const shared = w().browser();
+    for (let i = 0; i < 100; i++) expect(where(await callback(shared, '/api/signin/oidc/example/callback?code=x&state=y'))).toEqual(failed('oidc_expired'));
+    // Flows started elsewhere, their callbacks all from one address: the 31st is refused.
+    for (let i = 0; i < 31; i++) {
+      const starter = w().browser();
+      const started = await startSignIn(starter);
+      shared.cookies.set('board_oidc', flowCookie(starter)!);
+      const answer = where(await callback(shared, await standIn.visit(started.body.url)));
+      expect([i, answer]).toEqual([i, i < 30 ? failed('oidc_unknown') : failed('oidc_busy')]);
+    }
     // Three flows at the token endpoint at once, which does not answer: the third is refused at once.
     const flows = await Promise.all(
       [0, 1, 2].map(async () => {
