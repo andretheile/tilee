@@ -19,11 +19,24 @@ export interface StarterManifest {
   size: { w: number; h: number };
   dataVersion: number;
   tags: string[];
-  refresh?: { command: string; every: string };
+  refresh?: { command: string; every: string; secrets?: string[] };
+  /** A connect script, `./connect.<ext>`. */
+  connect?: { command: string; secrets?: string[] };
+  /** The set-up steps; their titles are in each language's `steps`. */
+  setup?: { id: string; does: string }[];
   /** Made to know the people it is shared with. */
   people?: true;
-  en: { title: string; description: string };
-  de: { title: string; description: string };
+  en: StarterText;
+  de: StarterText;
+}
+
+export interface StarterText {
+  title: string;
+  description: string;
+  /** The connect button's title, with a connect script. */
+  connect?: string;
+  /** Each set-up step's title, by its id. */
+  steps?: Record<string, string>;
 }
 
 export interface Starter {
@@ -33,7 +46,8 @@ export interface Starter {
   strings: Record<Language, Record<string, string>>;
   html: string;
   examples: Record<Language, unknown>;
-  script: { file: string; text: string } | null;
+  /** The refresh's script, then the connect's. */
+  scripts: { file: string; text: string }[];
 }
 
 export interface DirOption {
@@ -52,6 +66,7 @@ export declare function listStarters(options?: DirOption): string[];
 export declare function loadStarter(name: string, options?: DirOption): Starter;
 export declare function renderStarter(name: string, lang: Language, options?: StarterOption): string;
 export declare function starterWidgetJson(name: string, lang: Language, options?: StarterOption & { appName?: string }): Record<string, unknown>;
+export declare function renderScript(text: string, lang: Language): string;
 export declare function starterExample(name: string, lang: Language, options?: StarterOption & DayOption): unknown;
 export declare function takeStarter(
   name: string,
