@@ -9039,6 +9039,55 @@ pre.routine-change-before {
   }
 }
 
+/* ---------------------------------------------------------------- the mailbox */
+
+/* The vendor's own way first: one quiet line per agent signed in, on a hairline. */
+.mailbox-vendors {
+  display: grid;
+  gap: 6px;
+}
+
+.mailbox-vendor {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  font-size: var(--fs-m);
+}
+
+.mailbox-vendor a {
+  white-space: nowrap;
+}
+
+.mailbox-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mailbox-form .input {
+  height: 34px;
+  font-size: var(--fs-m);
+}
+
+.mailbox-mono {
+  font-family: var(--mono);
+}
+
+.mailbox-server {
+  margin: 0;
+}
+
+.mailbox-row .secret-head > svg {
+  flex: none;
+  color: var(--board-muted);
+}
+
+.mailbox-when {
+  margin: 0;
+}
+
 /* A tile whose refresh script ran without a secret it declares. */
 .tile-missing-secrets {
   align-items: center;

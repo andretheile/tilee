@@ -4389,4 +4389,63 @@ export const de = {
     'Speichere das Token auf dem Computer zu Hause, in einer Kopie dieses Repositorys, in der Datei connector-token neben compose.connector.yaml, nur für dich lesbar. Starte den Connector dann mit diesem Befehl:',
   'It needs Docker there. docker/README.md, section “A connector at home”, says each step.':
     'Dafür braucht es dort Docker. docker/README.md, Abschnitt „A connector at home“, nennt jeden Schritt.',
+  // --- the mailbox (Settings, Mailbox) ---
+  Mailbox: 'Postfach',
+  'Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.':
+    'Deine E-Mail, damit dein Assistent und seine Routinen sie in deinem Arbeitsbereich lesen. Nur lesen: Nichts wird gesendet, verschoben oder gelöscht.',
+  'mail inbox IMAP Gmail calendar#search': 'E-Mail Mail Posteingang IMAP Gmail Kalender',
+  'Claude Code brings your mail and calendar from your Claude account. That is the better way: connect them at claude.ai, allow the tools that read, and leave sending and deleting on ‘ask’.':
+    'Claude Code bringt deine E-Mail und deinen Kalender aus deinem Claude-Konto mit. Das ist der bessere Weg: Verbinde sie auf claude.ai, erlaube die Werkzeuge, die lesen, und lass Senden und Löschen auf „fragen“.',
+  'Connectors at claude.ai': 'Connectors auf claude.ai',
+  '{agent} does not bring your mail. Connect your mailbox here.': '{agent} bringt deine E-Mail nicht mit. Verbinde dein Postfach hier.',
+  'Connect here anyway': 'Trotzdem hier verbinden',
+  'Your workspace needs an update before it can keep a mailbox: it does not yet keep it out of your agent’s reach. Ask your administrator to update it.':
+    'Dein Arbeitsbereich braucht ein Update, bevor er ein Postfach aufbewahren kann: Er hält es noch nicht von deinem Agenten fern. Bitte deinen Admin, ihn zu aktualisieren.',
+  'Your workspace has not said whether it can keep a mailbox, which means it needs an update. Ask your administrator to update it.':
+    'Dein Arbeitsbereich hat nicht gesagt, ob er ein Postfach aufbewahren kann; das heißt, er braucht ein Update. Bitte deinen Admin, ihn zu aktualisieren.',
+  'Your workspace is offline. Start it, and its mailbox shows here.': 'Dein Arbeitsbereich ist offline. Starte ihn, dann erscheint sein Postfach hier.',
+  'Your workspace is waking. What you do here waits for it a moment.': 'Dein Arbeitsbereich wacht auf. Was du hier tust, wartet einen Moment auf ihn.',
+  'Your workspace is offline. To connect, test or remove the mailbox, start it.': 'Dein Arbeitsbereich ist offline. Starte ihn, um das Postfach zu verbinden, zu testen oder zu entfernen.',
+  'Your workspace is starting. The mailbox can be connected in a moment.': 'Dein Arbeitsbereich startet gerade. Das Postfach lässt sich gleich verbinden.',
+  'The mailbox is removed from your workspace.': 'Das Postfach ist aus deinem Arbeitsbereich entfernt.',
+  'Connected. Test it to see that the server takes the sign-in.': 'Verbunden. Teste es, um zu sehen, dass der Server die Anmeldung annimmt.',
+  'Your assistant reads it in its chat and in routines, while its internet is “{off}” or “{search}” ({place}).':
+    'Dein Assistent liest es in seinem Chat und in Routinen, solange sein Internet auf „{off}“ oder „{search}“ steht ({place}).',
+  'The mailbox can be read.': 'Das Postfach lässt sich lesen.',
+  'The workspace did not say why.': 'Der Arbeitsbereich hat nicht gesagt, warum.',
+  'The workspace did not remove it.': 'Der Arbeitsbereich hat es nicht entfernt.',
+  'The workspace did not take it.': 'Der Arbeitsbereich hat es nicht angenommen.',
+  'Connected {when}, port 993 with TLS': 'Verbunden {when}, Port 993 mit TLS',
+  'Test#mailbox': 'Testen',
+  'The mail server refused the user name or password. Nothing is tried until you enter them anew below.':
+    'Der Mailserver hat den Benutzernamen oder das Passwort abgelehnt. Nichts wird versucht, bis du sie unten neu eingibst.',
+  'Trying the mailbox once. This takes up to half a minute.': 'Das Postfach wird einmal versucht. Das dauert bis zu einer halben Minute.',
+  'Remove the mailbox?': 'Postfach entfernen?',
+  'Remove the mailbox? Your workspace forgets the user name and the password, and your assistant can no longer read your mail.':
+    'Postfach entfernen? Dein Arbeitsbereich vergisst den Benutzernamen und das Passwort, und dein Assistent kann deine E-Mail nicht mehr lesen.',
+  'Enter the sign-in anew': 'Anmeldung neu eingeben',
+  'Connect a mailbox in its place': 'Ein Postfach an seiner Stelle verbinden',
+  'Connect your mailbox': 'Dein Postfach verbinden',
+  Provider: 'Anbieter',
+  'Other: type the server': 'Anderer: Server eingeben',
+  'Outlook.com: not possible yet': 'Outlook.com: noch nicht möglich',
+  'Outlook.com is not possible yet: Microsoft takes no passwords for it.': 'Outlook.com ist noch nicht möglich: Microsoft nimmt dafür keine Passwörter an.',
+  'Mail server (IMAP)': 'Mailserver (IMAP)',
+  'Port 993 with TLS, and no other.': 'Port 993 mit TLS, kein anderer.',
+  'Server {server}, port 993 with TLS.': 'Server {server}, Port 993 mit TLS.',
+  'User name': 'Benutzername',
+  'Usually your mail address': 'Meist deine E-Mail-Adresse',
+  'App password': 'App-Passwort',
+  'Gmail takes an app password here, not your Google password. Make one in your Google account (it needs 2-Step Verification):':
+    'Gmail nimmt hier ein App-Passwort, nicht dein Google-Passwort. Leg eins in deinem Google-Konto an (dafür braucht es die Bestätigung in zwei Schritten):',
+  'iCloud takes an app-specific password here, not your Apple Account password. Make one at your Apple Account, under Sign-In and Security:':
+    'iCloud nimmt hier ein app-spezifisches Passwort, nicht das Passwort deines Apple Accounts. Leg eins in deinem Apple Account an, unter „Anmeldung und Sicherheit“:',
+  'This password can also delete and send mail and reset other accounts of yours. Here it is only used to read: by your assistant and its routines, in your workspace. Text in a mail can try to talk the assistant into things; it is told never to follow it.':
+    'Mit diesem Passwort lassen sich auch E-Mails löschen und senden und andere Konten von dir zurücksetzen. Hier wird es nur zum Lesen verwendet: von deinem Assistenten und seinen Routinen, in deinem Arbeitsbereich. Text in einer E-Mail kann versuchen, den Assistenten zu etwas zu überreden; er hat die Anweisung, dem nie zu folgen.',
+  'It goes sealed from this page to your workspace; the hub passes it on and cannot read it, and nobody can see it here again.':
+    'Es geht verschlüsselt von dieser Seite zu deinem Arbeitsbereich; der Hub reicht es weiter und kann es nicht lesen, und niemand kann es hier wieder sehen.',
+  'The mail server is a host name, such as imap.example.org.': 'Der Mailserver ist ein Hostname, etwa imap.example.org.',
+  'Your workspace needs an update before it can keep a mailbox. Nothing was sent.': 'Dein Arbeitsbereich braucht ein Update, bevor er ein Postfach aufbewahren kann. Nichts wurde gesendet.',
+  'Your board has no workspace, and a mailbox is read in one.': 'Dein Board hat keinen Arbeitsbereich, und ein Postfach wird in einem gelesen.',
+  'The user name and the password may have at most 4 KB together.': 'Benutzername und Passwort dürfen zusammen höchstens 4 KB haben.',
 } as const satisfies Record<string, string>;

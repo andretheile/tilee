@@ -31,6 +31,7 @@ function servers(): SigninOptions[] {
               for (const privacy of [true, false])
                 for (const imprint of [true, false])
                   for (const proposals of [true, false])
+                  for (const mailboxes of [true, false])
                   out.push({
                     addresses: codes,
                     codes,
@@ -45,6 +46,7 @@ function servers(): SigninOptions[] {
                     ...(telegram ? { telegram: true as const } : {}),
                     ...(pages ? { pages: true as const } : {}),
                     ...(proposals ? { galleryProposals: true as const } : {}),
+                    ...(mailboxes ? { mailboxes: true as const } : {}),
                   });
   return out;
 }
@@ -114,8 +116,8 @@ describe('the parts', () => {
 
 describe('true for this server', () => {
   const words = {
-    en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
-    de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
+    en: { unknown: /if your server|where your server/i, telegram: /telegram/i, mail: /mail/i, mailbox: /mailbox/i, passkey: /passkey/i, imprint: /imprint/i, privacy: /privacy notice/i },
+    de: { unknown: /wenn dein Server|wo dein Server/i, telegram: /telegram/i, mail: /e-mail/i, mailbox: /postfach/i, passkey: /passkey/i, imprint: /impressum/i, privacy: /datenschutz/i },
   };
 
   it('leaves out what the server does not offer, and never says "if your server offers it" where the page knows', () => {
@@ -127,7 +129,9 @@ describe('true for this server', () => {
         const said = `${name} on ${JSON.stringify(options)}`;
         expect(all, said).not.toMatch(words[language].unknown);
         if (!options.telegram) expect(all, said).not.toMatch(words[language].telegram);
-        if (!options.codes) expect(all, said).not.toMatch(words[language].mail);
+        // Mail is spoken of where the server sends it, or where a mailbox can be connected.
+        if (!options.codes && !options.mailboxes) expect(all, said).not.toMatch(words[language].mail);
+        expect(words[language].mailbox.test(all), `${said}: the mailbox`).toBe(options.mailboxes === true);
         if (!options.passkeys) expect(all, said).not.toMatch(words[language].passkey);
         // Where help ends, it points to the operator through the imprint, where there is one.
         expect(words[language].imprint.test(all), `${said}: the imprint`).toBe(options.imprint);

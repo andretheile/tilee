@@ -46,6 +46,8 @@ export interface HelpFacts {
   managedOnRequest: boolean | null;
   /** Passkeys are on. */
   passkeys: boolean | null;
+  /** A person can connect a mailbox for the assistant to read in the workspace (MAILBOXES). */
+  mailboxes: boolean | null;
   /** Accounts can have a page (PAGES). */
   pages: boolean | null;
   /** The server has a privacy notice. */
@@ -67,6 +69,7 @@ export const UNKNOWN_FACTS: HelpFacts = {
   ownComputer: null,
   managedOnRequest: null,
   passkeys: null,
+  mailboxes: null,
   pages: null,
   privacy: null,
   imprint: null,
@@ -87,6 +90,7 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     ownComputer: options.workspaceMode === 'byo' || options.workspaceMode === 'hybrid',
     managedOnRequest: options.workspaceMode === 'hybrid',
     passkeys: options.passkeys === true,
+    mailboxes: options.mailboxes === true,
     pages: options.pages === true,
     privacy: options.privacy,
     imprint: options.imprint,
@@ -100,7 +104,7 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   tiles: [],
   gallery: ['galleryProposals'],
   arranging: [],
-  agent: ['ownComputer'],
+  agent: ['ownComputer', 'mailboxes'],
   chats: [],
   now: ['mail', 'telegram'],
   sharing: ['pages'],
