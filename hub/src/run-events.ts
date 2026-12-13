@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 import { ACTIVITY_MAX, REVERTED_MAX, REVERTED_PATH_MAX, RUN_INTERNET_NOTE_MAX, type RunEvent } from './chat.ts';
-import { MODEL_NAME_MAX } from './shared/model-names.ts';
+import { MODEL_NAME_MAX } from '@tilee/rules/model-names';
 import { INTERNET_LEVELS, saidOf } from './shared/types.ts';
 
 const SHA = /^[0-9a-f]{4,64}$/;

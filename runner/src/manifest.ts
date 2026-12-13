@@ -9,7 +9,7 @@ import type { RepoFiles } from './repo-files.ts';
 import { MAX_SECRETS, secretNameProblem } from './secrets.ts';
 import { projectNameProblem } from './projects.ts';
 import type { ExecUser } from './exec.ts';
-import { readAsk, type JobAsk } from './job-ask.ts';
+import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {

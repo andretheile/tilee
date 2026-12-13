@@ -609,14 +609,14 @@ describe('the stand-in model\'s route for the Antigravity CLI (fixtures/stand-in
 });
 
 describe('what the CLI\'s file tools wrote, made writable for the group (board-agy-share)', () => {
-  /** board_share.main with the given tops and arguments, and with `patch` (Python) applied first. */
+  /** board-agy-share's main with the given tops and arguments, and with `patch` (Python) applied first. */
   const share = (tops: string[], args: string[], patch = '') => {
     const code = [
-      'import json, os, sys',
-      `sys.path.insert(0, ${JSON.stringify(EXEC)})`,
-      'import board_share as b',
+      'import importlib.machinery, importlib.util, json, os, sys',
+      `loader = importlib.machinery.SourceFileLoader('board_agy_share', ${JSON.stringify(path.join(EXEC, 'board-agy-share'))})`,
+      'b = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader)); loader.exec_module(b)',
       patch,
-      `sys.exit(b.main('board-agy-share', ${JSON.stringify([...tops.flatMap((t) => ['--top', t]), ...args])}))`,
+      `sys.exit(b.main(${JSON.stringify([...tops.flatMap((t) => ['--top', t]), ...args])}))`,
     ].join('\n');
     const r = spawnSync(python, ['-I', '-B', '-c', code], { encoding: 'utf8' });
     return { code: r.status, out: r.stdout ? (JSON.parse(r.stdout) as { changed: number; skipped: Record<string, number> }) : null, err: r.stderr };

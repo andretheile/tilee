@@ -1,13 +1,10 @@
 // The request a workspace's runner sends the hub about a project: the one description of its
 // fields and their bounds, for both kinds of project (a repository at a commit, or packages from
-// PyPI named by a lock), and of the lock itself. It is kept in two copies that a test
-// holds byte for byte equal, because the runner's image cannot import the hub's code:
+// PyPI named by a lock), and of the lock itself. One file that both import (the workspace package
+// @tilee/rules): the hub checks with it what a runner sends, the runner checks what it sends
+// before it goes, and the mock hub of the runner's tests checks with it too.
 //
-//   hub/src/shared/project-request.ts    the hub's check of what a runner sends
-//   runner/src/project-request.ts        what the runner sends, checked before it goes; the mock
-//                                        hub of the runner's tests checks with it too
-//
-// No imports: both copies must run where they are.
+// No imports: Node runs it as it is in the hub's image and in a workspace's.
 
 export const PROJECT_REQUEST_MAX_BYTES = 256 * 1024;
 const PROJECT_REQUEST_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;

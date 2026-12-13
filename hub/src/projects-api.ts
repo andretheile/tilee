@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { workspaceStatus, type HubContext } from './context.ts';
 import { apiError, readBody } from './http.ts';
-import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from './shared/project-request.ts';
+import { PROJECT_REQUEST_MAX_BYTES, hiddenCharacterIn, projectRequestProblem, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { PROJECT_COMMIT_PATTERN, PROJECT_SLOTS, projectNameProblem, type ProjectsResponse } from './shared/types.ts';
 
 const REQUEST_ID = /^[0-9a-f-]{36}$/;
@@ -113,7 +113,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     async (c) => {
       const refused = runnerOnly(c);
       if (refused) return refused;
-      // One description of the request, shared with the runner (shared/project-request.ts).
+      // One description of the request, shared with the runner (rules/project-request.ts).
       let raw: unknown;
       try {
         raw = await c.req.json();

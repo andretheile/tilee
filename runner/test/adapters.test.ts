@@ -18,7 +18,7 @@ import { agyShortModel, antigravityAdapter, parseAgyModels } from '../src/agents
 import { classifyText, describeTool, parseVersion } from '../src/agents/common.ts';
 import { MANUAL_HEADING } from '../src/agents/claude.ts';
 import { ADAPTERS } from '../src/agents/index.ts';
-import { MODEL_LIST_MAX } from '../src/model-names.ts';
+import { MODEL_LIST_MAX } from '@tilee/rules/model-names';
 import type { Adapter, CommandResult, ParsedEvent, RunCommand } from '../src/agents/types.ts';
 import { RUNNER_DIR } from './helpers.ts';
 

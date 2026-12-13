@@ -3,12 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isModelName, MODEL_NAME_MAX, modelNameProblem } from '../src/model-names.ts';
+import { isModelName, MODEL_NAME_MAX, modelNameProblem } from '@tilee/rules/model-names';
 import { agentWorkspace, call, signIn, startAgentRunner } from './agents-helpers.ts';
-import { RUNNER_DIR, cleanupTmp } from './helpers.ts';
+import { cleanupTmp } from './helpers.ts';
 import { MockHub } from './mock-hub.ts';
 
-const ROOT = path.resolve(RUNNER_DIR, '..');
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
   for (const fn of cleanups.splice(0).reverse()) await fn();
@@ -33,10 +32,6 @@ describe('model names, one rule in the hub and the runner', () => {
     }
     expect(isModelName('opencode', `a/${'b'.repeat(MODEL_NAME_MAX - 2)}`)).toBe(true);
     expect(modelNameProblem('opencode', `a/${'b'.repeat(MODEL_NAME_MAX - 1)}`)).toBe('length');
-  });
-
-  it('the hub\'s copy is this file, byte for byte', () => {
-    expect(fs.readFileSync(path.join(ROOT, 'hub', 'src', 'shared', 'model-names.ts'), 'utf8')).toBe(fs.readFileSync(path.join(RUNNER_DIR, 'src', 'model-names.ts'), 'utf8'));
   });
 });
 

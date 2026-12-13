@@ -34,28 +34,16 @@ import re
 import stat
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from board_fs import DIR_FLAGS, Refused, mounted  # noqa: E402
+
 MAX_SIZE = 25 * 1024 * 1024
-DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 FOLDER_MODE = 0o2755
 FILE_MODE = 0o644
 NAME_CHARS = 100
 NAME_BYTES = 240
 DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 CHUNK = 1 << 20
-
-
-class Refused(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-
-
-def mounted(path):
-    try:
-        with open('/proc/self/mountinfo') as f:
-            return any(len(line.split()) > 4 and line.split()[4] == path for line in f)
-    except OSError:
-        return False
 
 
 def files_group():

@@ -53,6 +53,7 @@ import time
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import board_exec  # noqa: E402  (disk_use)
+from board_fs import Refused  # noqa: E402
 
 COMMIT = re.compile(r'^[0-9a-f]{40}([0-9a-f]{24})?$')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
@@ -87,13 +88,6 @@ ARGS_MAX = PACKAGE_LOCK_MAX_BYTES + 64 * 1024
 LOCK_FILES = ('requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml')
 LICENCE_NAMES = re.compile(r'^(licen[cs]e|copying|unlicen[cs]e)([.-][a-z0-9.-]+)?$', re.I)
 GIT_ENV_KEEP = ('PATH', 'LANG')
-
-
-class Refused(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 def answer(obj):
@@ -546,7 +540,7 @@ def licence(stage, commit, env, clock, names):
 
 # What no text from a repository shows as it is (Unicode's control
 # and format characters, the line and paragraph separators, the tag characters), range for range the
-# list HIDDEN_RANGES of hub/src/shared/project-request.ts (runner/test/projects-hub.test.ts holds them equal).
+# list HIDDEN_RANGES of rules/project-request.ts (runner/test/projects-hub.test.ts holds them equal).
 HIDDEN = [
     (0x0000, 0x001f), (0x007f, 0x009f), (0x00ad, 0x00ad), (0x0600, 0x0605), (0x061c, 0x061c), (0x06dd, 0x06dd),
     (0x070f, 0x070f), (0x0890, 0x0891), (0x08e2, 0x08e2), (0x180e, 0x180e), (0x200b, 0x200f), (0x2028, 0x202e),
@@ -576,7 +570,7 @@ def card_text(text):
     """
     A text of the repository's own that is shown whole (the lock
     files' change, a project's diff): every hidden character but a line feed and a tab written out as
-    its code, as hub/src/shared/project-request.ts's cleanCardText does.
+    its code, as rules/project-request.ts's cleanCardText does.
     """
     return HIDDEN_IN_TEXT.sub(lambda m: '<U+%04X>' % ord(m.group(0)), text)
 
@@ -1180,7 +1174,7 @@ def op_lock(args):
 # --------------------------------------------------------------------------- packages from PyPI
 
 SHA256_HEX = re.compile(r'^[0-9a-f]{64}$')
-# One line of a lock, as PACKAGE_LOCK_LINE of the request's description (hub/src/shared/project-request.ts).
+# One line of a lock, as PACKAGE_LOCK_LINE of the request's description (rules/project-request.ts).
 PACKAGE_LOCK_LINE = re.compile(r'^([A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?)==([A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?)((?: --hash=sha256:[0-9a-f]{64})+)$')
 
 

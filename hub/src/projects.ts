@@ -18,7 +18,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
-import { packageKey, packageLock, type LockedPackage, type PackagesRequestBody, type ProjectRequestBody, type RepositoryRequestBody } from './shared/project-request.ts';
+import { packageKey, packageLock, type LockedPackage, type PackagesRequestBody, type ProjectRequestBody, type RepositoryRequestBody } from '@tilee/rules/project-request';
 import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
 import { PROJECT_SLOTS } from './shared/types.ts';
 import type { TriggerHub } from './triggers.ts';

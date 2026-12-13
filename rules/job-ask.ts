@@ -1,8 +1,7 @@
 // A job's one question: `ask` in a job of widget.json, which the person answers where the job is
-// started. The answer reaches the job's script as the environment variable BOARD_JOB_INPUT. The hub
-// (hub/src/shared/job-ask.ts) and the runner (runner/src/job-ask.ts) each have this file, the same
-// byte for byte (runner/test/job-ask.test.ts compares them), so that the hub, the page and the
-// runner read a question and check an answer alike, and a job's digest holds the question as both
+// started. The answer reaches the job's script as the environment variable BOARD_JOB_INPUT. The hub,
+// the page and the runner all import this one file (the workspace package @tilee/rules), so that
+// they read a question and check an answer alike, and a job's digest holds the question as both
 // write it.
 //
 //   { "label": "How far back", "type": "choice", "default": "730",

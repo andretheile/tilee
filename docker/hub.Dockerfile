@@ -30,7 +30,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY runner/package.json runner/
+COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --filter @tilee/hub... --filter @tilee/shell...
+COPY rules/ rules/
 COPY hub/ hub/
 COPY shell/ shell/
 # The gallery's starters and ideas and the one program that renders them: the hub imports
@@ -51,6 +53,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY runner/package.json runner/
+COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --prod --filter @tilee/hub
 
 # ---------------------------------------------------------------- the hub
@@ -70,6 +73,9 @@ COPY --from=deps /app/hub/node_modules hub/node_modules
 COPY --from=build /src/package.json package.json
 COPY --from=build /src/hub/package.json hub/package.json
 COPY --from=build /src/hub/dist hub/dist
+# The rules the hub shares with the runner (the workspace package @tilee/rules, which
+# hub/node_modules/@tilee/rules links to): TypeScript that Node runs as it is.
+COPY --from=build /src/rules rules
 COPY --from=build /src/shell/dist shell/dist
 COPY --from=build /src/gallery gallery
 # The folder of the provisioner's socket: the hub's user owns

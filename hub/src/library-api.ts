@@ -35,7 +35,7 @@ import { isHubNativeBoard, takeIntoHubBoard } from './hub-board.ts';
 import { isProtected } from './context.ts';
 import { entryProjectView, projectYes } from './projects.ts';
 import { say } from './said.ts';
-import { takeFilesProblem, takeHasScript } from './shared/board-rules.ts';
+import { takeFilesProblem, takeHasScript } from '@tilee/rules/board-rules';
 import { orderedProblems, readCopy, runnerProblemsOf, scanKey, type JudgedCopy, type ProjectLookup, type ReadCopy } from './library-check.ts';
 import { BusyError, type HubWorkers } from './workers.ts';
 import { RateLimiter } from './limiter.ts';
@@ -60,7 +60,7 @@ import { contributionFiles, creditProblem, ideaInputOf, ideaPath, IDEA_NAME_PATT
 import { projectFolderFiles, projectPath, purposeProblem } from './gallery-project.ts';
 import { PROPOSAL_LIMITS, projectInputOf, proposalHash, type StoredProject } from './gallery-proposals.ts';
 import { lockSha256 } from './projects.ts';
-import { packageKey, packageLock } from './shared/project-request.ts';
+import { packageKey, packageLock } from '@tilee/rules/project-request';
 import { storedZip } from './zip.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { noteTake } from './people.ts';

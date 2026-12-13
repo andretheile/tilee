@@ -61,7 +61,9 @@ import stat
 import sys
 import time
 
-DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from board_fs import DIR_FLAGS, Refused  # noqa: E402
+
 KEPT = 'kept'
 INCOMING = '.incoming'
 LEDGER = '.kept.jsonl'
@@ -76,12 +78,6 @@ PAGE_MAX = 200
 LEDGER_COMPACT_BYTES = 4 * 1024 * 1024
 # How long a writer of the ledger waits for its lock (only the runner's own processes take it).
 LOCK_WAIT_SECONDS = 5.0
-
-
-class Refused(Exception):
-    def __init__(self, code, message):
-        super().__init__(message)
-        self.code = code
 
 
 def answer(obj):
