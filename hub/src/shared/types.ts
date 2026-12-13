@@ -1793,7 +1793,7 @@ export interface IdentityInfo {
   id: string;
   /** The provider's id. */
   provider: string;
-  /** The provider's name; its id while the provider is no longer offered. */
+  /** The provider's name; its id while the server does not offer the provider. */
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
