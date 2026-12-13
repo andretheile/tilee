@@ -147,10 +147,12 @@ export function codeChallenge(verifier: string): string {
 }
 
 /**
- * Whether an endpoint of a discovery document is one the hub sends to: https, or http on this machine
- * for a test's stand-in (the rule the issuer has); never with credentials or a fragment.
+ * Whether an endpoint of a discovery document is one the hub sends to: https; http on this machine
+ * only when the configured issuer itself is plain http on this machine, a test's stand-in, so that
+ * the document of an https issuer can never send the secret or a code over plain http. Never with
+ * credentials or a fragment.
  */
-function endpointFits(raw: unknown): raw is string {
+function endpointFits(raw: unknown, issuer: string): raw is string {
   if (typeof raw !== 'string' || raw.length > 2048) return false;
   let url: URL;
   try {
@@ -160,7 +162,7 @@ function endpointFits(raw: unknown): raw is string {
   }
   if (url.username || url.password || url.hash || raw.includes('#')) return false;
   if (url.protocol === 'https:') return url.hostname !== '';
-  return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
+  return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost') && issuer.startsWith('http:');
 }
 
 /** A request to the provider. */
@@ -315,7 +317,7 @@ export class OidcClient {
     // Exactly the configured issuer, letter for letter: a trailing slash is another issuer.
     if (json.issuer !== issuer) throw new OidcError('discovery_issuer');
     const { authorization_endpoint: authorization, token_endpoint: token, jwks_uri: jwks, id_token_signing_alg_values_supported: algorithms } = json;
-    if (!endpointFits(authorization) || !endpointFits(token) || !endpointFits(jwks)) throw new OidcError('discovery_endpoint');
+    if (!endpointFits(authorization, issuer) || !endpointFits(token, issuer) || !endpointFits(jwks, issuer)) throw new OidcError('discovery_endpoint');
     if (!Array.isArray(algorithms) || !algorithms.every((a) => typeof a === 'string')) throw new OidcError('discovery');
     const document: OidcDiscovery = { authorizationEndpoint: authorization, tokenEndpoint: token, jwksUri: jwks, algorithms: algorithms as string[] };
     this.#discovery = { document, fetchedAt: this.#now() };

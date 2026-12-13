@@ -283,6 +283,22 @@ describe('the discovery document and the requests', () => {
     expect(await check(standIn.idToken(good()))).toBe('discovery_endpoint');
   });
 
+  it('an https issuer: every endpoint of its discovery document must be https, none on plain http of this machine', async () => {
+    const issuer = 'https://id.example.org';
+    // The issuer's own answers, made here: nothing leaves this process.
+    const withEndpoints = (endpoint: string): typeof fetch => async () =>
+      Response.json({ issuer, authorization_endpoint: `${endpoint}/authorize`, token_endpoint: `${endpoint}/token`, jwks_uri: `${endpoint}/jwks`, id_token_signing_alg_values_supported: ['RS256'] });
+    const flow = { state: 's'.repeat(43), nonce: NONCE, verifier: 'v'.repeat(43), redirectUri: 'https://board.example.org/api/signin/oidc/example/callback' };
+    const at = (endpoint: string) => {
+      const c = new OidcClient({ provider: { ...standIn.provider(), issuer }, fetch: withEndpoints(endpoint), now: () => clock, log: (line) => log.push(line) });
+      return outcome(c.authorizationUrl(flow).then((url) => ({ subject: new URL(url).origin })));
+    };
+    for (const endpoint of ['http://127.0.0.1:8080', 'http://localhost', 'http://id.example.org']) expect([endpoint, await at(endpoint)]).toEqual([endpoint, 'discovery_endpoint']);
+    expect(await at('https://login.example.org')).toBe('ok https://login.example.org');
+    // The stand-in's own issuer is plain http on this machine, and so may its endpoints be.
+    expect(await outcome(client().authorizationUrl(flow).then((url) => ({ subject: new URL(url).origin })))).toBe(`ok ${standIn.issuer}`);
+  });
+
   it('a 3xx from the provider is refused, never followed', async () => {
     standIn.misbehave.set(DISCOVERY_PATH, 'redirect');
     expect(await check(standIn.idToken(good()))).toBe('redirect');
