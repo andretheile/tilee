@@ -2,11 +2,13 @@
 // of the accounts (identity-store.ts), the flows in their browsers' cookies, and the limits. The
 // protocol itself is oidc.ts's, which knows nothing of accounts.
 //
-// A flow keeps nothing in memory and nothing in a table: everything it needs travels in its
-// browser's cookie, signed with an HMAC-SHA256 under a key drawn from the hub's secret, as a passkey
-// sign-in's challenge does (passkeys.ts). The cookie carries the provider, the state, the nonce, the
-// PKCE verifier, the flow's end and its purpose with what the purpose needs. A purpose is one case of
-// FLOW_PURPOSE, and the callback (identities-api.ts) answers each case on its own.
+// A flow keeps nothing in a table: everything it needs travels in its browser's cookie, signed with
+// an HMAC-SHA256 under a key drawn from the hub's secret, as a passkey sign-in's challenge does
+// (passkeys.ts). The cookie carries the provider, the state, the nonce, the PKCE verifier, the flow's
+// end and its purpose with what the purpose needs. A purpose is one case of FLOW_PURPOSE, and the
+// callback (identities-api.ts) answers each case on its own. Memory keeps only the SHA-256 of the
+// state of each flow that reached the code exchange, until the flow's end, so that a flow is used
+// once: a copy of its cookie and its answer, sent again, is refused before the provider is asked.
 //
 // An identity that no account has, at a sign-in where the server takes new accounts, waits in a
 // second signed cookie, the pending identity, until the sign-up or the invitation's page makes its
@@ -87,6 +89,9 @@ export interface Flow {
   expires: number;
 }
 
+/** At most this many used flows are remembered at once; a new one pushes out the oldest. */
+const MAX_USED_FLOWS = 10_000;
+
 /** The cookie: `hs256.<the flow as JSON, base64url>.<mac>`. */
 const FLOW_COOKIE = /^hs256\.([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/;
 
@@ -98,6 +103,8 @@ const FLOW_COOKIE = /^hs256\.([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/;
 export class OidcFlows {
   readonly #key: Buffer;
   readonly #now: () => number;
+  /** The SHA-256 of the state of each flow that reached the code exchange, with the flow's end; in the order they came. */
+  readonly #used = new Map<string, number>();
 
   constructor(secret: Buffer, now: () => number = Date.now) {
     this.#key = createHmac('sha256', secret).update('oidc sign-in flows v1').digest();
@@ -131,6 +138,22 @@ export class OidcFlows {
     const expires = parsed.e * 1000;
     if (expires <= this.#now()) return 'ended';
     return { provider: parsed.p, state: parsed.s, nonce: parsed.n, verifier: parsed.k, purpose: parsed.u, started: expires - OIDC_FLOW_MS, expires };
+  }
+
+  /** Whether the flow is used here for the first time; from now on until its end, it is used. */
+  use(flow: Flow): boolean {
+    const now = this.#now();
+    // The ended ones from the oldest on, up to the first that lives: they are in the order they
+    // came, which is nearly the order of their ends; one that stays past its end only takes room.
+    for (const [hash, expires] of this.#used) {
+      if (expires > now) break;
+      this.#used.delete(hash);
+    }
+    const hash = hashSecret(flow.state);
+    if (this.#used.has(hash)) return false;
+    if (this.#used.size >= MAX_USED_FLOWS) this.#used.delete(this.#used.keys().next().value!);
+    this.#used.set(hash, flow.expires);
+    return true;
   }
 
   #mac(body: string): string {

@@ -171,7 +171,7 @@ describe('the callback refuses what is not its own flow', () => {
     backB.searchParams.set('state', 'x'.repeat(43));
     expect(where(await callback(b, `${backB.pathname}${backB.search}`))).toEqual(failed('oidc_failed'));
     expect(standIn.count('/token') + other.count('/token')).toBe(0);
-    // A code used twice: the same cookie and the same answer again.
+    // A code used twice: the same cookie and the same answer again, refused by the hub before the provider is asked.
     await w().person('anna');
     const anna = await w().signedIn('anna');
     expect(where(await link(anna, standIn))).toEqual({ status: 302, location: '/settings/sign-ins' });
@@ -180,9 +180,17 @@ describe('the callback refuses what is not its own flow', () => {
     const kept = flowCookie(c)!;
     const backC = await standIn.visit(startedC.body.url);
     expect(where(await callback(c, backC))).toEqual({ status: 302, location: '/' });
+    const exchanges = standIn.count('/token');
     const thief = w().browser();
     thief.cookies.set('board_oidc', kept);
     expect(where(await callback(thief, backC))).toEqual(failed('oidc_failed'));
+    expect(standIn.count('/token')).toBe(exchanges);
+    // The same with a code of the thief's own: the flow is used.
+    const forged = new URL(backC, BASE);
+    forged.searchParams.set('code', 'a-code-of-the-thiefs-own');
+    thief.cookies.set('board_oidc', kept);
+    expect(where(await callback(thief, `${forged.pathname}${forged.search}`))).toEqual(failed('oidc_failed'));
+    expect(standIn.count('/token')).toBe(exchanges);
   });
 
   it('error=access_denied from the provider ends as oidc_cancelled, whatever its description says', async () => {

@@ -160,6 +160,8 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (error !== undefined) return failed(c, error === 'access_denied' ? 'oidc_cancelled' : 'oidc_failed');
     const code = c.req.query('code');
     if (code === undefined || code.length === 0 || code.length > MAX_CODE_CHARS) return failed(c, 'oidc_failed');
+    // A flow reaches the code exchange once: the same cookie and answer again are refused here.
+    if (!identities.flows.use(flow)) return failed(c, 'oidc_failed');
     const exchanged = await identities.limits.exchanges.run(async () => {
       try {
         return await identities.client(provider).signIn({ code, verifier: flow.verifier, redirectUri: identities.redirectUri(provider), nonce: flow.nonce });
