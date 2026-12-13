@@ -6,8 +6,8 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import https from 'node:https';
-import os from 'node:os';
 import path from 'node:path';
+import { tempFolder } from './temp.ts';
 
 export interface TestSite {
   port: number;
@@ -20,7 +20,7 @@ export interface TestSite {
 }
 
 export async function startTestSite(): Promise<TestSite> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-site-'));
+  const dir = tempFolder('pa-e2e-site-');
   const key = path.join(dir, 'key.pem');
   const cert = path.join(dir, 'cert.pem');
   const made = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { encoding: 'utf8' });

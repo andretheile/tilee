@@ -4,10 +4,10 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base } from './browser.ts';
+import { tempFolder, untilWorkerEnd } from './temp.ts';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const FIXTURE_WORKSPACE = path.join(ROOT, 'e2e', 'fixtures', 'workspace');
@@ -69,7 +69,7 @@ async function startHub(source: string): Promise<{ hub: RunningHub; stop: () => 
   requireBuild();
   if (!fs.existsSync(source)) throw new Error(`workspace to test is missing: ${source}`);
 
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-'));
+  const temp = tempFolder('pa-e2e-');
   const workspace = path.join(temp, 'workspace');
   const dataDir = path.join(temp, 'data');
   fs.cpSync(source, workspace, { recursive: true, filter: (p) => !p.split(path.sep).includes('.git') });
@@ -126,7 +126,7 @@ function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
  */
 export async function startServerHub(extraEnv: Record<string, string> = {}): Promise<{ hub: ServerHub; stop: () => Promise<void> }> {
   requireBuild();
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-server-'));
+  const temp = tempFolder('pa-e2e-server-');
   const dataDir = path.join(temp, 'data');
   // The tests make many accounts by invitation, each taking a place.
   const { hub, env, stop } = await spawnHub(temp, { MODE: 'server', DATA_DIR: dataDir, PAGES: 'on', TRUSTED_PROXIES: '127.0.0.1,::1', MAX_WORKSPACES: '1000', ...extraEnv });
@@ -176,9 +176,12 @@ async function spawnHub(
     }
   };
   const stop = async () => {
+    forget();
     await kill();
     fs.rmSync(temp, { recursive: true, force: true });
   };
+  // Stopped at the worker's end when the test that started it did not get to stop it.
+  const forget = untilWorkerEnd(stop);
 
   try {
     await waitForHealth(`http://localhost:${port}`, child, output);
@@ -217,7 +220,7 @@ interface RestartableHub extends ServerHub {
 
 export async function startRestartableHub(extraEnv: Record<string, string> = {}): Promise<RestartableHub> {
   requireBuild();
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-restart-'));
+  const temp = tempFolder('pa-e2e-restart-');
   const dataDir = path.join(temp, 'data');
   const [port, widgetPort, proxyPort] = await freePorts(3);
   const ports = { port, widgetPort };

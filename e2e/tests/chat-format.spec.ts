@@ -78,8 +78,18 @@ test('a streamed answer ends up formatted, and markup in it stays text and never
   await expect(code.locator('.md-lang')).toHaveText('sh');
   await expect(code.locator('pre')).toHaveText('bin/board now set weather --until +2h');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await code.getByRole('button', { name: 'Copy code' }).click();
-  await expect(code.getByRole('button', { name: 'Copied' })).toBeVisible();
+  // "Copied" shows for 1.5 s, which a slow machine's looks can miss between them: every name the
+  // button is given is written down as it is given, and read afterwards.
+  const copy = code.locator('.md-copy');
+  await copy.evaluate((button) => {
+    const names: string[] = [];
+    (window as unknown as { __copyNames: string[] }).__copyNames = names;
+    new MutationObserver(() => names.push(`${button.getAttribute('aria-label')}: ${button.textContent}`)).observe(button, { attributes: true, characterData: true, childList: true, subtree: true });
+  });
+  await expect(copy).toHaveAccessibleName('Copy code');
+  await copy.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __copyNames: string[] }).__copyNames)).toContain('Copied: Copied');
+  await expect(copy).toHaveAccessibleName('Copy code');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('bin/board now set weather --until +2h');
 
   // A table that is wider than the answer scrolls inside it; the answer keeps to the panel.

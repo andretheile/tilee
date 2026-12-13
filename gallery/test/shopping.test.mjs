@@ -103,6 +103,11 @@ describe('the shopping starter on a board', () => {
       // The same thing twice is one line.
       await board.page.keyboard.type('bananas');
       await k('Enter');
+      // It is still a write, and its answer draws the list anew: a Space that goes down on an item
+      // before that and up after it presses nothing, as the button it went down on is gone. So the
+      // write is answered and drawn first.
+      await until(async () => (await board.log()).stored === 4, { message: 'the fourth write' });
+      await stored();
       // Tab to the first item (Bananas, in fruit and veg) and tick it with Space.
       await k('Tab');
       assert.equal(await board.frame('w').evaluate(() => document.activeElement.getAttribute('aria-label')), 'Bananas');

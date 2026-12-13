@@ -15,6 +15,7 @@
 // watchNetworkChanges.
 
 import { test as base, type BrowserContext, type Page } from '@playwright/test';
+import { workerEnd } from './temp.ts';
 
 const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
 const TRIES = 3;
@@ -49,7 +50,15 @@ export function watchNetworkChanges(context: BrowserContext): BrowserContext {
   return context;
 }
 
-export const test = base.extend({
+export const test = base.extend<object, { leftovers: void }>({
+  // Set up first, so it ends last: the hubs and temporary folders that tests left (temp.ts) go.
+  leftovers: [
+    async ({}, use) => {
+      await use();
+      await workerEnd();
+    },
+    { scope: 'worker', auto: true },
+  ],
   browser: [
     async ({ browser }, use) => {
       // Playwright's own `context` fixture and `browser.newPage()` make their contexts with this too.
