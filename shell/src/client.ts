@@ -853,6 +853,8 @@ export function mailboxErrorText(error: unknown): string {
         return t('Your workspace needs an update before it can keep a mailbox. Nothing was sent.');
       case 'no_workspace':
         return t('Your board has no workspace, and a mailbox is read in one.');
+      case 'mailbox_not_for_page_account':
+        return t('A mailbox is for your own account only. Switch back to your own account first.');
       case 'no_mailbox':
         return t('No mailbox is connected.');
       case 'invalid_server':

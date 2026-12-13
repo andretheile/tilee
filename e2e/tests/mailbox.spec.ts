@@ -202,6 +202,33 @@ test.describe('switched on', () => {
     expect(runner.mail).toBeNull();
   });
 
+  test('acting for a page account, the settings have no mailbox and the hub refuses its paths', async ({ browser }) => {
+    const { page } = await person(browser, { codex: agent(true) });
+    await page.goto('/');
+    const headers = { origin: hub.url, 'content-type': 'application/json' };
+    const club = uniqueHandle('club');
+    expect((await page.request.post('/api/page-accounts', { headers, data: { handle: club, name: 'Club Example' } })).status()).toBe(201);
+    // The page account has a workspace of its own that could keep a mailbox.
+    hub.admin('separate-users', club, 'on');
+    const clubs = new FakeRunner(hub.url, hub.admin('workspace-token', club));
+    runners.push(clubs);
+    await clubs.commit('Club board', boardFiles(1));
+    await clubs.connect();
+    await clubs.reportSecrets();
+    await clubs.reportAgents({ codex: agent(true) });
+    expect((await page.request.post('/api/session/act-as', { headers, data: { handle: club } })).status()).toBe(200);
+    await page.goto('/');
+    await expect(page.locator('.acting-banner')).toBeVisible();
+    await openSettings(page);
+    await expect(settingsList(page).getByRole('link', { name: 'Secrets' })).toBeVisible();
+    await expect(settingsList(page).getByRole('link', { name: 'Mailbox' })).toHaveCount(0);
+    const refused = await page.request.get('/api/mailbox');
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).error.code).toBe('mailbox_not_for_page_account');
+    await page.goto('/settings/mailbox');
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
   test('at a phone’s width the form reads from top to bottom', async ({ browser }) => {
     const { page } = await person(browser, { codex: agent(true) }, { width: 390 });
     await page.goto('/settings/mailbox');

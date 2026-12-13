@@ -275,8 +275,9 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     routines: true,
     channels: true,
     secrets: true,
-    // Where the server offers it, for an account whose workspace is a container.
-    mailbox: state.mailOptions?.mailboxes === true && (state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo'),
+    // Where the server offers it, for an account whose workspace is a container; the person's own, not
+    // while acting for a page account, whose workspace every manager's assistant reads.
+    mailbox: state.mailOptions?.mailboxes === true && (state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo') && !state.actor,
     database: true,
     // Only for an account whose workspace is a container.
     projects: state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo',

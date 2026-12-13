@@ -12,8 +12,9 @@
 //   PUT    /api/workspace/mailbox   the runner: the server refused it at an agent's use (workspace token)
 //
 // Each of the person's paths waits for the runner's answer (at most the triggers' 60 seconds) and
-// answers with it and with what the hub keeps then. Only a session reaches them (auth.ts), only for an
-// account with a workspace that runs with separate users (as secrets). No answer, log line or event
+// answers with it and with what the hub keeps then. Only a session reaches them (auth.ts), only for the
+// person's own account (never a page account they act for, as passkeys and sign-ins are their own),
+// only with a workspace that runs with separate users (as secrets). No answer, log line or event
 // here carries any part of the sealed bytes, and the hub logs nothing of a mailbox at all.
 
 import type { Context, Hono } from 'hono';
@@ -48,9 +49,17 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
   const mailboxes = ctx.server.mailboxes;
   const { bus } = ctx;
 
-  /** A board kept on the hub has no workspace, so no mailbox: the 409 that says so. */
-  const noWorkspace = (c: Context<Env>, user: string): Response | null =>
-    server.accounts.user(user)?.workspaceMode === 'hub' ? apiError(c, 409, 'no_workspace', 'your board has no workspace, and a mailbox is read in one') : null;
+  /**
+   * The mailbox is the person's own: never a page account's, whose workspace every manager's
+   * assistant reads (the 403), and never on a board kept on the hub, which has no workspace (the 409).
+   */
+  const notHere = (c: Context<Env>, user: string): Response | null => {
+    const account = server.accounts.user(user);
+    if (c.get('actor') !== user || account?.kind !== 'person') {
+      return apiError(c, 403, 'mailbox_not_for_page_account', 'a mailbox is for your own account only: stop acting for the page account first');
+    }
+    return account.workspaceMode === 'hub' ? apiError(c, 409, 'no_workspace', 'your board has no workspace, and a mailbox is read in one') : null;
+  };
 
   /** Sends `trigger` and answers with the runner's word, or says the workspace is not there. */
   const relay = async (c: Context<Env>, user: string, record: TriggerRecord | null): Promise<Response> => {
@@ -65,7 +74,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** Whether the workspace can be given a mailbox now (woken first), and the 409 when not. */
   const ready = async (c: Context<Env>, user: string): Promise<Response | null> => {
-    const none = noWorkspace(c, user);
+    const none = notHere(c, user);
     if (none) return none;
     await server.sleep.awake(user, 'secret');
     return secretsRefusal(c, server, user);
@@ -73,7 +82,7 @@ export function registerMailboxRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/mailbox', (c) => {
     const user = c.get('user');
-    const none = noWorkspace(c, user);
+    const none = notHere(c, user);
     if (none) return none;
     const state = server.secretReports.state(user);
     const workspace = workspaceStatus(server, user);

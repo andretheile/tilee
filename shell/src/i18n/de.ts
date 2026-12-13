@@ -4448,4 +4448,5 @@ export const de = {
   'Your workspace needs an update before it can keep a mailbox. Nothing was sent.': 'Dein Arbeitsbereich braucht ein Update, bevor er ein Postfach aufbewahren kann. Nichts wurde gesendet.',
   'Your board has no workspace, and a mailbox is read in one.': 'Dein Board hat keinen Arbeitsbereich, und ein Postfach wird in einem gelesen.',
   'The user name and the password may have at most 4 KB together.': 'Benutzername und Passwort dürfen zusammen höchstens 4 KB haben.',
+  'A mailbox is for your own account only. Switch back to your own account first.': 'Ein Postfach gibt es nur für dein eigenes Konto. Wechsle zuerst zurück in dein eigenes Konto.',
 } as const satisfies Record<string, string>;

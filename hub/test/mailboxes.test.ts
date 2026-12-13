@@ -142,6 +142,32 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
     }
   });
 
+  it('a page account gets none: acting for it, every path refuses and no trigger goes out', async () => {
+    const accounts = world.hub.context.server!.accounts;
+    expect(accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    world.separateUsers('club');
+    const clubs = await world.runner('club');
+    expect((await report('club')).status).toBe(200);
+    const session = accounts.createSession('alice');
+    accounts.setActingAs(session, 'club');
+    const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
+    for (const [method, path, body] of [
+      ['GET', '/api/mailbox', undefined],
+      ['PUT', '/api/mailbox', { server: SERVER, ...(await sealed()) }],
+      ['POST', '/api/mailbox/test', undefined],
+      ['DELETE', '/api/mailbox', undefined],
+    ] as const) {
+      const res = await world.api(method, path, { headers: cookie, body });
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect(res.body).toMatchObject({ error: { code: 'mailbox_not_for_page_account' } });
+    }
+    expect(triggers('mail-set', clubs)).toEqual([]);
+    expect(triggers('mail-test', clubs)).toEqual([]);
+    expect(triggers('mail-delete', clubs)).toEqual([]);
+    // Her own, from her own session, as before.
+    expect((await world.api('GET', '/api/mailbox', { as: 'alice' })).status).toBe(200);
+  });
+
   it('a workspace without separate users gets none; one offline is said so, as for secrets', async () => {
     // bob's runner says it does not keep secrets out of the agents' reach.
     const bobs = await world.runner('bob');
