@@ -1,5 +1,5 @@
 // The terms of use in the page, beside their own page (Notices.tsx) and their
-// link at the foot and in the account's menu (Foot.tsx): the box of every way of making an account in
+// link at the foot of every page (Foot.tsx): the box of every way of making an account in
 // the page, the board's notice to a person who has not accepted the text the server has now,
 // and the administrators' list of who has not. On a server without terms none of
 // it shows. Each acceptance sends back the hash of the text the page has (useTermsHash), so that the

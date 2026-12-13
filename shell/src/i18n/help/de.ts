@@ -179,8 +179,8 @@ export const helpDe: HelpWriter = (f) => {
           // Wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
           by(
             f.terms,
-            `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
-            `Wenn dein Server Nutzungsbedingungen hat, findest du sie unter ${b(t('Terms of use'))}, unten auf jeder Seite und im Kontomenü, und du akzeptierst sie, wenn du dein Board anlegst.`,
+            `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
+            `Wenn dein Server Nutzungsbedingungen hat, findest du sie unter ${b(t('Terms of use'))}, unten auf jeder Seite, und du akzeptierst sie, wenn du dein Board anlegst.`,
             '',
           ),
           by(
@@ -189,7 +189,7 @@ export const helpDe: HelpWriter = (f) => {
             'Du meldest dich mit deinem Benutzernamen und deinem Passwort an, oder mit deiner E-Mail-Adresse, wo dein Server E-Mails verschickt.',
             'Du meldest dich mit deinem Benutzernamen und deinem Passwort an.',
           ),
-          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board. Darin sind ${b(t('Settings'))}, ${b(t('First steps'))}, die Hilfe und die Texte des Servers und ${b(t('Sign out'))}. ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Wo diese Hilfe ${b(at('secrets'))} sagt, meint sie ${b(t('Secrets'))} in der Liste dieses Fensters. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
+          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board. Darin sind ${b(t('Settings'))}, ${b(t('First steps'))}, die Hilfe und ${b(t('Sign out'))}. ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Wo diese Hilfe ${b(at('secrets'))} sagt, meint sie ${b(t('Secrets'))} in der Liste dieses Fensters. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
           by(
             f.mail,
             `Passwort vergessen? ${b(t('Forgot your password?'))} auf der Anmeldeseite schickt einen Code an deine E-Mail-Adresse, und du wählst ein neues Passwort. Hat dein Board keine E-Mail-Adresse, kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,

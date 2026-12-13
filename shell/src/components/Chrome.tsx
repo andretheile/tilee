@@ -246,7 +246,6 @@ export function TopBar({ bar, board, state, client, place, heading, states, acti
             nudge={nudge}
             onFirstSteps={onFirstSteps}
             actor={state.actor}
-            options={state.mailOptions}
           />
         )}
       </div>
@@ -298,12 +297,14 @@ function usePinnedBar(bar: React.RefObject<HTMLElement | null>): void {
         // To measure the smaller bar the page is laid out once with too much room below it (never
         // too little: a shorter page would pull the scroll position back), and the browser does
         // not hold the page for that one layout.
+        // Measured to the fraction of a pixel (offsetHeight rounds), so that the page's length stays exact.
         const root = document.documentElement;
-        const full = el.offsetHeight;
+        const height = () => el.getBoundingClientRect().height;
+        const full = height();
         root.style.overflowAnchor = 'none';
         el.style.setProperty('--bar-rest', `${full}px`);
         el.dataset.scrolled = '';
-        el.style.setProperty('--bar-rest', `${Math.max(0, full - el.offsetHeight)}px`);
+        el.style.setProperty('--bar-rest', `${Math.max(0, full - height())}px`);
         void el.offsetHeight;
         root.style.overflowAnchor = '';
       } else {

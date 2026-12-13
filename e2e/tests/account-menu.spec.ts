@@ -1,5 +1,5 @@
 // The account menu and the settings window. The menu is short: the way back when acting for a page
-// account, "Settings", "First steps", the help links and "Sign out". "Settings" opens one window with
+// account, "Settings", "First steps", the help and "Sign out". "Settings" opens one window with
 // a list of every entry on the left, under the headings Board, Agent, Data, Sharing and Account, and
 // the chosen entry on the right. What the list holds for an ordinary person, an administrator, a
 // person acting for a page account and a board without pages; the search; the keys of the menu and
