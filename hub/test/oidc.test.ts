@@ -227,6 +227,32 @@ describe('an ID token', () => {
     await check(standIn.idToken(good()), c);
     expect(standIn.count('/jwks')).toBe(2);
   });
+  it('a JWKS that cannot be fetched again after the hour: the kept keys stay in use, and it is tried again a minute later at the earliest', async () => {
+    const c = client();
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(1);
+    clock += 61 * 60_000;
+    standIn.misbehave.set('/jwks', 'error');
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(2);
+    clock += 59_000;
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(2);
+    // A minute after the failed fetch, the next use tries again; a JWKS refused then keeps the old keys too.
+    clock += 2_000;
+    standIn.misbehave.delete('/jwks');
+    standIn.jwks = () => ({ keys: 'not a list' });
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(3);
+    expect(log).toContain('oidc.refused provider=example reason=jwks');
+    clock += 61_000;
+    standIn.jwks = (keys) => ({ keys });
+    expect(await check(standIn.idToken(good()), c)).toBe('ok subject-of-anna');
+    expect(standIn.count('/jwks')).toBe(4);
+    // Without kept keys, a failure is the use's.
+    standIn.misbehave.set('/jwks', 'error');
+    expect(await check(standIn.idToken(good()), client())).toBe('status');
+  });
 });
 
 describe('the discovery document and the requests', () => {

@@ -11,7 +11,8 @@
 //   be one the discovery document names, and the key's type and curve must fit it. A header's `jku`,
 //   `jwk`, `x5u` and `x5c` are never followed; a header with `crit` is refused.
 // - `kid` is required when the JWKS has more than one signing key. The JWKS is kept an hour; an
-//   unknown `kid` fetches it again at most once a minute.
+//   unknown `kid` fetches it again at most once a minute. When a fetch again fails, the kept keys
+//   stay in use, and the next use tries again a minute later at the earliest.
 // - `iss` is exactly the configured issuer; `aud` holds the client id, and `azp`, when there, is the
 //   client id (it must be there when `aud` has several values); `exp` is required; `exp`, `iat` and
 //   `nbf` are judged with 60 s of leeway; `nonce` is the flow's; `sub` is a string of 1 to 255
@@ -428,20 +429,32 @@ export class OidcClient {
 
   // --- the keys -----------------------------------------------------------------------------------
 
-  /** The JWKS, fetched when there is none, when it is older than an hour, or when `again` asks for it. */
+  /**
+   * The JWKS, fetched when there is none, when it is older than an hour, or when `again` asks for it.
+   * When that fetch fails, the kept keys stay in use (as the discovery document does), and an hour-old
+   * JWKS is asked for again a minute later at the earliest; without kept keys, the failure is the use's.
+   */
   async #keys(again: boolean): Promise<Jwks> {
     const kept = this.#jwks;
-    if (kept && !again && this.#now() - kept.fetchedAt < JWKS_KEEP_MS) return kept;
-    this.#jwksFetching ??= this.#fetchJwks().finally(() => {
-      this.#jwksFetching = null;
-    });
+    const now = this.#now();
+    if (kept && !again && (now - kept.fetchedAt < JWKS_KEEP_MS || now - this.#jwksAskedAt < JWKS_REFETCH_MS)) return kept;
+    this.#jwksFetching ??= this.#fetchJwks()
+      .catch((error: unknown) => {
+        if (!kept) throw error;
+        // A refused JWKS is said here, as nothing above it sees the refusal.
+        if (error instanceof OidcError && !UNREACHABLE.has(error.reason)) this.#log(`oidc.refused provider=${this.#provider.id} reason=${error.reason}`);
+        return kept;
+      })
+      .finally(() => {
+        this.#jwksFetching = null;
+      });
     return this.#jwksFetching;
   }
 
   async #fetchJwks(): Promise<Jwks> {
-    const found = await this.discovery();
     const fetchedAt = this.#now();
     this.#jwksAskedAt = fetchedAt;
+    const found = await this.discovery();
     const json = await this.#request(found.jwksUri, { method: 'GET' });
     if (!isObject(json) || !Array.isArray(json.keys)) throw new OidcError('jwks');
     // Only keys meant for signatures count; one for encryption is never a candidate.
