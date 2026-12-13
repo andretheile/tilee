@@ -1,6 +1,6 @@
 // The operator's terms of use in a real browser:
 // without a file no link, no box, and /terms says that this server has none; with one the link at the
-// foot of every page and in the account's menu, the text as written at /terms and /nutzungsbedingungen
+// foot of every page, the board's included, and not in the account's menu, the text as written at /terms and /nutzungsbedingungen
 // with markup shown as text; every way of making an account in the page (an invitation without mail,
 // one with mail, an open sign-up) with one box, not ticked, refused without it and taken with it, in
 // English and German, its link opening apart without losing what was typed; an account that never
@@ -150,7 +150,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
     terms?.remove();
   });
 
-  test('the link on every page and in the menu; the text as written, at both addresses', async ({ browser }) => {
+  test('the link at the foot of every page, the board included; the text as written, at both addresses', async ({ browser }) => {
     const { server } = hub;
     const host = new URL(server.url).host;
     for (const lang of ['en', 'de'] as const) {
@@ -176,7 +176,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         await context.close();
       }
     }
-    // On the board, in the account's menu.
+    // On the board, in its foot, and not in the account's menu.
     const handle = uniqueHandle('menu');
     await createAccount(server, handle, 'Mona Menu', { terms: true });
     const context = await newContext(browser, server, 'en', true);
@@ -184,10 +184,13 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       await signIn(context, server, handle);
       const page = await context.newPage();
       await page.goto('/');
+      const link = page.locator('footer.page-foot').getByTestId('foot-terms');
+      await expect(link).toHaveText('Terms of use');
+      await expect(link).toHaveAttribute('href', '/terms');
       await page.getByRole('button', { name: 'Account: Mona Menu' }).click();
-      const entry = page.getByRole('menu', { name: 'Account' }).getByTestId('menu-terms');
-      await expect(entry).toHaveText('Terms of use');
-      await expect(entry).toHaveAttribute('href', '/terms');
+      const menu = page.getByRole('menu', { name: 'Account' });
+      await expect(menu.getByRole('menuitem', { name: 'Help' })).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: 'Terms of use' })).toHaveCount(0);
     } finally {
       await context.close();
     }

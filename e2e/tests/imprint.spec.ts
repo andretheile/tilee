@@ -1,7 +1,8 @@
 // The operator's imprint in a real browser: without a
 // file no link on any page, and /imprint says that this server has none; with one the link on every
-// page a person can open, signed out and signed in, in English and German, at the foot of each page and in the
-// account's menu on the board, and the privacy notice's link beside it where there is a notice and
+// page a person can open, signed out and signed in, in English and German, at the foot of each page, the
+// board's included (and not in its account's menu), on a wide screen and a phone in view at the board's
+// end, clear of its dock and "Back to the top", and the privacy notice's link beside it where there is a notice and
 // absent where there is none; the text as written, with markup in it shown as text and a link in it
 // opening apart from the page, at /imprint and at /impressum; and no link inside a tile's frame or a
 // site. The hub's side (the setting, the start, the reserved handles) is hub/test/imprint.test.ts.
@@ -99,24 +100,16 @@ async function expectFoot(page: Page, has: Has, lang: Lang, where: string): Prom
   }
 }
 
-/** The board's account menu: the links are its entries, and there is no foot. */
-async function expectMenu(page: Page, has: Has, lang: Lang, name: string): Promise<void> {
-  await expect(page.locator('footer.page-foot')).toHaveCount(0);
+/** The board: the links in its foot as on every page, and of them only the help's in the account's menu. */
+async function expectBoard(page: Page, has: Has, lang: Lang, name: string): Promise<void> {
+  await expectFoot(page, has, lang, 'the board');
   await page.getByRole('button', { name: L(lang, 'Account: {name}', { name }) }).click();
   const menu = page.getByRole('menu', { name: L(lang, 'Account') });
   await expect(menu).toBeVisible();
-  // The help's entry, whether or not the server has a notice, and the server's links beside it.
   await expect(menu.getByTestId('menu-help')).toHaveText(L(lang, 'Help'));
   await expect(menu.getByTestId('menu-help')).toHaveAttribute('href', '/help');
-  for (const [id, label] of [['imprint', 'Imprint'], ['privacy', 'Privacy']] as const) {
-    const entry = menu.getByTestId(`menu-${id}`);
-    if (has[id]) {
-      await expect(entry).toHaveText(L(lang, label));
-      await expect(entry).toHaveAttribute('href', `/${id}`);
-      await expect(menu.getByRole('menuitem', { name: L(lang, label), exact: true })).toBeVisible();
-    } else {
-      await expect(entry).toHaveCount(0);
-    }
+  for (const label of ['Imprint', 'Privacy', 'Terms of use']) {
+    await expect(menu.getByRole('menuitem', { name: L(lang, label), exact: true })).toHaveCount(0);
   }
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -161,8 +154,8 @@ async function newContext(browser: Browser, server: ServerHub, lang: Lang, deskt
 }
 
 /**
- * Every page a person can open, signed in and signed out, in `lang`: the board's menu, the foot of every other
- * page, and nothing at all where the server has neither text.
+ * Every page a person can open, signed in and signed out, in `lang`: the foot of every page, the board's
+ * included, and nothing at all where the server has neither text.
  */
 async function everyPage(browser: Browser, server: ServerHub, lang: Lang, has: Has): Promise<void> {
   const olga = await owner(server, `imp${lang}`);
@@ -174,7 +167,7 @@ async function everyPage(browser: Browser, server: ServerHub, lang: Lang, has: H
     expect(await open(page, '/')).toMatchObject(has);
     await expect(page.locator(pinned('echo'))).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
-    await expectMenu(page, has, lang, 'Olga Owner');
+    await expectBoard(page, has, lang, 'Olga Owner');
     // The owner's page, and a public link to one of the tiles, for the pages without a session below.
     expect(await apiCall(page, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
     const link = await page.request.fetch('/api/shares/echo/public-link', { method: 'POST', headers: { origin: server.url } });
@@ -319,6 +312,62 @@ test.describe('with an imprint and a privacy notice', () => {
     }
   });
 
+  test('the board\'s foot: in view at the board\'s end, clear of the dock and "Back to the top", on a wide screen and a phone; the imprint\'s link opens it', async ({ browser }) => {
+    const { server } = hub;
+    const olga = await owner(server, 'foot');
+    // A board taller than the screen, so that "Back to the top" shows at its end.
+    const files = ownerBoard();
+    const board = JSON.parse(files['board.json']!) as { pinned: { widget: string; x: number; y: number; w: number; h: number }[] };
+    board.pinned.push({ widget: 'tall', x: 0, y: 7, w: 12, h: 10 });
+    await olga.runner.commit('A tall board', {
+      ...files,
+      'board.json': JSON.stringify(board),
+      'widgets/tall/index.html': '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><p>A tall tile</p></body></html>',
+      'widgets/tall/widget.json': JSON.stringify({ version: 1, title: 'Tall', size: { w: 12, h: 10 } }),
+    });
+    try {
+      for (const viewport of [
+        { width: 1440, height: 900 },
+        { width: 390, height: 844 },
+      ]) {
+        const where = `${viewport.width}x${viewport.height}`;
+        const context = await browser.newContext({ baseURL: server.url, locale: 'en-GB', viewport, extraHTTPHeaders: { 'x-forwarded-for': clientAddress() } });
+        try {
+          await signIn(context, server, olga.handle);
+          const page = await context.newPage();
+          await open(page, '/');
+          await expect(page.locator(pinned('tall'))).toBeVisible();
+          const foot = page.locator('footer.page-foot');
+          await expect(foot.getByTestId('foot-imprint')).toBeAttached();
+          // Tried again while the board still grows (its tiles load).
+          await expect(async () => {
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            await expect(page.locator('.to-top[data-shown]'), where).toBeVisible({ timeout: 1000 });
+            const floating = [(await page.locator('.board-dock').boundingBox())!, (await page.locator('.to-top').boundingBox())!];
+            for (const link of await foot.getByRole('link').all()) {
+              const box = (await link.boundingBox())!;
+              const name = `${await link.textContent()} at ${where}`;
+              // In view, and under neither of the two that float over the page's end.
+              expect(box.y, name).toBeGreaterThanOrEqual(0);
+              expect(box.y + box.height, name).toBeLessThanOrEqual(viewport.height);
+              for (const over of floating) {
+                const apart = box.x + box.width <= over.x || over.x + over.width <= box.x || box.y + box.height <= over.y || over.y + over.height <= box.y;
+                expect(apart, `${name}: not under a floating control`).toBe(true);
+              }
+            }
+          }).toPass({ timeout: 8000 });
+          await foot.getByTestId('foot-imprint').click();
+          await expect(page).toHaveURL(`${server.url}/imprint`);
+          await expect(page.getByRole('heading', { level: 1, name: 'Imprint' })).toBeVisible();
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await olga.runner.disconnect();
+    }
+  });
+
   test('no link inside a tile\'s frame or a site: they are their authors\'', async ({ browser }) => {
     const { server } = hub;
     const olga = await owner(server, 'frames');
@@ -345,8 +394,8 @@ test.describe('with an imprint and a privacy notice', () => {
       } finally {
         await stranger.context().close();
       }
-      // The board around them has the links in its menu.
-      await expectMenu(page, { imprint: true, privacy: true }, 'en', 'Olga Owner');
+      // The board around them has the links in its foot.
+      await expectBoard(page, { imprint: true, privacy: true }, 'en', 'Olga Owner');
     } finally {
       await context.close();
       await olga.runner.disconnect();
