@@ -1143,6 +1143,12 @@ export interface MeResponse {
    * an earlier text. Left out otherwise.
    */
   terms?: TermsToAccept;
+  /**
+   * There, and true, only while the person who signed in has no password (an account made through a
+   * provider): a request that asks for the password again then takes a confirmation through one of
+   * the person's providers instead (`POST /api/me/confirm/:provider`). Left out otherwise.
+   */
+  noPassword?: true;
 }
 
 /** Why a person is told of the terms on their board. */
@@ -1786,7 +1792,42 @@ export type OidcCallbackFailure =
   /** Adding: another account uses this sign-in. */
   | 'oidc_taken'
   /** Adding: the account has a sign-in with this provider already. */
-  | 'oidc_exists';
+  | 'oidc_exists'
+  /** No account uses this sign-in, and the server takes no new accounts (REGISTRATION=closed). */
+  | 'oidc_closed'
+  /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
+  | 'oidc_full';
+
+/**
+ * The places of the page an account without a password comes back to after confirming through a
+ * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
+ * the password is asked again. The callback sends the person to the key's path and nowhere else.
+ */
+export const CONFIRM_RETURNS = {
+  workspace: '/settings/workspace',
+  connectors: '/settings/connectors',
+  address: '/settings/e-mail-address',
+  passkeys: '/settings/passkeys',
+  'sign-ins': '/settings/sign-ins',
+  'page-accounts': '/settings/page-accounts',
+  accounts: '/settings/accounts',
+  account: '/settings/account',
+} as const;
+
+export type ConfirmReturn = keyof typeof CONFIRM_RETURNS;
+
+/**
+ * `GET /api/signup/identity`: the sign-in through a provider that waits in this browser for its
+ * account, after a provider's callback sent the person to the sign-up or an invitation's page with
+ * `?with=<provider>`. `address` is the provider's address for the person, there only when the
+ * provider proves it; `code` is whether the mail code must run first (an open sign-up without such an
+ * address, or an invitation on a server with mail).
+ */
+export interface SignupIdentityResponse {
+  provider: OidcProviderOption;
+  address: string | null;
+  code: boolean;
+}
 
 /** One way into the person's account through a provider (`GET /api/me/identities`). */
 export interface IdentityInfo {

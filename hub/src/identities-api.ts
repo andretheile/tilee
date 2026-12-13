@@ -4,8 +4,17 @@
 // Signing in, without a session (auth.ts's access `account`, as POST /api/session; with
 // TRUSTED_PROXIES only through the proxy, as the code paths; limited per client address):
 //
-//   POST   /api/signin/oidc/:provider            { purpose: "signin" } -> { url }, and the flow's cookie
+//   POST   /api/signin/oidc/:provider            { purpose: "signin", invite? } -> { url }, and the flow's cookie
 //   GET    /api/signin/oidc/:provider/callback   the provider's redirect -> 302 to a fixed path
+//   GET    /api/signup/identity                  the sign-in that waits in this browser for its account
+//
+// An identity no account has, at a `signin` callback: with REGISTRATION=open and places left, it
+// waits in the pending identity's cookie and the person goes to the sign-up (`/signup?with=<id>`);
+// with REGISTRATION=invite only when the flow was started from a valid invitation's page, and the
+// person goes back to it (`/invite/<code>?with=<id>`); otherwise a failure. The account is made by
+// the paths that make one today (POST /api/signup, POST /api/invites/:code/accept), without a
+// password, the identity inserted in the transaction that makes it. It is never tied to an existing
+// account by its address.
 //
 // A person's own, with a session (auth.ts's access `session`; a session that acts for a page account
 // acts for its person, as the passkeys' paths do):
@@ -13,9 +22,17 @@
 //   GET    /api/me/identities                    the person's identities, with whether each signs in now
 //   POST   /api/me/identities/:provider          { password } -> { url }, and the flow's cookie
 //   DELETE /api/me/identities/:id
+//   POST   /api/me/confirm/:provider             { return: <key> } -> { url }, and the flow's cookie
+//
+// An account without a password confirms through a provider it has where another asks for its
+// password again: the provider has the person sign in again, the callback checks that the subject is
+// the account's own at that provider, marks the session as confirmed for one request within five
+// minutes (identities.ts, Confirmations), and sends the person back to the key's place of the page
+// (CONFIRM_RETURNS).
 //
 // The callback always answers with a 302 to one of the page's fixed paths: `/` after a sign-in, the
-// settings after adding one, `/?signin=<code>` for a failure, the code from OidcCallbackFailure.
+// settings after adding one or confirming, the sign-up or the invitation's page for an identity that
+// waits for its account, `/?signin=<code>` for a failure, the code from OidcCallbackFailure.
 // Nothing of the request (a `return_to`, the provider's `error_description`) ever reaches the answer.
 
 import type { Context, Hono } from 'hono';
@@ -23,15 +40,17 @@ import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { checkActorPassword } from './account-api.ts';
+import { personLimitMet } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
 import { fromProxyOnly } from './codes-api.ts';
+import { accountLimits } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError } from './http.ts';
-import { IDENTITY_ID, OIDC_FLOW_MS, type FlowPurpose, type Identities } from './identities.ts';
-import { OidcError } from './oidc.ts';
+import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
+import { OidcError, type OidcSignedIn } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';
-import type { IdentitiesResponse, OidcCallbackFailure, OidcStartResponse } from './shared/types.ts';
+import { CONFIRM_RETURNS, type ConfirmReturn, type IdentitiesResponse, type OidcCallbackFailure, type OidcStartResponse, type SignupIdentityResponse } from './shared/types.ts';
 
 /** The cookie that carries a flow, on plain http. */
 const FLOW_COOKIE = 'board_oidc';
@@ -39,13 +58,14 @@ const FLOW_COOKIE = 'board_oidc';
 const SECURE_FLOW_COOKIE = '__Host-board_oidc';
 
 /** Where the callback sends a person who added a sign-in: the settings' entry of the ways into the account. */
-export const IDENTITY_ADDED_PATH = '/settings/sign-ins';
+export const IDENTITY_ADDED_PATH = CONFIRM_RETURNS['sign-ins'];
 
 const MAX_BODY_BYTES = 16 * 1024;
 /** A provider's code is short; anything longer is no code of a provider. */
 const MAX_CODE_CHARS = 2048;
 
-const startSchema = z.strictObject({ purpose: z.literal('signin') });
+const startSchema = z.strictObject({ purpose: z.literal('signin'), invite: z.string().regex(INVITE_CODE).optional() });
+const confirmSchema = z.strictObject({ return: z.enum(Object.keys(CONFIRM_RETURNS) as [ConfirmReturn, ...ConfirmReturn[]]) });
 
 export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { config } = ctx;
@@ -68,7 +88,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   // that a server without it answers every path 404 `oidc_off`.
   if (server.identities) {
     const fromProxy = fromProxyOnly(config);
-    for (const path of ['/api/signin/oidc/*', '/api/me/identities', '/api/me/identities/*']) app.use(path, fromProxy);
+    for (const path of ['/api/signin/oidc/*', '/api/me/identities', '/api/me/identities/*', '/api/me/confirm/*']) app.use(path, fromProxy);
   }
 
   // Lax: a Strict cookie does not come along with the provider's redirect back to the callback. It
@@ -110,8 +130,9 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     } catch {
       return apiError(c, 400, 'invalid_json', 'the body must be JSON');
     }
-    if (!startSchema.safeParse(raw).success) return apiError(c, 400, 'invalid_body', 'send { "purpose": "signin" }');
-    return start(c, identities, provider, { kind: 'signin' });
+    const body = startSchema.safeParse(raw);
+    if (!body.success) return apiError(c, 400, 'invalid_body', 'send { "purpose": "signin" }, with "invite" from an invitation\'s page');
+    return start(c, identities, provider, body.data.invite === undefined ? { kind: 'signin' } : { kind: 'signin', invite: body.data.invite });
   });
 
   app.get('/api/signin/oidc/:provider/callback', async (c) => {
@@ -149,19 +170,26 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
     if (exchanged.busy) return failed(c, 'oidc_busy');
     if (exchanged.value instanceof OidcError) return failed(c, ['timeout', 'network'].includes(exchanged.value.reason) ? 'oidc_unreachable' : 'oidc_failed');
-    const subject = exchanged.value.subject;
+    const signedIn = exchanged.value;
     // Each purpose on its own.
     switch (flow.purpose.kind) {
       case 'signin':
-        return signIn(c, identities, provider, subject);
+        return signIn(c, identities, provider, signedIn, flow.purpose.invite ?? null);
       case 'link':
-        return link(c, identities, provider, subject, flow.purpose);
+        return link(c, identities, provider, signedIn.subject, flow.purpose);
+      case 'confirm':
+        return confirm(c, identities, provider, signedIn.subject, flow.purpose);
     }
   });
 
-  /** `signin`: the identity's account signs in, refused as a password sign-in refuses it. */
-  const signIn = (c: Context, identities: Identities, provider: OidcProvider, subject: string): Response => {
+  /**
+   * `signin`: the identity's account signs in, refused as a password sign-in refuses it. An identity
+   * no account has waits for its account where the server takes one (`unknown`).
+   */
+  const signIn = (c: Context, identities: Identities, provider: OidcProvider, signedIn: OidcSignedIn, invite: string | null): Response => {
+    const subject = signedIn.subject;
     const identity = identities.store.byIssuerSubject(provider.issuer, subject);
+    if (!identity) return unknown(c, identities, provider, signedIn, invite);
     // An account being deleted is answered as one that does not exist, as a password sign-in answers it.
     if (!identity || identity.provider !== provider.id || server.accounts.beingDeleted(identity.userId) || !server.accounts.person(identity.userId)) return failed(c, 'oidc_unknown');
     if (server.accounts.suspended(identity.userId)) return failed(c, 'oidc_suspended');
@@ -177,13 +205,37 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   /**
-   * `link`: the identity is added to the person who started the flow, only in the session it was
-   * started in (the session cookie is Lax, so it comes along with the provider's redirect).
+   * An identity no account has, at a sign-in: by REGISTRATION. `open`, with a place left: it waits
+   * for the sign-up. `invite`, or an invitation's page in `open`: it waits for the invitation's page
+   * when the flow was started there and the invitation holds. Only an address the provider proves
+   * (`mailProven`, and `email_verified` true) goes with it; it is used for the new account's address
+   * and for nothing else, never to find an account.
    */
-  const link = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'link' }>): Response => {
+  const unknown = (c: Context, identities: Identities, provider: OidcProvider, signedIn: OidcSignedIn, invite: string | null): Response => {
+    if (config.registration === 'closed') return failed(c, 'oidc_closed');
+    const address = provider.mailProven && signedIn.emailVerified ? signedIn.email : null;
+    const waiting = (inviteCode: string | null) =>
+      setPendingCookie(c, config, identities.pending.make({ provider: provider.id, issuer: provider.issuer, subject: signedIn.subject, address, invite: inviteCode }));
+    if (invite !== null && server.accounts.invite(invite)) {
+      waiting(invite);
+      return c.redirect(`/invite/${invite}?with=${provider.id}`, 302);
+    }
+    if (config.registration !== 'open') return failed(c, 'oidc_unknown');
+    if (personLimitMet(server.accounts.accountCountsNow(), accountLimits(config))) return failed(c, 'oidc_full');
+    waiting(null);
+    return c.redirect(`/signup?with=${provider.id}`, 302);
+  };
+
+  /** The session the flow was started in, still for its person: the session cookie is Lax, so it comes along with the provider's redirect. */
+  const sameSession = (c: Context<Env>, purpose: { session: string; person: string }): boolean => {
     const session = c.get('session');
+    return session !== undefined && safeEqual(session, purpose.session) && c.get('actor') === purpose.person && c.get('stillAuthorized')();
+  };
+
+  /** `link`: the identity is added to the person who started the flow, only in the session it was started in. */
+  const link = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'link' }>): Response => {
     const person = purpose.person;
-    if (session === undefined || !safeEqual(session, purpose.session) || c.get('actor') !== person || !c.get('stillAuthorized')()) return failed(c, 'oidc_failed');
+    if (!sameSession(c, purpose)) return failed(c, 'oidc_failed');
     if (server.accounts.suspended(person)) return failed(c, 'oidc_suspended');
     if (server.accounts.beingDeleted(person) || !server.accounts.person(person)) return failed(c, 'oidc_failed');
     const added = identities.store.add({ userId: person, provider: provider.id, issuer: provider.issuer, subject });
@@ -191,6 +243,35 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (added.added) tell(person, 'identity-added', provider.name);
     return c.redirect(IDENTITY_ADDED_PATH, 302);
   };
+
+  /**
+   * `confirm`: only in the session it was started in, and only with the person's own identity at
+   * this provider: whoever signs in to another account at the provider confirms nothing. Then the
+   * session is marked, and the person goes back to the place the key names.
+   */
+  const confirm = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'confirm' }>): Response => {
+    const person = purpose.person;
+    if (!sameSession(c, purpose)) return failed(c, 'oidc_failed');
+    if (server.accounts.suspended(person)) return failed(c, 'oidc_suspended');
+    if (server.accounts.beingDeleted(person) || !server.accounts.person(person)) return failed(c, 'oidc_failed');
+    const identity = identities.store.byIssuerSubject(provider.issuer, subject);
+    if (!identity || identity.userId !== person || identity.provider !== provider.id) return failed(c, 'oidc_failed');
+    identities.store.recordUse(identity.id);
+    identities.confirmations.mark(purpose.session, person);
+    return c.redirect(CONFIRM_RETURNS[purpose.back], 302);
+  };
+
+  // --- an identity that waits for its account -----------------------------------------------------
+
+  app.get('/api/signup/identity', (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    const found = pendingIdentity(c, config, identities);
+    const provider = found !== null && found !== 'ended' ? identities.provider(found.provider) : null;
+    if (found === null || found === 'ended' || !provider) return apiError(c, 404, 'no_identity', 'no sign-in through another service waits here: it ended after 15 minutes, or none was started');
+    const code = server.codes !== null && (found.invite !== null || found.address === null);
+    return c.json({ provider: { id: provider.id, name: provider.name }, address: found.address?.display ?? null, code } satisfies SignupIdentityResponse);
+  });
 
   // --- the person's own ---------------------------------------------------------------------------
 
@@ -230,6 +311,34 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The session may have ended while the password was checked.
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     return start(c, identities, provider, { kind: 'link', session, person: person.id });
+  });
+
+  // Confirming, for an account without a password: an account with one is asked for it instead.
+  app.post('/api/me/confirm/:provider', limit, async (c) => {
+    const identities = on();
+    if (!identities) return off(c);
+    const person = server.accounts.person(personOf(c));
+    const session = c.get('session');
+    if (!person || !session) return apiError(c, 401, 'not_signed_in', 'sign in first');
+    const provider = identities.provider(c.req.param('provider'));
+    if (!provider) return unknownProvider(c);
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch {
+      return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+    }
+    const body = confirmSchema.safeParse(raw);
+    if (!body.success) return apiError(c, 400, 'invalid_body', `send { "return": <one of ${Object.keys(CONFIRM_RETURNS).join(', ')}> }`);
+    if (server.accounts.hasPassword(person.id)) return apiError(c, 409, 'has_password', 'this account confirms with its password');
+    const own = identities.store.forUser(person.id).find((identity) => identity.provider === provider.id);
+    if (!own || !identities.available(own)) return apiError(c, 409, 'no_sign_in', `this account has no sign-in with ${provider.name}`);
+    const client = clientKey(c, config);
+    if (!identities.limits.starts.take(client)) {
+      retryAfter(c, identities.limits.starts.retryAfterMs(client));
+      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
+    }
+    return start(c, identities, provider, { kind: 'confirm', session, person: person.id, back: body.data.return });
   });
 
   app.delete('/api/me/identities/:id', (c) => {

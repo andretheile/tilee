@@ -35,6 +35,21 @@ function fromRow(row: IdentityRow): StoredIdentity {
   return { id: row.id, userId: row.user_id, provider: row.provider, issuer: row.issuer, subject: row.subject, createdAt: row.created_at, lastUsedAt: row.last_used_at };
 }
 
+/** An identity to be added to an account. */
+export type NewIdentity = Pick<StoredIdentity, 'provider' | 'issuer' | 'subject'>;
+
+/** Whether some account has this identity. */
+export function identityTaken(db: DatabaseSync, identity: Pick<StoredIdentity, 'issuer' | 'subject'>): boolean {
+  return db.prepare('SELECT 1 FROM account_identities WHERE issuer = ? AND subject = ?').get(identity.issuer, identity.subject) !== undefined;
+}
+
+/** Inserts an identity, inside the caller's transaction, which has checked that nobody has it. */
+export function insertIdentity(db: DatabaseSync, identity: NewIdentity & { userId: string }, createdAt: string): StoredIdentity {
+  const stored: StoredIdentity = { ...identity, id: `oi_${randomBytes(12).toString('base64url')}`, createdAt, lastUsedAt: null };
+  db.prepare('INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, NULL)').run(stored.id, stored.userId, stored.provider, stored.issuer, stored.subject, stored.createdAt);
+  return stored;
+}
+
 /** What adding an identity came to. */
 export type IdentityAdded =
   | { ok: true; identity: StoredIdentity; added: boolean }
@@ -84,11 +99,7 @@ export class IdentityStore {
       const existing = this.byIssuerSubject(identity.issuer, identity.subject);
       if (existing) return existing.userId === identity.userId && existing.provider === identity.provider ? { ok: true as const, identity: existing, added: false } : { ok: false as const, reason: 'taken' as const };
       if (this.hasProvider(identity.userId, identity.provider)) return { ok: false as const, reason: 'provider_taken' as const };
-      const stored: StoredIdentity = { ...identity, id: `oi_${randomBytes(12).toString('base64url')}`, createdAt: this.#iso(), lastUsedAt: null };
-      this.#db
-        .prepare('INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-        .run(stored.id, stored.userId, stored.provider, stored.issuer, stored.subject, stored.createdAt);
-      return { ok: true as const, identity: stored, added: true };
+      return { ok: true as const, identity: insertIdentity(this.#db, identity, this.#iso()), added: true };
     });
   }
 
