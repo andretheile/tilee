@@ -89,6 +89,33 @@ describe('chat runs', () => {
     expect(prompt).toBe(`${PROMPT_PREFIX}\n\n${text}`);
   });
 
+  it('logs where a run\'s start time goes, in order, with ms rising from the trigger\'s arrival, and sends its first batch at once', async () => {
+    // An interval far longer than the fake CLI's start: a first batch that waited for it would show.
+    const intervalMs = 3000;
+    const s = await setup('claude', { timings: { eventIntervalMs: intervalMs } });
+    const run = await send(s, 'Just say hello');
+    await ended(s, run);
+    const timing = ['run.prepared', 'run.spawned', 'run.first-output', 'run.first-text', 'run.first-sent'];
+    const lines = s.log.events.filter((e) => e.fields.run === run.id && ['trigger.received', 'run.start', ...timing].includes(e.event));
+    expect(lines.map((e) => e.event)).toEqual(['trigger.received', 'run.start', ...timing]);
+    const ms = lines.slice(2).map((e) => e.fields.ms as number);
+    for (const [i, value] of ms.entries()) expect(value).toBeGreaterThanOrEqual(i === 0 ? 0 : ms[i - 1]!);
+    expect(lines[2]!.fields.took).toBeLessThanOrEqual(ms[0]!);
+    // Ids and numbers only.
+    for (const line of lines.slice(2)) expect(Object.keys(line.fields).sort()).toEqual(line.event === 'run.prepared' ? ['ms', 'run', 'took'] : ['ms', 'run']);
+    expect(ms[4]! - ms[2]!).toBeLessThan(intervalMs);
+
+    // An assistant run says how long the check before it took, before it starts.
+    const res = await call(s.hub, s.cookie, 'POST', '/api/chat/messages', { text: 'Just say hello', conversation: 'assistant' });
+    const ask = s.user.chat.runs.get(res.json.run.id)!;
+    await ended(s, ask);
+    const order = s.log.events.filter((e) => e.fields.run === ask.id).map((e) => e.event);
+    expect(order.indexOf('run.check-begun')).toBeGreaterThan(order.indexOf('trigger.received'));
+    expect(order.indexOf('run.check-begun')).toBeLessThan(order.indexOf('run.start'));
+    const begun = s.log.events.find((e) => e.event === 'run.check-begun' && e.fields.run === ask.id)!;
+    expect(begun.fields.took).toBeLessThanOrEqual(begun.fields.ms as number);
+  });
+
   it('a run that changes nothing reports no commit', async () => {
     const s = await setup();
     const run = await send(s, 'Just say hello');

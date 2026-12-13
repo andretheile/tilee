@@ -37,6 +37,8 @@ interface AgentRunOptions {
   spawn?: Spawner;
   /** The CLI process's own id, once it runs (bin/board's callers are placed by it). */
   onStarted?: (pid: number) => void;
+  /** The CLI wrote to its standard output for the first time (for the run's timing in the log). */
+  onFirstOutput?: () => void;
   /** The paths the CLI's own file tools wrote, as soon as the stream shows each write done. */
   onWrites?: (paths: string[]) => void;
 }
@@ -173,7 +175,12 @@ export class AgentRun {
       if (written.length) this.opts.onWrites?.(written);
       if (parser.finished && !linger) linger = setTimeout(() => void this.stop('lingering'), this.timings.exitWaitMs);
     };
+    let output = false;
     child.stdout?.on('data', (chunk: Buffer) => {
+      if (!output) {
+        output = true;
+        this.opts.onFirstOutput?.();
+      }
       buffer += decoder.decode(chunk, { stream: true });
       let newline: number;
       while ((newline = buffer.indexOf('\n')) >= 0) {

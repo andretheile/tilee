@@ -156,6 +156,8 @@ docker logs board-ws-ann | grep -E 'run\.start|exec\.refused|socket\.refused|che
 
 `run.start` names who runs a run's commands and the protections in effect; `exec.refused` and `socket.refused` show a request that was refused; `check.result` the last "Check". `scripts/ws ann --as root` is root with the container's three capabilities: it can become any user (`setpriv`) but cannot read a user's files as root.
 
+Where a chat run's start time goes: the hub's `chat.dispatched` (`ms` since the message or routine was accepted), then in the workspace's log `trigger.received`, `run.check-begun` (assistant runs, `took` the check before the run), `run.start`, and, each with `ms` since `trigger.received` like `run.check-begun`, `run.prepared` (`took` since `run.start`), `run.spawned`, `run.first-output`, `run.first-text` (absent when the run gave no answer text) and `run.first-sent`. `docker logs board-ws-ann | grep -E 'trigger\.received|run\.'` shows them.
+
 ## Networks
 
 - **Each workspace** has a Docker network of its own, which only the hub joins, as `hub`. A workspace reaches the hub and the internet, and no other workspace. It also reaches every address the host answers on: [`docker/README.md`, "Warning: workspaces can reach the host"](../docker/README.md#warning-workspaces-can-reach-the-host) says what to do.

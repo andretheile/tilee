@@ -272,7 +272,21 @@ interface Current {
   attachments: Attachment[];
   /** A run of "Check" whose steps name the stand-in for the login: its line, which the CLI's home program keeps. */
   standIn?: string;
+  /** A chat run's moments for the log's timing lines; a run of "Check" has none. */
+  timing?: RunTiming;
   finished: Promise<void>;
+}
+
+/**
+ * When a chat run's trigger was received and when it started, and which of the once-per-run
+ * lines (first output, first text, first batch sent) the log has had.
+ */
+interface RunTiming {
+  received: number;
+  started: number;
+  output: boolean;
+  text: boolean;
+  sent: boolean;
 }
 
 type Outcome = Awaited<AgentRun['done']>;
@@ -389,9 +403,12 @@ export class Chat {
     return this.opts.timings.slotWaitMs ?? 2 * this.opts.timings.graceMs + 30_000;
   }
 
-  /** `agent-run`: answered at once, accepted or not; the run reports through its events. */
-  start(trigger: AgentRunTrigger): TriggerResult {
-    const prepared = this.prepare(trigger);
+  /**
+   * `agent-run`: answered at once, accepted or not; the run reports through its events.
+   * `received` is when the trigger arrived, from which the run's timing lines count.
+   */
+  start(trigger: AgentRunTrigger, received = Date.now()): TriggerResult {
+    const prepared = this.prepare(trigger, received);
     if ('message' in prepared) return prepared;
     const { current } = prepared;
     const { run, mode } = current;
@@ -415,7 +432,7 @@ export class Chat {
   }
 
   /** The trigger checked and turned into a run that has not started. */
-  private prepare(trigger: AgentRunTrigger): TriggerResult | { current: Current; prompt: string; conversation: string; fresh: boolean } {
+  private prepare(trigger: AgentRunTrigger, received: number): TriggerResult | { current: Current; prompt: string; conversation: string; fresh: boolean } {
     const { run, agent, prompt, conversation, newConversation } = trigger;
     const mode = trigger.mode;
     const origin = trigger.origin ?? 'chat';
@@ -452,6 +469,7 @@ export class Chat {
       language: languageLine(trigger.language),
       // No level, or one the runner does not know, is off; a builder run has none.
       internet: mode === 'assistant' ? internetOfTrigger(trigger) : null,
+      timing: { received, started: received, output: false, text: false, sent: false },
       finished: Promise.resolve(),
     };
     // A routine run never resumes a session: every one starts fresh.
@@ -697,6 +715,19 @@ export class Chat {
     });
   }
 
+  /** A timing line of a chat run: ids and milliseconds only, `ms` counted from the trigger's arrival. */
+  private mark(current: Current, event: string, fields: Record<string, number> = {}): void {
+    if (!current.timing) return;
+    this.opts.log.info(event, { run: current.run, ms: Date.now() - current.timing.received, ...fields });
+  }
+
+  /** A timing line that a run logs once, however many attempts it takes. */
+  private markFirst(current: Current, moment: 'output' | 'text' | 'sent', event: string): void {
+    if (!current.timing || current.timing[moment]) return;
+    current.timing[moment] = true;
+    this.mark(current, event);
+  }
+
   private get exec(): Exec {
     return this.opts.exec ?? plainExec(this.opts.dir);
   }
@@ -776,7 +807,14 @@ export class Chat {
     if (this.writers === 0) {
       try {
         // Known to the run inside the lock, so that a page edit that comes next is adopted by it.
-        check = await withGitLock(async () => (current.check = await AssistantCheck.begin(git, current.run)));
+        let took = 0;
+        check = await withGitLock(async () => {
+          const begun = Date.now();
+          current.check = await AssistantCheck.begin(git, current.run);
+          took = Date.now() - begun;
+          return current.check;
+        });
+        this.mark(current, 'run.check-begun', { took });
       } catch (error) {
         log.warn('run.check-unavailable', { run: current.run, error: errorText(error) });
       }
@@ -828,7 +866,11 @@ export class Chat {
     const outbox = new Outbox<RunEvent>({
       // Merged and redacted once per delivery, before any retry of it (see redactingMerge). A
       // delivery whose text all waits for the next one sends nothing.
-      send: (events) => (events.length ? this.opts.hub.postRunEvents(current.run, events) : Promise.resolve()),
+      send: async (events) => {
+        if (!events.length) return;
+        await this.opts.hub.postRunEvents(current.run, events);
+        this.markFirst(current, 'sent', 'run.first-sent');
+      },
       batch: true,
       minIntervalMs: timings.eventIntervalMs,
       merge: redact ? redactingMerge(redact, startAtEnd ?? (() => 0)) : mergeEvents,
@@ -845,6 +887,7 @@ export class Chat {
       // An activity line goes with the code of its sentence.
       const next: RunEvent = event.type === 'text' ? { type: 'text', text: event.text } : { type: 'activity', label: event.label, ...(event.labelSaid ? { labelSaid: event.labelSaid } : {}) };
       if (next.type === 'activity') lastActivity = next;
+      else this.markFirst(current, 'text', 'run.first-text');
       outbox.push(next);
     };
     const keepAlive = setInterval(() => {
@@ -866,6 +909,7 @@ export class Chat {
     // it, as long as the level stays; the end event says so.
     const short = current.model && effort && adapter.runModel ? adapter.runModel(current.model, effort) : null;
     const modelFor = () => (short && effort ? short : current.model);
+    if (current.timing) current.timing.started = Date.now();
     log.info('run.start', {
       run: current.run, agent: current.agent, mode: current.mode, origin: current.origin, routine: current.routine ?? undefined, resume: sessionId !== null,
       model: current.model ?? undefined, modelAs: short ?? undefined, effort: effort ?? undefined, raw: current.raw || undefined, attachments: current.attachments.length || undefined,
@@ -1001,11 +1045,14 @@ export class Chat {
         .then(() => this.exec.shareWrites(user, sharer, paths))
         .catch((error: unknown) => this.opts.log.warn('run.share-failed', { run: current.run, agent: current.agent, paths: paths ? paths.length : 'all', error: errorText(error) }));
     };
+    if (current.timing) this.mark(current, 'run.prepared', { took: Date.now() - current.timing.started });
     const agentRun = new AgentRun({
       adapter, prompt, sessionId, cwd: this.opts.dir, env, invocation, onEvent, timings: { ...this.opts.timings, limitMs },
       spawn: this.exec.spawner(user),
       onWrites: (paths) => share(paths),
+      onFirstOutput: () => this.markFirst(current, 'output', 'run.first-output'),
       onStarted: (pid) => {
+        this.mark(current, 'run.spawned');
         current.cliPids.push(pid);
         this.nameRoots(current, current.cliPids);
         if (watch) {

@@ -73,6 +73,8 @@ describe('a message', () => {
       // A builder run has a run token too.
       runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/),
     });
+    // The log says when it went to the runner, with ids and times only.
+    expect(world.log.filter((l) => l.startsWith('chat.dispatched'))).toEqual([expect.stringMatching(new RegExp(`^chat\\.dispatched run=${run.id} agent=claude mode=builder origin=chat ms=\\d+$`))]);
     const state = await chat();
     expect(state.messages).toEqual([message]);
     expect(state.run).toMatchObject({ id: run.id, status: 'running', text: '', activity: [] });
