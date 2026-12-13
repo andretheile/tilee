@@ -283,10 +283,10 @@ describe.skipIf(!ON)('the real Antigravity CLI in the workspace image, against a
     expect(must(['exec', C, 'cat', '/opt/board/agent-clis.txt'])).toMatch(/^agy 1\.5\.17$/m);
   });
 
-  it('the start program\'s rule keeps every CLI user\'s socket to that user; set for all five, and for IPv4 and IPv6', () => {
+  it('the start program\'s rule keeps every CLI user\'s socket to that user; set for all six, and for IPv4 and IPv6', () => {
     const table = must(['exec', '--user', '0', C, 'nft', 'list', 'table', 'inet', 'board-cli']);
     expect(table).toContain('ct mark set meta skuid');
-    for (const uid of [1002, 1003, 1004, 1005, 1011]) expect(table, String(uid)).toMatch(new RegExp(`meta skuid ${uid} ct mark != 0x0{0,5}${uid.toString(16)} counter packets \\d+ bytes \\d+ drop`));
+    for (const uid of [1002, 1003, 1005, 1011, 1012, 1013]) expect(table, String(uid)).toMatch(new RegExp(`meta skuid ${uid} ct mark != 0x0{0,5}${uid.toString(16)} counter packets \\d+ bytes \\d+ drop`));
     // A server of agy's own, on loopback and the container's own address: only agy completes a connection.
     const SERVE = [
       'import socket, sys, time',
