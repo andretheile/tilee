@@ -378,7 +378,7 @@ It is mounted read-only into the hub at `/run/secrets/telegram-token` (`TELEGRAM
 
 ### Sign-in with an identity provider
 
-People can sign in with an account they have elsewhere, such as Google, Microsoft (a single-tenant issuer), Keycloak, Authentik or Entra ID: any provider of OpenID Connect with a discovery document and ID tokens. It is a further way into an account beside the password: a person signs in with their password, adds "Continue with <provider>" in Settings (asked for the password again), and from then on signs in with either. An account is tied to the provider's identity for the person (its issuer and subject) and to nothing else, never to an address. A new password, by a mail code or a reset link, removes an account's sign-ins through providers, as it removes its passkeys, and the mail says so. Not offered: GitHub (no ID token), Apple, a multi-tenant Microsoft issuer, signing out at the provider.
+People can sign in with an account they have elsewhere, such as Google, Microsoft (a single-tenant issuer), Keycloak, Authentik or Entra ID: any provider of OpenID Connect with a discovery document and ID tokens. It is a further way into an account beside the password: a person signs in with their password, adds "Continue with <provider>" in Settings (asked for the password again), and from then on signs in with either. Someone without an account can also make one with a provider, and no password: with `REGISTRATION=open` on the sign-up page, with `REGISTRATION=invite` from an invitation's page (never with `closed`). Such an account confirms through its provider where others are asked for their password again, and can set a password later by a mail code where it has an address. An account is tied to the provider's identity for the person (its issuer and subject) and to nothing else, never to an address. A new password, by a mail code or a reset link, removes an account's sign-ins through providers, as it removes its passkeys, and the mail says so. Not offered: GitHub (no ID token), Apple, a multi-tenant Microsoft issuer, signing out at the provider.
 
 **At the provider.** Register this server as a web application (a confidential client) and give it the redirect address
 
@@ -409,7 +409,7 @@ with the `id` you give the provider in the file below. It asks for the scopes `o
 - `name`: what the sign-in button says after "Continue with", 1 to 40 characters.
 - `issuer`: exactly as the provider names itself in its discovery document (`<issuer>/.well-known/openid-configuration`), an https address without a query or a fragment; a trailing slash matters. Each issuer once.
 - `clientId`, `clientSecret`: what the provider gave for this server.
-- `mailProven` (optional, `false` when left out): your word that an address this provider reports with `email_verified: true` is the person's. It matters only for signing up with a provider, which this version does not offer; an account is never found by an address.
+- `mailProven` (optional, `false` when left out): your word that an address this provider reports with `email_verified: true` is the person's. It matters only for signing up with a provider at an open sign-up: then that address becomes the new account's confirmed one without a code mail. Set it only for a provider that proves addresses (Google does; a provider where people type any address does not). An account is never found by an address.
 
 Anything else in the file, a field it does not know, or a file that cannot be read or parsed stops the hub's start with a sentence that names the fix, never a secret.
 
@@ -419,7 +419,7 @@ Anything else in the file, a field it does not know, or a file that cannot be re
 |---|---|---|
 | `OIDC_FILE` | The providers' file, set by `compose.oidc.yaml` to `/run/secrets/oidc.json`; never set it in `.env` | none: no provider, and the sign-in page offers none |
 
-**What the log shows.** A provider that cannot be reached does not stop the hub: its discovery document is fetched at the first sign-in and kept. `oidc.ready provider=<id>` and `oidc.unreachable provider=<id> reason=<reason>` once per change; `oidc.refused provider=<id> reason=<reason>` when a provider's answer was refused (`discovery_issuer`: the issuer in the file differs from the document's; `aud`: a wrong client id; `alg`: an algorithm other than RS256, PS256, ES256 and EdDSA). It never holds a secret, a code, a token or anything the provider said of a person.
+**What the log shows.** A provider that cannot be reached does not stop the hub: its discovery document is fetched at the first sign-in and kept a day, then fetched again; while that fails, the kept one stays in use. `oidc.ready provider=<id>` and `oidc.unreachable provider=<id> reason=<reason>` once per change; `oidc.refused provider=<id> reason=<reason>` when a provider's answer was refused (`discovery_issuer`: the issuer in the file differs from the document's; `aud`: a wrong client id; `alg`: an algorithm other than RS256, PS256, ES256 and EdDSA). It never holds a secret, a code, a token or anything the provider said of a person.
 
 ### Finding widgets by meaning
 
