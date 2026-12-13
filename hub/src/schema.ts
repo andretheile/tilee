@@ -1369,6 +1369,24 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE jobs ADD COLUMN put_away_at TEXT;
   `,
+  // 52: sign-in through an identity provider (oidc.ts). account_identities: one row per identity an
+  // account added, tied to it by the provider's issuer and its subject for the person and by nothing
+  // else; provider is the id in OIDC_FILE it came through, which names it in the settings and says
+  // whether it is available. An account has at most one per provider. They go with the account
+  // (ON DELETE CASCADE), and a new password deletes them.
+  `
+  CREATE TABLE account_identities (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    issuer       TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    UNIQUE (issuer, subject),
+    UNIQUE (user_id, provider)
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

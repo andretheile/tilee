@@ -15,18 +15,21 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { checkActorPassword } from './account-api.ts';
 import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type UserRecord } from './accounts.ts';
 import { maskAddress, parseAddress, type Address } from './addresses.ts';
+import { clearPendingCookie, pendingIdentity, type PendingIdentity } from './identities.ts';
 import { clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
 import { CHALLENGE_TTL_MS, sessionSecret, type Challenge, type CodeHub, type ResendResult, type VerifyResult } from './codes.ts';
-import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode } from './config.ts';
+import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode, type HubConfig } from './config.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { apiError } from './http.ts';
+import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
 import { insertCreateJob } from './provisioning.ts';
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword } from './secrets.ts';
+import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
   isLanguage,
@@ -78,6 +81,26 @@ export function termsRefusal(c: Context, server: Pick<ServerParts, 'texts'>, giv
   return null;
 }
 
+/**
+ * The rule of the paths without a session that a workspace must never reach: a request that changes
+ * something carries the board's own Origin (403 `forbidden_origin`), and with TRUSTED_PROXIES set the
+ * request comes through a trusted proxy's connection (403 `not_from_workspace`).
+ */
+export function fromProxyOnly(config: HubConfig): MiddlewareHandler<Env> {
+  return async (c, next) => {
+    if (STATE_CHANGING(c.req.method) && c.req.header('origin') !== config.publicOrigin) {
+      return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
+    }
+    if (config.trustedProxies.length > 0) {
+      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
+      if (!isTrustedProxy(config.trustedProxies, socket)) {
+        return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
+      }
+    }
+    return next();
+  };
+}
+
 export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: CodeRoutesOptions): void {
   const { config } = ctx;
   if (!ctx.server) return;
@@ -107,6 +130,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ...(server.proposals ? { galleryProposals: true as const } : {}),
       // Left out on a server without terms.
       ...(server.texts.terms ? { terms: true as const } : {}),
+      // The providers of OIDC_FILE, left out while there is none.
+      ...(server.identities ? { providers: server.identities.options } : {}),
     } satisfies SigninOptions),
   );
 
@@ -122,18 +147,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
 
   // --- the rules of these paths ------------------------------------------------------------------
 
-  const fromProxy: MiddlewareHandler<Env> = async (c, next) => {
-    if (STATE_CHANGING(c.req.method) && c.req.header('origin') !== config.publicOrigin) {
-      return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
-    }
-    if (config.trustedProxies.length > 0) {
-      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
-      if (!isTrustedProxy(config.trustedProxies, socket)) {
-        return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
-      }
-    }
-    return next();
-  };
+  const fromProxy = fromProxyOnly(config);
   for (const path of ['/api/codes', '/api/codes/*', '/api/signup', '/api/signup/*', '/api/password-reset', '/api/me/address', '/api/me/address/*']) app.use(path, fromProxy);
 
   const limit = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body is too large') });
@@ -335,33 +349,59 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     return found && found.challenge.purpose === purpose && found.challenge.state === 'verified' ? found.challenge : null;
   };
 
+  /** The identity that waits in this browser for its account (identities.ts), or null. */
+  const waiting = (c: Context): PendingIdentity | 'ended' | null => pendingIdentity(c, config, server.identities);
+  const identityEnded = (c: Context) => apiError(c, 410, 'identity_expired', 'the sign-in through another service waited more than 15 minutes for its account: start again');
+
   app.get('/api/signup/handle', (c) => {
     const challenge = verified(c, 'signup');
-    if (!challenge || !server.codes) return noChallenge(c);
-    if (!server.codes.takeHandleCheck(challenge)) {
+    const pending = challenge ? null : waiting(c);
+    if (!challenge && (pending === null || pending === 'ended')) return noChallenge(c);
+    // With a code's challenge, its own count; with an identity that waits, a count per client address.
+    const allowed = challenge ? server.codes!.takeHandleCheck(challenge) : server.identities!.limits.handleChecks.take(clientKey(c, config));
+    if (!allowed) {
       retryAfter(c, 60_000);
       return apiError(c, 429, 'too_many_checks', 'too many handles were checked in a minute; wait a moment');
     }
+    const invite = challenge ? challenge.invite : (pending as PendingIdentity).invite;
     const handle = normalizeHandle((c.req.query('handle') ?? '').slice(0, 200));
-    const problem = server.accounts.handleProblem(handle, { exceptInvite: challenge.invite });
+    const problem = server.accounts.handleProblem(handle, { exceptInvite: invite });
     // A handle that only a provisioner's inventory takes is "taken" here like any other; the machine is the operator's.
     return c.json({ handle, available: problem === null, problem, message: problem ? handleProblemMessage(handle, problem) : null } satisfies HandleCheck);
   });
 
+  // Makes an account with the address the browser's code proved, and a password; or, with no password
+  // and an identity that waits in this browser (identities.ts), with that sign-in through a provider
+  // instead of a password: then the address is the provider's where the provider proves it, and no
+  // code is needed for an open sign-up; otherwise the code's, which must be there as today.
   app.post('/api/signup', limit, async (c) => {
-    const challenge = verified(c, 'signup');
-    if (!challenge) return noChallenge(c);
+    const found = verified(c, 'signup');
+    const pending = waiting(c);
+    if (!found && pending === null) return noChallenge(c);
     const body = await json(c);
     if (body instanceof Response) return body;
+    const withIdentity = pending !== null && body.password === undefined;
+    if (withIdentity && pending === 'ended') return identityEnded(c);
+    const identity = withIdentity ? (pending as PendingIdentity) : null;
+    const provider = identity ? server.identities!.provider(identity.provider)! : null;
+    // The address the provider proved, for an open sign-up only; an invitation proves it by its code.
+    const provenAddress = identity && identity.invite === null ? identity.address : null;
+    const challenge = provenAddress ? null : found;
+    if (!provenAddress && !challenge) return noChallenge(c);
+    if (identity && challenge && challenge.invite !== identity.invite) {
+      return apiError(c, 409, 'identity_mismatch', `the sign-in with ${provider!.name} was started for ${identity.invite ? 'an invitation' : 'an open sign-up'}, and the code for ${challenge.invite ? 'an invitation' : 'an open sign-up'}: start again`);
+    }
+    const invite = identity ? identity.invite : challenge!.invite;
+    const address: Address = provenAddress ?? challenge!.address;
     const handle = normalizeHandle(typeof body.handle === 'string' ? body.handle.slice(0, 200) : '');
-    const problem = server.accounts.handleProblem(handle, { exceptInvite: challenge.invite });
+    const problem = server.accounts.handleProblem(handle, { exceptInvite: invite });
     if (problem === 'invalid' || problem === 'reserved') {
       return apiError(c, 400, problem === 'invalid' ? 'invalid_handle' : 'reserved_handle', handleProblemMessage(handle, problem));
     }
     const name = typeof body.name === 'string' && body.name.length <= 1000 ? checkDisplayName(body.name) : null;
     if (!name || !name.ok) return apiError(c, 400, 'invalid_name', name && !name.ok ? name.message : 'name is required');
     const password = body.password;
-    if (typeof password !== 'string' || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
+    if (!identity && (typeof password !== 'string' || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH)) {
       return apiError(c, 400, 'invalid_password', `the password must have ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters`);
     }
     let timezone: string | null = null;
@@ -376,21 +416,58 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const noTerms = termsRefusal(c, server, body.terms);
     if (noTerms) return noTerms;
     const terms = server.texts.terms?.hash ?? null;
+    // An identity that some account has by now (its own, made with this cookie, or another's) makes none;
+    // the transaction below decides again.
+    if (identity && server.identities!.store.byIssuerSubject(identity.issuer, identity.subject)) {
+      return apiError(c, 409, 'identity_taken', `this sign-in with ${provider!.name} belongs to another account already: sign in with it`);
+    }
+    const chosenLang = language ?? challenge?.language ?? 'en';
+    /** The new account's password: its hash, or none with a sign-in through a provider. */
+    const passwordHash = async (): Promise<string | Response> => {
+      if (identity) return '';
+      const hashed = await server.passwordChecks.run(() => hashPassword(password as string));
+      return hashed.busy ? busy(c) : hashed.value;
+    };
+    const withIt = identity ? { identity: { provider: identity.provider, issuer: identity.issuer, subject: identity.subject } } : {};
+    const addressTaken = () =>
+      apiError(c, 409, 'address_taken', provider ? `this address belongs to another account already: sign in to it with its password, and add sign-in with ${provider.name} in Settings` : 'this address belongs to another account already: sign in with it instead');
+    const identityTaken = () => apiError(c, 409, 'identity_taken', `this sign-in with ${provider!.name} belongs to another account already: sign in with it`);
+    /** The account is made: the code and the identity that waited end, and the session begins. */
+    const made = (user: UserRecord): Response => {
+      if (challenge) {
+        server.codes?.end(challenge);
+        clearCodeCookie(c);
+      }
+      if (identity) clearPendingCookie(c, config);
+      setSessionCookie(c, config, server.accounts.createSession(user.id));
+      return c.json(options.me(user), 201);
+    };
 
     // Open registration: no invite required when REGISTRATION=open. The new
     // account is always a board on the hub: nothing is queued on the server for it.
-    if (!challenge.invite) {
+    if (!invite) {
       if (config.registration !== 'open') return apiError(c, 409, 'registration_closed', 'registration is switched off on this server: no new account can be made now');
       if (problem === 'taken') return apiError(c, 409, 'handle_taken', handleProblemMessage(handle, 'taken'));
       const limits = accountLimits(config);
       const met = personLimitMet(server.accounts.accountCountsNow(), limits);
       if (met) return accountsFull(c, met);
-      const hashed = await server.passwordChecks.run(() => hashPassword(password));
-      if (hashed.busy) return busy(c);
-      const chosenLang = language ?? challenge.language;
+      // Without a code, the day's limits of an open sign-up are held here, where a code would have
+      // been asked for, and counted once the account is made.
+      const client = clientKey(c, config);
+      if (provenAddress) {
+        const held = server.codes?.openSignupRefusal(client, address, effectiveMaxSignupsPerDay(config));
+        if (held) {
+          retryAfter(c, held.retryAfterMs);
+          if (held.limit === 'day') return apiError(c, 429, 'too_many_signups', 'as many people signed up today as this server takes in a day; try again tomorrow');
+          if (held.limit === 'client') return apiError(c, 429, 'too_many_attempts', 'too many sign-ups were asked for from your address today; try again tomorrow');
+          return tooManyCodes(c, 'address');
+        }
+      }
+      const hashed = await passwordHash();
+      if (hashed instanceof Response) return hashed;
       const result = server.accounts.createOpenAccount(
-        { id: handle, name: name.name, password: hashed.value, language: chosenLang, timezone },
-        { registration: config.registration, ...limits, address: challenge.address, terms },
+        { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
+        { registration: config.registration, ...limits, address, terms, ...withIt },
       );
       if (!result.ok) {
         switch (result.reason) {
@@ -399,41 +476,41 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
           case 'accounts_full':
             return accountsFull(c, personLimitMet(server.accounts.accountCounts(), limits) ?? 'MAX_ACCOUNTS');
           case 'address_taken':
-            return apiError(c, 409, 'address_taken', 'this address belongs to another account already: sign in with it instead');
+            return addressTaken();
+          case 'identity_taken':
+            return identityTaken();
           case 'taken':
             return apiError(c, 409, 'handle_taken', handleProblemMessage(handle, 'taken'));
           default:
             return apiError(c, 400, 'invalid_handle', handleProblemMessage(handle, result.reason));
         }
       }
+      if (provenAddress) server.codes?.countOpenSignup(client, address);
       // seedHubBoard never throws; a first board that cannot be made
       // costs the person nothing but its tile, and the account and its session stay.
       await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
-      server.codes?.end(challenge);
-      clearCodeCookie(c);
-      setSessionCookie(c, config, server.accounts.createSession(result.user.id));
-      return c.json(options.me(result.user), 201);
+      return made(result.user);
     }
 
-    const invite = server.accounts.invite(challenge.invite);
-    if (!invite) return apiError(c, 404, 'invalid_invite', 'this invite is not valid: it may have been used, withdrawn or have expired');
+    if (!server.accounts.invite(invite)) return apiError(c, 404, 'invalid_invite', 'this invite is not valid: it may have been used, withdrawn or have expired');
     if (config.registration === 'closed') return apiError(c, 409, 'registration_closed', 'invitations are switched off on this server: no new account can be made now');
-    if (invite.handle !== null && invite.handle !== handle) return apiError(c, 400, 'handle_mismatch', 'this invite is for another handle');
+    const fixed = server.accounts.invite(invite)!.handle;
+    if (fixed !== null && fixed !== handle) return apiError(c, 400, 'handle_mismatch', 'this invite is for another handle');
     if (problem === 'taken') return apiError(c, 409, 'handle_taken', handleProblemMessage(handle, 'taken'));
     // With WORKSPACE_MODE=byo an invitation makes a board on the hub, which uses no place.
     const mode = invitedMode(config);
     if (mode === 'provisioned' && server.accounts.places(config.maxWorkspaces).used + 1 > config.maxWorkspaces) {
       return apiError(c, 409, 'no_places_left', 'this server has no place left for a new workspace (MAX_WORKSPACES); ask the person who sent you the invitation');
     }
-    const hashed = await server.passwordChecks.run(() => hashPassword(password));
-    if (hashed.busy) return busy(c);
-    // One transaction: the person with the password, the address as confirmed, the onboarding
-    // record, the invitation and its place used up, and the workspace's create job.
+    const hashed = await passwordHash();
+    if (hashed instanceof Response) return hashed;
+    // One transaction: the person with the password (or the identity), the address as confirmed, the
+    // onboarding record, the invitation and its place used up, and the workspace's create job.
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
-      challenge.invite,
-      { id: handle, name: name.name, password: hashed.value, language: language ?? challenge.language, timezone },
-      { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, address: challenge.address, workspaceMode: mode, terms },
+      invite,
+      { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
+      { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, address, workspaceMode: mode, terms, ...withIt },
     );
     if (!result.ok) {
       switch (result.reason) {
@@ -446,7 +523,9 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
         case 'handle_mismatch':
           return apiError(c, 400, 'handle_mismatch', 'this invite is for another handle');
         case 'address_taken':
-          return apiError(c, 409, 'address_taken', 'this address belongs to another account already: sign in with it instead');
+          return addressTaken();
+        case 'identity_taken':
+          return identityTaken();
         case 'taken':
           return apiError(c, 409, 'handle_taken', handleProblemMessage(handle, 'taken'));
         default:
@@ -454,12 +533,9 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
     }
     server.invitations.changed();
-    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? challenge.language, timezone);
+    if (mode === 'hub') await seedHubBoard(ctx, result.user.id, chosenLang, timezone);
     else provisioning?.queued(result.user.id);
-    server.codes?.end(challenge);
-    clearCodeCookie(c);
-    setSessionCookie(c, config, server.accounts.createSession(result.user.id));
-    return c.json(options.me(result.user), 201);
+    return made(result.user);
   });
 
   // --- a forgotten password ---------------------------------------------------------
@@ -496,10 +572,12 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ctx.bus.publish(user.id, { event: 'workspace', data: workspaceStatus(server, user.id) });
     }
     setSessionCookie(c, config, server.accounts.createSession(user.id));
-    // The passkeys ended with the sessions, and the mail says so.
+    // The passkeys and the identities ended with the sessions, and the mail says so.
     server.passkeys?.challenges.forgetPerson(user.id);
+    server.identities?.confirmations.forgetPerson(user.id);
     const address = server.accounts.address(user.id);
-    if (address) server.mail?.queueNotice(set.passkeysRemoved > 0 ? 'password-changed-passkeys' : 'password-changed', address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
+    const notice = passwordNotice('code', { passkeys: set.passkeysRemoved, identities: set.identitiesRemoved });
+    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
     return c.json(options.me(user));
   });
 
@@ -521,29 +599,12 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     if (body instanceof Response) return body;
     const address = parseAddress(body.address);
     if (!address) return invalidAddress(c);
-    if (typeof body.password !== 'string' || body.password.length > PASSWORD_MAX_LENGTH) return apiError(c, 400, 'invalid_body', 'send { "address", "password" }');
     const language = languageOf(body.language);
     if (language === null) return apiError(c, 400, 'invalid_language', 'language must be "en" or "de"');
-    // A wrong password counts as a failed sign-in: the same two limits first.
+    // The password again, under the limits of a sign-in; a wrong one counts as a failed sign-in.
+    const wrong = await checkActorPassword(c, ctx, body.password, 'address');
+    if (wrong) return wrong;
     const client = clientKey(c, config);
-    if (!server.signInAttempts.take(client)) {
-      retryAfter(c, server.signInAttempts.retryAfterMs(client));
-      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
-    }
-    const key = `${who.person}\n${client}`;
-    if (server.signInFailures.blocked(key)) {
-      retryAfter(c, server.signInFailures.retryAfterMs(key));
-      return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
-    }
-    const user = server.accounts.userWithPassword(who.person);
-    if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    const checked = await server.passwordChecks.run(() => verifyPassword(body.password as string, user.password));
-    if (checked.busy) return busy(c);
-    if (!checked.value) {
-      server.signInFailures.fail(key);
-      return apiError(c, 401, 'bad_credentials', 'the password is wrong');
-    }
-    server.signInFailures.clear(key);
     if (server.accounts.address(who.person)?.lookup === address.lookup) return apiError(c, 409, 'same_address', 'this is your address already');
     const refused = codes.startRefusal(client, address, 'address', { person: who.person });
     if (refused) return startRefused(c, refused);

@@ -11,6 +11,7 @@ import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, Sp
 import { HELP_PATH, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
+import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
 import { initials } from './people.ts';
 
@@ -131,8 +132,11 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-/** Runs a form submission with a busy state and an error message, in the page's language as it is now. */
-function useSubmit(action: () => Promise<void>, message: (error: unknown) => string = messageFor) {
+/**
+ * Runs a form submission with a busy state and an error message, in the page's language as it is
+ * now. An action that answers `false` went nowhere: the form is there again, without an error.
+ */
+function useSubmit(action: () => Promise<void | false>, message: (error: unknown) => string = messageFor) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
   const clear = useCallback(() => setFailed(null), []);
@@ -142,7 +146,7 @@ function useSubmit(action: () => Promise<void>, message: (error: unknown) => str
     setBusy(true);
     setFailed(null);
     try {
-      await action();
+      if ((await action()) === false) setBusy(false);
     } catch (failure) {
       setFailed({ error: failure });
       setBusy(false);
@@ -169,11 +173,18 @@ export function SignInPage({ client }: { client: BoardClient }) {
 
   // Right after this page deleted the account, the sign-in page says so, once.
   const [deleted] = useState(justDeleted);
+  // A sign-in through another service that failed there, once.
+  const [failure] = useSigninFailure();
   return (
     <AuthLayout title={t('Sign in')} lead={t('to your board')}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
+        </p>
+      )}
+      {failure && options && (
+        <p className="dialog-notice" role="alert" data-testid="signin-failure">
+          {signinFailureText(failure, options.registration)}
         </p>
       )}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
@@ -208,6 +219,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
         <SubmitButton busy={busy}>{t('Sign in')}</SubmitButton>
       </form>
       {passkeys && <PasskeySignIn client={client} disabled={busy} />}
+      <ProviderButtons client={client} providers={options?.providers} divider={!passkeys} disabled={busy} />
       {options && (
         <div className="auth-links">
           {options.codes ? (
@@ -306,6 +318,9 @@ export function PasswordField({ value, onChange, label = t('Password'), hint = t
 
 export function InvitePage({ code, client }: { code: string; client: BoardClient }) {
   const link = useLinkInfo(() => client.inviteInfo(code), code);
+  // Back from another service (`?with=`): the account is made with that sign-in, without a password.
+  const { identity: waiting, over } = useSignupIdentity(client);
+  const identity = waiting.kind === 'ready' ? waiting.identity : null;
   const [handle, setHandle] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -314,12 +329,14 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   const options = useServerOptions();
   const fixed = link.kind === 'ready' ? link.info.handle : null;
   const { busy, error, failure, onSubmit, clear } = useSubmit(async () => {
-    if (password.length < PASSWORD_MIN) throw new HubError(PASSWORD_TOO_SHORT, PASSWORD_TOO_SHORT, 400);
+    if (!identity && password.length < PASSWORD_MIN) throw new HubError(PASSWORD_TOO_SHORT, PASSWORD_TOO_SHORT, 400);
     if (terms && !accepted) throw termsRefused();
     const hash = terms ? await shownTerms.current() : undefined;
     try {
-      await client.acceptInvite(code, { handle: fixed ?? handle, name, password, ...(hash ? { terms: hash } : {}) });
+      await client.acceptInvite(code, { handle: fixed ?? handle, name, ...(identity ? {} : { password }), ...(hash ? { terms: hash } : {}) });
     } catch (failure) {
+      // The waiting sign-in is over: the ordinary page says to start again; what was typed stays.
+      if (over(failure)) return false;
       // The server has another text of the terms now: the page takes it, the box is to be ticked
       // again for it, and the sentence says why; everything typed stays.
       if (termsChanged(failure)) {
@@ -338,17 +355,22 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
     if (accepted) clear();
   }, [accepted, clear]);
 
-  if (link.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
+  if (link.kind === 'loading' || waiting.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
     return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')} />;
   }
   // While mail is set up, the address and its code come first.
-  if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} client={client} />;
+  if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} client={client} identity={waiting} over={over} />;
 
-  // Without mail: the name, the handle and a password on one screen.
+  // Without mail: the name, the handle and a password (or the sign-in it is made with) on one screen.
   return (
-    <AuthLayout title={t("You're invited")} lead={t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}>
+    <AuthLayout
+      title={t("You're invited")}
+      lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
+    >
+      {waiting.kind === 'gone' && <IdentityGone message={waiting.message} />}
+      {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <label className="field">
           <span className="field-label">{t('Your name')}</span>
@@ -376,11 +398,12 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
               : t("Your public name here, in the address of your page and next to everything you share. Lowercase letters, digits, - and _. It can't be changed later.")}
           </span>
         </label>
-        <PasswordField value={password} onChange={setPassword} hint={t("At least 10 characters. You'll sign in with your handle and this password.")} />
+        {!identity && <PasswordField value={password} onChange={setPassword} hint={t("At least 10 characters. You'll sign in with your handle and this password.")} />}
         {terms && <TermsBox checked={accepted} onChange={setAccepted} />}
         <FormError message={error} />
         <SubmitButton busy={busy}>{t('Create my board')}</SubmitButton>
       </form>
+      {!identity && <ProviderButtons client={client} providers={options?.providers} invite={code} />}
     </AuthLayout>
   );
 }

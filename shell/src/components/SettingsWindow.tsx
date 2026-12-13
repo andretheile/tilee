@@ -21,6 +21,7 @@ import { InvitationsSettings } from './Invitations.tsx';
 import { AddressNudge, AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
+import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
@@ -422,6 +423,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <TimezonePanel timezone={state.timezone} client={client} />;
     case 'passkeys':
       return <PasskeysSettings state={state} client={client} />;
+    case 'sign-ins':
+      return <SignInsSettings state={state} client={client} />;
     case 'account':
       return (
         <div className="settings-body account-tab">

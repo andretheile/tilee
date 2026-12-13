@@ -13,7 +13,8 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { Confirm } from './DeleteAccount.tsx';
+import { Confirm, type DeletionKept } from './DeleteAccount.tsx';
+import { confirmationFor } from './SignIns.tsx';
 import { SpinnerIcon, TrashIcon } from './icons.tsx';
 import { initials } from './people.ts';
 
@@ -99,7 +100,8 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
-  const [open, setOpen] = useState<string | null>(null);
+  // Back from confirming through a sign-in: the deletion that was open.
+  const [open, setOpen] = useState<string | null>(() => confirmationFor<DeletionKept>('accounts')?.remember.account ?? null);
   const [done, setDone] = useState<string | null>(null);
   const filterId = useId();
   const now = useNow(60_000);
@@ -271,7 +273,7 @@ function AccountRow({
 /** What goes with the account, then the password and the handle typed again. */
 function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminAccount; client: BoardClient; onCancel: () => void; onDeleted: () => void }) {
   const [preview, setPreview] = useState<AdminDeletionPreview | null>(null);
-  const [withPages, setWithPages] = useState(false);
+  const [withPages, setWithPages] = useState(() => confirmationFor<DeletionKept>('accounts')?.remember.withPages === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const handle = account.handle;
@@ -297,6 +299,7 @@ function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminA
     } catch (failure) {
       setError(refusalText(failure, handle));
       setBusy(false);
+      return { failure };
     }
   };
 
@@ -361,7 +364,17 @@ function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminA
           </label>
         </div>
       )}
-      <Confirm handle={handle} button={t('Delete {handle} for good', { handle: `@${handle}` })} busy={busy} error={error} onSubmit={(password, typed) => void remove(password, typed)} onCancel={onCancel} />
+      <Confirm
+        client={client}
+        back="accounts"
+        keep={{ account: handle, withPages }}
+        handle={handle}
+        button={t('Delete {handle} for good', { handle: `@${handle}` })}
+        busy={busy}
+        error={error}
+        onSubmit={remove}
+        onCancel={onCancel}
+      />
     </div>
   );
 }

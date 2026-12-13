@@ -196,13 +196,14 @@ export const helpDe: HelpWriter = (f) => {
             `Passwort vergessen? Wenn dein Server E-Mails verschickt, schickt ${b(t('Forgot your password?'))} auf der Anmeldeseite einen Code an deine Adresse. Sonst kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,
             `Für ein neues Passwort bitte die Person, die ${runApp} betreibt, um einen Link.`,
           ),
-          `Ein neues Passwort meldet dich auf deinen anderen Geräten ab${f.passkeys === false ? '' : ' und entfernt deine Passkeys'}.`,
+          `Ein neues Passwort meldet dich auf deinen anderen Geräten ab und entfernt ${f.passkeys === false ? '' : 'deine Passkeys und '}jede Anmeldung über einen anderen Dienst.`,
           by(
             f.passkeys,
             `Statt mit dem Passwort kannst du dich mit einem Passkey anmelden. Öffne ${b(at('passkeys'))} und drück ${b(t('Add a passkey'))}, gib ihm einen Namen und dein Passwort, und dein Gerät prüft, dass du es bist. Auf der Anmeldeseite meldet dich dann ${b(t('Sign in with a passkey'))} an.`,
             `Wenn dein Server sie anbietet, kannst du dich statt mit dem Passwort mit einem Passkey anmelden: unter ${b(at('passkeys'))}, mit ${b(t('Add a passkey'))}.`,
             '',
           ),
+          `Dein Server bietet vielleicht auch an, dich mit einem Konto anzumelden, das du bei einem anderen Dienst hast: Die Anmeldeseite hat dann einen Knopf „Weiter mit“ und den Namen des Dienstes, und unter ${b(at('sign-ins'))} fügst du deinem Board so eine Anmeldung hinzu. Dieser Dienst erfährt, dass du dich bei diesem Server angemeldet hast, und wann. Dieser Server speichert, welcher Dienst es ist, und die Kennung, die der Dienst dir gibt: kein Passwort, sonst nichts.`,
           by(
             f.mail,
             `${b(at('address'))} fügt deine Adresse hinzu oder ändert sie: Ein Code geht an sie, um sicherzugehen, dass sie dir gehört. Andere ${onApp} sehen sie nie. Mit ihr kannst du dich anmelden und selbst ein neues Passwort festlegen.`,

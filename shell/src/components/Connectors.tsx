@@ -13,6 +13,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 import { reasonText, TileRunDialog } from './TileRun.tsx';
 
 /** The name a new connector is offered. */
@@ -67,21 +68,31 @@ export function ConnectorSettings({ state, client }: { state: ClientState; clien
   );
 }
 
-/** A name and the password: a new connector, and its token. */
+/** What the connectors keep of a form across a confirmation: the new connector's name, or a connector's open step. */
+interface ConnectorsKept {
+  make: string;
+  connector: string;
+  asking: 'token' | 'remove';
+}
+
+/** A name and the password (or a confirmation): a new connector, and its token. */
 function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made: ConnectorTokenResponse) => void }) {
   const ids = { head: useId(), name: useId(), password: useId() };
-  const [name, setName] = useState(DEFAULT_NAME);
+  const [name, setName] = useState(() => confirmationFor<ConnectorsKept>('connectors')?.remember.make ?? DEFAULT_NAME);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const asked = usePasswordAgain(client, 'connectors', () => ({ make: name }));
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
       onMade(await client.createConnector(name.trim(), password));
+      asked.done();
       setPassword('');
     } catch (failure) {
+      asked.refused(failure);
       setError(errorSentence(failure));
     } finally {
       setBusy(false);
@@ -109,12 +120,16 @@ function MakeConnector({ client, onMade }: { client: BoardClient; onMade: (made:
           />
           <span className="field-hint">{t('Lower-case letters, digits and -. A tile names it to run there.')}</span>
         </label>
-        <label className="field" htmlFor={ids.password}>
-          <span className="field-label">{t('Current password')}</span>
-          <input id={ids.password} className="input" type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
-        </label>
+        {asked.without ? (
+          asked.field
+        ) : (
+          <label className="field" htmlFor={ids.password}>
+            <span className="field-label">{t('Current password')}</span>
+            <input id={ids.password} className="input" type="password" autoComplete="current-password" required value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+          </label>
+        )}
         <div className="secret-form">
-          <button type="submit" className="button button-primary" disabled={busy || !name.trim() || !password}>
+          <button type="submit" className="button button-primary" disabled={busy || !name.trim() || !asked.ready(password)}>
             {busy ? <SpinnerIcon size={14} /> : <PlugIcon size={14} />} {t('Make the connector')}
           </button>
         </div>
@@ -191,11 +206,15 @@ interface ConnectorViewProps {
 function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewProps) {
   const now = useNow(30_000);
   const ids = { head: useId(), tiles: useId() };
-  const [asking, setAsking] = useState<'token' | 'remove' | null>(null);
+  const [asking, setAsking] = useState<'token' | 'remove' | null>(() => {
+    const kept = confirmationFor<ConnectorsKept>('connectors')?.remember;
+    return kept?.connector === connector.id ? (kept.asking ?? null) : null;
+  });
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<ConnectorTile | null>(null);
+  const asked = usePasswordAgain(client, 'connectors', () => ({ connector: connector.id, asking: asking ?? undefined }));
 
   const status = connector.online
     ? connector.since
@@ -212,9 +231,11 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
     try {
       if (asking === 'remove') await client.removeConnector(connector.id, password);
       else onToken(await client.newConnectorToken(connector.id, password));
+      asked.done();
       setAsking(null);
       setPassword('');
     } catch (failure) {
+      asked.refused(failure);
       setError(errorSentence(failure));
     } finally {
       setBusy(false);
@@ -278,12 +299,16 @@ function ConnectorView({ connector, client, maxTiles, onToken }: ConnectorViewPr
               ? t('Removing it ends its token, and your yes to each of its tiles goes with it: they run nowhere until you make a connector again and allow them.')
               : t('A new token ends the one it has now: the connector stops at once, until you give it the new one.')}
           </p>
-          <label className="field">
-            <span className="field-label">{t('Current password')}</span>
-            <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
-          </label>
+          {asked.without ? (
+            asked.field
+          ) : (
+            <label className="field">
+              <span className="field-label">{t('Current password')}</span>
+              <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+            </label>
+          )}
           <div className="secret-form">
-            <button type="submit" className={asking === 'remove' ? 'button button-danger' : 'button button-primary'} disabled={busy || !password}>
+            <button type="submit" className={asking === 'remove' ? 'button button-danger' : 'button button-primary'} disabled={busy || !asked.ready(password)}>
               {busy && <SpinnerIcon size={14} />}
               {asking === 'remove' ? t('Remove the connector') : t('New token')}
             </button>

@@ -22,13 +22,14 @@ import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { checkActorPassword } from './account-api.ts';
 import type { UserRecord } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError } from './http.ts';
 import { MAX_PASSKEYS, PASSKEY_ID, type Passkeys, type StoredPasskey } from './passkeys.ts';
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
-import { hashSecret, PASSWORD_MAX_LENGTH, verifyPassword } from './secrets.ts';
+import { hashSecret } from './secrets.ts';
 import { checkPasskeyName } from './shared/names.ts';
 import type { MeResponse, PasskeyOptionsResponse, PasskeyRefusal, PasskeysResponse } from './shared/types.ts';
 
@@ -128,37 +129,6 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
     return c.json({ passkeys: passkeys.list(personOf(c)), max: MAX_PASSKEYS, address: passkeys.rpId } satisfies PasskeysResponse);
   });
 
-  /**
-   * The password again, whatever the session's age, through the limits of a sign-in: the same order
-   * and limits as the address paths `/api/me/address`, and a wrong password counts as a failed
-   * sign-in. Null when it is right; the answer to send otherwise.
-   */
-  const checkPassword = async (c: Context<Env>, person: string, password: unknown): Promise<Response | null> => {
-    if (typeof password !== 'string' || password.length === 0 || password.length > PASSWORD_MAX_LENGTH) {
-      return apiError(c, 400, 'password_required', 'enter your password to add a passkey');
-    }
-    const client = clientKey(c, config);
-    if (!server.signInAttempts.take(client)) {
-      retryAfter(c, server.signInAttempts.retryAfterMs(client));
-      return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
-    }
-    const key = `${person}\n${client}`;
-    if (server.signInFailures.blocked(key)) {
-      retryAfter(c, server.signInFailures.retryAfterMs(key));
-      return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
-    }
-    const user = server.accounts.userWithPassword(person);
-    if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    const checked = await server.passwordChecks.run(() => verifyPassword(password, user.password));
-    if (checked.busy) return busy(c, 'other passwords are being checked right now; try again in a moment');
-    if (!checked.value) {
-      server.signInFailures.fail(key);
-      return apiError(c, 401, 'bad_credentials', 'the password is wrong');
-    }
-    server.signInFailures.clear(key);
-    return null;
-  };
-
   /** The person is told by mail whenever a passkey is added or removed, when they have an address. */
   const tell = (person: string, kind: 'passkey-added' | 'passkey-removed') => {
     const address = server.accounts.address(person);
@@ -174,7 +144,8 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
     const raw = await json(c);
     if (raw instanceof Response) return raw;
     if (passkeys.store.count(person.id) >= MAX_PASSKEYS) return tooMany(c);
-    const wrong = await checkPassword(c, person.id, (raw as { password?: unknown } | null)?.password);
+    // The password again, whatever the session's age, under the limits of a sign-in.
+    const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password, 'passkeys');
     if (wrong) return wrong;
     // The session may have ended while the password was checked.
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);

@@ -58,6 +58,7 @@ import type { LoadMonitor } from './load.ts';
 import type { HubBoards } from './hub-board.ts';
 import type { SiteParts } from './site-server.ts';
 import type { Passkeys } from './passkeys.ts';
+import type { Identities } from './identities.ts';
 import type { PairingNotices } from './pairing.ts';
 import type { RunnerUploads } from './runner-uploads.ts';
 import type { TileExports } from './export.ts';
@@ -80,6 +81,8 @@ export interface ServerParts {
   accounts: AccountStore;
   /** Passkeys: their credentials, challenges and limits; null while PASSKEYS is off. */
   passkeys: Passkeys | null;
+  /** Sign-in through identity providers: the providers, the identities, the flows' cookies and limits; null without OIDC_FILE. */
+  identities: Identities | null;
   records: WorkspaceRecords;
   snapshots: SnapshotStore;
   triggers: TriggerHub;

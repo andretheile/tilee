@@ -15,6 +15,7 @@ import { errorSentence, type BoardClient, type ClientState } from '../client.ts'
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, CopyIcon, KeyIcon, PlugIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** Whether the page offers a workspace of one's own here: the server's mode, and the person's own account. */
 export function offersOwnWorkspace(state: ClientState): boolean {
@@ -84,9 +85,11 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
 
   const [created, setCreated] = useState<WorkspaceTokenCreatedResponse | null>(null);
   const [busy, setBusy] = useState<Action | 'managed' | null>(null);
-  const [confirmAction, setConfirmAction] = useState<Action | null>(null);
+  // Back from confirming through a sign-in: the step that was open.
+  const [confirmAction, setConfirmAction] = useState<Action | null>(() => confirmationFor<{ action: Action }>('workspace')?.remember.action ?? null);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const asked = usePasswordAgain(client, 'workspace', () => ({ action: confirmAction ?? undefined }));
 
   useEffect(() => {
     if (offered) void client.loadWorkspacePairing().catch(() => {});
@@ -123,9 +126,11 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
       } else {
         setCreated(await client.createWorkspaceToken(password));
       }
+      asked.done();
       setConfirmAction(null);
       setPassword('');
     } catch (failure) {
+      asked.refused(failure);
       setError(errorSentence(failure));
     } finally {
       setBusy(null);
@@ -211,12 +216,16 @@ export function WorkspaceSettings({ state, client }: { state: ClientState; clien
                     ? t('Replacing the token disconnects any currently connected workspace at once.')
                     : t('Disconnecting ends your workspace token, and your board runs on the hub again.')}
               </p>
-              <label className="field">
-                <span className="field-label">{t('Current password')}</span>
-                <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
-              </label>
+              {asked.without ? (
+                asked.field
+              ) : (
+                <label className="field">
+                  <span className="field-label">{t('Current password')}</span>
+                  <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+                </label>
+              )}
               <div className="secret-form">
-                <button type="submit" className={confirmAction === 'revoke' ? 'button button-danger' : 'button button-primary'} disabled={busy !== null || !password}>
+                <button type="submit" className={confirmAction === 'revoke' ? 'button button-danger' : 'button button-primary'} disabled={busy !== null || !asked.ready(password)}>
                   {busy !== null && <SpinnerIcon size={14} />}
                   {confirmAction === 'create' ? t('Connect your own workspace') : confirmAction === 'rotate' ? t('Replace token') : t('Disconnect workspace')}
                 </button>

@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { LOCAL_USER, USER_ID_PATTERN } from './config.ts';
+import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
 import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA, SCHEMA_VERSION } from './schema.ts';
 import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
@@ -217,11 +218,11 @@ export type HandleProblem = 'invalid' | 'reserved' | 'taken';
 
 type AcceptResult =
   | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | HandleProblem };
+  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | 'identity_taken' | HandleProblem };
 
 type OpenSignupResult =
   | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'registration_closed' | 'accounts_full' | 'address_taken' | HandleProblem };
+  | { ok: false; reason: 'registration_closed' | 'accounts_full' | 'address_taken' | 'identity_taken' | HandleProblem };
 
 /**
  * What an open sign-up is held to: REGISTRATION, MAX_ACCOUNTS (and MAX_PEOPLE), and the proven
@@ -236,6 +237,8 @@ interface OpenSignupRules {
   address: { lookup: string; display: string };
   /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
   terms?: string | null;
+  /** The sign-in through a provider the account is made with (and without a password): see AcceptRules. */
+  identity?: NewIdentity;
 }
 
 /** `AccountStore.accountCounts()`: every account, and the persons among them. */
@@ -305,6 +308,12 @@ interface AcceptRules {
   workspaceMode?: 'hub' | 'provisioned';
   /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
   terms?: string | null;
+  /**
+   * The sign-in through a provider the account is made with, inserted in the same transaction, so
+   * that an account without a password never exists without its way in. Refused with
+   * `identity_taken` when an account has it already.
+   */
+  identity?: NewIdentity;
 }
 
 /** An invitation as stored, with the account it made. */
@@ -537,6 +546,11 @@ export class AccountStore {
     if (!options.takeListed && !ownInvite && this.inventoryNames(handle) !== null) return 'taken';
     const held = this.#db.prepare(`SELECT 1 FROM invites i WHERE i.handle = ? AND i.hash != ? AND ${OPEN_INVITE}`).get(handle, except, this.#iso());
     return held ? 'taken' : null;
+  }
+
+  /** Whether a person has a password; one made through a provider has none (`''`). */
+  hasPassword(id: string): boolean {
+    return (this.#db.prepare("SELECT password != '' AS has FROM users WHERE id = ? AND kind = 'person'").get(id) as { has: number } | undefined)?.has === 1;
   }
 
   /**
@@ -953,6 +967,7 @@ export class AccountStore {
       const mode = rules.workspaceMode ?? 'provisioned';
       if (mode === 'provisioned' && rules.total !== undefined && this.places(rules.total).used + 1 > rules.total) return { ok: false, reason: 'no_places_left' };
       if (rules.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) return { ok: false, reason: 'address_taken' };
+      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
       const now = this.#iso();
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
@@ -962,6 +977,7 @@ export class AccountStore {
       if (rules.address) {
         this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, rules.address.lookup, rules.address.display, now);
       }
+      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
       this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, account.id, hashSecret(code));
       if (mode === 'provisioned') {
         if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(account.id, now);
@@ -989,6 +1005,7 @@ export class AccountStore {
       if (this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) {
         return { ok: false, reason: 'address_taken' };
       }
+      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
       const now = this.#iso();
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
@@ -998,6 +1015,7 @@ export class AccountStore {
       this.#db
         .prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)')
         .run(account.id, rules.address.lookup, rules.address.display, now);
+      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
       return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: 'hub' } };
     });
   }
@@ -1131,9 +1149,10 @@ export class AccountStore {
 
   /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
-   * links stop working, and the account's passkeys are removed. Null for an account that is not a person.
+   * links stop working, and the account's passkeys and identities are removed. Null for an account
+   * that is not a person.
    */
-  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       if (!this.person(userId)) return null;
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
@@ -1144,10 +1163,11 @@ export class AccountStore {
       const move = this.#endOwnToken(userId);
       // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
       const user = this.user(userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 
@@ -1175,8 +1195,8 @@ export class AccountStore {
     return row ? { userId: row.user_id } : null;
   }
 
-  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys. Null for a bad code. */
-  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys and identities. Null for a bad code. */
+  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       const reset = this.passwordReset(code);
       if (!reset) return null;
@@ -1185,10 +1205,11 @@ export class AccountStore {
       this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.userId);
       const move = this.#endOwnToken(reset.userId);
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(reset.userId).changes);
       const user = this.user(reset.userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 

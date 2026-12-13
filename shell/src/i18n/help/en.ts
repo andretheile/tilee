@@ -194,13 +194,14 @@ export const helpEn: HelpWriter = (f) => {
             `Forgot your password? If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends a code to your address. Otherwise the person who runs ${app} can give you a link to set a new one.`,
             `To set a new password, ask the person who runs ${app} for a link.`,
           ),
-          `A new password signs you out on your other devices${f.passkeys === false ? '' : ' and removes your passkeys'}.`,
+          `A new password signs you out on your other devices and removes ${f.passkeys === false ? '' : 'your passkeys and '}any sign-in through another service.`,
           by(
             f.passkeys,
             `Instead of the password you can sign in with a passkey. Open ${b(at('passkeys'))} and press ${b(t('Add a passkey'))}, give it a name and your password, and your device checks that it is you. On the sign-in page, ${b(t('Sign in with a passkey'))} then signs you in.`,
             `If your server offers them, you can sign in with a passkey instead of the password: open ${b(at('passkeys'))} and press ${b(t('Add a passkey'))}.`,
             '',
           ),
+          `Your server may also offer signing in with an account you have at another service: the sign-in page then has a button “Continue with” and the service’s name, and ${b(at('sign-ins'))} adds such a sign-in to your board. That service learns that you signed in to this server, and when. This server keeps which service it is and the service’s id for you: no password, nothing else.`,
           by(
             f.mail,
             `${b(at('address'))} adds your address or changes it: a code is sent to it, to make sure it is yours. Other people on ${app} never see it. With it, you can sign in and set a new password yourself.`,

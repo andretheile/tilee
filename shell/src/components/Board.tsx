@@ -30,6 +30,7 @@ import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
+import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { TermsNotice } from './Terms.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
@@ -163,6 +164,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const person = state.actor?.id ?? board.user ?? '';
   const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
   const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
+  // Adding a sign-in or confirming through another service that failed there, once.
+  const [signinFailure, dismissSigninFailure] = useSigninFailure();
   const { title, now, pinned } = board.board;
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
@@ -343,6 +346,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       {server && <TermsNotice state={state} client={client} />}
       {published && <PublishedBanner onBack={() => client.setView('draft')} />}
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
       {/* What the user's tiles marked in their name, said outside the tiles. */}
       {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
 

@@ -1143,6 +1143,12 @@ export interface MeResponse {
    * an earlier text. Left out otherwise.
    */
   terms?: TermsToAccept;
+  /**
+   * There, and true, only while the person who signed in has no password (an account made through a
+   * provider): a request that asks for the password again then takes a confirmation through one of
+   * the person's providers instead (`POST /api/me/confirm/:provider`). Left out otherwise.
+   */
+  noPassword?: true;
 }
 
 /** Why a person is told of the terms on their board. */
@@ -1743,6 +1749,105 @@ export interface SigninOptions {
    * every page links /terms, and making an account takes their acceptance. Left out without them.
    */
   terms?: true;
+  /**
+   * The identity providers the sign-in page offers ("Continue with <name>"), in the operator's
+   * order (OIDC_FILE). Left out while there is none.
+   */
+  providers?: OidcProviderOption[];
+}
+
+/** An identity provider as the pages see it: its id in the paths, and its name. */
+export interface OidcProviderOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * A sign-in through a provider (`POST /api/signin/oidc/:provider`) or adding one
+ * (`POST /api/me/identities/:provider`): the provider's address, which the page goes to with
+ * `location.assign`. The flow's cookie came with the answer.
+ */
+export interface OidcStartResponse {
+  url: string;
+}
+
+/**
+ * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
+ * the one place the callback sends a failure to.
+ */
+export type OidcCallbackFailure =
+  /** The person said no at the provider. */
+  | 'oidc_cancelled'
+  /** The flow is not this browser's, its answer was not right, or the provider's was refused. */
+  | 'oidc_failed'
+  /** The flow took more than 10 minutes, or its cookie is gone. */
+  | 'oidc_expired'
+  /** The provider did not answer. */
+  | 'oidc_unreachable'
+  /** Too many sign-ins from this address, or too many at once in the whole server. */
+  | 'oidc_busy'
+  /** No account uses this sign-in yet. */
+  | 'oidc_unknown'
+  | 'oidc_suspended'
+  /** Adding: another account uses this sign-in. */
+  | 'oidc_taken'
+  /** Adding: the account has a sign-in with this provider already. */
+  | 'oidc_exists'
+  /** No account uses this sign-in, and the server takes no new accounts (REGISTRATION=closed). */
+  | 'oidc_closed'
+  /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
+  | 'oidc_full'
+  /** Confirming: the provider let an earlier sign-in stand instead of having the person sign in again (its `auth_time`). */
+  | 'oidc_stale';
+
+/**
+ * The places of the page an account without a password comes back to after confirming through a
+ * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
+ * the password is asked again. The callback sends the person to the key's path and nowhere else.
+ * The key is also the one place the confirmation counts for: a request of another place, such as
+ * deleting the account after confirming for a new address, is refused and leaves it.
+ */
+export const CONFIRM_RETURNS = {
+  workspace: '/settings/workspace',
+  connectors: '/settings/connectors',
+  address: '/settings/e-mail-address',
+  passkeys: '/settings/passkeys',
+  'sign-ins': '/settings/sign-ins',
+  'page-accounts': '/settings/page-accounts',
+  accounts: '/settings/accounts',
+  account: '/settings/account',
+} as const;
+
+export type ConfirmReturn = keyof typeof CONFIRM_RETURNS;
+
+/**
+ * `GET /api/signup/identity`: the sign-in through a provider that waits in this browser for its
+ * account, after a provider's callback sent the person to the sign-up or an invitation's page with
+ * `?with=<provider>`. `address` is the provider's address for the person, there only when the
+ * provider proves it; `code` is whether the mail code must run first (an open sign-up without such an
+ * address, or an invitation on a server with mail).
+ */
+export interface SignupIdentityResponse {
+  provider: OidcProviderOption;
+  address: string | null;
+  code: boolean;
+}
+
+/** One way into the person's account through a provider (`GET /api/me/identities`). */
+export interface IdentityInfo {
+  id: string;
+  /** The provider's id. */
+  provider: string;
+  /** The provider's name; its id while the server does not offer the provider. */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Whether it signs in now: false once its provider was taken out of the server's list. */
+  available: boolean;
+}
+
+export interface IdentitiesResponse {
+  identities: IdentityInfo[];
 }
 
 /**

@@ -1433,7 +1433,7 @@ export async function runRemovePasskeys(args: readonly string[], config: HubConf
       kind = 'passkeys-removed-admin';
     }
     // Removing passkeys ends no session: the reset link does both.
-    io.err(`The account's sessions stay as they are. To end them too, give the person a link from reset-password ${handle}: a new password ends every session and removes every passkey.`);
+    io.err(`The account's sessions stay as they are. To end them too, give the person a link from reset-password ${handle}: a new password ends every session and removes every passkey and every sign-in with another service.`);
     // A suspended account gets no mail.
     suspended = accounts.suspended(handle);
     address = accounts.address(handle);

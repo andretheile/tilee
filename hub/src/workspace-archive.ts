@@ -10,7 +10,8 @@
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
 // tokens only in an archive that is encrypted.
 //
-// What is never in it: a workspace token, a session, a password or its hash, a reset, an invitation,
+// What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
+// through an identity provider (account_identities), a reset, an invitation,
 // a run token, a mail address, a channel's pairing, a provisioner's job, anything of another account
 // (members of a list are handles, as the account's own list holds them).
 //
@@ -645,8 +646,8 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
  * What of an account stays on this server and is in no archive: the
  * files and pictures its workspace gave its person, whose bytes are the hub's and whose
  * pictures the hub drew itself, and the people of its tiles with their answers and marks,
- * which name other accounts as shares do. Neither is a passkey, which no archive
- * holds either. A restore on this server finds both where they were; a move brings neither. Nor does
+ * which name other accounts as shares do. Neither is a passkey or a sign-in through
+ * an identity provider, which no archive holds either. A restore on this server finds both where they were; a move brings neither. Nor does
  * a move bring the projects the person agreed to: their record is the person's yes to a
  * stranger's code at a commit, for this workspace; a restore here keeps it, and the workspace fetches
  * each again at its commit (a project's folder is in no volume, so no archive holds its code); a move
