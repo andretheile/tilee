@@ -12,6 +12,7 @@
 //   sign-in code       "board-login-code"  the login id      one-time, per need-code step
 //   connect code       "board-login-code"  the connect id    one-time, per need-code step
 //   secret value       "board-secret"      the secret's name the runner's key, made on start
+//   mail connection    "board-mail"        the server's name the runner's key, made on start
 //
 // docs/test-vectors/login-code.json and secret.json were made with Web Crypto (runner/scripts/);
 // this file uses node:crypto, so the two are independent implementations of the same scheme.
@@ -22,6 +23,8 @@ import { createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, gen
 const HKDF_INFO = 'board-login-code';
 /** A secret's value: the same scheme with this info string. */
 export const SECRET_INFO = 'board-secret';
+/** The user name and password of the mail connection: the same scheme with this info string. */
+export const MAIL_INFO = 'board-mail';
 /** An encrypted code is at most 2 KB: the ciphertext with its tag, in bytes. */
 export const MAX_CIPHERTEXT_BYTES = 2048;
 /** The longest code the runner writes to a CLI. */

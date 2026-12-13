@@ -43,22 +43,34 @@ export function hostAllowed(host: string, list: Iterable<string>): boolean {
   return false;
 }
 
-/** Address ranges a project never reaches (RFC 6890 and its kin), and the machine's own networks. */
-export function closedRanges(): net.BlockList {
-  const list = new net.BlockList();
-  for (const [net4, prefix] of [
+/**
+ * The ranges no public service is at (RFC 6890 and its kin). The packet filter of the mail helper's
+ * user (runner/exec/board-start, IMAP_CLOSED) refuses the same.
+ * (::ffff:0:0/96 is not listed: a BlockList would match every IPv4 address against it; a mapped
+ * address is checked as the IPv4 address it holds, in publicAddress.)
+ */
+export const CLOSED_RANGES: { readonly v4: ReadonlyArray<readonly [string, number]>; readonly v6: ReadonlyArray<readonly [string, number]> } = {
+  v4: [
     ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
     ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
     ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
-  ] as const) list.addSubnet(net4, prefix, 'ipv4');
-  for (const [net6, prefix] of [
-    // (::ffff:0:0/96 is not listed: the list would match every IPv4 address against it; a mapped
-    // address is checked as the IPv4 address it holds, in publicAddress.)
+  ],
+  v6: [
     ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23],
     ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
-  ] as const) list.addSubnet(net6, prefix, 'ipv6');
+  ],
+};
+
+/**
+ * Address ranges a project never reaches (CLOSED_RANGES), and the machine's own networks
+ * (`interfaces`, the container's own unless a test names others).
+ */
+export function closedRanges(interfaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces()): net.BlockList {
+  const list = new net.BlockList();
+  for (const [net4, prefix] of CLOSED_RANGES.v4) list.addSubnet(net4, prefix, 'ipv4');
+  for (const [net6, prefix] of CLOSED_RANGES.v6) list.addSubnet(net6, prefix, 'ipv6');
   // The workspace's own networks (the container's interfaces), whatever their range.
-  for (const addresses of Object.values(os.networkInterfaces())) {
+  for (const addresses of Object.values(interfaces)) {
     for (const a of addresses ?? []) {
       const prefix = Number(a.cidr?.split('/')[1]);
       if (!Number.isInteger(prefix)) continue;

@@ -58,6 +58,7 @@ import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
 import { RefreshScheduler } from './scheduler.ts';
 import { SecretStore, type SecretRun } from './secrets.ts';
+import { Mail, type MailOptions } from './mail.ts';
 import { buildDraft, buildPublished, MAX_PROBLEMS, problemsFor, snapshotHash, type BuiltSnapshot, type Problem, type Skipped, type Snapshot } from './snapshot.ts';
 import { buildTileRuns, type TileRun } from './tile-runs.ts';
 import type { SseEvent } from './sse.ts';
@@ -197,6 +198,12 @@ export interface RunnerOptions {
   jobsOutDir?: string;
   /** Where the jobs it started are kept until their end is delivered (the runner's state). */
   jobsStateFile?: string;
+  /**
+   * The mail connection (mail.ts): its file (/home/runner/.board/mail.json), and for tests the
+   * helper as the runner, a stand-in server and its authority. Without it, or without `secretsFile`
+   * (whose key it is encrypted for), the runner keeps no mail.
+   */
+  mail?: Pick<MailOptions, 'file' | 'withoutUsers' | 'python' | 'testHosts' | 'ca' | 'lookup' | 'closed' | 'bounds'>;
   /** The workspace's database; without it there is none. */
   database?: Database;
   /**
@@ -246,6 +253,7 @@ const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set',
 /** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
 const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
+const NO_MAIL: TriggerResult = { ok: false, message: 'mail is not set up in this runner' };
 
 export class Runner {
   private readonly dir: string;
@@ -307,6 +315,7 @@ export class Runner {
   private readonly endedLogins: string[] = [];
   private agentsTimer: ReturnType<typeof setInterval> | undefined;
   private readonly store: SecretStore | null;
+  private readonly mail: Mail | null;
   private readonly scriptEnv: NodeJS.ProcessEnv;
   private connect: ConnectSession | null = null;
   private readonly endedConnects: string[] = [];
@@ -372,6 +381,17 @@ export class Runner {
     this.scriptSlot = opts.scriptSlot ?? null;
     this.database = opts.database ?? NO_DATABASE;
     this.store = opts.secretsFile ? new SecretStore(opts.secretsFile, this.log, opts.secretsOutDir) : null;
+    const keyStore = this.store;
+    // The helper runs as `imap` where the image has that user; in a container without it nobody reads mail.
+    this.mail = opts.mail && keyStore
+      ? new Mail({
+          ...opts.mail,
+          open: (info, aad, encrypted, max) => keyStore.openText(info, aad, encrypted, max),
+          ids: this.exec.ids,
+          spawner: this.exec.ids?.imap !== undefined ? this.exec.spawner('imap') : null,
+          log: this.log,
+        })
+      : null;
     const database = this.database;
     this.allowance = opts.allowance
       ? new Allowance({
@@ -656,6 +676,7 @@ export class Runner {
       projectAction: (run, method, pathname, body) => this.handleProjectAction(run, method, pathname, body),
       ...this.tablesAndKept.socket(),
       ensureDatabase: () => this.ensureDatabase(),
+      ...(this.mail ? { mail: { ask: (peer, placement, body) => this.mail!.ask(peer, placement, body), connections: (peer, placement) => this.mail!.connections(peer, placement) } } : {}),
       log: this.log,
     });
     this.stream = new TriggerStream({
@@ -710,6 +731,7 @@ export class Runner {
     this.head = await this.git.head();
     this.log.info('runner.start', { dir: this.dir, hub: this.hub.baseUrl, head: this.head ?? 'none' });
     await this.store?.load();
+    await this.mail?.load();
     // Once at the start, what a CLI's file tools wrote in a run whose end the runner did
     // not see (it was stopped with the container) is made writable for the group too.
     void this.shareAtStart();
@@ -1498,6 +1520,15 @@ export class Runner {
           break;
         case 'secret-delete':
           result = this.store ? await this.store.remove(trigger.name) : NO_SECRETS;
+          break;
+        case 'mail-set':
+          result = this.mail ? await this.mail.set(trigger.server, { ephemeralKey: trigger.ephemeralKey, iv: trigger.iv, ciphertext: trigger.ciphertext }) : NO_MAIL;
+          break;
+        case 'mail-test':
+          result = this.mail ? await this.mail.test() : NO_MAIL;
+          break;
+        case 'mail-delete':
+          result = this.mail ? await this.mail.remove() : NO_MAIL;
           break;
         case 'connect-start':
           result = await this.startConnect(trigger.connect, trigger.widget);

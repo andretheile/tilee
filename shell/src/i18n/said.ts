@@ -561,6 +561,27 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'secret.not_set': (v) => t('{name} was not set.', v),
   'secret.too_many': (v) => t('This workspace keeps at most {n} secrets; delete one first. Nothing was stored.', v),
 
+  // --- Mail (runner) -----------------------------------------------------
+  'mail.server_name': () => t('The mail server is a host name, such as imap.example.org. Nothing was stored.'),
+  'mail.not_decrypted': () =>
+    t("The mailbox's sign-in could not be decrypted with this workspace's key, which changes when the workspace restarts. Reload the page and enter it again."),
+  'mail.not_a_connection': () => t('What arrived is not a user name and a password. Nothing was stored.'),
+  'mail.user_name': () => t('The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.'),
+  'mail.password': () => t('The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.'),
+  'mail.not_connected': () => t('No mailbox is connected.'),
+  'mail.busy': () => t('The mailbox is being read right now; try again in a moment.'),
+  'mail.test_wait': (v) => t('The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.', v),
+  'mail.test_ok': (v) => t('{server} took the sign-in, and the inbox can be read.', v),
+  'mail.failed.auth': () =>
+    t('The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.'),
+  'mail.failed.certificate': () => t("The mail server's certificate is not valid for its name, so nothing was sent to it."),
+  'mail.failed.timeout': () => t('The mail server did not answer in time.'),
+  'mail.failed.lookup': () => t("The mail server's name could not be looked up."),
+  'mail.failed.not_public': () => t("The mail server's name leads to an address that is not public, so it is not reached."),
+  'mail.failed.unavailable': () => t('The mail server is not available right now; try again later.'),
+  'mail.failed.connect': () => t('The mail server could not be reached on port 993 with TLS.'),
+  'mail.failed.protocol': () => t('The mail server answered in a way this workspace does not read.'),
+
   // --- Restoring the board (runner) --------------------------------------
   'restore.no_commit': (v) => t('commit {sha} does not exist in the workspace repository', v),
   'restore.no_commits': () => t('the repository has no commits yet'),

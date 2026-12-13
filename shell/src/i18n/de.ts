@@ -3221,6 +3221,33 @@ export const de = {
   'This workspace keeps at most {n} secrets; delete one first. Nothing was stored.':
     'Dieser Arbeitsbereich hält höchstens {n} Secrets; lösch zuerst eins. Nichts wurde gespeichert.',
 
+  // --- What the runner says: Mail (i18n/said.ts) ----------------------------
+  'The mail server is a host name, such as imap.example.org. Nothing was stored.':
+    'Der Mailserver ist ein Hostname wie imap.example.org. Nichts wurde gespeichert.',
+  "The mailbox's sign-in could not be decrypted with this workspace's key, which changes when the workspace restarts. Reload the page and enter it again.":
+    'Die Anmeldung des Postfachs ließ sich mit dem Schlüssel dieses Arbeitsbereichs nicht entschlüsseln; der Schlüssel ändert sich, wenn der Arbeitsbereich neu startet. Lade die Seite neu und gib sie noch einmal ein.',
+  'What arrived is not a user name and a password. Nothing was stored.': 'Was ankam, ist kein Benutzername mit Passwort. Nichts wurde gespeichert.',
+  'The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.':
+    'Der Benutzername ist leer, länger als 320 Zeichen oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
+  'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.':
+    'Das Passwort ist leer, länger als 1 KB oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
+  'No mailbox is connected.': 'Es ist kein Postfach verbunden.',
+  'The mailbox is being read right now; try again in a moment.': 'Das Postfach wird gerade gelesen; versuch es gleich noch einmal.',
+  'The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.':
+    'Das Postfach wurde vor weniger als einer Minute versucht; versuch es in {n} Sekunde noch einmal.|Das Postfach wurde vor weniger als einer Minute versucht; versuch es in {n} Sekunden noch einmal.',
+  '{server} took the sign-in, and the inbox can be read.': '{server} hat die Anmeldung angenommen, und der Posteingang lässt sich lesen.',
+  'The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.':
+    'Der Mailserver hat Benutzername oder Passwort abgelehnt. Nichts wird noch einmal versucht, bis du sie neu eingibst; manche Anbieter brauchen ein App-Passwort und eingeschaltetes IMAP.',
+  "The mail server's certificate is not valid for its name, so nothing was sent to it.":
+    'Das Zertifikat des Mailservers gilt nicht für seinen Namen, deshalb wurde ihm nichts geschickt.',
+  'The mail server did not answer in time.': 'Der Mailserver hat nicht rechtzeitig geantwortet.',
+  "The mail server's name could not be looked up.": 'Der Name des Mailservers ließ sich nicht auflösen.',
+  "The mail server's name leads to an address that is not public, so it is not reached.":
+    'Der Name des Mailservers führt zu einer Adresse, die nicht öffentlich ist; deshalb wird er nicht erreicht.',
+  'The mail server is not available right now; try again later.': 'Der Mailserver ist gerade nicht verfügbar; versuch es später noch einmal.',
+  'The mail server could not be reached on port 993 with TLS.': 'Der Mailserver war auf Port 993 mit TLS nicht erreichbar.',
+  'The mail server answered in a way this workspace does not read.': 'Der Mailserver hat auf eine Weise geantwortet, die dieser Arbeitsbereich nicht liest.',
+
   // --- What the runner says: Restoring the board (i18n/said.ts) -------------
   'commit {sha} does not exist in the workspace repository': 'Den Commit {sha} gibt es im Repository des Arbeitsbereichs nicht',
   'the repository has no commits yet': 'das Repository hat noch keine Commits',
