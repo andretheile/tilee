@@ -47,7 +47,7 @@ import { accountLimits } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError } from './http.ts';
 import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setConfirmCookie, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
-import { OidcError, type OidcSignedIn } from './oidc.ts';
+import { CLOCK_LEEWAY_S, OidcError, type OidcSignedIn } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn, type IdentitiesResponse, type OidcCallbackFailure, type OidcStartResponse, type SignupIdentityResponse } from './shared/types.ts';
@@ -178,7 +178,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'link':
         return link(c, identities, provider, signedIn.subject, flow.purpose);
       case 'confirm':
-        return confirm(c, identities, provider, signedIn.subject, flow.purpose);
+        return confirm(c, identities, provider, signedIn, flow.started, flow.purpose);
     }
   });
 
@@ -246,17 +246,22 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /**
    * `confirm`: only in the session it was started in, and only with the person's own identity at
-   * this provider: whoever signs in to another account at the provider confirms nothing. Then the
+   * this provider: whoever signs in to another account at the provider confirms nothing. A provider
+   * that says when the person last signed in there (`auth_time`) must say a moment after the flow
+   * began, within the clock's leeway: one that let a sign-in of an hour ago stand did not have the
+   * person sign in again (`oidc_stale`). A token without `auth_time` is taken as it is, as some
+   * providers send none whatever they are asked. Then the
    * session is marked for the place the key names, this browser gets the confirmation's cookie, and
    * the person goes back to that place.
    */
-  const confirm = (c: Context<Env>, identities: Identities, provider: OidcProvider, subject: string, purpose: Extract<FlowPurpose, { kind: 'confirm' }>): Response => {
+  const confirm = (c: Context<Env>, identities: Identities, provider: OidcProvider, signedIn: OidcSignedIn, started: number, purpose: Extract<FlowPurpose, { kind: 'confirm' }>): Response => {
     const person = purpose.person;
     if (!sameSession(c, purpose)) return failed(c, 'oidc_failed');
     if (server.accounts.suspended(person)) return failed(c, 'oidc_suspended');
     if (server.accounts.beingDeleted(person) || !server.accounts.person(person)) return failed(c, 'oidc_failed');
-    const identity = identities.store.byIssuerSubject(provider.issuer, subject);
+    const identity = identities.store.byIssuerSubject(provider.issuer, signedIn.subject);
     if (!identity || identity.userId !== person || identity.provider !== provider.id) return failed(c, 'oidc_failed');
+    if (signedIn.authTime !== null && signedIn.authTime * 1000 < started - CLOCK_LEEWAY_S * 1000) return failed(c, 'oidc_stale');
     identities.store.recordUse(identity.id);
     setConfirmCookie(c, config, identities.confirmations.mark(purpose.session, person, purpose.back));
     return c.redirect(CONFIRM_RETURNS[purpose.back], 302);

@@ -81,6 +81,8 @@ export interface Flow {
   nonce: string;
   verifier: string;
   purpose: FlowPurpose;
+  /** Its start, in milliseconds: its end less a flow's life (the cookie carries the end, in whole seconds). */
+  started: number;
   /** Its end, in milliseconds. */
   expires: number;
 }
@@ -107,7 +109,7 @@ export class OidcFlows {
     const random = () => randomBytes(32).toString('base64url');
     // Whole seconds, as the cookie writes its end.
     const end = Math.floor((this.#now() + OIDC_FLOW_MS) / 1000);
-    const flow: Flow = { provider, state: random(), nonce: random(), verifier: random(), purpose, expires: end * 1000 };
+    const flow: Flow = { provider, state: random(), nonce: random(), verifier: random(), purpose, started: end * 1000 - OIDC_FLOW_MS, expires: end * 1000 };
     const body = Buffer.from(JSON.stringify({ v: 1, p: provider, s: flow.state, n: flow.nonce, k: flow.verifier, e: end, u: purpose } satisfies z.infer<typeof FLOW>)).toString('base64url');
     return { flow, cookie: `hs256.${body}.${this.#mac(body)}` };
   }
@@ -128,7 +130,7 @@ export class OidcFlows {
     }
     const expires = parsed.e * 1000;
     if (expires <= this.#now()) return 'ended';
-    return { provider: parsed.p, state: parsed.s, nonce: parsed.n, verifier: parsed.k, purpose: parsed.u, expires };
+    return { provider: parsed.p, state: parsed.s, nonce: parsed.n, verifier: parsed.k, purpose: parsed.u, started: expires - OIDC_FLOW_MS, expires };
   }
 
   #mac(body: string): string {

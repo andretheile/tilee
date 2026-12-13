@@ -186,6 +186,13 @@ describe('an ID token', () => {
       expect(standIn.count('/jwks')).toBe(3);
     });
 
+    it('an auth_time that is no number', async () => {
+      const now = Math.floor(clock / 1000);
+      for (const authTime of [String(now), null, [now], Number.NaN]) expect([authTime, await check(standIn.idToken(good({ auth_time: authTime })))]).toEqual([authTime, 'auth_time']);
+      expect((await client().verifyIdToken(standIn.idToken(good({ auth_time: now - 3600 })), NONCE)).authTime).toBe(now - 3600);
+      expect((await client().verifyIdToken(standIn.idToken(good()), NONCE)).authTime).toBeNull();
+    });
+
     it('a header with crit, or a token that is no JWT', async () => {
       standIn.header = (header) => ({ ...header, crit: ['exp'] });
       expect(await check(standIn.idToken(good()))).toBe('crit');

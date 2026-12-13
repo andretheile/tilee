@@ -1796,7 +1796,9 @@ export type OidcCallbackFailure =
   /** No account uses this sign-in, and the server takes no new accounts (REGISTRATION=closed). */
   | 'oidc_closed'
   /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
-  | 'oidc_full';
+  | 'oidc_full'
+  /** Confirming: the provider let an earlier sign-in stand instead of having the person sign in again (its `auth_time`). */
+  | 'oidc_stale';
 
 /**
  * The places of the page an account without a password comes back to after confirming through a

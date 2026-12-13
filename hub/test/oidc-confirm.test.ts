@@ -113,6 +113,33 @@ describe('an account without a password, where the password is asked again', () 
     for (const browser of [anna, other]) expect((await browser.api('POST', '/api/me/address', { address: 'x@example.org' })).body.error.code).toBe('confirmation_required');
   });
 
+  it('a provider that says when the person signed in: a sign-in within the flow passes, an earlier one is stale, a token without it passes, one that is no number is refused', async () => {
+    const standIn = await setUp();
+    const anna = await passwordless(standIn);
+    const now = () => Math.floor(w().clock.now / 1000);
+    const asks = () => anna.api('POST', '/api/me/address', { address: 'anna.new@example.org' });
+    // Fresh: the person signed in at the provider just now; and within the clock's leeway before the start.
+    for (const ago of [0, 50]) {
+      sayAddress(standIn, { auth_time: now() - ago });
+      expect([ago, where(await confirm(standIn, anna, 'address'))]).toEqual([ago, { status: 302, location: '/settings/e-mail-address' }]);
+      expect((await asks()).status).toBe(202);
+    }
+    // Stale: the provider let a sign-in of an hour ago stand.
+    sayAddress(standIn, { auth_time: now() - 3600 });
+    expect(where(await confirm(standIn, anna, 'address'))).toEqual(failed('oidc_stale'));
+    expect(anna.cookies.has('board_confirm')).toBe(false);
+    expect((await asks()).body.error.code).toBe('confirmation_required');
+    // Not a number: refused as a claim.
+    sayAddress(standIn, { auth_time: String(now()) });
+    expect(where(await confirm(standIn, anna, 'address'))).toEqual(failed('oidc_failed'));
+    expect(w().log).toContain('oidc.refused provider=example reason=auth_time');
+    expect((await asks()).body.error.code).toBe('confirmation_required');
+    // Absent: taken as it is.
+    sayAddress(standIn, {});
+    expect(where(await confirm(standIn, anna, 'address'))).toEqual({ status: 302, location: '/settings/e-mail-address' });
+    expect((await asks()).status).toBe(202);
+  });
+
   it('a confirmation lasts five minutes', async () => {
     const standIn = await setUp();
     const anna = await passwordless(standIn);

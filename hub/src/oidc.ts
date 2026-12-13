@@ -15,7 +15,7 @@
 // - `iss` is exactly the configured issuer; `aud` holds the client id, and `azp`, when there, is the
 //   client id (it must be there when `aud` has several values); `exp` is required; `exp`, `iat` and
 //   `nbf` are judged with 60 s of leeway; `nonce` is the flow's; `sub` is a string of 1 to 255
-//   characters.
+//   characters; `auth_time`, when there, is a number (the callback judges it for a confirmation).
 // - `email` and `email_verified` are answered beside the subject, judged as claims and nothing more:
 //   the address only when it is a string that parseAddress takes, `email_verified` only when it is
 //   the JSON value true (a string "true" is not). A token without them, or with them wrong, passes.
@@ -91,7 +91,8 @@ export type OidcReason =
   | 'iat'
   | 'nbf'
   | 'nonce'
-  | 'sub';
+  | 'sub'
+  | 'auth_time';
 
 /** The reasons that mean the provider did not answer as a provider does: they change its state to unreachable. */
 const UNREACHABLE: ReadonlySet<OidcReason> = new Set(['timeout', 'network', 'redirect', 'too_large', 'status', 'not_json']);
@@ -111,6 +112,8 @@ export interface OidcSignedIn {
   email: Address | null;
   /** Whether the token's `email_verified` is true itself. */
   emailVerified: boolean;
+  /** The token's `auth_time`, when the provider said when the person last signed in there (unix seconds); null otherwise. */
+  authTime: number | null;
 }
 
 /** What the hub takes from a discovery document. */
@@ -397,7 +400,13 @@ export class OidcClient {
     if (typeof payload.nonce !== 'string' || !safeEqual(payload.nonce, nonce)) throw new OidcError('nonce');
     const sub = payload.sub;
     if (typeof sub !== 'string' || sub.length < 1 || sub.length > 255) throw new OidcError('sub');
-    return { subject: sub, email: typeof payload.email === 'string' ? parseAddress(payload.email) : null, emailVerified: payload.email_verified === true };
+    if (payload.auth_time !== undefined && !isTime(payload.auth_time)) throw new OidcError('auth_time');
+    return {
+      subject: sub,
+      email: typeof payload.email === 'string' ? parseAddress(payload.email) : null,
+      emailVerified: payload.email_verified === true,
+      authTime: payload.auth_time === undefined ? null : payload.auth_time,
+    };
   }
 
   // --- the keys -----------------------------------------------------------------------------------
