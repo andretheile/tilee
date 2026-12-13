@@ -12,7 +12,7 @@
 //
 // What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
 // through an identity provider (account_identities), a reset, an invitation,
-// a run token, a mail address, a channel's pairing, a provisioner's job, anything of another account
+// a run token, the mailbox (whose password the workspace's export leaves out too, so the server's name alone would say nothing true), a mail address, a channel's pairing, a provisioner's job, anything of another account
 // (members of a list are handles, as the account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
