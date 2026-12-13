@@ -13,6 +13,7 @@ import { clearLeftoverFolders, registerAccountCheck, sweepLeftovers } from './ac
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
 import { Passkeys } from './passkeys.ts';
 import { Identities } from './identities.ts';
+import { strandedAccounts } from './identity-store.ts';
 import type { OidcRequestLimits } from './oidc.ts';
 import { AgentAccessStore } from './agent-access.ts';
 import { CheckHub, probeOrigins } from './checks.ts';
@@ -743,6 +744,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       mail.queueText('passkeys-address', mail.settings.adminMail, adminMail('passkeys-address', { app: config.appName, old: moved.changedFrom, new: parts.passkeys!.rpId, passkeys: String(moved.passkeys), accounts: String(moved.accounts) }));
     } else log('mail.no-admin-mail passkeys-address');
   }
+  // Persons without a password and no sign-in that signs in now cannot get in: said once, at start,
+  // as a count and nothing of the accounts.
+  const stranded = strandedAccounts(db, (identity) => parts.identities?.available(identity) ?? false);
+  if (stranded > 0) log(`oidc.stranded accounts=${stranded}`);
   // At start, the index's vectors of entries and starters that are gone (withdrawn or hidden while the index was away) go.
   const cleared = parts.library.clearLeftovers();
   if (cleared > 0) log(`library.vectors-cleared ${cleared}`);

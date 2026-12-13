@@ -6,9 +6,9 @@ import { DEFAULT_PASSKEY_ALGORITHMS } from '../src/passkey-settings.ts';
 import { hashSecret } from '../src/secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn } from '../src/shared/types.ts';
 import { removeTempDirs } from './helpers.ts';
-import { PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
+import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { callback, createOidcWorld, failed, sayAddress, signInWith, where, type Answer } from './oidc-world.ts';
-import type { OidcStandIn } from './oidc-stand-in.ts';
+import { OidcStandIn } from './oidc-stand-in.ts';
 
 let opened: Awaited<ReturnType<typeof createOidcWorld>> | null = null;
 afterEach(async () => {
@@ -245,6 +245,30 @@ describe('an account without a password, where the password is asked again', () 
     expect((await anna.api('GET', '/api/me/identities')).body.identities.map((i: { provider: string }) => i.provider).sort()).toEqual(['example', 'other1']);
     expect((await anna.api('DELETE', `/api/me/identities/${first}`)).status).toBe(200);
     expect(where(await signInWith(other, w().browser(), 'anna-at-other', { purpose: 'signin' }, 'other1'))).toEqual({ status: 302, location: '/' });
+  });
+
+  it('at start, the log counts the accounts without a password that have no sign-in that is available, and names none', async () => {
+    const standIn = await setUp();
+    await passwordless(standIn);
+    await passwordless(standIn, 'bert');
+    await w().person('cleo');
+    const stranded = () => w().log.filter((line) => line.startsWith('oidc.stranded'));
+    expect(stranded()).toEqual([]);
+    const dataDir = w().dataDir;
+    // Restarted with another provider only: both lost their way in.
+    await w().close();
+    const other = await OidcStandIn.start();
+    opened!.others.push(other);
+    opened!.world = await createMailWorld({ config: { oidc: { providers: [other.provider('other', 'Other ID')] } }, hub: { dataDir } as never });
+    expect(stranded()).toEqual(['oidc.stranded accounts=2']);
+    // Restarted with the provider back: nobody.
+    await w().close();
+    opened!.world = await createMailWorld({ config: { oidc: { providers: [standIn.provider()] } }, hub: { dataDir } as never });
+    expect(stranded()).toEqual([]);
+    // Restarted without OIDC_FILE: both again.
+    await w().close();
+    opened!.world = await createMailWorld({ hub: { dataDir } as never });
+    expect(stranded()).toEqual(['oidc.stranded accounts=2']);
   });
 
   it('it sets a password by the mail code, which is a reset: its identities go with it', async () => {
