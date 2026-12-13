@@ -94,7 +94,11 @@ export type OidcReason =
   | 'sub'
   | 'auth_time';
 
-/** The reasons that mean the provider did not answer as a provider does: they change its state to unreachable. */
+/**
+ * The reasons that mean the provider did not answer as a provider does: they change its state to
+ * unreachable. A 4xx of the token endpoint is not one of them: it is the provider's refusal of a code
+ * (a made-up or used one answers 400 `invalid_grant`), `token_answer`, which anybody can cause.
+ */
 const UNREACHABLE: ReadonlySet<OidcReason> = new Set(['timeout', 'network', 'redirect', 'too_large', 'status', 'not_json']);
 
 export class OidcError extends Error {
@@ -159,6 +163,15 @@ function endpointFits(raw: unknown): raw is string {
   return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
 }
 
+/** A request to the provider. */
+interface ProviderRequest {
+  method: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+  /** The reason of a 4xx answer, when it is the provider's refusal rather than a failure to answer. */
+  refused?: OidcReason;
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -205,8 +218,8 @@ export class OidcClient {
     this.#log(reachable ? `oidc.ready provider=${this.#provider.id}` : `oidc.unreachable provider=${this.#provider.id} reason=${reason}`);
   }
 
-  /** One request, its answer as parsed JSON; a 200 only. */
-  async #request(url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }): Promise<unknown> {
+  /** One request, its answer as parsed JSON; a 200 only. `refused` is the reason of a 4xx, where it is not `status`. */
+  async #request(url: string, init: ProviderRequest): Promise<unknown> {
     try {
       const json = await this.#send(url, init);
       this.#state(true);
@@ -217,7 +230,7 @@ export class OidcClient {
     }
   }
 
-  async #send(url: string, init: { method: 'GET' | 'POST'; headers?: Record<string, string>; body?: string }): Promise<unknown> {
+  async #send(url: string, init: ProviderRequest): Promise<unknown> {
     const signal = AbortSignal.timeout(this.#limits.requestMs);
     let res: Response;
     try {
@@ -236,6 +249,7 @@ export class OidcClient {
       if (error instanceof OidcError) throw error;
       throw new OidcError(signal.aborted ? 'timeout' : 'network');
     }
+    if (init.refused && res.status >= 400 && res.status < 500) throw new OidcError(init.refused);
     if (res.status !== 200) throw new OidcError('status');
     try {
       return JSON.parse(bytes.toString('utf8'));
@@ -354,6 +368,7 @@ export class OidcClient {
       method: 'POST',
       headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code: flow.code, redirect_uri: flow.redirectUri, code_verifier: flow.verifier }).toString(),
+      refused: 'token_answer',
     });
     if (!isObject(json) || typeof json.id_token !== 'string') throw new OidcError('token_answer');
     return this.#verify(json.id_token, flow.nonce);

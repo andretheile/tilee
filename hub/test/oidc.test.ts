@@ -328,8 +328,16 @@ describe('the discovery document and the requests', () => {
     const code = back.searchParams.get('code')!;
     expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('ok subject-of-anna');
     expect(standIn.tokenRequests[0]!.body.get('code_verifier')).toBe(flow.verifier);
-    // The same code again: the provider refuses it.
-    expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('status');
+    // The same code again: the provider refuses it, which is a refusal and no sign that it is down.
+    expect(await outcome(c.signIn({ code, verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('token_answer');
+    expect(log).toEqual(['oidc.ready provider=example', 'oidc.refused provider=example reason=token_answer']);
+    // A made-up code alike.
+    expect(await outcome(c.signIn({ code: 'a-made-up-code', verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('token_answer');
+    expect(log.some((line) => line.startsWith('oidc.unreachable'))).toBe(false);
+    // A 5xx is the provider failing to answer.
+    standIn.misbehave.set('/token', 'error');
+    expect(await outcome(c.signIn({ code: 'a-made-up-code', verifier: flow.verifier, redirectUri: flow.redirectUri, nonce: NONCE }))).toBe('status');
+    expect(log.at(-1)).toBe('oidc.unreachable provider=example reason=status');
     // Nothing of the code, the secret or the token in the log.
     expect(log.join('\n')).not.toContain(code);
     expect(log.join('\n')).not.toContain(standIn.clientSecret);
