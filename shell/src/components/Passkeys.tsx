@@ -253,7 +253,7 @@ export function PasskeysSettings({ state, client }: { state: ClientState; client
   return (
     <div className="settings-body passkeys-settings" data-testid="passkeys-settings">
       <p className="secret-note">
-        {t('A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey.')}
+        {t('A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey and every sign-in with another service.')}
       </p>
       {!supported && <p className="field-hint">{t("This browser can't make passkeys. You can still remove the ones you have.")}</p>}
       <section className="settings-section" aria-label={t('Your passkeys')}>

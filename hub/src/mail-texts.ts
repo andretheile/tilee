@@ -160,14 +160,14 @@ export const NOTICE_MAILS = {
       subject: 'A passkey was added to your {app} board',
       lines: [
         'A passkey was added to the {app} board @{handle} just now. It signs in to the board without a password, on the device that holds it.',
-        'If that wasn\'t you, someone knows your password: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey of the board. Or ask the person who runs {app} for help.',
+        'If that wasn\'t you, someone knows your password: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
       ],
     },
     de: {
       subject: 'Zu deinem Board bei {app} wurde ein Passkey hinzugefügt',
       lines: [
         'Zum Board @{handle} bei {app} wurde gerade ein Passkey hinzugefügt. Mit ihm meldet man sich ohne Passwort beim Board an, auf dem Gerät, auf dem er liegt.',
-        'Warst du das nicht, dann kennt jemand dein Passwort: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys des Boards. Oder bitte die Person, die {app} betreibt, um Hilfe.',
+        'Warst du das nicht, dann kennt jemand dein Passwort: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
       ],
     },
   },
@@ -177,14 +177,14 @@ export const NOTICE_MAILS = {
       subject: 'A passkey was removed from your {app} board',
       lines: [
         'A passkey was removed from the {app} board @{handle} just now. You sign in with your password, or with another passkey.',
-        'If that wasn\'t you, someone is signed in to your board: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey of the board. Or ask the person who runs {app} for help.',
+        'If that wasn\'t you, someone is signed in to your board: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
       ],
     },
     de: {
       subject: 'Von deinem Board bei {app} wurde ein Passkey entfernt',
       lines: [
         'Vom Board @{handle} bei {app} wurde gerade ein Passkey entfernt. Du meldest dich mit deinem Passwort an, oder mit einem anderen Passkey.',
-        'Warst du das nicht, dann ist jemand bei deinem Board angemeldet: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys des Boards. Oder bitte die Person, die {app} betreibt, um Hilfe.',
+        'Warst du das nicht, dann ist jemand bei deinem Board angemeldet: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
       ],
     },
   },

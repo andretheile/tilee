@@ -1734,8 +1734,8 @@ export const de = {
   'Made for {made}: it no longer signs in, since this board is at {address} now.':
     'Gemacht für {made}: Er meldet dich nicht mehr an, weil dieses Board jetzt unter {address} ist.',
   'It uses {algorithm}, which this server no longer accepts: it no longer signs in.': 'Er nutzt {algorithm}, das dieser Server nicht mehr annimmt: Er meldet dich nicht mehr an.',
-  'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey.':
-    'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher; ein neues Passwort entfernt alle Passkeys.',
+  'A passkey signs you in with your device: your fingerprint, your face or its PIN, and no password to type. Your password stays and works as before; a new password removes every passkey and every sign-in with another service.':
+    'Ein Passkey meldet dich mit deinem Gerät an: mit deinem Fingerabdruck, deinem Gesicht oder seiner PIN, ohne ein Passwort zu tippen. Dein Passwort bleibt und funktioniert wie bisher; ein neues Passwort entfernt alle Passkeys und alle Anmeldungen über andere Dienste.',
   "This browser can't make passkeys. You can still remove the ones you have.": 'Dieser Browser kann keine Passkeys machen. Die vorhandenen kannst du trotzdem entfernen.',
   'Your passkeys': 'Deine Passkeys',
   '{n} of {max}': '{n} von {max}',
