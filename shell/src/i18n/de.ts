@@ -3231,6 +3231,7 @@ export const de = {
     'Der Benutzername ist leer, länger als 320 Zeichen oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
   'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.':
     'Das Passwort ist leer, länger als 1 KB oder enthält einen Zeilenumbruch. Nichts wurde gespeichert.',
+  'This workspace is not set up to read mail; it needs an update by your administrator.': 'Dieser Arbeitsbereich ist nicht dafür eingerichtet, E-Mail zu lesen; er braucht ein Update durch deinen Admin.',
   'No mailbox is connected.': 'Es ist kein Postfach verbunden.',
   'The mailbox is being read right now; try again in a moment.': 'Das Postfach wird gerade gelesen; versuch es gleich noch einmal.',
   'The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.':

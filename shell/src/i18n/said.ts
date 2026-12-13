@@ -568,6 +568,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'mail.not_a_connection': () => t('What arrived is not a user name and a password. Nothing was stored.'),
   'mail.user_name': () => t('The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.'),
   'mail.password': () => t('The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.'),
+  'mail.not_set_up': () => t('This workspace is not set up to read mail; it needs an update by your administrator.'),
   'mail.not_connected': () => t('No mailbox is connected.'),
   'mail.busy': () => t('The mailbox is being read right now; try again in a moment.'),
   'mail.test_wait': (v) => t('The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.', v),

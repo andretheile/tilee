@@ -189,6 +189,7 @@ export const RUNNER_SAID = {
   'mail.not_a_connection': 'What arrived is not a user name and a password. Nothing was stored.',
   'mail.user_name': 'The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.',
   'mail.password': 'The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.',
+  'mail.not_set_up': 'This workspace is not set up to read mail; it needs an update by your administrator.',
   'mail.not_connected': 'No mailbox is connected.',
   'mail.busy': 'The mailbox is being read right now; try again in a moment.',
   'mail.test_wait': 'The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.',

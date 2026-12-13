@@ -253,7 +253,7 @@ const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set',
 /** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
 const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
-const NO_MAIL: TriggerResult = { ok: false, message: 'mail is not set up in this runner' };
+const NO_MAIL: TriggerResult = answer(false, say('mail.not_set_up'));
 
 export class Runner {
   private readonly dir: string;
