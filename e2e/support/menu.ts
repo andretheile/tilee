@@ -92,3 +92,16 @@ export async function boardHistory(page: Page, look = 'Look'): Promise<Locator> 
   await section.scrollIntoViewIfNeeded();
   return section;
 }
+
+/** Presses the entry `name` of the top bar's "More", in any language. */
+export async function chooseInMore(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
+  await page.locator('.board-bar .topbar-more-button').click();
+  await page.locator('.topbar-more-menu').getByRole('menuitem', { name, exact: options.exact }).click();
+}
+
+/** An entry of the top bar's "More", the menu opened first. */
+export async function moreEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
+  const menu = page.locator('.topbar-more-menu');
+  if (!(await menu.isVisible())) await page.locator('.board-bar .topbar-more-button').click();
+  return menu.getByRole('menuitem', { name, exact: options.exact });
+}

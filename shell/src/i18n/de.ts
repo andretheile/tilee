@@ -481,8 +481,8 @@ export const de = {
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
   '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
-  'Tiles other people share with you': 'Kacheln, die andere mit dir teilen',
   'Shared with me: {n} new|Shared with me: {n} new': 'Mit mir geteilt: {n} neu|Mit mir geteilt: {n} neu',
+  'More: {n} new|More: {n} new': 'Mehr: {n} neu|Mehr: {n} neu',
   'Back to the top': 'Nach oben',
   Connecting: 'Verbindet',
   Live: 'Live',
@@ -514,10 +514,6 @@ export const de = {
   'The server is full at the moment, so your workspace could not be woken.': 'Der Server ist gerade voll, deshalb konnte dein Arbeitsbereich nicht geweckt werden.',
   // Was auf das Aufwachen wartet, sagt es neben sich (Waking.tsx); was darauf gewartet hat, als es fehlschlug
   'Your workspace could not be woken. Try again in a moment.': 'Dein Arbeitsbereich konnte nicht geweckt werden. Versuch es gleich nochmal.',
-  'Unpublished changes: view published': 'Unveröffentlichte Änderungen: veröffentlichte Version ansehen',
-  'You see your working copy. Others see the latest commit until your agent commits these changes.':
-    'Du siehst deine Arbeitskopie. Andere sehen den zuletzt gespeicherten Stand, bis dein Agent diese Änderungen speichert.',
-  'Unpublished changes': 'Unveröffentlichte Änderungen',
   'View published': 'Veröffentlichte ansehen',
   'You are looking at the {published} board: the latest commit, as others see it.':
     'Du siehst das {published} Board: den zuletzt gespeicherten Stand, so wie andere ihn sehen.',
@@ -3757,8 +3753,6 @@ export const de = {
     'ihre Spalten stehen in anderer Reihenfolge',
   'Expand all': 'Alle aufklappen',
   'Collapse all': 'Alle einklappen',
-  'Expand all tiles': 'Alle Kacheln aufklappen',
-  'Collapse all tiles into title bars': 'Alle Kacheln zu Titelleisten einklappen',
   'Expand {title}': '{title} aufklappen',
   'Collapse {title}': '{title} einklappen',
   'Expand tile': 'Kachel aufklappen',

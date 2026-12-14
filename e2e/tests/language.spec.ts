@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, openSetting, openSettings } from '../support/menu.ts';
+import { boardHistory, chooseInMore, openSetting, openSettings } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -342,11 +342,11 @@ for (const width of WIDTHS) {
       }
 
       // The published board, with its banner.
-      await page.locator('.unpublished').click();
+      await chooseInMore(page, G('View published'));
       await expect(page.getByRole('button', { name: G('Back to your draft') })).toBeVisible();
       await expectFits(page, 'published board');
       await page.getByRole('button', { name: G('Back to your draft') }).click();
-      await expect(page.locator('.unpublished')).toBeVisible();
+      await expect(page.getByRole('button', { name: G('Back to your draft') })).toHaveCount(0);
 
       // The account menu.
       await page.getByRole('button', { name: G('Account: {name}', { name }) }).click();

@@ -21,9 +21,9 @@ import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, us
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { LoginExpiryNotice } from './Agents.tsx';
-import { ArrangeBar, ArrangeButton, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
+import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { useChatDock } from './Chat.tsx';
-import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, UnpublishedIndicator, WakeNotice } from './Chrome.tsx';
+import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, WakeNotice } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
@@ -35,12 +35,14 @@ import { TermsNotice } from './Terms.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
 import {
+  ArrangeIcon,
   BackIcon,
   BoardMark,
   CheckIcon,
   ChevronRightIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  EyeIcon,
   LayersIcon,
   PencilIcon,
   SpinnerIcon,
@@ -308,30 +310,14 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             {!allCollapsed && <Today />}
           </>
         }
-        states={
-          <>
-            {server && !published && board.hasUnpublishedChanges && <UnpublishedIndicator onShowPublished={() => client.setView('published')} />}
-            <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
-          </>
-        }
-        actions={
-          !empty && (
-            <button
-              type="button"
-              className="button collapse-all-button"
-              aria-label={collapseLabel}
-              aria-pressed={folded.allCollapsed}
-              disabled={arranging}
-              title={folded.allCollapsed ? t('Expand all tiles') : t('Collapse all tiles into title bars')}
-              onClick={() => folded.setAll(!folded.allCollapsed)}
-            >
-              {collapseIcon}
-              <span>{collapseLabel}</span>
-            </button>
-          )
-        }
-        tail={canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
-        more={!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []}
+        states={<ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />}
+        more={[
+          ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
+        ]}
+        moreAfter={[
+          ...(!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+        ]}
         onSettings={() => openSettings()}
         nudge={nudge}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}

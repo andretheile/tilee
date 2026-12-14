@@ -175,8 +175,7 @@ a {
 
 /*
  * The board's bar: its controls in one row, each as high as the others (a finger's 44 pixels on a
- * touch screen), the same gap between them, the account at the end. "More" holds, on a phone, what
- * the row has no room for (below, up to 720 pixels).
+ * touch screen), the same gap between them, the account at the end.
  */
 .board-bar {
   --bar-control: 34px;
@@ -187,37 +186,30 @@ a {
   gap: 8px;
 }
 
-.board-bar .topbar-actions :is(.button, .problems-button, .unpublished, button.ws-offline) {
+.board-bar .topbar-actions :is(.button, .problems-button, button.ws-offline) {
   height: var(--bar-control);
 }
 
 .topbar-more {
   position: relative;
-  display: none;
 }
 
 .board-bar .topbar-more-button {
+  position: relative;
   width: var(--bar-control);
   padding: 0;
 }
 
-.shared-link {
-  position: relative;
-}
-
-/* How many shared tiles are new: on the button, after its name, or at its corner where only the icon shows. */
-.bar-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
+/* Something in "More" is new: a dot at the button's corner (its name says how much). */
+.bar-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--board-accent);
-  color: var(--board-accent-fg);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  line-height: 1;
+  box-shadow: 0 0 0 2px var(--board-surface);
 }
 
 /*
@@ -353,6 +345,10 @@ a {
   font-size: var(--fs-m);
   font-weight: var(--fw-regular);
   white-space: nowrap;
+}
+
+.conn[hidden] {
+  display: none;
 }
 
 .conn-dot {
@@ -950,47 +946,6 @@ button.tile-action {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   white-space: nowrap;
-}
-
-.unpublished {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 4px 0 12px;
-  border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.unpublished-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--board-warning);
-  box-shadow: var(--halo-warning);
-}
-
-.unpublished-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  transition: color 0.15s;
-}
-
-.unpublished:hover .unpublished-action {
-  color: var(--board-fg);
 }
 
 .view-banner {
@@ -2016,12 +1971,10 @@ a.menu-item {
 
 /* ---------------------------------------------------------------- sharing: tiles */
 
-.shared-link,
 .gallery-link {
   text-decoration: none;
 }
 
-.shared-link svg,
 .gallery-link svg {
   color: var(--board-muted);
 }
@@ -7089,16 +7042,6 @@ button.share-badge[data-public]:hover {
   border: 0;
 }
 
-.arrange-button[aria-pressed='true'] {
-  border-color: transparent;
-  background: var(--board-accent);
-  color: var(--board-accent-fg);
-}
-
-.arrange-button[aria-pressed='true']:hover {
-  background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
-}
-
 .arrange-bar {
   display: grid;
   gap: 10px;
@@ -7646,13 +7589,9 @@ pre.routine-change-before {
 @media (max-width: 1024px) {
   .conn-label,
   .problems-button span,
-  .shared-link span:not(.bar-count),
   .gallery-link span,
   .chat-button span:not(.chat-button-dot),
-  .arrange-button span,
-  .ws-offline-label,
-  .unpublished-label,
-  .unpublished-action-text {
+  .ws-offline-label {
     display: none;
   }
 
@@ -7660,32 +7599,16 @@ pre.routine-change-before {
     gap: 8px;
   }
 
-  /* Where only the icon shows, a button of the bar is square, and the count sits at its corner. */
-  .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
+  /* Where only the icon shows, a button of the bar is square. */
+  .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
     width: var(--bar-control);
     padding: 0;
-  }
-
-  .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
   }
 }
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(
-      .conn-label,
-      .problems-button span,
-      .shared-link span:not(.bar-count),
-      .gallery-link span,
-      .chat-button span:not(.chat-button-dot),
-      .arrange-button span,
-      .ws-offline-label,
-      .unpublished-label,
-      .unpublished-action-text
-    ) {
+  .page[data-chat-open] :is(.conn-label, .problems-button span, .gallery-link span, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
     display: none;
   }
 
@@ -7693,15 +7616,9 @@ pre.routine-change-before {
     gap: 8px;
   }
 
-  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
+  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
     width: var(--bar-control);
     padding: 0;
-  }
-
-  .page[data-chat-open] .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
   }
 }
 
@@ -7916,8 +7833,8 @@ pre.routine-change-before {
 
   /*
    * The board's bar is one row of buttons at the top, the account at its end, and the board's name
-   * under it. The states (unpublished, problems, the workspace, the connection) stand at its start,
-   * the rest at its end; what does not fit in 360 pixels is in "More". It never wraps.
+   * under it. The states (problems, the workspace, the connection) stand at its start, the gallery,
+   * "More" and the account at its end. It never wraps.
    */
   .board-bar {
     column-gap: 8px;
@@ -7933,21 +7850,17 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > .conn {
-    margin-right: auto;
+  .board-bar .topbar-actions > :is(.gallery-link, .topbar-more) {
+    margin-left: auto;
+  }
+
+  .board-bar .topbar-actions > .gallery-link ~ .topbar-more {
+    margin-left: 0;
   }
 
   .board-bar .topbar-heading {
     order: 2;
     flex: 1 1 100%;
-  }
-
-  .board-bar :is(.collapse-all-button, .gallery-link) {
-    display: none;
-  }
-
-  .board-bar .topbar-more {
-    display: block;
   }
 
   /* The account is as large as the bar's other buttons. */
@@ -9825,20 +9738,10 @@ pre.routine-change-before {
   }
 
   .button,
-  .problems-button,
-  .unpublished {
+  .problems-button {
     height: 44px;
     padding: 0 16px;
     font-size: var(--fs-l);
-  }
-
-  .unpublished {
-    padding: 0 5px 0 14px;
-  }
-
-  .unpublished-action {
-    height: 34px;
-    padding: 0 11px;
   }
 
   .button-small {
@@ -12386,12 +12289,6 @@ summary.code-file-name {
 
 /* -------------------------------------------------- Main & sub-tiles + Collapse all mode */
 
-.collapse-all-button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
-}
-
 .page[data-collapsed-all] .topbar {
   padding-top: 10px;
   padding-bottom: 10px;
@@ -12927,20 +12824,6 @@ summary.code-file-name {
 
   .grid[data-has-collapsed] > .cell {
     margin-bottom: 0;
-  }
-}
-
-/* As the header's other buttons: up to a small laptop and on a phone on its side only the icon shows,
-   and the name stays for screen readers. */
-@media (max-width: 1024px) {
-  .collapse-all-button span {
-    display: none;
-  }
-}
-
-@media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] .collapse-all-button span {
-    display: none;
   }
 }
 

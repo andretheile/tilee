@@ -216,21 +216,6 @@
   box-shadow: none;
 }
 
-/*
- * Calm when healthy: a smaller dot and smaller text, never fainter text. "Live" keeps the muted
- * colour at full strength, which each style keeps at AA (contrast: AAA) on the page and on a plate;
- * hub/test/status-contrast.test.ts checks that no rule here fades it.
- */
-:root[data-style='atelier'] .conn[data-connection='live'] {
-  gap: 5px;
-  font-size: var(--fs-s);
-}
-
-:root[data-style='atelier'] .conn[data-connection='live'] .conn-dot {
-  width: 6px;
-  height: 6px;
-}
-
 /* ---------------------------------------------------------------- minimal topbar + brand monogram */
 
 .topbar-title-row {
@@ -256,45 +241,24 @@
   gap: 8px;
 }
 
-:root[data-style='atelier'] .topbar-actions .gallery-link,
-:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']) {
+:root[data-style='atelier'] .topbar-actions .gallery-link {
   border-color: transparent;
   background: transparent;
   color: var(--board-muted);
 }
 
-:root[data-style='atelier'] .topbar-actions .gallery-link:hover,
-:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']):hover {
+:root[data-style='atelier'] .topbar-actions .gallery-link:hover {
   border-color: var(--board-border);
   background: var(--board-surface);
   color: var(--board-fg);
 }
 
-:root[data-style='atelier'][data-backdrop] .topbar-actions .gallery-link,
-:root[data-style='atelier'][data-backdrop] .topbar-actions .arrange-button:not([aria-pressed='true']) {
+:root[data-style='atelier'][data-backdrop] .topbar-actions .gallery-link {
   background: var(--tile-fill, var(--board-surface));
   color: var(--board-fg);
 }
 
 /* ---------------------------------------------------------------- main tiles and sub-tiles */
-
-/* "Collapse all" is a quiet control of the header, as Gallery and Arrange are; pressed, it keeps dev's tint. */
-:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--board-muted);
-}
-
-:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']):hover {
-  border-color: var(--board-border);
-  background: var(--board-surface);
-  color: var(--board-fg);
-}
-
-:root[data-style='atelier'][data-backdrop] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
-  background: var(--tile-fill, var(--board-surface));
-  color: var(--board-fg);
-}
 
 /* Collapsed, the board's title stays the display serif, smaller. */
 :root[data-style='atelier'] .page[data-collapsed-all] .board-title {

@@ -11,7 +11,7 @@ import { errorSentence } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
 import { withoutTile } from '../bundles.ts';
-import { ArrangeIcon, CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
+import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
 import { PlaceDialog } from './Place.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 
@@ -60,24 +60,6 @@ export function useStagedLayout(pinned: PinnedEntry[], save: (layout: PinnedEntr
   );
   useEffect(() => () => send(), [send]);
   return { layout: staged ?? pinned, stage, flush: send };
-}
-
-export function ArrangeButton({ active, online, onToggle }: { active: boolean; online: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      className="button arrange-button"
-      // Up to 1024 pixels only the icon shows: the name stays.
-      aria-label={t('Arrange')}
-      aria-pressed={active}
-      disabled={!online && !active}
-      title={online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now')}
-      onClick={onToggle}
-    >
-      <ArrangeIcon size={14} />
-      <span>{t('Arrange')}</span>
-    </button>
-  );
 }
 
 /** What is being arranged: the board, or the page's own arrangement. */

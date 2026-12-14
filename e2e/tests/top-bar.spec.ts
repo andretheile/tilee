@@ -1,7 +1,9 @@
 // The board's top bar and what goes with it, on a phone (touch, at 360 and 390 pixels) and on a wide
-// screen: the bar is one row of buttons with the account at its end, never two rows, and what does
-// not fit on a phone is in "More"; on a wide screen it stays in view while the board scrolls, in a
-// smaller form; "Shared with me" is in it, with how many tiles are new; the board's history is in
+// screen: the bar is one row of buttons with the account at its end, never two rows, also in German;
+// at rest it holds the gallery, "More" and the account, and what is wrong; "More" holds Arrange,
+// "Shared with me" with how many tiles are new, "Collapse all" and the published board; "Live" shows
+// only when the page is not live; on a wide screen the bar stays in view while the board scrolls, in a
+// smaller form; the board's history is in
 // Settings, Look; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
 // board scrolled a screen's height) and brings the page back; on a phone the chat is the whole screen
 // with a way back; and on a touch screen a tile rests until it is tapped, so that a swipe that starts
@@ -9,6 +11,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
+import { G } from '../support/german.ts';
 import { boardFiles, expect, frame, pinned, test, type World } from '../support/server.ts';
 import { boardHistory, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
@@ -61,7 +64,7 @@ function files(version: number): Record<string, string> {
   };
 }
 
-async function open(world: World, viewport: { width: number; height: number }, touch: boolean) {
+async function open(world: World, viewport: { width: number; height: number }, touch: boolean, language: 'en' | 'de' = 'en') {
   const user = await world.user('barre', { name: 'Mira Example', files: () => files(1), viewport, touch });
   await user.runner.connect();
   await user.runner.reportAgents({ claude: agent });
@@ -69,9 +72,9 @@ async function open(world: World, viewport: { width: number; height: number }, t
   await user.runner.edit(files(2));
   const origin = new URL(user.runner.hubUrl).origin;
   expect((await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  if (language === 'de') expect((await user.page.request.fetch('/api/me', { method: 'PUT', headers: { origin }, data: { language } })).status()).toBe(200);
   await user.page.goto('/');
   await expect(user.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-  await expect(user.page.locator('.unpublished')).toBeVisible();
   await expect(user.page.locator('.problems-button')).toBeVisible();
   return user;
 }
@@ -83,6 +86,15 @@ async function box(locator: Locator) {
 }
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+/** The bar's controls at rest, each on the account's line: one row. */
+async function oneRow(page: Page, what: string) {
+  const account = await box(page.locator('.account-button'));
+  for (const control of await page.locator('.board-bar .topbar-actions > :is(button, a, span, .account, .topbar-more):visible').all()) {
+    const b = await box(control);
+    expect(Math.abs(b.y + b.height / 2 - (account.y + account.height / 2)), `${what}: ${await control.getAttribute('class')} on the bar's line`).toBeLessThanOrEqual(1);
+  }
+}
 
 test('on a phone the bar is one row of buttons as high as a finger, the account at its end, the title under it, and the rest in More', async ({ world }) => {
   const { page } = await open(world, { width: 360, height: 740 }, true);
@@ -108,12 +120,13 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     const title = await box(page.locator('.board-title'));
     expect(title.y).toBeGreaterThanOrEqual(account.y + account.height);
     expect(title.width).toBeGreaterThan(250);
-    // What the row has no room for is in More, by name.
-    await expect(bar.getByRole('link', { name: 'Gallery' })).toBeHidden();
-    await expect(bar.getByRole('button', { name: 'Collapse all' })).toBeHidden();
+    // At rest: what is wrong, the gallery, More and the account; the rest is in More, by name.
+    await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Collapse all' })).toHaveCount(0);
+    await expect(bar.locator('.conn')).toBeHidden();
     await page.getByRole('button', { name: 'More', exact: true }).click();
     const more = page.getByRole('menu', { name: 'More' });
-    await expect(more.getByRole('menuitem')).toHaveText(['Collapse all', 'Gallery']);
+    await expect(more.getByRole('menuitem')).toHaveText(['Shared with me', 'Collapse all', 'View published']);
     const m = await box(more);
     expect(m.x).toBeGreaterThanOrEqual(0);
     expect(m.x + m.width).toBeLessThanOrEqual(size.width);
@@ -121,22 +134,35 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(more).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
   }
-  // More's entries do what the bar's buttons do on a wide screen.
+  // More's entries do what they say.
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Collapse all' }).click();
   await expect(page.locator(`${pinned('long')}[data-collapsed]`)).toHaveCount(1);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Gallery' }).click();
+  await page.getByRole('menuitem', { name: 'View published' }).click();
+  await expect(page.getByText('You are looking at the published board')).toBeVisible();
+  await page.locator('.board-bar').getByRole('link', { name: 'Gallery' }).click();
   await expect(page).toHaveURL(/\/gallery$/);
 });
 
-test('on a wide screen the bar is one row that stays in view while the board scrolls, smaller and quieter, and has no More', async ({ world }) => {
+test('on a wide screen the bar holds the gallery, More and the account, is one row that stays in view while the board scrolls, smaller and quieter', async ({ world }) => {
   const { page } = await open(world, { width: 1440, height: 900 }, false);
   const bar = page.locator('.board-bar');
-  await expect(page.getByRole('button', { name: 'More', exact: true })).toBeHidden();
-  for (const name of ['Collapse all', 'Arrange']) await expect(bar.getByRole('button', { name })).toBeVisible();
+  // At rest: what is wrong, the gallery, More and the account; no "Live", no words of unpublished changes.
+  await expect(bar.locator('.topbar-actions > :visible')).toHaveCount(4);
   await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
+  await expect(bar.locator('.conn')).toBeHidden();
+  await expect(bar.getByText('Unpublished changes')).toHaveCount(0);
+  for (const name of ['Collapse all', 'Arrange']) await expect(bar.getByRole('button', { name })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'More' }).getByRole('menuitem')).toHaveText(['Arrange', 'Shared with me', 'Collapse all', 'View published']);
+  await page.getByRole('menuitem', { name: 'Arrange' }).click();
+  await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Arrange' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('region', { name: 'Arranging the board' }).getByRole('button', { name: 'Done' }).click();
   const top = await box(bar);
   await page.evaluate(() => window.scrollTo(0, 1200));
   await expect(bar).toHaveAttribute('data-scrolled', '');
@@ -229,7 +255,38 @@ test('on a phone the chat is the whole screen, and Board at its start goes back 
   expect(await scrollY(page)).toBe(300);
 });
 
-test('"Shared with me" is in the bar, with how many shared tiles are new until "Shared with me" was seen', async ({ world }) => {
+test('in German the bar stays one line at a wide screen and on a phone, also with what is wrong in it', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    expect(await sideways(page), `${size.width}`).toBeLessThanOrEqual(0);
+    await oneRow(page, `German at ${size.width}`);
+  }
+  await page.getByRole('button', { name: G('More'), exact: true }).click();
+  await expect(page.getByRole('menu', { name: G('More') }).getByRole('menuitem')).toHaveText([G('Shared with me'), G('Collapse all'), G('View published')]);
+});
+
+test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
+  const { page } = await open(world, { width: 1440, height: 900 }, false);
+  const conn = page.locator('.board-bar .conn');
+  await expect(conn).toBeHidden();
+  // The page's events cut: it is not live, and says so.
+  let cut = true;
+  await page.route('**/api/events', (route) => (cut ? route.abort('internetdisconnected') : route.continue()));
+  await page.reload();
+  await expect(conn).not.toHaveAttribute('data-connection', 'live');
+  await expect(conn).toBeVisible();
+  cut = false;
+  await expect(conn).toHaveAttribute('data-connection', 'live', { timeout: 15_000 });
+  await expect(conn).toBeHidden();
+});
+
+test('"Shared with me" is in More, with how many shared tiles are new until "Shared with me" was seen, and a dot on More meanwhile', async ({ world }) => {
   const other = await world.user('theo', { name: 'Theo Example' });
   await other.runner.connect();
   await other.page.goto('/');
@@ -238,25 +295,31 @@ test('"Shared with me" is in the bar, with how many shared tiles are new until "
 
   const { page } = await open(world, { width: 1440, height: 900 }, false);
   const bar = page.locator('.board-bar');
-  await expect(page.locator('.board-dock .shared-link')).toHaveCount(0);
-  const link = bar.getByRole('link', { name: /^Shared with me/ });
-  await expect(link).toHaveAccessibleName(/^Shared with me: \d+ new$/);
-  await expect(link.getByTestId('shared-count')).toBeVisible();
+  const more = bar.getByRole('button', { name: /^More/ });
+  await expect(more).toHaveAccessibleName(/^More: \d+ new$/);
+  await expect(more.getByTestId('more-news')).toBeVisible();
+  await more.click();
+  const link = page.getByRole('menuitem', { name: /^Shared with me/ });
+  await expect(link).toHaveText(/^Shared with me: \d+ new$/);
   await link.click();
   await expect(page).toHaveURL(/\/shared$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Shared with me' })).toBeVisible();
   await expect(page.locator('.owner-head').first()).toBeVisible();
   await page.goto('/');
-  await expect(bar.getByRole('link', { name: 'Shared with me', exact: true })).toBeVisible();
-  await expect(bar.getByTestId('shared-count')).toHaveCount(0);
-  // On a phone the same, its icon alone, with the count at its corner.
+  await expect(bar.getByRole('button', { name: 'More', exact: true })).toBeVisible();
+  await expect(bar.getByTestId('more-news')).toHaveCount(0);
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Shared with me', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // On a phone the same.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(bar.getByRole('link', { name: 'Shared with me', exact: true })).toBeVisible();
   const other2 = await world.user('theo', { name: 'Theo Example' });
   await other2.runner.connect();
   await other2.page.goto('/');
   expect((await other2.page.request.fetch('/api/shares/echo', { method: 'PUT', headers: { origin: otherOrigin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
-  await expect(bar.getByRole('link', { name: 'Shared with me: 1 new' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'More: 1 new' })).toBeVisible();
+  await bar.getByRole('button', { name: 'More: 1 new' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Shared with me: 1 new' })).toBeVisible();
 });
 
 test('the board\'s history is in Settings, Look, at its end, found by searching for it, and nowhere on the board', async ({ world }) => {
@@ -358,11 +421,16 @@ test('"Shared with me", the gallery and a tile\'s full view have the board\'s ba
       await expect(bar, `${to} at ${size.width}`).toHaveCount(1);
       // One bar component: the same controls as on the board, what the page needs.
       await expect(bar.getByRole('button', { name: 'Account: Mira Example' })).toBeVisible();
-      await expect(bar.getByRole('link', { name: /^Shared with me/ })).toBeVisible();
-      await expect(bar.locator('.conn')).toBeVisible();
-      // Where the page is, its link says so.
-      if (to === '/shared') await expect(bar.getByRole('link', { name: /^Shared with me/ })).toHaveAttribute('aria-current', 'page');
-      if (to === '/gallery' && !size.touch) await expect(bar.getByRole('link', { name: 'Gallery' })).toHaveAttribute('aria-current', 'page');
+      await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
+      await expect(bar.locator('.conn')).toHaveAttribute('data-connection', 'live');
+      // Where the page is, its link says so; "Shared with me" is in More, but not on its own page.
+      if (to === '/gallery') await expect(bar.getByRole('link', { name: 'Gallery' })).toHaveAttribute('aria-current', 'page');
+      if (to === '/shared') await expect(bar.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+      else {
+        await bar.getByRole('button', { name: 'More', exact: true }).click();
+        await expect(page.getByRole('menuitem', { name: 'Shared with me' })).toBeVisible();
+        await page.keyboard.press('Escape');
+      }
       // The way back to the board, by its name.
       const back = bar.getByRole('link', { name: 'Back to the board: Familienzentrale Kastanienallee' });
       await expect(back).toBeVisible();
@@ -407,7 +475,7 @@ test('on a phone the bar\'s buttons are all as large as each other, the account 
   ]) {
     await page.setViewportSize(size);
     const sizes = new Set<string>();
-    for (const control of await page.locator('.board-bar .topbar-actions > :is(.problems-button, .shared-link, .topbar-more, .account):visible').all()) {
+    for (const control of await page.locator('.board-bar .topbar-actions > :is(.problems-button, .gallery-link, .topbar-more, .account):visible').all()) {
       const target = (await control.locator('.topbar-more-button, .account-button .avatar').count()) ? control.locator('.topbar-more-button, .account-button .avatar').first() : control;
       const b = await box(target);
       sizes.add(`${Math.round(b.width)}x${Math.round(b.height)}`);
