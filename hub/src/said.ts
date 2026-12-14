@@ -375,6 +375,9 @@ export const HUB_SAID = {
   'library.problem.control_characters.title': 'The title has a control character or one that changes the direction of text.',
   'library.problem.control_characters.description': 'The description has a control character or one that changes the direction of text.',
   'library.problem.too_costly': 'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.',
+  // A tile's cover (cover-check.ts): warnings, which stop nothing.
+  'library.warning.cover_field': '{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.',
+  'library.warning.cover_size': 'The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.',
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': "This file is not the one the gallery's index names: its hash or its size differs.",
   'gallery.problem.missing_file': "The gallery's index names this file, and it could not be read.",

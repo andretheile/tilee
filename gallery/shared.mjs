@@ -7,7 +7,8 @@
 // of them is ever run. It has no network code: every path is a folder here.
 //
 //   node gallery/shared.mjs check                       the copy in gallery/shared: every idea, its
-//                                                       index.json current, its source.json well formed
+//                                                       index.json current, its source.json well formed;
+//                                                       and a note for each starter's cover that wants a look
 //   node gallery/shared.mjs check --dir <folder>        a checkout of the gallery's repository (or a
 //                                                       proposed change to it): every idea, nothing at
 //                                                       its top but the repository's own, and no
@@ -32,6 +33,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
 import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
+import { coverWarnings } from '../hub/src/cover-check.ts';
+import { listStarters, loadStarter, renderStarter } from './render.mjs';
 
 export const GALLERY_DIR = path.dirname(fileURLToPath(import.meta.url));
 /** The copy of the product's gallery that every build carries. */
@@ -62,6 +65,21 @@ export function topFaults(dir, mode) {
   return faults;
 }
 class UsageError extends Error {}
+
+/**
+ * What the starters are told about their covers, as an idea is (a field outside t-detail, a large
+ * default size): notes, which stop nothing. Their pages are read as rendered in English.
+ */
+export function starterNotes() {
+  const notes = [];
+  for (const name of listStarters()) {
+    const starter = loadStarter(name);
+    for (const w of coverWarnings(renderStarter(name, 'en', { starter }), starter.manifest.size, 'index.html', 'starter.json')) {
+      notes.push(`starters/${name}/${w.file}${w.line === null ? '' : `:${w.line}`}: ${w.message}`);
+    }
+  }
+  return notes;
+}
 
 /** source.json: where the copy came from. `repository` an https address or empty, `commit` a commit or empty. */
 export function readSource(dir) {
@@ -210,6 +228,7 @@ function main(argv) {
     const dir = flags.get('--dir');
     const mode = dir === undefined ? 'copy' : flags.get('--published') ? 'published' : 'checkout';
     const result = checkFolder(dir ?? SHARED_DIR, mode);
+    if (dir === undefined) result.notes = [...(result.notes ?? []), ...starterNotes()];
     return report(result, `${result.ideas.length} shared ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'} in ${path.relative(process.cwd(), dir ?? SHARED_DIR) || '.'}: no faults`);
   }
   if (command === 'index') {

@@ -103,7 +103,7 @@
   <button class="t-button" type="button" id="add">{{t.addMilestone}}</button>
 </div>
 
-<form class="sheet" id="event-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="event-sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.eventTitle}}</h2>
   <label class="field"><span>{{t.fieldTitle}}</span><input class="t-field" id="e-title" maxlength="60" placeholder="{{t.fieldTitleExample}}"></label>
   <div class="pair">
@@ -117,7 +117,7 @@
   </div>
 </form>
 
-<form class="sheet" id="ms-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="ms-sheet" hidden autocomplete="off" novalidate>
   <h2 id="ms-title"></h2>
   <label class="field"><span>{{t.fieldMilestone}}</span><input class="t-field" id="m-text" maxlength="80" placeholder="{{t.fieldMilestoneExample}}"></label>
   <label class="field"><span>{{t.fieldMilestoneDate}}</span><input class="t-field" id="m-date" type="date"></label>

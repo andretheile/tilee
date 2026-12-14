@@ -4012,6 +4012,16 @@ export interface LibraryProblem {
   messageSaid?: Said;
 }
 
+/** One warning about a copy: like a fault, but it stops nothing. */
+export interface LibraryWarning {
+  file: string;
+  line: number | null;
+  reason: 'cover_field' | 'cover_size';
+  message: string;
+  /** The code of `message`. */
+  messageSaid?: Said;
+}
+
 /**
  * `GET /api/library/prepared/:widget`: what the offer dialog shows,
  * exactly what an offer would make into an entry. `shown` is the hash the offer sends back.
@@ -4031,6 +4041,8 @@ export interface PreparedOffer {
   /** SHA-256 of all of the above that an entry is made of, lower-case hex. */
   shown: string;
   problems: LibraryProblem[];
+  /** What the copy is told about its cover (a field outside t-detail, a large default size): warnings, which stop no offer. */
+  warnings?: LibraryWarning[];
   /** The preview document of this copy, sealed for its owner and this session. */
   preview: string;
   /** The owner's entry of this widget, which an offer gives its next version; null for a first offer. */

@@ -180,7 +180,7 @@ describe('offering a tile that runs a project', () => {
     const run = await runner.waitFor((e) => isTrigger('agent-run')(e) && (e.data as { run?: string }).run === sent.body.run.id);
     const check = await world.api('POST', '/api/library/check', { headers: { authorization: `Bearer ${(run.data as { runToken: string }).runToken}` }, body: { widget: 'runs', files: copy } });
     expect(check.status, check.text).toBe(200);
-    expect(check.body).toEqual({ problems: [], project: expect.objectContaining({ name: 'garmin_sync', package: 'garmin-sync', version: '1.0.0', hosts: ['connect.garmin.com'] }) });
+    expect(check.body).toEqual({ problems: [], warnings: [], project: expect.objectContaining({ name: 'garmin_sync', package: 'garmin-sync', version: '1.0.0', hosts: ['connect.garmin.com'] }) });
   });
 
   it('a version is what was offered: a record that changes after the dialog is shown again (409), and the next offer is a new version with the new part', async () => {

@@ -31,6 +31,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { coverWarnings } from './cover-check.ts';
 import { say, type Sentence } from './said.ts';
 import { CONTROL_OR_BIDI, PROBLEMS_KEPT, orderedProblems, readCopy, scanCopy } from './library-check.ts';
 import {
@@ -629,6 +630,27 @@ export function problemLine(folder: string, p: Pick<LibraryProblem, 'file' | 'li
 }
 
 /**
+ * What an idea is told about its cover, from its page and its default size (widget.json's, else
+ * idea.json's): warnings, which stop nothing.
+ */
+export function ideaCoverWarnings(files: readonly IdeaFile[]): Pick<LibraryProblem, 'file' | 'line' | 'message'>[] {
+  const text = (name: string) => {
+    const file = files.find((f) => f.path === name);
+    return file ? new TextDecoder().decode(file.bytes) : null;
+  };
+  const sizeOf = (name: string): { w: number; h: number } | null => {
+    try {
+      const value: unknown = JSON.parse(text(name) ?? 'null');
+      const size = value && typeof value === 'object' ? (value as { size?: unknown }).size : null;
+      return size && typeof size === 'object' ? (size as { w: number; h: number }) : null;
+    } catch {
+      return null;
+    }
+  };
+  return coverWarnings(text('index.html'), sizeOf('widget.json') ?? sizeOf(IDEA_JSON));
+}
+
+/**
  * An idea's folder as files: regular files only, each within its limit. A folder, a link or anything
  * else in it, and a file too large to be read, is a fault; nothing of such a thing is read.
  */
@@ -789,6 +811,7 @@ export function checkGalleryFolder(dir: string, options: { product?: boolean } =
     if (nameFault) lines.splice(lines.indexOf(nameFault), 1);
     for (const p of verdict.problems) lines.push(problemLine(where, p));
     if (options.product && verdict.card && !verdict.card.de) notes.push(`${where}: idea.json has no German title and description; the product's gallery wants both languages`);
+    for (const w of ideaCoverWarnings(read.files)) notes.push(problemLine(where, w));
     ideas.push({ name, verdict, problems: lines });
     faults.push(...lines);
     if (lines.length === 0) passed.push(made.entry);
