@@ -206,7 +206,7 @@ describe.skipIf(!ON)('mail in real containers: the helper as imap, behind its pa
     // The stand-in's other port is there: work, whose reach is as it was, gets to it.
     expect(reach('work', IMAP_IP, 8993)).toBe('connected');
     for (const user of ['quiet', 'project1']) expect(reach(user, IMAP_IP, 993), user).not.toBe('connected');
-    expect(must(['exec', '--user', '0', W, 'nft', 'list', 'table', 'inet', 'board-imap'])).toMatch(/tcp dport 993 accept/);
+    expect(must(['exec', '--user', '0', W, '/usr/sbin/nft', 'list', 'table', 'inet', 'board-imap'])).toMatch(/tcp dport 993 accept/);
   });
 
   it('keeps the connection in a file only the runner reads, and the helper starts only by its service', () => {
