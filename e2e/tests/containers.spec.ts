@@ -1092,9 +1092,9 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const bob = await bobContext.newPage();
       const bobTraffic = await recordTraffic(bob);
       await bob.goto(`/shared/${handle}/weekly`);
-      const shared = bob.frameLocator(`[data-widget="@${handle}/weekly"] iframe`);
+      const shared = bob.frameLocator(`.tile-sheet [data-widget="@${handle}/weekly"] iframe`);
       // Another account's widget: Bob puts it to use with a press on its tile.
-      const sharedTile = bob.locator(`[data-widget="@${handle}/weekly"]`).first();
+      const sharedTile = bob.locator(`.tile-sheet [data-widget="@${handle}/weekly"]`);
       await expect(shared.locator('#state')).toHaveText(`Fresh · ${rows.length} weeks`, { timeout: 30_000 });
       await expect(shared.locator('#rows tr')).toHaveText(rows);
 
