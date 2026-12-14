@@ -66,20 +66,8 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
                 <span aria-hidden="true">?</span>
               </a>
             </div>
-            <div className="auth-about">
-              <div className="auth-specimen">
-                <p className="auth-kicker">{t('Personal living board')}</p>
-                <p className="auth-text">{t('Your agent builds small, durable instruments for your day and clears what is temporary when it passes.')}</p>
-              </div>
-              {/* role="list": Safari leaves a list without its markers out of the list semantics. */}
-              <ul className="auth-points" role="list">
-                <li>{t('Ready-made tiles work without any AI.')}</li>
-                <li>{t('Your own agent builds new tiles the way you want them.')}</li>
-                <li>{t('Tiles keep themselves current with small scripts, not with AI.')}</li>
-                <li>{t('Share a single tile instead of your whole board.')}</li>
-                <li>{t('Open source, and yours to run on your own server.')}</li>
-              </ul>
-            </div>
+            {/* What this is, in one sentence; the help says more. */}
+            <p className="auth-text">{t('A board of small pages for your day: a list, the weather, a budget.')}</p>
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -239,7 +227,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
         </p>
       )}
       {options?.registration === 'open' && options.codes ? (
-        // How many boards are left, under "Create a board"; with none left, only that.
+        // How many boards are left, under "Create a board", when few are; with none left, only that.
         options.accountsLeft === 0 ? (
           <p className="auth-note" data-testid="accounts-left">
             {noBoardLeft()}
@@ -250,7 +238,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
             <a className="auth-link" href="/signup" onClick={linkTo('/signup')}>
               {t('Create a board')}
             </a>
-            {options.accountsLeft !== null && (
+            {boardsLeft(options.accountsLeft) && (
               <span className="auth-note-line" data-testid="accounts-left">
                 {boardsLeft(options.accountsLeft)}
               </span>

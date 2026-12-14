@@ -713,27 +713,7 @@
   color: var(--board-accent);
 }
 
-/* The texts and the list, between the brand and the links. */
-.auth-about {
-  display: grid;
-  gap: 24px;
-}
-
-.auth-specimen {
-  display: grid;
-  gap: 12px;
-}
-
-.auth-kicker {
-  color: var(--board-accent);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-/* The panel's sentence under the kicker; a quieter one under it takes .auth-note. */
+/* The panel's one sentence, between the brand and the links. */
 .auth-text {
   color: var(--board-fg);
   font-size: var(--fs-3xl);
@@ -747,35 +727,6 @@
   margin-top: 0;
   font-size: var(--fs-l);
   line-height: 1.55;
-}
-
-/* What sets the product apart: a plain list, each line after a small square of the accent. */
-.auth-points {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--board-fg);
-  font-size: var(--fs-m);
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-
-.auth-points li {
-  position: relative;
-  padding-left: 17px;
-}
-
-.auth-points li::before {
-  content: '';
-  position: absolute;
-  top: calc(0.725em - 3px);
-  left: 1px;
-  width: 6px;
-  height: 6px;
-  border-radius: 1.5px;
-  background: color-mix(in srgb, var(--board-accent) 72%, transparent);
 }
 
 /* The product's source and gallery: at the foot of the panel, and under the card where the panel is not shown. */

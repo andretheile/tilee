@@ -149,14 +149,7 @@ export const de = {
   'New password': 'Neues Passwort',
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout).
-  'Personal living board': 'Persönliches lebendiges Board',
-  'Your agent builds small, durable instruments for your day and clears what is temporary when it passes.':
-    'Dein Agent baut kleine, beständige Werkzeuge für deinen Tag und räumt Vorübergehendes wieder weg.',
-  'Ready-made tiles work without any AI.': 'Fertige Kacheln funktionieren ganz ohne KI.',
-  'Your own agent builds new tiles the way you want them.': 'Dein eigener Agent baut neue Kacheln so, wie du sie haben willst.',
-  'Tiles keep themselves current with small scripts, not with AI.': 'Kacheln halten sich mit kleinen Skripten aktuell, nicht mit KI.',
-  'Share a single tile instead of your whole board.': 'Teile eine einzelne Kachel statt deines ganzen Boards.',
-  'Open source, and yours to run on your own server.': 'Open Source, auch auf deinem eigenen Server.',
+  'A board of small pages for your day: a list, the weather, a budget.': 'Ein Board aus kleinen Seiten für deinen Tag: eine Liste, das Wetter, ein Budget.',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
 
