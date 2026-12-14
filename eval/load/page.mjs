@@ -2,7 +2,8 @@
 // it signs in with the handle and the password (POST /api/session), and at load asks what the board
 // asks (the board, then the event stream, the account, the assets, the shares, the agents, the
 // connections, the jobs and the onboarding), then for every tile its document from the second
-// listener and its data, and the query tile's query. Each page comes from an address of its own,
+// listener and its data, and the query tile's query. It asks for its notices when it opens and again
+// after each `notices` event, one request at a time, as the bell does. Each page comes from an address of its own,
 // which the trusted proxy (the command) puts into X-Forwarded-For.
 //
 // While a stage is active, it does what a person does at the board, at the rate it is given:
@@ -31,6 +32,31 @@ export class StandInPage {
     this.writes = 0;
     this.chatsOpen = 0;
     this.closed = false;
+    /** The notices: a request going, and whether an event came while it went. */
+    this.noticesGoing = null;
+    this.noticesAgain = false;
+    this.noticesListener = (event) => {
+      if (event === 'notices') void this.notices();
+    };
+  }
+
+  /** GET /api/notices; an event while one goes asks once more after it. */
+  async notices() {
+    if (this.closed) return;
+    if (this.noticesGoing) {
+      this.noticesAgain = true;
+      return;
+    }
+    this.noticesGoing = this.call('page.notices', 'GET', '/api/notices');
+    try {
+      await this.noticesGoing;
+    } finally {
+      this.noticesGoing = null;
+    }
+    if (this.noticesAgain) {
+      this.noticesAgain = false;
+      await this.notices();
+    }
   }
 
   /** A request of the page's, timed under `kind`; the answer's body, or undefined after a failure. */
@@ -60,11 +86,13 @@ export class StandInPage {
     this.board = await this.call('page.board', 'GET', '/api/board');
     if (!this.board) return false;
     await this.recorder.time('page.events-open', () => this.hub.openEvents());
-    await Promise.all(
-      ['/api/assets', '/api/me', '/api/shares', '/api/agents', '/api/connectors', '/api/connects', '/api/jobs', '/api/onboarding', '/api/signin/options'].map((route) =>
+    this.hub.listeners.add(this.noticesListener);
+    await Promise.all([
+      this.notices(),
+      ...['/api/assets', '/api/me', '/api/shares', '/api/agents', '/api/connectors', '/api/connects', '/api/jobs', '/api/onboarding', '/api/signin/options'].map((route) =>
         this.call('page.load-other', 'GET', route),
       ),
-    );
+    ]);
     const placed = new Set(this.board.board.pinned.map((p) => p.widget));
     await Promise.all(
       Object.entries(this.board.widgets)
@@ -145,6 +173,7 @@ export class StandInPage {
 
   close() {
     this.closed = true;
+    this.hub.listeners.delete(this.noticesListener);
     this.hub.closeEvents();
   }
 }
