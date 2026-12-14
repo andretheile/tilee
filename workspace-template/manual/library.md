@@ -65,7 +65,7 @@ A prepared copy is never a widget: it is not on the board, it never runs, and `b
 
 ## A widget that knows its people
 
-A widget shared with a few people by name is often about them: who does which chore, who has done it, who comes. The gallery's starter "Who does what" is one; such a widget, taken or built, can know the people it is shared with, by name, and keep marks that the board vouches for.
+A widget shared with a few people by name is often about them: who does which chore, who has done it, who comes. The gallery's starter "Shared to-dos" is one; such a widget, taken or built, can know the people it is shared with, by name, and keep marks that the board vouches for.
 
 A name told to a tile is for showing; whoever may write a tile's data can write anything into it, so nothing in the data proves who did what. Wherever it matters who did something (a to-do ticked off, one vote each, an answer to an invitation), use marks, never a name written into the data.
 

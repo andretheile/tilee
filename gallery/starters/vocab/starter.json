@@ -4,7 +4,7 @@
   "dataVersion": 1,
   "tags": ["vocabulary", "flashcards", "language", "learning", "spaced-repetition"],
   "en": {
-    "title": "Vocabulary cards",
+    "title": "Vocabulary",
     "description": "Flash cards in five boxes: a word you knew comes back after 1, 2, 4, 8 and then 16 days, one you didn't comes back today. A few minutes a day, right on the board."
   },
   "de": {
