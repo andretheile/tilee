@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 54', async () => {
-    expect(SCHEMA_VERSION).toBe(54);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 55', async () => {
+    expect(SCHEMA_VERSION).toBe(55);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -446,7 +446,7 @@ describe('step 54: the notices panel', () => {
     db.prepare("INSERT INTO instance_shares (owner_id, widget, access) VALUES ('alice', 'todo', 'edit')").run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(54);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     // A share from before has no time: it is no news.
     expect(rows(dataDir, 'SELECT widget, access, shared_at FROM audience_lists').map((r) => ({ ...(r as object) }))).toEqual([{ widget: 'notes', access: 'view', shared_at: null }]);
     expect(rows(dataDir, 'SELECT widget, access, shared_at FROM instance_shares').map((r) => ({ ...(r as object) }))).toEqual([{ widget: 'todo', access: 'edit', shared_at: null }]);
@@ -461,6 +461,30 @@ describe('step 54: the notices panel', () => {
     after.close();
     const fresh = await tempDir('hub-step-54-new-');
     openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 55: the boards on the hub get folders', () => {
+  it('a database at 54 lists the accounts whose board lives on the hub, no other, and loses the row with the account; a new one lists none', async () => {
+    const dataDir = await tempDir('hub-step-55-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 7));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 54 });
+    for (const [id, mode] of [['alice', 'hub'], ['bob', 'own'], ['carol', 'hub']] as const) db.prepare("INSERT INTO users (id, name, password, created_at, workspace_mode) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z', ?)").run(id, `${id} Example`, mode);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(55);
+    expect(rows<{ user_id: string }>(dataDir, 'SELECT user_id FROM board_folders_due ORDER BY user_id').map((r) => r.user_id)).toEqual(['alice', 'carol']);
+    const after = openHubDb(dataDir);
+    after.prepare("DELETE FROM users WHERE id = 'carol'").run();
+    expect(after.prepare('SELECT user_id FROM board_folders_due').all().map((r) => r.user_id)).toEqual(['alice']);
+    after.close();
+    const fresh = await tempDir('hub-step-55-new-');
+    openHubDb(fresh).close();
+    expect(rows(fresh, 'SELECT * FROM board_folders_due')).toEqual([]);
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
   });

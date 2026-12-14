@@ -469,8 +469,8 @@ export async function pageFor(
   if (!account || !server.pages.isOn(owner)) return null;
   const settings = server.pages.settings(owner);
   const snapshot = (await server.snapshots.get(owner, 'published'))?.snapshot ?? null;
-  // The page's own arrangement, or the board's order, in which a sub-tile follows its main tile;
-  // never a bundle's fields.
+  // The page's own arrangement, or the board's order, in which a folder's tiles stand in a row where
+  // the folder stands; never a folder's fields.
   const own = snapshot?.board.page?.pinned ?? null;
   const order = (own ?? boardOrderForPage(snapshot?.board.pinned ?? [])).filter((e) => !parseWidgetRef(e.widget));
 

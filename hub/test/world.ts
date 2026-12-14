@@ -107,8 +107,9 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     },
     async runner(handle) {
       const controller = new AbortController();
+      // As the runner says it: it knows folders (runner/src/hub.ts).
       const res = await hub.shellApp.request(`${BASE}/api/workspace/triggers`, {
-        headers: { authorization: `Bearer ${world.tokenFor(handle)}` },
+        headers: { authorization: `Bearer ${world.tokenFor(handle)}`, 'x-board-knows': 'folders' },
         signal: controller.signal,
       });
       const stream = await readEvents(res, controller);

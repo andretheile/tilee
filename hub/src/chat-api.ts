@@ -17,6 +17,9 @@ import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
 import { transferOf } from './workers.ts';
 import { cleanTileChatTitle, type TileChatRow } from './tile-chats.ts';
 import {
+  folderByKey,
+  folderName,
+  folderOf,
   AGENT_LABELS,
   conversationMode,
   DEFAULT_CONVERSATION,
@@ -186,18 +189,22 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ tileChats: server.tileChats.list(user).map((row) => tileChatOf(server, row)) } satisfies TileChatsResponse);
   });
 
-  // Opens a tile's chat (or finds it open): a widget of the user's own board, with the title the page
-  // shows for it, else the one its snapshot has.
+  // Opens a tile's chat or a folder's (or finds it open): a widget of the user's own board or the key
+  // of one of its folders, with the title the page shows for it, else the one its snapshot has. A
+  // tile in a folder talks in its folder's chat: asked for, that one opens.
   app.post('/api/chat/tiles', limit(4 * 1024), async (c) => {
     const body = await readBody(c, openTileChatSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
     const draft = await server.snapshots.get(user, 'draft');
+    const pinned = draft?.snapshot.board.pinned ?? [];
+    const folder = folderByKey(pinned, body.widget) ?? folderOf(pinned, body.widget);
     const widget = draft?.snapshot.widgets[body.widget];
-    if (!widget) return apiError(c, 404, 'unknown_widget', `there is no tile "${body.widget}" on your board`);
-    const pinned = draft.snapshot.board.pinned.find((entry) => entry.widget === body.widget);
-    const title = cleanTileChatTitle(body.title ?? pinned?.groupTitle ?? widget.manifest.title ?? body.widget, body.widget);
-    const opened = server.tileChats.open(user, body.widget, title);
+    if (!folder && !widget) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.widget}" on your board`);
+    const key = folder ? folder.folder : body.widget;
+    const named = folder ? folderName(folder, (w) => draft?.snapshot.widgets[w]?.manifest.title) : (widget?.manifest.title ?? body.widget);
+    const title = cleanTileChatTitle((folder && folder.folder !== body.widget ? undefined : body.title) ?? named, key);
+    const opened = server.tileChats.open(user, key, title);
     if (!opened.ok) {
       return opened.reason === 'too_many'
         ? apiError(c, 409, 'too_many_tile_chats', `at most ${TILE_CHATS_MAX} tile chats per account; remove one first`)

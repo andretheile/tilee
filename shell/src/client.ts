@@ -149,8 +149,10 @@ import {
   type TileUpdateRequest,
   LIBRARY_CONSENT_VERSION,
   SECRET_VALUE_MAX_BYTES,
+  hasPinnedWidget,
+  type PinnedTile,
 } from '@tilee/hub/shared';
-import { withoutTile } from './bundles.ts';
+import { withoutTile } from './folders.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
@@ -338,7 +340,7 @@ export interface ClientState {
   /** Server mode: the page accounts the person manages, once loaded. */
   pageAccounts: PageAccountsResponse | null;
   /** The page's own arrangement sent from the page (null: back to the board's order), until the board has it. */
-  pendingPage: PendingEdit<PinnedEntry[] | null> | null;
+  pendingPage: PendingEdit<PinnedTile[] | null> | null;
   /**
    * A chat message per conversation that the hub has not confirmed: it waits for the server to be
    * back, or for the workspace after a restart, and goes by itself with the key it had (reach.ts).
@@ -2061,7 +2063,7 @@ export class BoardClient implements DataSource {
   }
 
   /** Sends the page's own arrangement; null goes back to the board's order. */
-  savePageLayout(pinned: PinnedEntry[] | null): Promise<void> {
+  savePageLayout(pinned: PinnedTile[] | null): Promise<void> {
     return this.#sendEdit('page', pinned, '/api/layout', { page: pinned === null ? null : { pinned } });
   }
 
@@ -2072,7 +2074,7 @@ export class BoardClient implements DataSource {
   putOnBoard(ref: string, size: { w: number; h: number }): Promise<void> {
     const board = boardWithEdits(this.#state);
     const pinned = board?.board.pinned ?? [];
-    if (pinned.some((e) => e.widget === ref || e.subTiles?.some((s) => s.widget === ref))) return Promise.resolve();
+    if (hasPinnedWidget(pinned, ref)) return Promise.resolve();
     return this.saveLayout([...pinned, { widget: ref, ...firstFreeSpot(pinned, size) }]);
   }
 
@@ -2087,12 +2089,12 @@ export class BoardClient implements DataSource {
   }
 
   /**
-   * Takes a widget's tile off the board, as a tile or as a sub-tile; the widget itself stays where it
-   * is. A main tile's sub-tiles stay on the board as tiles of their own.
+   * Takes a widget's tile off the board, on its own or out of its folder; the widget itself stays
+   * where it is. A folder left without a tile goes.
    */
   takeOffBoard(ref: string): Promise<void> {
     const pinned = boardWithEdits(this.#state)?.board.pinned ?? [];
-    return this.saveLayout(withoutTile(pinned, ref).layout);
+    return this.saveLayout(withoutTile(pinned, ref));
   }
 
   dismissEditNotice(): void {
@@ -2105,7 +2107,7 @@ export class BoardClient implements DataSource {
 
   #setPending(edit: EditKind, pending: PendingEdit<unknown> | null, patch: Partial<ClientState> = {}): void {
     if (edit === 'theme') this.#set({ pendingTheme: pending as PendingEdit<ThemeFile> | null, ...patch });
-    else if (edit === 'page') this.#set({ pendingPage: pending as PendingEdit<PinnedEntry[] | null> | null, ...patch });
+    else if (edit === 'page') this.#set({ pendingPage: pending as PendingEdit<PinnedTile[] | null> | null, ...patch });
     else this.#set({ pendingLayout: pending as PendingEdit<PinnedEntry[]> | null, ...patch });
   }
 

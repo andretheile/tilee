@@ -174,14 +174,11 @@ export interface NowResponse {
   entries: NowItem[];
 }
 
-/** How a main tile presents its bundled sub-tiles: drill-down topic sub-board or in-place tabs. */
-export type SubTileMode = 'drill' | 'tabs';
-export const SUB_TILE_MODES = ['drill', 'tabs'] as const;
-/** Maximum length of a topic bundle title (`groupTitle`). */
+/** The longest name of a folder (`groupTitle`). */
 export const GROUP_TITLE_MAX = 60;
 
-/** A sub-tile bundled inside a main tile (1 level deep: sub-tiles cannot contain nested sub-tiles). */
-export interface SubTileEntry {
+/** A tile: on the board, in a folder (on the folder's own grid) and on the page alike. */
+export interface PinnedTile {
   widget: string;
   x: number;
   y: number;
@@ -189,81 +186,129 @@ export interface SubTileEntry {
   h: number;
 }
 
-export interface PinnedEntry {
-  widget: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Optional topic label for a main tile bundle (defaults to the main tile's title). */
+/**
+ * A folder: a named set of tiles that is one cover on the board. `folder` is its key, fixed for its
+ * life, which names its address (`/folder/<key>`) and its chat; equal to a tile's name only when that
+ * tile is in this folder. `groupTitle` is its name; without one, its cover tile's title stands in, and
+ * without that its key. `cover` names one of its tiles, whose cover is the folder's; without it the
+ * page makes the cover from the folder's tiles. A folder holds at least one tile, and no folder.
+ */
+export interface PinnedFolder {
+  folder: string;
   groupTitle?: string;
-  /** Optional sub-tiles bundled under this main tile (1 level deep). */
-  subTiles?: SubTileEntry[];
-  /** How sub-tiles open: `'drill'` (topic sub-board, default) or `'tabs'` (in-place tabs inside the tile). */
-  subMode?: SubTileMode;
+  cover?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  subTiles: PinnedTile[];
 }
 
-/** Every widget name or `@owner/name` reference pinned on the board, including sub-tiles. */
+/** An entry of `pinned`: a tile or a folder. */
+export type PinnedEntry = PinnedTile | PinnedFolder;
+
+export function isFolder(entry: PinnedEntry): entry is PinnedFolder {
+  return 'folder' in entry;
+}
+
+/** What names an entry among the board's entries: a tile's widget, or `folder:<key>`. */
+export function entryKey(entry: PinnedEntry): string {
+  return isFolder(entry) ? `folder:${entry.folder}` : entry.widget;
+}
+
+/** Every widget name or `@owner/name` reference on the board, the tiles of its folders included. */
 export function allPinnedWidgets(pinned: readonly PinnedEntry[]): string[] {
   const out: string[] = [];
   for (const entry of pinned) {
-    out.push(entry.widget);
-    if (entry.subTiles) for (const sub of entry.subTiles) out.push(sub.widget);
+    if (isFolder(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
+    else out.push(entry.widget);
   }
   return out;
 }
 
-/** Whether `widget` is pinned anywhere on the board (top-level or bundled as a sub-tile). */
+/** Whether `widget` is on the board, on its own or in a folder. */
 export function hasPinnedWidget(pinned: readonly PinnedEntry[], widget: string): boolean {
-  return pinned.some((entry) => entry.widget === widget || Boolean(entry.subTiles?.some((sub) => sub.widget === widget)));
+  return pinned.some((entry) => (isFolder(entry) ? entry.subTiles.some((sub) => sub.widget === widget) : entry.widget === widget));
+}
+
+/** The folder `widget` is in; null for a tile on its own or one not on the board. */
+export function folderOf(pinned: readonly PinnedEntry[], widget: string): PinnedFolder | null {
+  for (const entry of pinned) if (isFolder(entry) && entry.subTiles.some((sub) => sub.widget === widget)) return entry;
+  return null;
+}
+
+/** The folder of key `key`; null when the board has none. */
+export function folderByKey(pinned: readonly PinnedEntry[], key: string): PinnedFolder | null {
+  for (const entry of pinned) if (isFolder(entry) && entry.folder === key) return entry;
+  return null;
+}
+
+/** A folder's name: its `groupTitle`, else its cover tile's title, else its key. */
+export function folderName(folder: PinnedFolder, titleOf: (widget: string) => string | undefined): string {
+  return folder.groupTitle?.trim() || (folder.cover !== undefined ? titleOf(folder.cover) : undefined) || folder.folder;
 }
 
 /**
- * A tile as it is written: its five fields, and only on a main tile, one that has sub-tiles, the
- * topic's title and way of showing. A tile without sub-tiles is five fields,
- * so both go with the last sub-tile.
+ * A folder's tiles in the order a person reads them: its cover tile first, then the rest by row, then
+ * column, of its own grid.
  */
+export function folderTiles(folder: PinnedFolder): PinnedTile[] {
+  const byPlace = (a: PinnedTile, b: PinnedTile) => a.y - b.y || a.x - b.x;
+  const sorted = [...folder.subTiles].sort(byPlace);
+  const cover = sorted.find((t) => t.widget === folder.cover);
+  return cover ? [cover, ...sorted.filter((t) => t !== cover)] : sorted;
+}
+
+/** An entry as it is written: a tile's five fields; a folder's key, name, cover, place and tiles. */
 export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
-  const out: PinnedEntry = { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
-  if (entry.subTiles && entry.subTiles.length > 0) {
-    const title = entry.groupTitle?.trim();
-    if (title) out.groupTitle = title;
-    if (entry.subMode === 'tabs' || entry.subMode === 'drill') out.subMode = entry.subMode;
-    out.subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
-  }
-  return out;
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  const title = entry.groupTitle?.trim();
+  const subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
+  return {
+    folder: entry.folder,
+    ...(title ? { groupTitle: title } : {}),
+    ...(cover !== undefined ? { cover } : {}),
+    x: entry.x,
+    y: entry.y,
+    w: entry.w,
+    h: entry.h,
+    subTiles,
+  };
 }
 
 /**
- * How many tiles a `pinned` list holds, every main tile's sub-tiles included, valid or not:
- * what is counted before any tile is looked at. The caller
- * has refused a list of more than BOARD_MAX_WIDGETS entries already, so this takes at most that many
- * steps, whatever the sub-tile lists hold.
+ * How many tiles a `pinned` list holds, every folder's tiles included, valid or not: what is counted
+ * before any tile is looked at. The caller has refused a list of more than BOARD_MAX_WIDGETS entries
+ * already, so this takes at most that many steps, whatever the lists of tiles hold.
  */
 export function countTiles(pinned: readonly unknown[]): number {
   let count = pinned.length;
   for (const entry of pinned) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    // A folder is no tile of its own: its tiles count in its place.
     const subs = (entry as { subTiles?: unknown }).subTiles;
-    if (Array.isArray(subs)) count += subs.length;
+    if (Array.isArray(subs)) count += subs.length - ('folder' in entry ? 1 : 0);
   }
   return count;
 }
 
 /**
- * The page's order when it has none of its own: the board's tiles
- * from the top, row by row, each main tile followed by its sub-tiles in the order of their own grid.
- * The page has no sub-tiles: there a sub-tile is a tile of its own, at its own size, put where its
- * main tile is (moved left as far as it must to fit), so that it follows its main tile, also when
- * that one is not on the page. Five fields each; the order of the result is the order to lay out in
- * (compactLayout with `sorted`), never to be sorted again.
+ * The page's order when it has none of its own: the board's entries from the top, row by row, a
+ * folder's tiles in a row where the folder stands, its cover tile first (folderTiles). The page has
+ * no folders: there a tile of a folder is a tile of its own, at its own size, put where its folder is
+ * (moved left as far as it must to fit). Five fields each; the order of the result is the order to lay
+ * out in (compactLayout with `sorted`), never to be sorted again.
  */
-export function boardOrderForPage(pinned: readonly PinnedEntry[]): PinnedEntry[] {
+export function boardOrderForPage(pinned: readonly PinnedEntry[]): PinnedTile[] {
   const byPlace = <T extends { x: number; y: number }>(a: T, b: T) => a.y - b.y || a.x - b.x;
-  const out: PinnedEntry[] = [];
+  const out: PinnedTile[] = [];
   for (const entry of [...pinned].sort(byPlace)) {
-    out.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
-    for (const sub of [...(entry.subTiles ?? [])].sort(byPlace)) {
+    if (!isFolder(entry)) {
+      out.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
+      continue;
+    }
+    for (const sub of folderTiles(entry)) {
       const w = Math.min(Math.max(sub.w, 1), GRID_COLUMNS);
       out.push({ widget: sub.widget, x: Math.min(entry.x, GRID_COLUMNS - w), y: entry.y, w, h: sub.h });
     }
@@ -303,8 +348,8 @@ function stackFromTop() {
 /**
  * The layout with every tile moved up as far as it goes without overlapping another: from the top
  * (row, then column), each tile goes up until it meets the grid's top or a tile above it. Only `y`
- * changes: each entry keeps its columns, its size and every other field (its sub-tiles, its topic's
- * title), and the list keeps its order. An entry that does not move is the same object.
+ * changes: each entry keeps its columns, its size and every other field (a folder's tiles and name),
+ * and the list keeps its order. An entry that does not move is the same object.
  */
 export function closeGaps<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[]): T[] {
   const stack = stackFromTop();
@@ -325,17 +370,17 @@ export function closeGaps<T extends { x: number; y: number; w: number; h: number
  * is sorted by row, then column, first. Five fields each.
  */
 export function compactLayout(
-  order: readonly PinnedEntry[],
+  order: readonly PinnedTile[],
   keep: ReadonlySet<string>,
   extra: readonly { widget: string; w: number; h: number }[] = [],
   sorted = false,
-): PinnedEntry[] {
+): PinnedTile[] {
   const { top, put, moveUp } = stackFromTop();
-  const place = (widget: string, x: number, w: number, h: number, y: number): PinnedEntry => {
+  const place = (widget: string, x: number, w: number, h: number, y: number): PinnedTile => {
     put(x, w, h, y);
     return { widget, x, y, w, h };
   };
-  const placed: PinnedEntry[] = [];
+  const placed: PinnedTile[] = [];
   const kept = order.filter((e) => keep.has(e.widget));
   if (!sorted) kept.sort((a, b) => a.y - b.y || a.x - b.x);
   for (const entry of kept) placed.push({ widget: entry.widget, ...moveUp(entry) });
@@ -368,7 +413,7 @@ export interface BoardFile {
    * The page's own arrangement, when the owner gave it one: the owner's own
    * widgets only. It never decides who sees a widget; the audiences do.
    */
-  page?: { pinned: PinnedEntry[] };
+  page?: { pinned: PinnedTile[] };
 }
 
 type ThemeMode = 'auto' | 'light' | 'dark';
@@ -2946,7 +2991,7 @@ type ChatRole = 'user' | 'agent' | 'notice';
  */
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
 export type ChatMode = (typeof CONVERSATIONS)[number];
-/** A tile's own chat with the assistant: `assistant:<widget>`, the widget of the tile (or of a main tile, for its topic). */
+/** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
 export type TileConversation = `assistant:${string}`;
 /**
  * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
@@ -3500,7 +3545,7 @@ export interface PageResponse {
   /** The owner's look; a picture only when the owner shows it on the page. */
   theme: ThemeFile;
   /** The owner's order with the tiles this visitor does not see taken out, moved up. */
-  layout: PinnedEntry[];
+  layout: PinnedTile[];
   widgets: Record<string, PageWidget>;
   /** The owner's picture, when the theme shows one and the page may show it. */
   background: { url: string } | null;

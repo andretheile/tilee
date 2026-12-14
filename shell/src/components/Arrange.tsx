@@ -6,11 +6,11 @@
 // one the button is not offered, and tiles stay stacked in y, then x order.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, parseWidgetRef, type BoardResponse, type PinnedEntry, type SharedWidget } from '@tilee/hub/shared';
+import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type SharedWidget } from '@tilee/hub/shared';
 import { errorSentence } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
-import { withoutTile } from '../bundles.ts';
+import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
 import { PlaceDialog } from './Place.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
@@ -68,10 +68,10 @@ export type ArrangeTarget = 'board' | 'page';
 interface ArrangeBarProps {
   board: BoardResponse;
   layout: PinnedEntry[];
-  /** Full board pinned tree (including sub-tiles) so bundled tiles don't reappear in the tray. */
+  /** The whole board, its folders' tiles included, so that a tile in a folder is not in the tray. */
   allPinned?: readonly PinnedEntry[];
-  /** Non-null when arranging inside a topic sub-board. */
-  topicLabel?: string | null;
+  /** The name of the folder being arranged; null on the board and the page. */
+  folderName?: string | null;
   /** The workspace takes the arrangement now, also by waking for it (canReach). */
   online: boolean;
   /** The arrangement sent last waits for the workspace's wake. */
@@ -98,7 +98,7 @@ interface ArrangeBarProps {
 }
 
 /** What arrange mode is, the tray of widgets that are not on the board (or the page), and Done. */
-export function ArrangeBar({ board, layout, allPinned, topicLabel = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps }: ArrangeBarProps) {
+export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps }: ArrangeBarProps) {
   /** Another account's widget whose step is open, and the button that opened it. */
   const [asking, setAsking] = useState<{ widget: SharedWidget; owner: string } | null>(null);
   /** The widget whose removal is being asked about, and what went wrong with one. */
@@ -123,7 +123,7 @@ export function ArrangeBar({ board, layout, allPinned, topicLabel = null, online
   return (
     <section className="arrange-bar" aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
       <div className="arrange-head">
-        {onTarget && !topicLabel && (
+        {onTarget && !folderName && (
           <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
             {(['board', 'page'] as const).map((value) => (
               <label key={value}>
@@ -139,10 +139,10 @@ export function ArrangeBar({ board, layout, allPinned, topicLabel = null, online
               <strong>{t('Arranging your page.')}</strong>{' '}
               {t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")}
             </>
-          ) : topicLabel ? (
+          ) : folderName ? (
             <>
-              <strong>{t('Arranging topic “{topic}”.', { topic: topicLabel })}</strong>{' '}
-              {t('Drag sub-tiles to arrange this topic, add tiles from below, or move any sub-tile back to the main board.')}
+              <strong>{t('Arranging the folder “{folder}”.', { folder: folderName })}</strong>{' '}
+              {t('Drag a tile to move it, its corner to resize it, or add a tile from below.')}
             </>
           ) : (
             <>
@@ -321,10 +321,9 @@ interface ArrangeOptions {
   /** Off: the grid is shown as it is, and nothing here reacts. */
   enabled: boolean;
   layout: readonly PinnedEntry[];
-  titleOf: (name: string) => string;
+  /** The title of an entry: a tile's, or a folder's name. */
+  titleOf: (entry: PinnedEntry) => string;
   onChange: (layout: PinnedEntry[], said: string) => void;
-  /** Optional bundle / unbundle controls rendered inside the tile's arrange overlay. */
-  extraLayer?: (index: number, entry: PinnedEntry) => React.ReactNode;
 }
 
 /**
@@ -332,7 +331,7 @@ interface ArrangeOptions {
  * reloads). While a tile is dragged it follows the pointer, a dashed outline shows where it will land,
  * and the tiles in the way move down to make room.
  */
-export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer }: ArrangeOptions) {
+export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOptions) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
@@ -426,7 +425,8 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
     const { index, target, origin } = active;
     setGesture(null);
     if (target.x === origin.x && target.y === origin.y && target.w === origin.w && target.h === origin.h) return;
-    onChange(place(layout, index, target), t('{title}: {place}.', { title: titleOf(layout[index]?.widget ?? ''), place: describePlace(target) }));
+    const entry = layout[index];
+    onChange(place(layout, index, target), t('{title}: {place}.', { title: entry ? titleOf(entry) : '', place: describePlace(target) }));
   };
 
   const cancel = (event: React.PointerEvent) => {
@@ -435,17 +435,11 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
     if (active && event.pointerId === active.pointer) setGesture(null);
   };
 
+  // A tile goes off the board; a folder stays (taking one apart is not done here).
   const remove = (index: number) => {
-    const widget = layout[index]?.widget ?? '';
-    const title = titleOf(widget);
-    // A main tile's sub-tiles stay on the board, as tiles of their own.
-    const { layout: next, released } = withoutTile(layout, widget);
-    onChange(
-      next,
-      released.length > 0
-        ? t('{title} is off the board. Its sub-tile is on the board now, as a tile of its own.|{title} is off the board. Its {n} sub-tiles are on the board now, as tiles of their own.', { title, n: released.length })
-        : t('{title} is off the board.', { title }),
-    );
+    const entry = layout[index];
+    if (!entry || isFolder(entry)) return;
+    onChange(withoutTile(layout, entry.widget), t('{title} is off the board.', { title: titleOf(entry) }));
   };
 
   const onKey = (event: React.KeyboardEvent, index: number) => {
@@ -466,7 +460,7 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
       ? fit({ ...entry, w: Math.min(entry.w + dx, GRID_COLUMNS - entry.x), h: entry.h + dy })
       : fit({ ...entry, x: entry.x + dx, y: entry.y + dy });
     if (rect.x === entry.x && rect.y === entry.y && rect.w === entry.w && rect.h === entry.h) return;
-    onChange(place(layout, index, rect), t('{title}: {place}.', { title: titleOf(entry.widget), place: describePlace(rect) }));
+    onChange(place(layout, index, rect), t('{title}: {place}.', { title: titleOf(entry), place: describePlace(rect) }));
   };
 
   // Keyboard focus stays on the tile that moved.
@@ -497,9 +491,9 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
   /** The layer over a tile that takes the pointer and the keyboard. */
   const layer = (index: number, entry: PinnedEntry) => {
     if (!enabled) return null;
-    const title = titleOf(entry.widget);
+    const title = titleOf(entry);
+    const folder = isFolder(entry);
     const size = active?.index === index && active.mode === 'resize' ? active.target : entry;
-    const extra = extraLayer?.(index, entry);
     return (
       <div
         ref={(node) => {
@@ -510,8 +504,13 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
         role="button"
         tabIndex={0}
         aria-roledescription={t('movable tile')}
-        aria-label={t('{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the board.', { title, place: describePlace(entry) })}
-        data-widget={entry.widget}
+        aria-label={
+          folder
+            ? t('Folder {title}, {place}. Arrow keys move it, Shift and arrow keys resize it.', { title, place: describePlace(entry) })
+            : t('{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the board.', { title, place: describePlace(entry) })
+        }
+        data-widget={folder ? undefined : entry.widget}
+        data-folder={folder ? entry.folder : undefined}
         onPointerDown={(e) => start(e, index, 'move')}
         onPointerMove={move}
         onPointerUp={end}
@@ -526,23 +525,20 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, extraLayer 
         <span className="arrange-size" aria-hidden="true">
           {size.w} × {size.h}
         </span>
-        <button
-          type="button"
-          className="arrange-remove"
-          aria-label={t('Take {title} off the board', { title })}
-          title={t('Take off the board (the tile stays in your workspace)')}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            remove(index);
-          }}
-        >
-          <RemoveIcon size={15} />
-        </button>
-        {extra && (
-          <div className="arrange-extra" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            {extra}
-          </div>
+        {!folder && (
+          <button
+            type="button"
+            className="arrange-remove"
+            aria-label={t('Take {title} off the board', { title })}
+            title={t('Take off the board (the tile stays in your workspace)')}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              remove(index);
+            }}
+          >
+            <RemoveIcon size={15} />
+          </button>
         )}
         <span
           className="arrange-resize"

@@ -1413,6 +1413,16 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE audience_lists ADD COLUMN shared_at TEXT;
   ALTER TABLE instance_shares ADD COLUMN shared_at TEXT;
   `,
+  // 55: the boards that live on the hub whose board.json may still hold the shape from before folders
+  // (a main tile with `subTiles`): every account of the mode `hub` at this step. The hub's start writes
+  // each such board with folders (hub-board.ts, foldersOnHub) and takes its row away once that is
+  // done, so that a start after an interrupted one goes on with the rest and a later start reads none.
+  `
+  CREATE TABLE board_folders_due (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
+  ) STRICT;
+  INSERT INTO board_folders_due (user_id) SELECT id FROM users WHERE workspace_mode = 'hub';
+  `,
 ];
 
 /** The schema version this code works with. */

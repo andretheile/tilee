@@ -293,6 +293,8 @@ function recordOf(trigger: Trigger): TriggerRecord {
 interface Connection {
   send(trigger: Trigger): void;
   close(): void;
+  /** What the runner said it knows when it connected (`x-board-knows`), such as `folders`. */
+  knows?: ReadonlySet<string>;
 }
 
 interface Pending {
@@ -332,6 +334,11 @@ export class TriggerHub {
 
   isOnline(user: string): boolean {
     return this.#connections.has(user);
+  }
+
+  /** Whether the user's connected runner said it knows `ability`; false without a runner. */
+  knows(user: string, ability: string): boolean {
+    return this.#connections.get(user)?.knows?.has(ability) ?? false;
   }
 
   /**

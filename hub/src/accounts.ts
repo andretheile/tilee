@@ -1486,6 +1486,16 @@ export class AccountStore {
     return rows.map((r) => ({ user: r.id, back: r.board_handover === BACK_TAKEN ? 'taken' : 'waited' }));
   }
 
+  /** The accounts whose board on the hub waits to get folders (schema step 55), for the hub's start. */
+  foldersDue(): string[] {
+    return (this.#db.prepare('SELECT user_id FROM board_folders_due ORDER BY user_id').all() as { user_id: string }[]).map((r) => r.user_id);
+  }
+
+  /** The account's board has folders, or is no board on the hub: it is due no more. */
+  foldersDone(userId: string): void {
+    this.#db.prepare('DELETE FROM board_folders_due WHERE user_id = ?').run(userId);
+  }
+
   /** The board is brought back (boardCameToHub did it): nothing waits any more, if it is still that. */
   boardBrought(userId: string, back: 'taken' | 'waited'): void {
     this.#db.prepare("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ? AND workspace_mode = 'hub'").run(userId, back === 'taken' ? BACK_TAKEN : BACK_WAITED);

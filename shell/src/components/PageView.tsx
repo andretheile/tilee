@@ -14,7 +14,7 @@ import type {
   PageResponse,
   PageSettingsResponse,
   PageWidget,
-  PinnedEntry,
+  PinnedTile,
   QueryAnswer,
   QueryParam,
   SharesResponse,
@@ -578,7 +578,7 @@ function ViewAsBar({ page }: { page: PageResponse }) {
 }
 
 interface CellProps {
-  entry: PinnedEntry;
+  entry: PinnedTile;
   order: number;
   widget: PageWidget | undefined;
   page: PageResponse;

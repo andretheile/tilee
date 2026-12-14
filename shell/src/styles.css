@@ -2363,7 +2363,7 @@ button.share-badge:hover {
 }
 
 /*
- * Both answers are always in the tile, in a tile, a tab and an opened topic, whatever the language:
+ * Both answers are always in the tile, in a tile, on the board, in a folder and opened, whatever the language:
  * they stand at the step's foot, and what they answer takes the room above them. When it is longer
  * than that room it scrolls there, and its lower edge fades out as a sign that there is more; the
  * room's last 20 pixels are padding, so scrolled to its end the last line stands clear of the fade.
@@ -12202,8 +12202,6 @@ summary.code-file-name {
 }
 
 .tile:hover .frame-cover:not([aria-pressed='true']) span,
-/* A tile shown as tabs: its tab strip is its head and lies over the tile's top. */
-.cell[data-tab-strip]:hover .frame-cover:not([aria-pressed='true']) span,
 .frame-cover:not([aria-pressed='true']):focus-visible span {
   opacity: 1;
 }
@@ -12404,7 +12402,7 @@ summary.code-file-name {
   color: var(--board-muted);
 }
 
-/* -------------------------------------------------- the title that opens a tile, and main and sub-tiles */
+/* -------------------------------------------------- the title that opens a tile, and folders */
 
 /*
  * With a mouse, in a narrow tile, the bar's buttons are a little narrower, so that its title keeps
@@ -12440,406 +12438,120 @@ summary.code-file-name {
   text-underline-offset: 3px;
 }
 
-/* Sub-tile count badge in tile header */
-.tile-bundle-badge {
+/* A folder's cover: the folder's sign before its name, in the title that opens it. */
+.tile-title-button > svg {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+/* With a cover tile: under its cover, the line that names the folder's tiles, the cover tile first. */
+.folder-foot {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px 10px;
+  overflow: hidden;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.folder-foot strong {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/*
+ * Without one, the page makes the cover: a line per tile, its title above the tile itself in its form
+ * of one line (folderLines in Board.tsx counts on 56 pixels a line). A press on a line opens the
+ * folder: the tile in it takes no pointer and no keyboard.
+ */
+.folder-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 14px 10px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.folder-line {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  height: 56px;
+  padding: 6px 0 4px;
+}
+
+.folder-line + .folder-line {
+  border-top: 1px solid var(--board-border);
+}
+
+.folder-line-title {
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.folder-line-frame {
+  position: relative;
+  flex: none;
+  height: 32px;
+  overflow: hidden;
+}
+
+.folder-line-frame .widget-frame {
+  pointer-events: none;
+}
+
+.folder-also {
+  margin: auto 0 0;
+  padding-top: 6px;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A folder's page: above its name, the way back to the board, by the board's name. */
+.folder-back {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--board-accent) 32%, var(--board-border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-
-.tile-bundle-badge:hover {
-  background: color-mix(in srgb, var(--board-accent) 18%, transparent);
-  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
-}
-
-/* At rest its glyph alone: how many sub-tiles shows on hover and on focus within the tile, and in its tooltip. */
-.tile:not(:hover, :focus-within) .tile-bundle-badge > span {
-  display: none;
-}
-
-/* In-place tabbed bundle mode (`subMode: 'tabs'`): the strip is the head of the tile, so that the tile
-   starts on its row's line like its neighbours. In the page it stays outside the tile that is mounted
-   anew for each tab, so that the focus stays on the chosen tab: it lies over the tile's top, and the
-   tile leaves it that room. */
-.cell[data-tab-strip] {
-  --tab-strip: 38px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.cell[data-tab-strip] > .tile-bundle-tabs {
-  position: absolute;
-  z-index: 1;
-  inset: 1px 1px auto;
-  height: var(--tab-strip);
-  padding: 10px 8px 0 12px;
-}
-
-.tile-bundle-panel > .tile {
-  padding-top: var(--tab-strip);
-}
-
-.tile-bundle-panel {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.tile-bundle-panel > .tile {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
-
-.tile-bundle-tabs {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0 2px;
-}
-
-.tile-bundle-tabs-list {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tile-bundle-tabs-list::-webkit-scrollbar {
-  display: none;
-}
-
-.tile-bundle-tab {
-  flex: none;
-  padding: 4px 10px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
+  min-height: 28px;
+  margin: 0 0 2px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
   color: var(--board-muted);
   font: inherit;
   font-size: var(--fs-s);
-  font-weight: var(--fw-regular);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.tile-bundle-tab:hover {
-  background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface));
-  color: var(--board-fg);
-}
-
-.tile-bundle-tab[data-active] {
-  border-color: color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
   font-weight: var(--fw-strong);
-}
-
-.tile-bundle-open-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
   cursor: pointer;
 }
 
-.tile-bundle-open-icon:hover {
+.folder-back:hover {
   background: var(--hover);
   color: var(--board-fg);
 }
 
-/* On a touch screen a tab and the topic's button are 32 pixels to see and 44 to tap. */
 @media (pointer: coarse) {
-  .cell[data-tab-strip] {
-    --tab-strip: 48px;
+  .folder-back {
+    min-height: 44px;
   }
-
-  .tile-bundle-tabs-list {
-    margin: -6px 0;
-    padding: 6px 0;
-  }
-
-  .tile-bundle-tab,
-  .tile-bundle-open-icon {
-    position: relative;
-    height: 32px;
-  }
-
-  .tile-bundle-open-icon {
-    width: 32px;
-  }
-
-  :is(.tile-bundle-tab, .tile-bundle-open-icon)::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0;
-  }
-
-  .tile-bundle-open-icon::after {
-    inset: -6px;
-  }
-}
-
-/* Drill-down bundle footer (`subMode: 'drill'`) */
-.tile-bundle-footer {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
-  border-top: 1px solid var(--board-border);
-  background: color-mix(in srgb, var(--board-accent) 5%, var(--board-surface));
-  color: var(--board-muted);
-  font: inherit;
-  font-size: var(--fs-s);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.tile-bundle-footer:hover {
-  background: color-mix(in srgb, var(--board-accent) 11%, var(--board-surface));
-  color: var(--board-fg);
-}
-
-.tile-bundle-footer-lead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.tile-bundle-topic {
-  flex: none;
-  color: var(--board-fg);
-  font-weight: var(--fw-strong);
-}
-
-.tile-bundle-chips {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.tile-bundle-chip {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-fg) 7%, transparent);
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tile-bundle-footer-go {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-}
-
-/* Topic sub-board view */
-.subboard {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.subboard-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--board-radius);
-  background: var(--board-surface);
-}
-
-.subboard-back {
-  flex: none;
-}
-
-/* On a phone the way back, the topic's name and its count keep to one line. */
-@media (max-width: 480px) {
-  .subboard-bar {
-    gap: 8px;
-    padding: 8px 10px;
-  }
-
-  .subboard-heading {
-    gap: 6px;
-  }
-}
-
-.subboard-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.subboard-title {
-  margin: 0;
-  font-size: var(--fs-2xl);
-  font-weight: var(--fw-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.subboard-count {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-}
-
-.subboard-mode {
-  flex: none;
-}
-
-/* In an opened topic, "Main tile" and "Sub-tiles" are small muted labels, not headings of the board. */
-:is(.subboard-main, .subboard-subs) > .zone-label {
-  margin-bottom: 8px;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-regular);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-:is(.subboard-main, .subboard-subs) > .zone-label::before {
-  display: none;
-}
-
-:root[data-backdrop] :is(.subboard-main, .subboard-subs) > .zone-label {
-  margin-left: -6px;
-  padding: 2px 8px;
-  box-shadow: none;
-}
-
-.subboard-main-wrap {
-  max-width: min(100%, calc(var(--w, 6) * 110px));
-  height: calc(var(--h, 3) * var(--row) + (var(--h, 3) - 1) * var(--board-gap));
-}
-
-.subboard-empty {
-  margin: 0;
-  padding: 20px;
-  border: 1px dashed var(--board-border);
-  border-radius: var(--board-radius);
-  color: var(--board-muted);
-  text-align: center;
-}
-
-/* Arrange mode bundle controls inside .arrange-layer: a band of their own at the tile's foot, beside
-   the resize handle, so that they never lie over what the tile shows. */
-.arrange-extra {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  left: 2px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 38px 6px 8px;
-  border-top: 1px solid var(--board-border);
-  border-radius: 0 0 calc(var(--board-radius) - 2px) calc(var(--board-radius) - 2px);
-  background: var(--board-surface);
-  pointer-events: auto;
-}
-
-.arrange-bundle-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.arrange-chip,
-.arrange-bundle-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.arrange-chip:hover,
-.arrange-bundle-select:hover {
-  border-color: var(--board-accent);
-}
-
-.arrange-bundle-select {
-  max-width: 170px;
-  padding-right: 10px;
-}
-
-.arrange-title-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.arrange-title-input {
-  width: 120px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--board-accent);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-s);
 }
 
 /* What the workspace gave the person, under Settings, Database. */

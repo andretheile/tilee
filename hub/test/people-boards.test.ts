@@ -224,18 +224,18 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
   });
 });
 
-describe('a sub-tile knows its people as any tile does, in a topic and in tabs', () => {
+describe('a tile in a folder knows its people as any tile does', () => {
   const CHORES = { version: 1, title: 'Chores', people: true };
   const page = '<!doctype html><p>x</p>';
-  /** Alice's board with `plain` as a main tile and chores as its sub-tile, shown as `mode`, or chores on the board itself. */
-  async function upload(w: World, mode: 'tabs' | 'drill' | 'board'): Promise<void> {
+  /** Alice's board with chores in a folder (led by `plain`, or made by the page), or chores on the board itself. */
+  async function upload(w: World, mode: 'cover' | 'page-made' | 'board'): Promise<void> {
     const pinned =
       mode === 'board'
         ? [
             { widget: 'plain', x: 0, y: 0, w: 4, h: 4 },
             { widget: NAME, x: 4, y: 0, w: 4, h: 4 },
           ]
-        : [{ widget: 'plain', x: 0, y: 0, w: 4, h: 4, subTiles: [{ widget: NAME, x: 0, y: 0, w: 4, h: 4 }], subMode: mode, groupTitle: 'Home' }];
+        : [{ folder: 'home', groupTitle: 'Home', ...(mode === 'cover' ? { cover: 'plain' } : {}), x: 0, y: 0, w: 4, h: 4, subTiles: [{ widget: 'plain', x: 0, y: 0, w: 4, h: 4 }, { widget: NAME, x: 4, y: 0, w: 4, h: 4 }] }];
     const files: Record<string, string> = {
       'board.json': JSON.stringify({ version: 1, title: 'Home', pinned }),
       'theme.json': JSON.stringify({ version: 1 }),
@@ -247,21 +247,21 @@ describe('a sub-tile knows its people as any tile does, in a topic and in tabs',
     for (const view of ['published', 'draft']) expect((await w.api('PUT', `/api/workspace/snapshot/${view}`, { token: 'alice', body: { commit: 'abc1234', files } })).status).toBe(200);
   }
 
-  it('the switch, the step and the marks hold for a sub-tile, and stay when it moves between tabs, a topic and the board', async () => {
+  it('the switch, the step and the marks hold for a tile in a folder, and stay when it moves between folders and the board', async () => {
     world = await createWorld();
     for (const handle of ['alice', 'bob', 'carol']) world.addUser(handle);
-    await upload(world, 'tabs');
+    await upload(world, 'cover');
     const list = await family(world);
     const board = async () => (await world!.api('GET', '/api/board', { as: 'alice' })).body;
     expect((await board()).problems.filter((p: { level: string }) => p.level === 'error')).toEqual([]);
     expect((await board()).widgets[NAME].peopleOffer).toEqual({});
     expect((await share(world, list, true)).status).toBe(200);
-    // The owner's step, for the sub-tile as for any tile.
+    // The owner's step, for the tile in a folder as for any tile.
     expect((await board()).widgets[NAME].people).toEqual({ answer: null, others: 2 });
     expect((await answer(world, 'alice', 'yes')).status).toBe(200);
     expect((await answer(world, 'bob', 'yes')).status).toBe(200);
     expect((await world.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'bins' } })).status).toBe(200);
-    for (const mode of ['drill', 'board', 'tabs'] as const) {
+    for (const mode of ['page-made', 'board', 'cover'] as const) {
       await upload(world, mode);
       expect(server(world).people.switched('alice', NAME), mode).not.toBeNull();
       expect((await board()).widgets[NAME].people, mode).toMatchObject({ answer: 'yes', others: 2 });
@@ -269,7 +269,7 @@ describe('a sub-tile knows its people as any tile does, in a topic and in tabs',
     }
   });
 
-  it('someone else\'s tile that knows its people, as a sub-tile of the person\'s own board, gives them the step', async () => {
+  it('someone else\'s tile that knows its people, in a folder of the person\'s own board, gives them the step', async () => {
     world = await createWorld();
     for (const handle of ['alice', 'bob', 'carol']) world.addUser(handle);
     await upload(world, 'board');
@@ -279,7 +279,7 @@ describe('a sub-tile knows its people as any tile does, in a topic and in tabs',
       'board.json': JSON.stringify({
         version: 1,
         title: 'Bob',
-        pinned: [{ widget: 'mine', x: 0, y: 0, w: 4, h: 4, subTiles: [{ widget: `@alice/${NAME}`, x: 0, y: 0, w: 4, h: 4 }], subMode: 'tabs' }],
+        pinned: [{ folder: 'mine', groupTitle: 'Mine', cover: 'mine', x: 0, y: 0, w: 4, h: 4, subTiles: [{ widget: 'mine', x: 0, y: 0, w: 4, h: 4 }, { widget: `@alice/${NAME}`, x: 4, y: 0, w: 4, h: 4 }] }],
       }),
       'theme.json': JSON.stringify({ version: 1 }),
       'widgets/mine/widget.json': JSON.stringify({ version: 1, title: 'Mine' }),
@@ -288,7 +288,7 @@ describe('a sub-tile knows its people as any tile does, in a topic and in tabs',
     for (const view of ['published', 'draft']) expect((await world.api('PUT', `/api/workspace/snapshot/${view}`, { token: 'bob', body: { commit: 'abc1234', files } })).status).toBe(200);
     const bobs = (await world.api('GET', '/api/board', { as: 'bob' })).body;
     expect(bobs.widgets[`@alice/${NAME}`].people).toMatchObject({ answer: null, others: 2 });
-    // Nothing of Bob's bundle reaches Alice or her tile.
+    // Nothing of Bob's folder reaches Alice or her tile.
     expect(JSON.stringify((await world.api('GET', '/api/board', { as: 'alice' })).body)).not.toContain('Mine');
   });
 });

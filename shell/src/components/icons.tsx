@@ -465,34 +465,12 @@ export const TryIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Stacked tiles: a main tile bundle with sub-tiles. */
-export const LayersIcon = (p: IconProps) => (
+/** Stacked tiles: a folder. */
+export const FolderIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m8 2.5 5.5 3L8 8.5 2.5 5.5 8 2.5Z" />
     <path d="m2.5 8.5 5.5 3 5.5-3" />
     <path d="m2.5 11.25 5.5 3 5.5-3" />
-  </Svg>
-);
-
-export const ChevronRightIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M6.25 4 10.25 8l-4 4" />
-  </Svg>
-);
-
-/** In-place tabbed view for a tile bundle. */
-export const TabsIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.25" y="3.25" width="11.5" height="9.5" rx="1.5" />
-    <path d="M2.25 6.5h11.5M6.75 3.25V6.5M10.5 3.25V6.5" />
-  </Svg>
-);
-
-/** Move a sub-tile back out to the main board. */
-export const UnbundleIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 11.75V3.5M4.75 6.75 8 3.5l3.25 3.25" />
-    <path d="M3 12.5h10" />
   </Svg>
 );
 

@@ -220,6 +220,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_body: () => t('The server could not take this as it is. Check what you entered and try again.'),
   invalid_json: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_layout: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  board_before_folders: () => t('The board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there.'),
+  runner_before_folders: () => t('Folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
   invalid_view: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_conversation: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_preview: () => t('The server could not read what this page sent. Load the page again and try again.'),

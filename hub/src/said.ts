@@ -227,6 +227,7 @@ export const HUB_SAID = {
   'problem.unknown_widget': '{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)',
   'problem.not_own_on_page': '{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there',
   'problem.overlaps': '{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown',
+  'problem.topic_shape': '{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there',
   'problem.embed_html': 'an embed shows its address, not a document; this file is ignored',
   'problem.embed_no_url': 'an embed needs "embed": { "url": "https://..." }',
   'problem.embed_not_read': 'embed is only read when "kind" is "embed"; it is ignored',

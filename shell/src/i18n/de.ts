@@ -2701,6 +2701,10 @@ export const de = {
     'Der Server konnte das so nicht annehmen. Prüf deine Eingabe und versuch es nochmal.',
   'The server could not read what this page sent. Load the page again and try again.':
     'Der Server konnte nicht lesen, was diese Seite geschickt hat. Lade die Seite neu und versuch es nochmal.',
+  'The board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there.':
+    'Das Board lässt sich erst anordnen, wenn dein Arbeitsbereich mit der aktuellen Version gestartet ist; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
+  'Folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
+    'Ordner lassen sich erst anordnen, wenn dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
   'That is too large to send.': 'Das ist zu groß zum Senden.',
   'The server refused a request from this page. Load the page again and try again.':
     'Der Server hat eine Anfrage dieser Seite abgelehnt. Lade die Seite neu und versuch es nochmal.',
@@ -3292,6 +3296,8 @@ export const de = {
   '{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there':
     '{where}.widget: „{name}“ ist das Widget von jemand anderem; eine Seite zeigt nur deine eigenen, deshalb wird es dort nicht angezeigt',
   '{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown': '{where} („{name}“) überlappt {other} („{otherName}“); es wird nicht angezeigt',
+  '{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there':
+    '{where} („{name}“) hält seine anderen Kacheln in „subTiles“, der Form von vor den Ordnern: es steht allein da, bis dein Arbeitsbereich mit der aktuellen Version gestartet ist, die ein Arbeitsbereich auf deinem eigenen Computer bekommt, sobald du ihn dort aktualisierst',
   'an embed shows its address, not a document; this file is ignored': 'eine eingebettete Seite zeigt ihre Adresse, kein Dokument; diese Datei wird ignoriert',
   'an embed needs "embed": { "url": "https://..." }': 'eine eingebettete Seite braucht "embed": { "url": "https://..." }',
   'embed is only read when "kind" is "embed"; it is ignored': 'embed wird nur gelesen, wenn "kind" gleich "embed" ist; es wird ignoriert',
@@ -3702,44 +3708,14 @@ export const de = {
   'its columns are in another order':
     'ihre Spalten stehen in anderer Reihenfolge',
   'Close {title}': '{title} schließen',
-  'Arranging topic “{topic}”.': 'Thema „{topic}“ wird angeordnet.',
-  'Drag sub-tiles to arrange this topic, add tiles from below, or move any sub-tile back to the main board.':
-    'Ziehe Unterkacheln, um dieses Thema anzuordnen, füge unten Kacheln hinzu oder verschiebe eine Unterkachel zurück auf das Hauptboard.',
-  'Switched topic to tabs.': 'Thema auf Tabs umgestellt.',
-  'Switched topic to sub-board.': 'Thema auf Unterboard umgestellt.',
-  '{title} added to topic “{topic}”.': '{title} zum Thema „{topic}“ hinzugefügt.',
-  '{title} moved back to the main board.': '{title} zurück auf das Hauptboard verschoben.',
-  '{title} bundled into {target}.': '{title} in {target} gebündelt.',
-  'Updated topic title.': 'Thementitel aktualisiert.',
-  '{n} sub-tile|{n} sub-tiles': '{n} Unterkachel|{n} Unterkacheln',
-  'Bundle display mode': 'Ansichtsmodus des Themas',
-  'Sub-board': 'Unterboard',
-  Tabs: 'Tabs',
-  'Main tile': 'Hauptkachel',
-  'Sub-tiles': 'Unterkacheln',
-  'No sub-tiles in this topic yet. Use Arrange to add or bundle tiles here.':
-    'Dieses Thema hat noch keine Unterkacheln. Nutze Anordnen, um hier Kacheln hinzuzufügen oder zu bündeln.',
-  'Move this sub-tile back to the main board': 'Diese Unterkachel zurück auf das Hauptboard verschieben',
-  'Main board': 'Hauptboard',
-  'Open this topic to arrange its sub-tiles': 'Dieses Thema öffnen, um seine Unterkacheln anzuordnen',
-  'Show sub-tiles as in-place tabs': 'Unterkacheln direkt als Tabs anzeigen',
-  'Show sub-tiles as a drill-down sub-board': 'Unterkacheln als eigenes Unterboard öffnen',
-  'Topic title': 'Thementitel',
-  'Save topic title': 'Thementitel speichern',
-  'Rename topic': 'Thema umbenennen',
-  'Topic name': 'Themenname',
-  'Bundle into topic': 'In Thema bündeln',
-  'Bundle {title} into a main tile': '{title} in eine Hauptkachel bündeln',
-  'Bundle into…': 'Bündeln in …',
-  'Open topic “{topic}” ({n} sub-tile)|Open topic “{topic}” ({n} sub-tiles)':
-    'Thema „{topic}“ öffnen ({n} Unterkachel)|Thema „{topic}“ öffnen ({n} Unterkacheln)',
-  'Tiles in {topic}': 'Kacheln in {topic}',
-  'Open topic sub-board': 'Unterboard des Themas öffnen',
-  'Open topic “{topic}”': 'Thema „{topic}“ öffnen',
-  'Open topic “{topic}” with {n} sub-tile|Open topic “{topic}” with {n} sub-tiles':
-    'Thema „{topic}“ mit {n} Unterkachel öffnen|Thema „{topic}“ mit {n} Unterkacheln öffnen',
-  '{title} is off the board. Its sub-tile is on the board now, as a tile of its own.|{title} is off the board. Its {n} sub-tiles are on the board now, as tiles of their own.':
-    '{title} ist nicht mehr auf dem Board. Seine Unterkachel ist jetzt eine eigene Kachel darauf.|{title} ist nicht mehr auf dem Board. Seine {n} Unterkacheln sind jetzt eigene Kacheln darauf.',
+  'Arranging the folder “{folder}”.': 'Der Ordner „{folder}“ wird angeordnet.',
+  'Drag a tile to move it, its corner to resize it, or add a tile from below.':
+    'Ziehe eine Kachel, um sie zu verschieben, ihre Ecke, um ihre Größe zu ändern, oder füge unten eine Kachel hinzu.',
+  'Folder {title}, {place}. Arrow keys move it, Shift and arrow keys resize it.':
+    'Ordner {title}, {place}. Pfeiltasten verschieben ihn, Umschalt und Pfeiltasten ändern seine Größe.',
+  '{title} is in the folder “{folder}”.': '{title} ist im Ordner „{folder}“.',
+  'Back to {board}': 'Zurück zu {board}',
+  'Also: {names}': 'Außerdem: {names}',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',

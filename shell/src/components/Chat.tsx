@@ -19,7 +19,10 @@ import {
   CHAT_COMMANDS,
   CONVERSATIONS,
   conversationMode,
+  folderByKey,
+  folderName,
   hasPinnedWidget,
+  isFolder,
   parseWidgetRef,
   runAgentLabel,
   TILE_CHATS_MAX,
@@ -554,12 +557,14 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
   const open = new Set(tileChats.map((c) => c.widget));
-  const titleOf = (widget: string, groupTitle?: string) => groupTitle?.trim() || board.widgets[widget]?.manifest.title || widget;
-  // The board's own tiles in their order, a main tile before its sub-tiles; a tile of someone else is not one.
+  const titleOf = (widget: string) => board.widgets[widget]?.manifest.title || widget;
+  // The board's own tiles and its folders in their order, a folder by its name: a tile in a folder
+  // talks in the folder's chat, and a tile of someone else is not one.
   const addable: { widget: string; title: string }[] = [];
   for (const entry of board.board.pinned) {
-    for (const [widget, title] of [[entry.widget, titleOf(entry.widget, entry.groupTitle)], ...(entry.subTiles ?? []).map((sub) => [sub.widget, titleOf(sub.widget)] as const)] as const) {
-      if (!parseWidgetRef(widget) && board.widgets[widget] && !open.has(widget) && !addable.some((a) => a.widget === widget)) addable.push({ widget, title });
+    const [key, title] = isFolder(entry) ? [entry.folder, folderName(entry, titleOf)] : [entry.widget, titleOf(entry.widget)];
+    if (isFolder(entry) || (!parseWidgetRef(key) && board.widgets[key])) {
+      if (!open.has(key) && !addable.some((a) => a.widget === key)) addable.push({ widget: key, title });
     }
   }
   const act = (work: () => Promise<unknown>) => {
@@ -609,7 +614,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
       <div className="chat-tiles-row">
       <div className="chat-tile-chips" role="group" aria-label={t('Assistant chats')}>
         {chip('assistant', t('Board'))}
-        {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget)))}
+        {tileChats.map((c) => chip(c.conversation, c.title, !hasPinnedWidget(board.board.pinned, c.widget) && !folderByKey(board.board.pinned, c.widget)))}
         {addable.length > 0 && tileChats.length < TILE_CHATS_MAX && (
           <select
             className="chat-tile-add"

@@ -52,6 +52,7 @@ import { readConnect, readJob, readRefreshEntries, type JobSpec, type ScriptSpec
 import { withoutRunnerKeys, type Launch, type ScriptHandle, type ScriptSlot } from './process.ts';
 import { MAX_OFFERS, offerInFolder, offersAt, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
+import { foldersInBoard } from './folders.ts';
 import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateEntry } from './take.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
@@ -1034,7 +1035,9 @@ export class Runner {
     }
     const taken = await this.withGitLock(async () => {
       await takeHandover(this.git, handover, this.log, this.exec.ids ? 0o664 : 0o644);
-      return readTaken(this.git);
+      const read = await readTaken(this.git);
+      await foldersInBoard(this.git, this.log);
+      return read;
     });
     this.hub.handover = handover.id;
     this.taking = taken?.id === handover.id ? { handover, commit: taken.commit } : null;
@@ -1976,7 +1979,12 @@ export class Runner {
   }
 
   private async restore(sha: string, widget?: string): Promise<TriggerResult> {
-    const run = () => (widget === undefined ? restore(this.git, sha) : restoreWidget(this.git, widget, sha));
+    // A board of the shape from before folders that the restore brought back gets folders at once.
+    const run = async () => {
+      const result = await (widget === undefined ? restore(this.git, sha) : restoreWidget(this.git, widget, sha));
+      if (result.ok) await foldersInBoard(this.git, this.log);
+      return result;
+    };
     // An assistant run going on meanwhile must not take the restored files for its own changes.
     const result = this.chat ? await this.chat.asRepoWriter(run) : await run();
     if (result.ok) await this.headCheck.request(); // upload the new HEAD without waiting for the watcher

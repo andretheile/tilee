@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DEFAULT_THEME, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
+import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
 import { BoardClient, boardWithEdits, type ClientState } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
@@ -18,7 +18,7 @@ import { ListsView, SharedView } from './components/Sharing.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
 import { holdReload } from './page-build.ts';
-import { boardSheetOf, SHARED_WIDGET_ROUTE } from './sheet.ts';
+import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
 
 const client = new BoardClient();
@@ -112,8 +112,12 @@ function BoardApp({ path }: { path: string }) {
   useEffect(() => {
     if (!board || sharingPage) return;
     const widgetTitle = sheet ? board.widgets[sheet]?.manifest.title ?? sheet : null;
-    document.title = [widgetTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
-  }, [board, sheet, sharingPage]);
+    // A folder's page, and a tile opened over it: the folder's name after the tile's.
+    const key = folderOfPath(path)?.key;
+    const folder = key ? folderByKey(board.board.pinned, key) : null;
+    const folderTitle = folder ? folderName(folder, (name) => board.widgets[name]?.manifest.title) : null;
+    document.title = [widgetTitle, folderTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
+  }, [board, sheet, sharingPage, path]);
 
   // Invite and reset links exist in server mode only. A signed-out answer means server mode; a
   // local hub never has accounts, so there these addresses show the board.

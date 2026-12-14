@@ -231,39 +231,6 @@
   color: var(--board-fg);
 }
 
-/* ---------------------------------------------------------------- main tiles and sub-tiles */
-
-/* The tab strip of a main tile shown as tabs: atelier's rounded keys, the chosen one with the tile's rim. */
-:root[data-style='atelier'] .tile-bundle-tab,
-:root[data-style='atelier'] .tile-bundle-open-icon {
-  border-radius: calc(min(var(--board-radius), 12px) * 0.75);
-}
-
-:root[data-style='atelier'] .tile-bundle-tab[data-active] {
-  box-shadow: var(--tile-rim);
-}
-
-/*
- * Arrange mode's "Bundle into…" select: its hidden name for screen readers takes the select's small
- * text size, so that in a wider font (atelier's) the German "In Thema bündeln" does not reach past the
- * select's box (language.spec.ts at desktop width). Nothing that shows changes.
- */
-.arrange-bundle-select-wrap {
-  font-size: var(--fs-s);
-}
-
-/* A topic opened as a board of its own: its bar sits as a tile does, its title in the board title's serif. */
-:root[data-style='atelier'] .subboard-bar {
-  box-shadow: var(--tile-shadow);
-}
-
-:root[data-style='atelier'] .subboard-title {
-  font-family: var(--board-display);
-  font-size: var(--fs-4xl);
-  font-weight: var(--atelier-display-weight);
-  letter-spacing: -0.015em;
-}
-
 /* ---------------------------------------------------------------- parts of the page drawn in styles.css */
 
 /* The step in a tile's place carries the people mark in the accent, as the share badge does. */

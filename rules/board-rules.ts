@@ -15,11 +15,11 @@ export const RULES_GRID_COLUMNS = 12;
 /** The last row a tile of an edit may reach, as the runner checks an edit. */
 const RULES_MAX_ROW = 10_000;
 /**
- * A board's tiles, sub-tiles included: a board.json that holds more is
+ * A board's tiles, the tiles of its folders included: a board.json that holds more is
  * not laid out, and what reads one here counts them before it looks at any.
  */
 export const RULES_MAX_TILES = 200;
-/** A topic's name, `groupTitle` of a main tile. */
+/** A folder's name, its `groupTitle`. */
 export const RULES_GROUP_TITLE_MAX = 60;
 /** How far down a new tile's free spot is looked for. */
 const PLACE_ROWS = 100_000;
@@ -35,54 +35,65 @@ function setOwn(target: Json, key: string, value: unknown): void {
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
-/** A sub-tile of a main tile: five fields, on its main tile's own grid, one level deep. */
-export interface SubTile {
-  widget: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** A tile of `pinned`; a main tile has sub-tiles, and only then a topic's title and way of showing. */
+/** A tile: five fields, on the board's grid or on a folder's own. */
 export interface Tile {
   widget: string;
   x: number;
   y: number;
   w: number;
   h: number;
-  groupTitle?: string;
-  subMode?: 'drill' | 'tabs';
-  subTiles?: SubTile[];
 }
 
-/** Every widget a list of tiles names, its sub-tiles' too. */
-export function allTileWidgets(tiles: readonly Tile[]): string[] {
+/**
+ * A folder of `pinned`: a named set of tiles that is one cover on the board. `folder` is its key (the
+ * pattern of a widget's name), which names its address and its chat; `cover` names one of its tiles.
+ */
+export interface Folder {
+  folder: string;
+  groupTitle?: string;
+  cover?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  subTiles: Tile[];
+}
+
+/** An entry of `pinned`: a tile or a folder. */
+export type Entry = Tile | Folder;
+
+export function isFolderEntry(entry: Entry): entry is Folder {
+  return 'folder' in entry;
+}
+
+/** Every widget a list of entries names, the tiles of its folders too. */
+export function allTileWidgets(entries: readonly Entry[]): string[] {
   const out: string[] = [];
-  for (const tile of tiles) {
-    out.push(tile.widget);
-    if (tile.subTiles) for (const sub of tile.subTiles) out.push(sub.widget);
+  for (const entry of entries) {
+    if (isFolderEntry(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
+    else out.push(entry.widget);
   }
   return out;
 }
 
 /**
- * How many tiles a `pinned` list of a file holds, every list of sub-tiles included, valid or not:
- * what is counted before any tile is looked at. It stops as soon as the count
+ * How many tiles a `pinned` list of a file holds, every list of a folder's tiles included, valid or
+ * not (a folder itself is no tile): what is counted before any tile is looked at. It stops as soon as the count
  * is over `RULES_MAX_TILES`, so it takes at most that many steps.
  */
 export function countFileTiles(pinned: readonly unknown[]): number {
   let count = pinned.length;
   for (const entry of pinned) {
     if (count > RULES_MAX_TILES) break;
-    if (isJsonObject(entry) && Array.isArray(entry.subTiles)) count += entry.subTiles.length;
+    // A folder is no tile of its own: its tiles count in its place.
+    if (isJsonObject(entry) && Array.isArray(entry.subTiles)) count += entry.subTiles.length - (entry.folder !== undefined ? 1 : 0);
   }
   return count;
 }
 
-/** Whether a file's tiles name `name`, as a tile or as a sub-tile. */
+/** Whether a file's entries name `name`, as a tile or as a tile of a folder. */
 function namesWidget(pinned: readonly unknown[], name: string): boolean {
-  return pinned.some((t) => isJsonObject(t) && (t.widget === name || (Array.isArray(t.subTiles) && t.subTiles.some((s) => isJsonObject(s) && s.widget === name))));
+  return pinned.some((t) => isJsonObject(t) && (t.folder === undefined ? t.widget === name : Array.isArray(t.subTiles) && t.subTiles.some((s) => isJsonObject(s) && s.widget === name)));
 }
 
 // ---------------------------------------------------------------- the file format
@@ -134,7 +145,7 @@ export function parseBoardText(text: string | null | undefined): { ok: true; boa
   return { ok: true, board };
 }
 
-export function overlaps(a: Tile, b: Tile): boolean {
+export function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
@@ -147,54 +158,49 @@ export interface Merged {
 }
 
 /**
- * The page's tiles, as placed by the user, then the file's tiles that the page cannot have shown
+ * The page's entries, as placed by the user, then the file's tiles that the page cannot have shown
  * yet (`unseen`), moved down below anything they would overlap. `exists` says whether a widget of
  * the account still has its folder. On the hub nothing is unseen but a tile a take or "Bring back"
  * placed a moment ago.
  *
- * Main tiles: a page tile's sub-tiles whose folder is gone are dropped, and with the
- * last of them its title and way of showing. A main tile of the file that the page cannot have shown
- * is kept with its title, its way of showing and those of its sub-tiles that the page cannot have
- * shown either and does not name; a sub-tile just put into a main tile that the page has joins that
- * main tile's sub-tiles. Each kept sub-tile passes the checks of a tile and is moved down, on its main
- * tile's own grid, below the sub-tiles it would overlap. A file over `RULES_MAX_TILES` tiles, counted
- * first, gives nothing: such a board is not laid out, so the page cannot have shown any of it.
+ * Folders: a page folder's tiles whose widget is gone are dropped; a folder left without a tile goes,
+ * and a cover tile that went takes `cover` with it. A folder of the file that the page does not name
+ * is kept with its name and those of its tiles that the page cannot have shown either and does not
+ * name; a tile just put into a folder that the page has joins that folder's tiles. Each kept tile
+ * passes the checks of a tile and is moved down, on its folder's own grid, below the tiles it would
+ * overlap. A file over `RULES_MAX_TILES` tiles, counted first, gives nothing: such a board is not laid
+ * out, so the page cannot have shown any of it.
  */
-export function mergePinned(fromFile: unknown, page: readonly Tile[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
+export function mergePinned(fromFile: unknown, page: readonly Entry[], unseen: (widget: string) => boolean, exists: (widget: string) => boolean): Merged {
   const kept: string[] = [];
   const dropped: string[] = [];
-  const placed: Tile[] = [];
-  for (const tile of page) {
-    if (!tile.widget.startsWith('@') && !exists(tile.widget)) {
-      dropped.push(tile.widget);
+  const placed: Entry[] = [];
+  const present = (widget: string): boolean => {
+    if (widget.startsWith('@') || exists(widget)) return true;
+    dropped.push(widget);
+    return false;
+  };
+  for (const entry of page) {
+    if (!isFolderEntry(entry)) {
+      if (present(entry.widget)) placed.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
       continue;
     }
-    const copy: Tile = { widget: tile.widget, x: tile.x, y: tile.y, w: tile.w, h: tile.h };
-    if (tile.subTiles && tile.subTiles.length > 0) {
-      const keptSubs: SubTile[] = [];
-      for (const sub of tile.subTiles) {
-        if (!sub.widget.startsWith('@') && !exists(sub.widget)) dropped.push(sub.widget);
-        else keptSubs.push({ widget: sub.widget, x: sub.x, y: sub.y, w: sub.w, h: sub.h });
-      }
-      if (keptSubs.length > 0) {
-        if (tile.groupTitle) copy.groupTitle = tile.groupTitle;
-        if (tile.subMode) copy.subMode = tile.subMode;
-        copy.subTiles = keptSubs;
-      }
-    }
-    placed.push(copy);
+    const subs = entry.subTiles.filter((sub) => present(sub.widget)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+    if (subs.length > 0) placed.push(folderOf(entry, subs));
   }
   const pinned: unknown[] = [...placed];
+  const fromPage = placed.length;
   const named = new Set(allTileWidgets(page));
-  /** The file's sub-tiles of `entry` that the page cannot have shown and does not name, onto `onto`. */
-  const keepSubTiles = (entry: Json, onto: SubTile[]): SubTile[] => {
+  const folders = new Set(page.filter(isFolderEntry).map((f) => f.folder));
+  /** The file's tiles of folder `entry` that the page cannot have shown and does not name, onto `onto`. */
+  const keepSubTiles = (entry: Json, onto: Tile[]): Tile[] => {
     const out = [...onto];
     for (const sub of Array.isArray(entry.subTiles) ? entry.subTiles : []) {
       if (!isJsonObject(sub) || typeof sub.widget !== 'string' || !(RULES_WIDGET_NAME.test(sub.widget) || RULES_WIDGET_REF.test(sub.widget))) continue;
       if (named.has(sub.widget) || !unseen(sub.widget)) continue;
       const { x, y, w, h } = sub;
       if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
-      const tile: SubTile = { widget: sub.widget, x, y, w, h };
+      const tile: Tile = { widget: sub.widget, x, y, w, h };
       while (out.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
       named.add(sub.widget);
       kept.push(sub.widget);
@@ -204,17 +210,31 @@ export function mergePinned(fromFile: unknown, page: readonly Tile[], unseen: (w
   };
   const file = Array.isArray(fromFile) && countFileTiles(fromFile) <= RULES_MAX_TILES ? fromFile : [];
   for (const entry of file) {
-    if (!isJsonObject(entry) || typeof entry.widget !== 'string') continue;
-    if (named.has(entry.widget)) {
-      // A main tile the page has: something may have put a sub-tile into it a moment ago.
-      const main = placed.find((t) => t.widget === entry.widget);
-      if (main && Array.isArray(entry.subTiles)) {
-        const subs = keepSubTiles(entry, main.subTiles ?? []);
-        if (subs.length > 0) main.subTiles = subs;
+    if (!isJsonObject(entry)) continue;
+    if (entry.folder !== undefined) {
+      if (typeof entry.folder !== 'string' || !RULES_WIDGET_NAME.test(entry.folder)) continue;
+      const key = entry.folder;
+      const index = placed.slice(0, fromPage).findIndex((e) => isFolderEntry(e) && e.folder === key);
+      const ours = placed[index];
+      if (ours && isFolderEntry(ours)) {
+        // A folder the page has: something may have put a tile into it a moment ago.
+        placed[index] = folderOf(ours, keepSubTiles(entry, ours.subTiles));
+        pinned[index] = placed[index];
+        continue;
       }
+      if (folders.has(key)) continue;
+      const { x, y, w, h } = entry;
+      if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > RULES_MAX_ROW) continue;
+      const subs = keepSubTiles(entry, []);
+      if (subs.length === 0) continue;
+      folders.add(key);
+      const folder = folderOf({ folder: key, groupTitle: typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : undefined, cover: typeof entry.cover === 'string' ? entry.cover : undefined, x, y, w, h, subTiles: [] }, subs);
+      while (placed.some((t) => overlaps(t, folder)) && folder.y < RULES_MAX_ROW) folder.y += 1;
+      placed.push(folder);
+      pinned.push(folder);
       continue;
     }
-    if (!unseen(entry.widget)) continue;
+    if (typeof entry.widget !== 'string' || named.has(entry.widget) || !unseen(entry.widget)) continue;
     named.add(entry.widget);
     kept.push(entry.widget);
     const { x, y, w, h } = entry;
@@ -224,18 +244,103 @@ export function mergePinned(fromFile: unknown, page: readonly Tile[], unseen: (w
     }
     const tile: Tile = { widget: entry.widget, x: x as number, y: y as number, w: w as number, h: h as number };
     while (placed.some((t) => overlaps(t, tile)) && tile.y < RULES_MAX_ROW) tile.y += 1;
-    // Its title and way of showing as the hub reads them, only beside sub-tiles: a wrong one is left out.
-    const subs = keepSubTiles(entry, []);
-    if (subs.length > 0) {
-      const title = typeof entry.groupTitle === 'string' ? entry.groupTitle.trim() : '';
-      if (title.length >= 1 && title.length <= RULES_GROUP_TITLE_MAX) tile.groupTitle = title;
-      if (entry.subMode === 'drill' || entry.subMode === 'tabs') tile.subMode = entry.subMode;
-      tile.subTiles = subs;
-    }
     placed.push(tile);
     pinned.push(tile);
   }
   return { pinned, kept, dropped };
+}
+
+/**
+ * A folder as it is written: its key, its name when it is one the hub reads, its cover when that is
+ * one of `subTiles`, its place, and `subTiles`.
+ */
+function folderOf(folder: Folder, subTiles: Tile[]): Folder {
+  const title = folder.groupTitle?.trim();
+  const cover = folder.cover !== undefined && subTiles.some((t) => t.widget === folder.cover) ? folder.cover : undefined;
+  return {
+    folder: folder.folder,
+    ...(title && title.length <= RULES_GROUP_TITLE_MAX ? { groupTitle: title } : {}),
+    ...(cover !== undefined ? { cover } : {}),
+    x: folder.x,
+    y: folder.y,
+    w: folder.w,
+    h: folder.h,
+    subTiles,
+  };
+}
+
+/** The commit of board.json alone that `foldersFromTopics` made. */
+export const FOLDERS_MESSAGE = 'Tiles that belonged together are in folders now';
+
+/**
+ * board.json with every entry of the shape before folders (`widget` and `subTiles`: a main tile and
+ * its sub-tiles) written as a folder; null when the file holds none, or is no board to read (left
+ * as it is). `{ widget: W, x, y, w, h, groupTitle?, subMode?, subTiles }` becomes
+ * `{ folder: W, groupTitle?, cover: W, x, y, w, h, subTiles }` whose tiles are W at 0,0, at least 6
+ * wide and as high as it was, then the sub-tiles moved down by that height; `subMode` goes, and any
+ * other field stays. A main tile that is another account's (`@owner/name`) gives the folder the key of
+ * its name, with `-2`, `-3`, ... when a tile or a folder of the board has that name. An entry with an
+ * empty list is a tile of five fields. Running it on its own output changes nothing.
+ *
+ * The one reader of that shape. It runs in five places and no others: the runner at its start after
+ * a hand-over, after a hand-over it takes while it runs, and after a restore; the hub once for every
+ * board that lives on the hub, and at a restore of such a board from its history.
+ */
+export function foldersFromTopics(text: string): string | null {
+  const parsed = parseBoardText(text);
+  if (!parsed.ok || !Array.isArray(parsed.board.pinned)) return null;
+  const pinned = parsed.board.pinned;
+  const isTopic = (e: unknown): e is Json => isJsonObject(e) && e.folder === undefined && typeof e.widget === 'string' && Array.isArray(e.subTiles);
+  if (!pinned.some(isTopic)) return null;
+  const taken = new Set<string>();
+  for (const e of pinned) {
+    if (!isJsonObject(e)) continue;
+    if (typeof e.widget === 'string') taken.add(e.widget);
+    if (typeof e.folder === 'string') taken.add(e.folder);
+    if (Array.isArray(e.subTiles)) for (const sub of e.subTiles) if (isJsonObject(sub) && typeof sub.widget === 'string') taken.add(sub.widget);
+  }
+  const keyOf = (widget: string): string => {
+    if (!widget.startsWith('@')) return widget;
+    const base = widget.slice(widget.indexOf('/') + 1);
+    for (let n = 1; n <= TAKE_MAX_TRIES * 2; n++) {
+      const name = candidate(base, n);
+      if (name && !taken.has(name)) {
+        taken.add(name);
+        return name;
+      }
+    }
+    return base;
+  };
+  const rewritten = pinned.map((entry): unknown => {
+    if (!isTopic(entry)) return entry;
+    const widget = entry.widget as string;
+    const subs = entry.subTiles as unknown[];
+    const rest = Object.keys(entry).filter((k) => !['widget', 'groupTitle', 'subMode', 'subTiles', 'x', 'y', 'w', 'h'].includes(k));
+    const out: Json = {};
+    if (subs.length === 0) {
+      setOwn(out, 'widget', widget);
+      for (const k of ['x', 'y', 'w', 'h', ...rest]) if (k in entry) setOwn(out, k, entry[k]);
+      return out;
+    }
+    const w = isInt(entry.w) ? Math.min(Math.max(entry.w, 6), RULES_GRID_COLUMNS) : 6;
+    const h = isInt(entry.h) && entry.h >= 1 ? entry.h : 3;
+    const moved = subs.map((sub) => {
+      if (!isJsonObject(sub) || !isInt(sub.y)) return sub;
+      const copy: Json = {};
+      for (const k of Object.keys(sub)) setOwn(copy, k, k === 'y' ? (sub.y as number) + h : sub[k]);
+      return copy;
+    });
+    setOwn(out, 'folder', keyOf(widget));
+    if (entry.groupTitle !== undefined) setOwn(out, 'groupTitle', entry.groupTitle);
+    setOwn(out, 'cover', widget);
+    for (const k of ['x', 'y', 'w', 'h']) if (k in entry) setOwn(out, k, entry[k]);
+    setOwn(out, 'subTiles', [{ widget, x: 0, y: 0, w, h }, ...moved]);
+    for (const k of rest) setOwn(out, k, entry[k]);
+    return out;
+  });
+  const board: Json = {};
+  for (const key of Object.keys(parsed.board)) setOwn(board, key, key === 'pinned' ? rewritten : parsed.board[key]);
+  return formatJson(board);
 }
 
 /** board.json with `pinned` replaced (a layout edit): every other field as the file has it. */
@@ -266,12 +371,10 @@ export function boardWithPage(board: Json, pinned: unknown[] | null): Json {
 }
 
 /**
- * board.json with `name`'s tiles taken off the board and the page (a widget removed from a board on
+ * board.json with `name`'s tile taken off the board and the page (a widget removed from a board on
  * the hub); null when the file is no board to change, the same text when it named none.
- * A sub-tile is taken out of its main tile alone, the main tile's title and way of showing going with
- * its last sub-tile; a main tile's sub-tiles stay on the board, each a tile of its own at the first
- * free spot, in the order of their grid. A board over `RULES_MAX_TILES` tiles,
- * counted first, is no board to change.
+ * A tile of a folder is taken out of its folder; a folder left without a tile goes, and a cover tile
+ * takes `cover` with it. A board over `RULES_MAX_TILES` tiles, counted first, is no board to change.
  */
 export function withoutTile(text: string, name: string): string | null {
   const parsed = parseBoardText(text);
@@ -284,29 +387,22 @@ export function withoutTile(text: string, name: string): string | null {
   for (const key of Object.keys(board)) {
     let value = board[key];
     if (key === 'pinned' && Array.isArray(value) && namesWidget(value, name)) {
-      const released: SubTile[] = [];
       const rest: unknown[] = [];
       for (const t of value) {
-        if (named(t)) {
-          if (isJsonObject(t) && Array.isArray(t.subTiles)) {
-            for (const sub of t.subTiles) if (isJsonObject(sub) && typeof sub.widget === 'string' && sub.widget !== name) released.push(sub as unknown as SubTile);
+        if (isJsonObject(t) && t.folder !== undefined) {
+          if (!Array.isArray(t.subTiles) || !t.subTiles.some(named)) {
+            rest.push(t);
+            continue;
           }
-          continue;
-        }
-        if (isJsonObject(t) && Array.isArray(t.subTiles) && t.subTiles.some(named)) {
           const subs = t.subTiles.filter((s) => !named(s));
-          const tile: Json = {};
+          if (subs.length === 0) continue;
+          const folder: Json = {};
           for (const k of Object.keys(t)) {
-            if (subs.length === 0 && (k === 'subTiles' || k === 'groupTitle' || k === 'subMode')) continue;
-            setOwn(tile, k, k === 'subTiles' ? subs : t[k]);
+            if (k === 'cover' && t.cover === name) continue;
+            setOwn(folder, k, k === 'subTiles' ? subs : t[k]);
           }
-          rest.push(tile);
-        } else rest.push(t);
-      }
-      const byPlace = (a: SubTile, b: SubTile) => (isInt(a.y) && isInt(b.y) ? a.y - b.y : 0) || (isInt(a.x) && isInt(b.x) ? a.x - b.x : 0);
-      for (const sub of released.sort(byPlace)) {
-        const spot = freeSpot(rest, { w: isInt(sub.w) ? sub.w : 4, h: isInt(sub.h) ? sub.h : 3 });
-        rest.push(spot ? { widget: sub.widget, ...spot } : sub);
+          rest.push(folder);
+        } else if (!named(t)) rest.push(t);
       }
       value = rest;
       changed = true;
@@ -330,7 +426,7 @@ function freeSpot(pinned: readonly unknown[], size: { w: number; h: number }): {
   for (let y = 0; y < PLACE_ROWS; y++) {
     for (let x = 0; x + w <= RULES_GRID_COLUMNS; x++) {
       const tile = { x, y, w, h };
-      if (!tiles.some((t) => overlaps({ widget: '', ...t }, { widget: '', ...tile }))) return tile;
+      if (!tiles.some((t) => overlaps(t, tile))) return tile;
     }
   }
   return null;
@@ -355,7 +451,7 @@ export function withTile(text: string, name: string, size: { w: number; h: numbe
   if (!Array.isArray(pinned)) return null;
   // Counted before any tile is looked at: a board over the limit is not laid out, and is no board to add to.
   if (countFileTiles(pinned) > RULES_MAX_TILES) return null;
-  // A widget is on the board once, as a tile or as a sub-tile: one named twice leaves the board without tiles.
+  // A widget is on the board once, as a tile or in a folder: one named twice leaves the board without tiles.
   if (namesWidget(pinned, name)) return 'pinned';
   const spot = freeSpot(pinned, { w: size?.w ?? 4, h: size?.h ?? 3 });
   if (!spot) return null;

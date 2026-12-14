@@ -1,4 +1,4 @@
--- user_version 54
+-- user_version 55
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -140,6 +140,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_assistant_db_versions_1 on assistant_db_versions
 
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
+
+-- index sqlite_autoindex_board_folders_due_1 on board_folders_due
 
 -- index sqlite_autoindex_channel_days_1 on channel_days
 
@@ -464,6 +466,11 @@ CREATE TABLE audience_lists (
     access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
     PRIMARY KEY (owner_id, widget, list_id),
     FOREIGN KEY (list_id, owner_id) REFERENCES lists (id, owner_id) ON DELETE CASCADE
+  ) STRICT;
+
+-- table board_folders_due on board_folders_due
+CREATE TABLE board_folders_due (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
   ) STRICT;
 
 -- table channel_days on channel_days
