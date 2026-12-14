@@ -45,7 +45,7 @@ import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
 import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
 import { DEFAULT_GALLERIES } from './gallery-settings.ts';
-import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './hub-board.ts';
+import { boardCameToHub, bringBackBoards, foldersOnHub, HubBoards, isHubNativeBoard } from './hub-board.ts';
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
@@ -76,7 +76,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { folderByKey, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -374,7 +374,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const models = new ModelSettings(db);
   const access = new AgentAccessStore(db, options.now);
   const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
-  /** The main tile a sub-tile is bundled under on the user's board, as far as this process holds it. */
+  /** The user's board, as far as this process holds it: where a tile's folder is. */
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   const chat = new ChatHub({
     db,
@@ -410,21 +410,21 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // `first` is true until the account's first chat message.
     onUserMessage: (user) => parts.onboarding.messageSent(user),
     tileConversations: (user) => tileChats.list(user).map((t) => tileConversation(t.widget)),
-    // A routine of a tile runs in its tile chat, one of a sub-tile in its main tile's.
+    // A routine of a tile in a folder runs in the folder's chat, one of a tile on its own in its tile chat.
     tileChatFor: (user, widget) => {
-      if (tileChats.get(user, widget)) return widget;
-      const main = pinnedOf(user).find((entry) => entry.subTiles?.some((sub) => sub.widget === widget))?.widget;
-      return main && tileChats.get(user, main) ? main : null;
+      const folder = folderOf(pinnedOf(user), widget)?.folder;
+      if (folder && tileChats.get(user, folder)) return folder;
+      return tileChats.get(user, widget) ? widget : null;
     },
-    tileChatContext: (user, widget) => {
-      const row = tileChats.get(user, widget);
+    // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
+    tileChatContext: (user, key) => {
+      const row = tileChats.get(user, key);
       if (!row) return null;
       const pinned = pinnedOf(user);
+      const folder = folderByKey(pinned, key);
+      if (folder) return { title: row.title, folder: true, widgets: folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w)), introduced: row.introducedSession };
       // A tile no longer on the board is not named to the agent.
-      if (!hasPinnedWidget(pinned, widget)) return { title: row.title, widgets: null, introduced: row.introducedSession };
-      const entry = pinned.find((e) => e.widget === widget);
-      const subs = (entry?.subTiles ?? []).map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
-      return { title: row.title, widgets: [widget, ...subs], introduced: row.introducedSession };
+      return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, introduced: row.introducedSession };
     },
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
@@ -1032,6 +1032,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       void server?.pictures.check();
       // A board that came back to the hub and was not brought back yet.
       bringBackBoards(context);
+      // A board on the hub from before folders gets them, once (schema step 55).
+      foldersOnHub(context);
       // Server mode never reads a workspace folder.
       for (const [user, dir] of server ? [] : Object.entries(config.workspaces)) {
         const watcher = new WorkspaceWatcher(dir, {

@@ -88,14 +88,14 @@ function files(): Record<string, string> {
   };
 }
 
-/** The same board with chores as the sub-tile of plain, shown as tabs, in the topic "House". */
-function bundledFiles(): Record<string, string> {
+/** The same board with chores and plain in the folder "House", plain its cover. */
+function folderFiles(): Record<string, string> {
   return {
     ...files(),
     'board.json': JSON.stringify({
       version: 1,
       title: 'Home',
-      pinned: [{ widget: 'plain', x: 0, y: 0, w: 6, h: 4, subMode: 'tabs', groupTitle: 'House', subTiles: [{ widget: 'chores', x: 0, y: 0, w: 6, h: 4 }] }],
+      pinned: [{ folder: 'house', groupTitle: 'House', cover: 'plain', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'plain', x: 0, y: 0, w: 6, h: 4 }, { widget: 'chores', x: 6, y: 0, w: 6, h: 4 }] }],
     }),
   };
 }
@@ -286,27 +286,21 @@ test('a mark comes from a press in its own frame, one a second; the person is to
   expect(await apiCall(alice.page, server, 'GET', `/api/people/${alice.handle}/chores`)).toBe(200);
 });
 
-test('a sub-tile that knows its people: the step in its tab, a mark by a press in its own frame, and the same tile in its topic', async ({ world }) => {
-  const { alice, server, list } = await family(world, { files: bundledFiles });
+test('a tile in a folder that knows its people: the step in it, and a mark by a press in its own frame, in the open folder', async ({ world }) => {
+  const { alice, server, list } = await family(world, { files: folderFiles });
   expect(await apiCall(alice.page, server, 'PUT', '/api/shares/chores', { lists: [{ id: list, access: 'edit' }], instance: false, people: true })).toBe(200);
   await alice.page.goto('/');
-  const cell = alice.page.locator('.cell[data-bundled="tabs"]');
-  await cell.getByRole('tab', { name: 'Chores' }).click();
-  const step = cell.getByTestId('people-step');
+  await alice.page.locator('.cell[data-folder="house"]').getByRole('button', { name: 'Open House', exact: true }).click();
+  const step = alice.page.locator(pinned('chores')).getByTestId('people-step');
   await expect(step).toBeVisible();
   await expect(step).toContainText('Show your name in “Chores”?');
   await step.getByRole('button', { name: 'Show my name' }).click();
-  const frame = alice.page.frameLocator('.cell[data-bundled="tabs"] iframe');
+  const frame = alice.page.frameLocator(`${pinned('chores')} iframe`);
   await expect(frame.locator('#me')).toHaveText('Alice Owner');
   await alice.page.waitForTimeout(IDLE_MS);
   await frame.locator('#tick').click();
   await expect(frame.locator('#result')).toHaveText('ok');
   await expect(frame.locator('#marks')).toHaveText('dishes=Alice Owner');
-  // Its topic opened as a board of its own: the same tile, with its people and its mark.
-  await cell.getByRole('button', { name: 'Open topic “House”', exact: true }).click();
-  const inTopic = alice.page.frameLocator('.subboard-subs .tile[data-widget="chores"] iframe');
-  await expect(inTopic.locator('#me')).toHaveText('Alice Owner');
-  await expect(inTopic.locator('#marks')).toHaveText('dishes=Alice Owner');
 });
 
 /**
@@ -346,8 +340,8 @@ async function answersInTile(page: Page, step: Locator) {
   await expect(later).toBeInViewport({ ratio: 1 });
 }
 
-test('on a phone in German, both answers of the step stand in the tile, uncovered: in a tile, in a tab and in an opened topic', async ({ world }) => {
-  for (const board of [files, bundledFiles]) {
+test('on a phone in German, both answers of the step stand in the tile, uncovered: on the board and in an open folder', async ({ world }) => {
+  for (const board of [files, folderFiles]) {
     const { alice, server, list } = await family(world, { alicePhone: true, files: board });
     expect(await apiCall(alice.page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
     expect(await apiCall(alice.page, server, 'PUT', '/api/shares/chores', { lists: [{ id: list, access: 'edit' }], instance: false, people: true })).toBe(200);
@@ -356,11 +350,8 @@ test('on a phone in German, both answers of the step stand in the tile, uncovere
       await answersInTile(alice.page, alice.page.locator(pinned('chores')).getByTestId('people-step'));
       continue;
     }
-    const cell = alice.page.locator('.cell[data-bundled="tabs"]');
-    await cell.getByRole('tab', { name: 'Chores' }).click();
-    await answersInTile(alice.page, cell.getByTestId('people-step'));
-    await cell.getByRole('button', { name: 'Thema „House“ öffnen', exact: true }).click();
-    await answersInTile(alice.page, alice.page.locator('.subboard-subs .tile[data-widget="chores"]').getByTestId('people-step'));
+    await alice.page.goto('/folder/house');
+    await answersInTile(alice.page, alice.page.locator(pinned('chores')).getByTestId('people-step'));
   }
 });
 

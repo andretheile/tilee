@@ -43,7 +43,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { sleep } from './timing.ts';
 import { groupWritable } from './tooling.ts';
-import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Merged, type SubTile, type Tile } from '@tilee/rules/board-rules';
+import { allTileWidgets, boardWithLayout, boardWithPage, formatJson, isJsonObject, mergePinned, overlaps, parseBoardText, RULES_GRID_COLUMNS, RULES_GROUP_TITLE_MAX, RULES_MAX_TILES, type Entry, type Folder, type Merged, type Tile } from '@tilee/rules/board-rules';
 
 type EditKind = 'layout' | 'theme' | 'page' | 'projects';
 const KINDS: readonly EditKind[] = ['layout', 'page', 'theme', 'projects'];
@@ -65,12 +65,12 @@ const LITERAL = { GIT_LITERAL_PATHSPECS: '1' };
 /** How long the trigger's answer waits for the draft upload. */
 const UPLOAD_WAIT_MS = 10_000;
 
-// A tile, a main tile's sub-tiles and the names they hold: the rules the hub
-// reads a layout by too, board-rules.ts.
-export type { Tile } from '@tilee/rules/board-rules';
+// A tile, a folder and the names they hold: the rules the hub reads a layout
+// by too, board-rules.ts.
+export type { Entry, Tile } from '@tilee/rules/board-rules';
 
 /** A page edit with `pinned` null takes the page's own arrangement away: the page follows the board's order again. */
-type Edit = { kind: 'layout'; pinned: Tile[] } | { kind: 'page'; pinned: Tile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
+type Edit = { kind: 'layout'; pinned: Entry[] } | { kind: 'page'; pinned: Tile[] | null } | { kind: 'theme'; theme: Record<string, unknown> };
 
 export interface EditTimings {
   /** An edit within this long after the previous one of its kind joins its commit. */
@@ -108,7 +108,7 @@ export function parseEdit(trigger: Json): Edit | { error: string } {
     if (page === null) return { kind: 'page', pinned: null };
     if (!isObj(page) || !Array.isArray(page.pinned)) return { error: '"page" must be { "pinned": [...] } or null' };
     const pinned = parseTiles(page.pinned, 'page.pinned', false);
-    return 'error' in pinned ? pinned : { kind: 'page', pinned };
+    return 'error' in pinned ? pinned : { kind: 'page', pinned: pinned.filter((e): e is Tile => !('folder' in e)) };
   }
   const layout = trigger.layout;
   if (!isObj(layout) || !Array.isArray(layout.pinned)) return { error: '"layout" must be { "pinned": [...] }' };
@@ -116,75 +116,83 @@ export function parseEdit(trigger: Json): Edit | { error: string } {
   return 'error' in pinned ? pinned : { kind: 'layout', pinned };
 }
 
-/** A list of tiles as board.json holds them: names or references, integers on the grid, no overlaps, optional 1-level subTiles. */
-function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile[] | { error: string } {
+/**
+ * A list of entries as board.json holds them: tiles (names or references, integers on the grid), no
+ * overlaps, each widget once; on the board also folders, whose tiles are on a grid of their own with
+ * the same rules and hold no folder.
+ */
+function parseTiles(list: unknown[], what: string, allowFolders: boolean): Entry[] | { error: string } {
   if (list.length > RULES_MAX_TILES) return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles` };
-  // Sub-tiles count with the tiles, valid or not, before any is looked at.
-  if (allowSubTiles && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > RULES_MAX_TILES) {
-    return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles including sub-tiles` };
+  // A folder's tiles count with the tiles, valid or not, before any is looked at.
+  if (allowFolders && list.reduce<number>((n, raw) => n + (isObj(raw) && Array.isArray(raw.subTiles) ? raw.subTiles.length : 0), list.length) > RULES_MAX_TILES) {
+    return { error: `"${what}" has more than ${RULES_MAX_TILES} tiles including the tiles of folders` };
   }
-  const pinned: Tile[] = [];
   const names = new Set<string>();
+  const keys = new Set<string>();
+  /** A place on a grid, or why it is none. */
+  const placeOf = (raw: Json, at: string): { x: number; y: number; w: number; h: number } | { error: string } => {
+    const { x, y, w, h } = raw;
+    if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h)) return { error: `${at}: x, y, w and h must be integers` };
+    if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > RULES_GRID_COLUMNS || y + h > MAX_ROW) return { error: `${at} is outside the grid` };
+    return { x, y, w, h };
+  };
+  /** One tile, checked against the tiles of its grid. */
+  const tileOf = (raw: unknown, at: string, grid: readonly { x: number; y: number; w: number; h: number; widget?: string; folder?: string }[]): Tile | { error: string } => {
+    if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME.test(raw.widget) || REF.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
+    const widget = raw.widget;
+    if (raw.subTiles !== undefined || raw.folder !== undefined) return { error: `${at} (${widget}): a tile has no "subTiles" or "folder"; a folder is { "folder", "groupTitle", "cover", x, y, w, h, "subTiles" }` };
+    const place = placeOf(raw, `${at} (${widget})`);
+    if ('error' in place) return place;
+    const tile: Tile = { widget, ...place };
+    if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
+    const other = grid.find((t) => overlaps(t, tile));
+    if (other) return { error: `${at}: "${widget}" overlaps "${other.widget ?? other.folder}"` };
+    names.add(widget);
+    return tile;
+  };
+  const pinned: Entry[] = [];
   for (const [i, raw] of list.entries()) {
     const at = `${what}[${i}]`;
-    if (!isObj(raw) || typeof raw.widget !== 'string' || !(WIDGET_NAME.test(raw.widget) || REF.test(raw.widget))) return { error: `${at} needs a widget name or @owner/name` };
-    const { widget, x, y, w, h } = raw;
-    if (!isInt(x) || !isInt(y) || !isInt(w) || !isInt(h)) return { error: `${at} (${widget}): x, y, w and h must be integers` };
-    const tile: Tile = { widget, x, y, w, h };
-    if (tile.x < 0 || tile.y < 0 || tile.w < 1 || tile.h < 1 || tile.x + tile.w > RULES_GRID_COLUMNS || tile.y + tile.h > MAX_ROW) {
-      return { error: `${at} (${widget}) is outside the grid` };
+    if (!allowFolders || !isObj(raw) || raw.folder === undefined) {
+      const tile = tileOf(raw, at, pinned as Tile[]);
+      if ('error' in tile) return tile;
+      pinned.push(tile);
+      continue;
     }
-    if (names.has(widget)) return { error: `${at}: "${widget}" is pinned twice` };
-    const other = pinned.find((t) => overlaps(t, tile));
-    if (other) return { error: `${at}: "${widget}" overlaps "${other.widget}"` };
-    names.add(widget);
-
-    if (allowSubTiles) {
-      if (raw.groupTitle !== undefined) {
-        if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > RULES_GROUP_TITLE_MAX) {
-          return { error: `${at} (${widget}): groupTitle must be 1 to ${RULES_GROUP_TITLE_MAX} characters` };
-        }
-        tile.groupTitle = raw.groupTitle.trim();
-      }
-      if (raw.subMode !== undefined) {
-        if (raw.subMode !== 'drill' && raw.subMode !== 'tabs') {
-          return { error: `${at} (${widget}): subMode must be "drill" or "tabs"` };
-        }
-        tile.subMode = raw.subMode;
-      }
-      if (raw.subTiles !== undefined) {
-        if (!Array.isArray(raw.subTiles)) return { error: `${at} (${widget}): subTiles must be an array` };
-        const subPlaced: SubTile[] = [];
-        for (const [j, subRaw] of raw.subTiles.entries()) {
-          const subAt = `${at}.subTiles[${j}]`;
-          if (!isObj(subRaw) || typeof subRaw.widget !== 'string' || !(WIDGET_NAME.test(subRaw.widget) || REF.test(subRaw.widget))) {
-            return { error: `${subAt} needs a widget name or @owner/name` };
-          }
-          if (subRaw.subTiles !== undefined) return { error: `${subAt}: sub-tiles cannot contain nested subTiles` };
-          const { widget: sw, x: sx, y: sy, w: swid, h: sh } = subRaw;
-          if (!isInt(sx) || !isInt(sy) || !isInt(swid) || !isInt(sh)) return { error: `${subAt} (${sw}): x, y, w and h must be integers` };
-          const sub: SubTile = { widget: sw, x: sx, y: sy, w: swid, h: sh };
-          if (sub.x < 0 || sub.y < 0 || sub.w < 1 || sub.h < 1 || sub.x + sub.w > RULES_GRID_COLUMNS || sub.y + sub.h > MAX_ROW) {
-            return { error: `${subAt} (${sw}) is outside the grid` };
-          }
-          if (names.has(sw)) return { error: `${subAt}: "${sw}" is pinned twice` };
-          const subClash = subPlaced.find((t) => overlaps(t, sub));
-          if (subClash) return { error: `${subAt}: "${sw}" overlaps "${subClash.widget}"` };
-          names.add(sw);
-          subPlaced.push(sub);
-        }
-        if (subPlaced.length > 0) tile.subTiles = subPlaced;
-      }
-      // A title and a way of showing belong to a main tile, one with sub-tiles.
-      if (!tile.subTiles) {
-        delete tile.groupTitle;
-        delete tile.subMode;
-      }
-    } else if (raw.subTiles !== undefined || raw.subMode !== undefined || raw.groupTitle !== undefined) {
-      return { error: `${at} (${widget}): sub-tile fields are not allowed in ${what}` };
+    const key = raw.folder;
+    if (typeof key !== 'string' || !WIDGET_NAME.test(key)) return { error: `${at}: "folder" must be a folder's key, the pattern of a widget's name` };
+    if (raw.widget !== undefined) return { error: `${at} (${key}): an entry is a tile or a folder, never both` };
+    if (keys.has(key)) return { error: `${at}: the folder "${key}" is there twice` };
+    const place = placeOf(raw, `${at} (${key})`);
+    if ('error' in place) return place;
+    const clash = pinned.find((t) => overlaps(t, place));
+    if (clash) return { error: `${at}: the folder "${key}" overlaps "${'folder' in clash ? clash.folder : clash.widget}"` };
+    if (!Array.isArray(raw.subTiles) || raw.subTiles.length === 0) return { error: `${at} (${key}): a folder holds its tiles in "subTiles", at least one` };
+    const subTiles: Tile[] = [];
+    for (const [j, subRaw] of raw.subTiles.entries()) {
+      const sub = tileOf(subRaw, `${at}.subTiles[${j}]`, subTiles);
+      if ('error' in sub) return sub;
+      subTiles.push(sub);
     }
-
-    pinned.push(tile);
+    const folder: Folder = { folder: key, ...place, subTiles };
+    if (raw.groupTitle !== undefined) {
+      if (typeof raw.groupTitle !== 'string' || raw.groupTitle.trim().length === 0 || raw.groupTitle.trim().length > RULES_GROUP_TITLE_MAX) {
+        return { error: `${at} (${key}): groupTitle must be 1 to ${RULES_GROUP_TITLE_MAX} characters` };
+      }
+      folder.groupTitle = raw.groupTitle.trim();
+    }
+    if (raw.cover !== undefined) {
+      if (typeof raw.cover !== 'string' || !subTiles.some((t) => t.widget === raw.cover)) return { error: `${at} (${key}): cover must name one of the folder's tiles` };
+      folder.cover = raw.cover;
+    }
+    keys.add(key);
+    pinned.push({ folder: folder.folder, ...(folder.groupTitle ? { groupTitle: folder.groupTitle } : {}), ...(folder.cover ? { cover: folder.cover } : {}), ...place, subTiles });
+  }
+  // A folder's key is a tile's name only when that tile is in the folder.
+  for (const entry of pinned) {
+    if ('folder' in entry && names.has(entry.folder) && !entry.subTiles.some((t) => t.widget === entry.folder)) {
+      return { error: `the folder "${entry.folder}" has the name of a tile outside it` };
+    }
   }
   return pinned;
 }
@@ -195,7 +203,7 @@ function parseTiles(list: unknown[], what: string, allowSubTiles: boolean): Tile
 // board that lives on the hub: rules/board-rules.ts, the hub's too.
 export { formatJson, mergePinned } from '@tilee/rules/board-rules';
 
-/** The widgets pinned in a board.json text (top-level and sub-tiles); empty for anything unreadable. */
+/** The widgets pinned in a board.json text (on their own and in folders); empty for anything unreadable. */
 export function pinnedNames(text: string | undefined | null): Set<string> {
   const names = new Set<string>();
   if (!text) return names;
@@ -203,12 +211,10 @@ export function pinnedNames(text: string | undefined | null): Set<string> {
     const board: unknown = JSON.parse(text);
     if (isObj(board) && Array.isArray(board.pinned)) {
       for (const e of board.pinned) {
-        if (isObj(e) && typeof e.widget === 'string') {
-          names.add(e.widget);
-          if (Array.isArray(e.subTiles)) {
-            for (const sub of e.subTiles) if (isObj(sub) && typeof sub.widget === 'string') names.add(sub.widget);
-          }
-        }
+        if (!isObj(e)) continue;
+        if (e.folder !== undefined) {
+          if (Array.isArray(e.subTiles)) for (const sub of e.subTiles) if (isObj(sub) && typeof sub.widget === 'string') names.add(sub.widget);
+        } else if (typeof e.widget === 'string') names.add(e.widget);
       }
     }
   } catch {

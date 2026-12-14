@@ -286,6 +286,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.unknown_widget': (v) => t('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', v),
   'problem.not_own_on_page': (v) => t('{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there', v),
   'problem.overlaps': (v) => t('{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown', v),
+  'problem.topic_shape': (v) => t('{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there', v),
   'problem.embed_html': () => t('an embed shows its address, not a document; this file is ignored'),
   'problem.embed_no_url': () => t('an embed needs "embed": { "url": "https://..." }'),
   'problem.embed_not_read': () => t('embed is only read when "kind" is "embed"; it is ignored'),

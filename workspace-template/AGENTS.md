@@ -116,7 +116,7 @@ Every widget gets a base under its own styles, which always win. Use it; write C
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
-- Adapt to tiles from about 200x88 px to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
+- Adapt to tiles from about 200x88 px (a line of 300x32 px on a folder's cover) to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
 - Lead with the most important number or line, large; short labels; one accent.
 - At rest a tile is a cover: its lead figure or line, at most three items, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`; the person opens the tile to use them. Sizes: 3x2 a figure, 3x3 a short list, 6x4 a chart. Read `manual/cover.md` before you write or reshape a widget's page.
 - `null` data shows a calm empty state of what will appear; missing fields never throw.
@@ -189,8 +189,8 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` (`bi
 ```
 
 - `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap.
-- Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or a main tile's `subTiles`, `page.pinned` and the Now zone; delete its folder only when the user asks you to delete it.
-- A tile may hold sub-tiles (`subTiles`). Read `manual/layout.md` before you bundle tiles or change or remove such a tile.
+- Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or its folder's `subTiles`, `page.pinned` and the Now zone; delete `widgets/<name>/` only when the user asks you to delete it.
+- An entry may be a folder of tiles (`folder`, `subTiles`), which opens as a page of its own; a tile is in at most one. Read `manual/layout.md` before you make, change or remove a folder.
 - `"page": { "pinned": [...] }`, when present, is the arrangement of the user's public page, set on the board page. Keep it as it is; who sees a widget there is the user's choice, not the file's.
 
 ## A site as a tile

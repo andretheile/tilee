@@ -7,13 +7,15 @@
 // routine's words, are strangers' text: they are shown as text, never as markup.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
+import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
+import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
+import { tileNameOutside } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { failureText } from './Proposals.tsx';
@@ -78,14 +80,15 @@ function goTo(path: string, part: string): void {
   showWhenThere(part);
 }
 
-/** Shows one of the person's tiles on the board. */
-function showTile(widget: string): void {
-  goTo('/', `article.tile[data-widget="${CSS.escape(widget)}"]`);
+/** Shows one of the person's tiles: on the board, or, for a tile in a folder, opened over its folder. */
+function showTile(board: BoardResponse, widget: string): void {
+  if (folderOf(board.board.pinned, widget)) openOnBoard(board.board.pinned, widget);
+  else goTo('/', `article.tile[data-widget="${CSS.escape(widget)}"]`);
 }
 
-/** A tile's title as an entry says it: the hub's, the board's, else its name. */
+/** A tile's title as an entry says it: the hub's, the board's, else its name; with its folder's name for a tile in one. */
 function tileTitle(board: BoardResponse, tile: { widget: string; title: string | null }): string {
-  return tile.title ?? board.widgets[tile.widget]?.manifest.title ?? tile.widget;
+  return tileNameOutside(board, tile.widget, tile.title ?? board.widgets[tile.widget]?.manifest.title ?? tile.widget);
 }
 
 /** The routine in Settings, Routines. */
@@ -223,7 +226,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: !job
           ? null
           : changed
-            ? { label: t('Look at it'), run: () => goTo('/', `article.tile[data-widget="${CSS.escape(notice.tile.widget)}"] .tile-jobs-button`) }
+            ? { label: t('Look at it'), run: () => goTo(boardPathOf(board.board.pinned, notice.tile.widget), `article.tile[data-widget="${CSS.escape(notice.tile.widget)}"] .tile-jobs-button`) }
             : { label: t('Start again'), stays: true, run: () => client.startJob(notice.tile.widget, notice.job, job.digest, input) },
         dismiss: {
           label: t('Put this result away'),
@@ -250,7 +253,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
               ? // The script's own output, as the tile shows it.
                 saidText(status.message.trim(), status.messageSaid) || null
               : null,
-        action: missing.length > 0 ? { label: t('Open Secrets'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(notice.tile.widget) },
+        action: missing.length > 0 ? { label: t('Open Secrets'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
       };
     }
     case 'share':
@@ -355,10 +358,10 @@ function pageProblems(ctx: Context): Entry[] {
     unread: false,
     title,
     sentence,
-    action: widget ? { label: t('Show'), run: () => showTile(widget) } : null,
+    action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
     dismiss: null,
   });
-  const titleOf = (widget: string) => board.widgets[widget]?.manifest.title ?? widget;
+  const titleOf = (widget: string) => tileNameOutside(board, widget, board.widgets[widget]?.manifest.title ?? widget);
   const out: Entry[] = board.problems.map((problem, index) => {
     const widget = widgetOfFile(problem.file);
     const shown = widget && board.widgets[widget] ? widget : null;

@@ -475,7 +475,8 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
-    return this.send('GET', route, { headers: this.headers(undefined, 'text/event-stream'), signal });
+    // The runner says what it knows of the board's shape: the hub sends folders only to one that does.
+    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': 'folders' }, signal });
   }
 }
 

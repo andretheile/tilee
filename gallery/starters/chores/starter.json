@@ -4,7 +4,7 @@
   "dataVersion": 1,
   "tags": ["chores", "rota", "cleaning", "shared", "flatshare", "family"],
   "en": {
-    "title": "Chores rota",
+    "title": "Chores",
     "description": "Who does which chore this week, worked out from the date so that it takes turns by itself. Shared with edit rights, everyone ticks off their own turn."
   },
   "de": {

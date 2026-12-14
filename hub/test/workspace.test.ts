@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadWorkspace, readWidgetHtml, widgetExists } from '../src/workspace.ts';
 import { DEFAULT_THEME } from '../src/shared/theme.ts';
+import { entryKey } from '../src/shared/types.ts';
 import { copyFixture, FIXTURE, removeTempDirs, tempDir, writeJson } from './helpers.ts';
 
 afterAll(removeTempDirs);
@@ -13,7 +14,7 @@ describe('loadWorkspace on the fixture', () => {
   it('reads the board, the theme and the valid widgets', async () => {
     const snapshot = await loadWorkspace(FIXTURE);
     expect(snapshot.board.title).toBe('Fixture board');
-    expect(snapshot.board.pinned.map((p) => p.widget)).toEqual(['todo', 'notes', 'broken']);
+    expect(snapshot.board.pinned.map((p) => entryKey(p))).toEqual(['todo', 'notes', 'broken']);
     // The Now zone is data: the board itself has no Now entries of its own.
     expect(snapshot.board.now).toEqual([]);
     // The fixture names no style: its mode, accent, radius and font over the standard look.
@@ -102,7 +103,7 @@ describe('board.json validation', () => {
       ],
     });
     const snapshot = await loadWorkspace(dir);
-    expect(snapshot.board.pinned.map((p) => `${p.widget}@${p.x},${p.y}`)).toEqual(['todo@0,0', 'ghost@0,8', 'notes@6,0']);
+    expect(snapshot.board.pinned.map((p) => `${entryKey(p)}@${p.x},${p.y}`)).toEqual(['todo@0,0', 'ghost@0,8', 'notes@6,0']);
     const board = messages(snapshot.problems.filter((p) => p.file === 'board.json'));
     expect(board).toContain('pinned[1] ("notes") overlaps pinned[0] ("todo"); it is not shown');
     expect(board).toContain('pinned[2] x + w must be at most 12; the tile is not shown');

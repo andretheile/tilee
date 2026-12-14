@@ -14,7 +14,7 @@ import {
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNoHover, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
@@ -22,6 +22,7 @@ import {
   BackIcon,
   ClockIcon,
   CloseIcon,
+  FolderIcon,
   GlobeIcon,
   KeyIcon,
   LinkIcon,
@@ -29,8 +30,10 @@ import {
   PageIcon,
   RefreshIcon,
   ReloadIcon,
+  ExpandIcon,
   SearchIcon,
   ShareIcon,
+  ShrinkIcon,
   SpinnerIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -38,7 +41,7 @@ import { ConnectButton } from './Connect.tsx';
 import { JobsButton, JobStrip } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TileMenuEntry } from './PushAddress.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -52,7 +55,7 @@ import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 
 /**
- * Where a tile is shown: on the board or in a topic (`pinned`), on Shared with me (`shared`), each as
+ * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
  * its cover, whose title opens it; or opened, in its sheet (`full`).
  */
 type Zone = 'pinned' | 'full' | 'shared';
@@ -77,16 +80,50 @@ interface TileProps {
   onClose?: () => void;
   /** In its sheet: the id of its title, which names the sheet. */
   titleId?: string;
-  /** Optional display title override (e.g. a topic bundle's groupTitle). */
-  titleOverride?: string;
-  /** Optional badge rendered inside the tile header bar (e.g. sub-tile count). */
-  headerBadge?: React.ReactNode;
-  /** Optional strip rendered directly below the header bar (e.g. in-place bundle tabs). */
-  topStrip?: React.ReactNode;
-  /** Optional footer rendered at the bottom of the tile card (e.g. drill-down sub-tiles strip). */
-  footer?: React.ReactNode;
+  /** The key of the folder it is in, on that folder's page: it opens there, over the folder. */
+  folder?: string | null;
+  /** The cover of a folder: its bar names the folder and opens it, and its foot names the folder's tiles. */
+  folderCover?: FolderCoverOf;
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
+  /** Where it stands, in its menu: into a folder, out of one, its folder's cover (wherever the board can be arranged). */
+  places?: readonly TileMenuEntry[];
+  /** In its sheet: its size, as large as the window or not. */
+  full?: SheetFull;
+}
+
+/** An opened tile's size: as large as the window or not, and the change of it. */
+export interface SheetFull {
+  on: boolean;
+  toggle: () => void;
+}
+
+/**
+ * A folder whose cover is one of its tiles: its name, how it opens, the line that names its tiles,
+ * and its one mark when another of its tiles has something wrong.
+ */
+export interface FolderCoverOf {
+  name: string;
+  open: () => void;
+  foot: React.ReactNode;
+  wrong?: boolean;
+}
+
+/**
+ * Whether one of the person's own tiles has something wrong, as its one mark says: its frame stopped
+ * or threw (`trouble`), its refresh failed or misses a secret, its routine failed, or a file of it has
+ * a problem. The cover of a folder carries the mark when any of its tiles has it.
+ */
+export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], trouble: Readonly<Record<string, unknown>>): boolean {
+  const info = board.widgets[name];
+  if (!info || parseWidgetRef(name)) return false;
+  const refreshTrigger = triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
+  return (
+    trouble[name] !== undefined ||
+    (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
+    info.routine?.lastRun?.ok === false ||
+    problemsFor(board.problems, name).length > 0
+  );
 }
 
 /** "A", "A and B", "A, B and C": names joined as a sentence says them. */
@@ -106,25 +143,27 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, titleOverride, headerBadge, topStrip, footer } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
+  const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   if (!info?.shared) {
-    return <NotSharedTile reference={name} zone={zone} onClose={onClose} titleId={titleId} headerBadge={headerBadge} topStrip={topStrip} footer={footer} />;
+    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} />;
   }
   return (
     <SharedTile
       dataKey={name}
       name={ref.name}
-      title={titleOverride ?? info.manifest.title}
+      title={info.manifest.title}
       owner={info.shared.owner}
       revision={info.revision}
       url={info.url}
       tokens={tokens}
       source={client}
       zone={zone}
-      onOpen={zone === 'full' ? undefined : () => openTile(name, 'board')}
+      onOpen={opener}
       onClose={onClose}
       titleId={titleId}
       embed={info.embed}
@@ -135,10 +174,11 @@ export function Tile(props: TileProps) {
       people={info.people}
       onPeopleAnswer={(answer) => client.answerPeople(name, answer)}
       myName={client.getState().me?.name ?? null}
-      peopleTitle={info.manifest.title}
-      headerBadge={headerBadge}
-      topStrip={topStrip}
-      footer={footer}
+      folderCover={folderCover}
+      places={places}
+      onMark={() => client.openNotices()}
+      onFull={fuller}
+      full={full}
     />
   );
 }
@@ -156,11 +196,11 @@ function OwnTile({
   onProjects,
   onClose,
   titleId,
-  titleOverride,
-  headerBadge,
-  topStrip,
-  footer,
+  folder = null,
+  folderCover,
   onHub,
+  places,
+  full,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -201,8 +241,10 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
-  // At rest its title opens it, over the board.
-  const opener = zone === 'full' ? undefined : () => openTile(name, 'board');
+  // At rest its title opens it, over the board or its folder; a folder's cover opens the folder.
+  const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  // At rest it opens as large as the window too; a folder's cover opens the folder only.
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -211,14 +253,13 @@ function OwnTile({
     return (
       <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
         <TileBar
-          title={titleOverride ?? name}
-          mark={missing ? undefined : () => (onClose?.(), client.openNotices())}
+          title={folderCover?.name ?? name}
+          mark={missing && !folderCover?.wrong ? undefined : () => (onClose?.(), client.openNotices())}
           onOpen={opener}
           onClose={onClose}
           titleId={titleId}
-          headerBadge={headerBadge}
+          folder={folderCover !== undefined}
         />
-        {topStrip}
         <div className="tile-body">
             <TileError
               heading={t("This tile can't be shown")}
@@ -231,13 +272,13 @@ function OwnTile({
               }
             />
         </div>
-        {footer}
+        {folderCover?.foot}
       </article>
     );
   }
 
   const title = info.manifest.title;
-  const displayTitle = titleOverride ?? title;
+  const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
   const refreshTrigger = triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
@@ -275,7 +316,8 @@ function OwnTile({
     currentError !== null ||
     (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
     routineShown?.failed === true ||
-    problemsFor(board.problems, name).length > 0;
+    problemsFor(board.problems, name).length > 0 ||
+    folderCover?.wrong === true;
 
   return (
     <article
@@ -295,7 +337,9 @@ function OwnTile({
         onOpen={opener}
         onClose={onClose}
         titleId={titleId}
-        headerBadge={headerBadge}
+        folder={folderCover !== undefined}
+        onFull={fuller}
+        full={full}
       >
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
@@ -323,8 +367,10 @@ function OwnTile({
         )}
         {server && (
           <TileMenu
-            title={title}
+            title={displayTitle}
+            places={places}
             notes={notes}
+            onFull={fuller}
             // Without hover, the bar's other actions are here.
             onRefresh={
               routineShown && info.routine
@@ -348,7 +394,6 @@ function OwnTile({
           />
         )}
       </TileBar>
-      {topStrip}
       {!info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
       {!info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
         <MissingSecrets names={info.refresh.missingSecrets} onSecrets={onSecrets} />
@@ -428,7 +473,7 @@ function OwnTile({
             />
           )}
       </div>
-      {footer}
+      {folderCover?.foot}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
       {homeOpen && runsAt?.connectorId && (
         <TileRunDialog client={client} connectorId={runsAt.connectorId} connector={runsAt.connector} widget={name} title={title} onClose={() => setHomeOpen(false)} />
@@ -440,6 +485,38 @@ function OwnTile({
       {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
+  );
+}
+
+/**
+ * One line of a folder's cover that the page makes: the tile's own frame in its cover view, as low as
+ * a line, to look at only. The line takes no pointer and no keyboard (`inert`), and the frame may not
+ * write; a press on the line is the folder's. A tile that is no page of its own (an embed, a site,
+ * one not shared with the person) shows nothing there, only its title above.
+ */
+export function TileLine({ name, board, tokens, client }: { name: string; board: BoardResponse; tokens: ThemeTokens; client: BoardClient }) {
+  const info = board.widgets[name];
+  const ref = parseWidgetRef(name);
+  if (!info || info.embed || info.site || info.manifest.kind === 'site' || (ref && !info.shared)) return null;
+  const view = board.view ?? 'draft';
+  return (
+    <div className="folder-line-frame" inert>
+      <WidgetFrame
+        key={`${name}:${view}:${info.revision}`}
+        name={ref ? ref.name : name}
+        dataKey={name}
+        url={info.url}
+        view="cover"
+        title={info.manifest.title}
+        tokens={tokens}
+        source={client}
+        write={null}
+        viewer={board.mode === 'server' ? board.user : null}
+        writesNeedGesture={false}
+        onFault={() => {}}
+        onRuntimeError={() => {}}
+      />
+    </div>
   );
 }
 
@@ -501,11 +578,18 @@ interface SharedTileProps {
   onPeopleAnswer?: (answer: 'yes' | 'no') => Promise<void>;
   /** The name the user chose, which that step says the tile would be given. */
   myName?: string | null;
-  /** The widget's own title for that step, where the title bar shows a topic's name instead. */
+  /** The widget's own title for that step. */
   peopleTitle?: string;
-  headerBadge?: React.ReactNode;
-  topStrip?: React.ReactNode;
-  footer?: React.ReactNode;
+  /** The cover of a folder: its bar names the folder and opens it. */
+  folderCover?: FolderCoverOf;
+  /** Where it stands on the person's board, in its menu. */
+  places?: readonly TileMenuEntry[];
+  /** The board's notices, which the mark of a folder's cover opens. */
+  onMark?: () => void;
+  /** At rest: opens it as large as the window. */
+  onFull?: () => void;
+  /** In its sheet: its size, as large as the window or not. */
+  full?: SheetFull;
 }
 
 /**
@@ -534,15 +618,19 @@ export function SharedTile({
   access = 'view',
   write,
   viewer = null,
-  headerBadge,
-  topStrip,
-  footer,
+  folderCover,
+  places = [],
+  onMark,
+  onFull,
+  full,
   people,
   onPeopleAnswer,
   myName = null,
   peopleTitle,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
+  // Without hover, opening it as large as the window is in its menu.
+  const noHover = useNoHover();
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -563,12 +651,25 @@ export function SharedTile({
           : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
       }
     >
-      <TileBar title={title} hint={ownerSentence(owner, editable)} error={currentError} owner={owner} editable={editable} onOpen={onOpen} onClose={onClose} titleId={titleId} headerBadge={headerBadge}>
+      <TileBar
+        title={folderCover?.name ?? title}
+        hint={ownerSentence(owner, editable)}
+        error={currentError}
+        mark={folderCover?.wrong && onMark ? onMark : undefined}
+        owner={owner}
+        editable={editable}
+        onOpen={onOpen}
+        onClose={onClose}
+        titleId={titleId}
+        folder={folderCover !== undefined}
+        onFull={onFull}
+        full={full}
+      >
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {place}
+        {(places.length > 0 || (onFull && noHover)) && <TileMenu title={folderCover?.name ?? title} places={places} onFull={onFull} />}
       </TileBar>
-      {topStrip}
       <div className="tile-body">
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
@@ -609,7 +710,7 @@ export function SharedTile({
             />
           )}
       </div>
-      {footer}
+      {folderCover?.foot}
     </article>
   );
 }
@@ -618,19 +719,19 @@ export function SharedTile({
 function NotSharedTile({
   reference,
   zone,
+  onOpen,
   onClose,
   titleId,
-  headerBadge,
-  topStrip,
-  footer,
+  folderCover,
+  places = [],
 }: {
   reference: string;
   zone: Zone;
+  onOpen?: () => void;
   onClose?: () => void;
   titleId?: string;
-  headerBadge?: React.ReactNode;
-  topStrip?: React.ReactNode;
-  footer?: React.ReactNode;
+  folderCover?: FolderCoverOf;
+  places?: readonly TileMenuEntry[];
 }) {
   return (
     <article
@@ -640,8 +741,9 @@ function NotSharedTile({
       data-state="not-shared"
       aria-label={t('{reference}: not shared with you', { reference })}
     >
-      <TileBar title={reference} onOpen={zone === 'full' ? undefined : () => openTile(reference, 'board')} onClose={onClose} titleId={titleId} headerBadge={headerBadge} />
-      {topStrip}
+      <TileBar title={folderCover?.name ?? reference} onOpen={onOpen} onClose={onClose} titleId={titleId} folder={folderCover !== undefined}>
+        {places.length > 0 && <TileMenu title={folderCover?.name ?? reference} places={places} />}
+      </TileBar>
       <div className="tile-body">
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
@@ -653,7 +755,7 @@ function NotSharedTile({
             </p>
           </div>
       </div>
-      {footer}
+      {folderCover?.foot}
     </article>
   );
 }
@@ -668,7 +770,9 @@ function TileBar({
   onOpen,
   onClose,
   titleId,
-  headerBadge,
+  folder = false,
+  onFull,
+  full,
   children,
 }: {
   title: string;
@@ -687,7 +791,12 @@ function TileBar({
   onClose?: () => void;
   /** In the sheet: the title's id, which names the sheet. */
   titleId?: string;
-  headerBadge?: React.ReactNode;
+  /** The cover of a folder: the title is the folder's name, after the folder's sign. */
+  folder?: boolean;
+  /** At rest: opens the tile as large as the window, among the actions that show on hover and focus. */
+  onFull?: () => void;
+  /** In the sheet: whether it is as large as the window, and the button that changes that, before the close button. */
+  full?: SheetFull;
   children?: React.ReactNode;
 }) {
   return (
@@ -699,6 +808,7 @@ function TileBar({
       )}
       {onOpen ? (
         <button type="button" className="tile-title tile-title-button" aria-label={t('Open {title}', { title })} title={hint || undefined} onClick={onOpen}>
+          {folder && <FolderIcon size={14} />}
           {title}
         </button>
       ) : onClose ? (
@@ -710,7 +820,6 @@ function TileBar({
           {title}
         </h3>
       )}
-      {headerBadge}
       {error && (
         <span className="tile-alert" role="img" aria-label={t('Error: {error}', { error })} title={error}>
           <AlertIcon size={14} />
@@ -722,7 +831,24 @@ function TileBar({
         </button>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
+      {onFull && (
+        <button type="button" className="tile-action tile-action-more tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
+          <ExpandIcon size={14} />
+        </button>
+      )}
       {children}
+      {full && (
+        <button
+          type="button"
+          className="tile-action tile-sheet-full"
+          aria-label={full.on ? t('Leave full screen') : t('Full screen')}
+          title={full.on ? t('Leave full screen') : t('Full screen')}
+          aria-pressed={full.on}
+          onClick={full.toggle}
+        >
+          {full.on ? <ShrinkIcon size={14} /> : <ExpandIcon size={14} />}
+        </button>
+      )}
       {onClose && (
         <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
           <CloseIcon size={14} />

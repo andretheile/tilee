@@ -6,7 +6,7 @@ import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { AccountUser, BoardResponse, OwnedList, SharedWidget, SharesResponse, ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
-import { fullTime, linkTo, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, linkTo, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
@@ -17,7 +17,7 @@ import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { initials } from './people.ts';
 import { SharedTile } from './Tile.tsx';
 import { TileSheet } from './TileSheet.tsx';
-import { closeSheet, openTile } from '../sheet.ts';
+import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
 
@@ -115,6 +115,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
   }, [title, opened, board.appName]);
   const sheetTitleId = useId();
   const closeTile = useCallback(() => closeSheet('/shared'), []);
+  const sheetFull = isFullSearch(useSearch());
   useEffect(() => {
     void client.loadShared();
   }, [client]);
@@ -136,7 +137,14 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
       sheet={
         sheet &&
         ((chat) => (
-          <TileSheet key={`sheet:${sheet.owner}/${sheet.name}`} name={`@${sheet.owner}/${sheet.name}`} labelledBy={sheetTitleId} onClose={closeTile}>
+          <TileSheet
+            key={`sheet:${sheet.owner}/${sheet.name}`}
+            name={`@${sheet.owner}/${sheet.name}`}
+            labelledBy={sheetTitleId}
+            full={sheetFull}
+            onLeaveFull={() => setSheetFull(false)}
+            onClose={closeTile}
+          >
             {opened ? (
               <SharedTile
                 dataKey={opened.ref}
@@ -150,6 +158,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
                 zone="full"
                 onClose={closeTile}
                 titleId={sheetTitleId}
+                full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
                 access={opened.access}
                 viewer={board.user}
                 write={opened.access === 'edit' ? (data, base) => client.putData(opened.ref, data, base) : undefined}
@@ -390,7 +399,13 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
               value={renaming}
               autoFocus
               onChange={(e) => setRenaming(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+              // Escape ends the renaming only, not the settings window it is in.
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                setRenaming(null);
+              }}
             />
             <button type="submit" className="button button-small button-primary" disabled={busy !== null || !renaming.trim()}>
               {t('Save')}

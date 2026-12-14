@@ -273,3 +273,21 @@ test('sharing works at phone width', async ({ world }) => {
   expect(scroll).toBeLessThanOrEqual(phone.width);
   await expect(group.locator('.shared-caption')).toContainText('Via everyone here');
 });
+
+test('Escape while a list is renamed ends the renaming only: the list keeps its name and the page stays', async ({ world }) => {
+  const alice = await owner(world);
+  await alice.page.goto('/');
+  await openSetting(alice.page, 'Your lists');
+  await alice.page.getByLabel('Name of a new list').fill('Club');
+  await alice.page.getByRole('button', { name: 'Create list' }).click();
+  const card = alice.page.locator('.list-card[data-list="Club"]');
+  await card.getByRole('button', { name: 'Rename Club' }).click();
+  const field = card.getByLabel('New name for Club');
+  await expect(field).toBeFocused();
+  await field.fill('Club 2');
+  const address = alice.page.url();
+  await alice.page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'Club' })).toBeVisible();
+  expect(alice.page.url()).toBe(address);
+});

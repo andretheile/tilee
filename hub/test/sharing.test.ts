@@ -23,6 +23,7 @@ import type {
   WorkspaceSharedResponse,
   WorkspaceSharesResponse,
 } from '../src/shared/types.ts';
+import { entryKey } from '../src/shared/types.ts';
 import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
@@ -728,7 +729,7 @@ describe('references on a board', () => {
     expect(now.status).toBe(200);
     const before = (await api<BoardResponse>('GET', '/api/board', { as: 'bob' })).body;
     expect(Object.keys(before.widgets).sort()).toEqual(['notes', 'todo']);
-    expect(before.board.pinned.map((p) => p.widget)).toEqual(['@alice/todo', '@alice/notes', '@carol/todo', '@bob/todo', 'todo']);
+    expect(before.board.pinned.map((p) => entryKey(p))).toEqual(['@alice/todo', '@alice/notes', '@carol/todo', '@bob/todo', 'todo']);
     expect(before.problems.filter((p) => p.file === 'board.json')).toEqual([
       // Each with its code, which the page says in the person's language.
       { level: 'warning', file: 'board.json', message: '@alice/todo is not shared with you', messageSaid: { code: 'problem.not_shared', values: { ref: '@alice/todo' } } },
@@ -752,7 +753,7 @@ describe('references on a board', () => {
     // Bob's published board has no reference pinned yet; its Now zone is data, the same in both
     // views. The agent sees the draft's warnings in check.
     const published = (await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body;
-    expect(published.board.pinned.map((p) => p.widget)).not.toContain('@alice/todo');
+    expect(published.board.pinned.map((p) => entryKey(p))).not.toContain('@alice/todo');
     expect(published.board.now.map((e) => e.widget)).toEqual(['@alice/todo']);
     expect((await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body.widgets['@alice/notes']).toBeUndefined();
     const check = (await api<CheckResponse>('GET', '/api/check', { token: 'bob' })).body;

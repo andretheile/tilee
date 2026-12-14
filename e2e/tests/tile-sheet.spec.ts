@@ -286,17 +286,228 @@ test('from a window of 840 pixels the sheet is at least 360 wide beside the chat
   await expect(sheet(page)).toHaveCount(0);
 });
 
-test('on a phone the chat opened over a tile is the whole screen, and its back arrow gives the tile back', async ({ world }) => {
+test('on a phone the chat opened over a tile is the whole screen, and its back arrow, named by the tile, gives the tile back', async ({ world }) => {
   const { page } = await board(world, 'sheetchatphone', true);
   await titleButton(page).tap();
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).tap();
   await expect.poll(async () => (await chatPanel(page).boundingBox())!).toEqual({ x: 0, y: 0, width: 390, height: 844 });
-  await chatPanel(page).getByRole('button', { name: 'Back to the board' }).tap();
+  const back = chatPanel(page).getByRole('button', { name: 'Back to Note' });
+  await expect(back).toHaveText('Note');
+  await back.tap();
   await expect(chatPanel(page)).toHaveCount(0);
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Close Note' }).tap();
   await expect(sheet(page)).toHaveCount(0);
+});
+
+test("Escape closes the innermost thing only: the tile's menu in the sheet, then the sheet; in the chat over the sheet, the chat", async ({ world }) => {
+  const { page, runner } = await board(world, 'sheetescape', false, 1440);
+  // An agent, so that the chat has its field to type in.
+  await runner.reportAgents({ claude: { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' } });
+  expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: new URL(page.url()).origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  // The tile's menu, opened in the sheet: Escape closes it and gives the focus to its button.
+  const menuButton = sheet(page).getByRole('button', { name: 'More for Note' });
+  await menuButton.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'More for Note' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await expect(menuButton).toBeFocused();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+
+  // The chat beside the sheet: Escape typed in it closes the chat, and the tile stays open.
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  const field = chatPanel(page).getByRole('textbox', { name: 'Message to the assistant' });
+  await field.click();
+  await page.keyboard.type('half');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(chatPanel(page)).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+  // With the focus in the sheet again, Escape closes the sheet.
+  await sheet(page).getByRole('button', { name: 'Close Note' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test('the chat comes in once: a tile opened and closed while it is open does not slide it in again', async ({ world }) => {
+  const { page } = await board(world, 'sheetstill', false, 1440);
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  // The panel stands: no animation runs on it.
+  await expect(chatPanel(page)).toHaveAttribute('data-still', '');
+  expect(await chatPanel(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+  await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await chatPanel(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+});
+
+// ---------------------------------------------------------------- an opened tile as large as the window
+
+const fullButton = (page: Page) => sheet(page).getByRole('button', { name: 'Full screen', exact: true });
+const leaveButton = (page: Page) => sheet(page).getByRole('button', { name: 'Leave full screen', exact: true });
+/** The sheet fills the window, or the window left of the chat. */
+async function fills(page: Page, width: number, height = 860, title = 'Note') {
+  await expect.poll(async () => (await sheet(page, title).boundingBox())!).toEqual({ x: 0, y: 0, width, height });
+}
+
+test('full screen from the sheet by mouse and keyboard: the same frame with what was typed, Escape gives the normal size back and then closes, Back closes it from either size, a reload keeps it', async ({ world }) => {
+  const { page } = await board(world, 'sheetfull', false, 1440);
+  await titleButton(page).click();
+  await opened(page).locator('#field').click();
+  await page.keyboard.type('half a thought');
+  const frame = sheet(page).locator('iframe');
+  await frame.evaluate((el) => ((el as HTMLIFrameElement & { kept?: boolean }).kept = true));
+  const normal = (await sheet(page).boundingBox())!;
+
+  // By mouse: as large as the window, at the address with ?full, the same frame.
+  await fullButton(page).click();
+  await expect(page).toHaveURL(/\/widget\/note\?full$/);
+  await fills(page, 1440);
+  await expect(leaveButton(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await frame.evaluate((el) => (el as HTMLIFrameElement & { kept?: boolean }).kept === true)).toBe(true);
+  await expect(opened(page).locator('#field')).toHaveValue('half a thought');
+  // The button and the close button stand in its head, in reach.
+  await expect(leaveButton(page)).toBeInViewport();
+  await expect(sheet(page).getByRole('button', { name: 'Close Note' })).toBeInViewport();
+
+  // Escape: the normal size first, the tile stays; then it closes.
+  await leaveButton(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/widget\/note$/);
+  await expect.poll(async () => (await sheet(page).boundingBox())!.width).toBe(normal.width);
+  await expect(opened(page).locator('#field')).toHaveValue('half a thought');
+  // By keyboard: the button again with Enter.
+  await fullButton(page).focus();
+  await page.keyboard.press('Enter');
+  await fills(page, 1440);
+  await leaveButton(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(fullButton(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Close Note' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+
+  // Back closes it as large as the window too.
+  await titleButton(page).click();
+  await fullButton(page).click();
+  await expect(page).toHaveURL(/\?full$/);
+  await page.goBack();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+
+  // A reload, or a link, at the address opens it so.
+  await page.goto('/widget/note?full');
+  await fills(page, 1440);
+  await page.reload();
+  await fills(page, 1440);
+  await expect(leaveButton(page)).toBeVisible();
+});
+
+test("the bar's icon opens a tile as large as the window, by mouse and keyboard; the title still opens it at its normal size", async ({ world }) => {
+  const { page } = await board(world, 'sheetfullicon', false, 1440);
+  const icon = page.locator(pinned('note')).getByRole('button', { name: 'Open Note in full screen' });
+  await page.locator(pinned('note')).hover();
+  await icon.click();
+  await expect(page).toHaveURL(/\/widget\/note\?full$/);
+  await fills(page, 1440);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await icon.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/widget\/note\?full$/);
+  await fills(page, 1440);
+  await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+  await titleButton(page).click();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+  await expect(fullButton(page)).toBeVisible();
+});
+
+test('full screen with the chat open: beside the chat from 840 pixels, under it below that with the buttons left of it, the frame the same', async ({ world }) => {
+  const { page } = await board(world, 'sheetfullchat', false, 1440);
+  await titleButton(page).click();
+  const frame = sheet(page).locator('iframe');
+  await frame.evaluate((el) => ((el as HTMLIFrameElement & { kept?: boolean }).kept = true));
+  await fullButton(page).click();
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await fills(page, 1440 - 432);
+  const c = (await chatPanel(page).boundingBox())!;
+  expect((await sheet(page).boundingBox())!.width).toBeLessThanOrEqual(c.x);
+  expect(await frame.evaluate((el) => (el as HTMLIFrameElement & { kept?: boolean }).kept === true)).toBe(true);
+
+  await page.setViewportSize({ width: 800, height: 860 });
+  await fills(page, 800);
+  const chat = (await chatPanel(page).boundingBox())!;
+  for (const button of [leaveButton(page), sheet(page).getByRole('button', { name: 'Close Note' })]) {
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(chat.x);
+  }
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await expect(chatPanel(page)).toHaveCount(0);
+  await leaveButton(page).click();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+});
+
+test("a folder's tile and a tile shared with me open as large as the window at their addresses with ?full", async ({ world }) => {
+  const { page, runner } = await world.user('fullfolder', {
+    viewport: { width: 1440, height: 860 },
+    files: () => {
+      const f = files();
+      return { ...f, 'board.json': JSON.stringify({ version: 1, title: 'Sheet board', pinned: [{ folder: 'f', groupTitle: 'F', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'note', x: 0, y: 0, w: 4, h: 2 }, { widget: 'plain', x: 4, y: 0, w: 4, h: 2 }] }] }) };
+    },
+  });
+  await runner.connect();
+  await page.goto('/folder/f');
+  // In the folder the bar's icon opens it so, at the folder's address.
+  const plain = page.locator('.zone-pinned .tile[data-widget="plain"]');
+  await plain.hover();
+  await plain.getByRole('button', { name: 'Open Plain in full screen' }).click();
+  await expect(page).toHaveURL(/\/folder\/f\/plain\?full$/);
+  await fills(page, 1440, 860, 'Plain');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/folder\/f$/);
+  await page.goto('/folder/f/note?full');
+  await fills(page, 1440);
+
+  // Someone else's tile, by a link to its address with ?full: over Shared with me, as large as the window.
+  const { page: owner, handle } = await world.user('fullowner', { files });
+  await owner.goto('/');
+  expect((await owner.request.fetch('/api/shares/plain', { method: 'PUT', headers: { origin: new URL(owner.url()).origin, 'content-type': 'application/json' }, data: JSON.stringify({ lists: [], instance: 'view' }) })).status()).toBe(200);
+  await page.goto(`/shared/${handle}/plain?full`);
+  const shared = page.getByRole('dialog', { name: 'Plain' });
+  await expect.poll(async () => (await shared.boundingBox())!).toEqual({ x: 0, y: 0, width: 1440, height: 860 });
+  await shared.getByRole('button', { name: 'Leave full screen' }).click();
+  await expect(page).toHaveURL(new RegExp(`/shared/${handle}/plain$`));
+  await expect(shared.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
+});
+
+test('on a phone the opened tile is the whole screen already: no full-screen button or icon, and the ?full address shows the same', async ({ world }) => {
+  const { page } = await board(world, 'sheetfullphone', true);
+  await expect(page.locator(pinned('note')).getByRole('button', { name: 'Open Note in full screen' })).toBeHidden();
+  // Nor does the tile's menu, where the bar's actions are without hover, have it.
+  await page.locator(pinned('note')).getByRole('button', { name: 'More for Note' }).tap();
+  await expect(page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem', { name: 'Open in full screen' })).toBeHidden();
+  await page.keyboard.press('Escape');
+  await titleButton(page).tap();
+  await expect(sheet(page)).toBeVisible();
+  await expect(fullButton(page)).toBeHidden();
+  const normal = (await sheet(page).boundingBox())!;
+  await page.goto('/widget/note?full');
+  await expect(sheet(page)).toBeVisible();
+  await expect(leaveButton(page)).toBeHidden();
+  await expect.poll(async () => (await sheet(page).boundingBox())!).toEqual(normal);
 });
 
 test('Share pressed in the sheet opens one share window over it, loads the lists once, and closing it gives the sheet back', async ({ world }) => {

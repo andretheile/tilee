@@ -42,7 +42,8 @@ const USAGE = `Usage: bin/board <command>
   data get <widget>            Print the widget's data as JSON
                                <widget> may be @owner/name, a widget someone shares with the user:
                                the assistant in a chat reads it, and changes it when shared to edit
-  widgets                      List the widgets: title, whether they are on the board, who sees them
+  widgets                      List the widgets: title, whether they are on the board and in which
+                               folder, who sees them
   now                          List the Now zone
   now set <widget> --reason "<text>" --until <time> [--first]
                                Put a widget into the Now zone, or change its entry. <time> is an ISO
@@ -860,73 +861,87 @@ function validateBoard(widgets, problems, advice) {
   }
 
   const pinned = b.pinned === undefined ? [] : b.pinned;
-  if (!Array.isArray(pinned)) { bad('"pinned" must be an array'); return { placed, tiles: [], mainOf: new Map() }; }
-  const { tiles, mainOf } = checkTiles(pinned, 'pinned', known, bad, true);
-  // Every widget the board names, a main tile's sub-tiles too: none of them is "not shown".
+  if (!Array.isArray(pinned)) { bad('"pinned" must be an array'); return { placed, tiles: [], folderOf: new Map() }; }
+  const { tiles, folderOf } = checkTiles(pinned, 'pinned', known, bad, true);
+  // Every widget the board names, the tiles of its folders too: none of them is "not shown".
   for (const p of pinned) {
-    if (!isObj(p) || typeof p.widget !== 'string') continue;
-    placed.add(p.widget);
-    if (Array.isArray(p.subTiles)) for (const s of p.subTiles) if (isObj(s) && typeof s.widget === 'string') placed.add(s.widget);
+    if (!isObj(p)) continue;
+    if (p.folder !== undefined) {
+      if (Array.isArray(p.subTiles)) for (const s of p.subTiles) if (isObj(s) && typeof s.widget === 'string') placed.add(s.widget);
+    } else if (typeof p.widget === 'string') placed.add(p.widget);
   }
-  return { placed, tiles, mainOf };
+  return { placed, tiles, folderOf };
 }
 
-// The rules of a tile and of a main tile's sub-tiles, as the hub has
-// them (hub/src/validate.ts; runner/test/board-tiles.test.ts holds the two together): what the hub
-// refuses is an error here, what it ignores with a warning is a warning here.
+// The rules of a tile and of a folder, as the hub has them (hub/src/validate.ts;
+// runner/test/board-tiles.test.ts holds the two together): what the hub refuses is an error here,
+// what it ignores with a warning is a warning here.
 const BOARD_MAX_TILES = 200;
 const TILE_MAX_Y = 10000;
 const TILE_MAX_H = 48;
 const GROUP_TITLE_MAX = 60;
 const TILE_FIELDS = ['widget', 'x', 'y', 'w', 'h'];
-const MAIN_TILE_FIELDS = [...TILE_FIELDS, 'groupTitle', 'subMode', 'subTiles'];
-const MAIN_ONLY = ['groupTitle', 'subMode', 'subTiles'];
+const FOLDER_FIELDS = ['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'subTiles'];
+const FOLDER_SHAPE = '{ "folder": "<key>", "groupTitle": "<its name>", "cover": "<one of its tiles>", "x", "y", "w", "h", "subTiles": [<its tiles>] }';
 
 /**
- * Tiles of "pinned" or "page.pinned": known widgets, integers on the grid, each once, no overlaps. On
- * the board (`mainTiles`) a tile may be a main tile with sub-tiles on a grid of their own, one level
- * deep; they count with the tiles, and a widget is there once, as a tile or as a sub-tile.
+ * Entries of "pinned" or "page.pinned": known widgets, integers on the grid, each once, no overlaps.
+ * On the board (`folders`) an entry may be a folder, whose tiles are on a grid of their own with the
+ * same rules and hold no folder; they count with the tiles, and a widget is there once, on its own or
+ * in one folder.
  */
-function checkTiles(list, where, known, bad, mainTiles = false) {
+function checkTiles(list, where, known, bad, folders = false) {
   const zone = where === 'pinned' ? 'board' : 'page';
   const tiles = [];
-  /** The main tile of each sub-tile, for "bin/board widgets". */
-  const mainOf = new Map();
+  /** The folder (its key) each tile of a folder is in, for "bin/board widgets". */
+  const folderOf = new Map();
   // Counted first, valid or not, as the hub counts them.
-  const subCount = mainTiles ? list.reduce((n, p) => n + (isObj(p) && Array.isArray(p.subTiles) ? p.subTiles.length : 0), 0) : 0;
+  const subCount = folders ? list.reduce((n, p) => n + (isObj(p) && Array.isArray(p.subTiles) ? p.subTiles.length : 0), 0) : 0;
   if (list.length + subCount > BOARD_MAX_TILES) {
-    bad(`"${where}" has ${list.length + subCount} tiles${subCount ? ' including sub-tiles' : ''}, and a ${zone} has at most ${BOARD_MAX_TILES}, one per widget: the hub does not lay it out until it has no more`);
-    return { tiles, mainOf };
+    bad(`"${where}" has ${list.length + subCount} tiles${subCount ? ' including the tiles of folders' : ''}, and a ${zone} has at most ${BOARD_MAX_TILES}, one per widget: the hub does not lay it out until it has no more`);
+    return { tiles, folderOf };
   }
   /** Where each widget was named first: only by a tile the hub shows, as the hub names it. */
   const seen = new Map();
+  /** Where each folder's key was named first. */
+  const keys = new Map();
+  /** A place's own checks: null when it is none the hub reads. */
+  const placeOf = (p, at, what) => {
+    const nums = ['x', 'y', 'w', 'h'];
+    const wrong = nums.filter((k) => !isInt(p[k]));
+    if (wrong.length) { bad(`${at} (${what}): ${wrong.join(', ')} must be ${wrong.length > 1 ? 'integers' : 'an integer'}`); return null; }
+    if (p.x < 0 || p.y < 0 || p.w < 1 || p.h < 1) { bad(`${at} (${what}): x and y must be 0 or more, w and h 1 or more`); return null; }
+    if (p.x + p.w > GRID_COLUMNS) { bad(`${at} (${what}): x + w is ${p.x + p.w}; it must be at most ${GRID_COLUMNS}`); return null; }
+    if (p.y > TILE_MAX_Y || p.h > TILE_MAX_H) { bad(`${at} (${what}): y must be at most ${TILE_MAX_Y} and h at most ${TILE_MAX_H}`); return null; }
+    return { x: p.x, y: p.y, w: p.w, h: p.h };
+  };
   /** A tile's own checks: its five fields, or null when it is not a tile the hub reads. */
   const fieldsOf = (p, at, fields) => {
     if (!isObj(p) || typeof p.widget !== 'string') { bad(`${at} needs "widget"`); return null; }
-    const nums = ['x', 'y', 'w', 'h'];
-    const wrong = nums.filter((k) => !isInt(p[k]));
-    if (wrong.length) { bad(`${at} (${p.widget}): ${wrong.join(', ')} must be ${wrong.length > 1 ? 'integers' : 'an integer'}`); return null; }
-    if (p.x < 0 || p.y < 0 || p.w < 1 || p.h < 1) { bad(`${at} (${p.widget}): x and y must be 0 or more, w and h 1 or more`); return null; }
-    if (p.x + p.w > GRID_COLUMNS) { bad(`${at} (${p.widget}): x + w is ${p.x + p.w}; it must be at most ${GRID_COLUMNS}`); return null; }
-    if (p.y > TILE_MAX_Y || p.h > TILE_MAX_H) { bad(`${at} (${p.widget}): y must be at most ${TILE_MAX_Y} and h at most ${TILE_MAX_H}`); return null; }
+    const place = placeOf(p, at, p.widget);
+    if (!place) return null;
     // A reference that is not one, or a name that is no widget's, is no tile the hub shows: said in the
     // words check has always used for them (an invalid reference, an unknown widget), and named nowhere.
     if (p.widget.startsWith('@') ? !REF_RE.test(p.widget) : !NAME_RE.test(p.widget)) { bad(`${at}: ${entryProblem(p.widget, known)}`); return null; }
     for (const key of Object.keys(p)) {
-      if (fields.includes(key)) continue;
-      const why = !MAIN_ONLY.includes(key) ? '' : zone === 'page' ? ' (the page has no sub-tiles)' : ' (sub-tiles are one level deep)';
-      bad(`${at}.${key} is not a field of a tile and is ignored${why}`, 'warning');
+      if (fields.includes(key) || key.startsWith('$')) continue;
+      bad(`${at}.${key} is not a field of a tile and is ignored`, 'warning');
     }
-    return { widget: p.widget, x: p.x, y: p.y, w: p.w, h: p.h, at };
+    return { widget: p.widget, ...place, at };
   };
   /**
    * Whether the hub shows `tile` beside the tiles of `shown` (its own grid), in the hub's order: one
    * over an earlier shown tile is not shown, and only a tile that is shown names its widget, so that
    * "pinned twice" blames the tile the hub leaves out.
    */
-  const shows = (tile, shown, label) => {
+  const overlapping = (tile, shown, label) => {
     const clash = shown.find((o) => tile.x < o.x + o.w && o.x < tile.x + tile.w && tile.y < o.y + o.h && o.y < tile.y + tile.h);
-    if (clash) { bad(`${label} tiles "${clash.widget}" (${clash.at}) and "${tile.widget}" (${tile.at}) overlap`); return false; }
+    // Only the board's own list holds folders; elsewhere every entry is a tile.
+    if (clash) bad(`${label} ${label === 'pinned' ? 'entries' : 'tiles'} "${clash.widget || clash.folder}" (${clash.at}) and "${tile.widget || tile.folder}" (${tile.at}) overlap`);
+    return Boolean(clash);
+  };
+  const shows = (tile, shown, label) => {
+    if (overlapping(tile, shown, label)) return false;
     const first = seen.get(tile.widget);
     if (first !== undefined) {
       bad(`${tile.at}: "${tile.widget}" is pinned twice (also ${first}); a widget has one tile on the ${zone}, so the hub does not lay out the ${zone} until it is there once`);
@@ -938,36 +953,69 @@ function checkTiles(list, where, known, bad, mainTiles = false) {
     shown.push(tile);
     return true;
   };
+  /** A folder of the board: its key, place, name, cover and tiles, as the hub reads them. */
+  const folderEntry = (p, at, shownHere) => {
+    const notShown = (message) => { bad(`${message}; the folder is not shown`); return null; };
+    if (p.widget !== undefined) return notShown(`${at} has both "folder" and "widget", and an entry is a tile or a folder`);
+    if (typeof p.folder !== 'string' || !NAME_RE.test(p.folder)) return notShown(`${at}.folder must be a folder's key (lowercase letters, digits and hyphens, at most 40 characters)`);
+    const key = p.folder;
+    const place = placeOf(p, at, key);
+    if (!place) return null;
+    tiles.push({ ...p, index: tiles.length });
+    for (const field of Object.keys(p)) if (!FOLDER_FIELDS.includes(field) && !field.startsWith('$')) bad(`${at}.${field} is not a field of a folder and is ignored`, 'warning');
+    const folder = { folder: key, ...place, at };
+    if (overlapping(folder, shownHere, where)) return null;
+    if (keys.has(key)) return notShown(`${at} is the folder "${key}" again (also ${keys.get(key)}), and a key names one folder`);
+    if (!Array.isArray(p.subTiles)) return notShown(`${at}.subTiles must be the list of the folder's tiles`);
+    keys.set(key, at);
+    const subsShown = [];
+    p.subTiles.forEach((s, j) => {
+      const subAt = `${at}.subTiles[${j}]`;
+      if (isObj(s) && s.folder !== undefined) { bad(`${subAt} is a folder, and a folder holds tiles, never a folder; it is not shown`); return; }
+      if (isObj(s) && typeof s.widget === 'string') folderOf.set(s.widget, key);
+      const sub = fieldsOf(s, subAt, TILE_FIELDS);
+      if (sub) shows(sub, subsShown, `${at}.subTiles`);
+    });
+    if (subsShown.length === 0) return notShown(`${at} ("${key}") has no tile that is shown, and a folder holds at least one`);
+    let named = false;
+    if (p.groupTitle !== undefined) {
+      if (typeof p.groupTitle === 'string' && p.groupTitle.trim().length >= 1 && p.groupTitle.trim().length <= GROUP_TITLE_MAX) named = true;
+      else bad(`${at}.groupTitle must be a text of 1 to ${GROUP_TITLE_MAX} characters, the folder's name; it is ignored`, 'warning');
+    }
+    if (p.cover !== undefined) {
+      if (typeof p.cover === 'string' && subsShown.some((t) => t.widget === p.cover)) named = true;
+      else bad(`${at}.cover must name one of the folder's tiles; it is ignored, and the page makes the folder's cover`, 'warning');
+    }
+    if (!named) bad(`${at} ("${key}") has neither "groupTitle" nor "cover"; its key stands in for its name`, 'warning');
+    shownHere.push(folder);
+    return { ...folder, subs: subsShown };
+  };
   const shownHere = [];
+  const shownFolders = [];
   list.forEach((p, i) => {
     const at = `${where}[${i}]`;
-    const tile = fieldsOf(p, at, mainTiles ? MAIN_TILE_FIELDS : TILE_FIELDS);
+    if (isObj(p) && p.folder !== undefined) {
+      if (!folders) { bad(`${at} is a folder, and the page has none: it shows each tile on its own; it is not shown`); return; }
+      const folder = folderEntry(p, at, shownHere);
+      if (folder) shownFolders.push(folder);
+      return;
+    }
+    // The shape from before folders: a tile with "subTiles". The hub shows the tile alone.
+    const old = folders && isObj(p) && p.subTiles !== undefined;
+    const tile = fieldsOf(p, at, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : TILE_FIELDS);
     if (!tile) return;
     // Free places are looked for beside every tile with a place, shown or not.
     tiles.push({ ...p, index: i });
-    if (!shows(tile, shownHere, where) || !mainTiles) return;
-    // A wrong title or way of showing is ignored with a warning; the tile and its sub-tiles stay. Both
-    // belong to a main tile: without a list of sub-tiles they are ignored with a warning as well.
-    const listed = Array.isArray(p.subTiles) && p.subTiles.length > 0;
-    const noList = p.subTiles === undefined || (Array.isArray(p.subTiles) && p.subTiles.length === 0);
-    for (const field of ['groupTitle', 'subMode']) {
-      const value = p[field];
-      if (value === undefined || !(listed || noList)) continue;
-      if (noList) bad(`${at}.${field} is read only on a main tile, one with sub-tiles; it is ignored`, 'warning');
-      else if (field === 'groupTitle' && !(typeof value === 'string' && value.trim().length >= 1 && value.trim().length <= GROUP_TITLE_MAX)) {
-        bad(`${at}.groupTitle must be a text of 1 to ${GROUP_TITLE_MAX} characters, the topic's name; it is ignored`, 'warning');
-      } else if (field === 'subMode' && value !== 'drill' && value !== 'tabs') bad(`${at}.subMode must be "drill" or "tabs"; it is ignored`, 'warning');
-    }
-    if (p.subTiles === undefined) return;
-    if (!Array.isArray(p.subTiles)) { bad(`${at}.subTiles must be an array of tiles; its sub-tiles are not shown`); return; }
-    const subsShown = [];
-    p.subTiles.forEach((s, j) => {
-      if (isObj(s) && typeof s.widget === 'string') mainOf.set(s.widget, p.widget);
-      const sub = fieldsOf(s, `${at}.subTiles[${j}]`, TILE_FIELDS);
-      if (sub) shows(sub, subsShown, `${at}.subTiles`);
-    });
+    if (old) bad(`${at} ("${tile.widget}") has "widget" and "subTiles", which no entry has: tiles that belong together are a folder, ${FOLDER_SHAPE}, with "${tile.widget}" among its tiles; until then "${tile.widget}" shows alone and its other tiles do not`);
+    shows(tile, shownHere, where);
   });
-  return { tiles, mainOf };
+  // A folder's key is a tile's name only when that tile is in the folder.
+  for (const folder of shownFolders) {
+    if (seen.has(folder.folder) && !folder.subs.some((t) => t.widget === folder.folder)) {
+      bad(`${folder.at}.folder is "${folder.folder}", the name of a tile outside it, and a folder's key names a tile only when that tile is in it; the folder is not shown`);
+    }
+  }
+  return { tiles, folderOf };
 }
 
 // A board entry names a widget folder in this workspace, or a widget someone else shares
@@ -1130,7 +1178,7 @@ function validateLocal() {
   const sites = checkSites(lint);
   const board = validateBoard(widgets, problems, lint);
   validateTheme(problems);
-  return { problems, lint, widgets, sites, tiles: board ? board.tiles : [], pinned: board ? board.placed : null, mainOf: board ? board.mainOf : new Map() };
+  return { problems, lint, widgets, sites, tiles: board ? board.tiles : [], pinned: board ? board.placed : null, folderOf: board ? board.folderOf : new Map() };
 }
 
 /** Widgets that are neither pinned nor in the Now zone (`nowNames`: null when the hub could not say). */
@@ -1603,9 +1651,9 @@ async function widgets(extra) {
     const b = JSON.parse(fs.readFileSync(path.join(ROOT, 'board.json'), 'utf8'));
     if (isObj(b) && Array.isArray(b.pinned)) {
       for (const p of b.pinned) {
-        if (isObj(p) && typeof p.widget === 'string' && p.widget.startsWith('@')) pinnedRefs.push(p.widget);
-        // A main tile's sub-tiles are on the board too.
-        if (isObj(p) && Array.isArray(p.subTiles)) for (const s of p.subTiles) if (isObj(s) && typeof s.widget === 'string' && s.widget.startsWith('@')) pinnedRefs.push(s.widget);
+        if (isObj(p) && p.folder === undefined && typeof p.widget === 'string' && p.widget.startsWith('@')) pinnedRefs.push(p.widget);
+        // A folder's tiles are on the board too.
+        if (isObj(p) && p.folder !== undefined && Array.isArray(p.subTiles)) for (const s of p.subTiles) if (isObj(s) && typeof s.widget === 'string' && s.widget.startsWith('@')) pinnedRefs.push(s.widget);
       }
     }
   } catch { /* check reports a broken board.json */ }
@@ -1630,7 +1678,7 @@ async function widgets(extra) {
   else {
     const rows = local.widgets.map((name) => {
       const where = [];
-      if (local.pinned && local.pinned.has(name)) where.push(local.mainOf.has(name) ? `pinned as a sub-tile of "${local.mainOf.get(name)}"` : 'pinned');
+      if (local.pinned && local.pinned.has(name)) where.push(local.folderOf.has(name) ? `pinned in the folder "${local.folderOf.get(name)}"` : 'pinned');
       if (inNow.has(name)) where.push(`in Now until ${inNow.get(name).until}`);
       const place = where.length ? where.join(', ') : now ? 'not on the board' : 'not pinned';
       const audience = audiences ? describeAudience(audiences[name]) : '';
@@ -1657,7 +1705,7 @@ async function widgets(extra) {
       }
     }
     const describe = (r) => {
-      const where = inNow.has(r) ? 'in Now' : local.mainOf.has(r) ? `a sub-tile of "${local.mainOf.get(r)}"` : 'pinned';
+      const where = inNow.has(r) ? 'in Now' : local.folderOf.has(r) ? `in the folder "${local.folderOf.get(r)}"` : 'pinned';
       const right = !access ? '' : access.get(r) === 'edit' ? '; its data can be changed in a chat' : access.has(r) ? '; view only' : '; not shared with the user';
       return `${r} (${where}${right})`;
     };

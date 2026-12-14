@@ -16,13 +16,14 @@ import { runChecks } from './checks.mjs';
 
 const ENDED = ['done', 'failed', 'cancelled'];
 
-/** The names of every tile placed on a board, sub-tiles included. */
+/** The names of every tile placed on a board, the tiles of its folders included, and each folder as `folder:<key>`. */
 export function pinnedNames(pinned) {
   const out = new Set();
   const walk = (value) => {
     if (Array.isArray(value)) value.forEach(walk);
     else if (value && typeof value === 'object') {
       if (typeof value.widget === 'string') out.add(value.widget);
+      if (typeof value.folder === 'string') out.add(`folder:${value.folder}`);
       Object.values(value).forEach(walk);
     }
   };

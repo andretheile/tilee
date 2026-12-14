@@ -465,34 +465,12 @@ export const TryIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Stacked tiles: a main tile bundle with sub-tiles. */
-export const LayersIcon = (p: IconProps) => (
+/** Stacked tiles: a folder. */
+export const FolderIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m8 2.5 5.5 3L8 8.5 2.5 5.5 8 2.5Z" />
     <path d="m2.5 8.5 5.5 3 5.5-3" />
     <path d="m2.5 11.25 5.5 3 5.5-3" />
-  </Svg>
-);
-
-export const ChevronRightIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M6.25 4 10.25 8l-4 4" />
-  </Svg>
-);
-
-/** In-place tabbed view for a tile bundle. */
-export const TabsIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.25" y="3.25" width="11.5" height="9.5" rx="1.5" />
-    <path d="M2.25 6.5h11.5M6.75 3.25V6.5M10.5 3.25V6.5" />
-  </Svg>
-);
-
-/** Move a sub-tile back out to the main board. */
-export const UnbundleIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 11.75V3.5M4.75 6.75 8 3.5l3.25 3.25" />
-    <path d="M3 12.5h10" />
   </Svg>
 );
 
@@ -509,6 +487,20 @@ export const SettingsIcon = (p: IconProps) => (
 export const LeaveIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 11 11 5M6.25 5H11v4.75" />
+  </Svg>
+);
+
+/** An opened tile made as large as the window: four corners pointing out. */
+export const ExpandIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.25 6V2.25H6M10 2.25h3.75V6M13.75 10v3.75H10M6 13.75H2.25V10" />
+  </Svg>
+);
+
+/** Its normal size again: four corners pointing in. */
+export const ShrinkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 2.25V6H2.25M13.75 6H10V2.25M10 13.75V10h3.75M2.25 10H6v3.75" />
   </Svg>
 );
 
