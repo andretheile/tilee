@@ -143,6 +143,8 @@ import {
   type PreparedOffer,
   type TakeRequest,
   type TakeResponse,
+  type TileUpdate,
+  type TileUpdateRequest,
   LIBRARY_CONSENT_VERSION,
   SECRET_VALUE_MAX_BYTES,
 } from '@tilee/hub/shared';
@@ -3710,6 +3712,31 @@ export class BoardClient implements DataSource {
       // The packages of a project are installed first, for up to the hub's twenty minutes.
       const wait = res.project === 'installing' ? 22 * 60_000 : 75_000;
       return await this.#outcomeOf(res.trigger, wait, () => ({ id: res.trigger, type: 'library-take', ok: false, message: '', entry: id }));
+    } finally {
+      this.#set({ taking: null });
+    }
+  }
+
+  /** What an update of a taken tile to the newest version of its source changes; the hub asks the workspace for the tile as it is now. */
+  tileUpdate(widget: string, lang: Language): Promise<TileUpdate> {
+    return this.#call<TileUpdate>('GET', `/api/library/updates/${encodeURIComponent(widget)}?lang=${lang}`, undefined, false);
+  }
+
+  /**
+   * The person's yes to an update of a taken tile, naming what the dialog showed; resolves with how it
+   * went, as a take does. It counts as a take: one at a time.
+   */
+  async updateTile(widget: string, body: TileUpdateRequest, lang: Language, onProject?: (project: 'installing' | 'there') => void): Promise<TriggerOutcome> {
+    // i18n-ignore: never shown, take_pending has the page's sentence
+    if (this.#state.taking !== null) throw new HubError('a take is under way', 'take_pending', 409);
+    this.#set({ taking: widget });
+    try {
+      const res = await this.#call<TakeResponse>('POST', `/api/library/updates/${encodeURIComponent(widget)}?lang=${lang}`, body, false);
+      if (res.project) onProject?.(res.project);
+      const wait = res.project === 'installing' ? 22 * 60_000 : 75_000;
+      const outcome = await this.#outcomeOf(res.trigger, wait, () => ({ id: res.trigger, type: 'library-update', ok: false, message: '', widget }));
+      if (outcome.ok) void this.refreshBoard();
+      return outcome;
     } finally {
       this.#set({ taking: null });
     }

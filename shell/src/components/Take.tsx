@@ -24,6 +24,7 @@ import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
 import { joinAnd } from './Tile.tsx';
+import { onBoardLine } from './TileUpdate.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
 /** What a take is for: put it on the board as it is, or start from it with the builder. */
@@ -83,7 +84,7 @@ export function othersPageSentence(name: string): string {
  * The same for an idea of a gallery: its page was written by someone outside
  * this server, by the name they gave or by none.
  */
-function outsidePageSentence(credit: string): string {
+export function outsidePageSentence(credit: string): string {
   return credit
     ? t('{name}, outside this server, wrote this tile’s page, and a tile’s page can pass on what you put into it.', { name: credit })
     : t('Someone outside this server wrote this tile’s page, and a tile’s page can pass on what you put into it.');
@@ -299,6 +300,12 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
             <p className="dialog-lead" data-testid="take-sentence">
               {entry.gallery ? outsidePageSentence(entry.by.name) : othersPageSentence(entry.by.name)}
             </p>
+            {entry.onBoard && entry.onBoard.length > 0 && (
+              // Taking it again makes a second tile beside the one there; an update is in that tile's menu.
+              <p className="dialog-lead" data-testid="take-on-board">
+                {entry.onBoard.map((tile) => onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)).join(' · ')}
+              </p>
+            )}
             {madeForPeople(entry.files) && (
               <p className="dialog-lead" data-testid="take-people">
                 {t('It is made to know the people you share it with. It learns nothing of them unless you switch that on when you share it, and each of them agrees.')}
@@ -386,7 +393,7 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
  * script, with the same parts as a request in Settings, Projects. `gallery` is the gallery's host
  * ('' for the product's own gallery), null for an entry of this server.
  */
-function ProjectPart({ project, by, gallery }: { project: EntryProjectView; by: string; gallery: string | null }) {
+export function ProjectPart({ project, by, gallery }: { project: EntryProjectView; by: string; gallery: string | null }) {
   return (
     <section className="share-section take-project" aria-labelledby="take-project" data-testid="take-project">
       <h3 id="take-project" className="share-heading">
