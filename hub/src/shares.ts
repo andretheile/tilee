@@ -20,6 +20,7 @@
 // Events about a widget go only to the users and page streams that check admits at the moment of
 // sending; a share that ends therefore ends its events at once.
 
+import { noticesChanged } from './notices.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { shownRevision } from './given-files.ts';
 import { assetUrl, pageWidgetUrl, sharedWidgetUrl, type HubContext, type ServerParts } from './context.ts';
@@ -347,7 +348,11 @@ export function pageChanged(ctx: HubContext, owner: string): void {
 
 /** Tells the users in `users` that what is shared with them changed. */
 export function notifyShared(ctx: HubContext, users: Iterable<string>): void {
-  for (const user of new Set(users)) ctx.bus.publish(user, { event: 'shared', data: {} });
+  for (const user of new Set(users)) {
+    ctx.bus.publish(user, { event: 'shared', data: {} });
+    // A share that began or ended, a list one was put on or taken off: a notice of theirs.
+    noticesChanged(ctx.bus, user);
+  }
 }
 
 /** Tells a user that their own audiences or lists changed. */

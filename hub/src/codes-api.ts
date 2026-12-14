@@ -12,6 +12,7 @@
 //
 // Nothing a path answers says whether an address has an account, before the right code: codes.ts.
 
+import { noticesChanged } from './notices.ts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -644,6 +645,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       if (stored.reason === 'address_taken') return apiError(c, 409, 'address_taken', 'this address belongs to another account');
       return apiError(c, 403, 'not_a_person', 'only a person has an address');
     }
+    // The nudge to add an address goes.
+    noticesChanged(ctx.bus, found.person);
     // The earlier address hears of the change, with the new one hidden.
     const previous = stored.previous;
     if (previous && previous.lookup !== address.lookup) {

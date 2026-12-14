@@ -16,6 +16,7 @@
 // when it connects. The time starts when the hub learns that the agent is signed in, at the end of a
 // guided sign-in (hub.ts) or with the runner's report below.
 
+import { noticesChanged } from './notices.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -242,7 +243,11 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       changed = true;
       if (chosen.takeover && chosen.from) server.chat.agentTookOver(user, chosen.from, chosen.to);
     }
-    if (changed) bus.publish(user, { event: 'agents', data: {} });
+    if (changed) {
+      bus.publish(user, { event: 'agents', data: {} });
+      // A sign-in that ends soon, or ended, is a notice.
+      noticesChanged(bus, user);
+    }
     if (listsChanged) bus.publish(user, { event: 'models', data: {} });
     // Whether an account's AI was ever connected, for the administrators' list.
     if (Object.values(agents).some((state) => state?.installed && state.signedIn === true)) server.onboarding.agentReported(user);

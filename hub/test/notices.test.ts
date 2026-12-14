@@ -1,0 +1,265 @@
+// The notices panel, the hub's part: the list computed from the records (each kind appears with its
+// record and goes with it), what an account saw and dismissed, the 30 days of New entries, the
+// administrator's group for administrators alone, the keys of another account refused, the session
+// alone, and the `notices` event where a record changes.
+
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Notice, NoticesResponse } from '../src/shared/types.ts';
+import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { createWorld, REPORT, type World } from './world.ts';
+
+afterAll(removeTempDirs);
+
+let world: World;
+const DAY = 24 * 60 * 60 * 1000;
+const iso = (offset = 0) => new Date(Date.now() + offset).toISOString();
+
+beforeEach(async () => {
+  world = await createWorld({ routineTickMs: 0, jobSweepMs: 0, config: { admins: ['alice'] } });
+  for (const handle of ['alice', 'bob', 'carol']) world.addUser(handle);
+});
+afterEach(() => world.close());
+
+const db = () => world.hub.context.server!.db;
+const run = (sql: string, ...args: (string | number | null)[]) => db().prepare(sql).run(...args);
+
+async function notices(as = 'bob'): Promise<Notice[]> {
+  const res = await world.api<NoticesResponse>('GET', '/api/notices', { as });
+  expect(res.status, res.text).toBe(200);
+  return res.body.notices;
+}
+const kinds = async (as = 'bob') => (await notices(as)).map((n) => n.kind).sort();
+const byKind = async (kind: string, as = 'bob') => (await notices(as)).filter((n) => n.kind === kind);
+
+async function upload(handle: string, files: Record<string, string> = boardFiles()): Promise<void> {
+  for (const view of ['published', 'draft']) {
+    const res = await world.api('PUT', `/api/workspace/snapshot/${view}`, { token: handle, body: { commit: 'abc1234', files } });
+    expect(res.status, res.text).toBe(200);
+  }
+}
+
+/** alice makes a list with bob on it and shares her tile `notes` with it. */
+async function shareNotes(): Promise<string> {
+  await upload('alice');
+  const list = await world.api<{ id: string }>('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } });
+  expect(list.status).toBe(201);
+  expect((await world.api('PUT', `/api/lists/${list.body.id}/members/bob`, { as: 'alice' })).status).toBe(200);
+  expect((await world.api('PUT', '/api/shares/notes', { as: 'alice', body: { lists: [{ id: list.body.id }], instance: false } })).status).toBe(200);
+  return list.body.id;
+}
+
+describe('the list', () => {
+  it('is empty for an account with nothing going on, and only a session reads it', async () => {
+    expect(await notices()).toEqual([]);
+    const token = await world.api('GET', '/api/notices', { token: 'bob' });
+    expect(token.status).toBe(403);
+    expect((await world.api('GET', '/api/notices')).status).toBe(401);
+  });
+
+  it('a tile shared with the account and the list it was put on are New, unread and dismissable, and go with their records', async () => {
+    const list = await shareNotes();
+    const entries = await notices();
+    const share = entries.find((n) => n.kind === 'share')!;
+    expect(share).toMatchObject({ key: 'share:alice/notes', group: 'new', unread: true, dismissable: true, ref: '@alice/notes', owner: { id: 'alice', name: 'Alice Example' }, tile: { widget: 'notes', title: 'Notes' } });
+    expect(entries.find((n) => n.kind === 'list')).toMatchObject({ key: `list:${list}`, group: 'new', unread: true, name: 'Family', owner: { id: 'alice' } });
+    // Nobody else hears of it, and the owner neither.
+    expect(await kinds('carol')).toEqual([]);
+    expect((await kinds('alice')).includes('share')).toBe(false);
+    // The share ends: the entry goes; bob leaves the list: that one too.
+    expect((await world.api('PUT', '/api/shares/notes', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
+    expect(await kinds()).toEqual(['list']);
+    expect((await world.api('DELETE', `/api/lists/${list}/members/bob`, { as: 'alice' })).status).toBe(200);
+    expect(await kinds()).toEqual([]);
+  });
+
+  it('a share from before shares kept a time is no news, and one with everyone is news only to accounts older than it', async () => {
+    await shareNotes();
+    run('UPDATE audience_lists SET shared_at = NULL');
+    expect(await kinds()).toEqual(['list']);
+    expect((await world.api('PUT', '/api/shares/notes', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
+    expect((await byKind('share', 'carol')).map((n) => n.key)).toEqual(['share:alice/notes']);
+    // An account made after the share does not count it as news.
+    world.addUser('dora');
+    run("UPDATE users SET created_at = ? WHERE id = 'dora'", iso(DAY));
+    expect(await byKind('share', 'dora')).toEqual([]);
+  });
+
+  it('routines: a proposal and a question for more wait, a run that failed is a problem; each goes with its record', async () => {
+    const insert = (id: string, approved: number, extra = '') =>
+      run(
+        `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, wants_writes, last_run) VALUES (?, 'bob', ?, 'p', '{"kind":"daily","time":"07:00"}', 1, 0, ?, ?, ?, ?)`,
+        id,
+        `Routine ${id}`,
+        iso(),
+        approved,
+        extra === 'wants' ? '["notes"]' : '[]',
+        extra === 'failed' ? JSON.stringify({ at: '2026-12-01T07:00:00.000Z', ok: false, run: 'run_1', message: 'It broke.' }) : null,
+      );
+    insert('rt_proposed00000', 0);
+    insert('rt_wants00000000', 1, 'wants');
+    insert('rt_failed0000000', 1, 'failed');
+    const entries = await notices();
+    expect(entries.filter((n) => n.group === 'waiting').map((n) => n.key).sort()).toEqual(['routine-wants:rt_wants00000000', 'routine:rt_proposed00000']);
+    expect(entries.find((n) => n.kind === 'routine-wants')).toMatchObject({ writes: ['notes'], onEvent: false, tell: [], dismissable: false });
+    expect(entries.find((n) => n.kind === 'routine-failed')).toMatchObject({ group: 'problems', key: 'routine-failed:rt_failed0000000:2026-12-01T07:00:00.000Z', message: 'It broke.', skipped: null });
+    expect(entries.every((n) => n.unread === undefined)).toBe(true);
+    run("UPDATE routines SET approved = 1 WHERE id = 'rt_proposed00000'");
+    run("UPDATE routines SET wants_writes = '[]' WHERE id = 'rt_wants00000000'");
+    run(`UPDATE routines SET last_run = '{"at":"2026-12-02T07:00:00.000Z","ok":true,"run":"run_2"}' WHERE id = 'rt_failed0000000'`);
+    expect(await kinds()).toEqual([]);
+  });
+
+  it('jobs: a finished run is New, a failed one a problem, a request waits; putting away, a newer run and 24 hours end them', async () => {
+    const job = (id: string, state: string, startedAt: string) =>
+      run("INSERT INTO jobs (id, user_id, widget, job, state, message, started_at, ended_at, limit_ms) VALUES (?, 'bob', 'todo', ?, ?, 'Done or not.', ?, ?, 60000)", id, `job-${id}`, state, startedAt, startedAt);
+    job('a', 'done', iso(-60_000));
+    job('b', 'failed', iso(-60_000));
+    run("INSERT INTO job_requests (id, user_id, run_id, widget, job, state, created_at, digest, definition) VALUES ('rq', 'bob', 'run_x', 'todo', 'sync', 'waiting', ?, 'd', '{}')", iso(-60_000));
+    const entries = await notices();
+    expect(entries.find((n) => n.kind === 'job-done')).toMatchObject({ key: 'job:a', group: 'new', unread: true, tile: { widget: 'todo', title: null } });
+    expect(entries.find((n) => n.kind === 'job-failed')).toMatchObject({ key: 'job-failed:b', group: 'problems', message: 'Done or not.' });
+    expect(entries.find((n) => n.kind === 'job-request')).toMatchObject({ key: 'job-request:rq', group: 'waiting' });
+    run("UPDATE jobs SET put_away_at = ? WHERE id = 'a'", iso());
+    // A newer run of the failed job ends its problem.
+    run("INSERT INTO jobs (id, user_id, widget, job, state, started_at, limit_ms) VALUES ('c', 'bob', 'todo', 'job-b', 'running', ?, 60000)", iso());
+    run("UPDATE job_requests SET created_at = ? WHERE id = 'rq'", iso(-DAY - 1000));
+    expect(await kinds()).toEqual([]);
+  });
+
+  it('a project of packages, a table the assistant asks for and a tile that must run at home wait', async () => {
+    run("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, body, status, requested_at) VALUES ('pr', 'bob', 'add', 'garmin', 'packages', 'x', '{}', 'pending', ?)", Date.now());
+    run("INSERT INTO assistant_db_grants (user_id, table_name, wants, requested_at) VALUES ('bob', 'expenses', '[\"insert\"]', ?)", iso());
+    const entries = await notices();
+    expect(entries.find((n) => n.kind === 'project-request')).toMatchObject({ key: 'project-request:pr', group: 'waiting', name: 'garmin', change: 'add' });
+    expect(entries.find((n) => n.kind === 'table-grant')).toMatchObject({ group: 'waiting', table: 'expenses' });
+    run("UPDATE project_requests SET status = 'applied'");
+    run("UPDATE assistant_db_grants SET wants = NULL");
+    expect(await kinds()).toEqual([]);
+  });
+
+  it('a refresh that failed or lacked a secret is a problem while the draft has the script', async () => {
+    await upload('bob');
+    const status = (ok: boolean, missing: string[] = []) => JSON.stringify({ ok, lastRun: '2026-12-01T07:00:00.000Z', lastSuccess: null, nextRun: null, message: '', ...(missing.length ? { missingSecrets: missing } : {}) });
+    run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'todo', ?)", status(true, ['WEATHER_KEY']));
+    run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'gone', ?)", status(false));
+    expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo', group: 'problems', tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
+    run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status(true));
+    expect(await byKind('refresh-failed')).toEqual([]);
+  });
+
+  it('the agent sign-in waits from three days before it ends; an offline workspace and one over its allowance are problems', async () => {
+    const report = (expiresAt: string) => ({ agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, expiresAt } } });
+    expect((await world.api('PUT', '/api/workspace/agents', { token: 'bob', body: report(iso(10 * DAY)) })).status).toBe(200);
+    expect(await byKind('signin')).toEqual([]);
+    const soon = iso(2 * DAY);
+    expect((await world.api('PUT', '/api/workspace/agents', { token: 'bob', body: report(soon) })).status).toBe(200);
+    expect(await byKind('signin')).toMatchObject([{ key: `signin:claude:${soon}`, group: 'waiting', agent: 'claude', expiresAt: soon, ended: false }]);
+    run("INSERT INTO workspace_state (user_id, last_seen_at) VALUES ('bob', '2026-12-01T07:00:00.000Z') ON CONFLICT (user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at");
+    world.hub.context.server!.usage.set('bob', { files: 2, database: 0, limit: 1, over: true });
+    const problems = (await notices()).filter((n) => n.group === 'problems');
+    expect(problems.map((n) => n.kind).sort()).toEqual(['storage-over', 'workspace-offline']);
+    expect(problems.find((n) => n.kind === 'workspace-offline')).toMatchObject({ lastSeen: '2026-12-01T07:00:00.000Z' });
+  });
+});
+
+describe('the cost', () => {
+  it('the list of an account with nothing going on takes a known number of statements', async () => {
+    const server = world.hub.context.server!;
+    const prepare = server.db.prepare.bind(server.db);
+    const texts: string[] = [];
+    server.db.prepare = ((sql: string) => {
+      texts.push(sql);
+      return prepare(sql);
+    }) as typeof server.db.prepare;
+    try {
+      const asker = { account: 'bob', person: 'bob', admin: false };
+      server.notices.shown('bob', await server.notices.entries(world.hub.context, asker));
+    } finally {
+      server.db.prepare = prepare;
+    }
+    // 22 at the time of writing: the bound keeps it from growing unnoticed.
+    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(22);
+  });
+});
+
+describe('seen and dismissed', () => {
+  it('seen keys are read, dismissed ones stay away, Waiting and Problems cannot be dismissed, and another account\'s keys are refused', async () => {
+    await shareNotes();
+    run("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved) VALUES ('rt_proposed00000', 'bob', 'Weather keeper', 'p', '{}', 1, 0, ?, 0)", iso());
+    const seen = await world.api<NoticesResponse>('POST', '/api/notices/seen', { as: 'bob', body: { keys: ['share:alice/notes', 'routine:rt_proposed00000', 'share:alice/elsewhere'] } });
+    expect(seen.status, seen.text).toBe(200);
+    expect(seen.body.notices.find((n) => n.kind === 'share')?.unread).toBe(false);
+    expect(seen.body.notices.find((n) => n.kind === 'list')?.unread).toBe(true);
+    // Only the New key is stored; a Waiting one and one that is no entry are left out.
+    expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob' ORDER BY key").all().map((r) => r.key)).toEqual(['share:alice/notes']);
+
+    expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'routine:rt_proposed00000' } })).body.error.code).toBe('not_dismissable');
+    expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'share:alice/elsewhere' } })).status).toBe(404);
+    // carol cannot dismiss or mark bob's entry: it is not one of hers.
+    expect((await world.api('POST', '/api/notices/dismiss', { as: 'carol', body: { key: 'share:alice/notes' } })).status).toBe(404);
+    expect((await world.api('POST', '/api/notices/seen', { as: 'carol', body: { keys: ['share:alice/notes'] } })).status).toBe(200);
+    expect(db().prepare("SELECT COUNT(*) AS n FROM notice_seen WHERE user_id = 'carol'").get()).toEqual({ n: 0 });
+
+    const dismissed = await world.api<NoticesResponse>('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'share:alice/notes' } });
+    expect(dismissed.status).toBe(200);
+    expect(dismissed.body.notices.map((n) => n.kind).sort()).toEqual(['list', 'routine-proposed']);
+    expect((await kinds()).includes('share')).toBe(false);
+    // Twice is once.
+    expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'share:alice/notes' } })).status).toBe(200);
+  });
+
+  it('refuses bodies that are not what it takes', async () => {
+    for (const body of [{}, { keys: 'x' }, { keys: [''] }, { keys: ['x'.repeat(201)] }, { keys: Array.from({ length: 201 }, (_, i) => `k${i}`) }, { keys: [], more: 1 }]) {
+      expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body })).status).toBe(400);
+    }
+    expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { keys: ['x'] } })).status).toBe(400);
+    expect((await world.api('POST', '/api/notices/seen', { token: 'bob', body: { keys: [] } })).status).toBe(403);
+  });
+
+  it('New entries are listed 30 days; rows of entries listed no more go 30 days after they were written, at the next mark', async () => {
+    await shareNotes();
+    expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body: { keys: ['share:alice/notes'] } })).status).toBe(200);
+    run('UPDATE audience_lists SET shared_at = ?', iso(-31 * DAY));
+    run('UPDATE list_members SET added_at = ?', iso(-31 * DAY));
+    expect(await notices()).toEqual([]);
+    run("UPDATE notice_seen SET seen_at = ? WHERE user_id = 'bob'", iso(-31 * DAY));
+    // A dismissed entry still listed keeps its row, however old.
+    run("INSERT INTO notice_seen (user_id, key, dismissed_at) VALUES ('bob', 'update:todo:en_x:v2', ?)", iso(-40 * DAY));
+    expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body: { keys: [] } })).status).toBe(200);
+    expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob'").all().map((r) => r.key)).toEqual([]);
+  });
+
+  it('the rows go with the account, and others\' rows of its shares with it', async () => {
+    await shareNotes();
+    expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body: { keys: ['share:alice/notes'] } })).status).toBe(200);
+    run("INSERT INTO notice_seen (user_id, key, seen_at) VALUES ('alice', 'job:x', ?)", iso());
+    const deleted = world.hub.context.server!.accounts.beginDeletion('alice', { by: 'admin', pageAccounts: 'all' });
+    expect(deleted).toMatchObject({ ok: true });
+    expect(db().prepare("SELECT COUNT(*) AS n FROM notice_seen WHERE user_id = 'bob'").get()).toEqual({ n: 0 });
+    run("DELETE FROM users WHERE id = 'alice'");
+    expect(db().prepare('SELECT COUNT(*) AS n FROM notice_seen').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('the administrator\'s group', () => {
+  it('lists a workspace to remove by hand for an administrator and for no one else', async () => {
+    world.hub.context.server!.accounts.addWorkspaceRemoval({ handle: 'gone', deletedAt: iso(-DAY), until: iso(DAY), reason: 'the provisioner did not answer' });
+    expect(await notices('alice')).toMatchObject([{ key: 'admin-removal:gone', group: 'admin', kind: 'admin-removal', handle: 'gone', dismissable: false }]);
+    expect(await notices('bob')).toEqual([]);
+    world.hub.context.server!.accounts.endWorkspaceRemoval('gone');
+    expect(await notices('alice')).toEqual([]);
+  });
+});
+
+describe('the event', () => {
+  it('goes to the account when a share begins and when a job ends, with nothing in it', async () => {
+    const stream = await world.shell('bob');
+    await shareNotes();
+    await waitFor(() => stream.events.find((e) => e.event === 'notices'));
+    expect(stream.events.find((e) => e.event === 'notices')?.data).toEqual({});
+    const before = stream.events.filter((e) => e.event === 'notices').length;
+    world.hub.context.server!.jobs.putAway('bob', 'none');
+    world.hub.context.server!.jobs.answer('bob', 'none', 'declined');
+    await waitFor(() => (stream.events.filter((e) => e.event === 'notices').length > before ? true : undefined));
+  });
+});

@@ -71,6 +71,7 @@ import { ownSiteInfo, siteProblems } from './site-server.ts';
 import { tilePages } from './tile-libraries.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
+import { registerNoticeRoutes } from './notices-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 
@@ -194,6 +195,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerEmbedRoutes(app, ctx, libraryFinder(ctx));
   // The library and the gallery.
   registerLibraryRoutes(app, ctx);
+  // The notices panel: what waits, what is broken, what is new.
+  registerNoticeRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {

@@ -18,6 +18,7 @@
 // For the owner: GET /api/db, what is in the database (asked of the runner), with the allowance.
 // For the runner: POST /api/workspace/db-answers/:id, the answers, and PUT /api/workspace/usage.
 
+import { noticesChanged } from './notices.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -341,8 +342,11 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, usageSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const beforePresent = server.usage.get(user)?.databasePresent;
+    const before = server.usage.get(user);
+    const beforePresent = before?.databasePresent;
     if (server.usage.set(user, body)) {
+      // Over the allowance is a notice while it lasts.
+      if ((before?.over ?? false) !== body.over) noticesChanged(ctx.bus, user);
       // Once the database appears (or is dropped), drop any cached empty query answers.
       if (beforePresent !== (body.databasePresent !== false)) server.queries.forget(user);
       ctx.bus.publish(user, { event: 'storage', data: {} });

@@ -784,13 +784,14 @@ describe('events', () => {
     const list = await createList('alice', 'Family');
     expect(alice.map((e) => e.event)).toEqual(['shares']);
     await addMember('alice', list, 'bob');
-    expect(bob.map((e) => e.event)).toEqual(['shares', 'shared']);
+    // Being put on a list is a notice too.
+    expect(bob.map((e) => e.event)).toEqual(['shares', 'shared', 'notices']);
     bob.length = 0;
     alice.length = 0;
 
     await share('alice', 'todo', [list]);
     expect(alice).toEqual([{ event: 'shares', data: {} }]);
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     expect(carol).toEqual([]);
     bob.length = 0;
 
@@ -812,7 +813,7 @@ describe('events', () => {
     bob.length = 0;
     // A changed manifest: the list and the board change, so `shared`.
     await upload('alice', 'published', boardFiles({ 'widgets/todo/index.html': '<p>todo v2</p>', 'widgets/todo/widget.json': '{"title":"Shopping"}' }));
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     expect(carol).toEqual([]);
   });
 
@@ -820,8 +821,8 @@ describe('events', () => {
     const bob = listen('bob');
     const carol = listen('carol');
     await share('alice', 'notes', [], true);
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
-    expect(carol).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
+    expect(carol).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     await putData('alice', 'notes', { n: 1 });
     expect(carol.at(-1)).toMatchObject({ event: 'shared-data', data: { ref: '@alice/notes', data: { n: 1 } } });
     await share('alice', 'notes', [], false);
@@ -846,7 +847,7 @@ describe('events', () => {
     const list = await familyWithBob();
     const bob = listen('bob');
     await api('PATCH', `/api/lists/${list}`, { as: 'alice', body: { name: 'Family and friends' } });
-    expect(bob.map((e) => e.event).sort()).toEqual(['shared', 'shares']);
+    expect(bob.map((e) => e.event).sort()).toEqual(['notices', 'shared', 'shares']);
     expect((await sharedList('bob'))[0]?.via).toEqual(['list:Family and friends']);
   });
 });
