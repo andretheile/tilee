@@ -587,8 +587,8 @@ test('the chat\'s focus ring goes around the composer, never on the field inside
   await page.setViewportSize(KEYBOARD);
   await input.focus();
   expect((await ring('.chat-input')).outline, 'no ring on the field').toBe(false);
-  const composer = await ring('.chat-composer');
-  expect(composer.outline || composer.shadow, 'a ring around the composer').toBe(true);
+  // The ring comes with the focus, which the resize for the keyboard can take a moment to settle.
+  await expect.poll(async () => ((c) => c.outline || c.shadow)(await ring('.chat-composer')), { message: 'a ring around the composer' }).toBe(true);
   await page.getByRole('button', { name: 'Back to the board' }).click();
 
   // A wide screen, by the keyboard.
