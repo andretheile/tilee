@@ -19,7 +19,7 @@ import { PreviewFrame } from './Preview.tsx';
 const REASON_MAX = 300;
 
 /** Why the host did not do it, in one sentence with its status; never more of what it said than its own message. */
-function failureText(failure: ProposalFailure): string {
+export function failureText(failure: ProposalFailure): string {
   const status = failure.status ?? '–';
   switch (failure.code) {
     case 'token':

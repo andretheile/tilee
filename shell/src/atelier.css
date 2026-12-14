@@ -195,14 +195,12 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-fg) 12%, transparent);
 }
 
-:root[data-style='atelier'] .button,
-:root[data-style='atelier'] .problems-button {
+:root[data-style='atelier'] .button {
   border-radius: calc(min(var(--board-radius), 12px) * 0.75);
 }
 
 /* Tactile press feedback across controls (a button, never a tile) */
 :root[data-style='atelier'] .button:active:not(:disabled),
-:root[data-style='atelier'] .problems-button:active:not(:disabled),
 :root[data-style='atelier'] .icon-button:active:not(:disabled) {
   transform: scale(0.975);
 }

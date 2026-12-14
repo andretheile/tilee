@@ -9,7 +9,7 @@ import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts'
 import { ROOT } from '../support/hub.ts';
 import { readPng } from '../support/png.ts';
 import { boardFiles, expect, frame, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu, openSetting } from '../support/menu.ts';
+import { chooseInMenu, openSetting, workspaceOffline } from '../support/menu.ts';
 
 // A gradient with soft circles, 1600 by 1000, drawn on a canvas and written by Chrome's JPEG encoder.
 const PICTURE = path.join(ROOT, 'e2e', 'fixtures', 'background.jpg');
@@ -238,7 +238,7 @@ test('the help and the legal texts opened directly show the standard look; the h
 test('the look says why it cannot change while the workspace is offline', async ({ world }) => {
   const { page, runner } = await ready(world, 'off');
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   const dialog = await openSettings(page);
   await expect(dialog.getByText(/Your workspace is offline, so the look cannot be changed now/)).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /^Soft/ })).toBeDisabled();

@@ -1,10 +1,10 @@
 // Routines and widgets, end to end: a routine the agent made for a shared
-// widget waits for the user, asks to write it, the user agrees in the routines panel,
+// widget waits for the user in the notices, asks to write it, the user agrees in the routines panel,
 // and the routine's run may then write it; the tile says which routine keeps it current and runs it. And a narrow tile keeps its title.
 
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, frame, pinned, test } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -39,14 +39,18 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
   expect(await apiCall(page, server, 'POST', '/api/chat/messages', { text: 'Keep the echo current with a routine', conversation: 'builder' })).toBe(202);
   await expect.poll(() => made).toBe(201);
 
-  // An agent's routine is a proposal: the tile says it waits, and cannot run it.
+  // An agent's routine is a proposal: it waits in the notices; the tile cannot run it and says nothing of it.
   const tile = page.locator(pinned('echo'));
-  await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Echo keeper waits for you');
   await expect(tile.getByRole('button', { name: 'Run Echo keeper for Echo now' })).toBeDisabled();
+  await expect(tile.locator('.tile-routine')).toHaveCount(0);
+  const waits = noticeOf(await openNotices(page), 'routine-proposed');
+  await expect(waits.locator('.notice-title')).toHaveText('Echo keeper waits for your yes');
+  await expect(waits.locator('.notice-sentence')).toHaveText('A routine the assistant proposed for the tile “Echo”.');
 
-  // The routines panel shows it in full; the user allows it.
-  await openSetting(page, 'Routines');
+  // "Look at it": the routines panel shows it in full; the user allows it.
+  await waits.getByRole('button', { name: 'Look at it' }).click();
   const dialog = page.locator('dialog.settings-dialog');
+  await expect(dialog.locator('.routine-row[data-waiting]')).toBeFocused();
   const proposal = dialog.getByRole('group', { name: 'Routine “Echo keeper”: waiting for you' });
   await expect(proposal.locator('.routine-proposal-prompt')).toHaveText('Keep the echo current.');
   await expect(proposal).toContainText('Every hour');

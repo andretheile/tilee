@@ -127,6 +127,20 @@ export const helpEn: HelpWriter = (f) => {
         ),
         see: ['agent'],
       },
+      notices: {
+        title: 'Notices',
+        body: p(
+          `The bell at the top of your board, beside ${b(t('Gallery'))}, opens ${b(t('Notices'))}: one place for what waits for you, what is broken and what is new. A dot on the bell says that something is there, in red when something is broken; it has no number.`,
+          list(
+            `${b(t('Waiting for you'))}: what needs your yes or a sign-in, such as a routine your agent proposed, a job the builder asks to start, a tile that would run at home, or a sign-in of your agent that ends within three days.`,
+            `${b(t('Problems'))}: what is broken, such as a refresh or a routine that failed, a tile that stopped, or a workspace that is offline.`,
+            `${b(t('New'))}: a tile someone shares with you, a list someone put you on, an answer to your proposal, a newer version of a tile you took, what a routine tells you, a job that finished.`,
+            `${b(t('For the administrator'))}: only for the server’s administrators.`,
+          ),
+          `Each entry has at most one button: it does the thing, or opens the place where it is done. What waits and what is broken stays until it is done. A new entry counts as seen once it was in view in the panel; × takes it away, and after 30 days it goes by itself. A tile with something wrong shows one small mark in its title bar, which opens ${b(t('Notices'))}.`,
+        ),
+        see: ['now', 'sharing'],
+      },
       sharing: {
         title: 'Sharing',
         body: p(
@@ -141,7 +155,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who can edit change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
           `Some tiles are made to know the people they are shared with. For such a tile, the share dialog has ${b(t('Let this tile know the people it is shared with'))}; each person is then asked once whether to show their name in it (${b(t('Show my name'))}).`,
-          `Tiles that others share with you are under ${b(t('Shared with me'))}, in ${b(t('More'))} at the top of your board, which counts the ones you have not seen there yet; a dot on ${b(t('More'))} says that there are some. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
+          `Tiles that others share with you are under ${b(t('Shared with me'))}, in ${b(t('More'))} at the top of your board; what is new among them is in ${b(t('Notices'))}. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
           `To stop sharing, take the tick away from a list or from everyone in the share dialog${f.pages === false ? '' : `, or from ${b(t('On my page'))}`}, or ${b(t('Revoke'))} the link.`,
         ),
         see: ['who-reads-what'],
@@ -181,7 +195,7 @@ export const helpEn: HelpWriter = (f) => {
           // Where the terms of use are, and when the board asks for them.
           by(
             f.terms,
-            `The terms of use of ${app} are under ${b(t('Terms of use'))}, at the foot of every page. You accept them when you make your board; if they came later or change, your board tells you until you press ${b(t('Accept'))}.`,
+            `The terms of use of ${app} are under ${b(t('Terms of use'))}, at the foot of every page. You accept them when you make your board; if they came later or change, ${b(t('Notices'))} tells you, and ${b(t('Read the terms'))} there shows them with ${b(t('Accept'))}.`,
             `If your server has terms of use, they are under ${b(t('Terms of use'))}, at the foot of every page, and you accept them when you make your board.`,
             '',
           ),

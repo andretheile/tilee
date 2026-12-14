@@ -3,7 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, chooseInMenu, chooseInMore, moreEntry } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, chooseInMore, moreEntry, noticeOf, openNotices, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
   const handle = uniqueHandle('ann');
@@ -26,7 +26,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   // The workspace has not connected yet: the First steps card says so, and only the card.
   await expect(page.getByTestId('first-steps').getByTestId('workspace-strip')).toContainText('Setting up your workspace');
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
 
   // The runner uploads, and the open page follows without a reload.
   const runner = world.runner(handle);
@@ -95,7 +95,7 @@ test('the history lists the commits, and a restore makes a new commit with the o
 
   await runner.connect();
   await expect(panel.getByText(/Your workspace is offline/)).toHaveCount(0);
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
 
   await oldest.hover();
   await oldest.getByRole('button', { name: 'Restore' }).click();
@@ -156,9 +156,11 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
   expect(runner.received.map((t) => [t.type, t.widget])).toEqual([['refresh', 'weather']]);
 
-  // The workspace goes away: the board says so and keeps working.
+  // The workspace goes away: the bell says so and the board keeps working.
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  await expect(noticeOf(await openNotices(page), 'workspace-offline').locator('.notice-title')).toHaveText('Your workspace is offline');
   await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
 });
 

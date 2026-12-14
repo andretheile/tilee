@@ -20,18 +20,15 @@ import { useCollapsedTiles } from '../collapse.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
-import { LoginExpiryNotice } from './Agents.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { useChatDock } from './Chat.tsx';
-import { boardTitle, EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, WakeNotice } from './Chrome.tsx';
+import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
-import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
-import { TermsNotice } from './Terms.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
 import {
@@ -106,8 +103,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const taken = takeArrange();
     return pagesOn || taken !== 'page' ? taken : null;
   });
-  const [problemsOpen, setProblemsOpen] = useState(false);
-  const closeProblems = useCallback(() => setProblemsOpen(false), []);
   // The settings window is open while the address is `/settings` or one of its entries'.
   const path = usePath();
   const settings = board.mode === 'server' ? settingsOfPath(path) : null;
@@ -162,10 +157,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   useEffect(() => {
     if (draft && board.mode === 'server') showChat();
   }, [draft, board.mode, showChat]);
-  // The hint to add an e-mail address, the person's, whose handle the session signed in with.
-  const person = state.actor?.id ?? board.user ?? '';
-  const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
-  const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
   const { now, pinned } = board.board;
@@ -316,7 +307,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             {!allCollapsed && <Today />}
           </>
         }
-        states={<ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />}
         more={[
           ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
         ]}
@@ -325,18 +315,11 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
-        nudge={nudge}
         makingSaid={firstSteps.shown || waitShown}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
-      >
-        {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
-      </TopBar>
+      />
 
       {server && <ActingBanner state={state} client={client} />}
-      {server && <LoginExpiryNotice state={state} client={client} />}
-      {server && <WakeNotice workspace={board.workspace} client={client} />}
-      {/* Terms of use the person has not accepted yet, told until they do. */}
-      {server && <TermsNotice state={state} client={client} />}
       {published && <PublishedBanner onBack={() => client.setView('draft')} />}
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
@@ -485,7 +468,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           onChoose={openSettings}
           onClose={closeSettings}
           onFirstSteps={showFirstSteps}
-          nudge={nudge ? { handle: person, onDismiss: () => setNudgeGone(true) } : null}
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}

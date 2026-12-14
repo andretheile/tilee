@@ -29,7 +29,7 @@ test('the template board renders welcome, weather and todo', async ({ page, requ
     const body = page.frameLocator(`${pinned(name)} iframe`).locator('body');
     await expect(body).toHaveText(/\S/);
   }
-  await expect(page.locator('.problems-button')).toHaveCount(0);
+  await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
   expect(errors).toEqual([]);
   expect((await request.get('/api/board')).ok()).toBe(true);
 });

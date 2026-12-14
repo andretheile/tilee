@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test';
 import { readZip } from '../../hub/src/zip.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, openSetting } from '../support/menu.ts';
+import { boardHistory, openSetting, workspaceOffline } from '../support/menu.ts';
 
 const RUNNER = path.join(ROOT, 'runner', 'dist', 'main.js');
 const FAKE_CLI = path.join(ROOT, 'runner', 'test', 'fixtures', 'fake-cli');
@@ -94,7 +94,7 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
   try {
     await page.goto('/');
     // The runner connects, uploads the template board and reports its agents.
-    await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 30_000 });
+    await workspaceOffline(page, false, 30_000);
     const agents = await openAgents(page);
     const claude = agents.locator('[data-agent="claude"]');
     const codex = agents.locator('[data-agent="codex"]');
@@ -197,7 +197,7 @@ test('the real runner: a widget\'s history from git, the restore of one widget, 
   const page = await context.newPage();
   try {
     await page.goto('/');
-    await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 30_000 });
+    await workspaceOffline(page, false, 30_000);
     await expect.poll(async () => (await versions(page, 'welcome')).length, { timeout: 30_000 }).toBe(1);
     const initial = agentGit('rev-parse', 'HEAD');
 
@@ -283,7 +283,7 @@ test('the real runner gives the files of its newest commit for the download of o
   const page = await context.newPage();
   try {
     await page.goto('/');
-    await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 30_000 });
+    await workspaceOffline(page, false, 30_000);
     // An agent adds a helper beside the weather's script, and a file with a name that starts with a dot.
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/helper.mjs'), 'export const helper = 1;\n');
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/.env'), 'NOT=exported\n');
@@ -433,7 +433,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
   const context = await browser.newContext({ baseURL: server.url });
   await signIn(context, server, handle);
   const page = await context.newPage();
-  const online = () => expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 30_000 });
+  const online = () => workspaceOffline(page, false, 30_000);
   try {
     await page.goto('/');
     await online();
@@ -492,7 +492,7 @@ test('the real runner and the hub keep the time limit together: stay signed in, 
     // 4. Paused while the runner is away, then the runner starts again with the hub up: its record
     //    did not hear of the pause, so only GET /api/workspace/agent-access can tell it.
     await stopProcess(child);
-    await expect(page.locator('.ws-offline')).toHaveCount(1, { timeout: 30_000 });
+    await workspaceOffline(page, true, 30_000);
     expect(await apiCall(page, server, 'POST', '/api/agents/claude/pause', { hours: null })).toBe(200);
     expect(claudeRecord(ws)?.paused).toBe(false);
     child = startRunner(ws, server.url);

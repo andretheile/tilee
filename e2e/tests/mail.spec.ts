@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, PRIVACY_TEXT, registered, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
-import { settingsEntry, settingsList } from '../support/menu.ts';
+import { noticeOf, openNotices, settingsEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { fitsWidth } from '../support/page.ts';
 
@@ -251,7 +251,7 @@ test('a forgotten password to the end: the address, the code, a new password, si
   }
 });
 
-test('adding an address in the settings: the hint, the password, the code, confirmed; then changing it', async ({ browser, mail }) => {
+test('adding an address from the hint in the notices: the password, the code, confirmed; then changing it', async ({ browser, mail }) => {
   const handle = uniqueHandle('sam');
   const runner = await registered(mail, handle, fresh('was'));
   const context = await newBrowserContext(browser, mail.server);
@@ -263,20 +263,19 @@ test('adding an address in the settings: the hint, the password, the code, confi
     await page.getByLabel('Password').focus();
     await typeAndEnter(page, PASSWORD);
     const account = page.getByRole('button', { name: `Account: ${handle}` });
-    await account.focus();
+    await expect(account).toBeVisible();
+    // The notices hold the hint; its button opens the entry. The menu's Settings carry no mark.
+    const bell = page.getByTestId('notices-button');
+    await expect(bell).toHaveAttribute('data-dot', /^(waits|problem)$/);
+    await bell.focus();
     await page.keyboard.press('Enter');
-    // The menu's Settings and the window's entry carry a mark; the entry has the hint.
-    const menu = page.getByRole('menu', { name: 'Account' });
-    await expect(menu.getByTestId('settings-mark')).toBeVisible();
-    await menu.getByRole('menuitem', { name: /^Settings/ }).focus();
-    await page.keyboard.press('Enter');
-    const entry = settingsList(page).getByRole('link', { name: /^E-mail address/ });
-    await expect(entry.getByTestId('mark-address')).toBeVisible();
-    await entry.focus();
+    const hint = noticeOf(page.getByTestId('notices-panel'), 'address');
+    await expect(hint.locator('.notice-title')).toHaveText('Add an e-mail address');
+    await expect(hint.locator('.notice-sentence')).toHaveText('So that you can set a new password yourself if you forget yours.');
+    await hint.getByRole('button', { name: 'Add one' }).focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'E-mail address' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByTestId('address-nudge')).toHaveText(/Add an e-mail address, so that you can set a new password yourself if you forget yours\./);
     const address = fresh('sam');
     await dialog.getByLabel('E-mail address').focus();
     await page.keyboard.type(address);
@@ -299,7 +298,11 @@ test('adding an address in the settings: the hint, the password, the code, confi
     await account.focus();
     await page.keyboard.press('Enter');
     await expect(await settingsEntry(page, /^E-mail address/)).toContainText(address);
-    await expect(page.getByTestId('address-nudge')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(noticeOf(await openNotices(page), 'address')).toHaveCount(0, { timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await account.focus();
+    await page.keyboard.press('Enter');
 
     // Changing it: the earlier address is told, with the new one hidden.
     await (await settingsEntry(page, /^E-mail address/)).focus();

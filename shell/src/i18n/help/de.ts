@@ -129,6 +129,20 @@ export const helpDe: HelpWriter = (f) => {
         ),
         see: ['agent'],
       },
+      notices: {
+        title: 'Mitteilungen',
+        body: p(
+          `Die Glocke oben auf deinem Board, neben ${b(t('Gallery'))}, öffnet die ${b(t('Notices'))}: ein Ort für das, was auf dich wartet, was kaputt ist und was neu ist. Ein Punkt an der Glocke sagt, dass dort etwas ist, rot, wenn etwas kaputt ist; eine Zahl hat er nicht.`,
+          list(
+            `${b(t('Waiting for you'))}: was dein Ja oder eine Anmeldung braucht, etwa eine Routine, die dein Agent vorgeschlagen hat, ein Job, den der Builder starten will, eine Kachel, die zu Hause laufen würde, oder eine Anmeldung deines Agenten, die in drei Tagen abläuft.`,
+            `${b(t('Problems'))}: was kaputt ist, etwa eine Aktualisierung oder eine Routine, die fehlgeschlagen ist, eine Kachel, die stehen geblieben ist, oder ein Arbeitsbereich, der offline ist.`,
+            `${b(t('New'))}: eine Kachel, die jemand mit dir teilt, eine Liste, auf die dich jemand gesetzt hat, eine Antwort auf deinen Vorschlag, eine neuere Version einer Kachel, die du übernommen hast, was dir eine Routine sagt, ein Job, der fertig ist.`,
+            `${b(t('For the administrator'))}: nur für die Admins des Servers.`,
+          ),
+          `Jeder Eintrag hat höchstens einen Knopf: Er erledigt die Sache oder öffnet den Ort, an dem sie erledigt wird. Was wartet und was kaputt ist, bleibt, bis es erledigt ist. Ein neuer Eintrag gilt als gesehen, sobald er in der Liste zu sehen war; × nimmt ihn weg, und nach 30 Tagen geht er von selbst. Eine Kachel, an der etwas nicht stimmt, zeigt eine kleine Markierung in ihrer Titelleiste, die die ${b(t('Notices'))} öffnet.`,
+        ),
+        see: ['now', 'sharing'],
+      },
       sharing: {
         title: 'Teilen',
         body: p(
@@ -143,7 +157,7 @@ export const helpDe: HelpWriter = (f) => {
           ),
           'Die Leute, mit denen du teilst, sehen die Kachel so, wie dein Agent sie zuletzt gespeichert hat, mit ihren Daten, die sich live ändern, und nichts sonst von deinem Board: nicht deine anderen Kacheln, nicht deine Chats, nicht ihren Verlauf. Wer bearbeiten kann, ändert, was in der Kachel steht, über die Kachel, nie die Kachel selbst; sein Name steht bei seiner Änderung.',
           `Manche Kacheln sind dafür gemacht, die Leute zu kennen, mit denen sie geteilt sind. Für so eine Kachel hat das Teilen-Fenster ${b(t('Let this tile know the people it is shared with'))}; jede Person wird dann einmal gefragt, ob ihr Name darin stehen soll (${b(t('Show my name'))}).`,
-          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))}, in ${b(t('More'))} oben auf deinem Board; dort steht auch, wie viele du noch nicht gesehen hast, und ein Punkt an ${b(t('More'))} sagt, dass es welche gibt. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
+          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))}, in ${b(t('More'))} oben auf deinem Board; was davon neu ist, steht in ${b(t('Notices'))}. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
           `Um nicht mehr zu teilen, nimm im Teilen-Fenster den Haken bei einer Liste oder bei allen weg${f.pages === false ? '' : ` oder bei ${b(t('On my page'))}`}, oder beende den Link mit ${b(t('Revoke'))}.`,
         ),
         see: ['who-reads-what'],
@@ -183,7 +197,7 @@ export const helpDe: HelpWriter = (f) => {
           // Wo die Nutzungsbedingungen stehen und wann das Board nach ihnen fragt.
           by(
             f.terms,
-            `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagt dir das dein Board, bis du ${b(t('Accept'))} drückst.`,
+            `Die Nutzungsbedingungen ${name ? `von ${name}` : 'deines Servers'} findest du unter ${b(t('Terms of use'))}, unten auf jeder Seite. Du akzeptierst sie, wenn du dein Board anlegst; kommen sie später dazu oder ändern sie sich, sagen dir das die ${b(t('Notices'))}, und ${b(t('Read the terms'))} zeigt sie dort mit ${b(t('Accept'))}.`,
             `Wenn dein Server Nutzungsbedingungen hat, findest du sie unter ${b(t('Terms of use'))}, unten auf jeder Seite, und du akzeptierst sie, wenn du dein Board anlegst.`,
             '',
           ),

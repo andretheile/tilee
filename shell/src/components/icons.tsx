@@ -538,3 +538,10 @@ export const LeaveIcon = (p: IconProps) => (
     <path d="M5 11 11 5M6.25 5H11v4.75" />
   </Svg>
 );
+
+/** The notices: a bell. */
+export const BellIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.25 11.25V7.5a3.75 3.75 0 0 1 7.5 0v3.75l1 1.25H3.25ZM6.6 14a1.6 1.6 0 0 0 2.8 0" />
+  </Svg>
+);

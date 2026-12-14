@@ -48,7 +48,7 @@ import { build, buildTestImage, containerLog, docker, hubInContainer, must, newM
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { createAccount, frame, pinned, signIn } from '../support/server.ts';
-import { agentChecks, openSetting, openSettings } from '../support/menu.ts';
+import { agentChecks, noticeOf, openNotices, openSetting, openSettings, workspaceOffline } from '../support/menu.ts';
 
 test.skip(process.env.E2E_CONTAINERS !== '1', 'set E2E_CONTAINERS=1 to run the real hub and a real workspace container together');
 
@@ -428,7 +428,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await until('the stand-in claude to have answered its status check', () => as(W.container, 'claude', ['test', '-d', '/home/claude/.fake-agents']).code === 0);
 
       await page.goto('/');
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
       await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
       await expect(page.locator(pinned('welcome'))).toBeVisible({ timeout: 60_000 });
       const agents = await openAgents(page);
@@ -859,7 +859,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await until('the hub', async () => (await fetch(`${server.url}/api/health`).catch(() => null))?.ok, 60_000);
       await until('the workspace to reconnect by itself', () => connects(W.container) > before, 120_000);
       await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout: 60_000 });
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
       // The runner reported its secrets again: the hub keeps its key only in memory.
       await until('the secrets report', async () => (await apiJson<{ publicKey: unknown }>(page, '/api/secrets')).publicKey, 60_000);
       let secrets = await openSecrets(page);
@@ -872,7 +872,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const count = connects(W.container);
       must(['restart', W.container], { timeoutMs: 120_000 });
       await until('the workspace to connect after its restart', () => connects(W.container) > count, 120_000);
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
       const agents = await openAgents(page);
       await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-signed-in', 'true', { timeout: 60_000 });
       await expect(agents.locator('[data-agent="claude"]').getByTestId('agent-access')).toHaveText(/\d+ h( \d+ min)? left/);
@@ -970,7 +970,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
   const weekly = frame(page, 'weekly');
   const reconnected = async (count: number, what: string) => {
     await until(what, () => connects(W.container) > count, 120_000);
-    await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+    await workspaceOffline(page, false, 60_000);
   };
 
   try {
@@ -1008,7 +1008,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       expect(total).toBeLessThan(20 * 1024);
 
       await page.goto('/');
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
       // The runner reported the use; the hub offers the database's view, which says that there is none yet.
       const db = await until('the database in the hub', async () => {
         const body = await dbAnswer<{ available: boolean; present?: boolean; bytes: number | null; reason: string | null; tables: unknown[] | null; usage: { files: number; database: number; databasePresent?: boolean; limit: number; over: boolean } | null }>(page);
@@ -1143,7 +1143,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       // last answer, marked stale, for the owner and for the person it is shared with.
       await test.step('4. The workspace stopped: the last answer, marked stale; started again: fresh', async () => {
         must(['stop', W.container], { timeoutMs: 120_000 });
-        await expect(page.locator('.ws-offline')).toBeVisible({ timeout: 60_000 });
+        await workspaceOffline(page, true, 60_000);
         await sleep(10_500);
         for (const [f, tile] of [[weekly, null], [shared, sharedTile]] as const) {
           if (tile) await putToUse(tile);
@@ -1187,8 +1187,10 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(strip.locator('.tile-job-percent')).toHaveText('25%');
       await expect(strip.locator('.tile-job-note')).toHaveText(/^Found \d+$/, { timeout: 30_000 });
       await expect(strip.locator('.tile-job-percent')).toHaveText('75%');
-      await expect(strip).toHaveAttribute('data-state', 'done', { timeout: 30_000 });
-      await expect(strip).toContainText(/Count the weeks finished: Counted \d+ weeks as job\./);
+      await expect(strip).toHaveCount(0, { timeout: 30_000 });
+      const done = noticeOf(await openNotices(page), 'job-done');
+      await expect(done.locator('.notice-sentence')).toHaveText(/^Counted \d+ weeks as job\.$/, { timeout: 15_000 });
+      await page.keyboard.press('Escape');
 
       // A long one, stopped by the user; meanwhile no other job starts.
       list = await openJobs(page, 'weekly', 'Weekly distance');
@@ -1201,14 +1203,15 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(list.locator('[data-job="count"]').getByRole('button', { name: 'Start again' })).toBeDisabled();
       await closeJobs(page, 'Weekly distance');
       await strip.getByRole('button', { name: 'Stop' }).click();
-      await expect(strip).toHaveAttribute('data-state', 'stopped', { timeout: 30_000 });
-      await expect(strip).toContainText('Import everything was stopped');
+      await expect(strip).toHaveCount(0, { timeout: 30_000 });
+      expect((await jobRun(page, 'weekly', 'slow'))?.state).toBe('stopped');
       // Its processes are gone (the job user's own service stays, as every service user's does).
       await until('the job\'s processes to end', () => !procs(W.container).some((p) => p.user === 'job' && p.args.includes('slow.mjs')), 30_000);
       expect(logs(W.container)).toMatch(/job\.end job=\S+ widget=weekly name=slow ok=false stopped=true[^\n]*\n[^\n]*exec\.ended-all service=job why=asked/);
 
       // Started again, and the workspace is killed in the middle: its end comes once it is back.
-      await strip.getByRole('button', { name: 'Start again' }).click();
+      list = await openJobs(page, 'weekly', 'Weekly distance');
+      await list.locator('[data-job="slow"]').getByRole('button', { name: 'Start again' }).click();
       await expect(strip).toHaveAttribute('data-state', 'running', { timeout: 30_000 });
       await expect(strip.locator('.tile-job-note')).toHaveText(/^Round \d+$/, { timeout: 30_000 });
       const cut = (await apiJson<JobsView>(page, '/api/jobs')).running!;
@@ -1216,13 +1219,16 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const count = connects(W.container);
       must(['kill', W.container]);
       await until('the workspace to have stopped', () => docker(['inspect', '-f', '{{.State.Running}}', W.container]).stdout.trim() === 'false', 30_000);
-      await expect(page.locator('.ws-offline')).toBeVisible({ timeout: 60_000 });
+      await workspaceOffline(page, true, 60_000);
       // The hub still counts it as running: nobody has told it otherwise.
       expect((await jobRun(page, 'weekly', 'slow'))?.state).toBe('running');
       must(['start', W.container], { timeoutMs: 120_000 });
       await reconnected(count, 'the workspace to connect after it was killed');
-      await expect(strip).toHaveAttribute('data-state', 'failed', { timeout: 60_000 });
-      await expect(strip).toContainText('Import everything failed: The workspace restarted while this job ran; what it wrote stays, and it can be started again.');
+      await expect(strip).toHaveCount(0, { timeout: 60_000 });
+      const failed = noticeOf(await openNotices(page), 'job-failed');
+      await expect(failed.locator('.notice-title')).toHaveText('Import everything failed', { timeout: 15_000 });
+      await expect(failed.locator('.notice-sentence')).toHaveText('The workspace restarted while this job ran; what it wrote stays, and it can be started again.');
+      await page.keyboard.press('Escape');
       const ended = (await jobRun(page, 'weekly', 'slow'))!;
       expect(ended).toMatchObject({ id: cut, state: 'failed' });
       // Delivered once: the runner let go of it, and said so once.
@@ -1284,7 +1290,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       scriptsOut.push(`--- BOARD_WS_ALLOWANCE=${allowanceMb}m scripts/add-workspace ${handle} --recreate\n${recreated.out}`);
       expect(recreated.code, recreated.out).toBe(0);
       expect(recreated.out).toContain(`allowance ${allowanceMb}m for files and database`);
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
       await until('the new allowance in the hub', async () => (await dbAnswer<{ usage: { limit: number } | null }>(page))?.usage?.limit === allowanceMb * MB, 90_000);
       // What the runner kept across the new container: nothing more of the job that was cut off.
       expect(logs(W.container)).not.toContain('job.cut-off');
@@ -1304,11 +1310,14 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       const list = await openJobs(page, 'filer', 'Filer');
       await list.locator('[data-job="fill"]').getByRole('button', { name: 'Start' }).click();
       const strip = page.locator(pinned('filer')).getByTestId('tile-job');
-      await expect(strip).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
-      await expect(strip).toContainText('Fill the file space finished: Wrote 6 MB into /files.');
+      await expect(strip).toHaveCount(0, { timeout: 60_000 });
+      await expect(noticeOf(await openNotices(page), 'job-done').filter({ hasText: 'Fill the file space' }).locator('.notice-sentence')).toHaveText('Wrote 6 MB into /files.', { timeout: 15_000 });
+      await page.keyboard.press('Escape');
       await expect.poll(async () => (await dbAnswer<{ usage: { over: boolean } | null }>(page))?.usage?.over ?? null, { timeout: 90_000 }).toBe(true);
+      await expect(noticeOf(await openNotices(page), 'storage-over')).toHaveCount(1, { timeout: 15_000 });
+      await page.keyboard.press('Escape');
       await openSettings(page);
-      await expect(page.getByTestId('workspace-usage')).toContainText('Over the allowance');
+      await expect(page.getByTestId('workspace-usage')).toHaveAttribute('data-over', '');
       await page.keyboard.press('Escape');
       dialog = await openDatabase(page);
       await expect(dialog.locator('.allowance-over')).toContainText('Your workspace is over its allowance');
@@ -1348,7 +1357,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       expect(restored.status, restored.stderr).toBe(0);
       expect(restored.stdout).toContain('2026-11-09\t44.1');
       expect(restored.stdout).toContain('2026-12-07\t45.0');
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
     });
   } finally {
     await keep('scripts.log', scriptsOut.join('\n'));
@@ -1385,7 +1394,7 @@ test('12. Publishing from outside: a source publishes a widget, its data and a s
       scriptsOut.push(`--- scripts/add-workspace ${handle}\n${added.out}`);
       expect(added.code, added.out).toBe(0);
       await page.goto('/');
-      await expect(page.locator('.ws-offline')).toHaveCount(0, { timeout: 60_000 });
+      await workspaceOffline(page, false, 60_000);
     });
     const made = await request(page, '/api/sources', { method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' }, data: JSON.stringify({ name: 'sim-repo', widgets: ['balance', 'fresh'], sites: ['simulator'], place: true, ends: null }) });
     expect(made.status()).toBe(201);

@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { ANTIGRAVITY_LINK, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
-import { openAgents, openSetting } from '../support/menu.ts';
+import { noticeOf, openAgents, openNotices, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -591,19 +591,23 @@ test('the chat is a sheet at phone width, and says when nobody can answer', asyn
   expect(await user.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
 });
 
-test('a notice appears from 14 days before a login ends, and leads to the sign-in', async ({ world }) => {
+test('a login that ends within three days waits in the notices, and leads to the sign-in', async ({ world }) => {
   const day = 24 * 3600_000;
   const { runner, page } = await connected(world, 'exp', {}, {
     ...REPORT,
-    claude: agent({ signedIn: true, method: 'subscription', expiresAt: new Date(Date.now() + 15 * day).toISOString() }),
+    claude: agent({ signedIn: true, method: 'subscription', expiresAt: new Date(Date.now() + 4 * day).toISOString() }),
   });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Account: Ada Example' })).toBeVisible();
-  await expect(page.locator('.expiry-banner')).toHaveCount(0);
-  await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 9 * day).toISOString() });
-  const banner = page.locator('.expiry-banner');
-  await expect(banner).toContainText('Your sign-in to Claude Code ends in 9 days');
-  await banner.getByRole('button', { name: 'Sign in again' }).click();
+  await expect(noticeOf(await openNotices(page), 'signin')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await runner.setAgent('claude', { expiresAt: new Date(Date.now() + 2 * day).toISOString() });
+  const bell = page.getByTestId('notices-button');
+  await expect(bell).toHaveAccessibleName('Notices: something waits for you', { timeout: 10_000 });
+  const notice = noticeOf(await openNotices(page), 'signin');
+  await expect(notice.locator('.notice-title')).toHaveText(/^Your sign-in to Claude Code ends on .+$/);
+  await expect(notice.locator('.notice-sentence')).toHaveText('Sign in again before then, so that the chat keeps working.');
+  await notice.getByRole('button', { name: 'Sign in again' }).click();
   await startSignIn(page, 'Claude Code');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });
 });

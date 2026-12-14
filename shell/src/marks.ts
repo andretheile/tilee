@@ -1,7 +1,7 @@
 // A mark for what this browser keeps of an account: a hash, so that the storage names nobody. The
-// first chat's mark (client.ts), the folded tiles (collapse.ts), the shared tiles seen
-// (shared-seen.ts) and the First steps card (first-steps.ts) use it. It imports nothing, so that the
-// browser tests can use it too.
+// first chat's mark (client.ts), the folded tiles (collapse.ts), the set-up cards (tile-setup.ts) and
+// the First steps card (first-steps.ts) use it. It imports nothing, so that the browser tests can use
+// it too.
 
 /** A 53-bit hash of a text (cyrb53), as 14 hexadecimal digits: enough to tell accounts apart, and not to name one. */
 export function accountMark(id: string): string {

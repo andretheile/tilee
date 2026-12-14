@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { BoardResponse, ThemeTokens } from '@tilee/hub/shared';
 import type { BoardClient, ClientState } from '../client.ts';
 import { usePageChat } from './Chat.tsx';
-import { BackToBoard, firstSteps, PublishedBanner, TopBar, WakeNotice } from './Chrome.tsx';
+import { BackToBoard, firstSteps, PublishedBanner, TopBar } from './Chrome.tsx';
 import { PageFoot } from './Foot.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
@@ -39,7 +39,6 @@ export function FullView({ name, board, tokens, client, state }: FullViewProps) 
     <div className="page page-full" data-has-dock={server ? '' : undefined} data-chat-open={chat.open ? '' : undefined}>
       <TopBar bar={bar} board={board} state={state} client={client} place="tile" heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
       {server && board.view === 'published' && <PublishedBanner onBack={() => client.setView('draft')} />}
-      {server && <WakeNotice workspace={board.workspace} client={client} />}
       <main className="full-main">
         <Tile name={name} board={board} tokens={tokens} client={client} triggers={state.triggers} zone="full" {...sharing.tileProps(name)} onHub={state.workspaceMode === 'hub'} />
       </main>

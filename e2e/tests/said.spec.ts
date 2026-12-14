@@ -13,7 +13,7 @@ import { EVENT_RUNS_DEFAULT, type Routine } from '../../hub/src/shared/types.ts'
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { agentChecks, boardHistory, openSetting } from '../support/menu.ts';
+import { agentChecks, boardHistory, noticeOf, openNotices, openSetting } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const catalog: Record<string, string> = de;
@@ -206,7 +206,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   );
 });
 
-test('the board in German: a refresh that did not run, the problems panel, a routine that was skipped, a restore that failed', async ({ world }) => {
+test('the board in German: a refresh that did not run, the problems in the notices, a routine that was skipped, a restore that failed', async ({ world }) => {
   const files = boardFiles(1);
   // A tile for a widget that is not there, and one whose document is missing: problems of the board.
   const board = JSON.parse(files['board.json']!) as { pinned: object[] };
@@ -229,11 +229,11 @@ test('the board in German: a refresh that did not run, the problems panel, a rou
   await tile.getByRole('button', { name: G('Refresh {title}', { title: 'Weather' }) }).click();
   await expect(tile.locator('.tile-refresh-error')).toHaveText(G('Not started: {reason}', { reason: G('The workspace is restarting; the run did not start.') }));
 
-  // The tile of a widget without its document, and the problems panel.
+  // The tile of a widget without its document, and the problems in the notices.
   await expect(page.locator(pinned('broken'))).toContainText(G('file not found'));
-  await page.locator('.problems-button').click();
-  const problems = page.getByRole('complementary', { name: G('Workspace problems') });
-  await expect(problems.locator('.problem-message')).toContainText([G('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', { where: 'pinned[4]', name: 'ghost' })]);
+  const problems = await openNotices(page);
+  await expect(problems.getByRole('heading', { name: G('Notices') })).toBeVisible();
+  await expect(noticeOf(problems, 'problem').locator('.notice-sentence')).toContainText([G('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', { where: 'pinned[4]', name: 'ghost' })]);
   await page.keyboard.press('Escape');
 
   // A routine whose last run was skipped: the hub's reason, kept with its code. Every field the hub
