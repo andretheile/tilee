@@ -4,7 +4,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { resolveTheme } from '../../hub/src/shared/theme.ts';
 import { validateTheme } from '../../hub/src/validate.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
-import { moreEntry, noticeOf, openNotices } from '../support/menu.ts';
+import { noticeOf, openNotices } from '../support/menu.ts';
 
 const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
 const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
@@ -299,8 +299,8 @@ test('local mode shows no account interface, and account links show the board', 
   await expect(page.locator('.board-bar').getByTestId('help-mark')).toHaveAttribute('href', '/help');
   // Sharing exists in server mode only.
   await expect(page.locator('.share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
-  await expect(await moreEntry(page, 'Shared with me')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // Nor is anything else of "More" here, so the bar has no "More".
+  await expect(page.locator('.board-bar .topbar-more-button')).toHaveCount(0);
   for (const path of ['/invite/abc', '/reset/abc', '/shared', '/lists']) {
     await page.goto(path);
     await expect(page.locator('.board-title')).toHaveText('Test board');
