@@ -60,7 +60,8 @@ export function useSharing(board: BoardResponse, state: ClientState, client: Boa
   const dialog =
     server && open !== null ? (
       <ShareDialog
-        key={open}
+        // Not the tile's name alone: the opened tile's sheet beside it is keyed by that name too.
+        key={`share:${open}`}
         name={open}
         title={board.widgets[open]?.manifest.title ?? open}
         state={state}
@@ -195,7 +196,19 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
       ref={ref}
       className="dialog"
       aria-labelledby="share-title"
-      onClose={onClose}
+      onClose={() => {
+        // The browser gives the focus back to what opened the window. A share set or taken away
+        // there swaps the tile's Share button for its badge or back, and then the focus is lost:
+        // it goes to the tile's badge, or into the opened tile's sheet it was opened from.
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (lost) {
+          const tile = `.tile[data-widget="${CSS.escape(name)}"]`;
+          const sheet = document.querySelector<HTMLElement>('dialog.tile-sheet[open]');
+          const back = sheet ? (sheet.querySelector<HTMLElement>(`${tile} .share-badge`) ?? sheet) : document.querySelector<HTMLElement>(`${tile} .share-badge`);
+          back?.focus();
+        }
+        onClose();
+      }}
       onClick={(event) => {
         // A click on the backdrop lands on the dialog element itself.
         if (event.target === ref.current) ref.current?.close();

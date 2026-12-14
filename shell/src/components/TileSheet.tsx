@@ -39,6 +39,9 @@ export function TileSheet({ name, labelledBy, onClose, children }: { name: strin
       aria-labelledby={labelledBy}
       tabIndex={-1}
       onCancel={(event) => {
+        // React passes a window's cancel inside the sheet (History, Offer…) up to here too: Escape
+        // there closes that window only.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close.current();
       }}

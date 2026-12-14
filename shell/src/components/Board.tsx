@@ -436,8 +436,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       {!sheet && chat.panel}
       {sheet && (
         // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
-        // outside it the page cannot be used while it is open.
-        <TileSheet key={sheet} name={sheet} labelledBy={sheetTitleId} onClose={closeTile}>
+        // outside it the page cannot be used while it is open. Its key is the page's own among its
+        // siblings: the share window beside it is keyed by the same tile's name, and two equal keys make
+        // React mount the window again at every render while the old ones stay in the page.
+        <TileSheet key={`sheet:${sheet}`} name={sheet} labelledBy={sheetTitleId} onClose={closeTile}>
           <Tile
             name={sheet}
             board={board}
