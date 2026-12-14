@@ -322,7 +322,7 @@ export class SharingStore {
         const previous = had.get(id);
         if (previous === access) continue;
         if (previous === undefined) {
-          this.#db.prepare('INSERT INTO audience_lists (owner_id, widget, list_id, access) VALUES (?, ?, ?, ?)').run(owner, widget, id, access);
+          this.#db.prepare('INSERT INTO audience_lists (owner_id, widget, list_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(owner, widget, id, access, this.#iso());
           this.#log(owner, widget, say(access === 'edit' ? 'share.list_shared_edit' : 'share.list_shared', { list: name }));
         } else {
           this.#db.prepare('UPDATE audience_lists SET access = ? WHERE owner_id = ? AND widget = ? AND list_id = ?').run(access, owner, widget, id);
@@ -330,7 +330,7 @@ export class SharingStore {
         }
       }
       if (instance && !before.instance) {
-        this.#db.prepare('INSERT INTO instance_shares (owner_id, widget, access) VALUES (?, ?, ?)').run(owner, widget, instance);
+        this.#db.prepare('INSERT INTO instance_shares (owner_id, widget, access, shared_at) VALUES (?, ?, ?, ?)').run(owner, widget, instance, this.#iso());
         this.#log(owner, widget, say(instance === 'edit' ? 'share.instance_shared_edit' : 'share.instance_shared'));
       } else if (instance && before.instance !== instance) {
         this.#db.prepare('UPDATE instance_shares SET access = ? WHERE owner_id = ? AND widget = ?').run(instance, owner, widget);

@@ -1695,6 +1695,9 @@ export class AccountStore {
         this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
         this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(id);
         this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
+        // What others saw or dismissed of its shares names its handle (notices.ts); its own rows go with its row.
+        const shares = `share:${id}/`;
+        this.#db.prepare('DELETE FROM notice_seen WHERE substr(key, 1, ?) = ?').run(shares.length, shares);
       }
       return { ok: true, accounts: going, takenOff };
     }));

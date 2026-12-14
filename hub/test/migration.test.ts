@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 53', async () => {
-    expect(SCHEMA_VERSION).toBe(53);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 54', async () => {
+    expect(SCHEMA_VERSION).toBe(54);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -416,7 +416,7 @@ describe('step 53: the mailbox a person connected', () => {
     db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(53);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT * FROM mailboxes')).toEqual([]);
     const after = openHubDb(dataDir);
     const insert = after.prepare("INSERT INTO mailboxes (user_id, server, set_at) VALUES ('alice', ?, '2026-12-13T00:00:00Z')");
@@ -427,6 +427,39 @@ describe('step 53: the mailbox a person connected', () => {
     expect(after.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 0 });
     after.close();
     const fresh = await tempDir('hub-step-53-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 54: the notices panel', () => {
+  it('a database at 53 with a share comes to 54 with its share and no time on it, keeps one row per account and key, and loses them with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-54-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 6));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 53 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.prepare("INSERT INTO lists (id, owner_id, name, created_at) VALUES ('list_aaaaaaaaaaaa', 'alice', 'Family', '2026-12-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO audience_lists (owner_id, widget, list_id, access) VALUES ('alice', 'notes', 'list_aaaaaaaaaaaa', 'view')").run();
+    db.prepare("INSERT INTO instance_shares (owner_id, widget, access) VALUES ('alice', 'todo', 'edit')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(54);
+    // A share from before has no time: it is no news.
+    expect(rows(dataDir, 'SELECT widget, access, shared_at FROM audience_lists').map((r) => ({ ...(r as object) }))).toEqual([{ widget: 'notes', access: 'view', shared_at: null }]);
+    expect(rows(dataDir, 'SELECT widget, access, shared_at FROM instance_shares').map((r) => ({ ...(r as object) }))).toEqual([{ widget: 'todo', access: 'edit', shared_at: null }]);
+    expect(rows(dataDir, 'SELECT * FROM notice_seen')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const insert = after.prepare("INSERT INTO notice_seen (user_id, key, seen_at) VALUES (?, ?, '2026-12-13T00:00:00Z')");
+    insert.run('bob', 'share:alice/notes');
+    insert.run('alice', 'share:alice/notes');
+    expect(() => insert.run('bob', 'share:alice/notes')).toThrow(/UNIQUE|PRIMARY/);
+    after.prepare("DELETE FROM users WHERE id = 'bob'").run();
+    expect(after.prepare('SELECT user_id FROM notice_seen').all().map((r) => r.user_id)).toEqual(['alice']);
+    after.close();
+    const fresh = await tempDir('hub-step-54-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
