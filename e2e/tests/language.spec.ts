@@ -201,6 +201,11 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   expect((await api(page, 'PUT', `/api/lists/${one}/members/${friend.handle}`)).status).toBe(200);
   for (const handle of [friend.handle, other.handle]) expect((await api(page, 'PUT', `/api/lists/${two}/members/${handle}`)).status).toBe(200);
 
+  // The tiles' data near its limit, so that the settings say how much it takes: the hub's answer, changed on its way.
+  await page.route('**/api/me/storage', async (route) => {
+    const answer = (await (await route.fetch()).json()) as object;
+    await route.fulfill({ json: { ...answer, used: Math.round(8.5 * 1024 * 1024), limit: 10 * 1024 * 1024 } });
+  });
   const look = async () => {
     await page.goto('/');
     const date = (await page.locator('.board-date').textContent()) ?? '';
@@ -225,7 +230,7 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   const german = await look();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   expect(german.date).toMatch(/^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d{1,2}\. (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)$/);
-  // "0,1 MB" of "200 MB": a decimal comma, in the catalog's sentence.
+  // "8,5 MB" of "10 MB": a decimal comma, in the catalog's sentence.
   const sizes = /(\d+,\d MB)\D+(\d+ MB)$/.exec(german.storage);
   expect(sizes, german.storage).not.toBeNull();
   expect(german.storage).toBe(G('Tile data: {used} of {limit}', { used: sizes![1]!, limit: sizes![2]! }));

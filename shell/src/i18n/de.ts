@@ -325,6 +325,7 @@ export const de = {
 
   // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
   Sharing: 'Teilen',
+  'This server': 'Dieser Server',
   'Your lists': 'Deine Listen',
   'Tiles other people here share with you. They update live. Where it says {canEdit}, you can change what is in it, the way its owner does; everything else only its owner changes. To put one on your board, press {put}, or ask your agent to add its reference, such as {ref}, to {file}.':
     'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Wo {canEdit} steht, kannst du ändern, was darin ist, so wie ihr Besitzer; alles andere ändert nur der Besitzer. Um eine auf dein Board zu legen, drück {put}, oder bitte deinen Agenten, ihren Verweis, etwa {ref}, in {file} einzutragen.',
@@ -657,6 +658,7 @@ export const de = {
   'Confirm restore': 'Wiederherstellen bestätigen',
   'Restore the board to this version? The current version stays in the history.':
     'Das Board auf diese Version zurücksetzen? Die aktuelle Version bleibt im Verlauf.',
+  '{time}, version {sha}': '{time}, Version {sha}',
   'Restore this version': 'Diese Version wiederherstellen',
   'Current#version': 'Aktuell',
   'Restoring…': 'Wird wiederhergestellt …',

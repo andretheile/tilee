@@ -97,11 +97,10 @@ export function BoardHistory({ state, client }: HistoryProps) {
                 <div className="commit-body">
                   <p className="commit-message">{subject || t('(no message)')}</p>
                   <p className="commit-meta">
-                    <time dateTime={commit.at} title={fullTime(commit.at)}>
+                    {/* The version's short hash, for whoever needs it, in the time's own details. */}
+                    <time dateTime={commit.at} title={t('{time}, version {sha}', { time: fullTime(commit.at), sha: commit.sha.slice(0, 7) })}>
                       {relativeTime(commit.at, now)}
                     </time>
-                    <span aria-hidden="true"> · </span>
-                    <code>{commit.sha.slice(0, 7)}</code>
                     {commit.author && (
                       <>
                         <span aria-hidden="true"> · </span>

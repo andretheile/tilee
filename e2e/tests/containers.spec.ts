@@ -48,7 +48,7 @@ import { build, buildTestImage, containerLog, docker, hubInContainer, must, newM
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { createAccount, frame, pinned, signIn } from '../support/server.ts';
-import { openSetting, openSettings } from '../support/menu.ts';
+import { agentChecks, openSetting, openSettings } from '../support/menu.ts';
 
 test.skip(process.env.E2E_CONTAINERS !== '1', 'set E2E_CONTAINERS=1 to run the real hub and a real workspace container together');
 
@@ -434,7 +434,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const agents = await openAgents(page);
       for (const name of ['claude', 'codex', 'grok', 'antigravity']) await expect(agents.locator(`[data-agent="${name}"]`), name).toBeVisible({ timeout: 60_000 });
       await expect(agents.locator('[data-agent="claude"]')).toContainText('Not signed in');
-      await expect(agents.locator('[data-agent="claude"] .agent-version')).toHaveText('2.1.326');
+      await expect(agents.locator('[data-checks-agent="claude"] .agent-version')).toHaveText('2.1.326');
       await expect(agents.locator('[data-agent="codex"]')).toContainText('Not signed in');
       // With separate users: no notice that it lacks them. Antigravity says whether it is signed in:
       // not yet, with "Connect", like the others.
@@ -463,7 +463,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       // The login is claude's alone.
       expect(as(W.container, 'claude', ['test', '-s', '/home/claude/.fake-agents/claude.json']).code).toBe(0);
       for (const user of ['work', 'quiet', 'script', 'runner', 'codex']) deniedAs(W.container, user, ['cat', '/home/claude/.fake-agents/claude.json']);
-      await expect(claude.getByTestId('separation').locator('[data-state="unconfirmed"]')).toHaveCount(3);
+      await expect((await agentChecks(agents, 'claude')).locator('[data-state="unconfirmed"]')).toHaveCount(3);
       await claude.getByRole('radio', { name: 'Chat' }).check();
       await agents.getByRole('button', { name: 'Done' }).click();
 
@@ -683,7 +683,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       putAs(W.container, 'claude', '/home/claude/.fake-agents/control.json', JSON.stringify({ holdCheck: 'go-check' }));
       try {
         let agents = await openAgents(page);
-        let section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+        let section = await agentChecks(agents, 'claude');
         await section.getByRole('button', { name: 'Check', exact: true }).click();
         await expect(section.getByRole('group', { name: 'Check Claude Code' })).toContainText('They use a little of your own model allowance.');
         await section.getByRole('button', { name: 'Start the check' }).click();
@@ -709,7 +709,7 @@ test('the real hub and a real workspace container, started as on the server, dri
         await closeChat(page);
 
         agents = await openAgents(page);
-        section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+        section = await agentChecks(agents, 'claude');
         for (const point of ['commands', 'tools', 'network']) await expect(section.locator(`[data-point="${point}"]`), point).toHaveAttribute('data-state', 'confirmed', { timeout: 60_000 });
         await expect(section.locator('[data-point="tools"] .separation-text')).toHaveText('Its own file tools cannot read its login.');
         await expect(section.getByTestId('separation-version')).toHaveText(/^Checked for version 2\.1\.326 on /);
@@ -755,7 +755,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       write('{}');
       try {
         const agents = await openAgents(page);
-        const section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+        const section = await agentChecks(agents, 'claude');
         await section.getByRole('button', { name: 'Check', exact: true }).click();
         await section.getByRole('button', { name: 'Start the check' }).click();
         await expect(section.locator('[data-point="tools"]')).toHaveAttribute('data-state', 'failed', { timeout: 120_000 });
@@ -1013,8 +1013,10 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
         return body && body.available && body.usage ? body : null;
       }, 90_000);
       expect(db).toMatchObject({ present: false, bytes: null, reason: null, tables: [], usage: { database: 0, databasePresent: false, limit: 8 * 1024 ** 3, over: false } });
+      // Far from its allowance, the settings' list says nothing of it.
       await openSettings(page);
-      await expect(page.getByTestId('workspace-usage')).toHaveText(/^Files: .+ of 8 GB \(no database yet\)$/);
+      await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
+      await expect(page.getByTestId('workspace-usage')).toHaveCount(0);
       await page.keyboard.press('Escape');
 
       const dialog = await openDatabase(page);
@@ -1055,9 +1057,6 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       await expect(dialog.locator('[data-table="weekly"] .database-table-size')).toHaveText(/^about \d+ rows · /);
       await dialog.getByRole('button', { name: 'Done' }).click();
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
-      await openSettings(page);
-      await expect(page.getByTestId('workspace-usage')).toHaveText(/^Files and database: .+ of 8 GB$/, { timeout: 60_000 });
-      await page.keyboard.press('Escape');
       // Its refresh ran once at once, as `script`, and added a week (the query asks from 2026-01-01).
       await until('the first refresh of Weekly', async () => (await apiJson<{ data: { touched?: string } | null }>(page, '/api/data/weekly')).data?.touched, 60_000);
       expect(weeksIn(W.container)).toBe(4);

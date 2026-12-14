@@ -30,7 +30,8 @@ import {
 } from './icons.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
-export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account';
+/** `server`: an administrator's entries, about the server rather than the person's own board. */
+export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'server';
 
 export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   board: () => t('Board'),
@@ -38,6 +39,7 @@ export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   data: () => t('Data'),
   sharing: () => t('Sharing'),
   account: () => t('Account'),
+  server: () => t('This server'),
 };
 
 interface EntryText {
@@ -164,21 +166,21 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     words: () => t('privacy shown name#search'),
   },
   invitations: {
-    heading: 'sharing',
+    heading: 'server',
     icon: InviteIcon,
     lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
     words: () => t('invite link new account#search'),
   },
   // Every account on the hub, with deleting one.
   accounts: {
-    heading: 'sharing',
+    heading: 'server',
     icon: UsersIcon,
     lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
     words: () => t('users people members delete mail address handle#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
-    heading: 'sharing',
+    heading: 'server',
     icon: GalleryIcon,
     lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
     words: () => t('GitHub gallery pull request#search'),
@@ -238,17 +240,17 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'page-accounts',
   'lists',
   'people',
-  'invitations',
-  'accounts',
-  'proposals',
   'address',
   'timezone',
   'passkeys',
   'sign-ins',
   'account',
+  'invitations',
+  'accounts',
+  'proposals',
 ];
 
-export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account'];
+export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'server'];
 
 export function entryHeading(entry: SettingsEntry): SettingsHeading {
   return ENTRY_TEXT[entry].heading;

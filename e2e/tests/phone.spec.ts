@@ -9,7 +9,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { chooseInMore, openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { agentChecks, chooseInMore, openSetting, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -373,7 +373,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
     await expect(dialog).toBeVisible();
     const d = await box(dialog);
     for (const name of ['opencode', 'antigravity']) {
-      const section = dialog.locator(`[data-agent="${name}"]`).getByTestId('separation');
+      const section = await agentChecks(dialog, name);
       await expect(section.locator('[data-state="not_built"]').first()).toBeVisible();
       await expect(section.getByTestId('separation-not-built')).toBeVisible();
       for (const part of await section.locator('.separation-point, .separation-not-built').all()) {
@@ -386,7 +386,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
         expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth), `a chip of ${name} at ${size.width}`).toBe(true);
       }
     }
-    const check = dialog.locator('[data-agent="claude"]').getByTestId('separation').getByRole('button', { name: 'Check' });
+    const check = (await agentChecks(dialog, 'claude')).getByRole('button', { name: 'Check' });
     await check.scrollIntoViewIfNeeded();
     await expectTappable(check, `Check at ${size.width}`);
     expect(await sideways(page), `the agents panel at ${size.width}x${size.height}`).toBeLessThanOrEqual(0);

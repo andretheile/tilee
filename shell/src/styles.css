@@ -1251,10 +1251,6 @@ a.menu-item {
   font-size: var(--fs-s);
 }
 
-.commit-meta code {
-  font-size: var(--fs-s);
-}
-
 .commit-side {
   display: flex;
   align-items: flex-start;
@@ -3218,13 +3214,30 @@ button.share-badge:hover {
   font-size: var(--fs-m);
 }
 
-/* Under the agent's name, across the row: the three points, the check and its steps. */
+/* The agent page's details: each agent's version and its checks, then the way to a terminal. */
+.agents-details[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.agents-detail {
+  display: grid;
+  gap: 8px;
+}
+
+.agents-detail-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/* Under the agent's name: the three points, the check and its steps. */
 .separation {
   display: grid;
-  flex: 1 1 100%;
   gap: 8px;
   min-width: 0;
-  margin-left: 46px;
   padding-top: 10px;
   border-top: 1px dashed var(--board-border);
 }
@@ -3519,9 +3532,6 @@ button.share-badge:hover {
 }
 
 .agent-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
