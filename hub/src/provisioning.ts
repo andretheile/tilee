@@ -289,6 +289,8 @@ interface ProvisionHubOptions {
   publicOrigin: string;
   /** The account's workspace may be somewhere else now (onboarding.workspaceChanged). */
   changed(handle: string): void;
+  /** The account's last create failed for good, or one after such a failure was queued or ended well: whether its workspace could not be made changed. */
+  failedChanged?(handle: string): void;
   /** Marks the account's workspace as running with separate users. */
   mark(handle: string): void;
   /** Whether the account's runner holds its trigger stream right now. */
@@ -651,6 +653,7 @@ export class ProvisionHub {
       this.#options.requestEnded?.(row.handle, 'failed', ended);
     }
     this.#changed(row.handle);
+    if (outcome === 'failed' && row.type === 'create') this.#options.failedChanged?.(row.handle);
     this.#schedule();
     if (isSleepJob(row.type)) this.#options.sleepJobEnded?.(row, false, code);
     // A removal the provisioner did not do (`invalid_job` while its removals are off).
@@ -673,6 +676,7 @@ export class ProvisionHub {
     const slow = creates.length > 0 && Date.parse(this.#iso()) - Date.parse(creates[0]!.created_at) >= SLOW_READY_MS;
     if ((earlier || slow) && row.state === 'done') this.#options.notify(workspaceReadyNotice(this.#options.appName, row.handle, this.#options.publicOrigin));
     this.#changed(row.handle);
+    if (earlier) this.#options.failedChanged?.(row.handle);
     this.#schedule();
   }
 
@@ -832,7 +836,10 @@ export class ProvisionHub {
   /** The administrators' retry path: a new create for an account whose last one failed for good. */
   retry(handle: string): RetryResult {
     const result = queueRetry(this.#db, this.#options.accounts, handle, this.#iso());
-    if (result.ok) this.queued(handle);
+    if (result.ok) {
+      this.queued(handle);
+      this.#options.failedChanged?.(handle);
+    }
     return result;
   }
 

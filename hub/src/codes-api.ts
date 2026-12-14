@@ -12,7 +12,7 @@
 //
 // Nothing a path answers says whether an address has an account, before the right code: codes.ts.
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';

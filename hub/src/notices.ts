@@ -22,15 +22,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import type { EventBus } from './events.ts';
-import { isHubNativeBoard } from './hub-board.ts';
-import { ADMIN_STREAM } from './invitations.ts';
 import { REQUEST_TTL_MS } from './jobs.ts';
+import { refreshProblem } from './notice-events.ts';
 import { PENDING_DAYS } from './projects.ts';
 import { channelsOf } from './routines.ts';
 import { storedSaid } from './said.ts';
-import { sharedWidget } from './shares.ts';
-import { tileRunInfos } from './connectors-api.ts';
+import type { SharedTarget } from './shares.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
 import {
   AGENT_NAMES,
@@ -42,7 +39,7 @@ import {
   type NoticeFacts,
   type NoticeGroup,
   type NoticeTile,
-  type RefreshStatus,
+  type TileRunInfo,
   type RoutineLastRun,
   type Said,
   type WidgetManifest,
@@ -58,24 +55,16 @@ const PER_KIND = 50;
 /** A routine's answer is named by its first line, cut to this many characters. */
 const EXCERPT_MAX = 160;
 
-/** The account's open pages ask for their notices again. */
-export function noticesChanged(bus: EventBus, user: string): void {
-  bus.publish(user, { event: 'notices', data: {} });
-}
-
-/** The administrators' open pages ask for their notices again (their group changed). */
-export function adminNoticesChanged(adminBus: EventBus): void {
-  adminBus.publish(ADMIN_STREAM, { event: 'notices', data: {} });
-}
-
-/** Whether a tile's refresh status is a problem of the panel: its last run failed, or lacked a secret it declares. */
-export function refreshProblem(status: RefreshStatus | undefined): boolean {
-  return status !== undefined && (status.ok === false || (status.missingSecrets?.length ?? 0) > 0);
-}
-
-/** Whether a report of refresh statuses turns a tile's problem on or off, against the statuses before it. */
-export function refreshProblemsChanged(before: Readonly<Record<string, RefreshStatus>>, changed: Readonly<Record<string, RefreshStatus>>): boolean {
-  return Object.entries(changed).some(([widget, status]) => refreshProblem(before[widget]) !== refreshProblem(status));
+/**
+ * What the list reads through the parts that answer the board, given where the hub is put together
+ * (hub.ts), so that this module imports none of them: where the tiles that run at home stand
+ * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts), and
+ * whether the account's board lives on the hub without a workspace (hub-board.ts).
+ */
+export interface NoticeSources {
+  tileRuns(server: ServerParts, user: string): Promise<Map<string, TileRunInfo>>;
+  sharedTile(ctx: HubContext, viewer: string, owner: string, widget: string): Promise<SharedTarget | null>;
+  hubNative(server: ServerParts, user: string): boolean;
 }
 
 /** Who asks: the account the session is for, and the person behind the session. */
@@ -133,9 +122,11 @@ function saidPart(message: string | null, said: Said | null | undefined): { mess
 export class NoticeStore {
   readonly #db: DatabaseSync;
   readonly #now: () => number;
+  readonly #sources: NoticeSources;
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
+  constructor(db: DatabaseSync, sources: NoticeSources, now: () => number = Date.now) {
     this.#db = db;
+    this.#sources = sources;
     this.#now = now;
   }
 
@@ -302,7 +293,7 @@ export class NoticeStore {
     for (const row of grants) add('waiting', `table:${row.table_name}:${row.requested_at ?? ''}`, row.requested_at, { kind: 'table-grant', table: row.table_name });
 
     // --- tiles: what must run at home waits for a yes, a refresh that failed or lacked a secret.
-    for (const [widget, info] of await tileRunInfos(server, account)) {
+    for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
       if (info.state === 'waits' || info.state === 'changed') add('waiting', `tile-run:${widget}:${info.state}`, null, { kind: 'tile-run', tile: tile(widget), connector: info.connector, state: info.state });
     }
     for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
@@ -310,7 +301,7 @@ export class NoticeStore {
       add('problems', `refresh:${widget}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
     }
     // A newer version of a tile taken from the library or a gallery, as the board says it.
-    if (!isHubNativeBoard(server, account)) {
+    if (!this.#sources.hubNative(server, account)) {
       for (const [widget, newer] of newerVersions(server, draft)) {
         const record = recordOf((draft[widget] as { manifest: WidgetManifest }).manifest)!;
         const version = newer.to !== null ? `v${newer.to}` : record.hash.slice(0, 16);
@@ -406,7 +397,7 @@ export class NoticeStore {
     const recent = [...ways.values()].filter((w): w is { owner: string; widget: string; at: string } => w.at !== null && w.at >= since);
     recent.sort((a, b) => b.at.localeCompare(a.at));
     for (const share of recent.slice(0, PER_KIND)) {
-      const target = await sharedWidget(ctx, account, share.owner, share.widget);
+      const target = await this.#sources.sharedTile(ctx, account, share.owner, share.widget);
       if (!target) continue;
       add('new', `share:${share.owner}/${share.widget}`, share.at, { kind: 'share', ref: target.ref, owner: target.owner, tile: { widget: share.widget, title: target.manifest.title } });
     }

@@ -20,7 +20,7 @@
 // Events about a widget go only to the users and page streams that check admits at the moment of
 // sending; a share that ends therefore ends its events at once.
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { shownRevision } from './given-files.ts';
 import { assetUrl, pageWidgetUrl, sharedWidgetUrl, type HubContext, type ServerParts } from './context.ts';
@@ -57,7 +57,7 @@ import {
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { othersSiteInfo } from './site-server.ts';
 
-interface SharedTarget {
+export interface SharedTarget {
   ref: string;
   owner: AccountUser;
   name: string;
@@ -348,9 +348,17 @@ export function pageChanged(ctx: HubContext, owner: string): void {
 
 /** Tells the users in `users` that what is shared with them changed. */
 export function notifyShared(ctx: HubContext, users: Iterable<string>): void {
+  for (const user of new Set(users)) ctx.bus.publish(user, { event: 'shared', data: {} });
+}
+
+/**
+ * Tells the users in `users` that what is shared with them changed and their notices may have too: a
+ * share began or ended, they were put on a list or taken off it, a list of theirs was renamed or
+ * deleted, a shared tile's title changed.
+ */
+export function notifySharedNotices(ctx: HubContext, users: Iterable<string>): void {
   for (const user of new Set(users)) {
     ctx.bus.publish(user, { event: 'shared', data: {} });
-    // A share that began or ended, a list one was put on or taken off: a notice of theirs.
     noticesChanged(ctx.bus, user);
   }
 }
@@ -369,7 +377,7 @@ export function changeAudience<T>(ctx: HubContext, owner: string, widget: string
   const result = change();
   // Who left a tile's people loses their answers and marks.
   settlePeople(ctx, owner);
-  notifyShared(ctx, [...before, ...audienceViewers(ctx, owner, widget)]);
+  notifySharedNotices(ctx, [...before, ...audienceViewers(ctx, owner, widget)]);
   notifyShares(ctx, owner);
   pageChanged(ctx, owner);
   return result;
@@ -414,8 +422,9 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     const viewers = audienceOf(ctx, owner, widget).map((v) => v.user);
     const shown = shownRevision(server.givenFiles, owner, widget, after.revision);
     if (manifestChanged) {
-      // Title or size changed: the list and the boards change.
-      notifyShared(ctx, viewers);
+      // Title or size changed: the list and the boards change; the notices name the title.
+      if (before?.manifest.title !== after.manifest.title) notifySharedNotices(ctx, viewers);
+      else notifyShared(ctx, viewers);
     } else if (revisionChanged) {
       const ref = widgetRef(owner, widget);
       for (const viewer of viewers) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });

@@ -45,7 +45,7 @@ import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
 import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
 import { DEFAULT_GALLERIES } from './gallery-settings.ts';
-import { boardCameToHub, bringBackBoards, HubBoards } from './hub-board.ts';
+import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './hub-board.ts';
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
@@ -97,7 +97,10 @@ import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
-import { adminNoticesChanged, noticesChanged, NoticeStore } from './notices.ts';
+import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
+import { NoticeStore } from './notices.ts';
+import { sharedWidget } from './shares.ts';
+import { tileRunInfos } from './connectors-api.ts';
 
 export interface Hub {
   readonly config: HubConfig;
@@ -384,8 +387,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     },
     publish: (user, event) => bus.publish(user, { event: 'chat', data: event }),
     onRunEnded: (user, run) => {
-      // A routine's result that tells, or its failure, is a notice; no other run's end is.
-      if (run.routine) noticesChanged(bus, user);
       parts.routines.runEnded(user, run);
       // An answer to a channel's message goes back there, a routine's result where its `tell` says.
       parts.channels.runEnded(user, run);
@@ -639,11 +640,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       chat,
       online: (user) => triggers.isOnline(user),
       lastSeen: (user) => records.lastSeen(user),
-      publish: (user, view) => {
-        bus.publish(user, { event: 'onboarding', data: view });
-        // A workspace that could not be made is a notice.
-        noticesChanged(bus, user);
-      },
+      publish: (user, view) => bus.publish(user, { event: 'onboarding', data: view }),
       invitationsChanged: () => invitations.changed(),
       // The state of the account's latest create job, once there is one.
       setup: (user) => parts.provisioning?.setup(user) ?? null,
@@ -776,7 +773,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     }),
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
-    notices: new NoticeStore(db, options.now),
+    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -804,6 +801,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       appName: config.appName,
       publicOrigin: config.publicOrigin,
       changed: (handle) => parts.onboarding.workspaceChanged(handle),
+      // The account's workspace could not be made, or was made after all: a notice of its own and of the administrators.
+      failedChanged: (handle) => {
+        noticesChanged(bus, handle);
+        adminNoticesChanged(adminBus);
+      },
       mark: (handle) => parts.secretReports.setMarked(handle, true),
       online: (handle) => triggers.isOnline(handle),
       notify: mailNotices(log, mail, accounts),

@@ -9,7 +9,7 @@
 // 5 failures in 15 minutes per login (a handle, or an address in the form that finds its account) and address.
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

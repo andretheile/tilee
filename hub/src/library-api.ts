@@ -22,7 +22,7 @@
 // project away again, and a project whose take no longer waits is taken away when it is done. A preview's address is sealed for one signed-in
 // viewer and their session (widget-server.ts checks both again on every request).
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

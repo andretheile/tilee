@@ -28,7 +28,7 @@
 // asks again. A tile that names `runsAt` never runs in the workspace (the runner leaves it out), and
 // its refresh goes to the connector or nowhere.
 
-import { noticesChanged, refreshProblemsChanged } from './notices.ts';
+import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { authEnded, type Env } from './auth.ts';
@@ -221,7 +221,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   const refreshReports = new RateLimiter(REFRESH_REPORTS_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
   const changed = (user: string) => {
     bus.publish(user, { event: 'connectors', data: {} });
-    // A tile that must run at home waits for a yes, or no longer does.
+    // A connector made, ended or removed, a yes given or taken back, a tile's files sent: whether a tile that must run at home waits for a yes.
     noticesChanged(bus, user);
   };
   /** The connector asks for its tiles again; nothing waits for its answer. */
@@ -578,7 +578,8 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.put('/api/connector/secrets', bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 64 KB') }), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
-    if (server.connectors.report(self(c).id, body.secrets, body.publicKey)) changed(c.get('user'));
+    // Its secrets are nothing of the notices.
+    if (server.connectors.report(self(c).id, body.secrets, body.publicKey)) bus.publish(c.get('user'), { event: 'connectors', data: {} });
     return c.json({ ok: true });
   });
 

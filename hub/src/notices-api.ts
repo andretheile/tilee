@@ -18,7 +18,8 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
-import { noticesChanged, type NoticeAsker } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
+import type { NoticeAsker } from './notices.ts';
 import { NOTICE_KEY_MAX, NOTICE_SEEN_MAX, type NoticesResponse } from './shared/types.ts';
 
 /** A body of marking: at most NOTICE_SEEN_MAX keys of NOTICE_KEY_MAX characters, with room for the JSON around them. */

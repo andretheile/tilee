@@ -16,7 +16,7 @@
 // when it connects. The time starts when the hub learns that the agent is signed in, at the end of a
 // guided sign-in (hub.ts) or with the runner's report below.
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

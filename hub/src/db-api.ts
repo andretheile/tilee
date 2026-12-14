@@ -18,7 +18,7 @@
 // For the owner: GET /api/db, what is in the database (asked of the runner), with the allowance.
 // For the runner: POST /api/workspace/db-answers/:id, the answers, and PUT /api/workspace/usage.
 
-import { noticesChanged } from './notices.ts';
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

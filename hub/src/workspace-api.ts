@@ -2,7 +2,7 @@
 // refresh status and the trigger stream for the runner, plus the owner's history, restore and
 // refresh requests from the shell, and each widget's own history and its restore.
 
-import { noticesChanged, refreshProblemsChanged } from './notices.ts';
+import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
