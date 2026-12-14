@@ -448,7 +448,7 @@ test('in a main tile shown as tabs, the dock lies neither over "Press to use" of
 
 test('in a topic opened as a board of its own, the dock lies neither over its header nor over "Press to use" of another account\'s sub-tile, and a press at it stays its own', async ({ world }) => {
   const { page } = await bundled(world, 'drill');
-  await page.getByRole('button', { name: /^Open topic “Plan”/ }).click();
+  await page.getByRole('button', { name: 'Open topic “Plan” with 1 sub-tile' }).click();
   await expect(page.locator('.subboard-title')).toHaveText('Plan');
   // The topic's header: nothing of the dock over it, on a wide and on a low screen.
   for (const height of [900, 420]) {

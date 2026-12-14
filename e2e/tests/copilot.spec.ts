@@ -52,7 +52,9 @@ for (const [kind, viewport, touch] of [
     expect(await agents.locator('.agent-row').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-agent')))).toEqual(['claude', 'codex', 'copilot']);
     const copilot = agents.locator('[data-agent="copilot"]');
     await expect(copilot.locator('.agent-name')).toContainText('GitHub Copilot CLI');
-    await expect(copilot.locator('.agent-name')).toContainText('1.0.116');
+    // Its version is behind the page's Details.
+    await agents.getByTestId('agents-details').locator('summary').click();
+    await expect(agents.locator('[data-checks-agent="copilot"] .agent-version')).toHaveText('1.0.116');
     await expect(copilot.locator('.agent-mark')).toHaveText('GC');
     await expect(copilot).toContainText('Not signed in');
     await noSideScroll(page, viewport.width);
