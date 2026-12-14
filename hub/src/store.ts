@@ -43,6 +43,7 @@ import type { Worker } from 'node:worker_threads';
 import { accountStands } from './account-stands.ts';
 import { secureDelete } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
+import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
 
@@ -98,6 +99,9 @@ const ANSWERS_BUDGET_BYTES = 16 * 1024 * 1024;
  * by default (Node raises its own limit to the hard one, but a process need not), and about 32 MB.
  */
 const OPEN_FILES = 256;
+
+/** How many statements each open file keeps prepared: more than the store's own SQL texts. */
+const FILE_STATEMENTS = 64;
 
 /** Whose question a kept answer answered: the owner's own board's, or a visitor's. */
 type AnswerAsker = 'owner' | 'visitor';
@@ -695,7 +699,7 @@ export class DataStore {
     }
     const file = this.pathFor(user);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const db = new DatabaseSync(file);
+    const db = new Database(file, { statements: FILE_STATEMENTS });
     // A file whose tables lack what this store writes is not opened, and nothing of it is changed.
     let missing: string | null;
     try {
