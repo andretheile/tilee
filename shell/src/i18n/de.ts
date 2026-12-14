@@ -2414,8 +2414,7 @@ export const de = {
   'First steps': 'Erste Schritte',
   Hide: 'Ausblenden',
   'First steps, in the account menu, brings it back.': '„Erste Schritte“ im Kontomenü holt es zurück.',
-  'Your board is made of tiles: small pages for your day, such as a list, the weather or a budget. Ready-made tiles work at once. Tiles of your own are built by your own AI, in your workspace.':
-    'Dein Board besteht aus Kacheln: kleinen Seiten für deinen Tag, etwa einer Liste, dem Wetter oder einem Budget. Fertige Kacheln funktionieren sofort. Eigene Kacheln baut deine eigene KI, in deinem Arbeitsbereich.',
+  'Step {n} of {total}': 'Schritt {n} von {total}',
   'Everything is set up.': 'Alles ist eingerichtet.',
   'Done#step': 'Erledigt',
   'Next step': 'Nächster Schritt',
@@ -2430,9 +2429,6 @@ export const de = {
     'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
   '{app} offers no workspace to this account at the moment. Ask the person who runs it.':
     '{app} bietet diesem Konto gerade keinen Arbeitsbereich an. Frag die Person, die den Server betreibt.',
-  'It is ready, and runs on your own computer.': 'Er ist bereit und läuft auf deinem eigenen Computer.',
-  'It is ready, and runs on the server of {app}.': 'Er ist bereit und läuft auf dem Server von {app}.',
-  'It sleeps while you are away and wakes when you come back.': 'Er schläft, während du weg bist, und wacht auf, wenn du wiederkommst.',
   'Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
     'Dein Board wartet darauf, dass sich der Arbeitsbereich auf deinem Computer verbindet. Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
   'Open the workspace settings': 'Arbeitsbereich-Einstellungen öffnen',
@@ -2448,7 +2444,6 @@ export const de = {
     'Auf {app} läuft er auf deinem eigenen Computer, der dafür Docker braucht. {place} zeigt jeden Schritt.',
   'Connect your AI': 'Verbinde deine KI',
   'Possible once your workspace is ready.': 'Möglich, sobald dein Arbeitsbereich bereit ist.',
-  '{app} has no AI of its own.': '{app} hat keine eigene KI.',
   'Choose your AI': 'KI wählen',
   'Ask for your first tile': 'Wünsch dir deine erste Kachel',
   'Possible once your AI is connected.': 'Möglich, sobald deine KI verbunden ist.',
@@ -2457,9 +2452,6 @@ export const de = {
   'Write to the builder': 'Dem Builder schreiben',
   Examples: 'Beispiele',
   'How it works': 'So funktioniert es',
-  'The chat has two conversations: the builder changes your tiles and how your board looks; the assistant answers about your data and your day, and can update your data and what is in Now, but never changes your tiles.':
-    'Der Chat hat zwei Unterhaltungen: Der Builder ändert deine Kacheln und wie dein Board aussieht; der Assistent antwortet zu deinen Daten und deinem Tag und kann deine Daten und den Bereich Jetzt ändern, aber nie deine Kacheln.',
-  'More in the help': 'Mehr in der Hilfe',
 
   // --- /welcome, the first visit -------------------------------------------------------------------
   'included in Claude Pro and Max': 'in Claude Pro und Max enthalten',

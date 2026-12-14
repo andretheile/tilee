@@ -172,9 +172,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
-  // While the workspace is not ready, the board says so in place of the tiles; a board on the hub has
-  // no workspace to wait for, also after a request for one that ended without it.
+  // While the workspace is not ready, a board without tiles says so in their place, unless the First steps
+  // card says it; a board on the hub has no workspace to wait for, also after a request for one that
+  // ended without it.
   const notReady = server && state.onboarding !== null && state.onboarding.workspace.state !== 'ready' && state.workspaceMode !== 'hub';
+  // A workspace that could not be made: the hub's sentence.
+  const madeFailure = state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null;
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
   const sharing = useSharing(board, state, client, pagesOn ? () => openSettings('page') : undefined);
@@ -230,6 +233,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     eligible: server && !published && state.actor === null && !arranging && !groupEntry,
     onAsked: uncoverFirstSteps,
   });
+  // Said in one place: the card, a board without tiles, or the bar.
+  const waitShown = notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
@@ -320,6 +325,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         ]}
         onSettings={() => openSettings()}
         nudge={nudge}
+        makingSaid={firstSteps.shown || waitShown}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
       >
         {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
@@ -395,8 +401,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             }}
           />
         )}
-        {notReady && !arranging ? (
-          <WorkspaceWait message={state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null} />
+        {waitShown ? (
+          <WorkspaceWait message={madeFailure} />
         ) : groupEntry ? (
           <SubBoardView
             key={groupEntry.widget}

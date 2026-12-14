@@ -23,9 +23,10 @@ test('an invite leads to an account, its first visit and a board served from an 
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(`${server.url}/`);
   await expect(page.getByRole('button', { name: 'Account: Ann Example' })).toBeVisible();
-  // The workspace has not connected yet.
-  await expect(page.getByTestId('workspace-wait')).toHaveText('Your workspace is still being set up. Your board appears here in a moment.');
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  // The workspace has not connected yet: the First steps card says so, and only the card.
+  await expect(page.getByTestId('first-steps').getByTestId('workspace-strip')).toContainText('Setting up your workspace');
+  await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
+  await expect(page.locator('.ws-offline')).toHaveCount(0);
 
   // The runner uploads, and the open page follows without a reload.
   const runner = world.runner(handle);

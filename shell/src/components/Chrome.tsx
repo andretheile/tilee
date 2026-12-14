@@ -173,6 +173,8 @@ interface TopBarProps {
   onFirstSteps?: () => void;
   /** The account menu's hint to add an e-mail address. */
   nudge?: boolean;
+  /** The page itself says that the workspace is being set up (the First steps card): the bar does not. */
+  makingSaid?: boolean;
   /** Under the bar's row, such as the problems panel. */
   children?: React.ReactNode;
 }
@@ -184,7 +186,7 @@ interface TopBarProps {
  * goes under it (styles.css). "More" holds the page's own entries and, in server mode, "Shared with
  * me" with how many of its tiles are new; a dot on "More" says that some are.
  */
-export function TopBar({ bar, board, state, client, place, heading, states, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, children }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, states, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, makingSaid = false, children }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   // What others share with the person: the count of what is new in "Shared with me".
@@ -213,7 +215,7 @@ export function TopBar({ bar, board, state, client, place, heading, states, more
       <div className="topbar-heading">{heading}</div>
       <div className="topbar-actions">
         {states}
-        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} onFirstSteps={workspaceSteps} />}
+        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
         {server && <GalleryLink current={place === 'gallery'} />}
         <MoreMenu entries={[...more, ...shared, ...moreAfter]} news={place !== 'shared' ? newShared : 0} />
@@ -613,11 +615,13 @@ function WorkspaceIndicator({
   workspace,
   missing = false,
   making = false,
+  makingSaid = false,
   onFirstSteps,
 }: {
   workspace: WorkspaceStatus | undefined;
   missing?: boolean;
   making?: boolean;
+  makingSaid?: boolean;
   onFirstSteps?: () => void;
 }) {
   const now = useNow();
@@ -631,7 +635,9 @@ function WorkspaceIndicator({
     );
   }
   if (missing) return null;
-  // The server is making the workspace: it has never connected, and nothing is wrong. The words of /welcome's strip.
+  // The server is making the workspace: it has never connected, and nothing is wrong. The words of
+  // /welcome's strip, unless the page says it already.
+  if (making && makingSaid) return null;
   if (making && onFirstSteps) {
     return (
       <button

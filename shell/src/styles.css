@@ -10415,6 +10415,12 @@ pre.routine-change-before {
   margin-left: auto;
 }
 
+.first-steps-count {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
 .first-steps :is(.tile-title, .first-step-title):focus {
   outline: none;
 }
@@ -10431,19 +10437,18 @@ pre.routine-change-before {
   padding: 4px 16px 16px;
 }
 
-.first-steps-lead {
+.first-steps-lead,
+.first-steps .first-steps-list {
   max-width: 72ch;
 }
 
 /*
- * A plain list: the steps side by side where there is room, one below the other on a phone, each under
- * a hairline. Its mark says its state: a check when done, the number in the accent when it is the
- * next, an outlined number when it comes later.
+ * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
+ * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
 .first-steps-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 0 24px;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10512,6 +10517,11 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
 }
 
+/* The First steps card shows the next step alone, under its count: "Next step" would say it twice. */
+.first-steps .first-step[data-next][data-state='open'] .first-step-state {
+  display: none;
+}
+
 .first-step[data-state='done'] .first-step-state {
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
 }
@@ -10553,30 +10563,10 @@ pre.routine-change-before {
   gap: 6px;
 }
 
-.first-steps-how {
-  display: grid;
-  gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--board-border);
-  font-size: var(--fs-m);
-}
-
-.first-steps-how-title {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.first-steps-how ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--board-muted);
-}
-
-.first-steps-how a {
+.first-steps-help {
   width: fit-content;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
 }
 
@@ -10644,10 +10634,6 @@ pre.routine-change-before {
 .tile-setup-lead,
 .tile-setup-foot {
   color: var(--board-muted);
-}
-
-.tile-setup .first-steps-list {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .tile-setup .first-step {
