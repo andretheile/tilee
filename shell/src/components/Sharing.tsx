@@ -112,16 +112,9 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
       <div className="sub-intro">
         <h1 className="sub-title">{t('Shared with me')}</h1>
         <p className="sub-lead">
-          {tx(
-            'Tiles other people here share with you. They update live. Where it says {canEdit}, you can change what is in it, the way its owner does; everything else only its owner changes. To put one on your board, press {put}, or ask your agent to add its reference, such as {ref}, to {file}.',
-            {
-              canEdit: <strong>{t('you can edit')}</strong>,
-              put: <strong>{t('Put on my board')}</strong>,
-              ref: <code>{widgets?.[0]?.ref ?? '@name/widget'}</code>,
-              // i18n-ignore: a file's name
-              file: <code>board.json</code>,
-            },
-          )}
+          {tx('Tiles other people here share with you. They update live. To put one on your board, press {put}.', {
+            put: <strong>{t('Put on my board')}</strong>,
+          })}
         </p>
       </div>
       {widgets === null ? (

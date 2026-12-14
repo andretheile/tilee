@@ -8,7 +8,7 @@ import { SignInDialog } from './components/Agents.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
-import { ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
+import { boardTitle, ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
 import { ExploreView } from './components/Explore.tsx';
 import { FullView } from './components/FullView.tsx';
 import { GalleryView } from './components/Gallery.tsx';
@@ -113,7 +113,7 @@ function BoardApp({ path }: { path: string }) {
   useEffect(() => {
     if (!board || sharingPage) return;
     const widgetTitle = widgetName ? board.widgets[widgetName]?.manifest.title ?? widgetName : null;
-    document.title = [widgetTitle, board.board.title, board.appName].filter(Boolean).join(' · ');
+    document.title = [widgetTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
   }, [board, widgetName, sharingPage]);
 
   // Invite and reset links exist in server mode only. A signed-out answer means server mode; a

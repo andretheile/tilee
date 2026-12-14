@@ -40,6 +40,7 @@ import {
   projectNameProblem,
   secretNameProblem,
   type BoardFile,
+  DEFAULT_BOARD_TITLE,
   type PinnedEntry,
   type Problem,
   type SubTileEntry,
@@ -61,7 +62,6 @@ import { hiddenCharacterIn } from '@tilee/rules/project-request';
 import { readAsk } from '@tilee/rules/job-ask';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
-export const DEFAULT_BOARD_TITLE = 'My board';
 const DEFAULT_WIDGET_SIZE = { w: 4, h: 3 } as const;
 /** A site's tile is a page: the whole width and room to read, unless its manifest says otherwise. */
 const DEFAULT_SITE_SIZE = { w: 12, h: 8 } as const;

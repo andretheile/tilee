@@ -340,7 +340,6 @@ function OwnTile({
             onShare={onShare ? () => onShare(name) : undefined}
             openHref={zone !== 'full' ? `/widget/${name}` : undefined}
             onHistory={() => setHistoryOpen(true)}
-            onPush={embed || site ? undefined : () => setPushOpen(true)}
             // While a step is open, the set-up card can be brought back.
             onSetup={setup?.open ? setup.showCard : undefined}
             // What runs at the connector, and the yes to it.
@@ -442,7 +441,9 @@ function OwnTile({
         <TileRunDialog client={client} connectorId={runsAt.connectorId} connector={runsAt.connector} widget={name} title={title} onClose={() => setHomeOpen(false)} />
       )}
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
-      {historyOpen && <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} />}
+      {historyOpen && (
+        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
+      )}
       {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>

@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { BoardResponse, Problem, WorkspaceStatus } from '@tilee/hub/shared';
+import { DEFAULT_BOARD_TITLE, type BoardResponse, type Problem, type WorkspaceStatus } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type ClientState, type Connection } from '../client.ts';
 import { linkTo, navigate, relativeTime, SETTINGS_ENTRY, useDismiss, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -21,6 +21,11 @@ import { saidText, toldText, type Told } from '../i18n/said.ts';
  * While the hub does not answer (it is being replaced, or the network is gone): one calm line at
  * the top of every page, which goes by itself once the hub answers again (reach.ts).
  */
+/** A board's title as the page shows it: a board that names none is "My board" in the page's language. */
+export function boardTitle(title: string): string {
+  return title === DEFAULT_BOARD_TITLE ? t('My board') : title;
+}
+
 export function ReachBanner() {
   const down = useSyncExternalStore(subscribeReach, hubDown);
   if (!down) return null;
@@ -251,9 +256,9 @@ export function firstSteps(state: ClientState, client: BoardClient): (() => void
 /** On a page other than the board, the bar's heading: the way back to the board, by its name. */
 export function BackToBoard({ board }: { board: BoardResponse }) {
   return (
-    <a className="back-link" href="/" onClick={linkTo('/')} aria-label={t('Back to the board: {title}', { title: board.board.title })}>
+    <a className="back-link" href="/" onClick={linkTo('/')} aria-label={t('Back to the board: {title}', { title: boardTitle(board.board.title) })}>
       <BackIcon size={16} />
-      <span>{board.board.title}</span>
+      <span>{boardTitle(board.board.title)}</span>
     </a>
   );
 }

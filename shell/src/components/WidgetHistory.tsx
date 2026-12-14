@@ -1,7 +1,8 @@
 // A widget's own history, opened with "History" in its tile's menu: the
 // versions of that widget, newest first, the current one marked, and "Restore this version", which
 // asks first and says when that version expects its data in another form. Restoring puts back the
-// widget's folder alone, as one new version; its data is not touched.
+// widget's folder alone, as one new version; its data is not touched. At its foot, for a tile that can
+// have one, the way to its push address: a developer's thing, kept out of the tile's menu.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { WidgetHistoryCommit } from '@tilee/hub/shared';
@@ -9,7 +10,7 @@ import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '.
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { RestoreNotice } from './History.tsx';
-import { AlertIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, CloseIcon, PushIcon, SpinnerIcon } from './icons.tsx';
 import { waitingWord } from './Waking.tsx';
 
 interface Props {
@@ -18,6 +19,8 @@ interface Props {
   client: BoardClient;
   online: boolean;
   onClose: () => void;
+  /** Opens the tile's push address, in place of this dialog; none for an embed or a site. */
+  onPush?: () => void;
 }
 
 /** What the page says before a restore when the version's data version is not the current one. */
@@ -29,7 +32,7 @@ function dataVersionNote(chosen: number | null, current: number | null): string 
     : t('This version expects its data in a newer form (version {version}, now {now}). It may not show your current data correctly.', values);
 }
 
-export function WidgetHistoryDialog({ name, title, client, online, onClose }: Props) {
+export function WidgetHistoryDialog({ name, title, client, online, onClose, onPush }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const now = useNow();
@@ -217,7 +220,21 @@ export function WidgetHistoryDialog({ name, title, client, online, onClose }: Pr
           </p>
         )}
         <footer className="dialog-foot">
-          <span />
+          {onPush ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                ref.current?.close();
+                onPush();
+              }}
+            >
+              <PushIcon size={13} />
+              {t('Push address')}
+            </button>
+          ) : (
+            <span />
+          )}
           <button type="button" className="button button-primary" onClick={() => ref.current?.close()}>
             {t('Done')}
           </button>

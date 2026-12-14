@@ -107,7 +107,6 @@ export const de = {
   Details: 'Details',
   'This tile stopped': 'Diese Kachel ist stehen geblieben',
   'Try again': 'Nochmal versuchen',
-  'you can edit': 'du kannst bearbeiten',
   'Your board': 'Dein Board',
   'Your workspace is offline': 'Dein Arbeitsbereich ist offline',
 
@@ -327,8 +326,8 @@ export const de = {
   Sharing: 'Teilen',
   'This server': 'Dieser Server',
   'Your lists': 'Deine Listen',
-  'Tiles other people here share with you. They update live. Where it says {canEdit}, you can change what is in it, the way its owner does; everything else only its owner changes. To put one on your board, press {put}, or ask your agent to add its reference, such as {ref}, to {file}.':
-    'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Wo {canEdit} steht, kannst du ändern, was darin ist, so wie ihr Besitzer; alles andere ändert nur der Besitzer. Um eine auf dein Board zu legen, drück {put}, oder bitte deinen Agenten, ihren Verweis, etwa {ref}, in {file} einzutragen.',
+  'Tiles other people here share with you. They update live. To put one on your board, press {put}.':
+    'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
   'Nothing is shared with you yet': 'Mit dir ist noch nichts geteilt',
   'When someone shares a tile with you, or with everyone on this server, it shows up here.':
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
@@ -1724,6 +1723,7 @@ export const de = {
   "The passkey didn't work. Try again, or sign in with your password.": 'Der Passkey hat nicht funktioniert. Versuch es noch einmal, oder melde dich mit deinem Passwort an.',
   "This browser can't use passkeys. Sign in with your password.": 'Dieser Browser kann keine Passkeys benutzen. Melde dich mit deinem Passwort an.',
   '{browser} on {system}': '{browser} auf {system}',
+  'My board': 'Mein Board',
   'My passkey': 'Mein Passkey',
   'Made for {made}: it no longer signs in, since this board is at {address} now.':
     'Gemacht für {made}: Er meldet dich nicht mehr an, weil dieses Board jetzt unter {address} ist.',

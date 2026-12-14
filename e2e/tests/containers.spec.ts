@@ -655,7 +655,9 @@ test('the real hub and a real workspace container, started as on the server, dri
       const tile = page.locator(pinned('inbox'));
       await tile.hover();
       await tile.getByRole('button', { name: 'More for Inbox' }).click();
-      await page.getByRole('menuitem', { name: 'Push address' }).click();
+      // In the tile's history, at its foot.
+      await page.getByRole('menuitem', { name: 'History' }).click();
+      await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
       const dialog = page.getByRole('dialog', { name: 'Push address of “Inbox”' });
       await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
       await dialog.getByRole('button', { name: 'Make a push address' }).click();

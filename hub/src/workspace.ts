@@ -10,11 +10,12 @@ import { DEFAULT_THEME } from './shared/theme.ts';
 import {
   WIDGET_NAME_PATTERN,
   type BoardFile,
+  DEFAULT_BOARD_TITLE,
   type Problem,
   type ThemeFile,
   type WidgetManifest,
 } from './shared/types.ts';
-import { capProblems, DEFAULT_BOARD_TITLE, parseJson, validateBoard, validateManifest, validateTheme } from './validate.ts';
+import { capProblems, parseJson, validateBoard, validateManifest, validateTheme } from './validate.ts';
 
 export interface WidgetSnapshot {
   manifest: WidgetManifest;

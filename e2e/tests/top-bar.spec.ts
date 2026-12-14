@@ -575,7 +575,7 @@ test('on a phone a tile\'s bar holds its menu alone, which has refresh, share an
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'Open', 'History', 'Push address', 'Offer to the gallery']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'Open', 'History', 'Offer to the gallery']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();

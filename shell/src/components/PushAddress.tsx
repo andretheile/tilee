@@ -19,8 +19,8 @@ import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExpandIcon, HistoryIcon, 
 /**
  * `notes`: what the tile's bar shows only on hover or focus (how current it is, who sees it), as lines;
  * `onRefresh`, `onShare` and `openHref`: the bar's own actions, here only on a screen without hover,
- * where the bar shows this menu alone; `onHistory`: the widget's own history; `onPush`: its push
- * address, which an embed has not;
+ * where the bar shows this menu alone; `onHistory`: the widget's own history, where its push address
+ * is too;
  * `onSetup`: brings the tile's set-up card back, while one of its steps is open; `onHome`: what of
  * a tile runs at the person's connector, and their yes to it; `onUpdate`: the update of a taken tile
  * whose source has a newer version, only then.
@@ -31,7 +31,6 @@ export function TileMenu({
   onRefresh,
   onShare,
   openHref,
-  onPush,
   onHistory,
   onOffer,
   onSetup,
@@ -44,7 +43,6 @@ export function TileMenu({
   onRefresh?: TileRefresh;
   onShare?: () => void;
   openHref?: string;
-  onPush?: () => void;
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
@@ -89,7 +87,6 @@ export function TileMenu({
             // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
             onShare={noHover && onShare ? () => (button.current?.focus(), onShare()) : undefined}
             openHref={noHover ? openHref : undefined}
-            onPush={onPush}
             // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
             onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
             onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
@@ -120,7 +117,6 @@ interface PopoverProps {
   onRefresh?: TileRefresh;
   onShare?: () => void;
   openHref?: string;
-  onPush?: () => void;
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
@@ -130,7 +126,7 @@ interface PopoverProps {
   published: PublishedFrom | null;
 }
 
-function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, openHref, onPush, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
+function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, openHref, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button');
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
@@ -254,20 +250,6 @@ function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, o
         >
           <HistoryIcon size={14} />
           {t('History')}
-        </button>
-      )}
-      {onPush && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onPush();
-          }}
-        >
-          <PushIcon size={14} />
-          {t('Push address')}
         </button>
       )}
       {onOffer && (

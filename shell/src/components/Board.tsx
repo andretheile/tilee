@@ -23,7 +23,7 @@ import { PageFoot } from './Foot.tsx';
 import { LoginExpiryNotice } from './Agents.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { useChatDock } from './Chat.tsx';
-import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, WakeNotice } from './Chrome.tsx';
+import { boardTitle, EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, WakeNotice } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
@@ -168,7 +168,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
-  const { title, now, pinned } = board.board;
+  const { now, pinned } = board.board;
+  const title = boardTitle(board.board.title);
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
