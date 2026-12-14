@@ -274,15 +274,67 @@ test('from a window of 840 pixels the sheet is at least 360 wide beside the chat
   await expect(sheet(page)).toHaveCount(0);
 });
 
-test('on a phone the chat opened over a tile is the whole screen, and its back arrow gives the tile back', async ({ world }) => {
+test('on a phone the chat opened over a tile is the whole screen, and its back arrow, named by the tile, gives the tile back', async ({ world }) => {
   const { page } = await board(world, 'sheetchatphone', true);
   await titleButton(page).tap();
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).tap();
   await expect.poll(async () => (await chatPanel(page).boundingBox())!).toEqual({ x: 0, y: 0, width: 390, height: 844 });
-  await chatPanel(page).getByRole('button', { name: 'Back to the board' }).tap();
+  const back = chatPanel(page).getByRole('button', { name: 'Back to Note' });
+  await expect(back).toHaveText('Note');
+  await back.tap();
   await expect(chatPanel(page)).toHaveCount(0);
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole('button', { name: 'Close Note' }).tap();
   await expect(sheet(page)).toHaveCount(0);
+});
+
+test("Escape closes the innermost thing only: the tile's menu in the sheet, then the sheet; in the chat over the sheet, the chat", async ({ world }) => {
+  const { page, runner } = await board(world, 'sheetescape', false, 1440);
+  // An agent, so that the chat has its field to type in.
+  await runner.reportAgents({ claude: { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' } });
+  expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin: new URL(page.url()).origin }, data: { agent: 'claude' } })).status()).toBe(200);
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  // The tile's menu, opened in the sheet: Escape closes it and gives the focus to its button.
+  const menuButton = sheet(page).getByRole('button', { name: 'More for Note' });
+  await menuButton.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'More for Note' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await expect(menuButton).toBeFocused();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+
+  // The chat beside the sheet: Escape typed in it closes the chat, and the tile stays open.
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  const field = chatPanel(page).getByRole('textbox', { name: 'Message to the assistant' });
+  await field.click();
+  await page.keyboard.type('half');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(chatPanel(page)).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+  // With the focus in the sheet again, Escape closes the sheet.
+  await sheet(page).getByRole('button', { name: 'Close Note' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test('the chat comes in once: a tile opened and closed while it is open does not slide it in again', async ({ world }) => {
+  const { page } = await board(world, 'sheetstill', false, 1440);
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  // The panel stands: no animation runs on it.
+  await expect(chatPanel(page)).toHaveAttribute('data-still', '');
+  expect(await chatPanel(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+  await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  expect(await chatPanel(page).evaluate((el) => el.getAnimations().length)).toBe(0);
 });

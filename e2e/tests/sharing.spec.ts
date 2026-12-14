@@ -16,7 +16,7 @@ import {
   WRITER_HTML,
   type World,
 } from '../support/server.ts';
-import { chooseInMore, openSetting } from '../support/menu.ts';
+import { chooseInMore, openSetting, settingsWindow } from '../support/menu.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
 
@@ -272,4 +272,23 @@ test('sharing works at phone width', async ({ world }) => {
   const scroll = await bob.page.evaluate(() => document.documentElement.scrollWidth);
   expect(scroll).toBeLessThanOrEqual(phone.width);
   await expect(group.locator('.shared-caption')).toContainText('Via everyone here');
+});
+
+test("Escape while a list is renamed ends the renaming only; the next Escape closes the settings", async ({ world }) => {
+  const alice = await owner(world);
+  await alice.page.goto('/');
+  await openSetting(alice.page, 'Your lists');
+  await alice.page.getByLabel('Name of a new list').fill('Club');
+  await alice.page.getByRole('button', { name: 'Create list' }).click();
+  const card = alice.page.locator('.list-card[data-list="Club"]');
+  await card.getByRole('button', { name: 'Rename Club' }).click();
+  const field = card.getByLabel('New name for Club');
+  await expect(field).toBeFocused();
+  await alice.page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(settingsWindow(alice.page)).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Club' })).toBeVisible();
+  await card.getByRole('button', { name: 'Rename Club' }).focus();
+  await alice.page.keyboard.press('Escape');
+  await expect(settingsWindow(alice.page)).toBeHidden();
 });

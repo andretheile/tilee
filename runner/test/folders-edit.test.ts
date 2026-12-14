@@ -32,6 +32,7 @@ describe('a layout with folders', () => {
       [[ok({ subTiles: [{ ...tile('pace', 0, 0), folder: 'g' }] })], 'pinned[0].subTiles[0] (pace): a tile has no "subTiles" or "folder"'],
       [[ok({ subTiles: [{ folder: 'g', x: 0, y: 0, w: 4, h: 3, subTiles: [] }] })], 'pinned[0].subTiles[0] needs a widget name or @owner/name'],
       [[ok(), tile('pace', 4, 0)], 'pinned[1]: "pace" is pinned twice'],
+      [[ok(), ok({ folder: 'g', x: 4 })], 'pinned[1].subTiles[0]: "pace" is pinned twice'],
       [[ok({ subTiles: [tile('pace', 0, 0, 6), tile('shoes', 5, 0, 6)] })], 'pinned[0].subTiles[1]: "shoes" overlaps "pace"'],
       [[ok({ folder: 'Run Club' })], 'pinned[0]: "folder" must be a folder\'s key, the pattern of a widget\'s name'],
       [[ok({ widget: 'fitness' })], 'pinned[0] (f): an entry is a tile or a folder, never both'],

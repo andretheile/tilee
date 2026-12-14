@@ -154,3 +154,64 @@ test("arranging in an open folder: close gaps moves its tiles up, and the folder
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page).toHaveURL(/\/folder\/plan$/);
 });
+
+test("while arranging, a tile dragged onto a folder's cover goes into it, another account's tile too, and the cover says it takes it; a folder dragged onto a folder is refused", async ({ world }) => {
+  const alice = await world.user('intoalice-', { name: 'Alice' });
+  await alice.runner.connect();
+  await alice.page.goto('/');
+  const shared = await alice.page.request.fetch('/api/shares/echo', {
+    method: 'PUT',
+    headers: { origin: new URL(alice.page.url()).origin, 'content-type': 'application/json' },
+    data: JSON.stringify({ lists: [], instance: 'view' }),
+  });
+  expect(shared.status()).toBe(200);
+  const ref = `@${alice.handle}/echo`;
+  const { page, runner } = await world.user('intobob-', {
+    name: 'Bob',
+    files: () => {
+      const files = boardFiles(1);
+      const board = JSON.parse(files['board.json']!) as { pinned: PinnedEntry[] };
+      board.pinned = [
+        { widget: ref, x: 0, y: 0, w: 4, h: 2 },
+        { folder: 'plan', groupTitle: 'Plan', x: 4, y: 0, w: 4, h: 3, subTiles: [{ widget: 'weather', x: 0, y: 0, w: 4, h: 2 }] },
+        { folder: 'misc', groupTitle: 'Misc', x: 8, y: 0, w: 4, h: 3, subTiles: [{ widget: 'linker', x: 0, y: 0, w: 6, h: 2 }] },
+        { widget: 'version', x: 0, y: 3, w: 4, h: 2 },
+      ];
+      return { ...files, 'board.json': JSON.stringify(board) };
+    },
+  });
+  await runner.connect();
+  await page.goto('/');
+  await chooseInMore(page, 'Arrange');
+  const cell = (key: string) => page.locator(`.cell[data-folder="${key}"]`);
+  const drag = async (from: string, to: string) => {
+    const a = (await page.locator(`.arrange-layer${from}`).boundingBox())!;
+    const b = (await cell(to).boundingBox())!;
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+  };
+
+  // Another account's tile onto "Plan": the cover says it takes it, nothing makes room, and it goes in.
+  await drag(`[data-widget="${ref}"]`, 'plan');
+  await expect(cell('plan')).toHaveAttribute('data-drop', 'takes');
+  await expect(page.locator('.arrange-target')).toBeHidden();
+  await page.mouse.up();
+  const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.find((e) => e.folder === 'plan')?.subTiles?.some((s) => s.widget === ref)));
+  expect(edit.layout?.pinned.find((e) => e.folder === 'plan')?.subTiles).toEqual([
+    { widget: 'weather', x: 0, y: 0, w: 4, h: 2 },
+    { widget: ref, x: 4, y: 0, w: 4, h: 2 },
+  ]);
+  expect(edit.layout?.pinned.some((e) => e.widget === ref)).toBe(false);
+  await expect(cell('plan')).not.toHaveAttribute('data-drop');
+
+  // A folder onto a folder: refused while it is over it, and said when it is let go; nothing is sent.
+  const before = runner.received.length;
+  await drag('[data-folder="misc"]', 'plan');
+  await expect(cell('plan')).toHaveAttribute('data-drop', 'refuses');
+  await page.mouse.up();
+  await expect(page.locator('.arrange-bar p[aria-live], .board-page [aria-live]').filter({ hasText: 'A folder does not go into a folder.' }).first()).toBeAttached();
+  await page.waitForTimeout(800);
+  expect(runner.received.slice(before).filter((t) => t.type === 'board-edit' && t.layout?.pinned.some((e) => e.folder === 'plan' && e.subTiles?.some((s) => s.widget === 'linker')))).toEqual([]);
+  await page.getByRole('button', { name: 'Done' }).click();
+});

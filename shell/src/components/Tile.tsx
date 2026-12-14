@@ -39,7 +39,7 @@ import { ConnectButton } from './Connect.tsx';
 import { JobsButton, JobStrip } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TileMenuEntry } from './PushAddress.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -84,13 +84,36 @@ interface TileProps {
   folderCover?: FolderCoverOf;
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
+  /** Where it stands, in its menu: into a folder, out of one, its folder's cover (wherever the board can be arranged). */
+  places?: readonly TileMenuEntry[];
 }
 
-/** A folder whose cover is one of its tiles: its name, how it opens, and the line that names its tiles. */
+/**
+ * A folder whose cover is one of its tiles: its name, how it opens, the line that names its tiles,
+ * and its one mark when another of its tiles has something wrong.
+ */
 export interface FolderCoverOf {
   name: string;
   open: () => void;
   foot: React.ReactNode;
+  wrong?: boolean;
+}
+
+/**
+ * Whether one of the person's own tiles has something wrong, as its one mark says: its frame stopped
+ * or threw (`trouble`), its refresh failed or misses a secret, its routine failed, or a file of it has
+ * a problem. The cover of a folder carries the mark when any of its tiles has it.
+ */
+export function tileWrong(board: BoardResponse, name: string, triggers: readonly TriggerState[], trouble: Readonly<Record<string, unknown>>): boolean {
+  const info = board.widgets[name];
+  if (!info || parseWidgetRef(name)) return false;
+  const refreshTrigger = triggers.filter((t) => t.type === 'refresh' && t.widget === name).at(-1);
+  return (
+    trouble[name] !== undefined ||
+    (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
+    info.routine?.lastRun?.ok === false ||
+    problemsFor(board.problems, name).length > 0
+  );
 }
 
 /** "A", "A and B", "A, B and C": names joined as a sentence says them. */
@@ -110,13 +133,13 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   if (!info?.shared) {
-    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} />;
+    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} />;
   }
   return (
     <SharedTile
@@ -141,6 +164,8 @@ export function Tile(props: TileProps) {
       onPeopleAnswer={(answer) => client.answerPeople(name, answer)}
       myName={client.getState().me?.name ?? null}
       folderCover={folderCover}
+      places={places}
+      onMark={() => client.openNotices()}
     />
   );
 }
@@ -161,6 +186,7 @@ function OwnTile({
   folder = null,
   folderCover,
   onHub,
+  places,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -212,7 +238,7 @@ function OwnTile({
       <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
         <TileBar
           title={folderCover?.name ?? name}
-          mark={missing ? undefined : () => (onClose?.(), client.openNotices())}
+          mark={missing && !folderCover?.wrong ? undefined : () => (onClose?.(), client.openNotices())}
           onOpen={opener}
           onClose={onClose}
           titleId={titleId}
@@ -274,7 +300,8 @@ function OwnTile({
     currentError !== null ||
     (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
     routineShown?.failed === true ||
-    problemsFor(board.problems, name).length > 0;
+    problemsFor(board.problems, name).length > 0 ||
+    folderCover?.wrong === true;
 
   return (
     <article
@@ -322,7 +349,8 @@ function OwnTile({
         )}
         {server && (
           <TileMenu
-            title={title}
+            title={displayTitle}
+            places={places}
             notes={notes}
             // Without hover, the bar's other actions are here.
             onRefresh={
@@ -535,6 +563,10 @@ interface SharedTileProps {
   peopleTitle?: string;
   /** The cover of a folder: its bar names the folder and opens it. */
   folderCover?: FolderCoverOf;
+  /** Where it stands on the person's board, in its menu. */
+  places?: readonly TileMenuEntry[];
+  /** The board's notices, which the mark of a folder's cover opens. */
+  onMark?: () => void;
 }
 
 /**
@@ -564,6 +596,8 @@ export function SharedTile({
   write,
   viewer = null,
   folderCover,
+  places = [],
+  onMark,
   people,
   onPeopleAnswer,
   myName = null,
@@ -594,6 +628,7 @@ export function SharedTile({
         title={folderCover?.name ?? title}
         hint={ownerSentence(owner, editable)}
         error={currentError}
+        mark={folderCover?.wrong && onMark ? onMark : undefined}
         owner={owner}
         editable={editable}
         onOpen={onOpen}
@@ -604,6 +639,7 @@ export function SharedTile({
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {place}
+        {places.length > 0 && <TileMenu title={folderCover?.name ?? title} places={places} />}
       </TileBar>
       <div className="tile-body">
           {embed ? (
@@ -658,6 +694,7 @@ function NotSharedTile({
   onClose,
   titleId,
   folderCover,
+  places = [],
 }: {
   reference: string;
   zone: Zone;
@@ -665,6 +702,7 @@ function NotSharedTile({
   onClose?: () => void;
   titleId?: string;
   folderCover?: FolderCoverOf;
+  places?: readonly TileMenuEntry[];
 }) {
   return (
     <article
@@ -674,7 +712,9 @@ function NotSharedTile({
       data-state="not-shared"
       aria-label={t('{reference}: not shared with you', { reference })}
     >
-      <TileBar title={folderCover?.name ?? reference} onOpen={onOpen} onClose={onClose} titleId={titleId} folder={folderCover !== undefined} />
+      <TileBar title={folderCover?.name ?? reference} onOpen={onOpen} onClose={onClose} titleId={titleId} folder={folderCover !== undefined}>
+        {places.length > 0 && <TileMenu title={folderCover?.name ?? reference} places={places} />}
+      </TileBar>
       <div className="tile-body">
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">

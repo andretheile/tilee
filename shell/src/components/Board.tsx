@@ -21,10 +21,11 @@ import {
   type SharesResponse,
   type ThemeTokens,
 } from '@tilee/hub/shared';
-import { addToFolder, withFolderTiles } from '../folders.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames } from '../folders.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, openFolder, openTile, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, openFolder, openOnBoard, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { tileNameOutside } from '../tile-names.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
@@ -37,9 +38,11 @@ import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { Tile, TileLine } from './Tile.tsx';
+import { Tile, TileLine, tileWrong } from './Tile.tsx';
+import type { TileMenuEntry } from './PushAddress.tsx';
+import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet } from './TileSheet.tsx';
-import { ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 
 interface BoardProps {
@@ -153,11 +156,16 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   }, [sheet, folderAt, board.mode, chatsKnown, client]);
   // A tile in a folder talks in the folder's chat.
   const chatKey = folderAt ? folderAt.key : sheet ? (folderOf(board.board.pinned, sheet)?.folder ?? sheet) : null;
+  // What lies under the chat, where its way back on a phone leads: the opened tile, else the folder.
+  const titleAt = (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name;
+  const folderUnder = folderAt ? folderByKey(board.board.pinned, folderAt.key) : null;
+  const under = sheet ? titleAt(sheet) : folderUnder ? folderName(folderUnder, titleAt) : undefined;
   const chat = useChatDock({
     board,
     state,
     client,
     tokens,
+    under,
     onAgents: openAgents,
     onFirstSteps: showFirstSteps,
     onInternet: () => {
@@ -202,7 +210,18 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name,
     [board.widgets, state.shared],
   );
-  const zone = { board, tokens, client, triggers: state.triggers, tileProps: sharing.tileProps, onSecrets: server ? openSecrets : undefined, onProjects: server ? openProjects : undefined, onHub: state.workspaceMode === 'hub', titleOf };
+  const zone = {
+    board,
+    tokens,
+    client,
+    triggers: state.triggers,
+    trouble: state.tileTrouble,
+    tileProps: sharing.tileProps,
+    onSecrets: server ? openSecrets : undefined,
+    onProjects: server ? openProjects : undefined,
+    onHub: state.workspaceMode === 'hub',
+    titleOf,
+  };
 
   // Arrange mode: wide screens, the owner's draft, server mode.
   const narrow = useNarrow();
@@ -288,8 +307,55 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   }, [arranging, folderOpen, chatOpen, stopArranging]);
 
   const arrange = (next: PinnedEntry[], said: string) => {
-    staged.stage(next);
+    // A folder whose cover tile left keeps the name it had: the check reads no folder without either.
+    staged.stage(withNames(layout, next, titleOf));
     setAnnouncement(said);
+  };
+
+  // The folders' commands: in a tile's menu and the folder's head, wherever the board's arrangement
+  // can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
+  const canPlace = server && !published && !arrangingPage && online;
+  const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve'; key: string } | null>(null);
+  /** A command's new arrangement, saved as arranging saves it, and said; nothing when it does not apply. */
+  const place = (next: PinnedEntry[] | null, said: string) => {
+    if (!next) return;
+    if (arranging) return arrange(next, said);
+    void client.saveLayout(withNames(layout, next, titleOf));
+    setAnnouncement(said);
+  };
+  const intoFolder = (widget: string, key: string) => {
+    const target = folderByKey(layout, key);
+    if (!target) return;
+    place(moveIntoFolder(layout, widget, key), t('{title} is in the folder “{folder}”.', { title: titleOf(widget), folder: folderName(target, titleOf) }));
+  };
+  const newFolder = (widget: string, name: string) => {
+    const taken = new Set([...Object.keys(board.widgets), ...layout.filter(isFolder).map((f) => f.folder)]);
+    place(newFolderWith(layout, widget, folderKeyFor(name, taken, widget), name), t('{title} is in the new folder “{folder}”.', { title: titleOf(widget), folder: name }));
+  };
+  /** What a tile's menu offers about where it stands: into a folder on the board; out of it, and its cover, in its folder. */
+  const placesOf = (widget: string, folderKey: string | null): TileMenuEntry[] => {
+    if (!canPlace) return [];
+    if (folderKey === null) {
+      if (folderOf(layout, widget)) return [];
+      return [{ key: 'into-folder', label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => setFolderAsk({ kind: 'put', widget }) }];
+    }
+    const folder = folderByKey(layout, folderKey);
+    if (!folder) return [];
+    const name = folderName(folder, titleOf);
+    const entries: TileMenuEntry[] = [
+      {
+        key: 'take-out',
+        label: t('Take out of {folder}', { folder: name }),
+        icon: <LeaveIcon size={14} />,
+        run: () => place(takeOutOfFolder(layout, widget), t('{title} is on the board again.', { title: titleOf(widget) })),
+      },
+    ];
+    if (folder.cover !== widget) {
+      entries.push({ key: 'cover', label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, folder.folder, widget), t('{title} is the cover of “{folder}”.', { title: titleOf(widget), folder: name })) });
+    } else if (folder.groupTitle) {
+      entries.push({ key: 'page-cover', label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, folder.folder, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) });
+    }
+    return entries;
   };
 
   const bar = useRef<HTMLElement>(null);
@@ -335,6 +401,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           )
         }
         more={[
+          ...(openedFolder && canPlace
+            ? [
+                { key: 'rename-folder', label: t('Rename…'), icon: <PencilIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'rename', key: openedFolder.folder }) },
+                { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
+              ]
+            : []),
           ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
         ]}
         moreAfter={[
@@ -421,13 +493,30 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             folder={openedFolder.folder}
             arranging={arranging}
             onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
+            placesOf={placesOf}
           />
         ) : (
           <>
             {!arrangingPage && (
               <NowZone entries={now} board={board} state={state} onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})} />
             )}
-            {(layout.length > 0 || arranging) && <PinnedGrid entries={layout} {...zone} label={t('Pinned')} folder={null} arranging={arranging} onArrange={arrange} />}
+            {(layout.length > 0 || arranging) && (
+              <PinnedGrid
+                entries={layout}
+                {...zone}
+                label={t('Pinned')}
+                folder={null}
+                arranging={arranging}
+                onArrange={arrange}
+                placesOf={placesOf}
+                onInto={(index, key) => {
+                  const entry = layout[index];
+                  if (!entry) return;
+                  if (isFolder(entry)) setAnnouncement(t('A folder does not go into a folder.'));
+                  else intoFolder(entry.widget, key);
+                }}
+              />
+            )}
             {/* On an empty board the First steps card stands in place of the text. */}
             {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} onFirstSteps={showFirstSteps} />}
           </>
@@ -441,6 +530,50 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       */}
       <PageFoot language={!server} options={server ? state.mailOptions : null} />
       {sharing.dialog}
+      {/* What a folder's command did, said where arranging does not say it. */}
+      {!arranging && (
+        <p className="sr-only" aria-live="polite">
+          {announcement}
+        </p>
+      )}
+      {folderAsk?.kind === 'put' && (
+        <PutIntoFolderDialog
+          title={titleOf(folderAsk.widget)}
+          folders={layout.filter(isFolder).map((f) => ({ key: f.folder, name: folderName(f, titleOf) }))}
+          onChoose={(key) => {
+            setFolderAsk(null);
+            intoFolder(folderAsk.widget, key);
+          }}
+          onNew={(name) => {
+            setFolderAsk(null);
+            newFolder(folderAsk.widget, name);
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'rename' && folderByKey(layout, folderAsk.key) && (
+        <RenameFolderDialog
+          name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          hasCover={folderByKey(layout, folderAsk.key)!.cover !== undefined}
+          onSave={(name) => {
+            setFolderAsk(null);
+            place(renamed(layout, folderAsk.key, name), name ? t('The folder is called “{folder}” now.', { folder: name }) : t('The folder has its cover tile’s name now.'));
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'dissolve' && folderByKey(layout, folderAsk.key) && (
+        <DissolveFolderDialog
+          name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          hasChat={(state.tileChats ?? []).some((c) => c.widget === folderAsk.key)}
+          onDissolve={() => {
+            const name = folderName(folderByKey(layout, folderAsk.key)!, titleOf);
+            setFolderAsk(null);
+            place(dissolved(layout, folderAsk.key), t('The folder “{folder}” is dissolved; its tiles are on the board.', { folder: name }));
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
       {!sheet && chat.panel}
       {sheet && (
         // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
@@ -506,6 +639,8 @@ interface ZoneProps<T> {
   tokens: ThemeTokens;
   client: BoardClient;
   triggers: readonly TriggerState[];
+  /** What went wrong in the frames of the person's tiles, for the marks of folders' covers. */
+  trouble: ClientState['tileTrouble'];
   /** Server mode: the share action and badge for the user's own tiles. */
   tileProps: ReturnType<typeof useSharing>['tileProps'];
   /** Server mode: opens the settings at Secrets. */
@@ -541,7 +676,8 @@ function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEn
   const now = useNowUntil(deadlines);
   const visible = entries.filter((e) => !e.until || !(Date.parse(e.until) <= now));
   if (visible.length === 0) return null;
-  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name;
+  // A tile in a folder is named with its folder: "Family · Shopping".
+  const titleOf = (name: string) => tileNameOutside(board, name, board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name);
 
   return (
     <section className="zone zone-now" aria-label={t('Now')}>
@@ -553,7 +689,7 @@ function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEn
           const why = [entry.reason, by].filter(Boolean).join(', ');
           return (
             <li key={`${entry.widget}#${index}`} className="now-line" data-now-line={entry.widget} data-by={entry.by}>
-              <button type="button" className="now-line-open" aria-label={why ? t('Open {title}: {reason}', { title, reason: why }) : t('Open {title}', { title })} onClick={() => openFromNow(board.board.pinned, entry.widget)}>
+              <button type="button" className="now-line-open" aria-label={why ? t('Open {title}: {reason}', { title, reason: why }) : t('Open {title}', { title })} onClick={() => openOnBoard(board.board.pinned, entry.widget)}>
                 <strong className="now-line-title">{title}</strong>
                 {entry.reason && <span className="now-reason-text">{entry.reason}</span>}
                 {by && <span className="now-by">{by}</span>}
@@ -569,13 +705,6 @@ function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEn
   );
 }
 
-/** Opens a tile from Now: over its folder's page (Back closes the sheet, then the folder), else over the board. */
-function openFromNow(pinned: readonly PinnedEntry[], widget: string) {
-  const folder = folderOf(pinned, widget);
-  if (folder) openFolder(folder.folder);
-  openTile(widget, 'board', folder?.folder ?? null);
-}
-
 interface PinnedProps extends ZoneProps<PinnedEntry> {
   /** What the grid is, for a screen reader: the board's tiles, or the folder's name. */
   label: string;
@@ -583,24 +712,35 @@ interface PinnedProps extends ZoneProps<PinnedEntry> {
   folder: string | null;
   arranging: boolean;
   onArrange: (layout: PinnedEntry[], said: string) => void;
+  /** A tile's commands about where it stands, by its widget and the folder whose page it is on. */
+  placesOf: (widget: string, folder: string | null) => TileMenuEntry[];
+  /** Arranging the board: the entry at `index` was let go over folder `key`'s cover. */
+  onInto?: (index: number, key: string) => void;
 }
 
 /** The board's tiles and folders at their places, or a folder's tiles on its page. */
-function PinnedGrid({ entries, board, tokens, client, triggers, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, onArrange }: PinnedProps) {
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, onArrange, placesOf, onInto }: PinnedProps) {
   const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads.
-  const arrange = useArrangeGrid({ enabled: arranging, layout: entries, titleOf: nameOf, onChange: onArrange });
+  const arrange = useArrangeGrid({ enabled: arranging, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
   const shown = arrange.shown;
   // On narrow screens tiles stack in y, then x order.
   const stackOrder = [...shown].sort((a, b) => a.y - b.y || a.x - b.x);
-  const zone = { board, tokens, client, triggers, tileProps, onSecrets, onProjects, onHub, titleOf };
+  const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   return (
     <section className="zone zone-pinned" aria-label={label}>
       <div className="grid" ref={arrange.gridRef} data-arranging={arranging ? '' : undefined}>
         {keyed(shown).map(({ key, entry, order }) => {
           const style = { ...arrange.cellStyle(order, entry), '--order': stackOrder.indexOf(entry) } as React.CSSProperties;
           return (
-            <div className="cell" key={key} style={style} data-moving={arrange.isMoving(order) ? '' : undefined} data-folder={isFolder(entry) ? entry.folder : undefined}>
+            <div
+              className="cell"
+              key={key}
+              style={style}
+              data-moving={arrange.isMoving(order) ? '' : undefined}
+              data-folder={isFolder(entry) ? entry.folder : undefined}
+              data-drop={arrange.dropOn(order)}
+            >
               {isFolder(entry) ? (
                 <FolderCover folder={entry} name={nameOf(entry)} zone={zone} />
               ) : (
@@ -616,6 +756,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, tileProps, onSec
                   onSecrets={onSecrets}
                   onProjects={onProjects}
                   onHub={onHub}
+                  places={placesOf(entry.widget, folder)}
                 />
               )}
               {arrange.layer(order, entry)}
@@ -639,6 +780,8 @@ function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: strin
   const { board, tokens, client, titleOf } = zone;
   const tiles = folderTiles(folder);
   const open = () => openFolder(folder.folder);
+  // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
+  const wrong = tiles.some((tile) => tileWrong(board, tile.widget, zone.triggers, zone.trouble));
   if (folder.cover !== undefined) {
     const foot = (
       <p className="folder-foot" onClick={open}>
@@ -662,7 +805,7 @@ function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: strin
         onSecrets={zone.onSecrets}
         onProjects={zone.onProjects}
         onHub={zone.onHub}
-        folderCover={{ name, open, foot }}
+        folderCover={{ name, open, foot, wrong }}
       />
     );
   }
@@ -676,6 +819,17 @@ function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: strin
           <FolderIcon size={14} />
           {name}
         </button>
+        {wrong && (
+          <button
+            type="button"
+            className="tile-alert tile-mark"
+            aria-label={t('Something is wrong with {title}. Open the notices', { title: name })}
+            title={t('Something is wrong. Open the notices')}
+            onClick={() => client.openNotices()}
+          >
+            <AlertIcon size={14} />
+          </button>
+        )}
       </header>
       <div className="folder-lines" onClick={open}>
         {lines.map((tile) => (

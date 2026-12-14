@@ -307,6 +307,8 @@ type Gesture = {
   target: Rect;
   dx: number;
   dy: number;
+  /** The folder whose cover the pointer is over (its index): let go there, the tile goes into it. */
+  over: number | null;
 };
 
 /**
@@ -324,6 +326,11 @@ interface ArrangeOptions {
   /** The title of an entry: a tile's, or a folder's name. */
   titleOf: (entry: PinnedEntry) => string;
   onChange: (layout: PinnedEntry[], said: string) => void;
+  /**
+   * The entry at `index` was let go over the cover of folder `key`: a tile goes into it; a folder is
+   * refused. Without it, the grid has no folders to drop onto (a folder's own page).
+   */
+  onInto?: (index: number, key: string) => void;
 }
 
 /**
@@ -331,7 +338,7 @@ interface ArrangeOptions {
  * reloads). While a tile is dragged it follows the pointer, a dashed outline shows where it will land,
  * and the tiles in the way move down to make room.
  */
-export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOptions) {
+export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: ArrangeOptions) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
@@ -346,7 +353,20 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
     return { col: (width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS + gap, row: GRID_ROW_HEIGHT + gap };
   };
 
-  const shown = active ? place(layout, active.index, active.target) : layout;
+  // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.
+  const shown = active && active.over === null ? place(layout, active.index, active.target) : layout;
+
+  /** The folder (its index) whose cover, where it stands now, is under the pointer at this place on the screen. */
+  const folderAt = (clientX: number, clientY: number, index: number): number | null => {
+    const grid = gridRef.current;
+    if (!onInto || !grid) return null;
+    const { col, row } = metrics();
+    const rect = grid.getBoundingClientRect();
+    const x = (clientX - rect.left) / col;
+    const y = (clientY - rect.top) / row;
+    const found = layout.findIndex((entry, i) => i !== index && isFolder(entry) && x >= entry.x && x < entry.x + entry.w && y >= entry.y && y < entry.y + entry.h);
+    return found < 0 ? null : found;
+  };
 
   /** A finger holding a tile, not yet long enough to pick it up. */
   const holding = useRef<{ pointer: number; x: number; y: number; timer: number } | null>(null);
@@ -368,7 +388,7 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
     const origin = { x: entry.x, y: entry.y, w: entry.w, h: entry.h };
     setFocus(index);
     layers.current.get(index)?.focus({ preventScroll: true });
-    setGesture({ index, mode, pointer, touch, startX: x, startY: y, origin, target: origin, dx: 0, dy: 0 });
+    setGesture({ index, mode, pointer, touch, startX: x, startY: y, origin, target: origin, dx: 0, dy: 0, over: null });
   };
 
   const start = (event: React.PointerEvent, index: number, mode: Gesture['mode']) => {
@@ -416,14 +436,20 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
       active.mode === 'move'
         ? fit({ ...origin, x: origin.x + dx / col, y: origin.y + dy / row })
         : fit({ ...origin, w: Math.min(origin.w + dx / col, GRID_COLUMNS - origin.x), h: origin.h + dy / row });
-    setGesture({ ...active, dx, dy, target });
+    const over = active.mode === 'move' ? folderAt(event.clientX, event.clientY, active.index) : null;
+    setGesture({ ...active, dx, dy, target, over });
   };
 
   const end = (event: React.PointerEvent) => {
     if (holding.current?.pointer === event.pointerId) letGo();
     if (!active || event.pointerId !== active.pointer) return;
-    const { index, target, origin } = active;
+    const { index, target, origin, over } = active;
     setGesture(null);
+    const into = over !== null ? layout[over] : undefined;
+    if (into && isFolder(into)) {
+      onInto?.(index, into.folder);
+      return;
+    }
     if (target.x === origin.x && target.y === origin.y && target.w === origin.w && target.h === origin.h) return;
     const entry = layout[index];
     onChange(place(layout, index, target), t('{title}: {place}.', { title: entry ? titleOf(entry) : '', place: describePlace(target) }));
@@ -487,6 +513,13 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
   };
 
   const isMoving = (index: number) => active?.index === index;
+
+  /** A folder's cover under a dragged entry: it takes a tile, and refuses a folder. */
+  const dropOn = (index: number): 'takes' | 'refuses' | undefined => {
+    if (!active || active.over !== index) return undefined;
+    const dragged = layout[active.index];
+    return dragged && isFolder(dragged) ? 'refuses' : 'takes';
+  };
 
   /** The layer over a tile that takes the pointer and the keyboard. */
   const layer = (index: number, entry: PinnedEntry) => {
@@ -557,7 +590,7 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
 
   /** The dashed outline where a dragged tile will land. */
   const target =
-    active?.mode === 'move' ? (
+    active?.mode === 'move' && active.over === null ? (
       <div
         className="arrange-target"
         aria-hidden="true"
@@ -565,5 +598,5 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange }: ArrangeOp
       />
     ) : null;
 
-  return { gridRef, shown, cellStyle, isMoving, layer, target };
+  return { gridRef, shown, cellStyle, isMoving, dropOn, layer, target };
 }

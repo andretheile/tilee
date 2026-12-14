@@ -416,7 +416,7 @@ function MorePopover({
   onClose: () => void;
   onEscape: () => void;
 }) {
-  useDismiss(ref, onClose, toggle);
+  useDismiss(ref, onClose, toggle, onEscape);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
@@ -429,10 +429,6 @@ function MorePopover({
     else if (event.key === 'ArrowUp') move(current < 0 ? -1 : current - 1);
     else if (event.key === 'Home') move(0);
     else if (event.key === 'End') move(-1);
-    else if (event.key === 'Escape') {
-      event.stopPropagation();
-      onEscape();
-    }
   };
   return (
     <div className="menu topbar-more-menu" role="menu" aria-label={label} ref={ref} onKeyDown={onKeyDown}>

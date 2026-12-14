@@ -4236,6 +4236,12 @@ button.share-badge:hover {
   }
 }
 
+/* The panel moved with an opened tile's sheet (Chat.tsx): it stands where it was, in every look. */
+.chat-panel[data-still],
+:root[data-style] .chat-panel[data-still] {
+  animation: none;
+}
+
 @media (min-width: 1180px) {
   .page[data-chat-open] {
     padding-right: calc(var(--pad) + 432px);
@@ -12550,6 +12556,50 @@ summary.code-file-name {
 
 @media (pointer: coarse) {
   .folder-back {
+    min-height: 44px;
+  }
+}
+
+/* Arranging: a folder's cover under a dragged tile takes it; under a dragged folder it refuses. */
+.cell[data-drop] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
+}
+
+.cell[data-drop='refuses'] > .tile {
+  outline-style: dashed;
+  outline-color: var(--board-danger);
+}
+
+/* "Put into folder…", a folder's new name, and the question before it is dissolved. */
+.dialog.folder-dialog {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.dialog.folder-dialog .dialog-lead {
+  color: var(--board-fg);
+}
+
+.folder-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-choice {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.folder-new .field {
+  margin-bottom: 12px;
+}
+
+@media (pointer: coarse) {
+  .folder-choice {
     min-height: 44px;
   }
 }

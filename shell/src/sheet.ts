@@ -8,7 +8,7 @@
 // opens over it at `/folder/<key>/<name>`, someone else's at `/folder/<key>/@<owner>/<name>` (no
 // widget's name starts with `@`). Each opening pushes an entry: Back closes the sheet, then the folder.
 
-import { parseWidgetRef } from '@tilee/hub/shared';
+import { folderOf, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
 import { navigate, pushedEntry } from './hooks.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
@@ -37,6 +37,22 @@ export function tileAddress(name: string, folder: string | null = null): string 
 /** Opens a tile's sheet over the page it is on: the board (or the folder `folder` of it), or Shared with me. */
 export function openTile(name: string, over: 'board' | 'shared', folder: string | null = null): void {
   navigate(tileAddress(name, folder), { state: { [SHEET_ENTRY]: true, ...(over === 'board' ? { [OVER_BOARD]: true } : {}) }, scroll: false });
+}
+
+/**
+ * Opens a tile of the board where it is: over its folder's page for a tile in one (two entries: Back
+ * closes the sheet, then the folder), else over the board. From Now, the notices, anywhere outside the folder.
+ */
+export function openOnBoard(pinned: readonly PinnedEntry[], widget: string): void {
+  const folder = folderOf(pinned, widget);
+  if (folder) openFolder(folder.folder);
+  openTile(widget, 'board', folder?.folder ?? null);
+}
+
+/** The page a tile of the board stands on: its folder's, or the board. */
+export function boardPathOf(pinned: readonly PinnedEntry[], widget: string): string {
+  const folder = folderOf(pinned, widget);
+  return folder ? `/folder/${folder.folder}` : '/';
 }
 
 /** Opens a folder's page. */

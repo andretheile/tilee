@@ -390,7 +390,13 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
               value={renaming}
               autoFocus
               onChange={(e) => setRenaming(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)}
+              // Escape ends the renaming only, not the settings window it is in.
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                setRenaming(null);
+              }}
             />
             <button type="submit" className="button button-small button-primary" disabled={busy !== null || !renaming.trim()}>
               {t('Save')}

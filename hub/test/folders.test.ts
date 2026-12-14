@@ -5,7 +5,7 @@
 // order, a folder's chat, and the shared rules on a board that lives on the hub.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addToFolder, withFolderTiles, withoutTile } from '../../shell/src/folders.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../../shell/src/folders.ts';
 import { boardCameToHub, foldersOnHub, takeIntoHubBoard } from '../src/hub-board.ts';
 import * as rules from '@tilee/rules/board-rules';
 import {
@@ -263,6 +263,25 @@ describe('what reaches the runner', () => {
     expect(onPage.body.error.code).toBe('invalid_layout');
   });
 
+  it("each layout the page's folder commands could get wrong is refused with the check's sentence: a folder in a folder, a tile twice, a cover outside its folder, a key that is a tile's name outside it", async () => {
+    await runnerThatKnows('folders');
+    const refused = async (pinned: unknown[]) => {
+      const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned } });
+      expect(res.status, JSON.stringify(pinned)).toBe(400);
+      return res.body.error.message as string;
+    };
+    expect(await refused([folder('f', 0, 0, [tile('todo', 0, 0), { folder: 'g', x: 4, y: 0, w: 4, h: 3, subTiles: [tile('notes', 0, 0)] } as never], { groupTitle: 'F' })])).toBe(
+      'pinned[0].subTiles[1] is a folder, and a folder holds tiles, never a folder',
+    );
+    expect(await refused([folder('f', 0, 0, [tile('todo', 0, 0)], { groupTitle: 'F' }), tile('todo', 4, 0)])).toMatch(/^pinned\[1\] is "todo" again \(also pinned\[0\]\.subTiles\[0\]\)/);
+    expect(await refused([folder('f', 0, 0, [tile('todo', 0, 0)], { groupTitle: 'F', cover: 'notes' }), tile('notes', 4, 0)])).toBe(
+      "pinned[0].cover must name one of the folder's tiles",
+    );
+    expect(await refused([folder('notes', 0, 0, [tile('todo', 0, 0)], { groupTitle: 'F' }), tile('notes', 4, 0)])).toBe(
+      "pinned[0].folder is \"notes\", the name of a tile outside it, and a folder's key names a tile only when that tile is in it",
+    );
+  });
+
   it('while the board holds the shape from before folders, the page arranges nothing, and the problem is among the problems', async () => {
     await upload(boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'T', pinned: [{ ...tile('todo', 0, 0), groupTitle: 'Daily', subMode: 'tabs', subTiles: [tile('notes', 0, 0)] }] }) }));
     await runnerThatKnows('folders');
@@ -486,6 +505,45 @@ describe('arranging a board with folders (shell/src/folders.ts)', () => {
     expect(withoutTile(layout, 'other')).toEqual([layout[0]]);
     expect(withoutTile(layout, 'a')).toEqual([{ folder: 'f', groupTitle: 'F', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('b', 4, 0)] }, tile('other', 4, 0)]);
     expect(withoutTile(withoutTile(layout, 'a'), 'b')).toEqual([tile('other', 4, 0)]);
+  });
+
+  it("a folder's key from its name: umlauts and ß written out, accents dropped, blanks a hyphen, at most 40 characters, free of the board's names but for the tile it is made with", () => {
+    expect(folderKeyFor('Küche & Bäder', new Set())).toBe('kueche-baeder');
+    expect(folderKeyFor('  Straße  Café ', new Set())).toBe('strasse-cafe');
+    expect(folderKeyFor('!!!', new Set())).toBe('folder');
+    expect(folderKeyFor('x'.repeat(60), new Set())).toBe('x'.repeat(40));
+    expect(folderKeyFor('Family', new Set(['family', 'family-2']))).toBe('family-3');
+    expect(folderKeyFor('Todo', new Set(['todo']), 'todo')).toBe('todo');
+    expect(folderKeyFor('x'.repeat(60), new Set(['x'.repeat(40)]))).toBe(`${'x'.repeat(38)}-2`);
+  });
+
+  it('a tile made into a folder, put into one, taken out of one, the last one out; the cover chosen and given back to the page; the folder renamed and dissolved', () => {
+    const board: PinnedEntry[] = [tile('a', 0, 0, 4, 2), tile('b', 4, 0), folder('f', 8, 0, [tile('c', 0, 0, 6, 3)], { groupTitle: 'F' })];
+    const made = newFolderWith(board, 'a', 'family', 'Family')!;
+    expect(made[0]).toEqual({ folder: 'family', groupTitle: 'Family', x: 0, y: 0, w: 3, h: 3, subTiles: [tile('a', 0, 0, 4, 2)] });
+    expect(newFolderWith(board, 'c', 'x', 'X')).toBeNull();
+    const moved = moveIntoFolder(board, 'b', 'f')!;
+    expect(moved).toEqual([tile('a', 0, 0, 4, 2), { folder: 'f', groupTitle: 'F', x: 8, y: 0, w: 4, h: 3, subTiles: [tile('c', 0, 0, 6, 3), tile('b', 6, 0)] }]);
+    expect(moveIntoFolder(moved, 'b', 'f')).toBeNull();
+    expect(moveIntoFolder(board, 'b', 'nothing')).toBeNull();
+    const out = takeOutOfFolder(moved, 'c')!;
+    expect(out).toEqual([tile('a', 0, 0, 4, 2), { folder: 'f', groupTitle: 'F', x: 8, y: 0, w: 4, h: 3, subTiles: [tile('b', 6, 0)] }, tile('c', 0, 2, 6, 3)]);
+    expect(takeOutOfFolder(out, 'b')).toEqual([tile('a', 0, 0, 4, 2), tile('c', 0, 2, 6, 3), tile('b', 6, 0)]);
+    expect(takeOutOfFolder(board, 'a')).toBeNull();
+    const covered = withCover(moved, 'f', 'b')!;
+    expect((covered[1] as PinnedFolder).cover).toBe('b');
+    expect(withCover(moved, 'f', 'a')).toBeNull();
+    expect((withCover(covered, 'f', null)![1] as PinnedFolder).cover).toBeUndefined();
+    const nameless = renamed(covered, 'f', '')!;
+    expect((nameless[1] as PinnedFolder).groupTitle).toBeUndefined();
+    expect(withCover(nameless, 'f', null)).toBeNull();
+    expect(renamed(moved, 'f', '  ')).toBeNull();
+    expect(renamed(moved, 'f', 'x'.repeat(61))).toBeNull();
+    expect((renamed(moved, 'f', ' Garden ')![1] as PinnedFolder).groupTitle).toBe('Garden');
+    expect(dissolved(covered, 'f')).toEqual([tile('a', 0, 0, 4, 2), tile('b', 4, 0), tile('c', 0, 3, 6, 3)]);
+    // A folder named by its cover tile that leaves keeps that tile's title as its name.
+    const left = takeOutOfFolder(nameless, 'b')!;
+    expect((withNames(nameless, left, (w) => ({ b: 'Bills' })[w])[1] as PinnedFolder).groupTitle).toBe('Bills');
   });
 });
 

@@ -283,10 +283,19 @@ export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top:
   }, [ref, at]);
 }
 
-export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, keepOpen?: string): void {
+/**
+ * A menu or popover that closes on a press outside it (but on `keepOpen`) and on Escape (`onEscape`,
+ * which may also give the focus back to its button). Escape closes it and nothing else: taken before
+ * anything under it sees the key, it never reaches the dialog the menu is in (a tile's sheet, the
+ * settings window), whose cancel it would be.
+ */
+export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void, keepOpen?: string, onEscape: () => void = onClose): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      onEscape();
     };
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -294,11 +303,11 @@ export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: ()
       if (keepOpen && (target as Element).closest?.(keepOpen)) return;
       onClose();
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onPointer);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onPointer);
     };
-  }, [ref, onClose, keepOpen]);
+  }, [ref, onClose, keepOpen, onEscape]);
 }
