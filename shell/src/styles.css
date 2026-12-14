@@ -4999,11 +4999,45 @@ button.share-badge:hover {
   text-align: center;
 }
 
-.chat-model {
-  margin-top: 3px;
-  padding: 0 2px;
+/* What only some want to see: the model, a run's steps, a check's state. Small and closed. */
+.quiet-details {
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+.quiet-details > summary {
+  width: fit-content;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.quiet-details > summary:hover {
+  color: var(--board-fg);
+}
+
+.quiet-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.quiet-details > p {
+  margin: 0;
+  padding: 0 2px;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding-left: 4px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.chat-working svg {
+  flex: none;
+  color: var(--board-accent);
 }
 
 .chat-notice[data-tone='info'] {
@@ -7452,11 +7486,6 @@ button.share-badge:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.routine-proposal-hint {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
 }
 
 /* What an agent changed since the user allowed it: before, then now. */

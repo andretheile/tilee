@@ -103,6 +103,8 @@ export const de = {
   'Stay signed in': 'Angemeldet bleiben',
   Stop: 'Stoppen',
   'Stopping…': 'Wird gestoppt …',
+  'Working…': 'Arbeitet …',
+  Details: 'Details',
   'This tile stopped': 'Diese Kachel ist stehen geblieben',
   'Try again': 'Nochmal versuchen',
   'you can edit': 'du kannst bearbeiten',
@@ -1028,8 +1030,6 @@ export const de = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
   'The agent is working': 'Der Agent arbeitet',
-  'Answers about your data and day; never changes your tiles': 'Antwortet zu deinen Daten und deinem Tag, ändert nie deine Kacheln',
-  'Changes tiles, layout and theme, and saves each change': 'Ändert Kacheln, Layout und Design und speichert jede Änderung',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'New conversation with the builder: it starts fresh; earlier messages stay here':
@@ -1071,7 +1071,6 @@ export const de = {
   'Suggestion for the builder': 'Vorschlag für den Builder',
   'Sent to the builder': 'An den Builder geschickt',
   'Ask the builder': 'Den Builder fragen',
-  'The model that answered': 'Das Modell, das geantwortet hat',
   'Waiting for the agent': 'Wartet auf den Agenten',
   'Internet settings': 'Interneteinstellungen',
   'Another agent…': 'Anderer Agent …',
@@ -2084,7 +2083,6 @@ export const de = {
   'What the assistant does now': 'Was der Assistent jetzt tut',
   Allow: 'Erlauben',
   Discard: 'Verwerfen',
-  'Discard deletes the routine.': '„Verwerfen“ löscht die Routine.',
 
   // --- Routines: the panel -------------------------------------------------------------------------
   '{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.':
@@ -4217,7 +4215,6 @@ export const de = {
     "GitHub hat nicht die ganze Galerie aufgelistet, darum lassen sich nicht alle Kacheln nennen, die diese Änderung eines Projekts betrifft. Er wurde nicht geschickt.",
 
   // Die Chats von Kacheln, unter dem Reiter des Assistenten.
-  'Answers about this tile and your data; never changes your tiles': 'Antwortet zu dieser Kachel und deinen Daten, ändert nie deine Kacheln',
   'New conversation in this tile chat: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung in diesem Kachel-Chat: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'Assistant chats': 'Chats des Assistenten',

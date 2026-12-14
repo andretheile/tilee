@@ -102,7 +102,7 @@ Put a widget there when something matters today or in the next hours and the use
     bin/board routine add --title "Agenda" --every 60 --widget agenda --prompt "Read today's events from the calendar; store { \"events\": [{ \"time\", \"title\" }] } with bin/board data set agenda -"
     bin/board routine list        bin/board routine enable|disable|remove <id>
 
-- Add one only when the user asks for something to happen regularly. A routine you add is a proposal: it does not run until the user allows it on the board page (routines panel, or the card under your answer). In your answer, say what you proposed, when it would run, and that they have to allow it. `routine list` shows what still waits.
+- Add one only when the user asks for something to happen regularly. A routine you add is a proposal: it does not run until the user allows it on the board page. The board shows it as a card under your answer, with when it runs, what it does and the button to allow it: do not repeat that in your answer. `routine list` shows what still waits.
 - A routine that reads mail, web pages or other people's text reads text that strangers control, on its own and with your rights. Propose one only when the user asked for exactly that, and say so when you propose it.
 - `--daily` times are in the user's time zone (`routine list` shows it); `--every` is in minutes, at least 15. There is a daily limit of routine runs: pick the slowest schedule that is still useful.
 - A routine is quiet unless added with `--not-quiet`: a run with nothing to tell answers the single word NOTHING, and the chat stays empty.
