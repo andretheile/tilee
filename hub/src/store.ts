@@ -100,6 +100,14 @@ const ANSWERS_BUDGET_BYTES = 16 * 1024 * 1024;
  */
 const OPEN_FILES = 256;
 
+/**
+ * An account's write-ahead log is written back into its file after this many pages (about 400 KB;
+ * SQLite's own default of 1,000 pages leaves a 4 MB log beside every file that was written), and cut
+ * to LOG_KEPT_BYTES when it starts anew. A write costs about as much either way (measured).
+ */
+const LOG_PAGES = 100;
+const LOG_KEPT_BYTES = 64 * 1024;
+
 /** How many statements each open file keeps prepared: more than the store's own SQL texts. */
 const FILE_STATEMENTS = 64;
 
@@ -561,7 +569,8 @@ export class DataStore {
    */
   forgetAccount(user: string): void {
     assertUser(user);
-    this.#close(user);
+    // The file is deleted next: nothing of it is written back.
+    this.#close(user, false);
     const file = this.pathFor(user);
     for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(`${file}${suffix}`, { force: true });
   }
@@ -654,10 +663,22 @@ export class DataStore {
     for (const user of [...this.#databases.keys()]) this.#close(user);
   }
 
-  /** Closes the user's file, if it is open, and forgets what this store keeps of it. */
-  #close(user: string): void {
+  /**
+   * Closes the user's file, if it is open, and forgets what this store keeps of it. Its log is written
+   * back and emptied first (`emptyLog`) unless another connection reads the file: tried once, without
+   * waiting, as the log is cut at its next start anyway.
+   */
+  #close(user: string, emptyLog = true): void {
     const db = this.#databases.get(user);
     if (db) {
+      try {
+        if (emptyLog) {
+          db.exec('PRAGMA busy_timeout = 0');
+          db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+        }
+      } catch {
+        // Held by another connection, or already closed.
+      }
       try {
         db.close();
       } catch {
@@ -714,8 +735,9 @@ export class DataStore {
       throw new Error(`users/${user}/data.sqlite has another form than this hub writes (${missing}); it was not opened, and nothing in it was changed`);
     }
     // What a write frees is overwritten, so that a deletion's change leaves nothing of the name in a
-    // file too large to be written anew.
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;');
+    // file too large to be written anew. The log is written back every LOG_PAGES pages and then cut to
+    // LOG_KEPT_BYTES, so that an account's file and its log take little more than its rows.
+    db.exec(`PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON; PRAGMA wal_autocheckpoint = ${LOG_PAGES}; PRAGMA journal_size_limit = ${LOG_KEPT_BYTES};`);
     db.exec(SCHEMA);
     db.exec(`
       CREATE INDEX IF NOT EXISTS widget_data_gone ON widget_data (gone_since) WHERE gone_since IS NOT NULL;
