@@ -34,12 +34,17 @@ test('the template board renders welcome, weather and todo', async ({ page, requ
   expect((await request.get('/api/board')).ok()).toBe(true);
 });
 
-test('the template todo widget adds and ticks an item that survives a reload', async ({ page, request }) => {
+test('the template todo tile, opened by its title, adds and ticks an item that survives a reload', async ({ page, request }) => {
   await page.goto('/');
-  const todo = page.frameLocator(`${pinned('todo')} iframe`);
-  await expect(todo.getByRole('textbox', { name: 'New task' })).toBeVisible();
+  // At rest the tile is its cover: no field to add; its title opens it, at its address.
+  const cover = page.frameLocator(`${pinned('todo')} iframe`);
+  await expect(cover.getByText('Nothing to do')).toBeVisible();
+  await expect(cover.getByRole('textbox', { name: 'New task' })).toBeHidden();
+  await page.locator(pinned('todo')).getByRole('button', { name: 'Open Todo', exact: true }).click();
+  await expect(page).toHaveURL(/\/widget\/todo$/);
+  const todo = page.frameLocator(`.tile-sheet [data-zone="full"][data-widget="todo"] iframe`);
 
-  // A person clicks into a widget's field before typing.
+  // A person clicks into a tile's field before typing.
   await todo.getByRole('textbox', { name: 'New task' }).click();
   await todo.getByRole('textbox', { name: 'New task' }).fill('Buy milk');
   await todo.getByRole('textbox', { name: 'New task' }).press('Enter');
@@ -52,8 +57,9 @@ test('the template todo widget adds and ticks an item that survives a reload', a
     .poll(async () => (await (await request.get('/api/data/todo')).json()).data)
     .toMatchObject({ items: [{ text: 'Buy milk', done: true }] });
 
+  // A reload at the tile's address opens it again, with the item ticked.
   await page.reload();
-  await expect(page.frameLocator(`${pinned('todo')} iframe`).getByRole('checkbox', { name: 'Buy milk' })).toHaveAttribute(
+  await expect(page.frameLocator(`.tile-sheet [data-zone="full"][data-widget="todo"] iframe`).getByRole('checkbox', { name: 'Buy milk' })).toHaveAttribute(
     'aria-checked',
     'true',
   );

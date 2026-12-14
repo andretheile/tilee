@@ -2,6 +2,7 @@
 // stand-in for the widget SDK (board.update, board.by and board.byMe). Two frames on the same data
 // are two people with edit rights on one shared list. The stand-in hub refuses a write that was
 // based on older data, and the stand-in board.update then calls fn again with the newer data, up to
+// 5 times. Each frame is the opened tile, with its whole list and its field.
 // 5 times. Playwright comes from the repository root; without its Chromium these tests are skipped.
 
 import fs from 'node:fs';
@@ -97,6 +98,11 @@ function sdk(config: FrameConfig): string {
   Object.defineProperty(board, 'by', { get: () => by, enumerable: true });
   Object.defineProperty(board, 'byMe', { get: () => Boolean(by) && by.id === cfg.user.id, enumerable: true });
   Object.defineProperty(window, 'board', { value: Object.freeze(board) });
+  // As the tile base does for an opened tile: the view on <html>, and the cover's part hidden.
+  document.documentElement.setAttribute('data-view', 'open');
+  const style = document.createElement('style');
+  style.textContent = ":root[data-view='open'] .t-cover { display: none !important; }";
+  document.head.append(style);
   hub.connect((s) => { data = s.data; updatedAt = s.updatedAt; by = s.by; listeners.slice().forEach((fn) => fn(data)); });
 })(${JSON.stringify(config)});`;
 }
@@ -151,7 +157,7 @@ async function open(frames: Record<string, FrameConfig>, skip: () => void): Prom
 
 // A state the page reaches within milliseconds; the generous limit is for a machine under load.
 const poll = <T>(fn: () => Promise<T> | T) => expect.poll(fn, { timeout: 10_000 });
-const texts = (frame: FrameLocator) => frame.locator('li .text').allTextContents();
+const texts = (frame: FrameLocator) => frame.locator('#list li .text').allTextContents();
 const sorted = async (frame: FrameLocator) => (await texts(frame)).sort();
 const byLine = async (frame: FrameLocator) => ((await frame.locator('#by').isVisible()) ? await frame.locator('#by').textContent() : null);
 

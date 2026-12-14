@@ -12,6 +12,8 @@
      opened, every to-do with its delete button, the field to add one and "Clear done". */
   :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
   #first { flex: none; overflow: visible; }
+  /* "Add one below" is for the opened tile, where the field is. */
+  :root[data-view='cover'] #empty-hint { display: none; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
   /* The one line of a frame at most 100 px high: how many are open, then what. */
   .tiny { display: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
