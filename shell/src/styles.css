@@ -10396,6 +10396,45 @@ pre.routine-change-before {
   text-align: center;
 }
 
+/* ---------------------------------------------------------------- the help's "?" (HelpMark) */
+
+.help-mark {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.help-mark:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  color: var(--board-accent);
+}
+
+/* On a page without a head to hold it: at its top corner, over the page. */
+.help-mark-corner {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+
+@media (pointer: coarse) {
+  /* A finger's size. */
+  .help-mark {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* ---------------------------------------------------------------- the First steps card */
 
 /* Framed as a tile is (its border, corners, surface and shadow), across the board's whole width. */

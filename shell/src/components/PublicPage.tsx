@@ -12,7 +12,7 @@ import { ConnectionIndicator } from './Chrome.tsx';
 import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
 import { EmbedBody } from './Embed.tsx';
-import { PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from './Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 
@@ -137,6 +137,7 @@ export function PublicPage({ token }: { token: string }) {
           <p className="public-by">{tx('Shared by {name} · made by a user of {app}', { name: <strong>{info.owner.name}</strong>, app: info.appName })}</p>
         </div>
         <ConnectionIndicator connection={connection} />
+        <HelpMark />
       </header>
       <main className="public-main">
         <article className="tile tile-public" data-state={fault ? 'error' : 'ok'} aria-label={t('{title}, shared by {name}', { title: info.manifest.title, name: info.owner.name })}>

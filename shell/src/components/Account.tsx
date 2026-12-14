@@ -8,7 +8,7 @@ import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError
 import { linkTo, navigate, useDismiss } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
-import { HELP_PATH, PageFoot, useServerOptions } from './Foot.tsx';
+import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
@@ -62,9 +62,7 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
             <div className="auth-brand">
               <BoardMark size={26} />
               <span className="auth-brand-name">{knownAppName()}</span>
-              <a className="auth-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)} aria-label={t('Help')} title={t('Help')}>
-                <span aria-hidden="true">?</span>
-              </a>
+              <HelpMark />
             </div>
             {/* What this is, in one sentence; the help says more. */}
             <p className="auth-text">{t('A board of small pages for your day: a list, the weather, a budget.')}</p>
@@ -82,6 +80,8 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
         {/* Where the panel is not shown (narrow screens), its links stand under the card. */}
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
+      {/* Where the panel is not shown (narrow screens), its "?" stands at the page's corner. */}
+      <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
     </div>

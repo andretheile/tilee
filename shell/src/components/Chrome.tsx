@@ -13,6 +13,7 @@ import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { useNewShared } from '../shared-seen.ts';
 import { AccountMenu } from './Account.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
+import { HelpMark } from './Foot.tsx';
 import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { saidText, toldText, type Told } from '../i18n/said.ts';
 
@@ -219,6 +220,8 @@ export function TopBar({ bar, board, state, client, place, heading, states, more
         <ConnectionIndicator connection={state.connection} />
         {server && <GalleryLink current={place === 'gallery'} />}
         <MoreMenu entries={[...more, ...shared, ...moreAfter]} news={place !== 'shared' ? newShared : 0} />
+        {/* A board without accounts has no account menu: the help's "?" in its place. */}
+        {!server && <HelpMark />}
         {server && (
           <AccountMenu
             user={board.user}

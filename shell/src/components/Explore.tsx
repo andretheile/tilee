@@ -9,7 +9,7 @@ import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { AlertIcon, FlagIcon, LockIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
-import { PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from './Foot.tsx';
 import { useVisitorSession } from './PageView.tsx';
 import { initials } from './people.ts';
 
@@ -41,6 +41,7 @@ export function ExploreView() {
     return (
       <div className="public-page">
         <StandardBackdrop tokens={tokens} />
+        <HelpMark corner />
         <main className="public-status">
           {state.kind === 'loading' && <p className="status-text status-loading">{t('Loading…')}</p>}
           {state.kind !== 'loading' && (
@@ -60,6 +61,7 @@ export function ExploreView() {
   return (
     <div className="page explore-page">
       <StandardBackdrop tokens={tokens} />
+      <HelpMark corner />
       <header className="sub-intro">
         <h1 className="sub-title">{t('Explore')}</h1>
         <p className="sub-lead">{t('Pages of this server whose owners chose to be listed here.')}</p>

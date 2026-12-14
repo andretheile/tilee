@@ -287,6 +287,8 @@ test('local mode shows no account interface, and account links show the board', 
   await expect(page.locator('.board-title')).toHaveText('Test board');
   await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
   await expect(page.locator('.account-button, .history-button, .ws-offline, .tile-refresh')).toHaveCount(0);
+  // Without an account menu, the help's "?" in the bar.
+  await expect(page.locator('.board-bar').getByTestId('help-mark')).toHaveAttribute('href', '/help');
   // Sharing exists in server mode only.
   await expect(page.locator('.share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
   await expect(await moreEntry(page, 'Shared with me')).toHaveCount(0);

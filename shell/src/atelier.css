@@ -692,25 +692,13 @@
 }
 
 /* The way to the help, on the brand's line opposite the mark and the name. */
-.auth-help {
-  display: grid;
-  flex: none;
-  width: 28px;
-  height: 28px;
+.auth-brand .help-mark {
   margin-left: auto;
-  place-items: center;
-  border: 1px solid var(--board-border);
-  border-radius: 50%;
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  line-height: 1;
-  text-decoration: none;
 }
 
-.auth-help:hover {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  color: var(--board-accent);
+/* Where the panel is not shown, its "?" stands at the page's corner. */
+.auth-help-below {
+  display: none;
 }
 
 /* The panel's one sentence, between the brand and the links. */
@@ -807,6 +795,10 @@
 
   .auth-aside {
     display: none;
+  }
+
+  .auth-help-below {
+    display: grid;
   }
 
   .auth-links-below {
