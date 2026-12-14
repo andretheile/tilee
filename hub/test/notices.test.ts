@@ -1,11 +1,18 @@
 // The notices panel, the hub's part: the list computed from the records (each kind appears with its
 // record and goes with it), what an account saw and dismissed, the 30 days of New entries, the
 // administrator's group for administrators alone, the keys of another account refused, the session
-// alone, and the `notices` event where a record changes.
+// alone, the terms and the mail address as the person's own and never while acting for a page
+// account, and the `notices` event where a record changes. A newer version of a tile is tested in
+// tile-updates, the gallery's proposals and account in gallery-proposals.
 
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseAddress } from '../src/addresses.ts';
 import type { Notice, NoticesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { createMailWorld } from './mail-world.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -109,6 +116,28 @@ describe('the list', () => {
     expect(await kinds()).toEqual([]);
   });
 
+  it('a routine that tells its results: the first line of its newest answer is New; one that tells nothing or ran in no chat is not', async () => {
+    const routine = (id: string, tell: string) =>
+      run(`INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, tell) VALUES (?, 'bob', ?, 'p', '{}', 1, 0, ?, 1, ?)`, id, `Routine ${id}`, iso(), tell);
+    const answer = (id: string, routineId: string, text: string, at: string) => {
+      run("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES (?, 'bob', 'user', 'go', ?, 'assistant')", `m_${id}`, at);
+      run("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, ended_at, conversation, origin, routine_id) VALUES (?, 'bob', 'done', 'claude', ?, 's', 0, ?, ?, 'assistant', 'routine', ?)", id, `m_${id}`, at, at, routineId);
+      run("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, run) VALUES (?, 'bob', 'agent', ?, ?, 'assistant', ?)", `a_${id}`, text, at, id);
+    };
+    routine('rt_told000000000', '["telegram"]');
+    routine('rt_quiet00000000', '[]');
+    answer('run_old', 'rt_told000000000', 'Yesterday was dry.', iso(-DAY));
+    answer('run_new', 'rt_told000000000', '\n  Rain from 15:00 <b>today</b>.\nTake the umbrella.', iso(-60_000));
+    answer('run_quiet', 'rt_quiet00000000', 'Nobody hears this.', iso(-60_000));
+    expect(await byKind('routine-told')).toEqual([
+      expect.objectContaining({ key: 'told:run_new', group: 'new', unread: true, dismissable: true, routine: { id: 'rt_told000000000', title: 'Routine rt_told000000000' }, run: 'run_new', excerpt: 'Rain from 15:00 <b>today</b>.' }),
+    ]);
+    // Older than the days New entries are listed: gone.
+    run("UPDATE chat_runs SET ended_at = ? WHERE id = 'run_new'", iso(-31 * DAY));
+    run("UPDATE chat_runs SET ended_at = ? WHERE id = 'run_old'", iso(-31 * DAY));
+    expect(await byKind('routine-told')).toEqual([]);
+  });
+
   it('jobs: a finished run is New, a failed one a problem, a request waits; putting away, a newer run and 24 hours end them', async () => {
     const job = (id: string, state: string, startedAt: string) =>
       run("INSERT INTO jobs (id, user_id, widget, job, state, message, started_at, ended_at, limit_ms) VALUES (?, 'bob', 'todo', ?, ?, 'Done or not.', ?, ?, 60000)", id, `job-${id}`, state, startedAt, startedAt);
@@ -159,6 +188,56 @@ describe('the list', () => {
     const problems = (await notices()).filter((n) => n.group === 'problems');
     expect(problems.map((n) => n.kind).sort()).toEqual(['storage-over', 'workspace-offline']);
     expect(problems.find((n) => n.kind === 'workspace-offline')).toMatchObject({ lastSeen: '2026-12-01T07:00:00.000Z' });
+  });
+});
+
+describe('the person\'s own', () => {
+  it('the terms wait until accepted and again when they changed, the mail address until there is one or it is dismissed; neither while acting for a page account; the administrators count who has not accepted', async () => {
+    const file = path.join(await tempDir('hub-notices-terms-'), 'terms.md');
+    fs.writeFileSync(file, '# Terms of use\n\nBe kind.\n');
+    const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    const w = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['root'], termsFile: file } });
+    try {
+      await w.person('root');
+      await w.person('quentin', 'quentin@example.org');
+      w.session('root');
+      w.session('quentin');
+      const list = async (as: string) => {
+        const res = await w.api<NoticesResponse>('GET', '/api/notices', { as });
+        expect(res.status, res.text).toBe(200);
+        return res.body.notices;
+      };
+      const root = await list('root');
+      const waiting = root.filter((n) => n.group === 'waiting');
+      expect(waiting).toHaveLength(2);
+      expect(waiting.find((n) => n.kind === 'terms')).toMatchObject({ key: `terms:${hash}`, state: 'new', dismissable: false });
+      expect(waiting.find((n) => n.kind === 'address')).toMatchObject({ key: 'address', dismissable: true });
+      expect(root.find((n) => n.kind === 'admin-terms')).toMatchObject({ key: `admin-terms:${hash}`, group: 'admin', count: 2 });
+      expect((await list('quentin')).map((n) => n.kind)).toEqual(['terms']);
+
+      expect((await w.api('POST', '/api/me/terms', { as: 'quentin', body: { terms: hash } })).status).toBe(200);
+      expect(await list('quentin')).toEqual([]);
+      expect((await list('root')).find((n) => n.kind === 'admin-terms')).toMatchObject({ count: 1 });
+      // The text changed since: it waits again, as changed.
+      w.hub.context.server!.db.prepare("UPDATE users SET terms_hash = 'an-older-text' WHERE id = 'quentin'").run();
+      expect(await list('quentin')).toMatchObject([{ key: `terms:${hash}`, state: 'changed' }]);
+
+      // Acting for a page account, neither the terms nor the address are listed: they are the person's.
+      expect((await w.api('POST', '/api/page-accounts', { as: 'root', body: { handle: 'rootclub', name: 'Root club' } })).status).toBe(201);
+      expect((await w.api('POST', '/api/session/act-as', { as: 'root', body: { handle: 'rootclub' } })).status).toBe(200);
+      expect((await list('root')).filter((n) => n.kind === 'terms' || n.kind === 'address')).toEqual([]);
+      expect((await w.api('DELETE', '/api/session/act-as', { as: 'root' })).status).toBe(200);
+
+      // The address nudge can be dismissed; an address ends it too.
+      expect((await w.api('POST', '/api/notices/dismiss', { as: 'root', body: { key: 'address' } })).status).toBe(200);
+      expect((await list('root')).some((n) => n.kind === 'address')).toBe(false);
+      w.hub.context.server!.db.prepare("DELETE FROM notice_seen WHERE user_id = 'root'").run();
+      expect((await list('root')).some((n) => n.kind === 'address')).toBe(true);
+      expect(w.hub.context.server!.accounts.setAddress('root', parseAddress('root@example.org')!)).toMatchObject({ ok: true });
+      expect((await list('root')).some((n) => n.kind === 'address')).toBe(false);
+    } finally {
+      await w.close();
+    }
   });
 });
 
