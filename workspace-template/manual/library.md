@@ -41,7 +41,9 @@ The user sees each entry as a card under your answer, with a live preview, your 
 - A message that starts with `Start from widgets/<name>/, which the user just took from the library: change that widget for this request instead of building a new one.` means the entry is already in `widgets/<name>/`, taken and committed. Change that widget for the request that follows the blank line; do not build another one and do not search again.
 - A message that starts with `Build something new: the user saw what the library has and wants a widget of its own. Do not search the library for this request.` means: build what the request after the blank line asks for, without searching.
 
-A taken widget's `widget.json` has `"from": { "entry", "version", "by" }`: where it came from. Keep it when you change the widget.
+A taken widget's `widget.json` has `"from": { "entry", "version", "by", "hash" }` (a starter's also `"lang"`): where it came from and the hash of the files as they were taken. Keep it exactly as it is when you change the widget: it is how the user can update the widget to a newer version of what it was taken from. Without it, or with a changed one, the widget has no known source and is never updated. Never write a `from` yourself, and never copy one into another widget.
+
+The user updates a taken widget themselves, from the tile's menu or the gallery's card, after they saw what changes; you never update one. An update replaces the widget's `index.html`, `widget.json` and its `refresh.*`, `connect.*` and `job.*` scripts with the newer version's in one commit "Update widgets/<name>/ from the library to version <n>", and leaves every other file of the folder, its data and its secrets as they are. Changes you made to those files are replaced; the history keeps them. When the user asks you to bring a change back after an update, take it from the commit before the update.
 
 ## Prepare a widget for the library
 

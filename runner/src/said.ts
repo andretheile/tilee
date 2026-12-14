@@ -222,6 +222,10 @@ export const RUNNER_SAID = {
   'take.no_commits': 'The workspace repository has no commits yet, so nothing can be added to it.',
   'take.failed': 'The tile could not be added: {error}',
   'take.unplaced': '{title} was added, but its tile could not be placed: board.json is not a board to add to.',
+  'update.no_tile': 'There is no tile widgets/{name}/ in the workspace now, so nothing was updated.',
+  'update.no_source': 'widgets/{name}/ has no record of being taken from this source now, so nothing was updated.',
+  'update.changed': 'widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.',
+  'update.failed': 'The tile could not be updated: {error}',
 
   // --- A refresh script ------------------------------------------------------------------------------
   'refresh.time_limit': 'stopped after the {n} s time limit',

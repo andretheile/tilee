@@ -52,7 +52,7 @@ import { readConnect, readJob, readRefreshEntries, type JobSpec, type ScriptSpec
 import { withoutRunnerKeys, type Launch, type ScriptHandle, type ScriptSlot } from './process.ts';
 import { MAX_OFFERS, offerInFolder, offersAt, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
-import { parseTake, takeEntry } from './take.ts';
+import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateEntry } from './take.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
 import { PROJECT_SLOTS, PROJECTS_ROOT, ProjectManager, type ApplyTrigger, type ProjectRecord } from './projects.ts';
@@ -1327,6 +1327,35 @@ export class Runner {
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
   }
 
+  /** `library-update-check`: the facts of a taken tile as it is now, for the update's dialog; nothing is written. */
+  private async checkUpdate(trigger: Trigger): Promise<TriggerResult> {
+    const check = parseUpdateCheck(trigger);
+    if ('error' in check) return { ok: false, message: check.error };
+    await this.editor.flush();
+    const result = await checkTile(this.git, check);
+    return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.tile ? { tile: result.tile } : {}) };
+  }
+
+  /**
+   * `library-update`: the person's yes to an update of a taken tile. Checked whole first, as a
+   * take; then its taken files are replaced in one commit under the git lock, as a writer of the
+   * repository (as a take), and the new HEAD and the draft go up.
+   */
+  private async update(trigger: Trigger): Promise<TriggerResult> {
+    const update = parseUpdate(trigger, (name) => this.projects.packagesAt(name));
+    if ('error' in update) return { ok: false, message: update.error };
+    await this.editor.flush();
+    const run = () => updateEntry(this.git, update);
+    const result = await this.withGitLock(() => (this.chat ? this.chat.asRepoWriter(run) : run()));
+    if (result.ok) {
+      this.log.info('update.done', { entry: update.entry, widget: update.widget, commit: result.commit?.slice(0, 7) });
+      await this.headCheck.request();
+      await this.syncSchedules();
+      await Promise.race([this.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+    }
+    return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
+  }
+
   /**
    * `publish`. The runner fetches what the hub checked, checks it again, takes it as one
    * commit under the git lock as the repository's writer (as a take), sends the new HEAD up, and then
@@ -1569,6 +1598,12 @@ export class Runner {
           break;
         case 'library-take':
           result = await this.take(trigger);
+          break;
+        case 'library-update-check':
+          result = await this.checkUpdate(trigger);
+          break;
+        case 'library-update':
+          result = await this.update(trigger);
           break;
         case 'publish':
           result = await this.publish(trigger);

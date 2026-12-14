@@ -69,7 +69,7 @@ test('the gallery shows an idea of the product’s gallery marked with its sourc
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   const trigger = await viewer.runner.waitForTrigger('library-take');
   expect(trigger).toMatchObject({ entry: PACKING, name: 'packing-list', place: true });
-  expect(JSON.parse(trigger.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: PACKING, version: 1, by: 'Tilee' });
+  expect(JSON.parse(trigger.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: PACKING, version: 1, by: 'Tilee', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await expect(packing.locator('.gallery-added')).toHaveText('Added.Open my board');
   await expect.poll(() => viewer.runner.head?.message).toBe('Add widgets/packing-list/ from the library');
   await packing.getByRole('link', { name: 'Open my board' }).click();

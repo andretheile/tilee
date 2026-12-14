@@ -327,7 +327,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const data = tileTrigger.data as { id: string; project: unknown; files: { path: string; content: string }[] };
     expect(data.project).toEqual({ name: 'example_sync', lockSha256: sha(LOCK1) });
     expect(data.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'job.py', 'refresh.py']);
-    expect(JSON.parse(data.files.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: s.id('example-sync'), version: 1, by: 'gallery.test', project: 1 });
+    expect(JSON.parse(data.files.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: s.id('example-sync'), version: 1, by: 'gallery.test', project: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });

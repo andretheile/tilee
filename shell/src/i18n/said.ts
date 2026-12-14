@@ -798,6 +798,9 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.take.project_failed': (v) => t('The packages of the project {name} could not be installed, so nothing was taken: {why}', vals(v)),
   'library.take.project_timeout': (v) => t('The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.', v),
   'library.take.project_offline': (v) => t('Your workspace went offline once the packages of the project {name} were installed, so they are removed again and nothing was taken.', vals(v)),
+  'library.update.project_failed': (v) => t('The packages of the project {name} could not be installed, so the tile was not updated: {why}', vals(v)),
+  'library.update.project_timeout': (v) => t('The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.', v),
+  'library.update.project_offline': (v) => t('Your workspace went offline once the packages of the project {name} were installed, so the tile was not updated.', vals(v)),
   'library.problem.control_characters.title': () => t('The title has a control character or one that changes the direction of text.'),
   'library.problem.control_characters.description': () => t('The description has a control character or one that changes the direction of text.'),
   'library.problem.too_costly': () => t('This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.'),
@@ -840,6 +843,10 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'take.no_commits': () => t('The workspace repository has no commits yet, so nothing can be added to it.'),
   'take.failed': (v) => t('The tile could not be added: {error}', vals(v)),
   'take.unplaced': (v) => t('{title} was added, but its tile could not be placed: board.json is not a board to add to.', vals(v)),
+  'update.no_tile': (v) => t('There is no tile widgets/{name}/ in the workspace now, so nothing was updated.', vals(v)),
+  'update.no_source': (v) => t('widgets/{name}/ has no record of being taken from this source now, so nothing was updated.', vals(v)),
+  'update.changed': (v) => t('widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
+  'update.failed': (v) => t('The tile could not be updated: {error}', vals(v)),
 };
 
 const PLACE = /\{[a-zA-Z][a-zA-Z0-9]*\}/;

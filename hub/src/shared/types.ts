@@ -677,13 +677,21 @@ export interface PublishedFrom {
   version: string;
 }
 
-/** `from` in widget.json: the entry (or starter) a copy was taken from, its version, and the name of who offered it. */
+/**
+ * `from` in widget.json: the entry, starter or idea a copy was taken from, its version, and the name
+ * of who offered it. With `hash` it is the tile's record of its source, which a take writes and an
+ * update renews: only a tile with one learns of a newer version.
+ */
 export interface WidgetFrom {
   entry: string;
   version: number;
   by: string;
   /** An idea of a gallery taken with the gallery's project of packages: that project's version. */
   project?: number;
+  /** A starter: the language it was rendered in. */
+  lang?: Language;
+  /** The hash of the files as they were taken (rules/taken.ts, takenHash). */
+  hash?: string;
 }
 
 /** `connect` in widget.json. `title` is the button's text, such as "Connect Strava". */
@@ -1070,6 +1078,11 @@ export interface WidgetInfo {
   peopleOffer?: { author?: PageAuthor };
   /** Server mode, the owner's own board: its refresh script runs at a connector, and where that stands. */
   runsAt?: TileRunInfo;
+  /**
+   * Server mode, the owner's own board in a workspace: the tile's source has a newer version, its
+   * number (null for a starter, which has none). Left out otherwise.
+   */
+  update?: { to: number | null };
 }
 
 /**
@@ -2085,8 +2098,10 @@ export type TriggerType =
   | 'db-info'
   | 'job-start'
   | 'job-stop'
-  // Taking an entry of the library or a starter of the gallery.
+  // Taking an entry of the library or a starter of the gallery, and updating a tile taken so.
   | 'library-take'
+  | 'library-update-check'
+  | 'library-update'
   // A source's publish, answered on its own path, never with a trigger result.
   | 'publish'
   // The person's yes to a project's request, and a project removed.
@@ -3806,6 +3821,19 @@ export interface LibraryEntry {
    * at the moment of the offer, and what the hub read from its lock. Only such an entry has it.
    */
   project?: EntryProjectView;
+  /** The asker's tiles taken from it, by their record of their source; left out for none. */
+  onBoard?: TakenTile[];
+}
+
+/** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
+export interface TakenTile {
+  widget: string;
+  /** The tile's title now. */
+  title: string;
+  /** The version it has; null for a starter. */
+  version: number | null;
+  /** Its source has a newer version (a starter: its page or scripts changed) that it can be updated to. */
+  newer: boolean;
 }
 
 /**
@@ -3964,6 +3992,64 @@ export interface TakeResponse {
 export interface TakeChangedResponse {
   error: { code: 'changed'; message: string };
   entry: LibraryEntryFull | null;
+}
+
+/** What an update changes of a script, by its name. */
+export interface TileUpdateScript {
+  path: string;
+  kind: 'refresh' | 'connect' | 'job';
+  change: 'added' | 'changed' | 'removed';
+}
+
+/**
+ * `GET /api/library/updates/:widget`: what an update of a taken tile changes, for the person to read
+ * before their yes. Everything of the source is text, shown as text. The refusals: 404 `no_source`
+ * (the tile has no record of its source), 410 `source_gone` (the source was withdrawn, removed or
+ * hidden, or is not listed now), 409 `nothing_newer`, `needs_workspace` (a board on the hub),
+ * `workspace_offline`, `take_pending`, 422 `refused` with the runner's sentence.
+ */
+export interface TileUpdate {
+  widget: string;
+  /** The tile's title now. */
+  title: string;
+  /** The source: an entry of this server, a starter, an idea of a gallery. */
+  kind: 'entry' | 'starter' | 'idea';
+  /** The version the tile has, and the one it gets; null for a starter. */
+  from: number | null;
+  to: number | null;
+  /** The source as the gallery shows it now: its title, description, who it is by, and its gallery. */
+  source: LibraryEntry;
+  /** The page changes. */
+  page: boolean;
+  scripts: TileUpdateScript[];
+  /** Another's script comes or changes with it: the yes is sent with `"script": "seen"`, once the dialog showed them. */
+  scriptFiles: LibraryFile[];
+  /** The secrets it newly asks for, and those it no longer asks for. */
+  secretsAdded: string[];
+  secretsRemoved: string[];
+  /** The hosts its scripts newly name. */
+  hostsAdded: string[];
+  /** A project of packages it newly sets up, or changes in the workspace: the yes names its `digest`. */
+  project: { change: 'added' | 'changed'; view: EntryProjectView } | null;
+  /** It keeps its data in another form: the version it has and the one it gets. */
+  dataVersion: { from: number; to: number } | null;
+  /** The tile's files are no longer the ones taken: the update replaces those changes. */
+  edited: boolean;
+  /** What the yes names: the files of the version shown, and the tile's files as they were shown. */
+  hash: string;
+  base: string;
+}
+
+/**
+ * `POST /api/library/updates/:widget`. 202 `{ "trigger" }` as a take; the outcome is a trigger of
+ * type `library-update`. 409 `changed` when the version shown is not the newest any more, or the
+ * tile changed since: the page shows the update again.
+ */
+export interface TileUpdateRequest {
+  hash: string;
+  base: string;
+  script?: 'seen';
+  project?: string;
 }
 
 /**

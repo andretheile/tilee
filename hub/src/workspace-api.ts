@@ -27,6 +27,7 @@ import {
   type WidgetHistoryResponse,
 } from './shared/types.ts';
 import { transferOf } from './workers.ts';
+import { factsOf } from '@tilee/rules/taken';
 import { markedTiles, refreshAtConnector } from './connectors-api.ts';
 import { own, readHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
 
@@ -98,6 +99,8 @@ export const triggerResultSchema = z.object({
   messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
   // The name a take chose; the hub reads it of a take only.
   widget: z.unknown().optional().transform((v) => (typeof v === 'string' ? v : null)),
+  // A tile's facts before an update; the hub reads them of that check only, and only facts.
+  tile: z.unknown().optional().transform((v) => factsOf(v)),
 });
 
 const restoreSchema = z.object({ sha: z.string({ error: 'sha is required' }).regex(SHA, { error: 'sha must be a commit sha' }) });
@@ -395,7 +398,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
     // A code goes with the message only when the message came whole.
-    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget)) {
+    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget, body.tile)) {
       return apiError(c, 404, 'unknown_trigger', 'no trigger with this id is waiting for an answer (it may have timed out)');
     }
     return c.json({ ok: true });

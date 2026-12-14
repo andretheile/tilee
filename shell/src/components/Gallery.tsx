@@ -8,7 +8,7 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalOpen, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { saidText } from '../i18n/said.ts';
@@ -24,6 +24,7 @@ import { problemPlace } from './Offer.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
+import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
 
 interface Props {
@@ -558,6 +559,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
           ))}
         </ul>
       </div>
+      {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}
       <div className="gallery-actions">
         {entry.mine ? (
           confirming ? (
@@ -622,6 +624,40 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
       {take.dialog}
       {sharing && <ContributeDialog entry={entry} client={client} proposals={proposals} onClose={() => setSharing(false)} />}
     </article>
+  );
+}
+
+/**
+ * The person's tiles taken from this card's source, by their record: which version each has, and for
+ * one whose source has a newer version the way to update it, which opens the update's dialog.
+ */
+function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryEntry; tiles: TakenTile[]; client: BoardClient; titleId: string; onUpdated: () => void }) {
+  const [open, setOpen] = useState<TakenTile | null>(null);
+  const several = tiles.length > 1;
+  return (
+    <div className="gallery-on-board" data-testid="gallery-on-board">
+      {tiles.map((tile) => (
+        <p key={tile.widget} data-widget={tile.widget}>
+          <CheckIcon size={11} /> <span>{onBoardLine(tile, several)}</span>
+          {tile.newer && (
+            <button type="button" className="button button-small" aria-describedby={titleId} onClick={() => setOpen(tile)}>
+              {updateLabel(entry.starter ? null : entry.version)}
+            </button>
+          )}
+        </p>
+      ))}
+      {open && (
+        <TileUpdateDialog
+          client={client}
+          widget={open.widget}
+          title={open.title}
+          onClose={() => {
+            setOpen(null);
+          }}
+          onUpdated={onUpdated}
+        />
+      )}
+    </div>
   );
 }
 

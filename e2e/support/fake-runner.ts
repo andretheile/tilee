@@ -30,6 +30,7 @@
 
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { openSealed, readTriggers } from './triggers.ts';
+import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 
 export type Files = Record<string, string>;
 
@@ -72,6 +73,8 @@ export interface Trigger {
     | 'job-start'
     | 'job-stop'
     | 'library-take'
+    | 'library-update-check'
+    | 'library-update'
     | 'sleep'
     | 'publish'
     // A page of the kept originals, the person's list for the assistant, and what a table is.
@@ -86,8 +89,10 @@ export interface Trigger {
    * (never example.json) and whether to place its tile.
    */
   entry?: string;
-  /** `library-take`: the entry's version; `publish`: the source's word. */
+  /** `library-take`, `library-update`: the entry's version; `publish`: the source's word. */
   version?: number | string;
+  /** `library-update`: the hash of the tile's taken files the dialog showed. */
+  base?: string;
   /** `publish`: a widget or a site, and the source that published it. */
   kind?: 'widget' | 'site';
   source?: string;
@@ -1069,6 +1074,55 @@ export class FakeRunner {
     return { ok: true, message: '', widget: name };
   }
 
+  /** The taken files of `widgets/<widget>/` in the working folder, and its record's source. */
+  #takenOf(widget: string): { files: { path: string; content: string }[]; entry: string | null } {
+    const prefix = `widgets/${widget}/`;
+    const files = Object.entries(this.draft)
+      .filter(([p]) => p.startsWith(prefix) && TAKE_FILE.test(p.slice(prefix.length)))
+      .map(([p, content]) => ({ path: p.slice(prefix.length), content }));
+    let entry: string | null = null;
+    try {
+      const from = (JSON.parse(files.find((f) => f.path === 'widget.json')?.content ?? '') as { from?: { entry?: unknown; hash?: unknown } }).from;
+      entry = typeof from?.entry === 'string' && typeof from.hash === 'string' ? from.entry : null;
+    } catch {
+      entry = null;
+    }
+    return { files, entry };
+  }
+
+  /** As the real runner does it: the facts of a taken tile as it is now, when its record names the trigger's source. */
+  checkUpdate(trigger: Trigger): { ok: boolean; message?: string; messageSaid?: Said; tile?: TileFacts } {
+    const widget = trigger.widget ?? '';
+    const { files, entry } = this.#takenOf(widget);
+    if (files.length === 0) return { ok: false, message: `There is no tile widgets/${widget}/ in the workspace now, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
+    if (entry !== trigger.entry) return { ok: false, message: `widgets/${widget}/ has no record of being taken from this source now, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
+    return { ok: true, tile: tileFacts(files) };
+  }
+
+  /**
+   * As the real runner does it: the tile's taken files replaced by the trigger's in one commit
+   * "Update widgets/<name>/ from the library to version <n>", only while they are those the dialog
+   * showed; every other file stays.
+   */
+  async updateEntry(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
+    const widget = trigger.widget ?? '';
+    const { files, entry } = this.#takenOf(widget);
+    if (files.length === 0) return { ok: false, message: `There is no tile widgets/${widget}/ in the workspace now, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
+    if (entry !== trigger.entry) return { ok: false, message: `widgets/${widget}/ has no record of being taken from this source now, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
+    if (takenHash(files) !== trigger.base) return { ok: false, message: `widgets/${widget}/ changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.changed', values: { name: widget } } };
+    const incoming = Array.isArray(trigger.files) ? trigger.files : [];
+    if (incoming.length === 0 || !incoming.every((f) => TAKE_FILE.test(f.path))) return { ok: false, message: 'library-update needs only index.html, widget.json and its scripts' };
+    const next: Files = {};
+    for (const [p, content] of Object.entries(this.draft)) if (!(p.startsWith(`widgets/${widget}/`) && TAKE_FILE.test(p.slice(`widgets/${widget}/`.length)))) next[p] = content;
+    for (const f of incoming) next[`widgets/${widget}/${f.path}`] = f.content;
+    await this.commit(`Update widgets/${widget}/ from the library to version ${String(trigger.version)}`, next, new Date().toISOString(), 'runner');
+    this.updates.push({ widget, version: Number(trigger.version) });
+    return { ok: true, message: '', widget };
+  }
+
+  /** The updates this runner wrote, in order. */
+  readonly updates: { widget: string; version: number }[] = [];
+
   /**
    * The prepared copy of `offers/<widget>/` of the latest commit, as the real runner uploads
    * it (`PUT /api/workspace/offers/:widget`), with the faults only the runner can find, such as the
@@ -1355,7 +1409,7 @@ export class FakeRunner {
       await this.#handleAgentTrigger(trigger);
       return;
     }
-    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string };
+    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts };
     try {
       if (this.#options.answerDelayMs) await new Promise((r) => setTimeout(r, this.#options.answerDelayMs));
       // The board's restore can be answered by a test; a widget's has its own option.
@@ -1373,6 +1427,10 @@ export class FakeRunner {
         result = (this.#options.onEdit ? await this.#options.onEdit(trigger, this) : undefined) ?? (await this.applyEdit(trigger));
       } else if (trigger.type === 'library-take') {
         result = (this.#options.onTake ? await this.#options.onTake(trigger, this) : undefined) ?? (await this.takeEntry(trigger));
+      } else if (trigger.type === 'library-update-check') {
+        result = this.checkUpdate(trigger);
+      } else if (trigger.type === 'library-update') {
+        result = await this.updateEntry(trigger);
       } else if (trigger.type === 'sleep') {
         // Ready to sleep (the real runner ends its schedules and uploads first), or not now.
         result = this.#options.refuseSleep ? { ok: false, message: this.#options.refuseSleep } : { ok: true };
@@ -1385,7 +1443,7 @@ export class FakeRunner {
     }
     const message = result.message ?? '';
     this.answered.push({ id: trigger.id, ok: result.ok, message });
-    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) }).catch(() => {});
+    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}) }).catch(() => {});
   }
 
   /** Answered at once, as the real runner does; the rest follows on its own. */

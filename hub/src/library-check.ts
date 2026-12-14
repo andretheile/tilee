@@ -38,6 +38,7 @@
 
 import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
+import { contactsOf } from '@tilee/rules/taken';
 import type { ProjectStanding } from './projects.ts';
 import {
   ENTRY_FILE_PATTERN,
@@ -879,15 +880,5 @@ function fileOf(starts: readonly number[], at: number): number {
 
 // --- what the scripts contact ----------------------------------------------------------------
 
-/** The hosts the scripts name in an address (http, https, ws, wss), lower-case, sorted, at most 20. */
-export function contactsOf(scripts: readonly string[]): string[] {
-  const hosts = new Set<string>();
-  for (const text of scripts) {
-    for (const match of text.matchAll(/\b(?:https?|wss?):\/\/(?:[^\s/@"'`]{0,64}@)?(\[[0-9a-f:.]{2,45}\]|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)/gi)) {
-      const host = (match[1] ?? '').toLowerCase().replace(/\.$/, '');
-      if (host) hosts.add(host);
-      if (hosts.size >= 20) break;
-    }
-  }
-  return [...hosts].sort();
-}
+// The hosts the scripts name in an address, as the runner reckons them for an update too (rules/taken.ts).
+export { contactsOf };

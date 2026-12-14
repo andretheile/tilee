@@ -11510,7 +11510,7 @@ button.ws-offline:hover {
 
 /* Compact for a mouse only: on a touch screen the rule of 44 pixels holds (touch screens, below). */
 @media (hover: hover) and (pointer: fine) {
-  .gallery-card :is(.gallery-actions, .preview-try-slot) .button {
+  .gallery-card :is(.gallery-actions, .preview-try-slot, .gallery-on-board) .button {
     height: 30px;
     padding: 0 10px;
     font-size: var(--fs-s);
@@ -11534,6 +11534,36 @@ button.ws-offline:hover {
 
 .gallery-confirm {
   flex: 1 1 100%;
+}
+
+/* The person's tiles taken from this card's source: their version, and the way to update one. */
+.gallery-on-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.gallery-on-board p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gallery-on-board svg {
+  flex: none;
+  color: var(--board-success);
+}
+
+/* The update's dialog: the source as it is now. */
+.tile-update-source {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Where the person's proposal for everyone stands, on their own card. */

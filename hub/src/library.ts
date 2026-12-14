@@ -15,6 +15,7 @@
 // without an account: the routes check who asks, this store answers what is there.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { takenHash } from '@tilee/rules/taken';
 import { notSuspended } from './accounts.ts';
 import { randomBytes } from 'node:crypto';
 import {
@@ -348,6 +349,14 @@ export class LibraryStore {
     // Nor one of a suspended account.
     const owner = this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(entry.user);
     return owner ? entry : null;
+  }
+
+  /** Of `ids`, the entries everyone may see, with their version now: what a tile taken from one is held against. */
+  visibleVersions(ids: readonly string[]): Map<string, number> {
+    const rows = this.#db
+      .prepare(`SELECT e.id, e.version FROM library_entries e JOIN users u ON u.id = e.user_id WHERE e.removed_at IS NULL AND ${notSuspended('u')} AND e.id IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(ids)) as { id: string; version: number }[];
+    return new Map(rows.map((r) => [r.id, r.version]));
   }
 
   /** The owner's entry of a widget, removed or not. */
@@ -715,11 +724,21 @@ export function parsedExample(text: string): unknown {
   }
 }
 
+/** Where a copy comes from, as `from` of its widget.json says it: the entry, its version, who offered it, and for a starter its language. */
+export interface CopyFrom {
+  entry: string;
+  version: number;
+  by: string;
+  project?: number;
+  lang?: Language;
+}
+
 /**
  * The widget.json a taker gets: the offered one with `from` set to this entry,
- * its version and the name of who offered it. Null when it is no JSON object (never for an entry).
+ * its version and the name of who offered it, and `hash`, the hash of the files taken (takenHash),
+ * which withRecord gives it. Null when it is no JSON object (never for an entry).
  */
-export function widgetJsonWithFrom(text: string, from: { entry: string; version: number; by: string; project?: number }): string | null {
+export function widgetJsonWithFrom(text: string, from: CopyFrom & { hash?: string }): string | null {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -731,7 +750,25 @@ export function widgetJsonWithFrom(text: string, from: { entry: string; version:
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (key !== 'from') Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
   }
-  out.from = { entry: from.entry, version: from.version, by: from.by.slice(0, 120), ...(from.project !== undefined ? { project: from.project } : {}) };
+  out.from = {
+    entry: from.entry,
+    version: from.version,
+    by: from.by.slice(0, 120),
+    ...(from.project !== undefined ? { project: from.project } : {}),
+    ...(from.lang !== undefined ? { lang: from.lang } : {}),
+    ...(from.hash !== undefined ? { hash: from.hash } : {}),
+  };
   return `${JSON.stringify(out, null, 2)}\n`;
 }
 
+/**
+ * The files a take or an update writes, with the record of their source in widget.json: `from` and
+ * the hash of these files (which leaves `from` out). Null when widget.json is missing or no JSON object.
+ */
+export function withRecord(files: readonly LibraryFile[], from: CopyFrom): LibraryFile[] | null {
+  const taken = takenFiles(files);
+  const widgetJson = taken.find((f) => f.path === 'widget.json');
+  const manifest = widgetJson ? widgetJsonWithFrom(widgetJson.content, { ...from, hash: takenHash(taken) }) : null;
+  if (manifest === null) return null;
+  return taken.map((f) => (f.path === 'widget.json' ? { path: f.path, content: manifest } : f));
+}

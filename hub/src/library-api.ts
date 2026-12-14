@@ -50,12 +50,15 @@ import {
   parsedExample,
   starterView,
   takenFiles,
-  widgetJsonWithFrom,
+  withRecord,
   zoneOrNull,
+  type CopyFrom,
   type EntryRecord,
   type LoadedStarter,
 } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
+import { changesOf, recordOf, starterHash, takenTiles, type TakenRecord } from './tile-updates.ts';
+import { tileFacts, type TileFacts } from '@tilee/rules/taken';
 import { contributionFiles, creditProblem, ideaInputOf, ideaPath, IDEA_NAME_PATTERN, GALLERY_LIMITS } from './gallery-idea.ts';
 import { projectFolderFiles, projectPath, purposeProblem } from './gallery-project.ts';
 import { PROPOSAL_LIMITS, projectInputOf, proposalHash, type StoredProject } from './gallery-proposals.ts';
@@ -95,6 +98,7 @@ import {
   type PreparedOffer,
   type TakeChangedResponse,
   type TakeResponse,
+  type TileUpdate,
   type TriggerOutcome,
 } from './shared/types.ts';
 import type { Language } from '../../gallery/render.mjs';
@@ -147,6 +151,8 @@ interface TakeWait {
   alias?: string;
   /** The project this take made, which goes again when the take fails. */
   madeProject?: string;
+  /** An update of a taken tile: it writes no example, and counts as no take of its source. */
+  update?: true;
 }
 
 /**
@@ -451,6 +457,17 @@ const takeSchema = z.object(
   { error: 'expected { "version": <the version shown>, "as": "<name>" or null, "place": true, "script": "seen", "project": "<sha256 of the lock shown>" }' },
 );
 
+const updateSchema = z.object(
+  {
+    // The files' hash of the version the dialog showed, and of the tile as it showed it.
+    hash: z.string({ error: 'hash is required: the hash of the version shown' }).regex(/^[0-9a-f]{64}$/, { error: 'hash is a SHA-256 in hex' }),
+    base: z.string({ error: 'base is required: the hash of the tile as it was shown' }).regex(/^[0-9a-f]{64}$/, { error: 'base is a SHA-256 in hex' }),
+    script: z.literal('seen', { error: 'script is "seen", once the page showed the script' }).optional(),
+    project: z.string().regex(/^[0-9a-f]{64}$/, { error: 'project is the digest of the project the page showed' }).optional(),
+  },
+  { error: 'expected { "hash", "base", "script": "seen", "project": "<digest of the project shown>" }' },
+);
+
 /** A take that waits for its project's packages, by the id of the request that sets them up. */
 interface ProjectTake {
   user: string;
@@ -465,6 +482,8 @@ interface ProjectTake {
   place: boolean;
   project: { name: string; lockSha256: string };
   timer: NodeJS.Timeout;
+  /** An update of this tile, from the taken files of this hash, rather than a take; `added` when the project is new to the workspace. */
+  update?: { widget: string; base: string; added: boolean };
 }
 
 const fileSchema = z.object({ path: z.string().max(200), content: z.string() }, { error: 'each file is { "path", "content" }' });
@@ -546,6 +565,20 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!server.proposals || !entries.some((e) => e.mine)) return entries;
     const theirs = server.proposals.forUser(user);
     return entries.map((e) => (e.mine && !e.starter && !e.gallery ? { ...e, proposal: theirs.get(e.id) ?? null } : e));
+  };
+
+  /**
+   * The asker's tiles taken from each of the entries, by their record, from their working board:
+   * "On your board" on the cards. A board on the hub is not updated, so nothing there is newer.
+   */
+  const withTaken = async <T extends LibraryEntry>(user: string, entries: T[]): Promise<T[]> => {
+    if (entries.length === 0) return entries;
+    const taken = takenTiles(server, (await ctx.boards.load(user, 'draft')).widgets, !isHubNativeBoard(server, user));
+    if (taken.size === 0) return entries;
+    return entries.map((e) => {
+      const tiles = taken.get(e.id);
+      return tiles ? { ...e, onBoard: tiles } : e;
+    });
   };
 
   const full = (c: Context<Env>, id: string): LibraryEntryFull | null => {
@@ -635,12 +668,12 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
         if (i > 0 && i % LISTING_SLICE === 0) await new Promise((resolve) => setImmediate(resolve));
         entries.push(finder.preview(found[i]!.view, user, lang, session));
       }
-      return c.json({ entries: withProposals(user, entries) });
+      return c.json({ entries: await withTaken(user, withProposals(user, entries)) });
     }
     if (!q.trim() || q.length > SEARCH_MAX_LENGTH) return apiError(c, 400, 'invalid_query', `q is 1 to ${SEARCH_MAX_LENGTH} characters`);
     if (!server.searchLimiter.take(user)) return apiError(c, 429, 'rate_limited', `at most ${SEARCHES_PER_MINUTE} searches a minute; wait a little`);
     const matches = await libraryMatches(server, user, q, finder, lang, LIBRARY_LIMITS.searchEntries, (view) => finder.preview(view, user, lang, session));
-    return c.json({ ...matches, entries: withProposals(user, matches.entries) });
+    return c.json({ ...matches, entries: await withTaken(user, withProposals(user, matches.entries)) });
   });
 
   // Before /api/library/:id: the owner's prepared copy, a session's only.
@@ -655,10 +688,10 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(preparedView(c, widget, copy, found.commit));
   });
 
-  app.get('/api/library/:id', (c) => {
+  app.get('/api/library/:id', async (c) => {
     const id = c.req.param('id');
     const entry = isLibraryId(id) ? full(c, id) : null;
-    return entry ? c.json(entry) : unknownEntry(c);
+    return entry ? c.json((await withTaken(c.get('user'), [entry]))[0]) : unknownEntry(c);
   });
 
   app.get('/api/gallery/ideas', (c) => c.json({ ideas: library.gallery.ideas(langOf(c, server)) }));
@@ -736,6 +769,33 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- taking ---------------------------------------------------------------------------
 
+  /**
+   * An idea of a gallery judged again at the moment of its take or update, after everything else that
+   * can refuse it, against the account's judgments of a minute; its gallery's project first. Null
+   * when it may be taken.
+   */
+  const judgeIdea = async (c: Context<Env>, user: string, idea: IdeaRecord, galleryProject: ProjectRecord | null): Promise<Response | null> => {
+    if (!server.judge.allowJudgment(user)) return tooManyJudgments(c);
+    // Its project first: the idea is judged with what the hub has of its gallery's projects then.
+    const projectVerdict = galleryProject ? await galleries.recheckProject(galleryProject) : null;
+    const verdict = await galleries.recheck(idea);
+    if (projectVerdict && !projectVerdict.ok) {
+      return c.json({ error: { code: 'entry_refused', message: 'the project of this idea does not pass its check now and is gone from the gallery with it; nothing was taken' }, problems: projectVerdict.problems }, 422);
+    }
+    if (!verdict?.ok) {
+      return c.json({ error: { code: 'entry_refused', message: 'this idea does not pass its check now and is gone from the gallery; nothing was taken' }, problems: verdict?.problems ?? [] }, 422);
+    }
+    return null;
+  };
+
+  /** Where a copy of an idea comes from, as its widget.json says it: the idea, its version, who it is by, its gallery's project's version. */
+  const ideaFrom = (idea: IdeaRecord, galleryProject: ProjectRecord | null): CopyFrom => ({
+    entry: idea.id,
+    version: idea.version,
+    by: ideaBy(idea, galleries.store.setting(idea.gallery), ctx.config.appName),
+    ...(galleryProject ? { project: galleryProject.version } : {}),
+  });
+
   /** Accounts whose take of a gallery's idea is being judged now. */
   const ideaTakesJudged = new Set<string>();
   app.post('/api/library/:id/take', limit(4 * 1024), async (c) => {
@@ -789,10 +849,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (project && !isProtected(server, user)) {
         return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
       }
-      const widgetJson = entry.files.find((f) => f.path === 'widget.json');
-      const manifest = widgetJson ? widgetJsonWithFrom(widgetJson.content, { entry: entry.id, version: entry.version, by: entry.ownerName }) : null;
-      if (!manifest) return unknownEntry(c);
-      files = takenFiles(entry.files).map((f) => (f.path === 'widget.json' ? { path: f.path, content: manifest } : f));
+      const recorded = withRecord(entry.files, { entry: entry.id, version: entry.version, by: entry.ownerName });
+      if (!recorded) return unknownEntry(c);
+      files = recorded;
       title = entry.title;
       name = entry.widget;
       version = entry.version;
@@ -814,11 +873,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
       }
       // Its check again comes last, right before the take is written or sent (checkIdea, below).
-      const widgetJson = idea.files.find((f) => f.path === 'widget.json');
-      const from = { entry: idea.id, version: idea.version, by: ideaBy(idea, galleries.store.setting(idea.gallery), ctx.config.appName), ...(galleryProject ? { project: galleryProject.version } : {}) };
-      const manifest = widgetJson ? widgetJsonWithFrom(widgetJson.content, from) : null;
-      if (!manifest || !idea.card) return unknownEntry(c);
-      files = takenFiles(idea.files).map((f) => (f.path === 'widget.json' ? { path: f.path, content: manifest } : f));
+      const recorded = withRecord(idea.files, ideaFrom(idea, galleryProject));
+      if (!recorded || !idea.card) return unknownEntry(c);
+      files = recorded;
       title = cardTextIn(idea.card, lang).title;
       name = idea.name;
       version = idea.version;
@@ -827,7 +884,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     } else {
       const starter = found.starter;
       const taken = library.gallery.take(starter, lang, zoneOrNull(server.accounts.timezone(user)));
-      files = taken.files;
+      const recorded = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang });
+      if (!recorded) return unknownEntry(c);
+      files = recorded;
       title = starter.text[lang].title;
       name = starter.name;
       version = starter.version;
@@ -844,18 +903,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     let checked = false;
     const checkIdea = async (): Promise<Response | null> => {
       if (!found.idea || checked) return null;
-      if (!server.judge.allowJudgment(user)) return tooManyJudgments(c);
-      // Its project first: the idea is judged with what the hub has of its gallery's projects then.
-      const projectVerdict = galleryProject ? await galleries.recheckProject(galleryProject) : null;
-      const verdict = await galleries.recheck(found.idea);
       checked = true;
-      if (projectVerdict && !projectVerdict.ok) {
-        return c.json({ error: { code: 'entry_refused', message: 'the project of this idea does not pass its check now and is gone from the gallery with it; nothing was taken' }, problems: projectVerdict.problems }, 422);
-      }
-      if (!verdict?.ok) {
-        return c.json({ error: { code: 'entry_refused', message: 'this idea does not pass its check now and is gone from the gallery; nothing was taken' }, problems: verdict?.problems ?? [] }, 422);
-      }
-      return null;
+      return judgeIdea(c, user, found.idea, galleryProject);
     };
     if (hub) {
       if (hasScript || project || takeHasScript(toWrite)) return needsWorkspace();
@@ -969,7 +1018,15 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** A take that ended before its trigger was sent: the page hears it under the id it waits for. */
   const failTake = (waiting: ProjectTake, sentence: ReturnType<typeof say>) => {
-    const outcome: TriggerOutcome = { id: waiting.take, type: 'library-take', ok: false, message: sentence.text, entry: waiting.entry, ...(sentence.said ? { messageSaid: sentence.said } : {}) };
+    const outcome: TriggerOutcome = {
+      id: waiting.take,
+      type: waiting.update ? 'library-update' : 'library-take',
+      ok: false,
+      message: sentence.text,
+      entry: waiting.entry,
+      ...(waiting.update ? { widget: waiting.update.widget } : {}),
+      ...(sentence.said ? { messageSaid: sentence.said } : {}),
+    };
     ctx.bus.publish(waiting.user, { event: 'trigger', data: outcome });
   };
 
@@ -980,28 +1037,255 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     clearTimeout(waiting.timer);
     server.takes.drop(waiting.take);
     if (!ok) {
-      failTake(waiting, say('library.take.project_failed', { name: waiting.project.name, why: message ?? '' }));
+      failTake(waiting, say(waiting.update ? 'library.update.project_failed' : 'library.take.project_failed', { name: waiting.project.name, why: message ?? '' }));
       return { waited: true };
     }
     // The project is there: now the tile, naming it, so that the runner checks its own record for it.
-    const sent = server.triggers.send(user, {
-      type: 'library-take',
-      entry: waiting.entry,
-      version: waiting.version,
-      title: waiting.title,
-      name: waiting.name,
-      avoid: ctx.store.widgetsWithData(user),
-      files: waiting.files,
-      place: waiting.place,
-      project: waiting.project,
-    });
+    const update = waiting.update;
+    const sent = update
+      ? server.triggers.send(user, { type: 'library-update', widget: update.widget, entry: waiting.entry, version: waiting.version, base: update.base, files: waiting.files, project: waiting.project })
+      : server.triggers.send(user, {
+          type: 'library-take',
+          entry: waiting.entry,
+          version: waiting.version,
+          title: waiting.title,
+          name: waiting.name,
+          avoid: ctx.store.widgetsWithData(user),
+          files: waiting.files,
+          place: waiting.place,
+          project: waiting.project,
+        });
     if (!sent) {
-      failTake(waiting, say('library.take.project_offline', { name: waiting.project.name }));
-      // Nobody waits for the project now: it is taken away again.
+      failTake(waiting, say(update ? 'library.update.project_offline' : 'library.take.project_offline', { name: waiting.project.name }));
+      // Nobody waits for the project now: one the take made is taken away again.
       return { waited: false };
     }
-    server.takes.add(sent.id, { user, entry: waiting.entry, version: waiting.version, lang: waiting.lang, alias: waiting.take, madeProject: waiting.project.name });
+    const made = !update || update.added ? { madeProject: waiting.project.name } : {};
+    server.takes.add(sent.id, { user, entry: waiting.entry, version: waiting.version, lang: waiting.lang, alias: waiting.take, ...made, ...(update ? { update: true as const } : {}) });
     return { waited: true };
+  });
+
+  // --- updating a taken tile -------------------------------------------------------------------
+
+  /** The tile's record of its source and its title, from the owner's working board; null when it has none. */
+  const tileRecord = async (user: string, widget: string): Promise<{ record: TakenRecord; title: string } | null> => {
+    const manifest = (await ctx.boards.load(user, 'draft')).widgets[widget]?.manifest;
+    const record = manifest ? recordOf(manifest) : null;
+    return record && manifest ? { record, title: manifest.title } : null;
+  };
+
+  /** What an update to the newest version of a record's source writes, and what the dialog shows of it. */
+  interface UpdateTarget {
+    files: LibraryFile[];
+    facts: TileFacts;
+    /** The version it gets; null for a starter. */
+    to: number | null;
+    view: LibraryEntry;
+    /** Its scripts are another's (an entry of someone else, an idea): the dialog shows those that come or change. */
+    strangers: boolean;
+    project: EntryProjectPart | null;
+    idea: IdeaRecord | null;
+    galleryProject: ProjectRecord | null;
+    title: string;
+  }
+
+  /**
+   * The newest version of the record's source, as everyone may see it now, with its files as an
+   * update writes them; `gone` when the source is not there for the asker any more, `none` when it
+   * has nothing newer.
+   */
+  const targetOf = (c: Context<Env>, user: string, record: TakenRecord): UpdateTarget | 'gone' | 'none' => {
+    const found = resolve(record.id);
+    if (!found) return 'gone';
+    const lang = langOf(c, server);
+    if (found.entry) {
+      const entry = found.entry;
+      if (entry.version <= record.version) return 'none';
+      const files = withRecord(entry.files, { entry: entry.id, version: entry.version, by: entry.ownerName });
+      if (!files) return 'gone';
+      return { files, facts: tileFacts(files), to: entry.version, view: entryView(entry, user), strangers: entry.user !== user, project: entry.project, idea: null, galleryProject: null, title: entry.title };
+    }
+    if (found.idea) {
+      const idea = found.idea;
+      if (idea.version <= record.version) return 'none';
+      const galleryProject = idea.project ? galleries.store.project(idea.gallery, idea.project) : null;
+      if (idea.project && !galleryProject) return 'gone';
+      const files = withRecord(idea.files, ideaFrom(idea, galleryProject));
+      if (!files || !idea.card) return 'gone';
+      const view = ideaView(idea, lang, galleries.store.taken(idea.gallery, idea.name), galleries.store.setting(idea.gallery), galleryProject);
+      return { files, facts: tileFacts(files), to: idea.version, view, strangers: true, project: galleryProject ? galleryProjectOf(galleryProject, lang) : null, idea, galleryProject, title: cardTextIn(idea.card, lang).title };
+    }
+    const starter = found.starter;
+    const tongue = record.lang ?? lang;
+    if (starterHash(server, starter, tongue) === record.hash) return 'none';
+    const taken = library.gallery.take(starter, tongue, zoneOrNull(server.accounts.timezone(user)));
+    const files = withRecord(taken.files, { entry: starter.id, version: starter.version, by: ctx.config.appName, lang: tongue });
+    if (!files) return 'gone';
+    return { files, facts: tileFacts(files), to: null, view: starterView(starter, lang, library.starterTaken(starter.name), ctx.config.appName), strangers: false, project: null, idea: null, galleryProject: null, title: starter.text[tongue].title };
+  };
+
+  /** The tile, its record and the newest version of its source; or the answer that refuses the update. */
+  const updatable = async (c: Context<Env>, user: string, widget: string): Promise<{ title: string; record: TakenRecord; target: UpdateTarget } | Response> => {
+    // A board on the hub has no runner to write it: its tiles are taken anew.
+    if (isHubNativeBoard(server, user)) return apiError(c, 409, 'needs_workspace', 'an update of a tile is made in a workspace; this board lives on the hub');
+    const tile = await tileRecord(user, widget);
+    if (!tile) return apiError(c, 404, 'no_source', 'this tile has no record of where it was taken from, so it cannot be updated');
+    const target = targetOf(c, user, tile.record);
+    if (target === 'gone') return apiError(c, 410, 'source_gone', 'what this tile was taken from is not in the gallery any more');
+    if (target === 'none') return apiError(c, 409, 'nothing_newer', 'this tile has the newest version of what it was taken from');
+    return { title: tile.title, record: tile.record, target };
+  };
+
+  /** What a project of the update does in the workspace: nothing, sets it up, or changes it; or the answer that refuses it. */
+  const projectChange = (c: Context<Env>, user: string, part: EntryProjectPart | null): TileUpdate['project'] | Response => {
+    if (!part) return null;
+    const standing = server.projects.standing(user, part.name);
+    if (standing.kind === 'packages' && standing.part.lockSha256 === part.lockSha256 && [...new Set(standing.part.hosts)].sort().join(' ') === [...new Set(part.hosts)].sort().join(' ')) return null;
+    if (standing.kind === 'repository') return apiError(c, 409, 'project_in_the_way', `your workspace has a project named ${part.name} from a repository; this version of the tile sets up one of that name from packages`);
+    if (!isProtected(server, user)) return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
+    return { change: standing.kind === 'none' ? 'added' : 'changed', view: entryProjectView(part) };
+  };
+
+  /** The runner's facts of the tile as it is now; or the answer that says why there are none. */
+  const tileNow = async (c: Context<Env>, user: string, widget: string, entry: string): Promise<TileFacts | Response> => {
+    const offline = () => apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    await server.sleep.awake(user, 'take');
+    const sent = server.triggers.send(user, { type: 'library-update-check', widget, entry });
+    const settled = sent ? server.triggers.settled(user, sent.id) : null;
+    if (!settled) return offline();
+    const answer = await settled;
+    if (answer.timedOut) return offline();
+    if (!answer.outcome.ok || !answer.tile) {
+      return c.json({ error: { code: 'refused', message: answer.outcome.message, ...(answer.outcome.messageSaid ? { messageSaid: answer.outcome.messageSaid } : {}) } }, 422);
+    }
+    return answer.tile;
+  };
+
+  // Before the yes: what the update changes, from the tile as it is now to the newest version.
+  app.get('/api/library/updates/:widget', async (c) => {
+    if (c.get('auth') !== 'session') return tokenNotAllowed(c, "an update is the person's, on the page");
+    const user = c.get('user');
+    const widget = c.req.param('widget');
+    if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
+    const found = await updatable(c, user, widget);
+    if (found instanceof Response) return found;
+    const { title, record, target } = found;
+    const project = projectChange(c, user, target.project);
+    if (project instanceof Response) return project;
+    const now = await tileNow(c, user, widget, record.id);
+    if (now instanceof Response) return now;
+    const { touched, ...changes } = changesOf(now, target.facts);
+    const answer: TileUpdate = {
+      widget,
+      title,
+      kind: record.kind,
+      from: record.kind === 'starter' ? null : record.version,
+      to: target.to,
+      source: target.view,
+      ...changes,
+      // Another's script is read before the yes, as at a take.
+      scriptFiles: target.strangers ? target.files.filter((f) => touched.includes(f.path)) : [],
+      project,
+      edited: now.hash !== record.hash,
+      hash: target.facts.hash,
+      base: now.hash,
+    };
+    return c.json(answer);
+  });
+
+  // The yes: the update is judged as a take is, and the runner replaces the tile's taken files.
+  app.post('/api/library/updates/:widget', limit(4 * 1024), async (c) => {
+    if (c.get('auth') !== 'session') return tokenNotAllowed(c, "an update is the person's, on the page");
+    const user = c.get('user');
+    const widget = c.req.param('widget');
+    if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
+    const body = await readBody(c, updateSchema);
+    if (body instanceof Response) return body;
+    const found = await updatable(c, user, widget);
+    if (found instanceof Response) return found;
+    const { record, target } = found;
+    const lang = langOf(c, server);
+    // Exactly the version the dialog showed, or nothing: it shows the newest one again.
+    if (target.facts.hash !== body.hash) return apiError(c, 409, 'changed', 'what this tile was taken from changed since the update was shown; show it again');
+    const shown = Object.keys(target.facts.scripts).length > 0 && target.strangers;
+    if (shown && body.script !== 'seen') return apiError(c, 409, 'script_not_seen', 'this version brings a script by someone else; show it, and update with "script": "seen"');
+    const project = projectChange(c, user, target.project);
+    if (project instanceof Response) return project;
+    if (project && body.project !== project.view.digest) return apiError(c, 409, 'changed', 'the project this version sets up is not the one shown; show the update again');
+    // A take's limits: one at a time, at most 60 an hour.
+    const pending = () => apiError(c, 409, 'take_pending', 'a take or an update of this account is still on its way to the workspace; wait for its answer');
+    if (server.takes.waiting(user).length > 0) return pending();
+    if (library.takesSince(user, HOUR_MS) >= LIBRARY_LIMITS.takesPerHour) return apiError(c, 429, 'too_many_takes', `at most ${LIBRARY_LIMITS.takesPerHour} takes an hour`);
+    await server.sleep.awake(user, 'take');
+    if (server.takes.waiting(user).length > 0) return pending();
+    if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    if (target.idea) {
+      if (ideaTakesJudged.has(user)) return pending();
+      ideaTakesJudged.add(user);
+      let refused: Response | null;
+      try {
+        refused = await judgeIdea(c, user, target.idea, target.galleryProject);
+      } finally {
+        ideaTakesJudged.delete(user);
+      }
+      if (refused) return refused;
+      if (server.takes.waiting(user).length > 0) return pending();
+      if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    }
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const files = target.files.filter((f) => ENTRY_FILE_PATTERN.test(f.path) && f.path !== 'example.json');
+    const version = target.to ?? record.version;
+    const part = target.project;
+    if (project && part) {
+      // The project first, as at a take: the person's own yes, carried out at once; the tile follows.
+      const origin = target.idea
+        ? { entry: record.id, version, title: target.title, by: galleryName(galleries.store.setting(target.idea.gallery), ctx.config.appName), user: null }
+        : { entry: record.id, version, title: target.title, by: target.view.by.name.slice(0, 120), user: library.entry(record.id)?.user ?? null };
+      const asked = server.projects.takeRequest(user, part, origin, { update: project.change === 'changed' });
+      if (!asked.ok) return apiError(c, asked.status, asked.code, asked.message);
+      if (asked.kind === 'requested') {
+        const take = randomUUID();
+        const waiting: ProjectTake = {
+          user,
+          take,
+          entry: record.id,
+          version,
+          lang,
+          title: target.title,
+          name: widget,
+          files,
+          place: false,
+          project: { name: part.name, lockSha256: part.lockSha256 },
+          update: { widget, base: body.base, added: project.change === 'added' },
+          timer: setTimeout(() => {
+            if (projectTakes.get(asked.id) !== waiting) return;
+            projectTakes.delete(asked.id);
+            server.takes.drop(take);
+            failTake(waiting, say('library.update.project_timeout', { name: part.name, n: PROJECT_TAKE_WAIT_MS / 60_000 }));
+          }, PROJECT_TAKE_WAIT_MS),
+        };
+        waiting.timer.unref();
+        projectTakes.set(asked.id, waiting);
+        server.takes.add(take, { user, entry: record.id, version, lang, update: true });
+        library.noteTake(user);
+        const answer: TakeResponse = { trigger: take, project: 'installing' };
+        return c.json(answer, 202);
+      }
+    }
+    const sent = server.triggers.send(user, {
+      type: 'library-update',
+      widget,
+      entry: record.id,
+      version,
+      base: body.base,
+      files,
+      ...(part ? { project: { name: part.name, lockSha256: part.lockSha256 } } : {}),
+    });
+    if (!sent) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
+    server.takes.add(sent.id, { user, entry: record.id, version, lang, update: true });
+    library.noteTake(user);
+    const answer: TakeResponse = { trigger: sent.id, ...(part ? { project: 'there' as const } : {}) };
+    return c.json(answer, 202);
   });
 
   // --- sharing one's own entry with everyone -------------
@@ -1210,10 +1494,11 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!outcome.ok && wait?.madeProject) server.projects.remove(user, wait.madeProject);
     // The hub's record of whose page the copy is, at once, in the same
     // turn as the take stops waiting, so that the switch never finds neither (originPending).
-    if (outcome.ok && outcome.widget && wait) noteTake(ctx, user, outcome.widget, wait.entry);
+    if (outcome.ok && outcome.widget && wait && !wait.update) noteTake(ctx, user, outcome.widget, wait.entry);
     void (async () => {
       try {
-      if (outcome.ok && outcome.widget && wait && WIDGET_NAME_PATTERN.test(outcome.widget)) {
+      // An update leaves the tile's data as it is: a source's example is never written over it.
+      if (outcome.ok && outcome.widget && wait && !wait.update && WIDGET_NAME_PATTERN.test(outcome.widget)) {
         // The example becomes the copy's first data, only where nothing is stored yet. It is
         // read now: an entry's of the version taken, which is gone when its owner offered
         // another one meanwhile; a starter's in the taker's language and time zone.

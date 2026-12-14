@@ -47,6 +47,7 @@ import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { waitingWord } from './Waking.tsx';
 import { OfferDialog } from './Offer.tsx';
+import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileSetupCard, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
@@ -194,6 +195,8 @@ function OwnTile({
   const [historyOpen, setHistoryOpen] = useState(false);
   // Offering it to the gallery, from the tile's menu.
   const [offerOpen, setOfferOpen] = useState(false);
+  // Updating it to the newest version of what it was taken from, from the tile's menu.
+  const [updateOpen, setUpdateOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -329,6 +332,8 @@ function OwnTile({
             onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
             // An embed and a site have no page of their own to show or take.
             onOffer={embed || site ? undefined : () => setOfferOpen(true)}
+            // Only when what it was taken from has a newer version.
+            onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
             // A widget or site a source published from outside.
             published={info.manifest.published ?? site?.from ?? null}
           />
@@ -424,6 +429,7 @@ function OwnTile({
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
       {historyOpen && <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} />}
       {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
+      {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
   );
 }

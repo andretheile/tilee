@@ -972,7 +972,8 @@ function jobsOf(raw: unknown, file: string, problems: Problem[]): Record<string,
  * says why, and the widget can still be shown.
  */
 /**
- * `from`: `{ "entry", "version", "by" }`; or, for a widget a source
+ * `from`: `{ "entry", "version", "by" }`, with `"project"`, `"lang"` and `"hash"` as a take writes
+ * them; or, for a widget a source
  * published, `{ "source", "version" }`; anything else is ignored with a warning.
  */
 function fromOf(raw: unknown, file: string, problems: Problem[]): WidgetFrom | PublishedFrom | null {
@@ -992,12 +993,21 @@ function fromOf(raw: unknown, file: string, problems: Problem[]): WidgetFrom | P
     typeof raw.by !== 'string' ||
     raw.by.length > 120 ||
     (raw.project !== undefined && (!Number.isInteger(raw.project) || (raw.project as number) < 1 || (raw.project as number) > 1_000_000)) ||
-    Object.keys(raw).some((key) => key !== 'entry' && key !== 'version' && key !== 'by' && key !== 'project')
+    (raw.lang !== undefined && raw.lang !== 'en' && raw.lang !== 'de') ||
+    (raw.hash !== undefined && (typeof raw.hash !== 'string' || !/^[0-9a-f]{64}$/.test(raw.hash))) ||
+    Object.keys(raw).some((key) => key !== 'entry' && key !== 'version' && key !== 'by' && key !== 'project' && key !== 'lang' && key !== 'hash')
   ) {
-    problems.push({ level: 'warning', file, message: 'from must be { "entry": "<id>", "version": <number>, "by": "<name>", "project": <number> }, as a take from the library writes it, "project" only for a gallery\'s project; it is ignored' });
+    problems.push({ level: 'warning', file, message: 'from must be { "entry": "<id>", "version": <number>, "by": "<name>", "project": <number>, "lang": "<language>", "hash": "<sha256>" }, as a take from the library writes it, "project" only for a gallery\'s project and "lang" only for a starter; it is ignored' });
     return null;
   }
-  return { entry: raw.entry, version: raw.version as number, by: raw.by, ...(raw.project !== undefined ? { project: raw.project as number } : {}) };
+  return {
+    entry: raw.entry,
+    version: raw.version as number,
+    by: raw.by,
+    ...(raw.project !== undefined ? { project: raw.project as number } : {}),
+    ...(raw.lang !== undefined ? { lang: raw.lang as 'en' | 'de' } : {}),
+    ...(raw.hash !== undefined ? { hash: raw.hash as string } : {}),
+  };
 }
 
 function secretList(raw: unknown, where: string, file: string, problems: Problem[]): string[] {
