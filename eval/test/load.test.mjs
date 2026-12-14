@@ -79,7 +79,7 @@ describe('the load benchmark', () => {
       const connected = result.stages[1];
       assert.equal(connected.runnersConnected, 3);
       assert.equal(connected.pagesLoaded, 3);
-      for (const kind of ['page.sign-in', 'page.board', 'page.tile-doc', 'page.data-get', 'runner.snapshot', 'runner.stream-open']) {
+      for (const kind of ['page.sign-in', 'page.board', 'page.notices', 'page.tile-doc', 'page.data-get', 'runner.snapshot', 'runner.stream-open']) {
         const k = connected.requests[kind];
         assert.ok(k && k.count > 0, `the connected stage has ${kind}`);
         for (const field of ['median', 'p95', 'p99', 'max']) assert.ok(k[field] === null || typeof k[field] === 'number', `${kind}.${field}`);

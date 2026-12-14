@@ -1,21 +1,22 @@
-// Pieces of the page around the widgets: connection state, the problems panel, the top bar's "More"
-// menu, and in server mode the workspace status, "Shared with me" and the draft/published views.
+// Pieces of the page around the tiles: the connection state, the top bar with its "More" menu and the
+// bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
+// wakes, "Shared with me" and the draft/published views.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_BOARD_TITLE, type BoardResponse, type Problem, type WorkspaceStatus } from '@tilee/hub/shared';
-import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type ClientState, type Connection } from '../client.ts';
-import { linkTo, navigate, relativeTime, SETTINGS_ENTRY, useDismiss, useNow } from '../hooks.ts';
+import { DEFAULT_BOARD_TITLE, type BoardResponse, type WorkspaceStatus } from '@tilee/hub/shared';
+import { askSigninOptionsOnce, isWaking, knownSigninOptions, subscribeSigninOptions, type BoardClient, type ClientState, type Connection } from '../client.ts';
+import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
-import { useNewShared } from '../shared-seen.ts';
 import { AccountMenu } from './Account.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
 import { HelpMark } from './Foot.tsx';
 import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
-import { saidText, toldText, type Told } from '../i18n/said.ts';
+import { NoticesBell } from './NoticesPanel.tsx';
+import { toldText, type Told } from '../i18n/said.ts';
 
 /**
  * While the hub does not answer (it is being replaced, or the network is gone): one calm line at
@@ -167,8 +168,6 @@ interface TopBarProps {
   place: BarPlace;
   /** The board's name, or on another page the way back to the board. */
   heading: React.ReactNode;
-  /** At the bar's start, before the workspace and the connection: the board's own states. */
-  states?: React.ReactNode;
   /** The page's own entries of "More", before "Shared with me". */
   more?: readonly MoreEntry[];
   /** The page's own entries of "More", after "Shared with me". */
@@ -177,29 +176,20 @@ interface TopBarProps {
   onSettings?: () => void;
   /** Shows the First steps card; null where it is not offered. */
   onFirstSteps?: () => void;
-  /** The account menu's hint to add an e-mail address. */
-  nudge?: boolean;
   /** The page itself says that the workspace is being set up (the First steps card): the bar does not. */
   makingSaid?: boolean;
-  /** Under the bar's row, such as the problems panel. */
-  children?: React.ReactNode;
 }
 
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
- * the heading, then one row: what is wrong or waits, the gallery, "More" and the account. On a wide
- * screen it stays in view, smaller once the page scrolls; on a phone it scrolls away and the heading
- * goes under it (styles.css). "More" holds the page's own entries and, in server mode, "Shared with
- * me" with how many of its tiles are new; a dot on "More" says that some are.
+ * the heading, then one row: the workspace while it is being made or wakes, the gallery, the bell of
+ * the notices, "More" and the account. On a wide screen it stays in view, smaller once the page
+ * scrolls; on a phone it scrolls away and the heading goes under it (styles.css). "More" holds the
+ * page's own entries and, in server mode, "Shared with me".
  */
-export function TopBar({ bar, board, state, client, place, heading, states, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, makingSaid = false, children }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
-  // What others share with the person: the count of what is new in "Shared with me".
-  useEffect(() => {
-    if (server && !state.shared) void client.loadShared();
-  }, [server, state.shared, client]);
-  const newShared = useNewShared(board.user ?? '', server ? state.shared : null);
   const workspaceSteps = () => {
     client.showFirstSteps('workspace');
     // The First steps card is on the board.
@@ -210,7 +200,7 @@ export function TopBar({ bar, board, state, client, place, heading, states, more
       ? [
           {
             key: 'shared',
-            label: newShared > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: newShared }) : t('Shared with me'),
+            label: t('Shared with me'),
             icon: <UsersIcon size={14} />,
             href: '/shared',
           },
@@ -220,11 +210,11 @@ export function TopBar({ bar, board, state, client, place, heading, states, more
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
       <div className="topbar-actions">
-        {states}
         {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
         {server && <GalleryLink current={place === 'gallery'} />}
-        <MoreMenu entries={[...more, ...shared, ...moreAfter]} news={place !== 'shared' ? newShared : 0} />
+        <NoticesBell board={board} state={state} client={client} />
+        <MoreMenu entries={[...more, ...shared, ...moreAfter]} />
         {/* A board without accounts has no account menu: the help's "?" in its place. */}
         {!server && <HelpMark />}
         {server && (
@@ -233,13 +223,11 @@ export function TopBar({ bar, board, state, client, place, heading, states, more
             me={state.me}
             client={client}
             onSettings={onSettings}
-            nudge={nudge}
             onFirstSteps={onFirstSteps}
             actor={state.actor}
           />
         )}
       </div>
-      {children}
     </header>
   );
 }
@@ -370,25 +358,19 @@ export interface MoreEntry {
   title?: string;
 }
 
-/**
- * The top bar's "More": what a person uses now and then, out of the bar at rest. With `news` (the top
- * bar's), a dot on the button says that something in it is new, and its name says how much. The
- * chat's tile chips have one too, with its own name and class.
- */
+/** The top bar's "More": what a person uses now and then, out of the bar at rest. The chat's tile chips have one too, with its own name and class. */
 export function MoreMenu({
   entries,
   label = t('More'),
   className = 'topbar-more',
   buttonClassName = 'button topbar-more-button',
   iconSize = 16,
-  news = 0,
 }: {
   entries: readonly MoreEntry[];
   label?: string;
   className?: string;
   buttonClassName?: string;
   iconSize?: number;
-  news?: number;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -407,12 +389,11 @@ export function MoreMenu({
         className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={news > 0 ? t('More: {n} new|More: {n} new', { n: news }) : label}
+        aria-label={label}
         title={label}
         onClick={() => setOpen((o) => !o)}
       >
         <MoreIcon size={iconSize} />
-        {news > 0 && <span className="bar-dot" aria-hidden="true" data-testid="more-news" />}
       </button>
       {open && <MorePopover ref={ref} label={label} toggle={`.${buttonClassName.split(' ').pop()}`} entries={entries} onClose={close} onEscape={closeAndReturn} />}
     </div>
@@ -522,102 +503,10 @@ export function ConnectionIndicator({ connection }: { connection: Connection }) 
   );
 }
 
-export function ProblemsButton({
-  problems,
-  open,
-  onToggle,
-}: {
-  problems: readonly Problem[];
-  open: boolean;
-  onToggle: () => void;
-}) {
-  if (problems.length === 0) return null;
-  const errors = problems.filter((p) => p.level === 'error').length;
-  const label = t('{n} problem|{n} problems', { n: problems.length });
-  return (
-    <button
-      type="button"
-      className="problems-button"
-      data-level={errors > 0 ? 'error' : 'warning'}
-      // On narrow screens only the icon shows: the name stays.
-      aria-label={label}
-      title={label}
-      aria-expanded={open}
-      aria-controls="problems-panel"
-      onClick={onToggle}
-    >
-      <WarningIcon size={14} />
-      <span>{label}</span>
-    </button>
-  );
-}
-
-export function ProblemsPanel({ problems, onClose }: { problems: readonly Problem[]; onClose: () => void }) {
-  const ref = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    ref.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    const onPointer = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (ref.current?.contains(target) || (target as Element).closest?.('.problems-button')) return;
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onPointer);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onPointer);
-    };
-  }, [onClose]);
-
-  const sorted = [...problems].sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
-
-  return (
-    <aside id="problems-panel" className="problems-panel" ref={ref} tabIndex={-1} aria-label={t('Workspace problems')}>
-      <header className="problems-head">
-        <div>
-          <h2>{t('Workspace problems')}</h2>
-          <p>
-            {tx('Your agent sees the same list with {command}.', {
-              // i18n-ignore: a command
-              command: <code>bin/board check</code>,
-            })}
-          </p>
-        </div>
-        <button type="button" className="icon-button" onClick={onClose} aria-label={t('Close')}>
-          <CloseIcon size={14} />
-        </button>
-      </header>
-      <ul className="problems-list">
-        {sorted.map((problem, index) => (
-          <li key={index} className="problem" data-level={problem.level}>
-            <span className="problem-level">{problem.level === 'error' ? t('error#problem') : t('warning#problem')}</span>
-            <div>
-              <code className="problem-file">{problem.file}</code>
-              {/* The hub's or the runner's sentence in the page's language. */}
-              <p className="problem-message">{saidText(problem.message, problem.messageSaid)}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </aside>
-  );
-}
-
-/** Why a wake failed, in one sentence. */
-function wakeFailureText(failure: 'start' | 'full'): string {
-  return failure === 'full' ? t('The server is full at the moment, so your workspace could not be woken.') : t('Your workspace could not be woken.');
-}
-
 /**
- * Server mode: shown while no runner is connected. The board keeps working from the last upload.
- * Where the workspace sleeps, the same place says that it is waking, or, after a
- * wake that failed, that it is asleep; WakeNotice says why, with "Try again".
- * Before there is a workspace it says that there is none yet (`missing`, the board is on the hub),
- * or that the server is setting it up (`making`); both open the First steps card at the workspace's step.
+ * Server mode: the workspace in the bar while the server is setting it up (`making`) or it wakes,
+ * and before there is one (`missing`, the board is on the hub); `missing` and `making` open the
+ * First steps card at the workspace's step. A workspace that is offline, or whose wake failed, is in the notices.
  */
 function WorkspaceIndicator({
   workspace,
@@ -632,7 +521,6 @@ function WorkspaceIndicator({
   makingSaid?: boolean;
   onFirstSteps?: () => void;
 }) {
-  const now = useNow();
   // The board is on the hub: there is no workspace to be offline, and the First steps card shows the way to one.
   if (missing && onFirstSteps) {
     return (
@@ -661,77 +549,19 @@ function WorkspaceIndicator({
       </button>
     );
   }
-  if (!workspace || workspace.online) return null;
-  if (isWaking(workspace)) {
-    // Its words stay on narrow screens too, where "Workspace offline" shows its icon alone: they are
-    // all the page says while it wakes, and only for a few seconds.
-    return (
-      <span
-        className="ws-offline"
-        data-sleep="waking"
-        role="status"
-        title={t('Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.')}
-      >
-        <SpinnerIcon size={13} />
-        <span className="ws-waking-label">{t('Waking your workspace…')}</span>
-      </span>
-    );
-  }
-  const failure = wakeFailure(workspace);
-  if (failure) {
-    return (
-      <span className="ws-offline" data-sleep="failed" role="status" title={wakeFailureText(failure)}>
-        <PlugIcon size={13} />
-        <span className="ws-offline-label">{t('Workspace asleep')}</span>
-      </span>
-    );
-  }
-  const title = workspace.lastSeen
-    ? t('Your workspace is offline (last seen {when}). The board still works; refresh scripts, agent runs and restores wait until it is back.', {
-        when: relativeTime(workspace.lastSeen, now),
-      })
-    : t('Your workspace is offline (it has not connected yet). The board still works; refresh scripts, agent runs and restores wait until it is back.');
+  if (!workspace || workspace.online || !isWaking(workspace)) return null;
+  // Its words stay on narrow screens too: they are all the page says while it wakes, and only for a
+  // few seconds.
   return (
-    <span className="ws-offline" role="status" title={title}>
-      <PlugIcon size={13} />
-      <span className="ws-offline-label">{t('Workspace offline')}</span>
+    <span
+      className="ws-offline"
+      data-sleep="waking"
+      role="status"
+      title={t('Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.')}
+    >
+      <SpinnerIcon size={13} />
+      <span className="ws-waking-label">{t('Waking your workspace…')}</span>
     </span>
-  );
-}
-
-/**
- * A wake that failed, in one sentence with "Try again", below the
- * header beside the indicator's place, where it fits on a phone too. Trying again makes a new wake;
- * the notice goes when the workspace is waking again (the indicator says so) or awake.
- */
-export function WakeNotice({ workspace, client }: { workspace: WorkspaceStatus | undefined; client: BoardClient }) {
-  const failure = wakeFailure(workspace);
-  const [trying, setTrying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!failure) return null;
-  const tryAgain = async () => {
-    setTrying(true);
-    setError(null);
-    try {
-      await client.wakeWorkspace();
-    } catch (failed) {
-      setError(errorSentence(failed));
-    } finally {
-      setTrying(false);
-    }
-  };
-  return (
-    <div className="view-banner wake-notice" role="alert" data-testid="wake-notice" data-failed={failure}>
-      <WarningIcon size={15} />
-      <p>
-        {wakeFailureText(failure)}
-        {error && <span className="wake-notice-error"> {error}</span>}
-      </p>
-      <button type="button" className="button button-small" disabled={trying} onClick={() => void tryAgain()}>
-        {trying && <SpinnerIcon size={12} />}
-        {t('Try again')}
-      </button>
-    </div>
   );
 }
 

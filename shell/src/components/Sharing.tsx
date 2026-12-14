@@ -17,7 +17,6 @@ import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { initials } from './people.ts';
 import { SharedTile } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
-import { markSharedSeen } from '../shared-seen.ts';
 import { settingsPath } from '../settings-place.ts';
 
 const LISTS_PER_USER = 20;
@@ -93,12 +92,6 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
   useEffect(() => {
     void client.loadShared();
   }, [client]);
-  // What shows here is seen: the top bar's count of what is new starts again from here.
-  const user = board.user ?? '';
-  useEffect(() => {
-    if (state.shared) markSharedSeen(user, state.shared);
-  }, [user, state.shared]);
-
   const widgets = state.shared?.widgets ?? null;
   const groups: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
   for (const widget of widgets ?? []) {
@@ -511,7 +504,7 @@ function MemberOfRow({ id, name, owner, me, client }: { id: string; name: string
   const [confirming, setConfirming] = useState(false);
   const { busy, error, run } = useAction();
   return (
-    <li className="row" data-list={name}>
+    <li className="row" data-list={name} data-list-id={id}>
       <span className="row-icon" aria-hidden="true">
         <UsersIcon size={14} />
       </span>

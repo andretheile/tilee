@@ -3555,6 +3555,87 @@ export interface EmbedHostsResponse {
   hosts: string[];
 }
 
+/**
+ * The groups of the notices panel, in its order: what needs a yes or a sign-in, what is broken, what is
+ * new, and an administrator's own.
+ */
+export const NOTICE_GROUPS = ['waiting', 'problems', 'new', 'admin'] as const;
+export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
+
+/** New entries are listed this long after their time. */
+export const NOTICE_NEW_DAYS = 30;
+/** The reminder that an agent's sign-in ends starts this long before it ends. */
+export const NOTICE_SIGNIN_DAYS = 3;
+/** `POST /api/notices/seen` takes at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
+export const NOTICE_SEEN_MAX = 200;
+export const NOTICE_KEY_MAX = 200;
+
+/** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
+export interface NoticeTile {
+  widget: string;
+  title: string | null;
+}
+
+/**
+ * What an entry is about, by its kind: the facts the page makes its sentences and its button from. The
+ * hub sends no sentence of its own here, only a stored one with its code where the record has one
+ * (`message` and `messageSaid`, as on the tile).
+ */
+export type NoticeFacts =
+  // Waiting for you.
+  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null }
+  | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
+  | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
+  | { kind: 'project-request'; request: string; name: string; change: 'add' | 'update' }
+  | { kind: 'table-grant'; table: string }
+  | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
+  | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
+  | { kind: 'terms'; state: 'new' | 'changed' }
+  | { kind: 'address' }
+  // Problems.
+  | { kind: 'workspace-failed' }
+  | { kind: 'wake-failed'; reason: 'start' | 'full' }
+  // `mode`: the server made the workspace (`provisioned`), or it runs on the person's own computer
+  // (`byo`), where being switched off is normal.
+  | { kind: 'workspace-offline'; lastSeen: string; mode: 'provisioned' | 'byo' }
+  | { kind: 'storage-over' }
+  | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
+  | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
+  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
+  // New.
+  | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
+  | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
+  | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
+  | { kind: 'update'; tile: NoticeTile; to: number | null }
+  | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
+  | { kind: 'job-done'; run: string; tile: NoticeTile; job: string }
+  // For the administrator.
+  | { kind: 'admin-proposal'; proposal: string; title: string; handle: string }
+  | { kind: 'admin-workspace-failed'; handle: string }
+  | { kind: 'admin-removal'; handle: string; deletedAt: string }
+  | { kind: 'admin-terms'; count: number }
+  | { kind: 'admin-gallery-account'; failure: ProposalFailure };
+
+export type NoticeKind = NoticeFacts['kind'];
+
+/**
+ * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
+ * thing is another key). `at` is the entry's time, null where the record keeps none. `unread` is only
+ * on New entries; `dismissable` is true for New entries and the mail-address nudge.
+ */
+export type Notice = NoticeFacts & {
+  key: string;
+  group: NoticeGroup;
+  at: string | null;
+  unread?: boolean;
+  dismissable: boolean;
+};
+
+/** `GET /api/notices`, and the answer of marking: the account's entries, by group in the panel's order, newest first within one. */
+export interface NoticesResponse {
+  notices: Notice[];
+}
+
 /** Events on `GET /api/public/:token/events`. */
 export type PublicEvent =
   | { event: 'widget'; data: { revision: string } }
@@ -3625,6 +3706,8 @@ export type HubEvent =
   | { event: 'projects'; data: Record<string, never> }
   /** A file was given to the person, or removed; the list under Settings, Database loads again. */
   | { event: 'given-files'; data: Record<string, never> }
+  /** The account's notices may have changed: the page asks GET /api/notices again. */
+  | { event: 'notices'; data: Record<string, never> }
   /**
    * Something of a tile that knows its people changed, for one of them. `ref` is
    * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,

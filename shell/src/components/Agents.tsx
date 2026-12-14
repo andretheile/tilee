@@ -26,7 +26,7 @@ import {
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { fullTime, relativeTime, useNow, useNowUntil } from '../hooks.ts';
-import { formatDate, t, tx, useLanguage } from '../i18n/index.ts';
+import { formatDate, t, useLanguage } from '../i18n/index.ts';
 import { AlertIcon, CheckIcon, ClockIcon, CloseIcon, CopyIcon, ExternalIcon, KeyIcon, LockIcon, PlugIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { SeparationSection } from './Separation.tsx';
@@ -109,8 +109,6 @@ export const SIGN_IN_TEXT: Partial<
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The notice before a login ends appears this long before. */
-const EXPIRY_NOTICE_MS = 14 * DAY_MS;
 
 function errorText(error: unknown): string {
   if (error instanceof HubError) {
@@ -831,49 +829,5 @@ export function SignInProgress({ login, client }: { login: LoginView; client: Bo
         </p>
       )}
     </div>
-  );
-}
-
-// --- the notice before a login ends ----------------------------------------------------------
-
-/** Server mode: from 14 days before a login ends, when the runner knows when. */
-export function LoginExpiryNotice({ state, client }: { state: ClientState; client: BoardClient }) {
-  const now = useNow(60_000);
-  const [dismissed, setDismissed] = useState<string[]>([]);
-  const agents = state.agents;
-  if (!agents) return null;
-  const ending = AGENT_NAMES.flatMap((name) => {
-    const agent = agents.agents[name];
-    if (!agent?.installed || agent.signedIn === false || !agent.expiresAt) return [];
-    const at = Date.parse(agent.expiresAt);
-    const key = `${name}@${agent.expiresAt}`;
-    if (!Number.isFinite(at) || at - now > EXPIRY_NOTICE_MS || dismissed.includes(key)) return [];
-    return [{ name, at, key, expiresAt: agent.expiresAt }];
-  });
-  if (ending.length === 0) return null;
-  return (
-    <>
-      {ending.map(({ name, at, key, expiresAt }) => (
-        <div key={key} className="view-banner expiry-banner" role="status" data-agent={name}>
-          <KeyIcon size={15} />
-          <p>
-            {at > now ? (
-              tx('Your sign-in to {agent} ends {when}. Sign in again before then to keep the chat working.', {
-                agent: <strong>{AGENT_LABELS[name]}</strong>,
-                when: <span title={fullTime(expiresAt)}>{endsText(expiresAt, now)}</span>,
-              })
-            ) : (
-              tx('Your sign-in to {agent} has ended. Sign in again to use the chat.', { agent: <strong>{AGENT_LABELS[name]}</strong> })
-            )}
-          </p>
-          <button type="button" className="button button-small" disabled={state.login !== null} onClick={() => void client.startLogin(name)}>
-            {t('Sign in again')}
-          </button>
-          <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => setDismissed((d) => [...d, key])}>
-            <CloseIcon size={12} />
-          </button>
-        </div>
-      ))}
-    </>
   );
 }

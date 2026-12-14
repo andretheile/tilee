@@ -9,6 +9,7 @@
 // 5 failures in 15 minutes per login (a handle, or an address in the form that finds its account) and address.
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -461,7 +462,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = person ? server.accounts.termsAccepted(person) : null;
     if (!user || !person || !server.accounts.acceptTerms(person, terms.hash)) return apiError(c, 401, 'not_signed_in', 'sign in first');
     // The administrators' list shows who has not accepted: it changed, unless the person had accepted this text already.
-    if (before?.hash !== terms.hash) server.invitations.changed();
+    if (before?.hash !== terms.hash) {
+      server.invitations.changed();
+      noticesChanged(ctx.bus, person);
+    }
     return c.json(me(user, c.get('actor')));
   });
 

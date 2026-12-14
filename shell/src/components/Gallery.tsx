@@ -677,7 +677,7 @@ function ProposalState({ proposal, entry, client }: { proposal: ProposalView; en
     }
   };
   return (
-    <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state}>
+    <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state)}</p>
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && (

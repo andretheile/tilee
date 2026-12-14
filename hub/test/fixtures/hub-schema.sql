@@ -1,4 +1,4 @@
--- user_version 53
+-- user_version 54
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -214,6 +214,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_mailboxes_1 on mailboxes
 
 -- index sqlite_autoindex_managed_requests_1 on managed_requests
+
+-- index sqlite_autoindex_notice_seen_1 on notice_seen
 
 -- index sqlite_autoindex_onboarding_1 on onboarding
 
@@ -459,7 +461,7 @@ CREATE TABLE audience_lists (
     owner_id TEXT NOT NULL,
     widget   TEXT NOT NULL,
     list_id  TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
     PRIMARY KEY (owner_id, widget, list_id),
     FOREIGN KEY (list_id, owner_id) REFERENCES lists (id, owner_id) ON DELETE CASCADE
   ) STRICT;
@@ -771,7 +773,7 @@ CREATE TABLE given_log (
 CREATE TABLE instance_shares (
     owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     widget   TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
@@ -935,6 +937,15 @@ CREATE TABLE managed_requests (
     user_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     requested_at TEXT NOT NULL,
     ends_at      TEXT NOT NULL
+  ) STRICT;
+
+-- table notice_seen on notice_seen
+CREATE TABLE notice_seen (
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key          TEXT NOT NULL,
+    seen_at      TEXT,
+    dismissed_at TEXT,
+    PRIMARY KEY (user_id, key)
   ) STRICT;
 
 -- table onboarding on onboarding

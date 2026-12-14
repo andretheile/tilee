@@ -10,7 +10,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
-import { accountMenu, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
+import { accountMenu, noticeOf, openNotices, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
 import { boardFiles, createAccount, expect, signIn, skipFirstVisit, test, uniqueHandle } from '../support/server.ts';
 
 /** Every heading of the window's list with the names of its entries, in the list's order. */
@@ -263,23 +263,24 @@ test('an entry that leads out of the window carries the mark, closes the window 
   await expect(settingsWindow(page)).toHaveCount(0);
 });
 
-test('over the allowance, Settings in the menu and Database in the list carry a mark, to the eye and to a screen reader', async ({ world }) => {
+test('over the allowance, the notices say so and lead to Database; the menu and the list carry no mark', async ({ world }) => {
   const { page, runner } = await world.user('menu-over', { name: 'Ada Example' });
   await runner.connect();
   await page.goto('/');
-  let menu = await accountMenu(page);
-  await expect(menu.getByTestId('settings-mark')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
 
   await runner.reportUsage({ files: Math.round(7.6 * 1024 ** 3), database: Math.round(0.7 * 1024 ** 3), limit: 8 * 1024 ** 3, over: true });
-  menu = await accountMenu(page);
-  await expect(menu.getByTestId('settings-mark')).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: /^Settings/ })).toHaveAccessibleName('Settings Needs your attention');
-  await openSettings(page);
-  const database = settingsList(page).getByRole('link', { name: /^Database/ });
-  await expect(database.getByTestId('mark-database')).toBeVisible();
-  await expect(database).toHaveAccessibleName('Database Needs your attention');
-  await expect(settingsList(page).getByTestId('workspace-usage')).toContainText('Over the allowance');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const menu = await accountMenu(page);
+  await expect(menu.getByRole('menuitem', { name: /^Settings/ })).toHaveAccessibleName('Settings');
+  await page.keyboard.press('Escape');
+  const over = noticeOf(await openNotices(page), 'storage-over');
+  await expect(over.locator('.notice-title')).toHaveText('Your workspace is over its allowance');
+  await over.getByRole('button', { name: 'Open Database' }).click();
+  await expect(settingsWindow(page)).toHaveAccessibleName('Database');
+  await expect(settingsWindow(page).getByTestId('allowance')).toBeFocused();
+  await expect(settingsList(page).getByRole('link', { name: /^Database/ })).toHaveAccessibleName('Database');
+  await expect(settingsList(page).getByTestId('workspace-usage')).toHaveAttribute('data-over', '');
 });
 
 test('an administrator with passkeys and a workspace of their own on offer: every entry, each opening with its name as the title', async ({ browser }) => {

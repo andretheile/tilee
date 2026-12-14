@@ -75,6 +75,8 @@ import {
   type LoginInfo,
   type LoginStep,
   type MeResponse,
+  type Notice,
+  type NoticesResponse,
   type TermsToAccept,
   type ModelsResponse,
   type OwnedList,
@@ -261,6 +263,12 @@ export interface ChatView {
 /** Where the First steps card is shown from: its heading, or the workspace's step. */
 export type FirstStepsPart = 'card' | 'workspace';
 
+/** What went wrong in a tile's frame: it stopped (its document failed), or its script threw. */
+export interface TileTrouble {
+  stopped: boolean;
+  message: string;
+}
+
 export interface ClientState {
   board: BoardResponse | null;
   loadError: string | null;
@@ -434,6 +442,12 @@ export interface ClientState {
    * button that takes waits meanwhile.
    */
   taking: string | null;
+  /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
+  notices: Notice[] | null;
+  /** Counts the asks of a part of the page (a tile's mark) to open the notices. */
+  noticesAsked: number;
+  /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
+  tileTrouble: Readonly<Record<string, TileTrouble>>;
 }
 
 /**
@@ -727,6 +741,13 @@ const ERROR_REPORTS_PER_WINDOW = 5;
 const ERROR_REPORT_WINDOW_MS = 30_000;
 /** Widget URLs are valid for 12 hours in server mode; fetch fresh ones well before. */
 const URL_REFRESH_MS = 60 * 60 * 1000;
+/** The page asks for its notices again this often while it is open, besides the `notices` events. */
+const NOTICES_EVERY_MS = 60 * 60 * 1000;
+/**
+ * After a `notices` event the page waits a random time of up to this long before it asks: a change in
+ * the library reaches every open page at once, and their requests spread over this time.
+ */
+const NOTICES_SPREAD_MS = 3000;
 /** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
 const CHAT_KEEP = 300;
 const ACTIVITY_KEEP = 20;
@@ -1096,6 +1117,9 @@ function firstState(): ClientState {
     chatDraft: null,
     firstStepsAsked: null,
     taking: null,
+    notices: null,
+    noticesAsked: 0,
+    tileTrouble: {},
   };
 }
 
@@ -1148,6 +1172,12 @@ export class BoardClient implements DataSource {
   #missedFirst = false;
   #boardRequest = 0;
   #running = false;
+  /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
+  #noticesLoading = false;
+  #noticesAgain = false;
+  /** The wait after a `notices` event, and the hourly ask. */
+  #noticesSoon: number | undefined;
+  #noticesHourly: number | undefined;
 
   // --- store protocol for useSyncExternalStore -------------------------------------------
 
@@ -1174,14 +1204,25 @@ export class BoardClient implements DataSource {
     this.#running = true;
     // The event stream opens once the board has loaded: before that the user may not be signed in.
     void this.refreshBoard();
+    this.#noticesHourly = window.setInterval(() => void this.loadNotices(), NOTICES_EVERY_MS);
+    document.addEventListener('visibilitychange', this.#onVisibility);
   }
 
   stop(): void {
     this.#running = false;
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#urlTimer);
+    window.clearTimeout(this.#noticesSoon);
+    this.#noticesSoon = undefined;
+    window.clearInterval(this.#noticesHourly);
+    document.removeEventListener('visibilitychange', this.#onVisibility);
     this.#disconnect();
   }
+
+  /** The tab shows again: what changed while it was hidden may have changed the notices. */
+  readonly #onVisibility = (): void => {
+    if (document.visibilityState === 'visible') void this.loadNotices();
+  };
 
   #disconnect(): void {
     this.#events?.close();
@@ -1370,6 +1411,8 @@ export class BoardClient implements DataSource {
     // The assistant's tables, or the kept originals, changed.
     on('assistant-grants', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
     on('kept', () => this.#set({ tablesAndKeptStamp: this.#state.tablesAndKeptStamp + 1 }));
+    // The account's notices may have changed: the page asks for them again.
+    on('notices', () => this.#loadNoticesSoon());
   }
 
   #resync(): void {
@@ -1394,6 +1437,7 @@ export class BoardClient implements DataSource {
     if (this.#state.storage) void this.loadStorage();
     if (this.#server) void this.loadOnboarding();
     if (this.#state.invitations) void this.loadInvitations();
+    this.#loadNoticesSoon();
     // Whatever shows the library loads it again.
     this.#set({ libraryStamp: this.#state.libraryStamp + 1 });
     for (const name of this.#data.keys()) void this.#fetchData(name);
@@ -1410,6 +1454,8 @@ export class BoardClient implements DataSource {
   #signedOut(): void {
     this.#disconnect();
     window.clearTimeout(this.#urlTimer);
+    window.clearTimeout(this.#noticesSoon);
+    this.#noticesSoon = undefined;
     this.#data.clear();
     this.#people.clear();
     this.#wasLive = false;
@@ -1449,6 +1495,7 @@ export class BoardClient implements DataSource {
         if (firstLoad) void this.loadConnect();
         if (firstLoad || !this.#state.jobs) void this.loadJobs();
         if (firstLoad || !this.#state.onboarding) void this.loadOnboarding();
+        if (firstLoad) void this.loadNotices();
         window.clearTimeout(this.#urlTimer);
         this.#urlTimer = window.setTimeout(() => void this.refreshBoard(), URL_REFRESH_MS);
       }
@@ -1747,6 +1794,11 @@ export class BoardClient implements DataSource {
    */
   async termsHash(): Promise<string> {
     return (await send<TermsResponse>('GET', '/api/terms')).hash;
+  }
+
+  /** The terms of use as the server has them now: their text, and the hash an acceptance sends back. */
+  terms(): Promise<TermsResponse> {
+    return send<TermsResponse>('GET', '/api/terms');
   }
 
   /** Asks for a code to `address`; its mail is in the page's language. */
@@ -3083,6 +3135,68 @@ export class BoardClient implements DataSource {
 
   async verifyKept(): Promise<void> {
     await this.#call('POST', '/api/kept/verify', {});
+  }
+
+  // --- notices -----------------------------------------------------------------------------
+
+  /**
+   * Asks for the account's notices: when the page opens, when the bell opens, when the tab shows
+   * again and every hour. One request at a time: an ask while one is on its way asks once more after it.
+   */
+  async loadNotices(): Promise<void> {
+    if (!this.#server || this.#state.auth !== 'signed-in') return;
+    if (this.#noticesLoading) {
+      this.#noticesAgain = true;
+      return;
+    }
+    this.#noticesLoading = true;
+    try {
+      do {
+        this.#noticesAgain = false;
+        try {
+          this.#set({ notices: (await this.#call<NoticesResponse>('GET', '/api/notices')).notices });
+        } catch {
+          // The bell keeps what it showed; the next ask tries again.
+        }
+      } while (this.#noticesAgain && this.#running);
+    } finally {
+      this.#noticesLoading = false;
+    }
+  }
+
+  /** After a `notices` event: once, after a random wait of up to NOTICES_SPREAD_MS. */
+  #loadNoticesSoon(): void {
+    if (this.#noticesSoon !== undefined) return;
+    this.#noticesSoon = window.setTimeout(() => {
+      this.#noticesSoon = undefined;
+      void this.loadNotices();
+    }, Math.random() * NOTICES_SPREAD_MS);
+  }
+
+  /** New entries the person had in view in the panel are seen; the hub answers the list. */
+  async markNoticesSeen(keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return;
+    this.#set({ notices: (await this.#call<NoticesResponse>('POST', '/api/notices/seen', { keys })).notices });
+  }
+
+  /** Puts one entry away for good: a New entry, or the nudge to add an address. */
+  async dismissNotice(key: string): Promise<void> {
+    this.#set({ notices: (await this.#call<NoticesResponse>('POST', '/api/notices/dismiss', { key })).notices });
+  }
+
+  /** A part of the page asks for the notices to open (a tile's mark). */
+  openNotices(): void {
+    this.#set({ noticesAsked: this.#state.noticesAsked + 1 });
+  }
+
+  /** A tile of this page stopped or ran into an error, or is well again (null). */
+  noteTileTrouble(widget: string, trouble: TileTrouble | null): void {
+    const known = this.#state.tileTrouble[widget] ?? null;
+    if (known?.stopped === trouble?.stopped && known?.message === trouble?.message) return;
+    const next = { ...this.#state.tileTrouble };
+    if (trouble === null) delete next[widget];
+    else next[widget] = trouble;
+    this.#set({ tileTrouble: next });
   }
 
   async loadJobs(): Promise<void> {

@@ -186,21 +186,22 @@ a {
   gap: 8px;
 }
 
-.board-bar .topbar-actions :is(.button, .problems-button, button.ws-offline) {
+.board-bar .topbar-actions :is(.button, button.ws-offline) {
   height: var(--bar-control);
 }
 
-.topbar-more {
+.topbar-more,
+.notices {
   position: relative;
 }
 
-.board-bar .topbar-more-button {
+.board-bar :is(.topbar-more-button, .notices-button) {
   position: relative;
   width: var(--bar-control);
   padding: 0;
 }
 
-/* Something in "More" is new: a dot at the button's corner (its name says how much). */
+/* The bell's dot: something waits or is new and unread, in the accent; a problem, in the look's colour for one. Its name says which. */
 .bar-dot {
   position: absolute;
   top: 3px;
@@ -210,6 +211,10 @@ a {
   border-radius: 50%;
   background: var(--board-accent);
   box-shadow: 0 0 0 2px var(--board-surface);
+}
+
+.bar-dot[data-dot='problem'] {
+  background: var(--board-danger);
 }
 
 /*
@@ -379,8 +384,7 @@ a {
 
 /* ---------------------------------------------------------------- buttons */
 
-.button,
-.problems-button {
+.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -399,18 +403,15 @@ a {
   transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
 }
 
-.button:hover,
-.problems-button:hover {
+.button:hover {
   background: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
 }
 
-.button:active:not(:disabled),
-.problems-button:active:not(:disabled) {
+.button:active:not(:disabled) {
   transform: translateY(0.5px);
 }
 
-.button:focus-visible,
-.problems-button:focus-visible {
+.button:focus-visible {
   outline: 2px solid var(--board-accent);
   outline-offset: 2px;
 }
@@ -459,20 +460,6 @@ a {
   }
 }
 
-.problems-button[data-level='error'] {
-  color: var(--board-danger);
-  border-color: color-mix(in srgb, var(--board-danger) 35%, var(--board-border));
-}
-
-.problems-button[data-level='warning'] {
-  color: var(--board-warning);
-  border-color: color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-}
-
-.problems-button span {
-  color: var(--board-fg);
-}
-
 .icon-button {
   display: grid;
   place-items: center;
@@ -491,94 +478,162 @@ a {
   color: var(--board-fg);
 }
 
-/* ---------------------------------------------------------------- problems panel */
+/* ---------------------------------------------------------------- the notices */
 
-.problems-panel {
+/* Under the bell on a wide screen; the whole screen on a phone (below). */
+.notices-panel {
   position: absolute;
-  top: calc(100% - 6px);
+  top: calc(100% + 8px);
   right: 0;
-  z-index: 20;
-  width: min(460px, calc(100vw - 2 * var(--pad)));
-  max-height: min(70vh, 560px);
-  overflow: auto;
+  z-index: 30;
+  width: min(400px, calc(100vw - 2 * var(--pad)));
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--board-border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  text-align: left;
   outline: none;
 }
 
-.problems-head {
+.notices-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 12px 12px 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 12px;
   border-bottom: 1px solid var(--board-border);
   background: var(--board-surface);
 }
 
-.problems-head h2 {
+.notices-head h2 {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
 
-.problems-head p {
-  margin-top: 2px;
+/* The way back, on a phone only. */
+.notices-back {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 -10px -12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.notices-empty {
+  padding: 22px 16px;
   color: var(--board-muted);
   font-size: var(--fs-m);
 }
 
-.problems-list {
+.notices-group + .notices-group {
+  border-top: 1px solid var(--board-border);
+}
+
+.notices-group-title {
+  padding: 14px 16px 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notices-list {
   margin: 0;
-  padding: 6px 0;
+  padding: 0 0 8px;
   list-style: none;
 }
 
-.problem {
+.notice {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   gap: 10px;
-  padding: 10px 16px;
+  align-items: start;
+  padding: 8px 16px;
 }
 
-.problem + .problem {
-  border-top: 1px solid color-mix(in srgb, var(--board-border) 60%, transparent);
+.notice-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
 }
 
-.problem-level {
-  margin-top: 1px;
-  padding: 1px 7px;
-  border-radius: var(--radius-s);
-  font-size: var(--fs-xs);
+.notice-dot[data-dot='waits'] {
+  background: var(--board-accent);
+}
+
+.notice-dot[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
+/* Two lines at most, cut after the second. */
+.notice-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  height: fit-content;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.problem[data-level='error'] .problem-level {
-  background: color-mix(in srgb, var(--board-danger) 13%, transparent);
-  color: var(--board-danger);
+/* A New entry that was seen: its title in the text's own weight. */
+.notices-group[data-group='new'] .notice:not([data-unread]) .notice-title {
+  font-weight: var(--fw-regular);
 }
 
-.problem[data-level='warning'] .problem-level {
-  background: color-mix(in srgb, var(--board-warning) 15%, transparent);
-  color: var(--board-warning);
-}
-
-.problem-file {
+.notice-sentence {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
   color: var(--board-muted);
   font-size: var(--fs-s);
-  word-break: break-all;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
-.problem-message {
-  margin-top: 2px;
-  font-size: var(--fs-m);
-  overflow-wrap: anywhere;
+.notice-action {
+  margin-top: 8px;
+}
+
+.notice-error {
+  margin-top: 6px;
+}
+
+.notice-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+}
+
+.notice-time {
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notice-dismiss {
+  width: 24px;
+  height: 24px;
 }
 
 /* ---------------------------------------------------------------- zones */
@@ -720,6 +775,21 @@ a {
   display: grid;
   place-items: center;
   color: var(--board-danger);
+}
+
+/* One of the person's own tiles has something wrong: its one mark, which opens the notices. */
+button.tile-mark {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  cursor: pointer;
+}
+
+button.tile-mark:hover {
+  background: var(--hover);
 }
 
 .tile-action {
@@ -1064,14 +1134,6 @@ button.tile-action {
   font-variant-numeric: tabular-nums;
 }
 
-/* Over the allowance: said calmly, under the line. */
-.menu-storage-over {
-  display: block;
-  margin-top: 3px;
-  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  line-height: 1.35;
-}
-
 .menu-item {
   display: flex;
   align-items: center;
@@ -1126,15 +1188,6 @@ a.menu-item {
 
 .menu-item-name {
   flex: 1;
-}
-
-/* Something in the settings asks for the person's attention: a dot, in the colour of a warning's sentence. */
-.attention-mark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
 /* ---------------------------------------------------------------- the board's history (Settings, Look) and notices */
@@ -1459,9 +1512,10 @@ a.menu-item {
 
 /*
  * At rest the bar does not say how current a tile is: that shows on hover and on focus within it, and
- * is in the title's tooltip and the tile's menu. What is wrong, waits or runs stays, as its mark alone.
+ * is in the title's tooltip and the tile's menu. What runs stays, as its spinner alone; what is wrong
+ * is the tile's one mark.
  */
-.tile:not(:hover, :focus-within) .tile-refresh:is([data-state='ok'], [data-state='never']) {
+.tile:not(:hover, :focus-within) .tile-refresh:not([data-state='pending']) {
   display: none;
 }
 
@@ -1481,10 +1535,6 @@ a.menu-item {
 
 .tile:hover .tile-refresh-button:disabled {
   opacity: 0.4 !important;
-}
-
-.tile[data-refresh='failing'] .tile-refresh-button:not(:disabled) {
-  opacity: 1;
 }
 
 .tile-needs-workspace {
@@ -1843,22 +1893,6 @@ a.menu-item {
 
 .address-panel .auth-form {
   margin-top: 4px;
-}
-
-.address-nudge {
-  display: grid;
-  gap: 8px;
-  margin: 4px 6px 6px;
-  padding: 10px 11px;
-  border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
-  font-size: var(--fs-m);
-}
-
-.address-nudge-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .auth-card-wide .md {
@@ -3969,39 +4003,17 @@ button.share-badge:hover {
   overflow-wrap: anywhere;
 }
 
-/* ---------------------------------------------------------------- agents: a login that ends soon */
+/* ---------------------------------------------------------------- the terms of use, to accept */
 
-.expiry-banner {
-  border-color: color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
-}
-
-.expiry-banner > svg {
-  color: var(--board-warning);
-}
-
-.expiry-banner .icon-button {
-  flex: none;
-  width: 24px;
-  height: 24px;
-}
-
-/* Terms of use the person has not accepted yet. */
-.terms-banner .icon-button {
-  flex: none;
-  width: 24px;
-  height: 24px;
-}
-
-.terms-banner .terms-link {
-  color: inherit;
-  font-weight: var(--fw-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.terms-banner-error {
-  color: var(--board-danger);
+.terms-dialog-text {
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- chat */
@@ -5778,8 +5790,7 @@ button.share-badge:hover {
 }
 
 /* The dock's Chat keeps its accent ground (atelier.css). */
-:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button),
-:root[data-style='soft'] .problems-button {
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button) {
   border-color: transparent;
   background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
 }
@@ -5788,7 +5799,7 @@ button.share-badge:hover {
   background: color-mix(in srgb, var(--board-accent) 15%, var(--board-surface));
 }
 
-:root[data-style='soft'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
+:root[data-style='soft'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
   border-color: transparent;
   border-radius: 22px;
 }
@@ -5831,7 +5842,7 @@ button.share-badge:hover {
   box-shadow: 0 0 10px 2px color-mix(in srgb, var(--board-accent) 65%, transparent);
 }
 
-:root[data-style='neon'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
+:root[data-style='neon'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
   border-color: color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
 }
 
@@ -5904,15 +5915,15 @@ button.share-badge:hover {
   margin-left: 0;
 }
 
-:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button) {
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button) {
   border-color: var(--line-control);
 }
 
-:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button):hover {
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button):hover {
   border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
 }
 
-:root[data-style='calm'] .topbar-actions :is(.button, .problems-button):not(.button-primary, .button-danger, [aria-pressed='true']) {
+:root[data-style='calm'] .topbar-actions .button:not(.button-primary, .button-danger, [aria-pressed='true']) {
   background: color-mix(in srgb, var(--board-surface) 72%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -5959,7 +5970,7 @@ button.share-badge:hover {
   opacity: 1;
 }
 
-:root[data-style='contrast'] :is(.button, .problems-button, .input) {
+:root[data-style='contrast'] :is(.button, .input) {
   border-width: 2px;
   border-color: var(--board-fg);
 }
@@ -6063,19 +6074,6 @@ button.share-badge:hover {
   color: var(--board-accent);
 }
 
-/* A wake that failed, with "Try again"; calmer than an error, since nothing is lost. */
-.wake-notice {
-  border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-}
-
-.wake-notice > svg {
-  color: var(--board-warning);
-}
-
-.wake-notice-error {
-  color: var(--board-muted);
-}
 
 /* What waits for the workspace's wake, as a line of its own (Waking.tsx); a button says it in its label. */
 .waiting-wake {
@@ -7222,7 +7220,7 @@ button.share-badge:hover {
     .topbar-actions > :not(.account),
     .account-button,
     .menu,
-    .problems-panel,
+    .notices-panel,
     .zone-label,
     .now-reason,
     .tile-bar,
@@ -7231,7 +7229,6 @@ button.share-badge:hover {
     .tile-notice,
     .empty,
     .view-banner,
-    .expiry-banner,
     .chat-panel,
     .dialog,
     .back-link,
@@ -7542,11 +7539,6 @@ pre.routine-change-before {
   margin-top: 4px;
 }
 
-.tile-refresh[data-state='waiting'] {
-  color: var(--board-warning);
-  font-weight: var(--fw-strong);
-}
-
 /* ---------------------------------------------------------------- narrow screens */
 
 /*
@@ -7555,7 +7547,6 @@ pre.routine-change-before {
  */
 @media (max-width: 1024px) {
   .conn-label,
-  .problems-button span,
   .gallery-link span,
   .chat-button span:not(.chat-button-dot),
   .ws-offline-label {
@@ -7567,7 +7558,7 @@ pre.routine-change-before {
   }
 
   /* Where only the icon shows, a button of the bar is square. */
-  .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
+  .board-bar .topbar-actions .gallery-link {
     width: var(--bar-control);
     padding: 0;
   }
@@ -7575,7 +7566,7 @@ pre.routine-change-before {
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(.conn-label, .problems-button span, .gallery-link span, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
+  .page[data-chat-open] :is(.conn-label, .gallery-link span, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
     display: none;
   }
 
@@ -7583,7 +7574,7 @@ pre.routine-change-before {
     gap: 8px;
   }
 
-  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
+  .page[data-chat-open] .board-bar .topbar-actions .gallery-link {
     width: var(--bar-control);
     padding: 0;
   }
@@ -7676,6 +7667,54 @@ pre.routine-change-before {
     display: none;
   }
 
+  /* The notices are the whole screen, with the way back at their start; an entry is at least 44 pixels tall. */
+  :root:has(.notices-panel) {
+    overflow: hidden;
+  }
+
+  .notices-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: sheet-in 0.2s ease-out;
+  }
+
+  .notices-back {
+    display: grid;
+  }
+
+  .notices-head h2 {
+    font-size: var(--fs-xl);
+  }
+
+  .notice {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .notice-title {
+    font-size: var(--fs-l);
+  }
+
+  .notice-sentence {
+    font-size: var(--fs-m);
+  }
+
+  .notice-dismiss {
+    width: 44px;
+    height: 44px;
+    margin: -10px -12px -10px 0;
+  }
+
   .agent-row {
     flex-wrap: wrap;
   }
@@ -7712,10 +7751,6 @@ pre.routine-change-before {
   .signin-code-form .button {
     flex: 1;
     justify-content: center;
-  }
-
-  .expiry-banner {
-    flex-wrap: wrap;
   }
 
   .shared-grid {
@@ -9121,7 +9156,7 @@ pre.routine-change-before {
 
 /* ---------------------------------------------------------------- jobs */
 
-/* The job of a widget that is going, or its last result, under the tile's title. */
+/* The job of a tile while it runs, under the tile's title. */
 .tile-job {
   display: grid;
   flex: none;
@@ -9134,20 +9169,6 @@ pre.routine-change-before {
   background: color-mix(in srgb, var(--board-accent) 8%, transparent);
   color: var(--board-fg);
   font-size: var(--fs-s);
-}
-
-.tile-job[data-state='done'] {
-  background: color-mix(in srgb, var(--board-success) 10%, transparent);
-}
-
-.tile-job[data-state='failed'] {
-  background: color-mix(in srgb, var(--board-danger) 9%, transparent);
-  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-}
-
-.tile-job[data-state='stopped'] {
-  background: var(--hover);
-  color: var(--board-muted);
 }
 
 .tile-job-line {
@@ -9164,15 +9185,6 @@ pre.routine-change-before {
   gap: 6px;
   min-width: 0;
   margin: 0;
-}
-
-.tile-job-text > svg {
-  flex: none;
-  align-self: center;
-}
-
-.tile-job[data-state='done'] .tile-job-text > svg {
-  color: var(--board-success);
 }
 
 .tile-job-title {
@@ -9194,8 +9206,7 @@ pre.routine-change-before {
   font-variant-numeric: tabular-nums;
 }
 
-.tile-job-note,
-.tile-job-when {
+.tile-job-note {
   overflow: hidden;
   min-width: 0;
   color: var(--board-muted);
@@ -9203,27 +9214,11 @@ pre.routine-change-before {
   white-space: nowrap;
 }
 
-.tile-job-result {
-  display: -webkit-box;
-  overflow: hidden;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
 .tile-job .button-small {
   flex: none;
   height: 24px;
   padding: 0 8px;
   font-size: var(--fs-s);
-}
-
-.tile-job .icon-button {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 
 .tile-job-bar {
@@ -9686,8 +9681,7 @@ pre.routine-change-before {
     overscroll-behavior: contain;
   }
 
-  .button,
-  .problems-button {
+  .button {
     height: 44px;
     padding: 0 16px;
     font-size: var(--fs-l);
@@ -9720,13 +9714,13 @@ pre.routine-change-before {
   }
 
   /* In a strip of its own, the button keeps the strip low; its tap still covers 44 pixels. */
-  :is(.tile-refresh-error, .panel-notice, .expiry-banner, .edit-notice) .icon-button {
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button {
     position: relative;
     width: 32px;
     height: 32px;
   }
 
-  :is(.tile-refresh-error, .panel-notice, .expiry-banner, .edit-notice) .icon-button::after {
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button::after {
     content: '';
     position: absolute;
     inset: -6px;

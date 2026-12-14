@@ -431,15 +431,13 @@ interface AccountMenuProps {
   client: BoardClient;
   /** Opens the settings window. */
   onSettings: () => void;
-  /** The hint to add an e-mail address is waiting in the settings: "Settings" is marked. */
-  nudge: boolean;
   /** Shows the First steps card on the board; only on the person's own board. */
   onFirstSteps?: () => void;
   /** While the session acts for a page account: the person signed in. */
   actor?: AccountUser | null;
 }
 
-export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps, actor = null }: AccountMenuProps) {
+export function AccountMenu({ user, me, client, onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -469,10 +467,8 @@ export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps,
           busy={busy}
           onClose={close}
           onSettings={onSettings}
-          nudge={nudge}
           onFirstSteps={actor ? undefined : onFirstSteps}
           actor={actor}
-          client={client}
           onBack={() => {
             setBusy(true);
             void client.actAs(null).catch(() => setBusy(false));
@@ -498,11 +494,9 @@ interface PopoverProps {
   onClose: () => void;
   onSignOut: () => void;
   onSettings: () => void;
-  nudge: boolean;
   onFirstSteps?: () => void;
   actor: AccountUser | null;
   onBack: () => void;
-  client: BoardClient;
 }
 
 /** A whole number as Math.round writes it, in the page's digits: no grouping. */
@@ -562,19 +556,9 @@ export function StorageNote({ storage }: { storage: StorageResponse }) {
           {storage.workspace.databasePresent === false
             ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })
             : t('Files and database: {used} of {limit}', { used: sizeText(storage.workspace.files + storage.workspace.database), limit: sizeText(storage.workspace.limit) })}
-          {storage.workspace.over && <span className="menu-storage-over">{t('Over the allowance: scripts that write files and jobs wait until you make room.')}</span>}
         </p>
       )}
     </div>
-  );
-}
-
-/** A mark beside an entry that asks for the person's attention, said to a screen reader. */
-export function AttentionMark({ testId }: { testId?: string }) {
-  return (
-    <span className="attention-mark" data-testid={testId}>
-      <span className="sr-only">{t('Needs your attention')}</span>
-    </span>
   );
 }
 
@@ -584,10 +568,7 @@ export function AttentionMark({ testId }: { testId?: string }) {
  * Every setting is in the settings window, which lists them all. Arrow up and down, Home and End
  * move through the entries.
  */
-function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, nudge, onFirstSteps, actor, onBack, client }: PopoverProps) {
-  // Over the workspace's allowance: "Settings" is marked, as the entry in the window is.
-  const storage = useStorage(client);
-  const attention = nudge || storage?.workspace?.over === true;
+function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, onFirstSteps, actor, onBack }: PopoverProps) {
   useDismiss(ref, onClose, '.account-button');
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
 
@@ -630,7 +611,6 @@ function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings,
       >
         <SettingsIcon size={14} />
         <span className="menu-item-name">{t('Settings')}</span>
-        {attention && <AttentionMark testId="settings-mark" />}
       </button>
       {onFirstSteps && (
         <button

@@ -28,7 +28,8 @@ const ANSWERED_KEPT = 20;
 /** How many requests a runner may send in an hour. */
 const REQUESTS_PER_HOUR = 30;
 const HOUR = 60 * 60_000;
-const PENDING_DAYS = 7;
+/** A request waits this many days for its answer before it expires. */
+export const PENDING_DAYS = 7;
 /** An apply the runner said nothing about for this long has failed. */
 const APPLYING_MS = 30 * 60_000;
 const MESSAGE_MAX = 300;

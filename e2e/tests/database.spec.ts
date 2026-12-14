@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeDatabase, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { accountMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting, openSettings, settingsList, workspaceOffline } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -155,7 +155,7 @@ test('a widget asks its query on the owner\'s board, for someone it is shared wi
   // The workspace goes away: once the answer in memory is older than 10 seconds, the widget gets
   // the last answer kept, with its time, instead of an error.
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   await page.waitForTimeout(10_500);
   await weekly(page).getByRole('button', { name: 'Again' }).click();
   await expect(weekly(page).locator('#state')).toHaveText(/^From \d{4}-\d\d-\d\dT[\d:.]+Z, the workspace is away · 4 weeks$/);
@@ -217,7 +217,7 @@ const dbQueries = (runner: FakeRunner) => runner.received.filter((t: Trigger) =>
 /** The workspace goes away; once the hub's memory of the answer is older than 10 seconds, the tile asks and is told "stale". */
 async function goneStale(page: Page, runner: FakeRunner): Promise<void> {
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   await page.waitForTimeout(10_500);
   await weekly(page).getByRole('button', { name: 'Again' }).click();
   await expect(weekly(page).locator('#state')).toHaveText('Stale · 4 weeks');
@@ -233,7 +233,7 @@ test('a tile on its account\'s board that was told "stale" asks again by itself 
   const asked = dbQueries(runner);
   // The runner connects again: the tile hears of its data once more, asks, and is fresh, without a press.
   await runner.connect();
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
   await expect(tile.locator('#state')).toHaveText('Fresh · 4 weeks');
   await expect(tile.locator('#heard')).toHaveText('2');
   // Exactly one more query, and no more after it.
@@ -264,7 +264,7 @@ test('on its account\'s board, a tile whose answer after the reconnect is stale 
   await goneStale(page, runner);
   starting = true;
   await runner.connect();
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
   // Told at the reconnect, it asks: the database is not there yet, the stored answer again.
   await expect(tile.locator('#heard')).toHaveText('2');
   await expect(tile.locator('#answers')).toHaveText('3');
@@ -308,7 +308,7 @@ test('on its account\'s board, the tries after a reconnect stop when the runner 
   await expect(tile.locator('#state')).toHaveText('Stale · 4 weeks');
   // The runner goes away again before the next try: the page asks for nothing while it is away.
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   for (let n = 0; n < 2; n++) {
     await page.clock.fastForward(2 * 60_000 - 1000);
     await page.clock.fastForward(1000);
@@ -345,7 +345,7 @@ test('a write on its way when the runner is back is not disturbed: the tile hear
   await tile.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => puts.length).toBe(1);
   await runner.connect();
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
   await page.waitForTimeout(1500);
   // The widget holds a write on its way: it is not told anything meanwhile.
   await expect(tile.locator('#heard')).toHaveText('2');
@@ -376,7 +376,7 @@ test('a widget that writes in its onData handler on a condition writes nothing a
     if (request.method() === 'PUT' && new URL(request.url()).pathname === '/api/data/weekly') puts.push(request.url());
   });
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   await page.waitForTimeout(10_500);
   await page.reload();
   await expect(weekly(page).locator('#state')).toHaveText('Stale · 4 weeks');
@@ -395,7 +395,7 @@ test('a tile on a public link that was told "stale" asks again every 2 minutes, 
   await expect(weekly(page).locator('#state')).toHaveText('Fresh · 4 weeks');
   const link = (await (await page.request.fetch('/api/shares/weekly/public-link', { method: 'POST', headers: { origin: server.url } })).json()) as { url: string };
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   // The hub's memory of the owner's answer is older than 10 seconds: a stranger gets the stored one, stale.
   await page.waitForTimeout(10_500);
   const stranger = await world.anonymous();
@@ -437,7 +437,7 @@ test('a tile on a public link whose last answer is an error is not asked again f
   await expect(weekly(page).locator('#state')).toHaveText('Fresh · 4 weeks');
   const link = (await (await page.request.fetch('/api/shares/weekly/public-link', { method: 'POST', headers: { origin: server.url } })).json()) as { url: string };
   await runner.disconnect();
-  await expect(page.locator('.ws-offline')).toBeVisible();
+  await workspaceOffline(page, true);
   await page.waitForTimeout(10_500);
   const stranger = await world.anonymous();
   await stranger.clock.install();
@@ -497,14 +497,13 @@ test('the settings show the tables with their columns and sizes, and the allowan
   await inBoth(page, 'database-over', dialog.getByTestId('allowance'));
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
-  await expect((await accountMenu(page)).getByTestId('settings-mark')).toBeVisible();
+  // The settings' list shows the usage, marked over; the notices say what it means.
   await openSettings(page);
-  await expect(page.getByTestId('workspace-usage')).toContainText('Over the allowance');
-  await expect(settingsList(page).getByTestId('mark-database')).toBeVisible();
+  await expect(page.getByTestId('workspace-usage')).toHaveAttribute('data-over', '');
   await inBoth(page, 'settings-over', settingsList(page));
 });
 
-test('a job on the tile: start, progress with the note, stop, the last result, start again; a result put away stays away when the page loads again and on another device', async ({ world }) => {
+test('a job on the tile: start, progress with the note, stop; how it ended is in the notices, a failed one with "Start again"; put away there, it stays away after a reload and on another device', async ({ world }) => {
   const { page, runner, handle } = await ready(world, 'job');
   const tile = page.locator(pinned('weekly'));
   await tile.hover();
@@ -526,87 +525,66 @@ test('a job on the tile: start, progress with the note, stop, the last result, s
   await expect(strip.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
   await inBoth(page, 'job-running', tile);
 
-  // Stop: the runner says it stopped.
+  // Stop: the runner says it stopped, and the strip goes.
   await strip.getByRole('button', { name: 'Stop' }).click();
   await runner.waitForTrigger('job-stop', (t) => t.id === started.id);
-  await expect(strip).toHaveAttribute('data-state', 'stopped');
-  await expect(strip).toContainText('Import everything since 2020 was stopped.');
+  await expect(strip).toHaveCount(0);
 
-  // Start again: this time it finishes.
-  await strip.getByRole('button', { name: 'Start again' }).click();
+  // Started again from the list: this time it finishes, and the notices say so, with its words.
+  await tile.hover();
+  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="backfill"]').getByRole('button', { name: 'Start again' }).click();
   const second = await runner.waitForTrigger('job-start', (t) => t.id !== started.id);
   await runner.jobEvent(second.id, { done: true, ok: true, message: 'Imported 812 runs.' });
-  await expect(strip).toHaveAttribute('data-state', 'done');
-  await expect(strip).toContainText('Import everything since 2020 finished: Imported 812 runs.');
-  await inBoth(page, 'job-done', tile);
+  await expect(strip).toHaveCount(0);
+  const done = noticeOf(await openNotices(page), 'job-done');
+  await expect(done.locator('.notice-title')).toHaveText('Unread: Import everything since 2020 is done');
+  await expect(done.locator('.notice-sentence')).toHaveText('Imported 812 runs.');
+  await page.keyboard.press('Escape');
 
-  // The month's sync fails: said so, and it can be started again.
+  // The month's sync fails: a problem in the notices, and it can be started again from there.
   await tile.hover();
   await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
   await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]').getByRole('button', { name: 'Start' }).click();
   const third = await runner.waitForTrigger('job-start', (t) => t.job === 'sync');
   await runner.jobEvent(third.id, { done: true, ok: false, message: 'Garmin answered 429: too many requests.' });
-  await expect(strip).toHaveAttribute('data-state', 'failed');
-  await expect(strip).toContainText('Sync the last month failed: Garmin answered 429: too many requests.');
-  await expect(strip.getByRole('button', { name: 'Start again' })).toBeEnabled();
-  await inBoth(page, 'job-failed', tile);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  let panel = await openNotices(page);
+  const failed = noticeOf(panel, 'job-failed');
+  await expect(failed.locator('.notice-title')).toHaveText('Sync the last month failed');
+  await expect(failed.locator('.notice-sentence')).toHaveText('Garmin answered 429: too many requests.');
+  await failed.getByRole('button', { name: 'Start again' }).click();
+  const fourth = await runner.waitForTrigger('job-start', (t) => t.job === 'sync' && t.id !== third.id);
+  await expect(strip).toHaveAttribute('data-state', 'running');
+  await runner.jobEvent(fourth.id, { done: true, ok: false, message: 'Garmin answered 429 again.' });
+  await expect(failed.locator('.notice-sentence')).toHaveText('Garmin answered 429 again.', { timeout: 10_000 });
+  await inBoth(page, 'job-failed', panel);
+  await page.keyboard.press('Escape');
 
-  // Another device of the same account shows the result too, until it is put away here: then it goes there without a reload.
+  // Another device of the same account lists it too, until it is put away here: then it goes there.
   const other = await world.page(handle);
   await other.goto('/');
-  const otherStrip = other.locator(pinned('weekly')).getByTestId('tile-job');
-  await expect(otherStrip).toHaveAttribute('data-state', 'failed');
+  const otherFailed = noticeOf(await openNotices(other), 'job-failed');
+  await expect(otherFailed).toHaveCount(1);
 
-  // Put away: gone, and no older result takes its place; still gone once the page has loaded again and knows the jobs.
-  await strip.getByRole('button', { name: 'Put this result away' }).click();
-  await expect(strip).toHaveCount(0);
-  await expect(otherStrip).toHaveCount(0);
+  // Put away: gone, also once the page has loaded again, and on a device that opens the board afterwards.
+  panel = await openNotices(page);
+  await failed.getByRole('button', { name: 'Put the result of Sync the last month away' }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(otherFailed).toHaveCount(0, { timeout: 10_000 });
   await page.reload();
+  await expect(noticeOf(await openNotices(page), 'job-failed')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await tile.hover();
   await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
   await expect(page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
-  await expect(strip).toHaveCount(0);
-  // Another device that opens the board afterwards does not show it either.
   const later = await world.page(handle);
   await later.goto('/');
-  const laterTile = later.locator(pinned('weekly'));
-  await laterTile.hover();
-  await laterTile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
-  await expect(later.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
-  await expect(laterTile.getByTestId('tile-job')).toHaveCount(0);
+  await expect(noticeOf(await openNotices(later), 'job-failed')).toHaveCount(0);
 });
 
-test('a job\'s result that finished goes from its tile after a day by itself; one that failed stays longer', async ({ world }) => {
-  const { page, runner } = await ready(world, 'jag');
-  await page.clock.install();
-  await page.reload();
-  const tile = page.locator(pinned('weekly'));
-  const strip = tile.getByTestId('tile-job');
-  const startFromList = async (job: string) => {
-    await tile.hover();
-    await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
-    await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator(`[data-job="${job}"]`).getByRole('button', { name: 'Start' }).click();
-    return runner.waitForTrigger('job-start', (t) => t.job === job);
-  };
-
-  // Finished: still there a little less than a day later, gone just after.
-  const done = await startFromList('backfill');
-  await runner.jobEvent(done.id, { done: true, ok: true, message: 'Imported 812 runs.' });
-  await expect(strip).toHaveAttribute('data-state', 'done');
-  await page.clock.fastForward(24 * 60 * 60_000 - 2 * 60_000);
-  await expect(strip).toHaveAttribute('data-state', 'done');
-  await page.clock.fastForward(3 * 60_000);
-  await expect(strip).toHaveCount(0);
-
-  // Failed, and by the page's clock a day old as soon as it ends (the page is a day ahead of the hub): it shows.
-  const failed = await startFromList('sync');
-  await runner.jobEvent(failed.id, { done: true, ok: false, message: 'Garmin answered 429: too many requests.' });
-  await expect(strip).toHaveAttribute('data-state', 'failed');
-  await page.clock.fastForward(3 * 60_000);
-  await expect(strip).toHaveAttribute('data-state', 'failed');
-});
-
-test('the list, the strip and a builder\'s request show what a job runs; a job changed after it was shown starts nothing, and is shown again', async ({ world }) => {
+test('the list and a builder\'s request show what a job runs; a job changed after it was shown starts nothing, and the notices lead to the list that shows it again', async ({ world }) => {
   const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
   const { page, runner } = await ready(world, 'jsh', {
     onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
@@ -628,13 +606,19 @@ test('the list, the strip and a builder\'s request show what a job runs; a job c
   // The trigger carries the digest of what was shown.
   const started = await runner.waitForTrigger('job-start');
   expect(started).toMatchObject({ widget: 'weekly', job: 'backfill', digest: sha256('{"command":"./backfill.mjs","limit":360,"secrets":["GARMIN_TOKEN"]}') });
-  // The workspace finds another definition there and refuses: the strip says so and shows what runs now.
+  // The workspace finds another definition there and refuses: the notices say so, and lead to the list, which shows what runs now; nothing starts from the panel.
   expect(await runner.jobEvent(started.id, { done: true, ok: false, message: 'The job in widgets/weekly/widget.json is not the one you were shown.', code: 'job_changed' })).toBe(200);
-  const strip = tile.getByTestId('tile-job');
-  await expect(strip).toHaveAttribute('data-code', 'job_changed');
-  await expect(strip).toContainText('Import everything since 2020 did not start: it was changed after it was shown. This is what it runs now:');
-  await expect(strip.getByTestId('job-definition').locator('dd')).toHaveText(['./backfill.mjs', 'GARMIN_TOKEN', '6 h']);
-  await inBoth(page, 'job-changed', tile);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const refused = noticeOf(await openNotices(page), 'job-failed');
+  await expect(refused.locator('.notice-sentence')).toHaveText('The job in widgets/weekly/widget.json is not the one you were shown.');
+  await expect(refused.getByRole('button', { name: 'Start again' })).toHaveCount(0);
+  await inBoth(page, 'job-changed', page.getByTestId('notices-panel'));
+  await refused.getByRole('button', { name: 'Look at it' }).click();
+  await expect(tile.getByRole('button', { name: 'Jobs of Weekly distance' })).toBeFocused();
+  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await expect(list.locator('[data-job="backfill"]').getByTestId('job-definition').locator('dd')).toHaveText(['./backfill.mjs', 'GARMIN_TOKEN', '6 h']);
+  await page.keyboard.press('Escape');
 
   // A builder's request shows the same, as it was when the builder asked.
   await page.getByRole('button', { name: 'Chat' }).click();
@@ -695,7 +679,7 @@ test('the builder asks to start a job; the request waits under its answer for "S
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toHaveLength(1);
 });
 
-test('at phone width the job strip, the jobs list, the database view and the request fit, and nothing scrolls sideways', async ({ world }) => {
+test('at phone width the job strip, the jobs list, a failed job in the notices, the database view and the request fit, and nothing scrolls sideways', async ({ world }) => {
   const phone = { width: 390, height: 844 };
   const { page, runner } = await ready(world, 'jph', {}, phone);
   const tile = page.locator(pinned('weekly'));
@@ -720,8 +704,10 @@ test('at phone width the job strip, the jobs list, the database view and the req
   await shot(page, 'job-running-phone-dark', tile);
   await page.emulateMedia({ colorScheme: 'light' });
   await runner.jobEvent(started.id, { done: true, ok: false, message: 'The watch’s server did not answer for ten minutes; what was imported stays.' });
-  await expect(tile.getByTestId('tile-job')).toHaveAttribute('data-state', 'failed');
-  await shot(page, 'job-failed-phone', tile);
+  await expect(tile.getByTestId('tile-job')).toHaveCount(0);
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  await shot(page, 'job-failed-phone', await openNotices(page));
+  await page.keyboard.press('Escape');
 
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');

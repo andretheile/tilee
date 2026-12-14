@@ -28,6 +28,7 @@
 // asks again. A tile that names `runsAt` never runs in the workspace (the runner leaves it out), and
 // its refresh goes to the connector or nowhere.
 
+import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { authEnded, type Env } from './auth.ts';
@@ -218,7 +219,11 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { bus, config } = ctx;
   const tokensMade = new RateLimiter(CONNECTOR_TOKENS_PER_DAY, 24 * 60 * 60_000, Date.now, 10_000);
   const refreshReports = new RateLimiter(REFRESH_REPORTS_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
-  const changed = (user: string) => bus.publish(user, { event: 'connectors', data: {} });
+  const changed = (user: string) => {
+    bus.publish(user, { event: 'connectors', data: {} });
+    // A connector made, ended or removed, a yes given or taken back, a tile's files sent: whether a tile that must run at home waits for a yes.
+    noticesChanged(bus, user);
+  };
   /** The connector asks for its tiles again; nothing waits for its answer. */
   const tellTiles = (row: ConnectorRow | null) => {
     if (row && server.connectorTriggers.isOnline(row.id)) server.connectorTriggers.send(row.id, { type: 'tiles' });
@@ -573,7 +578,8 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.put('/api/connector/secrets', bodyLimit({ maxSize: 64 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the report may have at most 64 KB') }), async (c) => {
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
-    if (server.connectors.report(self(c).id, body.secrets, body.publicKey)) changed(c.get('user'));
+    // Its secrets are nothing of the notices.
+    if (server.connectors.report(self(c).id, body.secrets, body.publicKey)) bus.publish(c.get('user'), { event: 'connectors', data: {} });
     return c.json({ ok: true });
   });
 
@@ -593,8 +599,11 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const here = new Set((await runsHere(c)).map((s) => s.widget));
     const statuses = refreshStatuses(body.widgets, (name) => here.has(name));
+    const before = server.records.refreshStatus(user);
     const updated = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(updated).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: updated } });
+    // Only a tile whose refresh turns into a problem, or out of one, changes the notices.
+    if (refreshProblemsChanged(before, updated)) noticesChanged(bus, user);
     return c.json({ ok: true });
   });
 }

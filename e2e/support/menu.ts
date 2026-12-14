@@ -1,7 +1,8 @@
 // The account menu (the button with the initials at the top of the board) and the settings window it
 // opens. The menu holds "Settings", "First steps", the help links and "Sign out"; the window lists
 // every setting. The tests reach an entry as a person does: open the menu, press "Settings", press
-// the entry in the window's list. This is the one place that knows how.
+// the entry in the window's list. This is the one place that knows how, and of the bell's notices
+// panel too.
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -114,4 +115,26 @@ export async function moreEntry(page: Page, name: string | RegExp, options: { ex
   const menu = page.locator('.topbar-more-menu');
   if (!(await menu.isVisible())) await page.locator('.board-bar .topbar-more-button').click();
   return menu.getByRole('menuitem', { name, exact: options.exact });
+}
+
+/** The notices panel, opened from the bell in the top bar first when it is closed. */
+export async function openNotices(page: Page): Promise<Locator> {
+  const panel = page.getByTestId('notices-panel');
+  if (!(await panel.isVisible())) await page.getByTestId('notices-button').click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** The entries of one kind in the notices panel (`job-failed`, `signin`, …). */
+export function noticeOf(panel: Locator, kind: string): Locator {
+  return panel.locator(`.notice[data-kind="${kind}"]`);
+}
+
+/** Waits until the hub lists the account's workspace as offline among its notices, or no more. */
+export async function workspaceOffline(page: Page, offline: boolean, timeout = 10_000): Promise<void> {
+  const listed = async () => {
+    const res = await page.request.get('/api/notices');
+    return res.ok() && ((await res.json()) as { notices: { kind: string }[] }).notices.some((n) => n.kind === 'workspace-offline');
+  };
+  await expect.poll(listed, { timeout }).toBe(offline);
 }

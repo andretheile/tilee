@@ -2,6 +2,7 @@
 // refresh status and the trigger stream for the runner, plus the owner's history, restore and
 // refresh requests from the shell, and each widget's own history and its restore.
 
+import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -308,8 +309,11 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const atConnector = await markedTiles(server, user);
     const statuses = refreshStatuses(body.widgets, (name) => draft.has(name) && !atConnector.has(name));
     server.records.keepRefreshStatus(user, [...draft]);
+    const before = server.records.refreshStatus(user);
     const changed = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
+    // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
+    if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     return c.json({ ok: true });
   });
 

@@ -28,6 +28,7 @@ const EN: Record<HelpPartId, string> = {
   agent: 'Your agent',
   chats: 'The two chats',
   now: 'Now and routines',
+  notices: 'Notices',
   sharing: 'Sharing',
   look: 'The look and the language',
   account: 'Your account',

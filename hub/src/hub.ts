@@ -45,7 +45,7 @@ import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
 import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
 import { DEFAULT_GALLERIES } from './gallery-settings.ts';
-import { boardCameToHub, bringBackBoards, HubBoards } from './hub-board.ts';
+import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './hub-board.ts';
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
@@ -97,6 +97,10 @@ import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
+import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
+import { NoticeStore } from './notices.ts';
+import { sharedWidget } from './shares.ts';
+import { tileRunInfos } from './connectors-api.ts';
 
 export interface Hub {
   readonly config: HubConfig;
@@ -330,6 +334,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // A runner that connects is awake, whatever the hub believed.
       parts.sleep.presence(user, online);
       bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) });
+      // A workspace that went offline is a notice while it lasts.
+      noticesChanged(bus, user);
       // Waiting messages go out once the runner is back; a sign-in cannot go on without it.
       if (online) {
         parts.chat.dispatch(user);
@@ -445,7 +451,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const invitations = new InvitationHub({
     accounts,
     admins: config.admins,
-    publish: () => adminBus.publish(ADMIN_STREAM, { event: 'invitations', data: {} }),
+    publish: () => {
+      adminBus.publish(ADMIN_STREAM, { event: 'invitations', data: {} });
+      // Terms not accepted, a workspace that could not be made or waits to be removed: the administrators' group.
+      adminNoticesChanged(adminBus);
+    },
   });
   const parts: ServerParts = {
     db,
@@ -521,6 +531,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         bus.publish(user, { event: 'routines', data: {} });
         // The board carries the routine of each widget.
         bus.publish(user, { event: 'board', data: {} });
+        // A routine that waits for a yes or for more, or whose run failed, is a notice.
+        noticesChanged(bus, user);
       },
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
@@ -598,11 +610,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // What everyone but the owner can tell, where the workspace sleeps.
       sleeps: (owner) => parts.sleep.possible(owner),
     }),
-    tablesAndKept: new TablesAndKeptHub({ store: new AssistantGrantStore(db, options.now), triggers, publish: (user, event) => bus.publish(user, { event, data: {} }), now: options.now }),
+    tablesAndKept: new TablesAndKeptHub({ store: new AssistantGrantStore(db, options.now), triggers, publish: (user, event) => {
+        bus.publish(user, { event, data: {} });
+        // A table the assistant asks for is a notice.
+        if (event === 'assistant-grants') noticesChanged(bus, user);
+      }, now: options.now }),
     jobs: new JobHub({
       db,
       triggers,
       publish: (user) => bus.publish(user, { event: 'jobs', data: {} }),
+      notices: (user) => noticesChanged(bus, user),
       now: options.now,
       sweepMs: options.jobSweepMs,
     }),
@@ -658,7 +675,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       log,
       now: options.now,
       changed: () => {
-        for (const user of bus.users()) bus.publish(user, { event: 'library', data: {} });
+        for (const user of bus.users()) {
+          bus.publish(user, { event: 'library', data: {} });
+          // A gallery's newer version of a tile someone took is a notice of theirs.
+          noticesChanged(bus, user);
+        }
         parts.embed?.libraryChanged();
       },
     }),
@@ -671,7 +692,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           hubHost: new URL(config.publicOrigin).host,
           admins: () => config.admins,
           publish: (users) => {
-            for (const user of users) bus.publish(user, { event: 'library', data: {} });
+            for (const user of users) {
+              bus.publish(user, { event: 'library', data: {} });
+              // A proposal answered is a notice of its person's, one waiting of the administrators'.
+              noticesChanged(bus, user);
+            }
           },
           entryExists: (id) => parts.library.entry(id) !== null,
           log,
@@ -740,11 +765,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     projects: new ProjectHub({
       db,
       triggers,
-      publish: (user) => bus.publish(user, { event: 'projects', data: {} }),
+      publish: (user) => {
+        bus.publish(user, { event: 'projects', data: {} });
+        noticesChanged(bus, user);
+      },
       now: options.now,
     }),
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
+    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -772,6 +801,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       appName: config.appName,
       publicOrigin: config.publicOrigin,
       changed: (handle) => parts.onboarding.workspaceChanged(handle),
+      // The account's workspace could not be made, or was made after all: a notice of its own and of the administrators.
+      failedChanged: (handle) => {
+        noticesChanged(bus, handle);
+        adminNoticesChanged(adminBus);
+      },
       mark: (handle) => parts.secretReports.setMarked(handle, true),
       online: (handle) => triggers.isOnline(handle),
       notify: mailNotices(log, mail, accounts),
@@ -825,7 +859,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       chat.dispatch(user);
       parts.publishes.dispatch(user);
     },
-    publish: (user) => bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) }),
+    publish: (user) => {
+      bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) });
+      // A wake that failed is a notice until the next one.
+      noticesChanged(bus, user);
+    },
     notify: mailNotices(log, mail, accounts),
     wakeFailedNotice: (handle, code, message) => wakeFailedNotice(config.appName, handle, code, message),
     log,

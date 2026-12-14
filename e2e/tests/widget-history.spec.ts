@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import type { Files } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test } from '../support/server.ts';
-import { boardHistory } from '../support/menu.ts';
+import { boardHistory, workspaceOffline } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const hour = 3600_000;
@@ -40,7 +40,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
   await runner.connect();
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
 
   await openWidgetHistory(page, 'Version');
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });

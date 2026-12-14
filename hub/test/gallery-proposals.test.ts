@@ -22,6 +22,7 @@ import {
   type ContributionResponse,
   type LibraryEntry,
   type LibraryEntryFull,
+  type NoticesResponse,
   type PreparedOffer,
   type ProposalsResponse,
   type ProposalView,
@@ -897,5 +898,27 @@ describe('a hub without the account', () => {
     const { w } = await setUp();
     expect((await w.api('GET', '/api/board', { as: 'root' })).body.galleryProposals).toBe(true);
     expect((await w.api('GET', '/api/signin/options')).body.galleryProposals).toBe(true);
+  });
+});
+
+describe('the notices', () => {
+  it('the administrators are told of a waiting proposal and of an account that does not work, the person of the answer', async () => {
+    const { w, host } = await setUp();
+    const entry = await offer(w, 'tally');
+    const view = await proposed(w, entry.id);
+    const list = async (as: string) => (await w.api<NoticesResponse>('GET', '/api/notices', { as })).body.notices;
+    expect((await list('root')).filter((n) => n.group === 'admin')).toMatchObject([{ key: `admin-proposal:${view.id}`, kind: 'admin-proposal', proposal: view.id, handle: 'alice', dismissable: false }]);
+    expect((await list('alice')).some((n) => n.group === 'admin')).toBe(false);
+
+    host.appId = '9999';
+    expect((await send(w, view.id)).status).toBe(409);
+    expect((await list('root')).find((n) => n.kind === 'admin-gallery-account')).toMatchObject({ key: 'admin-gallery-account:token', group: 'admin', failure: { code: 'token', status: 401 } });
+    expect((await list('bob')).some((n) => n.kind === 'admin-gallery-account')).toBe(false);
+
+    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/decline`, { as: 'root', body: { reason: 'It is like the reading list already.' } })).status).toBe(200);
+    expect((await list('root')).some((n) => n.kind === 'admin-proposal')).toBe(false);
+    expect((await list('alice')).filter((n) => n.kind === 'proposal')).toMatchObject([
+      { key: `proposal:${view.id}:declined`, group: 'new', unread: true, dismissable: true, proposal: view.id, state: 'declined', reason: 'It is like the reading list already.' },
+    ]);
   });
 });

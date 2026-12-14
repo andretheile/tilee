@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   parseWidgetRef,
   type AccountUser,
@@ -220,6 +220,13 @@ function OwnTile({
     handle: board.user ?? '',
     runsAt,
   });
+  // What went wrong in its frame, for the notices, which list it among the problems while it lasts.
+  const stopped = info && fault?.revision === info.revision ? fault.message : null;
+  const threw = info && runtimeError?.revision === info.revision ? runtimeError.message : null;
+  useEffect(() => {
+    client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
+  }, [client, name, stopped, threw]);
+  useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -227,7 +234,14 @@ function OwnTile({
     const missing = problems.length === 0;
     return (
       <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} data-collapsed={collapsed ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
-        <TileBar title={titleOverride ?? name} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+        <TileBar
+          title={titleOverride ?? name}
+          mark={missing ? undefined : () => client.openNotices()}
+          collapsed={collapsed}
+          onToggleCollapse={onToggleCollapse}
+          collapseTitle={collapseTitle}
+          headerBadge={headerBadge}
+        >
           {onDismiss && <DismissButton title={name} onDismiss={onDismiss} />}
         </TileBar>
         {!collapsed && topStrip}
@@ -283,6 +297,13 @@ function OwnTile({
   const notes = [routineShown?.label ?? refreshShown?.label, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
+  // Something of it is wrong: one mark in its bar, which opens the notices, where it is said.
+  const wrong =
+    currentFault !== null ||
+    currentError !== null ||
+    (!info.routine && info.refresh !== undefined && (info.refresh.ok === false || (info.refresh.missingSecrets?.length ?? 0) > 0 || refreshTrigger?.status === 'failed')) ||
+    routineShown?.failed === true ||
+    problemsFor(board.problems, name).length > 0;
 
   return (
     <article
@@ -295,7 +316,7 @@ function OwnTile({
       data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
     >
-      <TileBar title={displayTitle} hint={notes.join('\n')} error={currentError} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+      <TileBar title={displayTitle} hint={notes.join('\n')} mark={wrong ? () => client.openNotices() : undefined} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {shared && <AudienceBadge audience={shared} title={title} onClick={onShare ? () => onShare(name) : undefined} />}
@@ -369,7 +390,7 @@ function OwnTile({
           {t('This tile needs a workspace to stay current. It shows what it last had.')}
         </p>
       )}
-      {!collapsed && jobs && <JobStrip widget={name} client={client} online={reachable} />}
+      {!collapsed && jobs && <JobStrip widget={name} client={client} />}
       {!collapsed && routineError && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineError}</p>
@@ -689,6 +710,7 @@ function TileBar({
   title,
   hint,
   error,
+  mark,
   owner,
   editable = false,
   collapsed = false,
@@ -700,7 +722,10 @@ function TileBar({
   title: string;
   /** The title's tooltip: what the bar shows only on hover or focus, such as how current the tile is. */
   hint?: string;
+  /** Someone else's tile: the error its script ran into, as its mark's tooltip. */
   error?: string | null;
+  /** One of the person's own tiles that has something wrong: its one mark, which opens the notices. */
+  mark?: () => void;
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
   editable?: boolean;
@@ -740,6 +765,11 @@ function TileBar({
         <span className="tile-alert" role="img" aria-label={t('Error: {error}', { error })} title={error}>
           <AlertIcon size={14} />
         </span>
+      )}
+      {mark && (
+        <button type="button" className="tile-alert tile-mark" aria-label={t('Something is wrong with {title}. Open the notices', { title })} title={t('Something is wrong. Open the notices')} onClick={mark}>
+          <AlertIcon size={14} />
+        </button>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {children}
@@ -933,14 +963,14 @@ function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, s
 
 /**
  * "Updated 5 minutes ago" or "Refresh failed", and a button that runs the script now. The words show
- * on hover and on focus within the tile; at rest only a failure shows, as its mark (styles.css).
+ * on hover and on focus within the tile; at rest only a refresh that runs shows, as its spinner
+ * (styles.css). A failure is the tile's one mark.
  */
 function RefreshControls({ title, view, online, offlineTitle, run }: { title: string; view: RefreshView; online: boolean; offlineTitle?: string; run: () => void }) {
   return (
     <>
       <span className="tile-refresh" data-state={view.busy ? 'pending' : view.state} data-waiting={view.waiting ? '' : undefined} title={view.details.join('\n') || undefined}>
         {view.busy && <SpinnerIcon size={12} />}
-        {!view.busy && view.state === 'failing' && <AlertIcon size={12} />}
         <span className="tile-refresh-label">{view.label}</span>
       </span>
       <button
@@ -1005,13 +1035,11 @@ function routineView(routine: WidgetRoutine, sending: boolean, waking: boolean, 
     ? waking
       ? waitingWord()
       : t('Running…')
-    : waiting
-      ? t('{name} waits for you', { name })
-      : turn
-        ? t('{name} waits for its turn', { name })
-        : when
-          ? t('Kept current by {name}, {when}', { name, when })
-          : t('Kept current by {name}', { name });
+    : turn
+      ? t('{name} waits for its turn', { name })
+      : when
+        ? t('Kept current by {name}, {when}', { name, when })
+        : t('Kept current by {name}', { name });
   const lastRun = (at: string) =>
     !failed
       ? t('Last run {time}', { time: fullTime(at) })
@@ -1019,34 +1047,36 @@ function routineView(routine: WidgetRoutine, sending: boolean, waking: boolean, 
         last?.message
         ? t('Last run {time} ({message})', { time: fullTime(at), message: saidText(last.message, last.messageSaid) })
         : t('Last run {time} (failed)', { time: fullTime(at) });
-  const details = waiting
-    ? [t('The routine “{name}” would keep this tile current. It waits for you: allow it in the routines panel, or discard it.', { name })]
-    : [
-        t('The routine “{name}” keeps this tile current.', { name }),
-        last && lastRun(last.at),
-        routine.enabled && routine.nextRun ? t('Next run {when}', { when: relativeTime(routine.nextRun, now) }) : t('It is off: it runs only when you run it.'),
-      ].filter((line): line is string => Boolean(line));
+  const details = [
+    t('The routine “{name}” keeps this tile current.', { name }),
+    last && lastRun(last.at),
+    routine.enabled && routine.nextRun ? t('Next run {when}', { when: relativeTime(routine.nextRun, now) }) : t('It is off: it runs only when you run it.'),
+  ].filter((line): line is string => Boolean(line));
   return { running, waiting, failed, turn, wakes: running && waking, label, details };
 }
 
 /**
  * "Kept current by Morning, 5 minutes ago", and a button that runs that routine now. The words show
- * on hover and on focus within the tile; at rest only a routine that waits for the user or failed
- * shows, as its mark (styles.css).
+ * on hover and on focus within the tile; at rest only a run that goes shows, as its spinner
+ * (styles.css). A run that failed is the tile's one mark; a routine that waits for the person's yes
+ * is in the notices.
  */
 function RoutineControls({ title, routine, view, online, run }: { title: string; routine: WidgetRoutine; view: RoutineView; online: boolean; run: () => void }) {
   const name = routine.title;
+  // A routine that waits for the person's yes keeps nothing current yet: the notices say it waits.
   return (
     <>
-      <span
-        className="tile-refresh tile-routine"
-        data-state={view.running || view.turn ? 'pending' : view.waiting ? 'waiting' : view.failed ? 'failing' : 'ok'}
-        data-waiting={view.wakes ? '' : undefined}
-        title={view.details.join('\n')}
-      >
-        {view.running ? <SpinnerIcon size={12} /> : view.failed || view.waiting ? <AlertIcon size={12} /> : <ClockIcon size={11} />}
-        <span className="tile-refresh-label">{view.label}</span>
-      </span>
+      {!view.waiting && (
+        <span
+          className="tile-refresh tile-routine"
+          data-state={view.running || view.turn ? 'pending' : view.failed ? 'failing' : 'ok'}
+          data-waiting={view.wakes ? '' : undefined}
+          title={view.details.join('\n')}
+        >
+          {view.running ? <SpinnerIcon size={12} /> : <ClockIcon size={11} />}
+          <span className="tile-refresh-label">{view.label}</span>
+        </span>
+      )}
       <button
         type="button"
         className="tile-action tile-action-more tile-refresh-button"

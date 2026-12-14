@@ -158,7 +158,7 @@ export interface RoutineFields {
 }
 
 /** A routine's list of channels as stored: known names, each once, in CHANNEL_NAMES' order. */
-function channelsOf(raw: string | readonly string[] | null | undefined): ChannelName[] {
+export function channelsOf(raw: string | readonly string[] | null | undefined): ChannelName[] {
   let list: unknown = raw;
   if (typeof raw === 'string') {
     try {

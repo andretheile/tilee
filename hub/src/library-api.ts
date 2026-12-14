@@ -22,6 +22,7 @@
 // project away again, and a project whose take no longer waits is taken away when it is done. A preview's address is sealed for one signed-in
 // viewer and their session (widget-server.ts checks both again on every request).
 
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -344,7 +345,11 @@ const CONTRIBUTIONS_PER_HOUR = 20;
 
 /** Tells every account with an open page that the library changed, and the index to look again. */
 function libraryChanged(ctx: HubContext): void {
-  for (const user of ctx.bus.users()) ctx.bus.publish(user, { event: 'library', data: {} });
+  for (const user of ctx.bus.users()) {
+    ctx.bus.publish(user, { event: 'library', data: {} });
+    // A newer version of a tile someone took is a notice of theirs.
+    noticesChanged(ctx.bus, user);
+  }
   ctx.server?.embed?.libraryChanged();
 }
 

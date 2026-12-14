@@ -21,7 +21,7 @@ import { apiError, baseParam, readBody } from './http.ts';
 import {
   changeAudience,
   dataBody,
-  notifyShared,
+  notifySharedNotices,
   notifyShares,
   pageChanged,
   sharedWidget,
@@ -158,7 +158,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     // Members see the new name in their lists and in `via`.
     const members = sharing.members(owner, id);
     notifyShares(ctx, owner, ...members);
-    notifyShared(ctx, members);
+    notifySharedNotices(ctx, members);
     pageChanged(ctx, owner);
     return c.json({ id, name: body.name });
   });
@@ -170,7 +170,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     // A tile shared with it loses the people who left with it.
     settlePeople(ctx, owner);
     notifyShares(ctx, owner, ...deleted.members);
-    notifyShared(ctx, deleted.members);
+    notifySharedNotices(ctx, deleted.members);
     // A member looking at the owner's page sees less at once.
     pageChanged(ctx, owner);
     return c.json({ ok: true });
@@ -191,7 +191,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
         return apiError(c, 409, 'list_full', `a list can have at most ${LIST_MAX_MEMBERS} members`);
       case 'added':
         notifyShares(ctx, owner, member);
-        notifyShared(ctx, [member]);
+        notifySharedNotices(ctx, [member]);
         pageChanged(ctx, owner);
         return c.json({ ok: true });
       case 'already':
@@ -208,7 +208,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (result.removed) {
       settlePeople(ctx, result.owner);
       notifyShares(ctx, result.owner, member);
-      notifyShared(ctx, [member]);
+      notifySharedNotices(ctx, [member]);
       pageChanged(ctx, result.owner);
     }
     return c.json({ ok: true });

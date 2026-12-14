@@ -106,7 +106,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await expect(card(page)).not.toContainText('Get your workspace');
 
     // Nothing says that a workspace is offline: there is none.
-    await expect(page.getByText('Workspace offline')).toHaveCount(0);
+    await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
     await expect(page.getByRole('button', { name: 'No workspace yet' })).toBeVisible();
 
     // The chat says what is true, and leads to the workspace's step.
@@ -159,7 +159,7 @@ test('a registered person: the card on the empty board, a workspace asked for an
     await expect(making).toHaveCount(0);
     await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
     await expect(page.locator('.grid .tile')).toHaveCount(1);
-    await expect(page.getByText('Workspace offline')).toHaveCount(0);
+    await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
     // With the card hidden, the head says so; pressed, it leads to the workspace's step.
     await card(page).getByRole('button', { name: 'Hide' }).click();
     await expect(making).toBeVisible();

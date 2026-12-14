@@ -41,7 +41,7 @@ const PROGRESS_MIN_INTERVAL_MS = 900;
 const REQUESTS_PER_RUN = 5;
 const REQUESTS_KEPT = 50;
 /** A builder's request that the user has not answered ends after this long. */
-const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+export const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
 const NOTE_MAX = 200;
 const MESSAGE_MAX = 500;
 
@@ -118,6 +118,8 @@ interface JobHubOptions {
   db: DatabaseSync;
   triggers: TriggerHub;
   publish(user: string): void;
+  /** What the notices panel lists changed: a run started or ended, was put away, a request came or ended; never a run's progress. */
+  notices?(user: string): void;
   now?: () => number;
   sweepMs?: number;
   graceMs?: number;
@@ -234,7 +236,7 @@ export class JobHub {
       this.#db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
       return { ok: false, reason: 'workspace_offline' };
     }
-    this.#options.publish(user);
+    this.#changed(user);
     return { ok: true, run: toRun(this.#row(id)!) };
   }
 
@@ -251,7 +253,7 @@ export class JobHub {
     } else {
       this.#end(row, 'stopped', say('jobs.stopped_offline'));
     }
-    this.#options.publish(user);
+    this.#changed(user);
     return { ok: true, run: toRun(this.#row(id)!) };
   }
 
@@ -265,7 +267,7 @@ export class JobHub {
     if (row.state === 'running') return { ok: false, reason: 'not_ended' };
     if (row.put_away_at === null) {
       this.#db.prepare('UPDATE jobs SET put_away_at = ? WHERE id = ? AND put_away_at IS NULL').run(this.#iso(), id);
-      this.#options.publish(user);
+      this.#changed(user);
     }
     return { ok: true, run: toRun(this.#row(id)!) };
   }
@@ -289,8 +291,10 @@ export class JobHub {
       const note = event.note === undefined ? row.note : cut(event.note, NOTE_MAX);
       const progress = event.progress === undefined ? row.progress : event.progress;
       this.#db.prepare('UPDATE jobs SET progress = ?, note = ?, last_event_at = ? WHERE id = ?').run(progress, note, this.#iso(now), id);
+      this.#options.publish(user);
+      return 'ok';
     }
-    this.#options.publish(user);
+    this.#changed(user);
     return 'ok';
   }
 
@@ -320,7 +324,7 @@ export class JobHub {
       this.#end(row, 'failed', hours >= 1 && Number.isInteger(hours) ? say('jobs.no_end_hours', { n: hours }) : say('jobs.no_end_minutes', { n: Math.round(row.limit_ms / 60_000) }));
       changed.add(row.user_id);
     }
-    for (const user of changed) this.#options.publish(user);
+    for (const user of changed) this.#changed(user);
   }
 
   // --- a builder's requests --------------------------------------------------------------
@@ -361,7 +365,7 @@ export class JobHub {
     this.#db
       .prepare('DELETE FROM job_requests WHERE id IN (SELECT id FROM job_requests WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)')
       .run(user, REQUESTS_KEPT);
-    this.#options.publish(user);
+    this.#changed(user);
     return { ok: true, request: this.#toRequest({ id, run_id: run, widget, job, state: 'waiting', created_at: now, digest, definition: json, input }, ''), created: true };
   }
 
@@ -380,7 +384,7 @@ export class JobHub {
       this.#db.prepare("UPDATE job_requests SET state = ? WHERE id = ? AND state = 'waiting'").run(state, row.id);
       changed = true;
     }
-    if (changed) this.#options.publish(user);
+    if (changed) this.#changed(user);
     return changed;
   }
 
@@ -411,7 +415,7 @@ export class JobHub {
   /** The user answered a request: started (after the job started) or "Not now". */
   answer(user: string, id: string, state: 'started' | 'declined'): void {
     this.#db.prepare("UPDATE job_requests SET state = ? WHERE user_id = ? AND id = ? AND state = 'waiting'").run(state, user, id);
-    this.#options.publish(user);
+    this.#changed(user);
   }
 
   /**
@@ -430,6 +434,12 @@ export class JobHub {
       throw new Error(`job_requests ${row.id} (${row.widget}/${row.job}) has ${found}, not the digest and { command, secrets, limit } a request keeps; it was not changed`);
     }
     return { id: row.id, run: row.run_id, widget: row.widget, job: row.job, title, state: row.state as JobRequest['state'], createdAt: row.created_at, definition: definition as unknown as JobDefinition, input: row.input };
+  }
+
+  /** The `jobs` event, and that the notices may have changed. */
+  #changed(user: string): void {
+    this.#options.publish(user);
+    this.#options.notices?.(user);
   }
 
   close(): void {

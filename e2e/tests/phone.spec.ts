@@ -53,7 +53,7 @@ async function phone(world: World, viewport = PHONES[0]!, onRun?: (run: Trigger 
   expect((await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
   await user.page.goto('/');
   await expect(user.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-  await expect(user.page.locator('.problems-button')).toBeVisible();
+  await expect(user.page.locator('.notices-button')).toBeVisible();
   return user;
 }
 
@@ -94,9 +94,9 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
   for (const size of PHONES) {
     await page.setViewportSize(size);
     await page.goto('/');
-    await expect(page.locator('.problems-button')).toBeVisible();
+    await expect(page.locator('.notices-button')).toBeVisible();
     expect(await sideways(page), `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
-    for (const selector of ['.gallery-link', '.topbar-more-button', '.chat-button', '.problems-button', '.account-button']) {
+    for (const selector of ['.gallery-link', '.topbar-more-button', '.chat-button', '.notices-button', '.account-button']) {
       const b = await box(page.locator(selector));
       expect(b.x, `${selector} at ${size.width}`).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, `${selector} at ${size.width}`).toBeLessThanOrEqual(size.width);
@@ -109,7 +109,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
     // A button whose words are hidden keeps its name.
     await expect(page.getByRole('link', { name: 'Gallery' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^\d+ problems?$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Notices: a problem' })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });

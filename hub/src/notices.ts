@@ -1,0 +1,458 @@
+// The notices panel: one list of what waits for the person, what is broken, what is new and, for an
+// administrator, what is theirs to do. The list is computed from the records the hub keeps when the
+// page asks for it (GET /api/notices, notices-api.ts); nothing runs on a timer for it, nothing asks a
+// workspace, and nothing walks the accounts. What is stored is only what the account saw in the open
+// panel and what it dismissed (notice_seen), by the entry's key.
+//
+// - Waiting and Problems are computed from their records and stay until the thing is resolved: they
+//   are neither read nor unread, and only the mail-address nudge among them can be dismissed.
+// - New entries are unread until the panel was open with them in view (POST /api/notices/seen), are
+//   listed for NOTICE_NEW_DAYS after their time, and each can be dismissed.
+// - A key is stable per thing and version (`share:<owner>/<tile>`, `update:<tile>:<source>:v<n>`): a
+//   dismissed entry stays away, and a newer version of the same thing is another entry.
+// - The rows of entries that are listed no more go NOTICE_NEW_DAYS after they were written, when the
+//   account next marks something (markSeen, dismiss); those of a deleted account go with it.
+// - The panel sends nothing: mail, Telegram and what a routine tells go out as they do without it.
+//
+// While a session acts for a page account, the list is the page account's (its board, its routines,
+// its jobs, what is shared with it), as /api/board is; the terms and the mail address are the
+// person's own and are not in it then, as the page shows neither while acting; the administrator's
+// group is the person's, as being one is.
+
+import type { DatabaseSync } from 'node:sqlite';
+import { transaction } from './accounts.ts';
+import type { HubContext, ServerParts } from './context.ts';
+import { REQUEST_TTL_MS } from './jobs.ts';
+import { refreshProblem } from './notice-events.ts';
+import { PENDING_DAYS } from './projects.ts';
+import { channelsOf } from './routines.ts';
+import { storedSaid } from './said.ts';
+import type { SharedTarget } from './shares.ts';
+import { newerVersions, recordOf } from './tile-updates.ts';
+import {
+  AGENT_NAMES,
+  NOTICE_GROUPS,
+  NOTICE_NEW_DAYS,
+  NOTICE_SIGNIN_DAYS,
+  type AgentName,
+  type Notice,
+  type NoticeFacts,
+  type NoticeGroup,
+  type NoticeTile,
+  type TileRunInfo,
+  type RoutineLastRun,
+  type Said,
+  type WidgetManifest,
+} from './shared/types.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
+const SIGNIN_MS = NOTICE_SIGNIN_DAYS * DAY_MS;
+/** A job that failed is a problem this long, as its tile showed it, unless a newer run or putting it away ends it first. */
+const FAILED_JOB_MS = 7 * DAY_MS;
+/** Of each kind, at most this many entries. */
+const PER_KIND = 50;
+/** A routine's answer is named by its first line, cut to this many characters. */
+const EXCERPT_MAX = 160;
+
+/**
+ * What the list reads through the parts that answer the board, given where the hub is put together
+ * (hub.ts), so that this module imports none of them: where the tiles that run at home stand
+ * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts), and
+ * whether the account's board lives on the hub without a workspace (hub-board.ts).
+ */
+export interface NoticeSources {
+  tileRuns(server: ServerParts, user: string): Promise<Map<string, TileRunInfo>>;
+  sharedTile(ctx: HubContext, viewer: string, owner: string, widget: string): Promise<SharedTarget | null>;
+  hubNative(server: ServerParts, user: string): boolean;
+}
+
+/** Who asks: the account the session is for, and the person behind the session. */
+export interface NoticeAsker {
+  account: string;
+  person: string;
+  admin: boolean;
+}
+
+/** What marking answers: `unknown` for a key that is not one of the account's entries, `fixed` for one that cannot be dismissed. */
+export type DismissResult = 'ok' | 'unknown' | 'fixed';
+
+/** An entry before what the account saw and dismissed is applied to it. */
+export type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
+type Entry = NoticeEntry;
+
+interface SeenRow {
+  key: string;
+  seen_at: string | null;
+  dismissed_at: string | null;
+}
+
+/** A JSON array of strings as stored; anything else is none. */
+function strings(raw: string | null): string[] {
+  try {
+    const value = JSON.parse(raw ?? '[]') as unknown;
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function lastRunOf(raw: string | null): RoutineLastRun | null {
+  try {
+    const value = JSON.parse(raw ?? 'null') as unknown;
+    return value !== null && typeof value === 'object' ? (value as RoutineLastRun) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first line of an answer that says something, cut to EXCERPT_MAX characters; null for none. */
+function excerptOf(text: string | null): string | null {
+  const line = (text ?? '').split('\n').map((l) => l.trim()).find((l) => l !== '');
+  if (!line) return null;
+  const chars = [...line];
+  return chars.length > EXCERPT_MAX ? `${chars.slice(0, EXCERPT_MAX - 1).join('')}…` : line;
+}
+
+/** A stored sentence's code beside its text, as the tile shows it. */
+function saidPart(message: string | null, said: Said | null | undefined): { messageSaid?: Said } {
+  return message && said ? { messageSaid: said } : {};
+}
+
+export class NoticeStore {
+  readonly #db: DatabaseSync;
+  readonly #now: () => number;
+  readonly #sources: NoticeSources;
+
+  constructor(db: DatabaseSync, sources: NoticeSources, now: () => number = Date.now) {
+    this.#db = db;
+    this.#sources = sources;
+    this.#now = now;
+  }
+
+  #iso(offset = 0): string {
+    return new Date(this.#now() + offset).toISOString();
+  }
+
+
+  /**
+   * Marks New entries as seen: those of `keys` that are among the account's entries now. Returns how
+   * many it marked; a key that is not one of them is left out.
+   */
+  markSeen(account: string, entries: readonly Entry[], keys: readonly string[]): number {
+    const fresh = new Set(entries.filter((e) => e.group === 'new').map((e) => e.key));
+    const now = this.#iso();
+    let marked = 0;
+    transaction(this.#db, () => {
+      this.#prune(account, entries);
+      for (const key of new Set(keys)) {
+        if (!fresh.has(key)) continue;
+        this.#db
+          .prepare('INSERT INTO notice_seen (user_id, key, seen_at) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET seen_at = COALESCE(seen_at, excluded.seen_at)')
+          .run(account, key, now);
+        marked += 1;
+      }
+    });
+    return marked;
+  }
+
+  /** Dismisses one entry: a New one, or the mail-address nudge. */
+  dismiss(account: string, entries: readonly Entry[], key: string): DismissResult {
+    const entry = entries.find((e) => e.key === key);
+    if (!entry) return 'unknown';
+    if (!dismissable(entry)) return 'fixed';
+    transaction(this.#db, () => {
+      this.#prune(account, entries);
+      this.#db
+        .prepare('INSERT INTO notice_seen (user_id, key, dismissed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET dismissed_at = COALESCE(dismissed_at, excluded.dismissed_at)')
+        .run(account, key, this.#iso());
+    });
+    return 'ok';
+  }
+
+  /** The entries without what was dismissed, in the panel's order, with `unread` on the New ones. */
+  shown(account: string, entries: readonly Entry[]): Notice[] {
+    const rows = new Map((this.#db.prepare('SELECT key, seen_at, dismissed_at FROM notice_seen WHERE user_id = ?').all(account) as unknown as SeenRow[]).map((r) => [r.key, r]));
+    const out: Notice[] = [];
+    for (const entry of entries) {
+      const row = rows.get(entry.key);
+      const canGo = dismissable(entry);
+      if (canGo && row?.dismissed_at) continue;
+      out.push({ ...entry, ...(entry.group === 'new' ? { unread: !row?.seen_at } : {}), dismissable: canGo } as Notice);
+    }
+    const order = (group: NoticeGroup) => NOTICE_GROUPS.indexOf(group);
+    return out.sort((a, b) => order(a.group) - order(b.group) || (b.at ?? '').localeCompare(a.at ?? '') || a.key.localeCompare(b.key));
+  }
+
+  /**
+   * The rows of entries that are listed no more, written more than NOTICE_NEW_DAYS ago. A row of an
+   * entry still listed stays, so that a dismissed entry without a time of its own stays away.
+   */
+  #prune(account: string, entries: readonly Entry[]): void {
+    const listed = new Set(entries.map((e) => e.key));
+    const old = this.#db
+      .prepare("SELECT key FROM notice_seen WHERE user_id = ? AND max(COALESCE(seen_at, ''), COALESCE(dismissed_at, '')) < ?")
+      .all(account, this.#iso(-NEW_MS)) as { key: string }[];
+    for (const { key } of old) if (!listed.has(key)) this.#db.prepare('DELETE FROM notice_seen WHERE user_id = ? AND key = ?').run(account, key);
+  }
+
+  /** Every entry of the account now, dismissed ones included, unordered. */
+  async entries(ctx: HubContext, asker: NoticeAsker): Promise<Entry[]> {
+    const server = ctx.server as ServerParts;
+    const { account, person } = asker;
+    const now = this.#now();
+    const newSince = this.#iso(-NEW_MS);
+    const out: Entry[] = [];
+    const add = (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => out.push({ ...facts, key, group, at } as Entry);
+
+    const user = server.accounts.user(account);
+    if (!user) return out;
+    const draft = (await server.snapshots.get(account, 'draft'))?.snapshot.widgets ?? {};
+    const tile = (widget: string): NoticeTile => ({ widget, title: draft[widget]?.manifest.title ?? null });
+
+    // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
+    const routines = this.#db
+      .prepare('SELECT id, title, widget, enabled, approved, orphaned, wants_writes, wants_on_event, on_event, tell, wants_tell, last_run FROM routines WHERE user_id = ? ORDER BY rowid')
+      .all(account) as unknown as RoutineRow[];
+    for (const row of routines) {
+      const routine = { id: row.id, title: row.title };
+      const routineTile = row.widget ? tile(row.widget) : null;
+      if (row.approved !== 1) {
+        add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile });
+        continue;
+      }
+      const tell = channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name));
+      const writes = strings(row.wants_writes);
+      const onEvent = row.wants_on_event === 1 && row.on_event !== 1 && row.widget !== null;
+      if (writes.length > 0 || onEvent || tell.length > 0) {
+        add('waiting', `routine-wants:${row.id}`, null, { kind: 'routine-wants', routine, tile: routineTile, writes, onEvent, tell });
+      }
+      const last = lastRunOf(row.last_run);
+      if (row.enabled === 1 && row.orphaned !== 1 && last && (last.ok === false || last.skipped)) {
+        const message = last.message ?? null;
+        add('problems', `routine-failed:${row.id}:${last.at}`, last.at, {
+          kind: 'routine-failed',
+          routine,
+          tile: routineTile,
+          skipped: last.skipped ?? null,
+          message,
+          ...saidPart(message, last.messageSaid),
+        });
+      }
+    }
+    // The newest answer of each routine that tells its results, within the days New entries are listed.
+    const told = this.#db
+      .prepare(
+        `SELECT r.id, r.routine_id, t.title, r.ended_at,
+           (SELECT m.text FROM chat_messages m WHERE m.user_id = r.user_id AND m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1) AS answer
+         FROM chat_runs r JOIN routines t ON t.id = r.routine_id AND t.user_id = r.user_id
+         WHERE r.user_id = ? AND r.status = 'done' AND r.routine_id IS NOT NULL AND r.ended_at >= ? AND t.tell <> '[]'
+         ORDER BY r.seq DESC LIMIT 200`,
+      )
+      .all(account, newSince) as { id: string; routine_id: string; title: string; ended_at: string; answer: string | null }[];
+    const toldRoutines = new Set<string>();
+    for (const row of told) {
+      if (row.answer === null || toldRoutines.has(row.routine_id)) continue;
+      toldRoutines.add(row.routine_id);
+      add('new', `told:${row.id}`, row.ended_at, { kind: 'routine-told', routine: { id: row.routine_id, title: row.title }, run: row.id, excerpt: excerptOf(row.answer) });
+    }
+
+    // --- jobs: the builder's requests, and the newest ended run of each job that was not put away.
+    const requests = this.#db
+      .prepare("SELECT id, widget, job, created_at FROM job_requests WHERE user_id = ? AND state = 'waiting' AND created_at > ? ORDER BY created_at DESC LIMIT ?")
+      .all(account, this.#iso(-REQUEST_TTL_MS), PER_KIND) as { id: string; widget: string; job: string; created_at: string }[];
+    for (const row of requests) add('waiting', `job-request:${row.id}`, row.created_at, { kind: 'job-request', request: row.id, tile: tile(row.widget), job: row.job });
+    const runs = this.#db
+      .prepare(
+        `SELECT j.id, j.widget, j.job, j.state, j.message, j.message_said, j.ended_at FROM jobs j
+         WHERE j.user_id = ? AND j.state IN ('done', 'failed') AND j.put_away_at IS NULL AND j.ended_at >= ?
+           AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.user_id = j.user_id AND k.widget = j.widget AND k.job = j.job
+             AND (k.started_at > j.started_at OR (k.started_at = j.started_at AND k.rowid > j.rowid)))
+         ORDER BY j.ended_at DESC LIMIT ?`,
+      )
+      .all(account, newSince, PER_KIND) as { id: string; widget: string; job: string; state: string; message: string | null; message_said: string | null; ended_at: string }[];
+    const failedSince = this.#iso(-FAILED_JOB_MS);
+    for (const row of runs) {
+      if (row.state === 'done') {
+        add('new', `job:${row.id}`, row.ended_at, { kind: 'job-done', run: row.id, tile: tile(row.widget), job: row.job });
+      } else if (row.ended_at >= failedSince) {
+        add('problems', `job-failed:${row.id}`, row.ended_at, { kind: 'job-failed', run: row.id, tile: tile(row.widget), job: row.job, message: row.message, ...saidPart(row.message, storedSaid(row.message_said)) });
+      }
+    }
+
+    // --- projects of packages and tables the assistant asks for.
+    const projects = this.#db
+      .prepare("SELECT id, kind, name, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
+      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; requested_at: number }[];
+    for (const row of projects) {
+      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, change: row.kind });
+    }
+    const grants = this.#db
+      .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
+      .all(account, PER_KIND) as { table_name: string; requested_at: string | null }[];
+    for (const row of grants) add('waiting', `table:${row.table_name}:${row.requested_at ?? ''}`, row.requested_at, { kind: 'table-grant', table: row.table_name });
+
+    // --- tiles: what must run at home waits for a yes, a refresh that failed or lacked a secret.
+    for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
+      if (info.state === 'waits' || info.state === 'changed') add('waiting', `tile-run:${widget}:${info.state}`, null, { kind: 'tile-run', tile: tile(widget), connector: info.connector, state: info.state });
+    }
+    for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
+      if (!draft[widget]?.manifest.refresh || !refreshProblem(status)) continue;
+      add('problems', `refresh:${widget}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
+    }
+    // A newer version of a tile taken from the library or a gallery, as the board says it.
+    if (!this.#sources.hubNative(server, account)) {
+      for (const [widget, newer] of newerVersions(server, draft)) {
+        const record = recordOf((draft[widget] as { manifest: WidgetManifest }).manifest)!;
+        const version = newer.to !== null ? `v${newer.to}` : record.hash.slice(0, 16);
+        add('new', `update:${widget}:${record.id}:${version}`, null, { kind: 'update', tile: tile(widget), to: newer.to });
+      }
+    }
+
+    // --- the workspace.
+    if (user.workspaceMode !== 'hub') {
+      if (server.onboarding.workspace(account).state === 'failed') add('problems', 'workspace-failed', null, { kind: 'workspace-failed' });
+      const sleep = server.sleep.status(account);
+      if (sleep?.failed) add('problems', `wake-failed:${sleep.since}`, sleep.since, { kind: 'wake-failed', reason: sleep.failed });
+      const resting = sleep !== undefined && sleep.state !== 'awake';
+      const lastSeen = server.triggers.isOnline(account) ? null : server.records.lastSeen(account);
+      if (lastSeen !== null && !resting) add('problems', 'workspace-offline', lastSeen, { kind: 'workspace-offline', lastSeen, mode: user.workspaceMode });
+      if (server.usage.get(account)?.over) add('problems', 'storage-over', null, { kind: 'storage-over' });
+    }
+
+    // --- the agents' sign-ins that end within NOTICE_SIGNIN_DAYS, or ended.
+    const report = server.agents.report(account);
+    for (const name of AGENT_NAMES) {
+      const agent = report[name as AgentName];
+      if (!agent?.installed || agent.signedIn === false || !agent.expiresAt) continue;
+      const at = Date.parse(agent.expiresAt);
+      if (!Number.isFinite(at) || at - now > SIGNIN_MS) continue;
+      add('waiting', `signin:${name}:${agent.expiresAt}`, agent.expiresAt, { kind: 'signin', agent: name, expiresAt: agent.expiresAt, ended: at <= now });
+    }
+
+    // --- the person's own: the terms and the mail address, never while acting for a page account.
+    if (person === account && user.kind === 'person') {
+      const terms = server.texts.terms;
+      if (terms) {
+        const kept = server.accounts.termsAccepted(person);
+        if (kept?.hash !== terms.hash) add('waiting', `terms:${terms.hash}`, null, { kind: 'terms', state: kept ? 'changed' : 'new' });
+      }
+      if (server.codes !== null && server.accounts.address(person) === null) add('waiting', 'address', null, { kind: 'address' });
+    }
+
+    // --- shared with the account, and lists it was put on.
+    await this.#shares(ctx, account, user.createdAt, newSince, add);
+    const lists = this.#db
+      .prepare(
+        `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name, m.added_at FROM list_members m
+         JOIN lists l ON l.id = m.list_id JOIN users o ON o.id = l.owner_id
+         WHERE m.user_id = ? AND m.added_at >= ? ORDER BY m.added_at DESC LIMIT ?`,
+      )
+      .all(account, newSince, PER_KIND) as { id: string; name: string; owner_id: string; owner_name: string; added_at: string }[];
+    for (const row of lists) add('new', `list:${row.id}`, row.added_at, { kind: 'list', list: row.id, name: row.name, owner: { id: row.owner_id, name: row.owner_name } });
+
+    // --- the account's gallery proposals that were answered.
+    if (server.proposals) {
+      const answered = this.#db
+        .prepare("SELECT id, title, idea_version, state, reason, ended_at FROM gallery_proposals WHERE user_id = ? AND state IN ('merged', 'closed', 'declined', 'refused') AND ended_at >= ? ORDER BY ended_at DESC LIMIT ?")
+        .all(account, newSince, PER_KIND) as { id: string; title: string; idea_version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null; ended_at: string }[];
+      for (const row of answered) {
+        add('new', `proposal:${row.id}:${row.state}`, row.ended_at, {
+          kind: 'proposal',
+          proposal: row.id,
+          title: row.title,
+          version: row.idea_version,
+          state: row.state,
+          reason: row.reason,
+        });
+      }
+    }
+
+    if (asker.admin) this.#admin(server, add);
+    return out;
+  }
+
+  /**
+   * Tiles shared with the account since NOTICE_NEW_DAYS: through a list (from when the tile was shared
+   * with the list or the account was put on it, the later) or with everyone on the server (from when
+   * it was shared, for an account that existed then). A way in without a time (a share from before
+   * shares kept one) makes it no news; one that the account cannot see (sharedWidget) is none.
+   */
+  async #shares(ctx: HubContext, account: string, createdAt: string, since: string, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void): Promise<void> {
+    const ways = new Map<string, { owner: string; widget: string; at: string | null }>();
+    const way = (owner: string, widget: string, at: string | null) => {
+      const key = `${owner}/${widget}`;
+      const known = ways.get(key);
+      if (!known) ways.set(key, { owner, widget, at });
+      else if (known.at !== null) known.at = at === null ? null : at < known.at ? at : known.at;
+    };
+    const lists = this.#db
+      .prepare('SELECT a.owner_id, a.widget, a.shared_at, m.added_at FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ? AND a.owner_id <> ?')
+      .all(account, account) as { owner_id: string; widget: string; shared_at: string | null; added_at: string }[];
+    for (const row of lists) way(row.owner_id, row.widget, row.shared_at === null ? null : row.shared_at > row.added_at ? row.shared_at : row.added_at);
+    const everyone = this.#db
+      .prepare('SELECT owner_id, widget, shared_at FROM instance_shares WHERE owner_id <> ? AND (shared_at IS NULL OR shared_at >= ?)')
+      .all(account, since) as { owner_id: string; widget: string; shared_at: string | null }[];
+    for (const row of everyone) way(row.owner_id, row.widget, row.shared_at !== null && row.shared_at > createdAt ? row.shared_at : null);
+    const recent = [...ways.values()].filter((w): w is { owner: string; widget: string; at: string } => w.at !== null && w.at >= since);
+    recent.sort((a, b) => b.at.localeCompare(a.at));
+    for (const share of recent.slice(0, PER_KIND)) {
+      const target = await this.#sources.sharedTile(ctx, account, share.owner, share.widget);
+      if (!target) continue;
+      add('new', `share:${share.owner}/${share.widget}`, share.at, { kind: 'share', ref: target.ref, owner: target.owner, tile: { widget: share.widget, title: target.manifest.title } });
+    }
+  }
+
+  /** The administrator's group: what waits for the administrators of the server, from the records of the hub. */
+  #admin(server: ServerParts, add: (group: NoticeGroup, key: string, at: string | null, facts: NoticeFacts) => void): void {
+    if (server.proposals) {
+      const waiting = this.#db
+        .prepare("SELECT id, title, handle, made_at FROM gallery_proposals WHERE state = 'waiting' ORDER BY made_at DESC LIMIT ?")
+        .all(PER_KIND) as { id: string; title: string; handle: string; made_at: string }[];
+      for (const row of waiting) add('admin', `admin-proposal:${row.id}`, row.made_at, { kind: 'admin-proposal', proposal: row.id, title: row.title, handle: row.handle });
+      const account = server.proposals.account();
+      if (account.failure) add('admin', `admin-gallery-account:${account.failure.code}`, account.checkedAt, { kind: 'admin-gallery-account', failure: account.failure });
+    }
+    if (server.provisioning) {
+      // The accounts of the server's own workspaces whose last try to make one failed and which no runner has reached since.
+      const failed = this.#db
+        .prepare(
+          `SELECT j.handle, j.updated_at FROM workspace_jobs j JOIN users u ON u.id = j.handle
+           WHERE j.type = 'create' AND j.state = 'failed' AND j.ready_at IS NULL AND j.created_at >= u.created_at AND u.workspace_mode = 'provisioned'
+             AND NOT EXISTS (SELECT 1 FROM workspace_jobs k WHERE k.handle = j.handle AND k.type = 'create'
+               AND (k.created_at > j.created_at OR (k.created_at = j.created_at AND k.rowid > j.rowid)))
+           ORDER BY j.updated_at DESC LIMIT ?`,
+        )
+        .all(PER_KIND) as { handle: string; updated_at: string }[];
+      for (const row of failed) add('admin', `admin-workspace-failed:${row.handle}`, row.updated_at, { kind: 'admin-workspace-failed', handle: row.handle });
+    }
+    for (const removal of server.accounts.workspaceRemovals().slice(0, PER_KIND)) {
+      add('admin', `admin-removal:${removal.handle}`, removal.since, { kind: 'admin-removal', handle: removal.handle, deletedAt: removal.deletedAt });
+    }
+    const terms = server.texts.terms;
+    if (terms) {
+      const { count } = server.accounts.personsWithoutTerms(terms.hash, 0);
+      if (count > 0) add('admin', `admin-terms:${terms.hash}`, null, { kind: 'admin-terms', count });
+    }
+  }
+}
+
+interface RoutineRow {
+  id: string;
+  title: string;
+  widget: string | null;
+  enabled: number;
+  approved: number;
+  orphaned: number;
+  wants_writes: string;
+  wants_on_event: number;
+  on_event: number;
+  tell: string;
+  wants_tell: string;
+  last_run: string | null;
+}
+
+/** New entries and the mail-address nudge can be dismissed; nothing else. */
+function dismissable(entry: Pick<Entry, 'group' | 'kind'>): boolean {
+  return entry.group === 'new' || entry.kind === 'address';
+}

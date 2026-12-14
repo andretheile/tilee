@@ -4,7 +4,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { resolveTheme } from '../../hub/src/shared/theme.ts';
 import { validateTheme } from '../../hub/src/validate.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
-import { moreEntry } from '../support/menu.ts';
+import { moreEntry, noticeOf, openNotices } from '../support/menu.ts';
 
 const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
 const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
@@ -42,7 +42,7 @@ test('a widget shows its data inside its frame', async ({ page, request }) => {
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
   // Agents, sign-in and chat exist in server mode only.
   await expect(page.getByRole('button', { name: 'Chat' })).toHaveCount(0);
-  await expect(page.locator('.expiry-banner, .chat-panel')).toHaveCount(0);
+  await expect(page.locator('.chat-panel')).toHaveCount(0);
 });
 
 test('PUT /api/data updates the tile without a reload', async ({ page, request }) => {
@@ -141,7 +141,7 @@ test('breaking and fixing a manifest while the page is open', async ({ page, hub
 
 test('a runtime error thrown by a widget shows up in GET /api/check', async ({ page, request }) => {
   await page.goto('/');
-  await expect(page.locator(`${pinned('thrower')} .tile-alert`)).toBeVisible();
+  await expect(page.locator(`${pinned('thrower')} .tile-mark`)).toBeVisible();
   await expect
     .poll(async () => (await check(request)).runtimeErrors.find((e) => e.widget === 'thrower')?.message)
     .toContain('thrower: deliberate failure');
@@ -218,14 +218,20 @@ test('a widget has its own page', async ({ page, request }) => {
   await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
 });
 
-test('the problems panel lists the workspace problems', async ({ page }) => {
+test('the notices list the problems in the tiles\' files, and the bell shows a problem', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.problems-button').click();
-  const panel = page.getByRole('complementary', { name: 'Workspace problems' });
-  await expect(panel).toContainText('widgets/broken/widget.json');
-  await expect(panel).toContainText('title is required');
+  const bell = page.getByTestId('notices-button');
+  await expect(bell).toHaveAttribute('data-dot', 'problem');
+  await expect(bell).toHaveAccessibleName('Notices: a problem');
+  const panel = await openNotices(page);
+  const problem = noticeOf(panel, 'problem').filter({ hasText: 'widgets/broken/widget.json' });
+  await expect(problem.locator('.notice-title')).toHaveText('Something is wrong in widgets/broken/widget.json');
+  await expect(problem.locator('.notice-sentence')).toContainText('title is required');
+  // A problem cannot be dismissed: it goes when the file is right.
+  await expect(problem.locator('.notice-dismiss')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
+  await expect(bell).toBeFocused();
 });
 
 test('theme tokens reach the shell and the widgets, in light and dark', async ({ page }) => {

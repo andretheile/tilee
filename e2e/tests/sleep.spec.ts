@@ -8,9 +8,9 @@
 // of the account then wakes it: a `start`, which the stand-in carries out when the test says, and the
 // runner connects again.
 //
-// What the page shows meanwhile: the board at once, and "Waking your workspace…" where "Workspace
-// offline" stands, until the runner is there; a message and a job's start sent while it wakes say
-// that they wait, and are carried out after the wake; a wake that failed says so in one sentence with
+// What the page shows meanwhile: the board at once, and "Waking your workspace…" in the bar, until
+// the runner is there; a message and a job's start sent while it wakes say that they wait, and are
+// carried out after the wake; a wake that failed is a problem in the notices, in one sentence with
 // "Try again", which works with the keyboard, and a message that waited for it stays in the input with
 // why; every other control whose request waits for the wake (a restore, a secret, a connection, a
 // sign-in, a refresh) says so with the same word, and is carried out after it; and the account's
@@ -26,7 +26,8 @@ import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-pro
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
-import { boardHistory, openSetting, settingsWindow } from '../support/menu.ts';
+import { G } from '../support/german.ts';
+import { boardHistory, noticeOf, openNotices, openSetting, settingsWindow } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
@@ -220,7 +221,7 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   const waking = page.locator('.ws-offline[data-sleep="waking"]');
   await expect(waking).toHaveText('Waking your workspace…');
   await expect(waking).toHaveAttribute('title', 'Your workspace was asleep and is waking now. The board works meanwhile; what needs your workspace waits for it.');
-  await expect(page.getByText('Workspace offline')).toHaveCount(0);
+  await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
   const start = await nextStart(ada.handle, from);
   expect(listed(ada.handle)).toMatch(/^\S+\s+waking\s.*woke for page/);
 
@@ -299,7 +300,7 @@ test('a message and a job started while the workspace wakes say beside themselve
   expect(ada.runner.received.filter((t) => t.type === 'job-start')).toHaveLength(1);
 });
 
-test('a wake that fails says so in one sentence with "Try again", at phone width and in German, and trying again with the keyboard wakes it', async ({ browser }) => {
+test('a wake that fails is a problem in the notices, in one sentence with "Try again", at phone width and in German, and trying again with the keyboard wakes it', async ({ browser }) => {
   test.setTimeout(90_000);
   const ada = await person(browser, 'fail', {}, { viewport: { width: 390, height: 844 } });
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
@@ -337,15 +338,16 @@ test('a wake that fails says so in one sentence with "Try again", at phone width
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
 
-  const notice = page.getByTestId('wake-notice');
-  await expect(notice).toHaveRole('alert');
-  await expect(notice.locator('p')).toHaveText('Der Server ist gerade voll, deshalb konnte dein Arbeitsbereich nicht geweckt werden.');
+  // The bell shows a problem; the notices say it in one sentence, with "Try again".
   await expect(waking).toHaveCount(0);
-  await expect(page.locator('.ws-offline[data-sleep="failed"]')).toHaveAttribute('title', 'Der Server ist gerade voll, deshalb konnte dein Arbeitsbereich nicht geweckt werden.');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const notice = noticeOf(await openNotices(page), 'wake-failed');
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your workspace could not be woken'));
+  await expect(notice.locator('.notice-sentence')).toHaveText(G('The server is full at the moment.'));
   // The provisioner's words never reach the page.
   expect(await page.content()).not.toContain('memory budget');
   expect(await sideways(page)).toBeLessThanOrEqual(0);
-  const again = notice.getByRole('button', { name: 'Nochmal versuchen' });
+  const again = notice.getByRole('button', { name: G('Try again') });
   await expect(again).toBeInViewport();
 
   // "Try again" with the keyboard: a new start.
@@ -353,13 +355,14 @@ test('a wake that fails says so in one sentence with "Try again", at phone width
   await tabTo(page, again);
   await page.keyboard.press('Enter');
   const second = await nextStart(ada.handle, from);
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveCount(0, { timeout: 10_000 });
   await expect(waking).toHaveText('Dein Arbeitsbereich wird geweckt …');
 
   // This one the provisioner could not start at all.
   expect((await env.stand.step(second.id, 'accepted')).status).toBe(200);
   expect((await env.stand.done(second.id, false, 'start_failed', 'docker start answered 1')).status).toBe(200);
-  await expect(notice.locator('p')).toHaveText('Dein Arbeitsbereich konnte nicht geweckt werden.');
+  await expect(notice.locator('.notice-title')).toHaveText(G('Your workspace could not be woken'), { timeout: 10_000 });
+  await expect(notice.locator('.notice-sentence')).toHaveCount(0);
   expect(await page.content()).not.toContain('docker start');
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
 
@@ -370,7 +373,7 @@ test('a wake that fails says so in one sentence with "Try again", at phone width
   const third = await nextStart(ada.handle, from);
   await expect(waking).toBeVisible();
   await finishWake(ada, third);
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('.ws-offline')).toHaveCount(0);
   expect(listed(ada.handle)).toMatch(/^\S+\s+awake\s/);
   expect(listed(ada.handle)).not.toMatch(/last wake failed/);
@@ -549,7 +552,7 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
   await expect(page.locator('.ws-offline')).toHaveCount(0);
 });
 
-test('a sleeping workspace that the provisioner no longer starts says, after the wake\'s 60 seconds, that it could not be woken, with "Try again"', async ({ browser }) => {
+test('a sleeping workspace that the provisioner no longer starts is a problem in the notices after the wake\'s 60 seconds, with "Try again"', async ({ browser }) => {
   test.setTimeout(150_000);
   const ada = await person(browser, 'gone');
   await putToSleep(ada);
@@ -563,11 +566,11 @@ test('a sleeping workspace that the provisioner no longer starts says, after the
   await expect(page.locator(pinned('echo'))).toBeVisible();
   const waking = page.locator('.ws-offline[data-sleep="waking"]');
   await expect(waking).toHaveText('Waking your workspace…');
-  // Not "Waking…" without end: after the wake's 60 seconds, one sentence with "Try again".
-  const notice = page.getByTestId('wake-notice');
-  await expect(notice.locator('p')).toHaveText('Your workspace could not be woken.', { timeout: 80_000 });
+  // Not "Waking…" without end: after the wake's 60 seconds, a problem in the notices with "Try again".
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 80_000 });
   await expect(waking).toHaveCount(0);
-  await expect(page.locator('.ws-offline[data-sleep="failed"]')).toHaveText('Workspace asleep');
+  const notice = noticeOf(await openNotices(page), 'wake-failed');
+  await expect(notice.locator('.notice-title')).toHaveText('Your workspace could not be woken');
   expect(env.stand.jobs.slice(from).filter((j) => j.type === 'start')).toEqual([]);
   expect(listed(ada.handle)).toMatch(/last wake failed \(start\)/);
 
@@ -576,7 +579,7 @@ test('a sleeping workspace that the provisioner no longer starts says, after the
   await inventory();
   await notice.getByRole('button', { name: 'Try again' }).click();
   const start = await nextStart(ada.handle, from);
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toHaveCount(0, { timeout: 10_000 });
   await expect(waking).toBeVisible();
   await finishWake(ada, start);
   await expect(page.locator('.ws-offline')).toHaveCount(0);

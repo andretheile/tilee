@@ -1398,6 +1398,21 @@ export const MIGRATIONS: readonly string[] = [
     refused_at TEXT
   ) STRICT;
   `,
+  // 54: the notices panel (notices.ts). notice_seen: per account the entries it saw in the open panel
+  // and those it dismissed, by the entry's key; it goes with the account (ON DELETE CASCADE), and the
+  // rows of entries that are listed no more go 30 days after they were written. audience_lists and
+  // instance_shares: when the share began (shared_at); a share from before has none and is no news.
+  `
+  CREATE TABLE notice_seen (
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key          TEXT NOT NULL,
+    seen_at      TEXT,
+    dismissed_at TEXT,
+    PRIMARY KEY (user_id, key)
+  ) STRICT;
+  ALTER TABLE audience_lists ADD COLUMN shared_at TEXT;
+  ALTER TABLE instance_shares ADD COLUMN shared_at TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

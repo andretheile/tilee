@@ -197,7 +197,7 @@ export function TileSetupCard({ setup, name, manifest, client, online, onProject
         {dialog && (
           <SetupDialog title={manifest.title} onClose={() => setDialog(false)}>
             {/* What a job of the tile is doing, as the tile shows it above its body. */}
-            {manifest.jobs && <JobStrip widget={name} client={client} online={online} />}
+            {manifest.jobs && <JobStrip widget={name} client={client} />}
             {body(3)}
             <ShowTile setup={setup} />
           </SetupDialog>

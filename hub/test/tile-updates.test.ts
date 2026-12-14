@@ -3,7 +3,7 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
-import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type PreparedOffer, type TileUpdate } from '../src/shared/types.ts';
+import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type NoticesResponse, type PreparedOffer, type TileUpdate } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -114,6 +114,10 @@ describe('where a newer version is told', () => {
     const board = (await world.api<{ widgets: Record<string, any> }>('GET', '/api/board', { as: 'bob' })).body.widgets;
     expect(board.tally.update).toEqual({ to: 2 });
     expect(board.todo.update).toBeUndefined();
+    // The notices list it as New, by the version it would bring; alice hears nothing.
+    const updates = async (as: string) => (await world.api<NoticesResponse>('GET', '/api/notices', { as })).body.notices.filter((n) => n.kind === 'update');
+    expect(await updates('bob')).toMatchObject([{ key: `update:tally:${made.id}:v2`, group: 'new', unread: true, dismissable: true, tile: { widget: 'tally', title: 'Tally' }, to: 2 }]);
+    expect(await updates('alice')).toEqual([]);
     // Alice's card shows nothing of bob's board.
     expect((await world.api<LibraryEntry>('GET', `/api/library/${made.id}`, { as: 'alice' })).body.onBoard).toBeUndefined();
     // A record that was changed by hand is no known source.

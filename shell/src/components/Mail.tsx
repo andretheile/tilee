@@ -785,7 +785,7 @@ function NewPassword({ handle, app, client, onExpired }: { handle: string | null
 type DialogStep = { kind: 'show' } | { kind: 'form'; message?: string } | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> } | { kind: 'done'; address: string };
 
 /** The settings' E-mail address: the address, and adding or changing it with the password, then the code. */
-export function AddressPanel({ address, appName, client, nudge }: { address: string | null; appName: string; client: BoardClient; nudge: React.ReactNode }) {
+export function AddressPanel({ address, appName, client }: { address: string | null; appName: string; client: BoardClient }) {
   // Back from confirming through another service: the form again, with the address typed before.
   const [back] = useState(() => confirmationFor<{ address: string }>('address')?.remember ?? null);
   const [step, setStep] = useState<DialogStep>(address && !back ? { kind: 'show' } : { kind: 'form' });
@@ -820,7 +820,6 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
 
   return (
     <div className="settings-body address-panel">
-      {nudge}
       {step.kind === 'show' && address && (
         <div>
           <p className="address-current">
@@ -893,38 +892,3 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
   );
 }
 
-const NUDGE_KEY = 'board-address-hint';
-
-/** Whether the hint about an address was dismissed in this browser, for `handle`. */
-export function nudgeDismissed(handle: string): boolean {
-  try {
-    return window.localStorage.getItem(`${NUDGE_KEY}:${handle}`) === 'dismissed';
-  } catch {
-    return false;
-  }
-}
-
-/** Shown at the settings' E-mail address, until dismissed; the window and the account menu mark it meanwhile. */
-export function AddressNudge({ handle, onDismiss }: { handle: string; onDismiss: () => void }) {
-  return (
-    <div className="address-nudge" data-testid="address-nudge">
-      <p>{t('Add an e-mail address, so that you can set a new password yourself if you forget yours.')}</p>
-      <div className="address-nudge-actions">
-        <button
-          type="button"
-          className="button button-small"
-          onClick={() => {
-            try {
-              window.localStorage.setItem(`${NUDGE_KEY}:${handle}`, 'dismissed');
-            } catch {
-              // Storage may be blocked: the hint then goes away for this page only.
-            }
-            onDismiss();
-          }}
-        >
-          {t('Dismiss')}
-        </button>
-      </div>
-    </div>
-  );
-}
