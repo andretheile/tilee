@@ -206,7 +206,7 @@ test("a tile another account shares, in a folder: shown there, and its sheet has
   await bob.page.goto('/folder/together');
   const tile = bob.page.locator(`.zone-pinned .tile[data-widget="${ref}"]`);
   await expect(tile.locator('iframe')).toBeVisible();
-  await tile.getByRole('button', { name: /^Open / }).click();
+  await tile.getByRole('button', { name: 'Open Echo', exact: true }).click();
   await expect(bob.page).toHaveURL(new RegExp(`/folder/together/@${alice.handle}/echo$`));
   await expect(sheet(bob.page)).toBeVisible();
   await bob.page.reload();

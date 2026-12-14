@@ -571,7 +571,8 @@ test('on a phone a tile\'s bar holds its title, which opens it, and its menu, wh
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Offer to the gallery']);
+  // "Put into folder…" first; the phone's opened tile is the whole screen, so "Open in full screen" is not there.
+  await expect(menu.getByRole('menuitem')).toHaveText(['Put into folder…', 'Run the refresh script now', 'Share', 'History', 'Offer to the gallery']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();

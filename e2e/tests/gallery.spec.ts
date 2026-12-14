@@ -776,7 +776,8 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   const more = page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' });
   await more.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'History' })).toBeFocused();
+  // The menu's first entry has the focus: where the tile stands, then its history.
+  await expect(page.getByRole('menuitem', { name: 'Put into folder…' })).toBeFocused();
   await tabTo(page.getByRole('menuitem', { name: 'Offer to the gallery' }), 4);
   await page.keyboard.press('Enter');
   const offer = page.locator('dialog.offer-dialog');
