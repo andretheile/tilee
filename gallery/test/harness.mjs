@@ -46,13 +46,16 @@ export function tileFrame({ w, h }) {
 
 /**
  * The sizes and views every starter is checked at: its cover at its own size, at the smallest tile
- * (2 by 1) and at its own height on a phone, and opened, in the sheet of a wide screen (760 by 840
- * less its border and bar of 52 px) and on a phone's whole screen.
+ * (2 by 1) and at its own height on a phone, as one line (a frame at most 100 px high, as wide as a
+ * tile of 3 columns, and a low one as wide as 2), and opened, in the sheet of a wide screen (760 by
+ * 840 less its border and bar of 52 px) and on a phone's whole screen.
  */
 export function sizesFor(size) {
   return {
     own: { ...tileFrame(size), view: 'cover' },
     smallest: { ...tileFrame({ w: 2, h: 1 }), view: 'cover' },
+    'one line': { width: tileFrame({ w: 3, h: 1 }).width, height: 100, view: 'cover' },
+    'one low line': { width: tileFrame({ w: 2, h: 1 }).width, height: 36, view: 'cover' },
     phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2, view: 'cover' },
     opened: { width: 758, height: 840 - 52 - 2, view: 'open' },
     'opened on a phone': { width: PHONE_WIDTH + 32, height: 640 - 52, view: 'open' },
