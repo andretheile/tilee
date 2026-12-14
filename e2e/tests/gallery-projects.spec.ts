@@ -196,7 +196,7 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   expect((await runnerCall(taker.runner, 'PUT', '/api/workspace/projects/state', { projects: [{ name: 'example_sync', state: 'ready', commit: null, lock: sha(LOCK), env: 'python', message: null }] })).status).toBe(200);
   const take = await taker.runner.waitForTrigger('library-take');
   expect(take).toMatchObject({ entry: IDEA, project: { name: 'example_sync', lockSha256: sha(LOCK) } });
-  expect(JSON.parse(take.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: IDEA, version: 1, by: 'Tilee', project: 1 });
+  expect(JSON.parse(take.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: IDEA, version: 1, by: 'Tilee', project: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await expect.poll(() => taker.runner.answered.find((a) => a.id === take.id)?.ok).toBe(true);
   await page.goto('/');
   const tile = page.locator(pinned('runs'));
