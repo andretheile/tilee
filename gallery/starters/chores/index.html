@@ -48,6 +48,11 @@
   .done[aria-pressed="true"] { border-color: var(--board-success); background: var(--board-success); color: var(--board-surface); }
   .done:disabled { cursor: default; }
 
+  /* The cover: the first three chores, open ones first, each with its done button; opened, all, each
+     name a button to change the chore, and the buttons to add. */
+  #first { flex: none; overflow: visible; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .add.quiet { font-weight: 400; color: var(--board-muted); }
   .by { color: var(--board-muted); font-size: var(--t-xs); margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -75,10 +80,10 @@
 
   @media (max-height: 300px) { .last, body:not(.is-empty) .add.quiet { display: none; } }
   @media (max-height: 200px) { .sub, .by { display: none; } .avatar { display: none; } .chore { grid-template-columns: minmax(0, 1fr) auto; } }
-  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg { display: none; } }
+  @media (max-height: 170px) { body:not(.is-empty) .foot, .empty span, .empty svg, .more { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
-    .top, ul, .foot { display: none; }
+    .top, ul, .foot, .more { display: none; }
     body:not(.is-empty) .tiny { display: block; }
   }
   /* Narrow tiles: no avatar, and the done button shows its tick alone (its name stays for screen readers). */
@@ -93,13 +98,15 @@
 <body>
 <div class="top"><span class="big" id="big"></span><span class="sub" id="sub"></span></div>
 <p class="tiny" id="tiny"></p>
-<ul class="t-fade" id="list" aria-label="{{t.chores}}"></ul>
+<ul class="t-cover" id="first" aria-label="{{t.chores}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.chores}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3h3"/><path d="M4 13a8 8 0 0 0 14.6 4.5M20 20v-3h-3"/></svg>
   <strong id="empty-title">{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
-<div class="foot">
+<div class="foot t-detail">
   <button class="add t-button" id="add-chore" type="button">{{t.addChore}}</button>
   <button class="add quiet t-button" id="add-person" type="button">{{t.addPerson}}</button>
   <span class="by" id="by" hidden></span>
@@ -155,6 +162,7 @@
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // chores the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -298,14 +306,15 @@
   const TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
-  function card(c, s, name) {
+  /** One chore; on the cover (`cover`) its name is no button: the done button is the cover's one action. */
+  function card(c, s, name, cover = false) {
     const li = el('li', `chore${s.done ? ' is-done' : ''}`);
     li.dataset.id = c.id;
     const avatar = el('span', 'avatar', initials(name(s.who)));
     avatar.setAttribute('aria-hidden', 'true');
     const info = el('div', 'info');
-    const title = el(board.readOnly ? 'span' : 'button', 'name', c.name);
-    if (!board.readOnly) {
+    const title = el(board.readOnly || cover ? 'span' : 'button', 'name', c.name);
+    if (title.tagName === 'BUTTON') {
       title.type = 'button';
       title.setAttribute('aria-label', fill(T.changeChore, { chore: c.name }));
       title.addEventListener('click', () => openChore(c));
@@ -352,8 +361,14 @@
     $('tiny').textContent = open.length ? open.map((r) => `${r.c.name}: ${name(r.s.who)}`).join(' · ') : T.allDone;
     const focused = document.activeElement?.closest?.('.chore')?.dataset.id;
     const focusedClass = document.activeElement?.className;
+    const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';
+    const first = [...open, ...rows.filter((r) => !open.includes(r))].slice(0, FIRST);
+    $('first').replaceChildren(...first.map((r) => card(r.c, r.s, name, true)));
+    $('first').hidden = chores.length === 0;
+    $('more').hidden = rows.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
     $('list').replaceChildren(...rows.map((r) => card(r.c, r.s, name)));
-    if (focused) $('list').querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${focusedClass === 'name' ? 'name' : 'done'}`)?.focus();
+    if (focused) $(focusedIn).querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${focusedClass === 'name' ? 'name' : 'done'}`)?.focus();
     $('list').hidden = chores.length === 0;
     $('add-chore').hidden = people.length === 0;
 

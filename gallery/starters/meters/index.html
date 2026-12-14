@@ -49,6 +49,8 @@
   .legend .l-now::before { width: 9px; height: 9px; border-radius: 2px; background: var(--board-accent); }
   .legend .l-before::before { width: 12px; height: 2px; border-radius: 1px; background: var(--board-fg); opacity: 0.55; }
 
+  /* The cover: the meters to choose from, this year's figure against the plan, and the chart; opened,
+     also how it is worked out, the legend, the last reading and the buttons to add and change. */
   .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .last { flex: 1; min-width: 0; color: var(--board-muted); }
   .add { flex: none; }
@@ -88,26 +90,26 @@
 <body>
 <div class="bar">
   <div class="tabs" id="tabs" role="tablist" aria-label="{{t.meters}}"></div>
-  <button class="icon" id="new-meter" type="button" aria-label="{{t.addMeter}}" title="{{t.addMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button class="icon" id="edit" type="button" aria-label="{{t.editMeter}}" title="{{t.editMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+  <button class="icon t-detail" id="new-meter" type="button" aria-label="{{t.addMeter}}" title="{{t.addMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="icon t-detail" id="edit" type="button" aria-label="{{t.editMeter}}" title="{{t.editMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 </div>
 <section id="view" role="tabpanel">
   <div class="headline"><span class="amount" id="amount">–</span><span class="label" id="label"></span></div>
   <div class="plan" id="plan"></div>
-  <div class="method" id="method"></div>
+  <div class="method t-detail" id="method"></div>
 </section>
 <div class="chart" id="chart">
   <svg id="svg" role="img"></svg>
   <div class="tip" id="tip" hidden></div>
 </div>
-<div class="legend" id="legend"><span class="l-now">{{t.thisYear}}</span><span class="l-before" id="legend-before">{{t.lastYear}}</span></div>
+<div class="legend t-detail" id="legend"><span class="l-now">{{t.thisYear}}</span><span class="l-before" id="legend-before">{{t.lastYear}}</span></div>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M8 5.5 7 3.5M16 5.5l1-2"/></svg>
   <strong id="empty-title"></strong>
   <span id="empty-text"></span>
-  <button class="add t-button" id="empty-add" type="button"></button>
+  <button class="add t-button t-detail" id="empty-add" type="button"></button>
 </div>
-<div class="foot" id="foot">
+<div class="foot t-detail" id="foot">
   <span class="last" id="last"></span>
   <button class="add t-button" id="add" type="button">{{t.addReading}}</button>
 </div>

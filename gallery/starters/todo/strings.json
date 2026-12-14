@@ -10,7 +10,9 @@
     "listEmpty": "This list is empty.",
     "deleteTask": "Delete {text}",
     "lastChangedBy": "Last changed by {name}",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "more": "+ {n} more",
+    "allDone": "All done"
   },
   "de": {
     "tasks": "Aufgaben",
@@ -23,6 +25,8 @@
     "listEmpty": "Diese Liste ist leer.",
     "deleteTask": "{text} löschen",
     "lastChangedBy": "Zuletzt geändert von {name}",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "more": "+ {n} weitere",
+    "allDone": "Alles erledigt"
   }
 }

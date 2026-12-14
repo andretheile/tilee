@@ -120,7 +120,7 @@ describe('the vocabulary starter on a board', () => {
     const long = 'die Nebenkostenabrechnung für das vergangene Kalenderjahr';
     const data = { cards: [{ id: 'a', front: long, back: 'the annual statement of service charges for last year, with what is still owed', box: 1, due: '2026-11-27' }] };
     const sizes = sizesFor({ w: 3, h: 4 });
-    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone } }, { locale: 'de-DE' });
+    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own, view: 'open' }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone, view: 'open' } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       for (const name of ['own', 'phone']) {

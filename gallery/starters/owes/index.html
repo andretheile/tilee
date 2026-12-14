@@ -54,6 +54,11 @@
   .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .paid { grid-column: 1 / -1; color: var(--board-muted); font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* The cover: who pays whom to settle up, the first three, each with its button to say it was paid;
+     opened, also the balances, the expenses and the buttons to add. */
+  :root[data-view='cover'] #transfers li:nth-child(n + 4) { display: none; }
+  .more { margin: 4px 0 0; font-size: var(--t-s); }
+
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .add.quiet { font-weight: 400; color: var(--board-muted); }
   .by { color: var(--board-muted); font-size: var(--t-xs); margin-left: auto; }
@@ -98,16 +103,16 @@
 </div>
 <p class="tiny" id="tiny"></p>
 <div class="scroll t-fade" id="scroll">
-  <section id="transfers-part"><h3 class="t-label">{{t.settleUp}}</h3><ul id="transfers" aria-label="{{t.settleUp}}"></ul></section>
-  <section id="balances-part"><h3 class="t-label">{{t.balances}}</h3><ul id="balances" aria-label="{{t.balances}}"></ul></section>
-  <section id="expenses-part"><h3 class="t-label">{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
+  <section id="transfers-part"><h3 class="t-label">{{t.settleUp}}</h3><ul id="transfers" aria-label="{{t.settleUp}}"></ul><p class="more t-cover t-muted" id="more" hidden></p></section>
+  <section id="balances-part" class="t-detail"><h3 class="t-label">{{t.balances}}</h3><ul id="balances" aria-label="{{t.balances}}"></ul></section>
+  <section id="expenses-part" class="t-detail"><h3 class="t-label">{{t.expenses}}</h3><ul id="expenses" aria-label="{{t.expenses}}"></ul></section>
 </div>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M3 19c0-3 2.2-5 5-5s5 2 5 5M13.5 19c.2-2.4 1.4-4 3.2-4 1.9 0 3.3 1.6 3.3 4"/></svg>
   <strong id="empty-title">{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
-<div class="foot">
+<div class="foot t-detail">
   <button class="add t-button" id="add-expense" type="button">{{t.addExpense}}</button>
   <button class="add quiet t-button" id="add-person" type="button">{{t.addPerson}}</button>
   <span class="by" id="by" hidden></span>
@@ -156,6 +161,7 @@
   // much as fits, and repeats: never more payments than people minus one.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // payments the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -322,6 +328,8 @@
     $('sub').textContent = expenses.length ? `${fill(T.spent, { amount: money(spent) })} · ${plural(T.expenseCount, expenses.length)}` : T.noExpenses;
     $('tiny').textContent = transfers.length ? `${name(transfers[0].from)} → ${name(transfers[0].to)} · ${money(transfers[0].amount)}` : T.allSquare;
 
+    $('more').hidden = transfers.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: transfers.length - FIRST });
     $('transfers').replaceChildren(...(transfers.length ? transfers.map((t) => transferRow(t, name)) : [el('li', 'square', T.nothingToSettle)]));
     const most = Math.max(1, ...[...balance.values()].map(Math.abs));
     $('balances').replaceChildren(...people.map((p) => balanceRow(p, balance.get(p.id), most)));

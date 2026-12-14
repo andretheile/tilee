@@ -54,6 +54,13 @@
   .heat i.on { background: var(--board-accent); }
   .heat i.later { background: none; }
 
+  /* The cover: the first three habits, those still open today first, each with today's button alone;
+     opened, every habit with its last seven days, each name a button to change it, and the button to add. */
+  #first { flex: none; overflow: visible; }
+  #first .heat { display: none; }
+  #first.grid, #first li.grid { grid-template-columns: minmax(0, 1fr) auto; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { display: flex; align-items: center; gap: 10px; }
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
@@ -77,10 +84,10 @@
     .head .heat { display: block; width: calc(var(--weeks, 12) * 10px - 2px); height: 0; }   /* columns of 8 px, 2 px apart */
   }
   /* Narrow tiles show fewer days, the oldest first to go, so that a habit's name keeps its room. */
-  @media (max-width: 420px) { .days > :nth-child(-n + 2) { display: none; } }
-  @media (max-width: 300px) { .days > :nth-child(-n + 4) { display: none; } }
+  @media (max-width: 420px) { #list .days > :nth-child(-n + 2), .head .days > :nth-child(-n + 2) { display: none; } }
+  @media (max-width: 300px) { #list .days > :nth-child(-n + 4), .head .days > :nth-child(-n + 4) { display: none; } }
   @media (max-height: 170px) {
-    ul, .head, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    ul, .more, .head, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
     body:not(.is-empty) .open { display: block; }
   }
   @media (max-height: 100px) { body { justify-content: center; gap: 2px; } .open, .foot { display: none !important; } }
@@ -89,15 +96,17 @@
 <body>
 <header class="top"><span class="score" id="score">–</span><span class="label" id="label"></span></header>
 <p class="open" id="open"></p>
-<div class="grid head" id="head" aria-hidden="true"></div>
-<ul class="t-fade" id="list" aria-label="{{t.habits}}"></ul>
+<ul class="t-cover" id="first" aria-label="{{t.habits}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="grid head t-detail" id="head" aria-hidden="true"></div>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.habits}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1.5 1 2 2 2 3 1-2 1-5 1-7z"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
-<div class="foot"><button class="add t-button" id="add" type="button">{{t.add}}</button></div>
+<div class="foot t-detail"><button class="add t-button" id="add" type="button">{{t.add}}</button></div>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
@@ -128,6 +137,7 @@
   /** The weeks the heat map shows: about two thirds of what the name and the days leave free. */
   const heatWeeks = () => Math.max(HEAT_WEEKS, Math.min(HEAT_MAX, Math.floor((document.body.clientWidth * 0.65 - 257) / 10)));
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // habits the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -249,15 +259,16 @@
     return { text: `${text} · ${week}`, long: `${long} · ${week}`, hot: s.n > 0 };
   }
 
-  function rowFor(h, day, days) {
+  /** One habit; on the cover (`cover`) its name is only to read and today is its one day. */
+  function rowFor(h, day, days, cover = false) {
     const li = document.createElement('li');
     li.className = 'grid t-row';
     const who = document.createElement('div');
     who.className = 'who';
-    const name = document.createElement(board.readOnly ? 'span' : 'button');
+    const name = document.createElement(board.readOnly || cover ? 'span' : 'button');
     name.className = 'name';
     name.textContent = h.name;
-    if (!board.readOnly) {
+    if (name.tagName === 'BUTTON') {
       name.type = 'button';
       name.dataset.id = h.id;
       name.title = T.change;
@@ -289,7 +300,7 @@
 
     const row = document.createElement('div');
     row.className = 'days';
-    for (const d of days) {
+    for (const d of cover ? [day] : days) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `day${d === day ? ' today' : ''}`;
@@ -338,10 +349,16 @@
 
     const focused = document.activeElement;
     const keep = focused && focused.closest && focused.closest('li') ? [focused.getAttribute('aria-label'), focused.dataset.id] : null;
+    const keptIn = focused?.closest?.('ul')?.id ?? 'list';
+    const first = [...list.filter((h) => !h.done.includes(day)), ...doneToday].slice(0, FIRST);
+    $('first').replaceChildren(...first.map((h) => rowFor(h, day, days, true)));
+    $('first').hidden = list.length === 0;
+    $('more').hidden = list.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: list.length - FIRST });
     $('list').replaceChildren(...list.map((h) => rowFor(h, day, days)));
     if (keep) {
       // Keep the focus on the button that had it, so that tapping on with the keyboard works.
-      const again = [...$('list').querySelectorAll('button')].find((b) => (keep[1] && b.dataset.id === keep[1]) || (keep[0] && b.getAttribute('aria-label') === keep[0]));
+      const again = [...$(keptIn).querySelectorAll('button')].find((b) => (keep[1] && b.dataset.id === keep[1]) || (keep[0] && b.getAttribute('aria-label') === keep[0]));
       again?.focus();
     }
     focusPending();

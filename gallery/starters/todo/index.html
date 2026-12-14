@@ -8,6 +8,14 @@
   body { display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: var(--board-gap, 16px); }
   .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .count { font-size: var(--t-s); }
+  /* The cover: how many are open, the first three, each ticked off with a press, and how many more;
+     opened, every task with its delete button, the field to add one and "Clear done". */
+  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
+  #first { flex: none; overflow: visible; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+  /* The one line of a frame at most 100 px high: how many are open, then what. */
+  .tiny { display: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny b { font-weight: 650; }
   .link { border: 0; padding: 0; background: none; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); }
   ul { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li { align-items: flex-start; }
@@ -34,20 +42,28 @@
   .by { font-size: var(--t-xs); }
   body.read-only .add, body.read-only .delete, body.read-only .link, body.read-only .by { display: none; }
   body.read-only .check { cursor: default; }
-  @media (max-height: 170px) { .bar, .by { display: none; } li { padding: 4px 0; } }
+  @media (max-height: 170px) { .bar, .by, .more { display: none; } li { padding: 4px 0; } }
   @media (max-height: 120px) { .add, #empty-hint { display: none; } }
+  @media (max-height: 100px) {
+    body { justify-content: center; }
+    ul { display: none; }
+    body:not(.is-empty) .tiny { display: block; }
+  }
 </style>
 </head>
 <body>
 <div class="bar" id="bar" hidden>
   <span class="count t-muted" id="count"></span>
-  <button class="link" id="clear" type="button" hidden></button>
+  <button class="link t-detail" id="clear" type="button" hidden></button>
 </div>
-<ul class="t-fade" id="list" aria-label="{{t.tasks}}"></ul>
+<p class="tiny" id="tiny"></p>
+<ul class="t-cover" id="first" aria-label="{{t.tasks}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.tasks}}"></ul>
 <div class="empty t-empty" id="empty" hidden><strong>{{t.nothingToDo}}</strong><span id="empty-hint">{{t.addBelow}}</span></div>
-<div class="by t-muted" id="by" hidden></div>
+<div class="by t-muted t-detail" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
-<form class="add" id="add" autocomplete="off">
+<form class="add t-detail" id="add" autocomplete="off">
   <input class="t-field" id="input" maxlength="200" placeholder="{{t.addTask}}" aria-label="{{t.newTask}}">
 </form>
 <script>
@@ -56,6 +72,7 @@
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // open tasks the cover shows; the opened tile shows them all
   const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   let stored = [];   // the list as the board last delivered it
@@ -81,7 +98,8 @@
   const remove = (id) => (list) => list.filter((i) => i.id !== id);
   const clearDone = (list) => list.filter((i) => !i.done);
 
-  function row(item) {
+  /** One task, ticked off with a press; with its delete button in the opened tile's list (`full`). */
+  function row(item, full = true) {
     const li = document.createElement('li');
     li.className = item.done ? 't-row done' : 't-row';
     const check = document.createElement('button');
@@ -102,15 +120,31 @@
     del.textContent = '×';
     del.setAttribute('aria-label', fill(T.deleteTask, { text: item.text }));
     del.addEventListener('click', () => change(remove(item.id)));
-    li.append(check, text, del);
+    li.append(check, text);
+    if (full) li.append(del);
     return li;
   }
 
   function render() {
     document.body.classList.toggle('read-only', board.readOnly === true);
-    $('list').replaceChildren(...items.map(row));
+    const focused = document.activeElement?.getAttribute('aria-label');
+    const focusedIn = document.activeElement?.closest?.('ul')?.id;
+    $('list').replaceChildren(...items.map((item) => row(item)));
     const done = items.filter((i) => i.done).length;
     const open = items.length - done;
+    const todo = items.filter((i) => !i.done);
+    $('first').replaceChildren(...todo.slice(0, FIRST).map((item) => row(item, false)));
+    $('more').hidden = todo.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: todo.length - FIRST });
+    if (focused && focusedIn) [...$(focusedIn).querySelectorAll('.check')].find((b) => b.getAttribute('aria-label') === focused)?.focus();
+    document.body.classList.toggle('is-empty', loaded && items.length === 0);
+    $('tiny').replaceChildren();
+    if (open) {
+      const b = document.createElement('b');
+      b.textContent = String(open);
+      $('tiny').append(b, ` · ${todo.map((i) => i.text).join(', ')}`);
+      $('tiny').title = fill(T.open, { n: open });
+    } else $('tiny').textContent = items.length ? T.allDone : '';
     $('bar').hidden = items.length === 0;
     $('count').textContent = fill(T.open, { n: open });
     $('clear').hidden = done === 0 || board.readOnly;

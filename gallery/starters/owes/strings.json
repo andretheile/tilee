@@ -39,7 +39,8 @@
     "needWhat": "Say what it was for.",
     "needAmount": "Enter an amount above zero.",
     "needSplit": "Tick at least one person.",
-    "needName": "Enter a name."
+    "needName": "Enter a name.",
+    "more": "+ {n} more"
   },
   "de": {
     "locale": "de-DE",
@@ -81,6 +82,7 @@
     "needWhat": "Schreib dazu, wofür es war.",
     "needAmount": "Trag einen Betrag über null ein.",
     "needSplit": "Kreuz mindestens eine Person an.",
-    "needName": "Trag einen Namen ein."
+    "needName": "Trag einen Namen ein.",
+    "more": "+ {n} weitere"
   }
 }

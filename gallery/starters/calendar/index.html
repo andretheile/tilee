@@ -42,6 +42,13 @@
   .event.all-day .when { color: var(--board-accent); font-weight: 600; }
   .nothing { color: var(--board-muted); font-size: var(--t-s); padding: 4px 0; }
 
+  /* The cover: the next three things from now on; opened, the whole agenda. */
+  .first { flex: none; list-style: none; margin: 0; padding: 0; }
+  .first .event { grid-template-columns: 5.2em minmax(0, 1fr); }
+  .first .until, .first .place, .first .cal { display: none; }
+  .first .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { flex: none; margin: 0; font-size: var(--t-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny { display: none; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 
@@ -70,11 +77,11 @@
     .event .cal { grid-column: 2; max-width: none; }
   }
   @media (max-height: 170px) {
-    .notes, .foot, .help { display: none; }
+    .notes, .foot, .help, .more { display: none; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; padding-top: 6px; padding-bottom: 6px; }
-    .top, .agenda, .empty { display: none; }
+    .top, .agenda, .empty, .first { display: none; }
     .tiny { display: block; }
   }
 </style>
@@ -82,22 +89,24 @@
 <body>
 <div class="top">
   <h2 class="today" id="today"></h2>
-  <button class="manage" id="manage" type="button" aria-label="{{t.calendars}}" title="{{t.calendars}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
+  <button class="manage t-detail" id="manage" type="button" aria-label="{{t.calendars}}" title="{{t.calendars}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
 </div>
 <ul class="notes" id="notes"></ul>
-<div class="agenda t-fade" id="agenda"></div>
+<ul class="first t-cover" id="first" aria-label="{{t.next}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="agenda t-fade t-detail" id="agenda"></div>
 <p class="tiny" id="tiny"></p>
 <div class="empty t-empty" id="empty" hidden>
   <strong id="empty-title">{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <ul class="help" id="help">
+  <ul class="help t-detail" id="help">
     <li><strong>{{t.helpGoogleName}}</strong> {{t.helpGoogle}}</li>
     <li><strong>{{t.helpOutlookName}}</strong> {{t.helpOutlook}}</li>
     <li><strong>{{t.helpCaldavName}}</strong> {{t.helpCaldav}}</li>
     <li><strong>{{t.helpIcloudName}}</strong> {{t.helpIcloud}}</li>
   </ul>
 </div>
-<p class="foot t-muted" id="foot"></p>
+<p class="foot t-muted t-detail" id="foot"></p>
 
 <form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.calendars}}</h2>
@@ -148,6 +157,7 @@
   };
   const NAME_MAX = 40;
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;           // things the cover shows; the opened tile shows the whole agenda
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -305,6 +315,13 @@
     }
     if (days.size === 1 && days.get(today).length === 0 && state.calendars.length) sections.push(el('p', 'nothing', T.nothingAhead));
     $('agenda').replaceChildren(...sections);
+
+    // The cover: the next three things from now on, with their day where it is not today.
+    const ahead = [...days.keys()].sort().flatMap((day) => days.get(day).filter((r) => !r.past).map((r) => (day === today ? r : { ...r, when: `${dayFmt({ weekday: 'short' }).format(asUtcDate(day))} ${r.when}` })));
+    $('first').replaceChildren(...(ahead.length ? ahead.slice(0, FIRST).map(rowFor) : [el('li', 'nothing', T.nothingAhead)]));
+    $('first').hidden = none;
+    $('more').hidden = ahead.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: ahead.length - FIRST });
 
     // The next thing, for the smallest tile.
     const next = (days.get(today) ?? []).find((r) => !r.past) ?? [...days.entries()].filter(([d]) => d > today).map(([, rows]) => rows[0])[0];
