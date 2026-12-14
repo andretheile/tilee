@@ -289,6 +289,8 @@ export interface TriggerOutcome {
   messageSaid?: unknown;
   /** The name a `library-take` gave the widget. */
   widget?: string;
+  /** The tile's facts a `library-update-check` answered. */
+  tile?: unknown;
   /** True when no answer came within the time limit. */
   timedOut?: boolean;
 }
@@ -1531,12 +1533,13 @@ export class MockHub {
       if (!pending) throw new ApiError(404, 'unknown_trigger', 'No pending trigger with this id');
       clearTimeout(pending.timer);
       user.pending.delete(id);
-      const extra = body as { messageSaid?: unknown; widget?: unknown };
+      const extra = body as { messageSaid?: unknown; widget?: unknown; tile?: unknown };
       const outcome: TriggerOutcome = {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
         // Only a library-take names the widget it made.
         ...(pending.trigger.type === 'library-take' && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);
       pending.resolve(outcome);

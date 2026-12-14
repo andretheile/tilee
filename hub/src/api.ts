@@ -71,6 +71,8 @@ import { ownSiteInfo, siteProblems } from './site-server.ts';
 import { tilePages } from './tile-libraries.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
+import { isHubNativeBoard } from './hub-board.ts';
+import { newerVersions } from './tile-updates.ts';
 
 const MAX_ERROR_REPORT_BYTES = 64 * 1024;
 /** What `GET /api/check` says of an error a published widget's page reported. */
@@ -216,6 +218,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const publishedWidgets = ctx.server ? ((await ctx.server.snapshots.get(user, 'published'))?.snapshot.widgets ?? {}) : {};
     // Where the tiles that run at a connector stand, by the published view.
     const atConnector = ctx.server ? await tileRunInfos(ctx.server, user) : new Map();
+    // The owner's working board in a workspace: whose tiles' sources have a newer version, one lookup per kind.
+    const updates = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? newerVersions(ctx.server, snapshot.widgets) : new Map<string, { to: number | null }>();
     const widgets: Record<string, WidgetInfo> = {};
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
@@ -245,6 +249,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         const { author } = whosePage(ctx, user, name, published);
         info.peopleOffer = author ? { author } : {};
       }
+      const update = updates.get(name);
+      if (update) info.update = update;
       widgets[name] = info;
     }
     // Widgets other users share, referenced as @owner/name.

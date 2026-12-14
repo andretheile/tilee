@@ -1,5 +1,6 @@
 // The hub's workspace API, seen from the runner.
 
+import type { TileFacts } from '@tilee/rules/taken';
 import type { Said } from './said.ts';
 import type { Handover } from './handover.ts';
 import type { AgentState, ErrorKind } from './agents/types.ts';
@@ -65,8 +66,10 @@ export interface TriggerResult {
   ok: boolean;
   message: string;
   messageSaid?: Said;
-  /** `library-take` only: the name the taken widget got. */
+  /** `library-take` and `library-update` only: the name the taken widget got, or the one updated. */
   widget?: string;
+  /** `library-update-check` only: the tile's facts as it is now. */
+  tile?: TileFacts;
 }
 
 /** The body of `POST /api/workspace/logins/:login/steps` is one step of a guided sign-in. */

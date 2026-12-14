@@ -436,27 +436,32 @@ export class ProjectHub {
    * the trigger `project-apply`, as their yes to any request is. Refused, with a sentence, when
    * another project of that name stands in the way (never renamed, never replaced), when a request
    * for that name waits or is being carried out, when there is no free place, and within the limits
-   * of requests.
+   * of requests. With `update`, for an update of a tile that runs the project: a project of packages
+   * of that name with the same main package is updated to the part, as the person's yes to an update
+   * request is.
    */
-  takeRequest(user: string, part: EntryProjectPart, origin: TakeOrigin): { ok: true; kind: 'there' } | { ok: true; kind: 'requested'; id: string } | Refused {
+  takeRequest(user: string, part: EntryProjectPart, origin: TakeOrigin, options: { update?: boolean } = {}): { ok: true; kind: 'there' } | { ok: true; kind: 'requested'; id: string } | Refused {
     const now = this.#now();
     this.#expire(user);
     const records = this.#records(user);
     const record = records.find((r) => r.name === part.name);
     if (record) {
       if (record.source === 'packages' && record.lock_sha256 === part.lockSha256 && sameHosts(parse<string[]>(record.hosts, []), part.hosts)) return { ok: true, kind: 'there' };
-      return {
-        ok: false,
-        status: 409,
-        code: 'project_in_the_way',
-        message: `Your workspace has a project named ${part.name} already, ${record.source === 'packages' ? 'with other packages or other hosts' : 'from a repository'}. Remove it in Settings, Projects, or ask the builder to change it, then take the tile again.`,
-      };
+      const updates = options.update === true && record.source === 'packages' && record.package !== null && packageKey(record.package) === packageKey(part.package);
+      if (!updates) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'project_in_the_way',
+          message: `Your workspace has a project named ${part.name} already, ${record.source === 'packages' ? 'with other packages or other hosts' : 'from a repository'}. Remove it in Settings, Projects, or ask the builder to change it, then take the tile again.`,
+        };
+      }
     }
     if (this.#db.prepare("SELECT 1 FROM project_requests WHERE user_id = ? AND name = ? AND status IN ('pending', 'applying')").get(user, part.name)) {
       return { ok: false, status: 409, code: 'project_in_the_way', message: `A request for a project named ${part.name} waits in Settings, Projects. Answer it there first, then take the tile again.` };
     }
     const pendingAdds = this.#db.prepare("SELECT COUNT(*) AS n FROM project_requests WHERE user_id = ? AND kind = 'add' AND status IN ('pending', 'applying')").get(user) as { n: number };
-    if (records.length + pendingAdds.n >= PROJECT_SLOTS) {
+    if (!record && records.length + pendingAdds.n >= PROJECT_SLOTS) {
       return { ok: false, status: 409, code: 'too_many_projects', message: `Your workspace holds at most ${PROJECT_SLOTS} projects, those waiting for a yes included, and has no free place for this tile's. Remove one in Settings, Projects, then take the tile again.` };
     }
     const recent = (this.#sent.get(user) ?? []).filter((t) => t > now - HOUR);
@@ -465,21 +470,23 @@ export class ProjectHub {
     const main = mainOf(packages, part.package);
     if (!main || lockSha256(part.lock) !== part.lockSha256) return { ok: false, status: 409, code: 'request_unreadable', message: 'The project of this tile cannot be read; nothing was taken.' };
     const id = randomUUID();
-    const body = { package: main.name, version: main.version, packages: versions(packages), lock: part.lock, hosts: part.hosts, purpose: part.purpose, take: origin };
+    const kind = record ? 'update' : 'add';
+    const from = record ? record.lock_sha256 : null;
+    const body = { package: main.name, version: main.version, packages: versions(packages), lock: part.lock, hosts: part.hosts, purpose: part.purpose, take: origin, ...(record ? { changes: packageChanges(lockedPackages(record.lock), packages) } : {}) };
     // Answered by the person in this moment: the row is being carried out from the start.
     this.#db
-      .prepare("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, from_lock_sha256, body, status, requested_at, answered_at) VALUES (?, ?, 'add', ?, 'packages', ?, NULL, ?, 'applying', ?, ?)")
-      .run(id, user, part.name, part.lockSha256, JSON.stringify(body), now, now);
+      .prepare("INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, from_lock_sha256, body, status, requested_at, answered_at) VALUES (?, ?, ?, ?, 'packages', ?, ?, ?, 'applying', ?, ?)")
+      .run(id, user, kind, part.name, part.lockSha256, from, JSON.stringify(body), now, now);
     const sent = this.#triggers.push(user, {
       type: 'project-apply',
       source: 'packages',
       id,
-      kind: 'add',
+      kind,
       name: part.name,
       package: main.name,
       lock: part.lock,
       lockSha256: part.lockSha256,
-      fromLockSha256: null,
+      fromLockSha256: from,
       hosts: part.hosts,
       purpose: part.purpose,
     });
@@ -595,7 +602,8 @@ export class ProjectHub {
     const body = parse<Record<string, unknown>>(row.body, {});
     const now = this.#now();
     const reason = message ? message.replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, MESSAGE_MAX) : null;
-    const take = row.source === 'packages' && row.kind === 'add' && body.take && typeof body.take === 'object' ? (body.take as Partial<TakeOrigin>) : null;
+    // A take's or an update's request: the one that waits for it goes on.
+    const take = row.source === 'packages' && body.take && typeof body.take === 'object' ? (body.take as Partial<TakeOrigin>) : null;
     transaction(this.#db, () => {
       this.#db.prepare('UPDATE project_requests SET status = ?, message = ?, answered_at = ? WHERE id = ? AND user_id = ?').run(ok ? 'applied' : 'failed', reason, now, id, user);
       if (!ok) return;
@@ -636,9 +644,9 @@ export class ProjectHub {
     this.#publish(user);
     if (take) {
       // A take waits for this; when none does any more (it gave up, or the hub started again),
-      // the project it made for it is taken away again.
+      // the project it made for it is taken away again. One an update changed stays as it is now.
       const heard = this.#doneListener?.(user, id, ok, reason) ?? { waited: false };
-      if (ok && !heard.waited) this.remove(user, row.name);
+      if (ok && !heard.waited && row.kind === 'add') this.remove(user, row.name);
     }
     return true;
   }

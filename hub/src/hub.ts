@@ -304,9 +304,13 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'sleep':
           parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
           return;
-        // A take stores the example as the copy's first data, then tells the page.
+        // A take stores the example as the copy's first data, then tells the page; an update tells it.
         case 'library-take':
+        case 'library-update':
           parts.takes.answered(user, outcome);
+          return;
+        // The update's dialog waits for this answer itself (library-api.ts).
+        case 'library-update-check':
           return;
         // The mailbox's paths wait for the answer and give it to the page; other pages hear that it changed.
         case 'mail-set':
