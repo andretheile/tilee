@@ -2,9 +2,10 @@
 // it signs in with the handle and the password (POST /api/session), and at load asks what the board
 // asks (the board, then the event stream, the account, the assets, the shares, the agents, the
 // connections, the jobs and the onboarding), then for every tile its document from the second
-// listener and its data, and the query tile's query. It asks for its notices when it opens and again
-// after each `notices` event, one request at a time, as the bell does. Each page comes from an address of its own,
-// which the trusted proxy (the command) puts into X-Forwarded-For.
+// listener and its data, and the query tile's query. It asks for its notices when it opens and, after
+// each `notices` event, after a random wait of up to NOTICES_SPREAD_MS, one request at a time, as the
+// bell does. Each page comes from an address of its own, which the trusted proxy (the command) puts
+// into X-Forwarded-For.
 //
 // While a stage is active, it does what a person does at the board, at the rate it is given:
 // reads and writes a tile's data, visits the tile its neighbour shares with it (the list of shared
@@ -19,6 +20,8 @@ import { failureOf } from './stats.mjs';
 const ENDED = new Set(['done', 'failed', 'cancelled']);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const SEARCH_WORDS = ['birthday', 'list', 'money', 'week', 'reading', 'chores', 'contract', 'habit'];
+/** The page's wait after a `notices` event: random, up to this long (NOTICES_SPREAD_MS in shell/src/client.ts). */
+const NOTICES_SPREAD_MS = 3000;
 
 export class StandInPage {
   /**
@@ -32,11 +35,16 @@ export class StandInPage {
     this.writes = 0;
     this.chatsOpen = 0;
     this.closed = false;
-    /** The notices: a request going, and whether an event came while it went. */
+    /** The notices: a request going, whether an event came while it went, and the wait after an event. */
     this.noticesGoing = null;
     this.noticesAgain = false;
+    this.noticesSoon = null;
     this.noticesListener = (event) => {
-      if (event === 'notices') void this.notices();
+      if (event !== 'notices' || this.noticesSoon) return;
+      this.noticesSoon = setTimeout(() => {
+        this.noticesSoon = null;
+        void this.notices();
+      }, Math.random() * NOTICES_SPREAD_MS);
     };
   }
 
@@ -173,6 +181,7 @@ export class StandInPage {
 
   close() {
     this.closed = true;
+    clearTimeout(this.noticesSoon);
     this.hub.listeners.delete(this.noticesListener);
     this.hub.closeEvents();
   }
