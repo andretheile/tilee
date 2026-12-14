@@ -374,17 +374,17 @@ test('a press aimed at the dock is the dock\'s, never a tile\'s, also while the 
   expect(pressed).toBeGreaterThan(0);
 });
 
-// --- the dock and a bundle: in tabs and in an opened topic ------------------------
+// --- the dock and an open folder ----------------------------------------------------
 
-/** Alice shares her note; Bob has it as a sub-tile of his own main tile, shown as `mode`. */
-async function bundled(world: World, mode: 'tabs' | 'drill') {
-  const ref = await aliceSharesNote(world, `bundle-alice-${mode}-`);
-  const bob = await world.user(`bundle-bob-${mode}-`, {
+/** Alice shares her note; Bob has it in a folder of his own board, "Plan", opened at its address. */
+async function inFolder(world: World) {
+  const ref = await aliceSharesNote(world, 'folder-alice-');
+  const bob = await world.user('folder-bob-', {
     name: 'Bob',
     files: () => {
       const base = boardFiles(1);
       const board = JSON.parse(base['board.json']!) as { pinned: object[] };
-      board.pinned = [{ widget: 'echo', x: 4, y: 0, w: 4, h: 3, subMode: mode, groupTitle: 'Plan', subTiles: [{ widget: ref, x: 0, y: 0, w: 4, h: 3 }] }];
+      board.pinned = [{ folder: 'plan', groupTitle: 'Plan', x: 4, y: 0, w: 4, h: 3, subTiles: [{ widget: ref, x: 0, y: 0, w: 4, h: 3 }] }];
       return { ...base, 'board.json': JSON.stringify(board) };
     },
   });
@@ -392,6 +392,8 @@ async function bundled(world: World, mode: 'tabs' | 'drill') {
   const page = bob.page;
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
+  await page.locator('.cell[data-folder="plan"]').getByRole('button', { name: 'Open Plan', exact: true }).click();
+  await expect(page.locator('.board-title')).toHaveText('Plan');
   return { page, ref };
 }
 
@@ -426,37 +428,16 @@ async function dockAgainst(page: Page, tile: Locator) {
   }
 }
 
-test('in a main tile shown as tabs, the dock lies neither over "Press to use" of another account\'s sub-tile nor over the tab strip, and a press at it stays its own', async ({ world }) => {
-  const { page } = await bundled(world, 'tabs');
-  const cell = page.locator('.cell[data-tab-strip]');
-  await cell.getByRole('tab', { name: 'Note' }).click();
-  const tile = cell.locator('.tile-bundle-panel > .tile');
-  await expect(tile.locator('iframe')).toHaveCount(1);
-  await expect(tile.getByRole('button', { name: /^Press to use: / })).toBeVisible();
-  await dockAgainst(page, tile);
-  // The tab strip's controls reached with the keyboard are scrolled clear of the dock, on a low screen too.
-  await page.setViewportSize({ width: 1280, height: 420 });
-  const dock = page.getByRole('navigation', { name: 'Board controls' });
-  for (const tab of await cell.getByRole('tab').all()) {
-    await tab.focus();
-    const t = (await tab.boundingBox())!;
-    const d = (await dock.boundingBox())!;
-    expect(t.y + t.height <= d.y || t.y >= d.y + d.height || t.x + t.width <= d.x || t.x >= d.x + d.width, await tab.textContent() ?? '').toBe(true);
-    expect(await uncovered(page, tab)).toEqual([]);
-  }
-});
-
-test('in a topic opened as a board of its own, the dock lies neither over its header nor over "Press to use" of another account\'s sub-tile, and a press at it stays its own', async ({ world }) => {
-  const { page } = await bundled(world, 'drill');
-  await page.getByRole('button', { name: 'Open topic “Plan” with 1 sub-tile' }).click();
-  await expect(page.locator('.subboard-title')).toHaveText('Plan');
-  // The topic's header: nothing of the dock over it, on a wide and on a low screen.
+test('in an open folder, the dock lies neither over its head nor over "Press to use" of another account\'s tile in it, and a press at it stays its own', async ({ world }) => {
+  const { page } = await inFolder(world);
+  // The folder's head: nothing of the dock over the way back or the name, on a wide and on a low screen.
   for (const height of [900, 420]) {
     await page.setViewportSize({ width: 1280, height });
-    expect(await uncovered(page, page.locator('.subboard-bar'))).toEqual([]);
+    expect(await uncovered(page, page.locator('.folder-back'))).toEqual([]);
+    expect(await uncovered(page, page.locator('.board-title'))).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  const tile = page.locator('.subboard-subs .tile').first();
+  const tile = page.locator('.zone-pinned .tile').first();
   await expect(tile.getByRole('button', { name: /^Press to use: / })).toBeVisible();
   await dockAgainst(page, tile);
 });

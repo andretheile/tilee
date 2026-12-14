@@ -34,6 +34,10 @@ import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 
 export type Files = Record<string, string>;
 
+/** An entry of board.json's `pinned`: a tile (`widget`), or a folder of tiles (`folder` and `subTiles`). */
+export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number };
+export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; subTiles?: PinnedTile[] };
+
 interface FakeCommit {
   sha: string;
   message: string;
@@ -157,7 +161,7 @@ export interface Trigger {
   probe?: string;
   probeRedirect?: string;
   /** `board-edit`: the new pinned list, or the new theme. */
-  layout?: { pinned: { widget: string; x: number; y: number; w: number; h: number; groupTitle?: string; subMode?: 'drill' | 'tabs'; subTiles?: { widget: string; x: number; y: number; w: number; h: number }[] }[] };
+  layout?: { pinned: PinnedEntry[] };
   theme?: Record<string, unknown>;
   /** `board-edit`: the page's own arrangement, or null to drop it. */
   page?: { pinned: { widget: string; x: number; y: number; w: number; h: number }[] } | null;
@@ -938,9 +942,9 @@ export class FakeRunner {
     for (const [p, text] of Object.entries(version.files)) if (inFolder(p)) files[p] = text;
     const removed = !Object.keys(head.files).some(inFolder);
     if (removed) {
-      const board = JSON.parse(files['board.json'] ?? '{}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
+      const board = JSON.parse(files['board.json'] ?? '{}') as { pinned?: PinnedEntry[] };
       const pinned = board.pinned ?? [];
-      if (!pinned.some((t) => t.widget === name)) {
+      if (!pinned.some((t) => t.widget === name || t.subTiles?.some((s) => s.widget === name))) {
         const size = (JSON.parse(version.files[`widgets/${name}/widget.json`] ?? '{}') as { size?: { w: number; h: number } }).size ?? { w: 4, h: 3 };
         let spot = { x: 0, y: 0 };
         search: for (let y = 0; ; y++) {
@@ -1263,9 +1267,9 @@ export class FakeRunner {
       }
     };
     const place = (next: Files, widget: string, size: { w: number; h: number }) => {
-      const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
+      const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: PinnedEntry[] };
       const pinned = board.pinned ?? [];
-      if (pinned.some((t) => t.widget === widget)) return;
+      if (pinned.some((t) => t.widget === widget || t.subTiles?.some((s) => s.widget === widget))) return;
       search: for (let y = 0; ; y++) {
         for (let x = 0; x + size.w <= 12; x++) {
           if (!pinned.some((t) => x < t.x + t.w && t.x < x + size.w && y < t.y + t.h && t.y < y + size.h)) {
@@ -1325,7 +1329,8 @@ export class FakeRunner {
     this.#stream = controller;
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
-        headers: { authorization: `Bearer ${this.token}` },
+        // As the real runner says it: it knows folders (runner/src/hub.ts).
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
