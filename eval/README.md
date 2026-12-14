@@ -2,6 +2,8 @@
 
 `eval/` measures how well an agent with a model does Tilee's two jobs, on a hub you run: as the **builder** (build a tile, change one) and as the **assistant** (change a tile's data, answer questions about it). It drives the hub over HTTP as a signed-in account, the way the page does, so it works against any hub and any workspace, on a server or on a person's own computer. Every task is fixed and checked by a program; every run writes a result file, and one command puts the result files side by side.
 
+Beside it, `load.mjs` measures the hub itself under many accounts: see [The hub under load](#the-hub-under-load).
+
 ## What it measures, and what not
 
 - **Whether the result is right**, by checks a program makes: the tile's data after the run (these items gone, those still there, the date in the data), the published board (a new tile, placed, no new problems), and, where language is involved, words in the answer (it names these people and not those). No model judges anything.
@@ -110,4 +112,56 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`). It needs no hub.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `sleep`), which needs the built hub (`pnpm build`) and takes about three minutes.
+
+## The hub under load
+
+`load.mjs` answers whether one hub carries many accounts, of which some are active at once, and where it gives way first. It starts **a hub of its own**: the built hub (`hub/dist`) as a child process on 127.0.0.1, with a data folder in the system's temporary folder, and it ends that process and removes the folder when it is done, also after a failure or Ctrl-C. It takes no address of a hub to aim at, and there is no way to give it one: it is a measurement of the hub's code on a machine, not a tool to load someone's server.
+
+Nothing in the hub is changed or switched for it. The stand-ins come in through the paths a runner and a browser take, with the hub's limits as they are. The command is the hub's trusted proxy (`TRUSTED_PROXIES=127.0.0.1`) and gives each stand-in an address of its own in `X-Forwarded-For`, as the proxy in front of a server gives each visitor theirs; otherwise the limit of sign-ins per address would refuse the pages. A small module loaded into the hub's process (`load/observer.mjs`) measures what the hub measures itself, how late a timer due every 10 ms fires, once a second, so that each stage has its own numbers: the hub's own report looks back over 10 minutes.
+
+### What it measures, and what not
+
+- **Seeding**: N made-up accounts (`person00001`, … at `example.org`), each a person with a workspace the server runs, a workspace token, and a board of a few gallery starters with their example data (`load/board.mjs`); the accounts whose runner connects also have a small tile with a database query. The accounts are written with the hub's own store classes before the hub starts (an invitation and its acceptance each, as the admin command and the invitation form do); the boards, histories and data through the hub as each account's runner uploads them; one shared tile per account (to its neighbour, through a list, to edit) as the sharing dialog does. Skipped compared with a real registration: the mails, a scrypt hash per password (the accounts share one password, hashed once), the onboarding, the provisioner's job that makes a container, the agents' sign-ins, and git (the history is one commit). Seeding then waits for the hub's collector to share the uploaded boards into its store of files (a minute after the hub's start), so that the stages start from a data folder as a hub that has run a while leaves it.
+- **Stand-in runners** (`load/runner.mjs`) hold the trigger stream and, at every connect, send what a real runner sends then (both boards, the history, the lists of tile runs, sites and offers, the refresh status, the agents with one signed in, the secrets' names and key, the projects, the database's usage, and they read their refresh status, projects and agents' access). They answer every trigger: a chat run is played from a recorded stream of a real agent CLI (`runner/test/fixtures/streams/claude-session.jsonl`) through the runner's own parser, over `--run-seconds`, its events delivered at most every 300 ms as the runner does; a query gets canned rows. They leave out everything a workspace does on its own: refresh scripts, jobs, git, the agent's own processes and their `bin/board` calls, sites and projects.
+- **Stand-in pages** (`load/page.mjs`) sign in with handle and password, load what the board loads (the board, the event stream, the account, assets, shares, agents, connections, jobs, onboarding, every tile's document from the second listener and its data, the query), and in the active stages read and write tiles' data, visit the tile their neighbour shares, ask the query, search by words (there is no embedding service, so the hub searches by words), and send the assistant messages whose run's end they wait for on their event stream. They run no tile's code, load no page script or style, and keep no cache.
+- **Not measured**: the workspaces. A container's memory and an agent's processes are what a server runs out of first, and this benchmark has none. Nor the proxy, TLS or a network: everything runs on one machine, over loopback, and the stand-ins share the machine's processors with the hub. Mail, Telegram, the embedding service, galleries with an address and a tile's libraries are not set up.
+
+### The stages
+
+Each runs for `--seconds` (60 by default) in one hub, in this order, each adding to the one before:
+
+| Stage | What happens |
+| --- | --- |
+| `start` | The hub is started three times with the N accounts, and three times with 10 accounts seeded alike: the time from its start to its first answer |
+| `idle` | Nobody connected: what the hub costs doing nothing |
+| `connected` | The runners connect, then the pages sign in and load (half of them of accounts whose runner is connected), then nothing but what they do by themselves |
+| `active` | Each page does `--rate` actions a second (0.1 by default: 40 % reads, 25 % writes, 15 % visits to a shared tile, 10 % queries, 10 % searches), and one page in ten starts a chat a minute |
+| `ramp` | The reads, writes and visits are doubled every `--seconds`, until the main loop's 99th of 100 is over 100 ms, more than 1 % of requests fail or are refused, the benchmark itself cannot keep the pace, or `--ramp-ceiling` (512) is reached. Queries and searches stay as they were: the hub limits them per account and minute |
+| `sleep` | The stand-in provisioner of the hub's tests (`hub/test/stand-in-provisioner.ts`) says it starts and stops the runners' workspaces; their pages close; once they fell asleep (a minute after the last page, as `SLEEP_AFTER=1` says; the hub asks only runners connected for two minutes), a quarter of them is visited, which wakes them, and each sends a chat message |
+
+### Running it
+
+```sh
+pnpm build
+node eval/load.mjs run                                  # 1,000 accounts, 100 runners, 100 pages, 60 s a stage
+node eval/load.mjs run --accounts 5000 --label "5000 accounts"
+node eval/load.mjs run --accounts 200 --runners 20 --pages 20 --seconds 15 --stage start --stage idle
+node eval/load.mjs table                                # every file in eval/load/results/
+```
+
+`--accounts`, `--runners`, `--pages` and `--seconds` set the size; `--stage <name>` (repeatable) picks stages (the order stays); `--rate`, `--tiles` (starters per board), `--run-seconds` (a chat run's length) and `--ramp-ceiling` the rest; `--label` names the run; `--out` puts the result elsewhere. A full run with the defaults takes 15 to 25 minutes, most of it the stages' minutes, and uses the machine's processors fully in the ramp. Run it on a machine that does nothing else.
+
+### Reading it
+
+Each run writes `eval/load/results/<date>-<label>.json`; `node eval/load.mjs table` prints every result as a table and writes it to `eval/LOAD.md`, with the requests of each run's active stage by kind. Per stage:
+
+- **Main loop**: how late a timer due every 10 ms fired, median, 99th of 100 and longest, in milliseconds. One request that holds the loop for 100 ms makes everything else wait as long; the 99th is what people feel. A median of about 2 ms is what the timer itself costs on macOS and nothing of the hub's.
+- **Memory**: the hub's whole process (its workers included) at the stage's start and end, and the most; also its heap at the end in the JSON. macOS compresses memory a process does not touch, which lowers the resident size of a quiet hub; compare memory between stages of one run rather than between machines.
+- **Processor**: the share of one core the hub used over the stage, its workers included.
+- **Requests**, per kind (`page.board`, `page.data-put`, `runner.snapshot`, `chat.run`, …): how many, median, 95th, 99th, longest, and the failures by status and code. A 429 or a 503 `busy` is a refusal of the hub's to come back later (counted as `refused`); every other failure is one too many.
+- **The hub's own report** (`load.json`) at the stage's end, as `hub admin load` shows it: its loop over the last 10 minutes, its streams, runners, waiting triggers and work per kind, and in `peaks` the most of these seen during the stage.
+- **Sizes**: `hub.sqlite` with its log, and the whole data folder.
+- **The benchmark's own loop**: when it is late, the benchmark set the pace, not the hub.
+
+The numbers compare only between runs on the same machine: the stand-ins share its processors with the hub, and a laptop is not the server. The JSON names the machine (processor, cores, memory, operating system, Node's version) and the commit; it names no person and no address.
