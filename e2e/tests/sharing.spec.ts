@@ -16,7 +16,7 @@ import {
   WRITER_HTML,
   type World,
 } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { chooseInMore, openSetting } from '../support/menu.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
 
@@ -101,7 +101,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Family');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /^Shared with Family\./);
   await expect(alice.page.locator(`${pinned('version')} .share-badge`)).toHaveCount(0);
 
   // Bob's board follows without a reload: the tile is live, with Alice's name in its title bar.
@@ -142,7 +142,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(writer.locator('#value')).not.toHaveText('none');
 
   // "Shared with me", grouped by owner, live as well.
-  await bob.page.getByRole('link', { name: /^Shared with me/ }).click();
+  await chooseInMore(bob.page, /^Shared with me/);
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
   await expect(group.locator('.owner-handle')).toHaveText(`@${alice.handle}`);
   await expect(group.locator('.tile')).toHaveCount(2);
@@ -191,7 +191,7 @@ test('a member can leave a list, and the share ends for them at once', async ({ 
   await alice.page.locator('.back-link').click();
   const dialog = await openShareDialog(alice.page, 'echo', 'Echo');
   await dialog.getByRole('checkbox', { name: /Friends/ }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Friends');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /^Shared with Friends/);
 
   await bob.page.goto('/lists');
   const row = bob.page.locator('.row[data-list="Friends"]');
@@ -215,7 +215,7 @@ test('a public link works without a session, follows the widget live, and stops 
   const input = dialog.getByRole('textbox', { name: 'Public link' });
   await expect(input).toHaveValue(/\/p\/[A-Za-z0-9_-]{43}$/);
   const url = await input.inputValue();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Public link');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /anyone with the public link/);
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   // A browser that has never signed in.
@@ -259,7 +259,7 @@ test('sharing works at phone width', async ({ world }) => {
   const box = await dialog.boundingBox();
   expect(box?.width).toBeLessThanOrEqual(phone.width);
   await dialog.getByRole('checkbox', { name: 'Everyone on this server' }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Everyone');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone on this server/);
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   const bob = await world.user('bob', { name: 'Bob Example', viewport: phone });

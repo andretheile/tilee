@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, openSetting, openSettings } from '../support/menu.ts';
+import { boardHistory, chooseInMore, openSetting, openSettings } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -201,6 +201,11 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   expect((await api(page, 'PUT', `/api/lists/${one}/members/${friend.handle}`)).status).toBe(200);
   for (const handle of [friend.handle, other.handle]) expect((await api(page, 'PUT', `/api/lists/${two}/members/${handle}`)).status).toBe(200);
 
+  // The tiles' data near its limit, so that the settings say how much it takes: the hub's answer, changed on its way.
+  await page.route('**/api/me/storage', async (route) => {
+    const answer = (await (await route.fetch()).json()) as object;
+    await route.fulfill({ json: { ...answer, used: Math.round(8.5 * 1024 * 1024), limit: 10 * 1024 * 1024 } });
+  });
   const look = async () => {
     await page.goto('/');
     const date = (await page.locator('.board-date').textContent()) ?? '';
@@ -225,7 +230,7 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   const german = await look();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   expect(german.date).toMatch(/^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d{1,2}\. (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)$/);
-  // "0,1 MB" of "200 MB": a decimal comma, in the catalog's sentence.
+  // "8,5 MB" of "10 MB": a decimal comma, in the catalog's sentence.
   const sizes = /(\d+,\d MB)\D+(\d+ MB)$/.exec(german.storage);
   expect(sizes, german.storage).not.toBeNull();
   expect(german.storage).toBe(G('Tile data: {used} of {limit}', { used: sizes![1]!, limit: sizes![2]! }));
@@ -342,11 +347,11 @@ for (const width of WIDTHS) {
       }
 
       // The published board, with its banner.
-      await page.locator('.unpublished').click();
+      await chooseInMore(page, G('View published'));
       await expect(page.getByRole('button', { name: G('Back to your draft') })).toBeVisible();
       await expectFits(page, 'published board');
       await page.getByRole('button', { name: G('Back to your draft') }).click();
-      await expect(page.locator('.unpublished')).toBeVisible();
+      await expect(page.getByRole('button', { name: G('Back to your draft') })).toHaveCount(0);
 
       // The account menu.
       await page.getByRole('button', { name: G('Account: {name}', { name }) }).click();
@@ -417,8 +422,14 @@ for (const width of WIDTHS) {
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
 
       // Sharing a widget.
-      await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
-      await page.getByRole('button', { name: G('Share {title}', { title: 'Echo' }) }).click();
+      // Without hover, the tile's bar holds its menu alone, and Share is in it.
+      if (width.touch) {
+        await page.locator('[data-zone="pinned"][data-widget="echo"] .tile-menu-button').click();
+        await page.getByRole('menu', { name: G('More for {title}', { title: 'Echo' }) }).getByRole('menuitem', { name: G('Share') }).click();
+      } else {
+        await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
+        await page.getByRole('button', { name: G('Share {title}', { title: 'Echo' }) }).click();
+      }
       const share = page.getByRole('dialog', { name: G('Share “{title}”', { title: 'Echo' }) });
       await expect(share).toBeVisible();
       await done('share');
@@ -430,7 +441,7 @@ for (const width of WIDTHS) {
 
       // Arranging, at desktop width only (a phone has no arranging).
       if (width.name === 'desktop') {
-        await page.getByRole('button', { name: G('Arrange') }).click();
+        await chooseInMore(page, G('Arrange'));
         await expect(page.locator('main[data-arranging]')).toBeVisible();
         await done('arrange');
         await page.keyboard.press('Escape');

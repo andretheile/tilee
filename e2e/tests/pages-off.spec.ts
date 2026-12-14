@@ -6,7 +6,7 @@ import { expect, test } from '../support/browser.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from '../support/server.ts';
-import { openSetting, settingsEntry } from '../support/menu.ts';
+import { chooseInMore, openSetting, settingsEntry } from '../support/menu.ts';
 
 test('with pages off, nothing offers a page, and every page address has none', async ({ browser }) => {
   const { hub, stop } = await startServerHub({ PAGES: 'off' });
@@ -47,7 +47,7 @@ test('with pages off, nothing offers a page, and every page address has none', a
     await page.getByRole('button', { name: 'Done' }).click();
 
     // Arranging is for the board only.
-    await page.getByRole('button', { name: 'Arrange' }).click();
+    await chooseInMore(page, 'Arrange');
     await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Page' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Done' }).click();

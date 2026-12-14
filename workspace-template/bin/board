@@ -1784,8 +1784,8 @@ function requireOwnWidget(name, option) {
  * on the board page.
  */
 const WAITING = (r) => isObj(r) && r.approved === false;
-const PROPOSAL = 'It is a proposal: it does not run until the user allows it on the board page (routines panel, or the card ' +
-  'under your answer). Tell the user in your answer that they have to allow it.';
+const PROPOSAL = 'It is a proposal: it does not run until the user allows it on the board page. The board shows it as a card ' +
+  'under your answer, with when it runs, what it does and the button to allow it: do not repeat that in your answer.';
 
 /** What a routine keeps current, what it may write, and what still waits for the user. */
 function routineWidgetLines(r) {

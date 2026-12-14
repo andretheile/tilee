@@ -472,8 +472,10 @@ test('a widget of a workspace without a database says so with a clear code, and 
 
 test('the settings show the tables with their columns and sizes, and the allowance; over it, a calm warning', async ({ world }) => {
   const { page, runner } = await ready(world, 'dbv');
+  // Far from the allowance, the settings' list says nothing of it; the Database entry does.
   await openSettings(page);
-  await expect(page.getByTestId('workspace-usage')).toHaveText('Files and database: 508 MB of 8 GB');
+  await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByTestId('workspace-usage')).toHaveCount(0);
   await openSetting(page, 'Database');
   const dialog = page.locator('dialog.settings-dialog');
   await expect(dialog.getByRole('heading', { name: 'Database' })).toBeVisible();

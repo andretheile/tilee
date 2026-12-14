@@ -286,14 +286,16 @@ test.describe('connecting a service', () => {
 });
 
 test.describe('push addresses', () => {
-  test('made in the tile’s menu, copied, used by another system, shown as last used, and revoked', async ({ world, server }) => {
+  test('made from the tile’s history, copied, used by another system, shown as last used, and revoked', async ({ world, server }) => {
     const { page } = await ready(world, 'psh');
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
     const tile = page.locator(pinned('weather'));
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Weather' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Weather”' });
     await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Make a push address' }).click();
@@ -313,7 +315,9 @@ test.describe('push addresses', () => {
     await dialog.getByRole('button', { name: 'Done' }).click();
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Weather' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     await expect(dialog.getByTestId('push-used')).toHaveText(/^Last used just now\. Made just now\.$/);
 
     await dialog.getByRole('button', { name: 'Revoke' }).click();
@@ -330,7 +334,9 @@ test.describe('push addresses', () => {
     const tile = page.locator(pinned('fresh'));
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Fresh' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Make a push address' }).click();
     await expect(dialog.getByRole('alert')).toHaveText('“Fresh” is not in your published board yet. A push address can be made once your agent has committed the tile.');

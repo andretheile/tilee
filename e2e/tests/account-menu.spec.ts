@@ -93,8 +93,8 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(dialog).toHaveAccessibleName('Look');
   await expect(dialog.getByRole('heading', { level: 2, name: 'Look' })).toBeVisible();
   await expect(dialog.locator('.settings-main .dialog-lead')).not.toBeEmpty();
-  // The storage lines are under Data; the time zone shows its value.
-  await expect(settingsList(page).getByTestId('storage')).toBeVisible();
+  // The storage lines show under Data only near the limit; the time zone shows its value.
+  await expect(settingsList(page).getByTestId('storage')).toHaveCount(0);
   await expect(settingsList(page).getByRole('link', { name: /^Time zone/ }).locator('.settings-entry-value')).not.toBeEmpty();
   // Choosing another entry shows it on the right.
   await settingsList(page).getByRole('link', { name: 'Secrets' }).click();
@@ -292,8 +292,10 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       Board: ['Look'],
       Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
-      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles', 'Invitations', 'Accounts'],
+      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
+      // The administrator's entries, under a heading of their own at the end.
+      'This server': ['Invitations', 'Accounts'],
     });
     const dialog = settingsWindow(page);
     for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {

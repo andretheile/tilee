@@ -3,16 +3,17 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { BoardResponse, Problem, WorkspaceStatus } from '@tilee/hub/shared';
+import { DEFAULT_BOARD_TITLE, type BoardResponse, type Problem, type WorkspaceStatus } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, errorSentence, isWaking, knownSigninOptions, subscribeSigninOptions, wakeFailure, type BoardClient, type ClientState, type Connection } from '../client.ts';
 import { linkTo, navigate, relativeTime, SETTINGS_ENTRY, useDismiss, useNow } from '../hooks.ts';
-import { formatNumber, t, tx } from '../i18n/index.ts';
+import { t, tx } from '../i18n/index.ts';
 import { pageOutdated, subscribePageBuild } from '../page-build.ts';
 import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { useNewShared } from '../shared-seen.ts';
 import { AccountMenu } from './Account.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
+import { HelpMark } from './Foot.tsx';
 import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { saidText, toldText, type Told } from '../i18n/said.ts';
 
@@ -20,6 +21,11 @@ import { saidText, toldText, type Told } from '../i18n/said.ts';
  * While the hub does not answer (it is being replaced, or the network is gone): one calm line at
  * the top of every page, which goes by itself once the hub answers again (reach.ts).
  */
+/** A board's title as the page shows it: a board that names none is "My board" in the page's language. */
+export function boardTitle(title: string): string {
+  return title === DEFAULT_BOARD_TITLE ? t('My board') : title;
+}
+
 export function ReachBanner() {
   const down = useSyncExternalStore(subscribeReach, hubDown);
   if (!down) return null;
@@ -125,33 +131,7 @@ function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: H
   return open;
 }
 
-/**
- * Server mode, in the top bar: the way to what other people share with the user, with how many of
- * those tiles they have not seen there yet (shared-seen.ts).
- */
-function SharedWithMeLink({ count, current = false }: { count: number; current?: boolean }) {
-  const name = count > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: count }) : t('Shared with me');
-  return (
-    <a
-      className="button shared-link"
-      href="/shared"
-      onClick={linkTo('/shared')}
-      aria-label={name}
-      aria-current={current ? 'page' : undefined}
-      title={count > 0 ? name : t('Tiles other people share with you')}
-    >
-      <UsersIcon size={14} />
-      <span>{t('Shared with me')}</span>
-      {count > 0 && (
-        <span className="bar-count" aria-hidden="true" data-testid="shared-count">
-          {formatNumber(count)}
-        </span>
-      )}
-    </a>
-  );
-}
-
-/** The bar's way to the gallery, beside "Shared with me". */
+/** The bar's way to the gallery, its first button. */
 function GalleryLink({ current = false }: { current?: boolean }) {
   return (
     <a
@@ -189,30 +169,30 @@ interface TopBarProps {
   heading: React.ReactNode;
   /** At the bar's start, before the workspace and the connection: the board's own states. */
   states?: React.ReactNode;
-  /** Before "Shared with me": the page's own buttons. */
-  actions?: React.ReactNode;
-  /** After the gallery's link. */
-  tail?: React.ReactNode;
-  /** What "More" holds on a phone besides the gallery. */
+  /** The page's own entries of "More", before "Shared with me". */
   more?: readonly MoreEntry[];
+  /** The page's own entries of "More", after "Shared with me". */
+  moreAfter?: readonly MoreEntry[];
   /** Opens the settings window; on another page than the board, it opens over the board. */
   onSettings?: () => void;
   /** Shows the First steps card; null where it is not offered. */
   onFirstSteps?: () => void;
   /** The account menu's hint to add an e-mail address. */
   nudge?: boolean;
+  /** The page itself says that the workspace is being set up (the First steps card): the bar does not. */
+  makingSaid?: boolean;
   /** Under the bar's row, such as the problems panel. */
   children?: React.ReactNode;
 }
 
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
- * the heading, then one row of buttons, each the same height, the account at the end. On a wide
- * screen it stays in view, smaller once the page scrolls; on a phone it scrolls away, the heading goes
- * under it, and what does not fit is in "More" (styles.css). Server mode adds the workspace, "Shared
- * with me", the gallery and the account.
+ * the heading, then one row: what is wrong or waits, the gallery, "More" and the account. On a wide
+ * screen it stays in view, smaller once the page scrolls; on a phone it scrolls away and the heading
+ * goes under it (styles.css). "More" holds the page's own entries and, in server mode, "Shared with
+ * me" with how many of its tiles are new; a dot on "More" says that some are.
  */
-export function TopBar({ bar, board, state, client, place, heading, states, actions, tail, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, children }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, states, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, nudge = false, makingSaid = false, children }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   // What others share with the person: the count of what is new in "Shared with me".
@@ -225,18 +205,28 @@ export function TopBar({ bar, board, state, client, place, heading, states, acti
     // The First steps card is on the board.
     if (place !== 'board') navigate('/');
   };
+  const shared: MoreEntry[] =
+    server && place !== 'shared'
+      ? [
+          {
+            key: 'shared',
+            label: newShared > 0 ? t('Shared with me: {n} new|Shared with me: {n} new', { n: newShared }) : t('Shared with me'),
+            icon: <UsersIcon size={14} />,
+            href: '/shared',
+          },
+        ]
+      : [];
   return (
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
       <div className="topbar-actions">
         {states}
-        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} onFirstSteps={workspaceSteps} />}
+        {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
-        {actions}
-        {server && <SharedWithMeLink count={newShared} current={place === 'shared'} />}
         {server && <GalleryLink current={place === 'gallery'} />}
-        {tail}
-        <MoreMenu entries={[...more, ...(server && place !== 'gallery' ? [{ key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery' }] : [])]} />
+        <MoreMenu entries={[...more, ...shared, ...moreAfter]} news={place !== 'shared' ? newShared : 0} />
+        {/* A board without accounts has no account menu: the help's "?" in its place. */}
+        {!server && <HelpMark />}
         {server && (
           <AccountMenu
             user={board.user}
@@ -266,9 +256,9 @@ export function firstSteps(state: ClientState, client: BoardClient): (() => void
 /** On a page other than the board, the bar's heading: the way back to the board, by its name. */
 export function BackToBoard({ board }: { board: BoardResponse }) {
   return (
-    <a className="back-link" href="/" onClick={linkTo('/')} aria-label={t('Back to the board: {title}', { title: board.board.title })}>
+    <a className="back-link" href="/" onClick={linkTo('/')} aria-label={t('Back to the board: {title}', { title: boardTitle(board.board.title) })}>
       <BackIcon size={16} />
-      <span>{board.board.title}</span>
+      <span>{boardTitle(board.board.title)}</span>
     </a>
   );
 }
@@ -376,12 +366,14 @@ export interface MoreEntry {
   external?: boolean;
   onSelect?: () => void;
   disabled?: boolean;
+  /** What it does, or why it cannot now. */
+  title?: string;
 }
 
 /**
- * On a phone the top bar is one row: what does not fit in it is in this menu (styles.css shows it up
- * to 720 pixels, and hides there the bar's own buttons for the same things). The chat's tile chips
- * have one too, with its own name and class.
+ * The top bar's "More": what a person uses now and then, out of the bar at rest. With `news` (the top
+ * bar's), a dot on the button says that something in it is new, and its name says how much. The
+ * chat's tile chips have one too, with its own name and class.
  */
 export function MoreMenu({
   entries,
@@ -389,12 +381,14 @@ export function MoreMenu({
   className = 'topbar-more',
   buttonClassName = 'button topbar-more-button',
   iconSize = 16,
+  news = 0,
 }: {
   entries: readonly MoreEntry[];
   label?: string;
   className?: string;
   buttonClassName?: string;
   iconSize?: number;
+  news?: number;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -413,11 +407,12 @@ export function MoreMenu({
         className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={label}
+        aria-label={news > 0 ? t('More: {n} new|More: {n} new', { n: news }) : label}
         title={label}
         onClick={() => setOpen((o) => !o)}
       >
         <MoreIcon size={iconSize} />
+        {news > 0 && <span className="bar-dot" aria-hidden="true" data-testid="more-news" />}
       </button>
       {open && <MorePopover ref={ref} label={label} toggle={`.${buttonClassName.split(' ').pop()}`} entries={entries} onClose={close} onEscape={closeAndReturn} />}
     </div>
@@ -484,6 +479,7 @@ function MorePopover({
             role="menuitem"
             className="menu-item"
             disabled={entry.disabled}
+            title={entry.title}
             onClick={() => {
               onClose();
               entry.onSelect?.();
@@ -512,10 +508,14 @@ function connectionText(connection: Connection): { label: string; title: string 
   }
 }
 
+/**
+ * The connection, said only while it is not live. The element stays while it is, hidden, so that a
+ * screen reader hears it when it changes (a status region has to be there before its words change).
+ */
 export function ConnectionIndicator({ connection }: { connection: Connection }) {
   const text = connectionText(connection);
   return (
-    <span className="conn" data-connection={connection} title={text.title} role="status">
+    <span className="conn" data-connection={connection} title={text.title} role="status" hidden={connection === 'live'}>
       <span className="conn-dot" aria-hidden="true" />
       <span className="conn-label">{text.label}</span>
     </span>
@@ -623,11 +623,13 @@ function WorkspaceIndicator({
   workspace,
   missing = false,
   making = false,
+  makingSaid = false,
   onFirstSteps,
 }: {
   workspace: WorkspaceStatus | undefined;
   missing?: boolean;
   making?: boolean;
+  makingSaid?: boolean;
   onFirstSteps?: () => void;
 }) {
   const now = useNow();
@@ -641,7 +643,9 @@ function WorkspaceIndicator({
     );
   }
   if (missing) return null;
-  // The server is making the workspace: it has never connected, and nothing is wrong. The words of /welcome's strip.
+  // The server is making the workspace: it has never connected, and nothing is wrong. The words of
+  // /welcome's strip, unless the page says it already.
+  if (making && makingSaid) return null;
   if (making && onFirstSteps) {
     return (
       <button
@@ -728,27 +732,6 @@ export function WakeNotice({ workspace, client }: { workspace: WorkspaceStatus |
         {t('Try again')}
       </button>
     </div>
-  );
-}
-
-/** Server mode: the draft differs from the latest commit, which is what everyone else sees. */
-export function UnpublishedIndicator({ onShowPublished }: { onShowPublished: () => void }) {
-  return (
-    <button
-      type="button"
-      className="unpublished"
-      onClick={onShowPublished}
-      // On narrow screens only the dot and the eye show: the name stays.
-      aria-label={t('Unpublished changes: view published')}
-      title={t('You see your working copy. Others see the latest commit until your agent commits these changes.')}
-    >
-      <span className="unpublished-dot" aria-hidden="true" />
-      <span className="unpublished-label">{t('Unpublished changes')}</span>
-      <span className="unpublished-action">
-        <EyeIcon size={13} />
-        <span className="unpublished-action-text">{t('View published')}</span>
-      </span>
-    </button>
   );
 }
 

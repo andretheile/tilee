@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
 import { sideways } from '../support/page.ts';
+import { chooseInMore, moreEntry } from '../support/menu.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
@@ -163,7 +164,7 @@ test("collapse all: no frame stays loaded, the tiles keep the board's order, and
   await runner.connect();
   await page.goto('/');
   await expect(page.locator('.grid iframe')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await chooseInMore(page, 'Collapse all');
   await expect(page.locator('.grid iframe')).toHaveCount(0);
   const box = async (w: string) => (await cellOf(page, w).boundingBox())!;
   const [zeta, mid, alpha, beta] = [await box('zeta'), await box('mid'), await box('alpha'), await box('beta')];
@@ -181,9 +182,9 @@ test("collapse all: no frame stays loaded, the tiles keep the board's order, and
   await page.reload();
   await expect(page.locator('.grid iframe')).toHaveCount(1);
   await expect(cellOf(page, 'mid').locator('iframe')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await chooseInMore(page, 'Collapse all');
   await expect(page.locator('.grid iframe')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Expand all' }).click();
+  await chooseInMore(page, 'Expand all');
   await expect(page.locator('.grid iframe')).toHaveCount(4);
 });
 
@@ -222,13 +223,15 @@ test('each tile folds and opens by itself, whatever the others are; Collapse all
   await expect(frames).toHaveCount(5);
   expect((await tileOf(page, 2).boundingBox())!.height).toBeLessThan(60);
   expect((await tileOf(page, 1).boundingBox())!.height).toBeGreaterThan(150);
-  await expect(page.getByRole('button', { name: 'Collapse all' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(await moreEntry(page, 'Collapse all')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // Collapse all, then one opened while the others stay folded: it has its own height, its frame fills
   // it (on dev it stayed a bar with an empty space below), and a row of bars is a bar high.
-  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await chooseInMore(page, 'Collapse all');
   await expect(frames).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(await moreEntry(page, 'Expand all')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Expand Tile 4', exact: true }).click();
   await expect(frames).toHaveCount(1);
   expect((await tileOf(page, 4).locator('iframe').boundingBox())!.height).toBeGreaterThan(150);
@@ -239,7 +242,8 @@ test('each tile folds and opens by itself, whatever the others are; Collapse all
   await page.reload();
   await expect(frames).toHaveCount(1);
   await expect(tileOf(page, 4).locator('iframe')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Collapse all' })).toBeVisible();
+  await expect(await moreEntry(page, 'Collapse all')).toBeVisible();
+  await page.keyboard.press('Escape');
   const kept = await keptOf(page);
   expect(kept).toHaveLength(1);
   expect(kept[0]!.list).toHaveLength(5);
@@ -256,16 +260,16 @@ test('each tile folds and opens by itself, whatever the others are; Collapse all
   await expect.poll(async () => (await keptOf(page))[0]?.list.length).toBe(4);
 
   // Collapse all, then Expand all.
-  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await chooseInMore(page, 'Collapse all');
   await expect(frames).toHaveCount(0);
-  await page.getByRole('button', { name: 'Expand all' }).click();
+  await chooseInMore(page, 'Expand all');
   await expect(frames).toHaveCount(5);
   expect(await keptOf(page)).toEqual([]);
 
   // Arrange mode shows every tile unfolded, without the control; after it the fold is as it was.
   await page.getByRole('button', { name: 'Collapse Tile 3', exact: true }).click();
   await expect(frames).toHaveCount(4);
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(page, 'Arrange');
   await expect(frames).toHaveCount(5);
   await expect(page.locator('.tile-collapse-toggle')).toHaveCount(0);
   await page.getByRole('button', { name: 'Done' }).click();
@@ -296,7 +300,7 @@ test('on a phone, in German: each tile folds by its own 44-pixel control, an ope
   await expect(frames).toHaveCount(5);
 
   // All folded, one opened: in the column's full width, its frame filling its height.
-  // On a phone "Collapse all" is in the bar's "More".
+  // "Collapse all" is in the bar's "More".
   await page.getByRole('button', { name: 'Mehr', exact: true }).tap();
   await page.getByRole('menuitem', { name: 'Alle einklappen' }).tap();
   await expect(frames).toHaveCount(0);
@@ -333,7 +337,7 @@ test('a bundle made in arrange mode: opened as a topic, shown as tabs, collapsed
   await expect(page.locator('.tile[data-widget="version"] iframe')).toBeVisible();
 
   // Arrange mode: Version goes into Echo.
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(page, 'Arrange');
   await page.getByRole('combobox', { name: 'Bundle Version into a main tile' }).selectOption('echo');
   await expect(page.locator('.arrange-bar p[aria-live]')).toHaveText('Version bundled into Echo.');
   const bundled = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((e) => e.subTiles)));
@@ -370,10 +374,10 @@ test('a bundle made in arrange mode: opened as a topic, shown as tabs, collapsed
   expect(await cell.locator('iframe').getAttribute('src')).toContain('/version/');
 
   // Collapsed: no frame anywhere; the main tile's title bar says how many tiles it holds.
-  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await chooseInMore(page, 'Collapse all');
   await expect(page.locator('main iframe')).toHaveCount(0);
   await expect(cell.locator('.tile-bundle-badge')).toHaveText('+1');
-  await page.getByRole('button', { name: 'Expand all' }).click();
+  await chooseInMore(page, 'Expand all');
   // The main tile by itself: its control says its topic, though the bar shows the chosen tab, and it
   // folds with its tabs while the other tiles stay open.
   await cell.getByRole('button', { name: 'Collapse Echo', exact: true }).click();
@@ -396,7 +400,7 @@ test('a bundle made in arrange mode: opened as a topic, shown as tabs, collapsed
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // Taking the main tile off the board leaves its sub-tile on the board, as a tile of its own, and says so.
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(page, 'Arrange');
   await page.locator('.arrange-layer[data-widget="echo"]').getByRole('button', { name: 'Take Echo off the board' }).click();
   await expect(page.locator('.arrange-bar p[aria-live]')).toHaveText('Echo is off the board. Its sub-tile is on the board now, as a tile of its own.');
   const apart = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout && !t.layout.pinned.some((e) => e.widget === 'echo')));
@@ -457,7 +461,7 @@ test("close gaps in an open topic moves its sub-tiles up and keeps the topic's t
   await page.goto('/');
   await page.getByRole('button', { name: 'Open topic “Topic” with 2 sub-tiles' }).click();
   await expect(page.locator('.subboard-title')).toHaveText('Topic');
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(page, 'Arrange');
   const close = page.locator('.arrange-head').getByRole('button', { name: 'Close gaps', exact: true });
   await close.click();
   await expect(page.locator('.arrange-bar p[aria-live]')).toHaveText('1 tile moved up.');

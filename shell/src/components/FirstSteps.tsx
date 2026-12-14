@@ -1,7 +1,9 @@
 // Server mode: the First steps card at the top of a person's own board. It looks like a tile, but the
 // page draws it: it is not in board.json, not handed to a workspace, not shared and not on a page. It
-// says what the board is, and leads through four steps: a ready-made tile, a workspace, the AI, and the
-// first tile of one's own. Each step's state comes from what the page already knows of the account.
+// leads through four steps: a ready-made tile, a workspace, the AI, and the first tile of one's own. It
+// shows the step that is next, with its sentence and its button, and how far along that is ("Step 2 of
+// 4"); the help says how the board works. Each step's state comes from what the page already knows of
+// the account.
 //
 // It shows by itself while the account is not past the first steps and the person has not hidden it;
 // "Hide" is kept in this browser for the account (first-steps.ts), and the account menu's "First steps"
@@ -13,7 +15,7 @@
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, AGENT_NAMES, type AgentName, type BoardResponse, type WorkspaceSetup } from '@tilee/hub/shared';
+import { AGENT_NAMES, type AgentName, type BoardResponse, type WorkspaceSetup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState, type FirstStepsPart } from '../client.ts';
 import { firstStepsMark, keepFirstStepsMark, type FirstStepsMark } from '../first-steps.ts';
 import { linkTo } from '../hooks.ts';
@@ -211,7 +213,6 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
   const { steps, focus } = card;
   const app = board.appName;
   const headingId = useId();
-  const howId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const workspaceRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
@@ -232,6 +233,13 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
   ];
   // The next step stands out: the first that is neither done nor waits for another.
   const next = states.findIndex((s) => s === 'open' || s === 'going');
+  // The step the card shows: the workspace's when it was asked for and is not done; else one on its
+  // way (the workspace being made says so here); else the next; else the first not done, with what it
+  // waits for.
+  const current =
+    focus?.part === 'workspace' && states[1] !== 'done'
+      ? 1
+      : [states.indexOf('going'), next, states.findIndex((s) => s !== 'done')].find((i) => i >= 0) ?? -1;
 
   const requestWorkspace = async () => {
     setBusy(true);
@@ -256,7 +264,6 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
         {t('Or use your own computer')}
       </button>
     );
-  const sleep = board.workspace?.sleep;
 
   return (
     <section className="first-steps" aria-labelledby={headingId} data-testid="first-steps">
@@ -264,141 +271,125 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
         <h2 className="tile-title" id={headingId} tabIndex={-1} ref={headingRef}>
           {t('First steps')}
         </h2>
+        {current >= 0 && <span className="first-steps-count">{t('Step {n} of {total}', { n: current + 1, total: states.length })}</span>}
         <button type="button" className="button button-small" title={t('First steps, in the account menu, brings it back.')} onClick={card.hide}>
           {t('Hide')}
         </button>
       </div>
       <div className="first-steps-body">
-        <p className="first-steps-lead">
-          {t('Your board is made of tiles: small pages for your day, such as a list, the weather or a budget. Ready-made tiles work at once. Tiles of your own are built by your own AI, in your workspace.')}
-        </p>
-        {steps.done && (
+        {current < 0 ? (
           <p className="first-steps-lead" role="status">
             {t('Everything is set up.')}
           </p>
-        )}
-        <ol className="first-steps-list" aria-label={t('Steps')}>
-          <Step n={1} state={states[0]!} next={next === 0} title={t('Put a ready-made tile on your board')}>
-            <p>{t('The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.')}</p>
-            <div className="first-step-actions">
-              <a className={button(0)} href="/gallery" onClick={linkTo('/gallery')}>
-                {t('Open the gallery')}
-              </a>
-            </div>
-          </Step>
-
-          <Step n={2} state={states[1]!} next={next === 1} title={t('Get your workspace')} headingRef={workspaceRef} reason={ws.kind === 'none' ? t('{app} offers no workspace to this account at the moment. Ask the person who runs it.', { app }) : null}>
-            <p>{t('Your workspace is a private place where your AI builds your tiles and where their small scripts run.')}</p>
-            {ws.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
-            {ws.kind === 'ready' && (
-              <p>
-                {ws.own ? t('It is ready, and runs on your own computer.') : t('It is ready, and runs on the server of {app}.', { app })}{' '}
-                {!ws.own && sleep?.possible && sleep.on && t('It sleeps while you are away and wakes when you come back.')}
-              </p>
-            )}
-            {ws.kind === 'making' && <WorkspaceStrip workspace={ws.setup} appName={app} mailed={Boolean(state.address && state.mailOptions?.codes)} />}
-            {ws.kind === 'waiting' && (
-              <>
-                <p>{t('Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
+        ) : (
+          <ol className="first-steps-list" aria-label={t('Steps')} start={current + 1}>
+            {current === 0 && (
+              <Step n={1} state={states[0]!} next={next === 0} title={t('Put a ready-made tile on your board')}>
+                <p>{t('The gallery holds tiles that are ready to use and work without any AI. Choose one and add it to your board.')}</p>
                 <div className="first-step-actions">
-                  <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
-                    {t('Open the workspace settings')}
-                  </button>
+                  <a className={button(0)} href="/gallery" onClick={linkTo('/gallery')}>
+                    {t('Open the gallery')}
+                  </a>
                 </div>
-              </>
+              </Step>
             )}
-            {(ws.kind === 'ask' || ws.kind === 'full') && (
-              <>
-                {ws.failed && <p>{t("The workspace you asked for couldn't be made.")}</p>}
-                {ws.kind === 'ask' ? (
+
+            {current === 1 && (
+              <Step n={2} state={states[1]!} next={next === 1} title={t('Get your workspace')} headingRef={workspaceRef} reason={ws.kind === 'none' ? t('{app} offers no workspace to this account at the moment. Ask the person who runs it.', { app }) : null}>
+                {/* While it is made, the strip says what it is. */}
+                {ws.kind !== 'making' && <p>{t('Your workspace is a private place where your AI builds your tiles and where their small scripts run.')}</p>}
+                {ws.kind === 'loading' && <p className="share-hint">{t('Loading…')}</p>}
+                {ws.kind === 'making' && <WorkspaceStrip workspace={ws.setup} appName={app} mailed={Boolean(state.address && state.mailOptions?.codes)} />}
+                {ws.kind === 'waiting' && (
                   <>
-                    <p>{ws.failed ? t('You can ask for one again.') : t('{app} makes one for you on its server.', { app })}</p>
+                    <p>{t('Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.', { place: settingsPlace('workspace') })}</p>
                     <div className="first-step-actions">
-                      <button type="button" className={button(1)} disabled={busy} onClick={() => void requestWorkspace()}>
-                        {busy && <SpinnerIcon size={12} />}
-                        {t('Get a workspace on this server')}
+                      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                        {t('Open the workspace settings')}
                       </button>
-                      {ownComputer(false)}
                     </div>
                   </>
-                ) : (
+                )}
+                {(ws.kind === 'ask' || ws.kind === 'full') && (
                   <>
-                    <p>{t('{app} has no place left for a new workspace right now. You can run one on your own computer instead.', { app })}</p>
-                    <div className="first-step-actions">{ownComputer(true)}</div>
+                    {ws.failed && <p>{t("The workspace you asked for couldn't be made.")}</p>}
+                    {ws.kind === 'ask' ? (
+                      <>
+                        <p>{ws.failed ? t('You can ask for one again.') : t('{app} makes one for you on its server.', { app })}</p>
+                        <div className="first-step-actions">
+                          <button type="button" className={button(1)} disabled={busy} onClick={() => void requestWorkspace()}>
+                            {busy && <SpinnerIcon size={12} />}
+                            {t('Get a workspace on this server')}
+                          </button>
+                          {ownComputer(false)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p>{t('{app} has no place left for a new workspace right now. You can run one on your own computer instead.', { app })}</p>
+                        <div className="first-step-actions">{ownComputer(true)}</div>
+                      </>
+                    )}
                   </>
                 )}
-              </>
+                {ws.kind === 'own-only' && (
+                  <>
+                    <p>{t('On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.', { app, place: settingsPlace('workspace') })}</p>
+                    <div className="first-step-actions">
+                      <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
+                        {t('Open the workspace settings')}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </Step>
             )}
-            {ws.kind === 'own-only' && (
-              <>
-                <p>{t('On {app}, it runs on your own computer, which needs Docker there. {place} shows each step.', { app, place: settingsPlace('workspace') })}</p>
-                <div className="first-step-actions">
-                  <button type="button" className={button(1)} onClick={onWorkspaceSettings}>
-                    {t('Open the workspace settings')}
-                  </button>
-                </div>
-              </>
-            )}
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-          </Step>
 
-          <Step n={3} state={states[2]!} next={next === 2} title={t('Connect your AI')} reason={states[2] === 'blocked' ? t('Possible once your workspace is ready.') : null}>
-            {steps.agent ? (
-              <p>{t('{agent} is connected', { agent: AGENT_LABELS[steps.agent] })}</p>
-            ) : (
-              <p>
-                {t('{app} has no AI of its own.', { app })}{' '}
-                {t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app })}
-              </p>
+            {current === 2 && (
+              <Step n={3} state={states[2]!} next={next === 2} title={t('Connect your AI')} reason={states[2] === 'blocked' ? t('Possible once your workspace is ready.') : null}>
+                <p>{t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app })}</p>
+                {states[2] !== 'blocked' && (
+                  <div className="first-step-actions">
+                    <button type="button" className={button(2)} onClick={onAgents}>
+                      {t('Choose your AI')}
+                    </button>
+                  </div>
+                )}
+              </Step>
             )}
-            {states[2] !== 'blocked' && (
-              <div className="first-step-actions">
-                <button type="button" className={button(2)} onClick={onAgents}>
-                  {t('Choose your AI')}
-                </button>
-              </div>
-            )}
-          </Step>
 
-          <Step n={4} state={states[3]!} next={next === 3} title={t('Ask for your first tile')} reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}>
-            <p>{t('The builder builds what you describe in your own words and puts it on your board.')}</p>
-            {states[3] !== 'blocked' && (
-              <div className="first-step-actions">
-                <button type="button" className={button(3)} onClick={onBuilder}>
-                  {t('Write to the builder')}
-                </button>
-              </div>
+            {current === 3 && (
+              <Step n={4} state={states[3]!} next={next === 3} title={t('Ask for your first tile')} reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}>
+                <p>{t('The builder builds what you describe in your own words and puts it on your board.')}</p>
+                {states[3] !== 'blocked' && (
+                  <div className="first-step-actions">
+                    <button type="button" className={button(3)} onClick={onBuilder}>
+                      {t('Write to the builder')}
+                    </button>
+                  </div>
+                )}
+                {states[3] === 'open' && (
+                  <div className="first-step-examples" role="group" aria-label={t('Examples')}>
+                    {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((text) => (
+                      // Into the builder's input; nothing is sent.
+                      <button key={text} type="button" className="chat-suggest" onClick={() => client.askBuilder(text)}>
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Step>
             )}
-            {states[3] === 'open' && (
-              <div className="first-step-examples" role="group" aria-label={t('Examples')}>
-                {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((text) => (
-                  // Into the builder's input; nothing is sent.
-                  <button key={text} type="button" className="chat-suggest" onClick={() => client.askBuilder(text)}>
-                    {text}
-                  </button>
-                ))}
-              </div>
-            )}
-          </Step>
-        </ol>
-
-        <div className="first-steps-how" role="group" aria-labelledby={howId}>
-          <h3 className="first-steps-how-title" id={howId}>
-            {t('How it works')}
-          </h3>
-          <ul>
-            <li>{t('The chat has two conversations: the builder changes your tiles and how your board looks; the assistant answers about your data and your day, and can update your data and what is in Now, but never changes your tiles.')}</li>
-            <li>{t('Tiles keep themselves current with small scripts, not with AI.')}</li>
-            <li>{t('Share a single tile instead of your whole board.')}</li>
-          </ul>
-          <a href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
-            {t('More in the help')}
-          </a>
-        </div>
+          </ol>
+        )}
+        <a className="first-steps-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)}>
+          {t('How it works')}
+        </a>
       </div>
     </section>
   );

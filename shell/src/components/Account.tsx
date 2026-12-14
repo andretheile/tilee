@@ -8,7 +8,7 @@ import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError
 import { linkTo, navigate, useDismiss } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
 import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
-import { HELP_PATH, PageFoot, useServerOptions } from './Foot.tsx';
+import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
@@ -62,24 +62,10 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
             <div className="auth-brand">
               <BoardMark size={26} />
               <span className="auth-brand-name">{knownAppName()}</span>
-              <a className="auth-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)} aria-label={t('Help')} title={t('Help')}>
-                <span aria-hidden="true">?</span>
-              </a>
+              <HelpMark />
             </div>
-            <div className="auth-about">
-              <div className="auth-specimen">
-                <p className="auth-kicker">{t('Personal living board')}</p>
-                <p className="auth-text">{t('Your agent builds small, durable instruments for your day and clears what is temporary when it passes.')}</p>
-              </div>
-              {/* role="list": Safari leaves a list without its markers out of the list semantics. */}
-              <ul className="auth-points" role="list">
-                <li>{t('Ready-made tiles work without any AI.')}</li>
-                <li>{t('Your own agent builds new tiles the way you want them.')}</li>
-                <li>{t('Tiles keep themselves current with small scripts, not with AI.')}</li>
-                <li>{t('Share a single tile instead of your whole board.')}</li>
-                <li>{t('Open source, and yours to run on your own server.')}</li>
-              </ul>
-            </div>
+            {/* What this is, in one sentence; the help says more. */}
+            <p className="auth-text">{t('A board of small pages for your day: a list, the weather, a budget.')}</p>
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -94,6 +80,8 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
         {/* Where the panel is not shown (narrow screens), its links stand under the card. */}
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
+      {/* Where the panel is not shown (narrow screens), its "?" stands at the page's corner. */}
+      <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
     </div>
@@ -239,7 +227,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
         </p>
       )}
       {options?.registration === 'open' && options.codes ? (
-        // How many boards are left, under "Create a board"; with none left, only that.
+        // How many boards are left, under "Create a board", when few are; with none left, only that.
         options.accountsLeft === 0 ? (
           <p className="auth-note" data-testid="accounts-left">
             {noBoardLeft()}
@@ -250,7 +238,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
             <a className="auth-link" href="/signup" onClick={linkTo('/signup')}>
               {t('Create a board')}
             </a>
-            {options.accountsLeft !== null && (
+            {boardsLeft(options.accountsLeft) && (
               <span className="auth-note-line" data-testid="accounts-left">
                 {boardsLeft(options.accountsLeft)}
               </span>
@@ -550,14 +538,26 @@ export function useStorage(client: BoardClient, active = true): StorageResponse 
   return storage;
 }
 
-/** The lines of how much the tiles' data and the workspace take, under the settings' Data. */
+/** From this share of its limit, a storage line shows in the settings' list. */
+const NEAR_LIMIT = 0.8;
+
+/**
+ * The lines of how much the tiles' data and the workspace take, under the settings' Data: each only
+ * near its limit or over it; the Database entry shows the workspace's in full.
+ */
 export function StorageNote({ storage }: { storage: StorageResponse }) {
+  const data = storage.used >= storage.limit * NEAR_LIMIT;
+  const space = storage.workspace;
+  const workspace = space !== null && (space.over || space.files + space.database >= space.limit * NEAR_LIMIT);
+  if (!data && !workspace) return null;
   return (
     <div className="settings-storage">
-      <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
-        {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
-      </p>
-      {storage.workspace && (
+      {data && (
+        <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
+          {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
+        </p>
+      )}
+      {workspace && storage.workspace && (
         <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your workspace's files and database together, of its allowance")}>
           {storage.workspace.databasePresent === false
             ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })

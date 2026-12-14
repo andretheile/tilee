@@ -8,7 +8,7 @@ Every field is optional. A file that names a `style` keeps that style's look: a 
 |---|---|
 | `version` | `1` |
 | `mode` | `auto` (follows the user's system), `light`, `dark` |
-| `style` | `atelier`, `clean`, `paper`, `contrast`, `soft`, `neon`. A file without `style` shows the standard look, `contrast`. When you set a style, write it out: a named style stays as it is |
+| `style` | `calm`, `atelier`, `clean`, `paper`, `contrast`, `soft`, `neon`. A file without `style` shows the standard look, `calm`. When you set a style, write it out: a named style stays as it is |
 | `palette` | A colour plate: `travertine`, `alabaster`, `linen`, `sage`, `slate` or `clay`. It replaces the style's colours for light and dark with one of this fixed list; there are no other colours. Leave it out for the style's own |
 | `accent` | A hex colour such as `"#c44628"`. Most styles use a shade of it that stays readable, so what shows can be a little darker or lighter |
 | `radius` | Corner radius, 0 to 24 |

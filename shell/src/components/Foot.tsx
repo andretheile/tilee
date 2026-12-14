@@ -1,8 +1,8 @@
-// What every page of the hub links of its server: the help, always,
-// and the operator's texts, each only where the server has it, by their names
-// in the page's language. They stand in a quiet foot at the end of every page, the board's included
-// (PageFoot), from the one list of serverLinks: a further link is one more entry there. The account's
-// menu has the help's entry too (Account.tsx). Tiles' frames and sites get nothing from here: they are
+// The operator's texts, each only where the server has it, by their names in the page's language, in a
+// quiet foot at the end of every page, the board's included (PageFoot), from the one list of
+// serverLinks: a further link is one more entry there. On a page without a session the foot holds the
+// language switch too. The help is not in the foot: it is in the account's menu (Account.tsx) and, on a
+// page without that menu, at a "?" (HelpMark). Tiles' frames and sites get nothing from here: they are
 // their authors'.
 
 import { useEffect, useSyncExternalStore } from 'react';
@@ -18,20 +18,29 @@ interface ServerLink {
   id: string;
   href: string;
   label: string;
-  /**
-   * Opened inside the page, so that the page's language stays: the help, which asks
-   * nothing that needs a session and so cannot learn the account's language by itself. The operator's
-   * texts open with a full load.
-   */
-  inPage?: true;
 }
 
-/** The help's address, opened inside the page (`linkTo`): from the foot, the account's menu and the sign-in pages' panel. */
+/**
+ * The help's address, opened inside the page (`linkTo`), so that the page's language stays: the help
+ * asks nothing that needs a session and so cannot learn the account's language by itself.
+ */
 export const HELP_PATH = '/help';
 
-/** The links, in their order: the help, then what this server has, which is none while that is not known yet. */
+/**
+ * The way to the help on a page without the account's menu: a small "?". `corner` sets it at the
+ * page's top corner, for a page without a head of its own to hold it.
+ */
+export function HelpMark({ corner = false, className = '' }: { corner?: boolean; className?: string }) {
+  return (
+    <a className={`help-mark${corner ? ' help-mark-corner' : ''}${className ? ` ${className}` : ''}`} href={HELP_PATH} onClick={linkTo(HELP_PATH)} aria-label={t('Help')} title={t('Help')} data-testid="help-mark">
+      <span aria-hidden="true">?</span>
+    </a>
+  );
+}
+
+/** The links, in their order: what this server has, which is none while that is not known yet. */
 function serverLinks(options: SigninOptions | null): ServerLink[] {
-  const links: ServerLink[] = [{ id: 'help', href: HELP_PATH, label: t('Help'), inPage: true }];
+  const links: ServerLink[] = [];
   if (options?.imprint) links.push({ id: 'imprint', href: '/imprint', label: t('Imprint') });
   if (options?.privacy) links.push({ id: 'privacy', href: '/privacy', label: t('Privacy') });
   // The terms of use, beside the two notices.
@@ -55,16 +64,16 @@ export function useServerOptions(given?: SigninOptions | null): SigninOptions | 
 
 /**
  * The foot of a page: the server's links in small, muted type, readable without opening anything, and
- * on a page without a session the language switch. It is on every page, the board's included, since
- * the help's link is always there. A link opens its page with a full load, as a page of its own, but
- * the help's, which opens inside the page.
+ * on a page without a session the language switch; with neither, no foot. A link opens its page with
+ * a full load, as a page of its own.
  */
 export function PageFoot({ options, language = false }: { options?: SigninOptions | null; language?: boolean }) {
   const links = serverLinks(useServerOptions(options));
+  if (links.length === 0 && !language) return null;
   return (
     <footer className="page-foot">
       {links.map((link) => (
-        <a key={link.id} className="foot-link" href={link.href} onClick={link.inPage ? linkTo(link.href) : undefined} data-testid={`foot-${link.id}`}>
+        <a key={link.id} className="foot-link" href={link.href} data-testid={`foot-${link.id}`}>
           {link.label}
         </a>
       ))}

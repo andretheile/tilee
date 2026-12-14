@@ -103,9 +103,10 @@ export const de = {
   'Stay signed in': 'Angemeldet bleiben',
   Stop: 'Stoppen',
   'Stopping…': 'Wird gestoppt …',
+  'Working…': 'Arbeitet …',
+  Details: 'Details',
   'This tile stopped': 'Diese Kachel ist stehen geblieben',
   'Try again': 'Nochmal versuchen',
-  'you can edit': 'du kannst bearbeiten',
   'Your board': 'Dein Board',
   'Your workspace is offline': 'Dein Arbeitsbereich ist offline',
 
@@ -147,14 +148,7 @@ export const de = {
   'New password': 'Neues Passwort',
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout).
-  'Personal living board': 'Persönliches lebendiges Board',
-  'Your agent builds small, durable instruments for your day and clears what is temporary when it passes.':
-    'Dein Agent baut kleine, beständige Werkzeuge für deinen Tag und räumt Vorübergehendes wieder weg.',
-  'Ready-made tiles work without any AI.': 'Fertige Kacheln funktionieren ganz ohne KI.',
-  'Your own agent builds new tiles the way you want them.': 'Dein eigener Agent baut neue Kacheln so, wie du sie haben willst.',
-  'Tiles keep themselves current with small scripts, not with AI.': 'Kacheln halten sich mit kleinen Skripten aktuell, nicht mit KI.',
-  'Share a single tile instead of your whole board.': 'Teile eine einzelne Kachel statt deines ganzen Boards.',
-  'Open source, and yours to run on your own server.': 'Open Source, auch auf deinem eigenen Server.',
+  'A board of small pages for your day: a list, the weather, a budget.': 'Ein Board aus kleinen Seiten für deinen Tag: eine Liste, das Wetter, ein Budget.',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
 
@@ -330,9 +324,10 @@ export const de = {
 
   // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
   Sharing: 'Teilen',
+  'This server': 'Dieser Server',
   'Your lists': 'Deine Listen',
-  'Tiles other people here share with you. They update live. Where it says {canEdit}, you can change what is in it, the way its owner does; everything else only its owner changes. To put one on your board, press {put}, or ask your agent to add its reference, such as {ref}, to {file}.':
-    'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Wo {canEdit} steht, kannst du ändern, was darin ist, so wie ihr Besitzer; alles andere ändert nur der Besitzer. Um eine auf dein Board zu legen, drück {put}, oder bitte deinen Agenten, ihren Verweis, etwa {ref}, in {file} einzutragen.',
+  'Tiles other people here share with you. They update live. To put one on your board, press {put}.':
+    'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
   'Nothing is shared with you yet': 'Mit dir ist noch nichts geteilt',
   'When someone shares a tile with you, or with everyone on this server, it shows up here.':
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
@@ -481,8 +476,8 @@ export const de = {
   // --- The header: connection, workspace, problems, published board (Chrome) -----------------------
   'The server is not reachable right now. Waiting for it to come back…': 'Der Server ist gerade nicht erreichbar. Warte, bis er wieder da ist …',
   '{app} was updated. Reload this page to go on with the new version.': '{app} wurde aktualisiert. Lade diese Seite neu, um mit der neuen Version weiterzumachen.',
-  'Tiles other people share with you': 'Kacheln, die andere mit dir teilen',
   'Shared with me: {n} new|Shared with me: {n} new': 'Mit mir geteilt: {n} neu|Mit mir geteilt: {n} neu',
+  'More: {n} new|More: {n} new': 'Mehr: {n} neu|Mehr: {n} neu',
   'Back to the top': 'Nach oben',
   Connecting: 'Verbindet',
   Live: 'Live',
@@ -514,10 +509,6 @@ export const de = {
   'The server is full at the moment, so your workspace could not be woken.': 'Der Server ist gerade voll, deshalb konnte dein Arbeitsbereich nicht geweckt werden.',
   // Was auf das Aufwachen wartet, sagt es neben sich (Waking.tsx); was darauf gewartet hat, als es fehlschlug
   'Your workspace could not be woken. Try again in a moment.': 'Dein Arbeitsbereich konnte nicht geweckt werden. Versuch es gleich nochmal.',
-  'Unpublished changes: view published': 'Unveröffentlichte Änderungen: veröffentlichte Version ansehen',
-  'You see your working copy. Others see the latest commit until your agent commits these changes.':
-    'Du siehst deine Arbeitskopie. Andere sehen den zuletzt gespeicherten Stand, bis dein Agent diese Änderungen speichert.',
-  'Unpublished changes': 'Unveröffentlichte Änderungen',
   'View published': 'Veröffentlichte ansehen',
   'You are looking at the {published} board: the latest commit, as others see it.':
     'Du siehst das {published} Board: den zuletzt gespeicherten Stand, so wie andere ihn sehen.',
@@ -525,7 +516,6 @@ export const de = {
   'Back to your draft': 'Zurück zu deinem Entwurf',
 
   // --- A tile (Tile) -------------------------------------------------------------------------------
-  'Public link#badge': 'Öffentlich',
   'Dismiss from Now': 'Aus „Jetzt“ nehmen',
   'Dismiss {title} from Now': '{title} aus „Jetzt“ nehmen',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',
@@ -561,8 +551,6 @@ export const de = {
   '{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.':
     '{reference} ist nicht mehr mit dir geteilt oder existiert nicht. Frag die Person, der es gehört, oder nimm es von deinem Board.',
   'Error: {error}': 'Fehler: {error}',
-  '{name} lets you change what is in this tile. You cannot change the tile itself.':
-    '{name} lässt dich ändern, was in dieser Kachel steht. Die Kachel selbst kannst du nicht ändern.',
   'Shared with you by {name} (@{handle}). You can change its data.': 'Von {name} (@{handle}) mit dir geteilt. Du kannst seine Daten ändern.',
   'Shared with you by {name} (@{handle}). Read-only.': 'Von {name} (@{handle}) mit dir geteilt. Nur zum Ansehen.',
   'It tried to open another page, so the board stopped it.': 'Es wollte eine andere Seite öffnen, deshalb hat das Board es angehalten.',
@@ -578,7 +566,6 @@ export const de = {
   'Shared with {list}.': 'Geteilt mit {list}.',
   '{who} can edit.': 'Bearbeiten können: {who}.',
   '{items} and {last}': '{items} und {last}',
-  Everyone: 'Alle',
   '{sentence} Change who sees it.': '{sentence} Ändern, wer es sieht.',
   '{sentence} Change who sees {title}': '{sentence} Ändern, wer {title} sieht',
 
@@ -670,6 +657,7 @@ export const de = {
   'Confirm restore': 'Wiederherstellen bestätigen',
   'Restore the board to this version? The current version stays in the history.':
     'Das Board auf diese Version zurücksetzen? Die aktuelle Version bleibt im Verlauf.',
+  '{time}, version {sha}': '{time}, Version {sha}',
   'Restore this version': 'Diese Version wiederherstellen',
   'Current#version': 'Aktuell',
   'Restoring…': 'Wird wiederhergestellt …',
@@ -1036,8 +1024,6 @@ export const de = {
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
   'The agent is working': 'Der Agent arbeitet',
-  'Answers about your data and day; never changes your tiles': 'Antwortet zu deinen Daten und deinem Tag, ändert nie deine Kacheln',
-  'Changes tiles, layout and theme, and saves each change': 'Ändert Kacheln, Layout und Design und speichert jede Änderung',
   'New conversation with the assistant: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung mit dem Assistenten: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'New conversation with the builder: it starts fresh; earlier messages stay here':
@@ -1079,7 +1065,6 @@ export const de = {
   'Suggestion for the builder': 'Vorschlag für den Builder',
   'Sent to the builder': 'An den Builder geschickt',
   'Ask the builder': 'Den Builder fragen',
-  'The model that answered': 'Das Modell, das geantwortet hat',
   'Waiting for the agent': 'Wartet auf den Agenten',
   'Internet settings': 'Interneteinstellungen',
   'Another agent…': 'Anderer Agent …',
@@ -1738,6 +1723,7 @@ export const de = {
   "The passkey didn't work. Try again, or sign in with your password.": 'Der Passkey hat nicht funktioniert. Versuch es noch einmal, oder melde dich mit deinem Passwort an.',
   "This browser can't use passkeys. Sign in with your password.": 'Dieser Browser kann keine Passkeys benutzen. Melde dich mit deinem Passwort an.',
   '{browser} on {system}': '{browser} auf {system}',
+  'My board': 'Mein Board',
   'My passkey': 'Mein Passkey',
   'Made for {made}: it no longer signs in, since this board is at {address} now.':
     'Gemacht für {made}: Er meldet dich nicht mehr an, weil dieses Board jetzt unter {address} ist.',
@@ -2092,7 +2078,6 @@ export const de = {
   'What the assistant does now': 'Was der Assistent jetzt tut',
   Allow: 'Erlauben',
   Discard: 'Verwerfen',
-  'Discard deletes the routine.': '„Verwerfen“ löscht die Routine.',
 
   // --- Routines: the panel -------------------------------------------------------------------------
   '{agent} is paused until you resume it: routines that come due are skipped. Resume it in {place}.':
@@ -2424,8 +2409,7 @@ export const de = {
   'First steps': 'Erste Schritte',
   Hide: 'Ausblenden',
   'First steps, in the account menu, brings it back.': '„Erste Schritte“ im Kontomenü holt es zurück.',
-  'Your board is made of tiles: small pages for your day, such as a list, the weather or a budget. Ready-made tiles work at once. Tiles of your own are built by your own AI, in your workspace.':
-    'Dein Board besteht aus Kacheln: kleinen Seiten für deinen Tag, etwa einer Liste, dem Wetter oder einem Budget. Fertige Kacheln funktionieren sofort. Eigene Kacheln baut deine eigene KI, in deinem Arbeitsbereich.',
+  'Step {n} of {total}': 'Schritt {n} von {total}',
   'Everything is set up.': 'Alles ist eingerichtet.',
   'Done#step': 'Erledigt',
   'Next step': 'Nächster Schritt',
@@ -2440,9 +2424,6 @@ export const de = {
     'Dein Arbeitsbereich ist ein privater Ort, an dem deine KI deine Kacheln baut und ihre kleinen Skripte laufen.',
   '{app} offers no workspace to this account at the moment. Ask the person who runs it.':
     '{app} bietet diesem Konto gerade keinen Arbeitsbereich an. Frag die Person, die den Server betreibt.',
-  'It is ready, and runs on your own computer.': 'Er ist bereit und läuft auf deinem eigenen Computer.',
-  'It is ready, and runs on the server of {app}.': 'Er ist bereit und läuft auf dem Server von {app}.',
-  'It sleeps while you are away and wakes when you come back.': 'Er schläft, während du weg bist, und wacht auf, wenn du wiederkommst.',
   'Your board waits for the workspace on your own computer to connect. Start it there with the command {place} showed you with its token; if you no longer have it, Replace token there shows a new one.':
     'Dein Board wartet darauf, dass sich der Arbeitsbereich auf deinem Computer verbindet. Starte ihn dort mit dem Befehl, den dir {place} mit seinem Token gezeigt hat; hast du ihn nicht mehr, zeigt „Token ersetzen“ dort einen neuen.',
   'Open the workspace settings': 'Arbeitsbereich-Einstellungen öffnen',
@@ -2458,7 +2439,6 @@ export const de = {
     'Auf {app} läuft er auf deinem eigenen Computer, der dafür Docker braucht. {place} zeigt jeden Schritt.',
   'Connect your AI': 'Verbinde deine KI',
   'Possible once your workspace is ready.': 'Möglich, sobald dein Arbeitsbereich bereit ist.',
-  '{app} has no AI of its own.': '{app} hat keine eigene KI.',
   'Choose your AI': 'KI wählen',
   'Ask for your first tile': 'Wünsch dir deine erste Kachel',
   'Possible once your AI is connected.': 'Möglich, sobald deine KI verbunden ist.',
@@ -2467,9 +2447,6 @@ export const de = {
   'Write to the builder': 'Dem Builder schreiben',
   Examples: 'Beispiele',
   'How it works': 'So funktioniert es',
-  'The chat has two conversations: the builder changes your tiles and how your board looks; the assistant answers about your data and your day, and can update your data and what is in Now, but never changes your tiles.':
-    'Der Chat hat zwei Unterhaltungen: Der Builder ändert deine Kacheln und wie dein Board aussieht; der Assistent antwortet zu deinen Daten und deinem Tag und kann deine Daten und den Bereich Jetzt ändern, aber nie deine Kacheln.',
-  'More in the help': 'Mehr in der Hilfe',
 
   // --- /welcome, the first visit -------------------------------------------------------------------
   'included in Claude Pro and Max': 'in Claude Pro und Max enthalten',
@@ -3757,8 +3734,6 @@ export const de = {
     'ihre Spalten stehen in anderer Reihenfolge',
   'Expand all': 'Alle aufklappen',
   'Collapse all': 'Alle einklappen',
-  'Expand all tiles': 'Alle Kacheln aufklappen',
-  'Collapse all tiles into title bars': 'Alle Kacheln zu Titelleisten einklappen',
   'Expand {title}': '{title} aufklappen',
   'Collapse {title}': '{title} einklappen',
   'Expand tile': 'Kachel aufklappen',
@@ -4227,7 +4202,6 @@ export const de = {
     "GitHub hat nicht die ganze Galerie aufgelistet, darum lassen sich nicht alle Kacheln nennen, die diese Änderung eines Projekts betrifft. Er wurde nicht geschickt.",
 
   // Die Chats von Kacheln, unter dem Reiter des Assistenten.
-  'Answers about this tile and your data; never changes your tiles': 'Antwortet zu dieser Kachel und deinen Daten, ändert nie deine Kacheln',
   'New conversation in this tile chat: it starts fresh; earlier messages stay here':
     'Neue Unterhaltung in diesem Kachel-Chat: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
   'Assistant chats': 'Chats des Assistenten',

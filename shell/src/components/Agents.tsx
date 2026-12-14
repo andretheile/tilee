@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
+  SEPARATION_POINTS,
   STAY_SIGNED_IN,
   type AgentInfo,
   type AgentName,
@@ -305,6 +306,14 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
   const reachable = online || (state.board?.workspace?.sleep !== undefined && canReach(state.board?.workspace));
   // The board is on the hub: there is no workspace for an agent to sign in to.
   const noWorkspace = state.workspaceMode === 'hub';
+  const signingInTo = (name: AgentName) => state.login?.agent === name && state.login.phase !== 'done' && state.login.phase !== 'error' && state.login.phase !== 'choose';
+  // Whose checks of how it is kept from its own login the details show.
+  const checked = installed.filter((name) => agents?.separateUsers && agents.agents[name]?.signedIn !== false && !signingInTo(name));
+  // The details open by themselves while a check runs or one of its points failed.
+  const checkNeedsEyes = checked.some((name) => {
+    const separation = agents?.agents[name]?.separation;
+    return separation && (separation.checking !== null || SEPARATION_POINTS.some((point) => separation[point] === 'failed'));
+  });
 
   useEffect(() => {
     void client.loadAgents();
@@ -376,17 +385,14 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
               const agent = agents.agents[name]!;
               const active = agents.active === name;
               const logout = state.triggers.filter((t) => t.type === 'logout' && t.agent === name).at(-1);
-              const signingIn = state.login?.agent === name && state.login.phase !== 'done' && state.login.phase !== 'error' && state.login.phase !== 'choose';
+              const signingIn = signingInTo(name);
               const available = availability(agent, now);
               const access = signingIn ? null : accessText(available, now, AGENT_LABELS[name]);
               return (
                 <li key={name} className="agent-row" data-agent={name} data-signed-in={String(agent.signedIn)} data-availability={available.kind}>
                   <AgentMark agent={name} />
                   <div className="agent-text">
-                    <p className="agent-name">
-                      {AGENT_LABELS[name]}
-                      {agent.version && <span className="agent-version">{agent.version}</span>}
-                    </p>
+                    <p className="agent-name">{AGENT_LABELS[name]}</p>
                     <p className="agent-state" title={agent.expiresAt ? t('Ends {time}', { time: fullTime(agent.expiresAt) }) : undefined}>
                       <span className="agent-dot" aria-hidden="true" />
                       {signingIn ? t('Signing in…') : stateText(agent, now, available)}
@@ -453,16 +459,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                       </button>
                     )}
                   </div>
-                  {agents.separateUsers && agent.signedIn !== false && !signingIn && (
-                    <SeparationSection
-                      name={name}
-                      agent={agent}
-                      client={client}
-                      online={reachable}
-                      available={available.kind === 'ready' || available.kind === 'unknown'}
-                      anyChecking={AGENT_NAMES.some((other) => agents.agents[other]?.separation?.checking)}
-                    />
-                  )}
                 </li>
               );
             })}
@@ -477,20 +473,44 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
           </p>
         )}
 
-        {(!noWorkspace || onModels) && (
+        {/* For whoever wants them: each agent's version and its checks, and the way to a terminal. */}
+        {agents && !noWorkspace && (
+          <details className="quiet-details agents-details" open={checkNeedsEyes || undefined} data-testid="agents-details">
+            <summary>{t('Details')}</summary>
+            {installed.map((name) => {
+              const agent = agents.agents[name]!;
+              const available = availability(agent, now);
+              return (
+                <section key={name} className="agents-detail" data-checks-agent={name} aria-label={AGENT_LABELS[name]}>
+                  <p className="agents-detail-name">
+                    {AGENT_LABELS[name]}
+                    {agent.version && <span className="agent-version">{agent.version}</span>}
+                  </p>
+                  {checked.includes(name) && (
+                    <SeparationSection
+                      name={name}
+                      agent={agent}
+                      client={client}
+                      online={reachable}
+                      available={available.kind === 'ready' || available.kind === 'unknown'}
+                      anyChecking={AGENT_NAMES.some((other) => agents.agents[other]?.separation?.checking)}
+                    />
+                  )}
+                </section>
+              );
+            })}
+            <p className="dialog-link agents-foot">
+              {agents.workspace.ownMachine
+                ? t('Prefer a terminal? On your computer, in the agent\'s home and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the agent\'s user> --workdir /home/<the agent\'s user> workspace <its command>.')
+                : t("Prefer a terminal? Your administrator can open one in your workspace with scripts/ws, also as the agent's user.")}
+            </p>
+          </details>
+        )}
+        {onModels && (
           <div className="agents-foot-row">
-            {!noWorkspace && (
-              <p className="dialog-link agents-foot">
-                {agents?.workspace.ownMachine
-                  ? t('Prefer a terminal? On your computer, in the agent\'s home and never in /workspace: docker compose -f compose.workspace.yaml exec --user <the agent\'s user> --workdir /home/<the agent\'s user> workspace <its command>.')
-                  : t("Prefer a terminal? Your administrator can open one in your workspace with scripts/ws, also as the agent's user.")}
-              </p>
-            )}
-            {onModels && (
-              <button type="button" className="button" onClick={onModels}>
-                {t('Model and thinking level')}
-              </button>
-            )}
+            <button type="button" className="button" onClick={onModels}>
+              {t('Model and thinking level')}
+            </button>
           </div>
         )}
       </div>

@@ -73,15 +73,12 @@ import {
 const TEXT_MAX = 8000;
 
 // Getters: the words are read in the page's language when they are shown.
-const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly hint: string; readonly fresh: string }> = {
+const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number }) => React.ReactNode; readonly fresh: string }> = {
   assistant: {
     get label() {
       return t('Assistant');
     },
     icon: SparkIcon,
-    get hint() {
-      return t('Answers about your data and day; never changes your tiles');
-    },
     get fresh() {
       return t('New conversation with the assistant: it starts fresh; earlier messages stay here');
     },
@@ -91,9 +88,6 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
       return t('Builder');
     },
     icon: WrenchIcon,
-    get hint() {
-      return t('Changes tiles, layout and theme, and saves each change');
-    },
     get fresh() {
       return t('New conversation with the builder: it starts fresh; earlier messages stay here');
     },
@@ -102,9 +96,6 @@ const TABS: Record<ChatMode, { readonly label: string; icon: (p: { size?: number
 
 /** The words of a tile chat, where they differ from the assistant's. */
 const TILE_TAB = {
-  get hint() {
-    return t('Answers about this tile and your data; never changes your tiles');
-  },
   get fresh() {
     return t('New conversation in this tile chat: it starts fresh; earlier messages stay here');
   },
@@ -729,6 +720,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const active: AgentName | null = agents?.active ?? null;
   const activeState = active ? agents?.agents[active] : undefined;
   const label = active ? AGENT_LABELS[active] : t('your agent');
+  const long = text.length > TEXT_MAX - 1000;
+  const queued = chat ? state.chatQueued[mode] : 0;
   const named = active ? AGENT_LABELS[active] : null;
   const online = board.workspace?.online ?? agents?.workspace.online ?? false;
   // A sleeping workspace is woken for a message, which waits for it meanwhile.
@@ -1121,30 +1114,36 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                 <Markdown text={run.text} writing />
               </div>
             ) : null}
-            <ul className="chat-activity" aria-label={t('What the agent is doing')}>
-              {run.activity.length === 0 && (
-                <li data-current="">
-                  <SpinnerIcon size={12} />
-                  <span>
-                    {chat?.stopping === run.id
-                      ? t('Stopping…')
-                      : run.routine
-                        ? t('The routine “{title}” is starting…', { title: run.routine.title })
-                        : t('{agent} is starting…', { agent: runAgentLabel(run.agent) })}
-                  </span>
-                </li>
-              )}
-              {run.activity.map((line, index) => {
-                const current = index === run.activity.length - 1;
-                return (
-                  <li key={`${index}:${line}`} data-current={current ? '' : undefined}>
-                    {current ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
-                    {/* The runner's line in the page's language, by its code. */}
-                    <span>{saidText(line, run.activitySaid?.[index])}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            <p className="chat-working">
+              <SpinnerIcon size={12} />
+              <span>
+                {chat?.stopping === run.id
+                  ? t('Stopping…')
+                  : run.activity.length > 0
+                    ? t('Working…')
+                    : run.routine
+                      ? t('The routine “{title}” is starting…', { title: run.routine.title })
+                      : t('{agent} is starting…', { agent: runAgentLabel(run.agent) })}
+              </span>
+            </p>
+            {/* Its steps, with the files they read and change, for whoever wants them. */}
+            {run.activity.length > 0 && (
+              <details className="quiet-details">
+                <summary>{t('Details')}</summary>
+                <ul className="chat-activity" aria-label={t('What the agent is doing')}>
+                  {run.activity.map((line, index) => {
+                    const current = index === run.activity.length - 1;
+                    return (
+                      <li key={`${index}:${line}`} data-current={current ? '' : undefined}>
+                        {current ? <SpinnerIcon size={12} /> : <CheckIcon size={12} />}
+                        {/* The runner's line in the page's language, by its code. */}
+                        <span>{saidText(line, run.activitySaid?.[index])}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
             {requests.get(run.id) && (
               <div className="chat-proposals" data-run={run.id}>
                 {requests.get(run.id)!.map((request) => (
@@ -1404,13 +1403,21 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             {t('Waiting for your workspace… Your message goes as soon as it is awake.')}
           </p>
         )}
-        <p className="chat-hint">
-          {text.length > TEXT_MAX - 1000 ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)} · ` : ''}
-          {chat && state.chatQueued[mode] > 0
-            ? `${mode === 'assistant' ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: state.chatQueued[mode] }) : t('{n} waiting|{n} waiting', { n: state.chatQueued[mode] })} · `
-            : ''}
-          {tileTitle !== null ? TILE_TAB.hint : TABS[mode].hint}
-        </p>
+        {/* Only what matters now: a long text's length, and messages that wait for a run. */}
+        {(long || queued > 0) && (
+          <p className="chat-hint">
+            {[
+              long ? `${formatNumber(text.length)} / ${formatNumber(TEXT_MAX)}` : null,
+              queued > 0
+                ? mode === 'assistant'
+                  ? t('{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)', { n: queued })
+                  : t('{n} waiting|{n} waiting', { n: queued })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
       </footer>
     </div>
   );
@@ -1585,10 +1592,14 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
             ))}
         </div>
       )}
+      {/* Which model answered, for whoever wants to know. */}
       {message.model && (
-        <span className="chat-model" title={t('The model that answered')}>
-          {message.model}
-        </span>
+        <details className="quiet-details">
+          <summary>{t('Details')}</summary>
+          <p>
+            {t('Model')}: <span className="chat-model">{message.model}</span>
+          </p>
+        </details>
       )}
       {waiting && <span className="chat-waiting">{t('Waiting for the agent')}</span>}
     </div>

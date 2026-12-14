@@ -356,6 +356,9 @@ export function compactLayout(
   return placed;
 }
 
+/** The title of a board that names none; the page shows it in the reader's language. */
+export const DEFAULT_BOARD_TITLE = 'My board';
+
 export interface BoardFile {
   version: 1;
   title: string;

@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
+import { chooseInMore, moreEntry } from '../support/menu.ts';
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -26,7 +27,7 @@ async function arranging(world: World, prefix: string, options: UserOptions = {}
   const { page } = user;
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="version"] iframe')).toBeVisible();
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
   return user;
 }
@@ -128,14 +129,15 @@ test('arranging needs the workspace and a wide screen', async ({ world }) => {
   await runner.connect();
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Arrange' })).toHaveCount(0);
+  await expect(await moreEntry(page, 'Arrange')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  const button = page.getByRole('button', { name: 'Arrange' });
-  await expect(button).toBeEnabled();
+  const entry = await moreEntry(page, 'Arrange');
+  await expect(entry).toBeEnabled();
   await runner.disconnect();
-  await expect(button).toBeDisabled();
-  await expect(button).toHaveAttribute('title', /offline/);
+  await expect(entry).toBeDisabled();
+  await expect(entry).toHaveAttribute('title', /offline/);
 });
 
 const closeGaps = (page: Page, name = 'Close gaps') => page.getByRole('region', { name: /^Arranging|anordnen$/ }).getByRole('button', { name, exact: true });

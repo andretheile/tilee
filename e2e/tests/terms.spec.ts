@@ -120,7 +120,7 @@ test('without a file: no link, no box, and /terms says that this server has none
     const page = await context.newPage();
     for (const to of ['/', new URL(server.admin('invite')).pathname, '/imprint']) {
       await page.goto(to);
-      await expect(page.getByTestId('foot-help')).toBeVisible();
+      await expect(page.getByTestId('help-mark').filter({ visible: true }), to).toBeVisible();
       await expect(page.getByTestId('foot-terms'), to).toHaveCount(0);
     }
     await page.goto(server.admin('invite'));
