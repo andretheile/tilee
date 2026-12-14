@@ -129,6 +129,18 @@ export function usePath(): string {
   return useSyncExternalStore(subscribePath, () => window.location.pathname);
 }
 
+/** The address's query (`?full`), which the page reads besides its path. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribePath, () => window.location.search);
+}
+
+/** Changes the address's query in place: the same history entry, with its state. */
+export function replaceSearch(search: string): void {
+  if (search === window.location.search) return;
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}${window.location.hash}`);
+  window.dispatchEvent(new Event(NAVIGATE));
+}
+
 /**
  * Goes to another address of the page. `state` is kept with the history entry; `scroll: false` keeps
  * the page where it is (the settings window, which opens over the board).

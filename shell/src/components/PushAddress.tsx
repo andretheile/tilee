@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNoHover, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExpandIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
@@ -30,6 +30,7 @@ export function TileMenu({
   title,
   places = [],
   notes = [],
+  onFull,
   onRefresh,
   onShare,
   onHistory,
@@ -42,6 +43,8 @@ export function TileMenu({
   title: string;
   places?: readonly TileMenuEntry[];
   notes?: readonly string[];
+  /** Opens the tile as large as the window: here only on a screen without hover, as the bar's other actions. */
+  onFull?: () => void;
   onRefresh?: TileRefresh;
   onShare?: () => void;
   onHistory?: () => void;
@@ -87,6 +90,7 @@ export function TileMenu({
             notes={notes}
             // Each opens a dialog or changes the board: the focus goes back to this button first.
             places={places.map((entry) => ({ ...entry, run: () => (button.current?.focus(), entry.run()) }))}
+            onFull={noHover ? onFull : undefined}
             onRefresh={noHover ? onRefresh : undefined}
             // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
             onShare={noHover && onShare ? () => (button.current?.focus(), onShare()) : undefined}
@@ -131,6 +135,7 @@ interface PopoverProps {
   onEscape: () => void;
   notes: readonly string[];
   places: readonly TileMenuEntry[];
+  onFull?: () => void;
   onRefresh?: TileRefresh;
   onShare?: () => void;
   onHistory?: () => void;
@@ -142,7 +147,7 @@ interface PopoverProps {
   published: PublishedFrom | null;
 }
 
-function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, places, onRefresh, onShare, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
+function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, places, onFull, onRefresh, onShare, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button', onEscape);
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
@@ -185,6 +190,21 @@ function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, places, onR
           {entry.label}
         </button>
       ))}
+      {onFull && (
+        // On a phone an opened tile is the whole screen anyway: there this entry does not show (styles.css).
+        <button
+          type="button"
+          role="menuitem"
+          className="menu-item menu-item-full"
+          onClick={() => {
+            onClose();
+            onFull();
+          }}
+        >
+          <ExpandIcon size={14} />
+          {t('Open in full screen')}
+        </button>
+      )}
       {onRefresh && (
         <button
           type="button"

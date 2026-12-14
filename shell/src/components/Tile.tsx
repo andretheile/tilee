@@ -14,7 +14,7 @@ import {
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
-import { fullTime, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNoHover, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
@@ -30,8 +30,10 @@ import {
   PageIcon,
   RefreshIcon,
   ReloadIcon,
+  ExpandIcon,
   SearchIcon,
   ShareIcon,
+  ShrinkIcon,
   SpinnerIcon,
   UsersIcon,
 } from './icons.tsx';
@@ -86,6 +88,14 @@ interface TileProps {
   onHub?: boolean;
   /** Where it stands, in its menu: into a folder, out of one, its folder's cover (wherever the board can be arranged). */
   places?: readonly TileMenuEntry[];
+  /** In its sheet: its size, as large as the window or not. */
+  full?: SheetFull;
+}
+
+/** An opened tile's size: as large as the window or not, and the change of it. */
+export interface SheetFull {
+  on: boolean;
+  toggle: () => void;
 }
 
 /**
@@ -133,11 +143,12 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   if (!info?.shared) {
     return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} />;
   }
@@ -166,6 +177,8 @@ export function Tile(props: TileProps) {
       folderCover={folderCover}
       places={places}
       onMark={() => client.openNotices()}
+      onFull={fuller}
+      full={full}
     />
   );
 }
@@ -187,6 +200,7 @@ function OwnTile({
   folderCover,
   onHub,
   places,
+  full,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -229,6 +243,8 @@ function OwnTile({
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
   // At rest its title opens it, over the board or its folder; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  // At rest it opens as large as the window too; a folder's cover opens the folder only.
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -322,6 +338,8 @@ function OwnTile({
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
+        onFull={fuller}
+        full={full}
       >
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
@@ -352,6 +370,7 @@ function OwnTile({
             title={displayTitle}
             places={places}
             notes={notes}
+            onFull={fuller}
             // Without hover, the bar's other actions are here.
             onRefresh={
               routineShown && info.routine
@@ -567,6 +586,10 @@ interface SharedTileProps {
   places?: readonly TileMenuEntry[];
   /** The board's notices, which the mark of a folder's cover opens. */
   onMark?: () => void;
+  /** At rest: opens it as large as the window. */
+  onFull?: () => void;
+  /** In its sheet: its size, as large as the window or not. */
+  full?: SheetFull;
 }
 
 /**
@@ -598,12 +621,16 @@ export function SharedTile({
   folderCover,
   places = [],
   onMark,
+  onFull,
+  full,
   people,
   onPeopleAnswer,
   myName = null,
   peopleTitle,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
+  // Without hover, opening it as large as the window is in its menu.
+  const noHover = useNoHover();
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -635,11 +662,13 @@ export function SharedTile({
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
+        onFull={onFull}
+        full={full}
       >
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {place}
-        {places.length > 0 && <TileMenu title={folderCover?.name ?? title} places={places} />}
+        {(places.length > 0 || (onFull && noHover)) && <TileMenu title={folderCover?.name ?? title} places={places} onFull={onFull} />}
       </TileBar>
       <div className="tile-body">
           {embed ? (
@@ -742,6 +771,8 @@ function TileBar({
   onClose,
   titleId,
   folder = false,
+  onFull,
+  full,
   children,
 }: {
   title: string;
@@ -762,6 +793,10 @@ function TileBar({
   titleId?: string;
   /** The cover of a folder: the title is the folder's name, after the folder's sign. */
   folder?: boolean;
+  /** At rest: opens the tile as large as the window, among the actions that show on hover and focus. */
+  onFull?: () => void;
+  /** In the sheet: whether it is as large as the window, and the button that changes that, before the close button. */
+  full?: SheetFull;
   children?: React.ReactNode;
 }) {
   return (
@@ -796,7 +831,24 @@ function TileBar({
         </button>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
+      {onFull && (
+        <button type="button" className="tile-action tile-action-more tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
+          <ExpandIcon size={14} />
+        </button>
+      )}
       {children}
+      {full && (
+        <button
+          type="button"
+          className="tile-action tile-sheet-full"
+          aria-label={full.on ? t('Leave full screen') : t('Full screen')}
+          title={full.on ? t('Leave full screen') : t('Full screen')}
+          aria-pressed={full.on}
+          onClick={full.toggle}
+        >
+          {full.on ? <ShrinkIcon size={14} /> : <ExpandIcon size={14} />}
+        </button>
+      )}
       {onClose && (
         <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
           <CloseIcon size={14} />

@@ -23,8 +23,8 @@ import {
 } from '@tilee/hub/shared';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames } from '../folders.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
-import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
-import { boardSheetOf, closeFolder, closeSheet, folderOfPath, openFolder, openOnBoard, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { tileNameOutside } from '../tile-names.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
@@ -146,6 +146,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
   // The tile opened over the board or a folder, as a sheet, at its own address.
   const sheet = boardSheetOf(path);
+  // The opened tile as large as the window (`?full`).
+  const sheetFull = isFullSearch(useSearch());
   // The folder whose page is open, by the address.
   const folderAt = folderOfPath(path);
   const closeTile = useCallback(() => closeSheet(folderAt ? `/folder/${folderAt.key}` : '/'), [folderAt?.key]);
@@ -578,9 +580,10 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       {sheet && (
         // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
         // outside it the page cannot be used while it is open.
-        <TileSheet key={sheet} name={sheet} labelledBy={sheetTitleId} onClose={closeTile}>
+        <TileSheet key={sheet} name={sheet} labelledBy={sheetTitleId} full={sheetFull} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
           <Tile
             name={sheet}
+            full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
             board={board}
             tokens={tokens}
             client={client}

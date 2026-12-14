@@ -7,9 +7,13 @@
 // A folder opens at `/folder/<key>`, a page of its own in place of the board's tiles, and a tile in it
 // opens over it at `/folder/<key>/<name>`, someone else's at `/folder/<key>/@<owner>/<name>` (no
 // widget's name starts with `@`). Each opening pushes an entry: Back closes the sheet, then the folder.
+//
+// An opened tile may be as large as the window: `?full` after any of these addresses. Changing its
+// size changes the address in place, so that Back closes the tile from either size and a reload or a
+// link keeps the size.
 
 import { folderOf, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
-import { navigate, pushedEntry } from './hooks.ts';
+import { navigate, pushedEntry, replaceSearch } from './hooks.ts';
 
 export const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
 export const SHARED_WIDGET_ROUTE = /^\/shared\/([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
@@ -34,9 +38,25 @@ export function tileAddress(name: string, folder: string | null = null): string 
   return ref ? `/shared/${ref.owner}/${ref.name}` : `/widget/${name}`;
 }
 
-/** Opens a tile's sheet over the page it is on: the board (or the folder `folder` of it), or Shared with me. */
-export function openTile(name: string, over: 'board' | 'shared', folder: string | null = null): void {
-  navigate(tileAddress(name, folder), { state: { [SHEET_ENTRY]: true, ...(over === 'board' ? { [OVER_BOARD]: true } : {}) }, scroll: false });
+/** The query of an opened tile as large as the window. */
+const FULL_SEARCH = '?full';
+
+/** Whether the address's query makes the opened tile as large as the window. */
+export function isFullSearch(search: string): boolean {
+  return new URLSearchParams(search).has('full');
+}
+
+/** The opened tile as large as the window, or at its normal size again, in place. */
+export function setSheetFull(full: boolean): void {
+  replaceSearch(full ? FULL_SEARCH : '');
+}
+
+/**
+ * Opens a tile's sheet over the page it is on: the board (or the folder `folder` of it), or Shared
+ * with me; `full`: as large as the window.
+ */
+export function openTile(name: string, over: 'board' | 'shared', folder: string | null = null, full = false): void {
+  navigate(`${tileAddress(name, folder)}${full ? FULL_SEARCH : ''}`, { state: { [SHEET_ENTRY]: true, ...(over === 'board' ? { [OVER_BOARD]: true } : {}) }, scroll: false });
 }
 
 /**

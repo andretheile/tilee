@@ -3742,6 +3742,10 @@ export const de = {
   'The folder “{folder}” is dissolved; its tiles are on the board.': 'Der Ordner „{folder}“ ist aufgelöst; seine Kacheln sind auf dem Board.',
   'A folder does not go into a folder.': 'Ein Ordner kommt in keinen Ordner.',
   '{folder} · {tile}': '{folder} · {tile}',
+  'Full screen': 'Vollbild',
+  'Leave full screen': 'Vollbild verlassen',
+  'Open {title} in full screen': '{title} im Vollbild öffnen',
+  'Open in full screen': 'Im Vollbild öffnen',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',

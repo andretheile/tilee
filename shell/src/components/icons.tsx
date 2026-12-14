@@ -490,6 +490,20 @@ export const LeaveIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An opened tile made as large as the window: four corners pointing out. */
+export const ExpandIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.25 6V2.25H6M10 2.25h3.75V6M13.75 10v3.75H10M6 13.75H2.25V10" />
+  </Svg>
+);
+
+/** Its normal size again: four corners pointing in. */
+export const ShrinkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 2.25V6H2.25M13.75 6H10V2.25M10 13.75V10h3.75M2.25 10H6v3.75" />
+  </Svg>
+);
+
 /** The notices: a bell. */
 export const BellIcon = (p: IconProps) => (
   <Svg {...p}>

@@ -4,6 +4,9 @@
 // and the focus goes back to what opened it (the tile's title, or Now's line), or to the tile's title
 // when a link opened it. A press on the page closes it only where it began and ended on the dim, so a
 // selection dragged out of the sheet does not close it.
+//
+// On a wider screen the sheet can be as large as the window (`full`), as it is on a phone: Escape then
+// brings its normal size back first, and closes it at the next.
 
 import { useLayoutEffect, useRef } from 'react';
 
@@ -14,7 +17,26 @@ function titleOf(name: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(tile) ?? document.querySelector<HTMLElement>(line);
 }
 
-export function TileSheet({ name, labelledBy, onClose, children }: { name: string; labelledBy: string; onClose: () => void; children: React.ReactNode }) {
+/** Where the sheet is the whole screen anyway (styles.css): a phone. */
+const WHOLE_SCREEN = '(max-width: 720px)';
+
+export function TileSheet({
+  name,
+  labelledBy,
+  full = false,
+  onLeaveFull,
+  onClose,
+  children,
+}: {
+  name: string;
+  labelledBy: string;
+  /** As large as the window. */
+  full?: boolean;
+  /** Its normal size again. */
+  onLeaveFull?: () => void;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOnDim = useRef(false);
   const close = useRef(onClose);
@@ -38,6 +60,14 @@ export function TileSheet({ name, labelledBy, onClose, children }: { name: strin
       className="dialog tile-sheet"
       aria-labelledby={labelledBy}
       tabIndex={-1}
+      data-full={full ? '' : undefined}
+      // Escape as large as the window: the normal size first. The key's own default is what would
+      // close the dialog, so the key, not the dialog's cancel, is where that is decided.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !full || !onLeaveFull || window.matchMedia(WHOLE_SCREEN).matches) return;
+        event.preventDefault();
+        onLeaveFull();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         close.current();

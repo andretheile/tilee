@@ -1098,6 +1098,55 @@ button.tile-action {
   }
 }
 
+/*
+ * As large as the window (`?full`) on a wider screen: as on a phone, without the dim and the margins
+ * around it; the tile's page ends above the dock, which lies over the sheet's foot. With the chat
+ * open it stands left of the chat from a window of 840 pixels; below that the chat lies over it, and
+ * the sheet's buttons stand left of the chat. On a phone the sheet is the whole screen anyway, so its
+ * button and the bar's icon that open a tile so are not there.
+ */
+@media (min-width: 721px) {
+  .dialog.tile-sheet[data-full] {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dialog.tile-sheet[data-full]::backdrop {
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .tile-sheet[data-full] > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+}
+
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet[data-full] {
+    width: calc(100vw - max(12px, env(safe-area-inset-right)) - 420px);
+    margin: 0;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 839px) {
+  .page[data-chat-open] .tile-sheet[data-full] .tile-bar {
+    padding-right: 444px;
+  }
+}
+
+@media (max-width: 720px) {
+  .tile-full-open,
+  .tile-sheet-full,
+  .menu .menu-item-full {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------------- the way back */
 
 /* On a page around the board, the bar's heading: the way back to it. */
