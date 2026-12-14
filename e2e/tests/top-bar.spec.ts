@@ -125,21 +125,22 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     await expect(bar.getByTestId('notices-button')).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Collapse all' })).toHaveCount(0);
     await expect(bar.locator('.conn')).toBeHidden();
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('button', { name: /^More(: |$)/ }).click();
     const more = page.getByRole('menu', { name: 'More' });
-    await expect(more.getByRole('menuitem')).toHaveText(['Shared with me', 'Collapse all', 'View published']);
+    // "Shared with me" also says how many are new when another account of the server shares with everyone.
+    await expect(more.getByRole('menuitem')).toHaveText([/^Shared with me/, 'Collapse all', 'View published']);
     const m = await box(more);
     expect(m.x).toBeGreaterThanOrEqual(0);
     expect(m.x + m.width).toBeLessThanOrEqual(size.width);
     await page.keyboard.press('Escape');
     await expect(more).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: /^More(: |$)/ })).toBeFocused();
   }
   // More's entries do what they say.
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^More(: |$)/ }).click();
   await page.getByRole('menuitem', { name: 'Collapse all' }).click();
   await expect(page.locator(`${pinned('long')}[data-collapsed]`)).toHaveCount(1);
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^More(: |$)/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'View published' }).click();
   await expect(page.getByText('You are looking at the published board')).toBeVisible();
@@ -157,11 +158,11 @@ test('on a wide screen the bar holds the gallery, the bell, More and the account
   await expect(bar.locator('.conn')).toBeHidden();
   await expect(bar.getByText('Unpublished changes')).toHaveCount(0);
   for (const name of ['Collapse all', 'Arrange']) await expect(bar.getByRole('button', { name })).toHaveCount(0);
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'More' }).getByRole('menuitem')).toHaveText(['Arrange', 'Shared with me', 'Collapse all', 'View published']);
+  await page.getByRole('button', { name: /^More(: |$)/ }).click();
+  await expect(page.getByRole('menu', { name: 'More' }).getByRole('menuitem')).toHaveText(['Arrange', /^Shared with me/, 'Collapse all', 'View published']);
   await page.getByRole('menuitem', { name: 'Arrange' }).click();
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /^More(: |$)/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Arrange' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('region', { name: 'Arranging the board' }).getByRole('button', { name: 'Done' }).click();
@@ -269,8 +270,8 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     expect(await sideways(page), `${size.width}`).toBeLessThanOrEqual(0);
     await oneRow(page, `German at ${size.width}`);
   }
-  await page.getByRole('button', { name: G('More'), exact: true }).click();
-  await expect(page.getByRole('menu', { name: G('More') }).getByRole('menuitem')).toHaveText([G('Shared with me'), G('Collapse all'), G('View published')]);
+  await page.getByRole('button', { name: new RegExp(`^${G('More')}(: |$)`) }).click();
+  await expect(page.getByRole('menu', { name: G('More') }).getByRole('menuitem')).toHaveText([new RegExp(`^${G('Shared with me')}`), G('Collapse all'), G('View published')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -421,9 +422,9 @@ test('"Shared with me", the gallery and a tile\'s full view have the board\'s ba
       await expect(bar.locator('.conn')).toHaveAttribute('data-connection', 'live');
       // Where the page is, its link says so; "Shared with me" is in More, but not on its own page.
       if (to === '/gallery') await expect(bar.getByRole('link', { name: 'Gallery' })).toHaveAttribute('aria-current', 'page');
-      if (to === '/shared') await expect(bar.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+      if (to === '/shared') await expect(bar.getByRole('button', { name: /^More(: |$)/ })).toHaveCount(0);
       else {
-        await bar.getByRole('button', { name: 'More', exact: true }).click();
+        await bar.getByRole('button', { name: /^More(: |$)/ }).click();
         await expect(page.getByRole('menuitem', { name: 'Shared with me' })).toBeVisible();
         await page.keyboard.press('Escape');
       }
