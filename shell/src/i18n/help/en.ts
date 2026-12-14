@@ -36,7 +36,7 @@ export const helpEn: HelpWriter = (f) => {
             `you take one from the ${b(t('Gallery'))};`,
             'you put a tile that someone shares with you on your board.',
           ),
-          `A tile’s buttons are at the right of its title bar. ${b(t('Open'))} shows the tile alone, on a page of its own. ${b(t('Share'))} shares it. ${b(t('More'))} (…) holds its ${b(t('History'))}, its ${b(t('Push address'))}, through which another program can send it data, and ${b(t('Offer to the gallery'))}. The small arrow at the left of the title folds the tile into its title bar and opens it again.`,
+          `A tile’s buttons are at the right of its title bar, shown while the pointer is over the tile or the keyboard is in it; on a phone they are in its ${b(t('More'))} (…). ${b(t('Open'))} shows the tile alone, on a page of its own. ${b(t('Share'))} shares it. ${b(t('More'))} (…) says how current the tile is and who sees it, as its title’s tooltip does, and holds its ${b(t('History'))}, at whose end is its ${b(t('Push address'))}, through which another program can send it data, and ${b(t('Offer to the gallery'))}. The small arrow at the left of the title folds the tile into its title bar and opens it again.`,
           `${b(t('History'))} lists every saved version of the tile. ${b(t('Restore'))} brings an earlier one back as a new version; the tile’s data stays as it is.`,
           'Some tiles fetch fresh data by themselves, with a small program of their own that runs in your workspace, and say when they were last updated.',
           `A tile that needs something from you first, such as a sign-in to a service or a first import, shows its ${b(t('Set-up'))} in its place: its steps in order, what is done, and a button for the next one. Nothing starts until you press it. When every step is done, the tile shows itself; ${b(t('Show the tile'))} shows it earlier, and ${b(t('Set-up'))} in its ${b(t('More'))} menu brings the steps back.`,
@@ -47,7 +47,7 @@ export const helpEn: HelpWriter = (f) => {
       gallery: {
         title: 'The gallery',
         body: p(
-          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} in the bar at the top of your board (on a phone, under ${b(t('More'))} there). Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
+          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} in the bar at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
           list(
             `${b(t('Starters'))} come with ${theApp} and work without an account, a key or a secret.`,
             `${b(t('From people here'))}: tiles that people on ${app} offered to each other.`,
@@ -71,11 +71,11 @@ export const helpEn: HelpWriter = (f) => {
       arranging: {
         title: 'Arranging the board',
         body: p(
-          `${b(t('Arrange'))} at the top of your board lets you move tiles, change their size, take them off the board and put them back. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
+          `${b(t('Arrange'))}, under ${b(t('More'))} at the top of your board, lets you move tiles, change their size, take them off the board and put them back. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
           `On a narrow screen, such as a phone held upright, the tiles stand in one column and there is no ${b(t('Arrange'))}: turn the phone sideways. While your workspace is offline, the board cannot be rearranged.`,
           `While you arrange, ${b(t('Tiles not on the board'))} holds the tiles that are not on your board, and the tiles others share with you. A button on each tile takes it off the board; it stays in your workspace, and you can put it back from there. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} there removes a tile for good: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
           `Tiles that belong together can share one place: a main tile holds the others as its sub-tiles. While arranging, ${b(t('Bundle into…'))} on a tile makes it a sub-tile of the main tile you choose. A main tile shows its sub-tiles as ${b(t('Tabs'))} inside it, or as a ${b(t('Sub-board'))} that opens from the number in its title bar; you choose which while arranging. In an open sub-board, ${b(t('Arrange'))} arranges the sub-tiles, and ${b(t('Main board'))} moves one back onto the board. A sub-tile holds no sub-tiles of its own, and a main tile taken off the board leaves its sub-tiles on the board.`,
-          `${b(t('Collapse all'))} in the bar at the top (on a phone, under ${b(t('More'))} there) folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
+          `${b(t('Collapse all'))}, under ${b(t('More'))} at the top of your board, folds every tile into its title bar, and ${b(t('Expand all'))} opens them again. What is folded is remembered in this browser only.`,
         ),
         see: ['keyboard'],
       },
@@ -141,7 +141,7 @@ export const helpEn: HelpWriter = (f) => {
           ),
           'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who can edit change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
           `Some tiles are made to know the people they are shared with. For such a tile, the share dialog has ${b(t('Let this tile know the people it is shared with'))}; each person is then asked once whether to show their name in it (${b(t('Show my name'))}).`,
-          `Tiles that others share with you are under ${b(t('Shared with me'))} in the bar at the top of your board, which counts the ones you have not seen there yet. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
+          `Tiles that others share with you are under ${b(t('Shared with me'))}, in ${b(t('More'))} at the top of your board, which counts the ones you have not seen there yet; a dot on ${b(t('More'))} says that there are some. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
           `To stop sharing, take the tick away from a list or from everyone in the share dialog${f.pages === false ? '' : `, or from ${b(t('On my page'))}`}, or ${b(t('Revoke'))} the link.`,
         ),
         see: ['who-reads-what'],
@@ -191,7 +191,7 @@ export const helpEn: HelpWriter = (f) => {
             'You sign in with your handle and your password, or with your e-mail address where your server sends e-mail.',
             'You sign in with your handle and your password.',
           ),
-          `The account menu is the button with your initials at the top of your board. It holds ${b(t('Settings'))}, ${b(t('First steps'))}, the help, and ${b(t('Sign out'))}. ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          `The account menu is the button with your initials at the top of your board. It holds ${b(t('Settings'))}, ${b(t('First steps'))}, the help, and ${b(t('Sign out'))}. ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('This server'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
           by(
             f.mail,
             `Forgot your password? ${b(t('Forgot your password?'))} on the sign-in page sends a code to your e-mail address, and you choose a new password. If your board has no e-mail address, the person who runs ${app} can give you a link to set a new one.`,
