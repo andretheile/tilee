@@ -417,8 +417,14 @@ for (const width of WIDTHS) {
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
 
       // Sharing a widget.
-      await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
-      await page.getByRole('button', { name: G('Share {title}', { title: 'Echo' }) }).click();
+      // Without hover, the tile's bar holds its menu alone, and Share is in it.
+      if (width.touch) {
+        await page.locator('[data-zone="pinned"][data-widget="echo"] .tile-menu-button').click();
+        await page.getByRole('menu', { name: G('More for {title}', { title: 'Echo' }) }).getByRole('menuitem', { name: G('Share') }).click();
+      } else {
+        await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
+        await page.getByRole('button', { name: G('Share {title}', { title: 'Echo' }) }).click();
+      }
       const share = page.getByRole('dialog', { name: G('Share “{title}”', { title: 'Echo' }) });
       await expect(share).toBeVisible();
       await done('share');

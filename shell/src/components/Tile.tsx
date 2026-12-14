@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   parseWidgetRef,
   type AccountUser,
@@ -29,7 +29,6 @@ import {
   LinkIcon,
   LockIcon,
   PageIcon,
-  PencilIcon,
   RefreshIcon,
   ReloadIcon,
   SearchIcon,
@@ -206,6 +205,9 @@ function OwnTile({
   // yes from the tile's menu.
   const [notNow, setNotNow] = useState(false);
   const [homeOpen, setHomeOpen] = useState(false);
+  const refreshRun = useRefreshRun(name, client);
+  const routineRun = useRoutineRun(client, setRoutineError);
+  const now = useNow();
   const view = board.view ?? 'draft';
   // Where its script runs at the person's connector: the owner's draft board.
   const runsAt = info && board.mode === 'server' && view === 'draft' ? info.runsAt : undefined;
@@ -275,6 +277,12 @@ function OwnTile({
   const acting = client.getState().actor !== null;
   const runLine = runsAt ? tileRunLine(runsAt) : null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
+  // Out of the bar at rest, in the title's tooltip and the tile's menu: how current it is, and who sees it.
+  const routineShown = info.routine ? routineView(info.routine, routineRun.sending, waking, now) : null;
+  const refreshShown = !info.routine && info.refresh ? refreshView(info.refresh, refreshTrigger, refreshRun.sending, runsAt ? false : waking, now) : null;
+  const notes = [routineShown?.label ?? refreshShown?.label, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
+  // A script that runs at the connector runs when the connector is there and has the yes.
+  const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
 
   return (
     <article
@@ -287,43 +295,50 @@ function OwnTile({
       data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
     >
-      <TileBar title={displayTitle} error={currentError} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+      <TileBar title={displayTitle} hint={notes.join('\n')} error={currentError} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {shared && <AudienceBadge audience={shared} title={title} onClick={onShare ? () => onShare(name) : undefined} />}
-        {info.routine ? (
+        {info.routine && routineShown ? (
           // The routine keeps it current, and refreshing runs the routine.
-          <RoutineControls title={title} routine={info.routine} online={reachable} waking={waking} client={client} onError={setRoutineError} />
+          <RoutineControls title={title} routine={info.routine} view={routineShown} online={reachable} run={() => void routineRun.run(info.routine!.id)} />
         ) : (
-          info.refresh && (
+          refreshShown && (
             <RefreshControls
-              name={name}
               title={title}
-              status={info.refresh}
-              trigger={refreshTrigger}
-              // A script that runs at the connector runs when the connector is there and has the yes.
-              online={runsAt ? runsAt.state === 'approved' && runsAt.online : reachable}
+              view={refreshShown}
+              online={refreshOnline}
               offlineTitle={runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : undefined}
-              waking={runsAt ? false : waking}
-              client={client}
+              run={() => void refreshRun.run()}
             />
           )
         )}
         {connect && <ConnectButton name={name} title={connect.title} widgetTitle={title} online={reachable} client={client} />}
         {jobs && <JobsButton widget={name} title={title} client={client} online={reachable} />}
         {onShare && !shared && (
-          <button type="button" className="tile-action" aria-label={t('Share {title}', { title })} title={t('Share')} onClick={() => onShare(name)}>
+          <button type="button" className="tile-action tile-action-more" aria-label={t('Share {title}', { title })} title={t('Share')} onClick={() => onShare(name)}>
             <ShareIcon size={14} />
           </button>
         )}
         {zone !== 'full' && (
-          <a className="tile-action" href={`/widget/${name}`} onClick={linkTo(`/widget/${name}`)} aria-label={t('Open {title}', { title })} title={t('Open')}>
+          <a className="tile-action tile-action-more" href={`/widget/${name}`} onClick={linkTo(`/widget/${name}`)} aria-label={t('Open {title}', { title })} title={t('Open')}>
             <ExpandIcon size={14} />
           </a>
         )}
         {server && (
           <TileMenu
             title={title}
+            notes={notes}
+            // Without hover, the bar's other actions are here.
+            onRefresh={
+              routineShown && info.routine
+                ? { label: t('Run the routine “{name}” now', { name: info.routine.title }), disabled: routineShown.running || routineShown.waiting || !reachable, run: () => void routineRun.run(info.routine!.id) }
+                : refreshShown
+                  ? { label: t('Run the refresh script now'), disabled: refreshShown.busy || !refreshOnline, run: () => void refreshRun.run() }
+                  : undefined
+            }
+            onShare={onShare ? () => onShare(name) : undefined}
+            openHref={zone !== 'full' ? `/widget/${name}` : undefined}
             onHistory={() => setHistoryOpen(true)}
             onPush={embed || site ? undefined : () => setPushOpen(true)}
             // While a step is open, the set-up card can be brought back.
@@ -558,7 +573,7 @@ export function SharedTile({
           : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
       }
     >
-      <TileBar title={title} error={currentError} owner={owner} editable={editable} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+      <TileBar title={title} hint={ownerSentence(owner, editable)} error={currentError} owner={owner} editable={editable} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {place}
@@ -671,6 +686,7 @@ function NotSharedTile({
 
 function TileBar({
   title,
+  hint,
   error,
   owner,
   editable = false,
@@ -681,6 +697,8 @@ function TileBar({
   children,
 }: {
   title: string;
+  /** The title's tooltip: what the bar shows only on hover or focus, such as how current the tile is. */
+  hint?: string;
   error?: string | null;
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
@@ -708,11 +726,13 @@ function TileBar({
         </button>
       )}
       {onToggleCollapse && collapsed ? (
-        <button type="button" className="tile-title tile-title-button" onClick={onToggleCollapse}>
+        <button type="button" className="tile-title tile-title-button" title={hint || undefined} onClick={onToggleCollapse}>
           {title}
         </button>
       ) : (
-        <h3 className="tile-title">{title}</h3>
+        <h3 className="tile-title" title={hint || undefined}>
+          {title}
+        </h3>
       )}
       {headerBadge}
       {error && (
@@ -720,58 +740,28 @@ function TileBar({
           <AlertIcon size={14} />
         </span>
       )}
-      {owner && <OwnerPill owner={owner} editable={editable} />}
-      {owner && editable && (
-        <span className="tile-can-edit-row">
-          <span className="tile-can-edit" title={t('{name} lets you change what is in this tile. You cannot change the tile itself.', { name: owner.name })}>
-            <PencilIcon size={11} />
-            <span>{t('you can edit')}</span>
-          </span>
-        </span>
-      )}
+      {owner && <OwnerMark owner={owner} editable={editable} />}
       {children}
     </header>
   );
 }
 
+/** Who shares someone else's tile with the user, and whether they may change its data. */
+function ownerSentence(owner: AccountUser, editable: boolean): string {
+  return editable
+    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.id })
+    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.id });
+}
+
 /**
- * Display names are not unique, so the handle stands next to the name, and it
- * never shrinks, wraps away or is pushed out: the name gives way first (styles.css).
- * Only in a tile too narrow for the avatar and the whole handle on one line is the pill "cramped":
- * it shows the handle alone, on as many lines as it needs, and the name stays in its tooltip.
+ * Someone else's tile: their initials at rest, drawn by the shell outside the frame, so that the tile
+ * can neither hide nor imitate them. Display names are not unique, so on hover and on focus within the
+ * tile the name and the whole handle show beside them (styles.css); the tooltip and the tile's name for
+ * screen readers say both all the time.
  */
-function OwnerPill({ owner, editable = false }: { owner: AccountUser; editable?: boolean }) {
-  const pill = useRef<HTMLSpanElement>(null);
-  const [cramped, setCramped] = useState(false);
-  useLayoutEffect(() => {
-    const element = pill.current;
-    const bar = element?.parentElement;
-    const handle = element?.querySelector<HTMLElement>('.tile-owner-handle');
-    if (!element || !bar || !handle || typeof ResizeObserver === 'undefined') return;
-    // The width the avatar, the gaps and the whole handle need on one line, measured while it is on one.
-    let needed = 0;
-    const check = () => {
-      if (!element.hasAttribute('data-cramped')) needed = handle.scrollWidth + 40;
-      const style = getComputedStyle(bar);
-      const room = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      setCramped(needed > room);
-    };
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, [owner.id]);
+function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?: boolean }) {
   return (
-    <span
-      ref={pill}
-      className="tile-owner"
-      data-cramped={cramped ? '' : undefined}
-      title={
-        editable
-          ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.id })
-          : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.id })
-      }
-    >
+    <span className="tile-owner" title={ownerSentence(owner, editable)}>
       <span className="avatar avatar-xs" aria-hidden="true">
         {initials(owner.name)}
       </span>
@@ -837,16 +827,6 @@ function editorsSentence(audience: Audience): string {
   return t('{who} can edit.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
-/** The badge's parts, each with whether its people can edit. */
-function badgeParts(audience: Audience): { name: string; edit: boolean }[] {
-  const parts = audience.lists.map((l) => ({ name: l.name, edit: l.access === 'edit' }));
-  if (audience.instance) parts.push({ name: t('Everyone'), edit: audience.instance === 'edit' });
-  if (audience.page) parts.push({ name: t('Page'), edit: false });
-  // On the badge, where a narrow tile has little room: German says it in one word.
-  if (audience.public) parts.push({ name: t('Public link#badge'), edit: false });
-  return parts;
-}
-
 /** "Shared with Family, everyone on this server and anyone with the link." */
 export function audienceSentence(audience: Audience): string {
   const parts = audience.lists.map((l) => l.name);
@@ -858,37 +838,23 @@ export function audienceSentence(audience: Audience): string {
   return t('Shared with {list}.', { list: joinAnd(parts) });
 }
 
+/** Who sees one of the user's own tiles, and who of them may change its data. */
+function audienceTitle(audience: Audience): string {
+  return [audienceSentence(audience), editorsSentence(audience)].filter(Boolean).join(' ');
+}
+
+/**
+ * One of the user's own tiles is shared: one small glyph in its bar, the widest audience deciding
+ * which (a link anyone can pass on, the page, everyone here, lists). Who sees it is in its name and
+ * tooltip, and in the tile's menu; pressed, it opens the share dialog.
+ */
 function AudienceBadge({ audience, title, onClick }: { audience: Audience; title: string; onClick?: () => void }) {
-  const parts = badgeParts(audience);
-  // Two parts by name, or the first and how many more; a pencil after each whose people can edit.
-  const shown = parts.length <= 2 ? parts : [parts[0]!, { name: `+${parts.length - 1}`, edit: parts.slice(1).some((p) => p.edit) }];
-  // The widest audience decides the icon: a link anyone can pass on, the page, everyone here, lists.
   const Icon = audience.public ? LinkIcon : audience.page ? PageIcon : audience.instance ? GlobeIcon : UsersIcon;
-  const editors = editorsSentence(audience);
-  const sentence = [audienceSentence(audience), editors].filter(Boolean).join(' ');
-  const content = (
-    <>
-      <Icon size={12} />
-      <span className="share-badge-label">
-        {shown.map((part, index) => (
-          <span key={`${index}:${part.name}`} className="share-badge-part">
-            {index > 0 && (parts.length <= 2 ? ' · ' : ' ')}
-            {part.name}
-            {part.edit && (
-              <span className="share-badge-edit" data-testid="badge-edit" title={t('Can edit')}>
-                <PencilIcon size={10} />
-              </span>
-            )}
-          </span>
-        ))}
-      </span>
-      {editors && <span className="sr-only">{editors}</span>}
-    </>
-  );
+  const sentence = audienceTitle(audience);
   if (!onClick) {
     return (
-      <span className="share-badge" data-public={audience.public || audience.page ? '' : undefined} title={sentence}>
-        {content}
+      <span className="share-badge" role="img" data-public={audience.public || audience.page ? '' : undefined} aria-label={sentence} title={sentence}>
+        <Icon size={13} />
       </span>
     );
   }
@@ -901,7 +867,7 @@ function AudienceBadge({ audience, title, onClick }: { audience: Audience; title
       aria-label={t('{sentence} Change who sees {title}', { sentence, title })}
       onClick={onClick}
     >
-      {content}
+      <Icon size={13} />
     </button>
   );
 }
@@ -916,42 +882,9 @@ function refreshState(status: RefreshStatus, trigger: TriggerState | undefined):
   return status.ok === true ? 'ok' : 'never';
 }
 
-interface RefreshControlsProps {
-  name: string;
-  title: string;
-  status: RefreshStatus;
-  trigger: TriggerState | undefined;
-  /** The workspace takes a refresh now, also by waking for it (canReach). */
-  online: boolean;
-  /** It wakes: a refresh on its way waits for it, and says so. */
-  waking: boolean;
-  /** Why the button does nothing while `online` is false, where that is not the workspace. */
-  offlineTitle?: string;
-  client: BoardClient;
-}
-
-/** "Updated 5 minutes ago" or "Refresh failed", and a button that runs the script now. */
-function RefreshControls({ name, title, status, trigger, online, waking, offlineTitle, client }: RefreshControlsProps) {
-  const now = useNow();
+/** A refresh the person starts, from the tile's bar or its menu. */
+function useRefreshRun(name: string, client: BoardClient) {
   const [sending, setSending] = useState(false);
-  const state = refreshState(status, trigger);
-  const busy = state === 'pending' || sending;
-  const last = status.lastSuccess ?? status.lastRun;
-
-  let label: string;
-  if (sending && waking) label = waitingWord();
-  else if (busy) label = t('Refreshing…');
-  else if (state === 'failing') label = t('Refresh failed');
-  else if (state === 'ok' && last) label = t('Updated {when}', { when: relativeTime(last, now) });
-  else label = t('Not refreshed yet');
-
-  const details = [
-    status.lastRun &&
-      (status.ok === false ? t('Last run {time} (failed)', { time: fullTime(status.lastRun) }) : t('Last run {time}', { time: fullTime(status.lastRun) })),
-    status.lastSuccess && status.lastSuccess !== status.lastRun && t('Last success {time}', { time: fullTime(status.lastSuccess) }),
-    status.nextRun && t('Next run {when}', { when: relativeTime(status.nextRun, now) }),
-  ].filter(Boolean);
-
   const run = async () => {
     setSending(true);
     try {
@@ -965,21 +898,57 @@ function RefreshControls({ name, title, status, trigger, online, waking, offline
       setSending(false);
     }
   };
+  return { sending, run };
+}
 
+interface RefreshView {
+  state: RefreshState;
+  busy: boolean;
+  /** A refresh sent while the workspace wakes waits for it. */
+  waiting: boolean;
+  /** "Updated 5 minutes ago", "Refresh failed". */
+  label: string;
+  details: string[];
+}
+
+function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, sending: boolean, waking: boolean, now: number): RefreshView {
+  const state = refreshState(status, trigger);
+  const busy = state === 'pending' || sending;
+  const last = status.lastSuccess ?? status.lastRun;
+  let label: string;
+  if (sending && waking) label = waitingWord();
+  else if (busy) label = t('Refreshing…');
+  else if (state === 'failing') label = t('Refresh failed');
+  else if (state === 'ok' && last) label = t('Updated {when}', { when: relativeTime(last, now) });
+  else label = t('Not refreshed yet');
+  const details = [
+    status.lastRun &&
+      (status.ok === false ? t('Last run {time} (failed)', { time: fullTime(status.lastRun) }) : t('Last run {time}', { time: fullTime(status.lastRun) })),
+    status.lastSuccess && status.lastSuccess !== status.lastRun && t('Last success {time}', { time: fullTime(status.lastSuccess) }),
+    status.nextRun && t('Next run {when}', { when: relativeTime(status.nextRun, now) }),
+  ].filter((line): line is string => Boolean(line));
+  return { state, busy, waiting: sending && waking, label, details };
+}
+
+/**
+ * "Updated 5 minutes ago" or "Refresh failed", and a button that runs the script now. The words show
+ * on hover and on focus within the tile; at rest only a failure shows, as its mark (styles.css).
+ */
+function RefreshControls({ title, view, online, offlineTitle, run }: { title: string; view: RefreshView; online: boolean; offlineTitle?: string; run: () => void }) {
   return (
     <>
-      <span className="tile-refresh" data-state={busy ? 'pending' : state} data-waiting={sending && waking ? '' : undefined} title={details.join('\n') || undefined}>
-        {busy && <SpinnerIcon size={12} />}
-        {!busy && state === 'failing' && <AlertIcon size={12} />}
-        <span className="tile-refresh-label">{label}</span>
+      <span className="tile-refresh" data-state={view.busy ? 'pending' : view.state} data-waiting={view.waiting ? '' : undefined} title={view.details.join('\n') || undefined}>
+        {view.busy && <SpinnerIcon size={12} />}
+        {!view.busy && view.state === 'failing' && <AlertIcon size={12} />}
+        <span className="tile-refresh-label">{view.label}</span>
       </span>
       <button
         type="button"
-        className="tile-action tile-refresh-button"
+        className="tile-action tile-action-more tile-refresh-button"
         aria-label={t('Refresh {title}', { title })}
         title={online ? t('Run the refresh script now') : (offlineTitle ?? t('Your workspace is offline'))}
-        disabled={busy || !online}
-        onClick={() => void run()}
+        disabled={view.busy || !online}
+        onClick={run}
       >
         <RefreshIcon size={14} />
       </button>
@@ -987,29 +956,49 @@ function RefreshControls({ name, title, status, trigger, online, waking, offline
   );
 }
 
-interface RoutineControlsProps {
-  title: string;
-  routine: WidgetRoutine;
-  /** The workspace takes a run now, also by waking for it (canReach). */
-  online: boolean;
-  /** It wakes: a run started now waits in its queue for it, and says so. */
-  waking: boolean;
-  client: BoardClient;
-  onError: (message: string | null) => void;
+/** A run of a tile's routine the person starts, from the tile's bar or its menu. */
+function useRoutineRun(client: BoardClient, onError: (message: string | null) => void) {
+  const [sending, setSending] = useState(false);
+  const run = async (id: string) => {
+    setSending(true);
+    onError(null);
+    try {
+      await client.runRoutine(id);
+    } catch (error) {
+      onError(
+        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)
+          ? t('Your workspace is offline, so the routine cannot run now.')
+          : error instanceof HubError && error.code === 'routine_running'
+            ? t('A routine is running already. Try again when it is done.')
+            : errorSentence(error),
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+  return { sending, run };
 }
 
-/** "Kept current by Morning, 5 minutes ago", and a button that runs that routine now. */
-function RoutineControls({ title, routine, online, waking, client, onError }: RoutineControlsProps) {
-  const now = useNow();
-  const [sending, setSending] = useState(false);
+interface RoutineView {
+  running: boolean;
+  /** An agent made or changed it, and it waits for the user. */
+  waiting: boolean;
+  failed: boolean;
+  /** It came due behind another routine's run and waits for its turn. */
+  turn: boolean;
+  /** A run sent while the workspace wakes waits for it. */
+  wakes: boolean;
+  label: string;
+  details: string[];
+}
+
+function routineView(routine: WidgetRoutine, sending: boolean, waking: boolean, now: number): RoutineView {
   const last = routine.lastRun;
   const running = sending || (last !== null && last.ok === null && !last.skipped);
   const when = last ? relativeTime(last.at, now) : null;
   const failed = last !== null && last.ok === false;
-  // A routine an agent made or changed waits for the user.
   const waiting = !routine.approved;
   const name = routine.title;
-  // It came due behind another routine's run and waits for its turn.
   const turn = !running && !waiting && Boolean(routine.waitingSince);
   const label = running
     ? waking
@@ -1020,8 +1009,8 @@ function RoutineControls({ title, routine, online, waking, client, onError }: Ro
       : turn
         ? t('{name} waits for its turn', { name })
         : when
-        ? t('Kept current by {name}, {when}', { name, when })
-        : t('Kept current by {name}', { name });
+          ? t('Kept current by {name}, {when}', { name, when })
+          : t('Kept current by {name}', { name });
   const lastRun = (at: string) =>
     !failed
       ? t('Last run {time}', { time: fullTime(at) })
@@ -1035,44 +1024,35 @@ function RoutineControls({ title, routine, online, waking, client, onError }: Ro
         t('The routine “{name}” keeps this tile current.', { name }),
         last && lastRun(last.at),
         routine.enabled && routine.nextRun ? t('Next run {when}', { when: relativeTime(routine.nextRun, now) }) : t('It is off: it runs only when you run it.'),
-      ].filter(Boolean);
+      ].filter((line): line is string => Boolean(line));
+  return { running, waiting, failed, turn, wakes: running && waking, label, details };
+}
 
-  const run = async () => {
-    setSending(true);
-    onError(null);
-    try {
-      await client.runRoutine(routine.id);
-    } catch (error) {
-      onError(
-        error instanceof HubError && error.code === 'workspace_offline' && !notWoken(error)
-          ? t('Your workspace is offline, so the routine cannot run now.')
-          : error instanceof HubError && error.code === 'routine_running'
-            ? t('A routine is running already. Try again when it is done.')
-            : errorSentence(error),
-      );
-    } finally {
-      setSending(false);
-    }
-  };
-
+/**
+ * "Kept current by Morning, 5 minutes ago", and a button that runs that routine now. The words show
+ * on hover and on focus within the tile; at rest only a routine that waits for the user or failed
+ * shows, as its mark (styles.css).
+ */
+function RoutineControls({ title, routine, view, online, run }: { title: string; routine: WidgetRoutine; view: RoutineView; online: boolean; run: () => void }) {
+  const name = routine.title;
   return (
     <>
       <span
         className="tile-refresh tile-routine"
-        data-state={running || turn ? 'pending' : waiting ? 'waiting' : failed ? 'failing' : 'ok'}
-        data-waiting={running && waking ? '' : undefined}
-        title={details.join('\n')}
+        data-state={view.running || view.turn ? 'pending' : view.waiting ? 'waiting' : view.failed ? 'failing' : 'ok'}
+        data-waiting={view.wakes ? '' : undefined}
+        title={view.details.join('\n')}
       >
-        {running ? <SpinnerIcon size={12} /> : failed || waiting ? <AlertIcon size={12} /> : <ClockIcon size={11} />}
-        <span className="tile-refresh-label">{label}</span>
+        {view.running ? <SpinnerIcon size={12} /> : view.failed || view.waiting ? <AlertIcon size={12} /> : <ClockIcon size={11} />}
+        <span className="tile-refresh-label">{view.label}</span>
       </span>
       <button
         type="button"
-        className="tile-action tile-refresh-button"
+        className="tile-action tile-action-more tile-refresh-button"
         aria-label={t('Run {name} for {title} now', { name, title })}
-        title={waiting ? t('Allow the routine in the routines panel first') : online ? t('Run the routine “{name}” now', { name }) : t('Your workspace is offline')}
-        disabled={running || waiting || !online}
-        onClick={() => void run()}
+        title={view.waiting ? t('Allow the routine in the routines panel first') : online ? t('Run the routine “{name}” now', { name }) : t('Your workspace is offline')}
+        disabled={view.running || view.waiting || !online}
+        onClick={run}
       >
         <RefreshIcon size={14} />
       </button>

@@ -105,7 +105,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   const dialog = alice.page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Page');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone who opens your page/);
   await expect(tile(stranger, 'echo')).toBeVisible();
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
 

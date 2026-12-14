@@ -139,7 +139,7 @@ test('a tile\'s title keeps its room, its buttons take a finger, and its menu op
     // narrower: 36 pixels up to 300 pixels of tile, less up to 200 (styles.css), and always inside it.
     const t = await box(tile);
     const least = t.width > 300 ? 44 : t.width > 200 ? 36 : 16;
-    for (const button of await tile.locator('.tile-bar button, .tile-bar a').all()) {
+    for (const button of await tile.locator('.tile-bar :is(button, a):visible').all()) {
       const area = await tapArea(button);
       expect(area.height, `a tile's button at ${size.width}`).toBeGreaterThanOrEqual(44);
       expect(area.width, `a tile's button at ${size.width}, in a tile ${t.width} wide`).toBeGreaterThanOrEqual(least);
@@ -152,7 +152,7 @@ test('a tile\'s title keeps its room, its buttons take a finger, and its menu op
     await page.setViewportSize(size);
     for (const each of await page.locator('[data-zone="pinned"].tile').all()) {
       const t = await box(each);
-      for (const button of await each.locator('.tile-bar button, .tile-bar a').all()) {
+      for (const button of await each.locator('.tile-bar :is(button, a):visible').all()) {
         const b = await box(button);
         expect(b.x + b.width, `${await each.getAttribute('data-widget')} at ${size.width}`).toBeLessThanOrEqual(t.x + t.width + 0.5);
       }

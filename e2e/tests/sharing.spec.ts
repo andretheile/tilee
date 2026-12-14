@@ -101,7 +101,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(dialog).toBeHidden();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Family');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /^Shared with Family\./);
   await expect(alice.page.locator(`${pinned('version')} .share-badge`)).toHaveCount(0);
 
   // Bob's board follows without a reload: the tile is live, with Alice's name in its title bar.
@@ -191,7 +191,7 @@ test('a member can leave a list, and the share ends for them at once', async ({ 
   await alice.page.locator('.back-link').click();
   const dialog = await openShareDialog(alice.page, 'echo', 'Echo');
   await dialog.getByRole('checkbox', { name: /Friends/ }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Friends');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /^Shared with Friends/);
 
   await bob.page.goto('/lists');
   const row = bob.page.locator('.row[data-list="Friends"]');
@@ -215,7 +215,7 @@ test('a public link works without a session, follows the widget live, and stops 
   const input = dialog.getByRole('textbox', { name: 'Public link' });
   await expect(input).toHaveValue(/\/p\/[A-Za-z0-9_-]{43}$/);
   const url = await input.inputValue();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Public link');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /anyone with the public link/);
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   // A browser that has never signed in.
@@ -259,7 +259,7 @@ test('sharing works at phone width', async ({ world }) => {
   const box = await dialog.boundingBox();
   expect(box?.width).toBeLessThanOrEqual(phone.width);
   await dialog.getByRole('checkbox', { name: 'Everyone on this server' }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Everyone');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone on this server/);
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   const bob = await world.user('bob', { name: 'Bob Example', viewport: phone });

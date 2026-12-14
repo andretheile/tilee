@@ -510,3 +510,75 @@ test('the smaller bar leaves the page as it was: a small scroll stays where it w
     expect(seen.after).toEqual(seen.before);
   }
 });
+
+/** The test board as it is, its weather tile with a refresh script. */
+async function tiles(world: World, viewport: { width: number; height: number }, touch: boolean) {
+  const user = await world.user('kachel', { name: 'Mira Example', files: () => boardFiles(1), viewport, touch });
+  await user.runner.connect();
+  await user.page.goto('/');
+  await expect(user.page.locator(pinned('weather'))).toBeVisible();
+  return user;
+}
+
+test('at rest a tile\'s bar is its title and its marks; its actions show on hover and on keyboard focus, and how current it is and who sees it are in its tooltip and menu', async ({ world }) => {
+  const { page, runner } = await tiles(world, { width: 1440, height: 900 }, false);
+  const origin = new URL(page.url()).origin;
+  expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  const now = Date.now();
+  await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date(now - 12 * 60_000).toISOString(), lastSuccess: new Date(now - 12 * 60_000).toISOString(), nextRun: null, message: '' } });
+  await page.reload();
+  const tile = page.locator(pinned('weather'));
+  await page.mouse.move(1, 1);
+  // At rest: the title and the glyph of who sees it; no words of how current it is, no actions.
+  const badge = tile.locator('.share-badge');
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText('');
+  await expect(badge).toHaveAccessibleName('Shared with everyone on this server. Change who sees Weather');
+  await expect(tile.locator('.tile-refresh')).toBeHidden();
+  for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '0');
+  await expect(tile.locator('.tile-title')).toHaveAttribute('title', 'Updated 12 minutes ago\nShared with everyone on this server.');
+  // On hover: the words and the actions.
+  await tile.locator('.tile-title').hover();
+  await expect(tile.locator('.tile-refresh')).toHaveText('Updated 12 minutes ago');
+  await expect(tile.getByRole('button', { name: 'Refresh Weather' })).toHaveCSS('opacity', '1');
+  await page.mouse.move(1, 1);
+  await expect(tile.locator('.tile-refresh')).toBeHidden();
+  // With the keyboard: from the glyph on, every action shows while the focus is in the tile.
+  await badge.focus();
+  await page.keyboard.press('Tab');
+  await expect(tile.getByRole('button', { name: 'Refresh Weather' })).toBeFocused();
+  for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
+  // The menu says how current it is and who sees it.
+  await tile.getByRole('button', { name: 'More for Weather' }).click();
+  const menu = page.getByRole('menu', { name: 'More for Weather' });
+  await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 12 minutes ago', 'Shared with everyone on this server.']);
+  // A menu on a wide screen holds no second way to the bar's actions.
+  await expect(menu.getByRole('menuitem', { name: 'Share' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // A refresh that failed shows at rest, as its mark alone.
+  await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
+  await page.mouse.move(1, 1);
+  await page.locator('.board-title').focus();
+  await expect(tile.locator('.tile-refresh')).toBeVisible();
+  await expect(tile.locator('.tile-refresh-label')).toBeHidden();
+});
+
+test('on a phone a tile\'s bar holds its menu alone, which has refresh, share and open', async ({ world }) => {
+  const { page, runner } = await tiles(world, { width: 390, height: 844 }, true);
+  const now = Date.now();
+  await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date(now - 5 * 60_000).toISOString(), lastSuccess: new Date(now - 5 * 60_000).toISOString(), nextRun: null, message: '' } });
+  await page.reload();
+  const tile = page.locator(pinned('weather'));
+  await tile.scrollIntoViewIfNeeded();
+  await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(2);
+  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeVisible();
+  await tile.getByRole('button', { name: 'More for Weather' }).tap();
+  const menu = page.getByRole('menu', { name: 'More for Weather' });
+  await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'Open', 'History', 'Push address', 'Offer to the gallery']);
+  await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
+  await runner.waitForTrigger('refresh');
+  await tile.getByRole('button', { name: 'More for Weather' }).tap();
+  await menu.getByRole('menuitem', { name: 'Share' }).tap();
+  await expect(page.getByRole('dialog', { name: 'Share “Weather”' })).toBeVisible();
+});

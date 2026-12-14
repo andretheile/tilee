@@ -176,14 +176,12 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   ]);
   // Her badge says who can edit.
   const badge = alice.page.locator(`${pinned('todo')} .share-badge`);
-  await expect(badge.locator('.share-badge-label')).toHaveText('Family · Friends');
-  await expect(badge.getByTestId('badge-edit')).toBeVisible();
-  await expect(badge).toHaveAttribute('title', /Family can edit\./);
+  await expect(badge).toHaveAttribute('title', /^Shared with Family and Friends\. Family can edit\./);
 
   // Bob is on Family: his tile says he can edit, and the widget is not read-only for him.
   await bob.page.goto('/');
   const bobTile = bob.page.locator(pinned(todoRef));
-  await expect(bobTile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(bobTile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await expect(bobTile).toHaveAttribute('data-access', 'edit');
   const bobTodo = frameOf(bob.page, todoRef);
   // Another account's widget: a press on its tile puts it to use, then into its field.
@@ -206,7 +204,7 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   await carol.page.goto('/');
   const carolTile = carol.page.locator(pinned(todoRef));
   await expect(carolTile).toHaveAttribute('data-access', 'view');
-  await expect(carolTile.locator('.tile-can-edit')).toHaveCount(0);
+  await expect(carolTile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   const carolTodo = frameOf(carol.page, todoRef);
   await expect(carolTodo.locator('li .text')).toHaveText(['Bread']);
   await expect(carolTodo.getByLabel('New task')).toBeHidden();
@@ -220,8 +218,8 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   // "Shared with me" lets him edit there too.
   await bob.page.goto('/shared');
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
-  await expect(group.locator(`[data-widget="${todoRef}"] .tile-can-edit`)).toHaveText('you can edit');
-  await expect(group.locator(`[data-widget="@${alice.handle}/counter"] .tile-can-edit`)).toHaveText('you can edit');
+  await expect(group.locator(`[data-widget="${todoRef}"] .tile-owner`)).toHaveAttribute('title', /You can change its data\./);
+  await expect(group.locator(`[data-widget="@${alice.handle}/counter"] .tile-owner`)).toHaveAttribute('title', /You can change its data\./);
 });
 
 test('two editors writing at once never undo each other', async ({ world, server }) => {
@@ -398,7 +396,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   const counterRef = `@${alice.handle}/counter`;
   await bob.page.goto('/');
   const tile = bob.page.locator(pinned(counterRef));
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await putToUse(tile);
   await frameOf(bob.page, counterRef).getByRole('button', { name: 'Add one' }).click();
   await expect(frameOf(bob.page, counterRef).locator('#result')).toHaveText('saved');
@@ -409,8 +407,8 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   await dialog.getByRole('combobox', { name: 'What Family may do' }).selectOption('view');
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(alice.page.locator(`${pinned('counter')} .share-badge`).getByTestId('badge-edit')).toHaveCount(0);
-  await expect(tile.locator('.tile-can-edit')).toHaveCount(0);
+  await expect(alice.page.locator(`${pinned('counter')} .share-badge`)).not.toHaveAttribute('title', /can edit/);
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   await expect(tile).toHaveAttribute('data-access', 'view');
   await expect(frameOf(bob.page, counterRef).locator('#ro')).toHaveText('true');
   await putToUse(tile);
@@ -420,7 +418,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
 
   // Edit again, then Bob is taken off the list: the tile says it is no longer shared.
   expect(await apiCall(alice.page, server, 'PUT', '/api/shares/counter', { lists: [{ id: ids.Family, access: 'edit' }], instance: false })).toBe(200);
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   expect(await apiCall(alice.page, server, 'DELETE', `/api/lists/${ids.Family}/members/${bob.handle}`)).toBe(200);
   await expect(tile).toHaveAttribute('data-state', 'not-shared');
   expect((await bob.page.request.fetch(`/api/shared/${alice.handle}/counter/data`, { method: 'PUT', headers: { origin: server.url }, data: { n: 99 } })).status()).toBe(404);
@@ -444,7 +442,7 @@ test('a shared widget put on one\'s own board is editable there, and the access 
   await bob.page.goto('/');
   const ref = `@${alice.handle}/counter`;
   const tile = bob.page.locator(`[data-widget="${ref}"]`).first();
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await putToUse(tile);
   await bob.page.frameLocator(`[data-widget="${ref}"] iframe`).first().getByRole('button', { name: 'Add one' }).click();
   await expect.poll(async () => (await (await alice.page.request.get('/api/data/counter')).json()).data).toEqual({ n: 1 });

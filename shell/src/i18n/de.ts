@@ -521,7 +521,6 @@ export const de = {
   'Back to your draft': 'Zurück zu deinem Entwurf',
 
   // --- A tile (Tile) -------------------------------------------------------------------------------
-  'Public link#badge': 'Öffentlich',
   'Dismiss from Now': 'Aus „Jetzt“ nehmen',
   'Dismiss {title} from Now': '{title} aus „Jetzt“ nehmen',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',
@@ -557,8 +556,6 @@ export const de = {
   '{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.':
     '{reference} ist nicht mehr mit dir geteilt oder existiert nicht. Frag die Person, der es gehört, oder nimm es von deinem Board.',
   'Error: {error}': 'Fehler: {error}',
-  '{name} lets you change what is in this tile. You cannot change the tile itself.':
-    '{name} lässt dich ändern, was in dieser Kachel steht. Die Kachel selbst kannst du nicht ändern.',
   'Shared with you by {name} (@{handle}). You can change its data.': 'Von {name} (@{handle}) mit dir geteilt. Du kannst seine Daten ändern.',
   'Shared with you by {name} (@{handle}). Read-only.': 'Von {name} (@{handle}) mit dir geteilt. Nur zum Ansehen.',
   'It tried to open another page, so the board stopped it.': 'Es wollte eine andere Seite öffnen, deshalb hat das Board es angehalten.',
@@ -574,7 +571,6 @@ export const de = {
   'Shared with {list}.': 'Geteilt mit {list}.',
   '{who} can edit.': 'Bearbeiten können: {who}.',
   '{items} and {last}': '{items} und {last}',
-  Everyone: 'Alle',
   '{sentence} Change who sees it.': '{sentence} Ändern, wer es sieht.',
   '{sentence} Change who sees {title}': '{sentence} Ändern, wer {title} sieht',
 
