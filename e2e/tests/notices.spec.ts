@@ -55,6 +55,7 @@ test('the bell is the bar\'s second button; its dot and its name say nothing, th
   const { page, runner } = await world.user('bel', { name: 'Ada Example', files });
   await runner.connect();
   await page.goto('/');
+  await expect(bell(page)).toBeVisible();
   const controls = await page.locator('.board-bar .topbar-actions > :visible').evaluateAll((els) => els.map((e) => (e.classList.contains('notices') ? 'bell' : e.classList.contains('gallery-link') ? 'gallery' : 'other')));
   expect(controls.indexOf('bell')).toBe(controls.indexOf('gallery') + 1);
   await expect(bell(page)).toHaveAccessibleName('Notices');
