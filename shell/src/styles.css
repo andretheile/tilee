@@ -993,6 +993,39 @@ button.tile-action {
   overflow: hidden;
 }
 
+/*
+ * Its entrance only fades: a transform would make the sheet the frame of reference of the chat and
+ * the dock in it (both fixed to the window), which would then lie inside the sheet while it comes in.
+ */
+.dialog.tile-sheet[open] {
+  animation-name: tile-sheet-in;
+}
+
+@keyframes tile-sheet-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * With the chat open, the sheet stands in the room left of it, centred there, never under it. It
+ * is at least 360 pixels wide, the width at which the gallery's tests check every starter opened on
+ * a phone: that needs a window of 840 pixels (the chat's 432 and the sheet's margins of 24). In a
+ * narrower window the chat lies over the sheet, as it lies over the board there, and its own close
+ * button gives the tile back; on a phone both are the whole screen.
+ */
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet {
+    right: calc(max(12px, env(safe-area-inset-right)) + 420px);
+    width: min(760px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
+  }
+
+  /* The dock in the sheet stands under it, left of the chat (from 1180 pixels the board does the same). */
+  .page[data-chat-open] .tile-sheet .board-dock-wrap {
+    padding-right: 444px;
+  }
+}
+
 .tile-sheet:focus {
   outline: none;
 }

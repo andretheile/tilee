@@ -2,7 +2,9 @@
 // and Space, by its address and from its line in Now; Escape, the close button and the browser's Back
 // close it, and the focus goes back where it came from. The tile's marks decide what each view shows
 // (t-cover, t-detail); a tile without marks shows the same in both. On a phone the sheet is the whole
-// screen, with a back arrow, and the tile's page ends above the dock.
+// screen, with a back arrow, and the tile's page ends above the dock. With the chat open, the sheet
+// stands left of it from a window of 840 pixels; below that the chat lies over it and its own close
+// button gives the tile back.
 
 import type { Page } from '@playwright/test';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
@@ -41,8 +43,8 @@ function files(): Record<string, string> {
   };
 }
 
-async function board(world: World, prefix: string, phone = false) {
-  const user = await world.user(prefix, { files, ...(phone ? { viewport: { width: 390, height: 844 }, touch: true } : { viewport: { width: 1280, height: 860 } }) });
+async function board(world: World, prefix: string, phone = false, width = 1280) {
+  const user = await world.user(prefix, { files, ...(phone ? { viewport: { width: 390, height: 844 }, touch: true } : { viewport: { width, height: 860 } }) });
   await user.runner.connect();
   await user.page.goto('/');
   await expect(cover(user.page).locator('#view')).toHaveText('cover');
@@ -181,4 +183,106 @@ test('a tile shared with me opens as a sheet over "Shared with me", at its addre
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/shared$/);
   await expect(title).toBeFocused();
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+const apart = (a: Box, b: Box) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+const chatPanel = (page: Page) => page.getByRole('complementary', { name: 'Chat' });
+
+/** The sheet and the chat, once both have come in, do not overlap, and the sheet is centred in the room left of the chat. */
+async function besideTheChat(page: Page) {
+  await expect
+    .poll(async () => {
+      const s = (await sheet(page).boundingBox())!;
+      const c = (await chatPanel(page).boundingBox())!;
+      // The chat in its place (its entrance slides it in), and the sheet as far from it as from the window's edge.
+      return c.x === page.viewportSize()!.width - 432 && apart(s, c) && Math.abs(s.x - (c.x - s.x - s.width)) <= 1;
+    })
+    .toBe(true);
+}
+
+for (const width of [1440, 1280]) {
+  test(`at ${width} pixels the opened tile stands left of the open chat, whichever opened first, and its close button is pressed`, async ({ world }) => {
+    const { page } = await board(world, `sheetchat${width}`, false, width);
+    // The chat first, then the tile.
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(chatPanel(page)).toBeVisible();
+    await titleButton(page).click();
+    await expect(sheet(page)).toBeVisible();
+    await besideTheChat(page);
+    expect((await sheet(page).boundingBox())!.width).toBe(Math.min(760, width - 432 - 48));
+    await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(chatPanel(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Close the chat' }).click();
+    await expect(chatPanel(page)).toHaveCount(0);
+
+    // The tile first, then the chat by the dock's button.
+    await titleButton(page).click();
+    await expect(sheet(page)).toBeVisible();
+    await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+    await expect(chatPanel(page)).toBeVisible();
+    await besideTheChat(page);
+    // Its "More" is pressed too, and pressed again closes it.
+    await sheet(page).getByRole('button', { name: 'More for Note' }).click();
+    await expect(page.getByRole('menu', { name: 'More for Note' })).toBeVisible();
+    await sheet(page).getByRole('button', { name: 'More for Note' }).click();
+    await expect(page.getByRole('menu', { name: 'More for Note' })).toHaveCount(0);
+    await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+  });
+}
+
+test('the tile moves aside as the chat opens and closes, its frame the same one with what was typed into it', async ({ world }) => {
+  const { page } = await board(world, 'sheetkeep', false, 1440);
+  await titleButton(page).click();
+  await expect(opened(page).locator('#field')).toBeVisible();
+  await opened(page).locator('#field').click();
+  await page.keyboard.type('half a thought');
+  const frame = sheet(page).locator('iframe');
+  await frame.evaluate((el) => ((el as HTMLIFrameElement & { kept?: boolean }).kept = true));
+  const before = (await sheet(page).boundingBox())!;
+
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await besideTheChat(page);
+  expect((await sheet(page).boundingBox())!.x).toBeLessThan(before.x);
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await expect(chatPanel(page)).toHaveCount(0);
+  await expect.poll(async () => (await sheet(page).boundingBox())!.x).toBe(before.x);
+
+  expect(await frame.evaluate((el) => (el as HTMLIFrameElement & { kept?: boolean }).kept === true)).toBe(true);
+  await expect(opened(page).locator('#field')).toHaveValue('half a thought');
+});
+
+test('from a window of 840 pixels the sheet is at least 360 wide beside the chat; below it the chat lies over the sheet and its close button gives the tile back', async ({ world }) => {
+  const { page } = await board(world, 'sheetnarrow', false, 840);
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await titleButton(page).click();
+  await besideTheChat(page);
+  expect((await sheet(page).boundingBox())!.width).toBe(360);
+
+  await page.setViewportSize({ width: 839, height: 860 });
+  const s = (await sheet(page).boundingBox())!;
+  const c = (await chatPanel(page).boundingBox())!;
+  expect(s.width).toBe(760);
+  expect(apart(s, c)).toBe(false);
+  // The chat's own way out is there and gives the tile back, its close button with it.
+  await page.getByRole('button', { name: 'Close the chat' }).click();
+  await expect(chatPanel(page)).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Close Note' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+});
+
+test('on a phone the chat opened over a tile is the whole screen, and its back arrow gives the tile back', async ({ world }) => {
+  const { page } = await board(world, 'sheetchatphone', true);
+  await titleButton(page).tap();
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).tap();
+  await expect.poll(async () => (await chatPanel(page).boundingBox())!).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await chatPanel(page).getByRole('button', { name: 'Back to the board' }).tap();
+  await expect(chatPanel(page)).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Close Note' }).tap();
+  await expect(sheet(page)).toHaveCount(0);
 });
