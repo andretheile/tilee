@@ -183,9 +183,13 @@ export class HubProcess {
   }
 }
 
-/** The size in bytes of a folder and everything in it. */
+/**
+ * The size in bytes of a folder and everything in it. A file with several names (the hub's store of
+ * shared files links its blobs into the boards' folders) counts once.
+ */
 export function folderBytes(dir) {
   let total = 0;
+  const counted = new Set();
   const walk = (at) => {
     let entries;
     try {
@@ -198,7 +202,11 @@ export function folderBytes(dir) {
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) {
         try {
-          total += fs.statSync(full).size;
+          const stat = fs.statSync(full);
+          const id = `${stat.dev}:${stat.ino}`;
+          if (counted.has(id)) continue;
+          counted.add(id);
+          total += stat.size;
         } catch {
           // Gone meanwhile.
         }
