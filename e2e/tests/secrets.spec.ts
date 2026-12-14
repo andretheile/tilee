@@ -191,6 +191,8 @@ test.describe('secrets', () => {
   test('a tile whose script ran without a secret it declares says which, and leads to Secrets', async ({ world }) => {
     const { runner, page } = await ready(world, 'mis');
     await page.goto('/');
+    // The page hears of the status through its stream: the upload comes once that is live.
+    await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
     await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date().toISOString(), lastSuccess: new Date().toISOString(), nextRun: null, message: '', missingSecrets: ['WEATHER_API_KEY'] } });
     const tile = page.locator(pinned('weather'));
     await expect(tile.getByRole('note')).toHaveText(/The last run had no WEATHER_API_KEY: set it in Settings, Secrets, then refresh\./);
