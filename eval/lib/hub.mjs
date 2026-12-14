@@ -20,10 +20,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const PACE_MS = 5000;
 
 export class Hub {
-  /** @param {string} url the hub's address, as the page is opened at, e.g. http://localhost:4400 */
-  constructor(url) {
+  /**
+   * @param {string} url the hub's address, as the page is opened at, e.g. http://localhost:4400
+   * @param {{ headers?: Record<string, string> }} options headers sent with every request, such as
+   *   the X-Forwarded-For a proxy adds (the load benchmark gives each stand-in page its own address)
+   */
+  constructor(url, { headers = {} } = {}) {
     const parsed = new URL(url);
     this.origin = parsed.origin;
+    this.extraHeaders = headers;
     /** name → value of the cookies the hub set; only the session's is expected. */
     this.cookies = new Map();
     /** Listeners of the event stream: (event, data) => void. */
@@ -45,7 +50,7 @@ export class Hub {
   }
 
   #headers(method, body) {
-    const headers = { accept: 'application/json' };
+    const headers = { ...this.extraHeaders, accept: 'application/json' };
     if (this.cookies.size > 0) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     if (!['GET', 'HEAD'].includes(method)) headers.origin = this.origin;
     if (body !== undefined) headers['content-type'] = 'application/json';
@@ -83,7 +88,7 @@ export class Hub {
 
   /** A page of the widget origin, as text (a tile's document, at the address the board gave). */
   async text(url) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(url, { headers: this.extraHeaders, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new HubError(res.status, 'error', `${url.split('?')[0]} answered ${res.status}`);
     return res.text();
   }

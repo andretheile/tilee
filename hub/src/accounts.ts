@@ -8,7 +8,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { LOCAL_USER, USER_ID_PATTERN } from './config.ts';
 import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
 import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA, SCHEMA_VERSION } from './schema.ts';
@@ -28,6 +28,7 @@ import {
   type SleepState,
   type UserWorkspaceMode,
 } from './shared/types.ts';
+import { Database } from './sqlite-db.ts';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Records of ended invitations are deleted this long after they ended. */
@@ -57,7 +58,7 @@ export function hubDbPath(dataDir: string): string {
 
 export function openHubDb(dataDir: string): DatabaseSync {
   fs.mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(hubDbPath(dataDir));
+  const db = new Database(hubDbPath(dataDir));
   // secure_delete: what is deleted is overwritten in its page, such as a mail that waited.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;');
   migrate(db);

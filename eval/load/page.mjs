@@ -1,0 +1,150 @@
+// A stand-in for a person's open board (shell/src/client.ts), through the path a browser takes:
+// it signs in with the handle and the password (POST /api/session), and at load asks what the board
+// asks (the board, then the event stream, the account, the assets, the shares, the agents, the
+// connections, the jobs and the onboarding), then for every tile its document from the second
+// listener and its data, and the query tile's query. Each page comes from an address of its own,
+// which the trusted proxy (the command) puts into X-Forwarded-For.
+//
+// While a stage is active, it does what a person does at the board, at the rate it is given:
+// reads and writes a tile's data, visits the tile its neighbour shares with it (the list of shared
+// tiles, the tile's document and data, a write to it), asks the query tile, searches its tiles by
+// words (no embedding service: the hub then searches by words), and, where its account's runner is
+// connected, sends the assistant a message and waits on its event stream for the run's end.
+
+import { Hub, HubError } from '../lib/hub.mjs';
+import { QUERY_NAME, QUERY_TILE } from './board.mjs';
+import { failureOf } from './stats.mjs';
+
+const ENDED = new Set(['done', 'failed', 'cancelled']);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const SEARCH_WORDS = ['birthday', 'list', 'money', 'week', 'reading', 'chores', 'contract', 'habit'];
+
+export class StandInPage {
+  /**
+   * @param {{ origin: string, account: { handle: string, tiles: string[], sharedWithMe?: { owner: string, widget: string } }, password: string, address: string, recorder: import('./stats.mjs').Recorder, chat: boolean }} options
+   */
+  constructor(options) {
+    this.options = options;
+    this.hub = new Hub(options.origin, { headers: { 'x-forwarded-for': options.address } });
+    this.recorder = options.recorder;
+    this.board = null;
+    this.writes = 0;
+    this.chatsOpen = 0;
+    this.closed = false;
+  }
+
+  /** A request of the page's, timed under `kind`; the answer's body, or undefined after a failure. */
+  call(kind, method, route, body) {
+    return this.recorder.time(kind, async () => (await this.hub.call(method, route, body)).body);
+  }
+
+  /** Signs in, as the sign-in form does; a `busy` hub is asked again after a second, as the page does. */
+  async signIn() {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const started = performance.now();
+      try {
+        await this.hub.call('POST', '/api/session', { login: this.options.account.handle, password: this.options.password });
+        this.recorder.record('page.sign-in', performance.now() - started);
+        return true;
+      } catch (error) {
+        this.recorder.record('page.sign-in', performance.now() - started, failureOf(error));
+        if (!(error instanceof HubError) || error.code !== 'busy') return false;
+        await sleep(1000);
+      }
+    }
+    return false;
+  }
+
+  /** What the board loads: the board, the event stream, the account and the rest, every tile's document and data. */
+  async load() {
+    this.board = await this.call('page.board', 'GET', '/api/board');
+    if (!this.board) return false;
+    await this.recorder.time('page.events-open', () => this.hub.openEvents());
+    await Promise.all(
+      ['/api/assets', '/api/me', '/api/shares', '/api/agents', '/api/connectors', '/api/connects', '/api/jobs', '/api/onboarding', '/api/signin/options'].map((route) =>
+        this.call('page.load-other', 'GET', route),
+      ),
+    );
+    const placed = new Set(this.board.board.pinned.map((p) => p.widget));
+    await Promise.all(
+      Object.entries(this.board.widgets)
+        .filter(([name]) => placed.has(name))
+        .map(async ([name, widget]) => {
+          await this.recorder.time('page.tile-doc', () => this.hub.text(widget.url));
+          if (name === QUERY_TILE) await this.query();
+          else await this.call('page.data-get', 'GET', `/api/data/${name}`);
+        }),
+    );
+    return true;
+  }
+
+  /** The tiles with data of this board. */
+  #dataTiles() {
+    return this.options.account.tiles;
+  }
+
+  #pick(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  async readData() {
+    await this.call('page.data-get', 'GET', `/api/data/${this.#pick(this.#dataTiles())}`);
+  }
+
+  /** A write as a tile makes it: the data it read, with one change. */
+  async writeData() {
+    const name = this.#pick(this.#dataTiles());
+    const entry = await this.call('page.data-get', 'GET', `/api/data/${name}`);
+    if (!entry) return;
+    const data = entry.data && typeof entry.data === 'object' ? { ...entry.data, seen: ++this.writes } : { seen: ++this.writes };
+    await this.call('page.data-put', 'PUT', `/api/data/${name}`, data);
+  }
+
+  /** The tile the neighbour shares: the list of shared tiles, the tile's document, its data, and one write. */
+  async visitShared() {
+    const shared = this.options.account.sharedWithMe;
+    if (!shared) return;
+    const list = await this.call('page.shared-list', 'GET', '/api/shared');
+    const tile = list?.widgets?.find((w) => w.owner?.id === shared.owner && w.name === shared.widget);
+    if (tile?.url) await this.recorder.time('page.tile-doc', () => this.hub.text(tile.url));
+    const route = `/api/shared/${shared.owner}/${shared.widget}/data`;
+    const entry = await this.call('page.shared-data', 'GET', route);
+    if (entry) await this.call('page.shared-data', 'PUT', route, entry.data && typeof entry.data === 'object' ? { ...entry.data, visited: ++this.writes } : { visited: ++this.writes });
+  }
+
+  async query() {
+    if (!this.options.account.query) return this.readData();
+    await this.call('page.query', 'POST', `/api/queries/${QUERY_TILE}/${QUERY_NAME}`, { params: [7] });
+  }
+
+  async search() {
+    await this.call('page.search', 'POST', '/api/widgets/search', { q: this.#pick(SEARCH_WORDS) });
+  }
+
+  /** A message to the assistant; the run's time from the message to its end, seen on the event stream. */
+  async chat() {
+    if (!this.options.chat) return;
+    this.chatsOpen += 1;
+    const started = performance.now();
+    const ends = new Map();
+    const listener = (event, data) => {
+      if (event === 'chat' && data?.run && typeof data.run === 'object' && ENDED.has(data.run.status)) ends.set(data.run.id, data.run.status);
+    };
+    this.hub.listeners.add(listener);
+    try {
+      const answer = await this.call('page.chat-send', 'POST', '/api/chat/messages', { text: 'What is on my shopping list?', conversation: 'assistant' });
+      const run = answer?.run?.id;
+      if (!run) return;
+      const status = ends.get(run) ?? (await this.hub.waitFor((event, data) => (event === 'chat' && data?.run?.id === run && ENDED.has(data.run.status) ? data.run.status : undefined), 120_000, 'the end of a run').catch(() => 'timeout'));
+      this.recorder.record('chat.run', performance.now() - started, status === 'done' ? null : `0 run-${status}`);
+    } finally {
+      this.hub.listeners.delete(listener);
+      this.chatsOpen -= 1;
+    }
+  }
+
+  close() {
+    this.closed = true;
+    this.hub.closeEvents();
+  }
+}
