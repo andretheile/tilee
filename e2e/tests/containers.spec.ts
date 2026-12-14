@@ -471,6 +471,10 @@ test('the real hub and a real workspace container, started as on the server, dri
       // the opened tile's: its title opens it, and its close button closes it again.
       await page.locator('[data-zone="pinned"][data-widget="todo"]').getByRole('button', { name: 'Open Todo', exact: true }).click({ timeout: PRESS_MS });
       const todo = page.frameLocator('.tile-sheet [data-zone="full"][data-widget="todo"] iframe');
+      // The sheet has come in before a person presses into it: a press while it still moves may reach
+      // the tile before the page knows the pointer is on it, and the page then stops the tile.
+      await expect(page).toHaveURL(/\/widget\/todo$/);
+      await page.locator('dialog.tile-sheet').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       // A person clicks into a widget's field before typing.
       await todo.getByRole('textbox', { name: 'New task' }).click({ timeout: PRESS_MS });
       await todo.getByRole('textbox', { name: 'New task' }).fill('Buy milk');

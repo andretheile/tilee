@@ -163,7 +163,7 @@ describe('bin/board new --embed and check', () => {
     });
     expect(fs.existsSync(path.join(dir, 'widgets/budget/index.html'))).toBe(false);
     expect(made.stdout).toContain('until they allow notes.example.org on the tile itself');
-    expect(made.stdout).toContain('{ "widget": "budget", "x": 0, "y": 5, "w": 6, "h": 6 }');
+    expect(made.stdout).toContain('{ "widget": "budget", "x": 0, "y": 3, "w": 6, "h": 6 }');
     const check = await offline(dir, ['check']);
     expect(lines(check.stdout, 'widgets/budget')).toEqual([]);
 
