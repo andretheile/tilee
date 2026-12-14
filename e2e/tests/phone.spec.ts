@@ -504,14 +504,14 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     const head = await box(card.getByRole('heading', { name: 'First steps' }));
     expect(head.x + head.width, `the card's title inside it at ${size.width}`).toBeLessThanOrEqual(hide.x + 0.5);
 
-    // The pages around the board too: their foot ends above the dock.
+    // The pages around the board too: what they show, and their foot when the server has one, ends above the dock.
     for (const to of ['/shared', '/gallery', '/widget/echo']) {
       await page.goto(to);
-      await expect(page.locator('.page-foot')).toBeAttached();
+      await expect(page.locator('main')).toBeVisible();
       await expect(async () => {
         await toEnd();
-        const foot = await box(page.locator('.page-foot'));
-        expect(foot.y + foot.height, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+        const end = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main, .page-foot')].map((el) => el.getBoundingClientRect().bottom)));
+        expect(end, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
       }).toPass({ timeout: 5000 });
     }
   }

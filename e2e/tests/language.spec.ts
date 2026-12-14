@@ -441,7 +441,7 @@ for (const width of WIDTHS) {
 
       // Arranging, at desktop width only (a phone has no arranging).
       if (width.name === 'desktop') {
-        await page.getByRole('button', { name: G('Arrange') }).click();
+        await chooseInMore(page, G('Arrange'));
         await expect(page.locator('main[data-arranging]')).toBeVisible();
         await done('arrange');
         await page.keyboard.press('Escape');
