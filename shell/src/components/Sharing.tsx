@@ -138,7 +138,7 @@ export function SharedView({ board, tokens, state, client, sheet }: SharedProps 
         sheet &&
         ((chat) => (
           <TileSheet
-            key={`${sheet.owner}/${sheet.name}`}
+            key={`sheet:${sheet.owner}/${sheet.name}`}
             name={`@${sheet.owner}/${sheet.name}`}
             labelledBy={sheetTitleId}
             full={sheetFull}

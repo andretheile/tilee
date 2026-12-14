@@ -65,10 +65,16 @@ export function TileSheet({
       // close the dialog, so the key, not the dialog's cancel, is where that is decided.
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || !full || !onLeaveFull || window.matchMedia(WHOLE_SCREEN).matches) return;
+        // A window inside the sheet and the chat in it take their own Escape first.
+        const target = event.target as Element;
+        if (target.closest('dialog') !== event.currentTarget || target.closest('#chat-panel')) return;
         event.preventDefault();
         onLeaveFull();
       }}
       onCancel={(event) => {
+        // React passes a window's cancel inside the sheet (History, Offer…) up to here too: Escape
+        // there closes that window only.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close.current();
       }}

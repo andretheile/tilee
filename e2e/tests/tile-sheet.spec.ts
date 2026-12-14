@@ -51,6 +51,16 @@ async function board(world: World, prefix: string, phone = false, width = 1280) 
   return user;
 }
 
+/** Exactly `n` dialogs open, and still so a moment later: nothing opens itself again and again. */
+async function openDialogs(page: Page, n: number) {
+  await expect(page.locator('dialog[open]')).toHaveCount(n);
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog[open]')).toHaveCount(n);
+}
+
+/** The focus is in the sheet (on its own parts or in the tile's page). */
+const focusInSheet = (page: Page) => page.evaluate(() => Boolean(document.activeElement?.closest('dialog.tile-sheet')));
+
 const cover = (page: Page, name = 'note') => page.frameLocator(`${pinned(name)} iframe`);
 const opened = (page: Page, name = 'note') => page.frameLocator(`.tile-sheet [data-zone="full"][data-widget="${name}"] iframe`);
 const sheet = (page: Page, title = 'Note') => page.getByRole('dialog', { name: title });
@@ -66,6 +76,7 @@ test('the cover shows what is marked for it; the title opens the sheet with the 
   await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await expect(page).toHaveURL(/\/widget\/note$/);
+  await openDialogs(page, 1);
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('dialog.tile-sheet')))).toBe(true);
   await expect(opened(page).locator('#view')).toHaveText('open');
   await expect(opened(page).locator('#field')).toBeVisible();
@@ -179,6 +190,7 @@ test('a tile shared with me opens as a sheet over "Shared with me", at its addre
   await expect(sheet(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/shared/${theo.handle}/note$`));
   await expect(page.frameLocator('.tile-sheet iframe').locator('#view')).toHaveText('open');
+  await openDialogs(page, 1);
   await page.keyboard.press('Escape');
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/shared$/);
@@ -496,4 +508,86 @@ test('on a phone the opened tile is the whole screen already: no full-screen but
   await expect(sheet(page)).toBeVisible();
   await expect(leaveButton(page)).toBeHidden();
   await expect.poll(async () => (await sheet(page).boundingBox())!).toEqual(normal);
+});
+
+test('Share pressed in the sheet opens one share window over it, loads the lists once, and closing it gives the sheet back', async ({ world }) => {
+  const { page } = await board(world, 'sheetshare');
+  const lists: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/lists') lists.push(request.url());
+  });
+  const everyone = (share: ReturnType<typeof sheet>) => share.getByRole('checkbox', { name: 'Everyone on this server' });
+  // On the board first, for the number of requests the same steps make there.
+  await page.locator(pinned('note')).getByRole('button', { name: 'Share Note' }).click();
+  await everyone(page.getByRole('dialog', { name: 'Share “Note”' })).check();
+  await expect(page.locator(`${pinned('note')} .share-badge`)).toHaveCount(1);
+  await everyone(page.getByRole('dialog', { name: 'Share “Note”' })).uncheck();
+  await expect(page.locator(`${pinned('note')} .share-badge`)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.getByRole('dialog', { name: 'Share “Note”' }).getByRole('button', { name: 'Done' }).click();
+  const onBoard = lists.length;
+  lists.length = 0;
+
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Share Note' }).click();
+  const share = page.getByRole('dialog', { name: 'Share “Note”' });
+  await expect(share).toBeVisible();
+  await openDialogs(page, 2);
+  expect(lists).toHaveLength(1);
+  // A share set there shows on the tile's badge, in the sheet and on the board under it.
+  await everyone(share).check();
+  await expect(sheet(page).locator('.share-badge')).toHaveAttribute('title', /everyone on this server/);
+  await expect(page.locator(`${pinned('note')} .share-badge`)).toHaveAttribute('title', /everyone on this server/);
+  await everyone(share).uncheck();
+  await expect(sheet(page).locator('.share-badge')).toHaveCount(0);
+  // Each change loads the lists again, as many times as on the board.
+  await openDialogs(page, 2);
+  expect(lists).toHaveLength(onBoard);
+  // Escape closes the share window only, and the focus is back in the sheet.
+  await page.keyboard.press('Escape');
+  await expect(share).toHaveCount(0);
+  await expect(sheet(page)).toBeVisible();
+  await openDialogs(page, 1);
+  expect(await focusInSheet(page)).toBe(true);
+  // Its Done button too.
+  await sheet(page).getByRole('button', { name: 'Share Note' }).click();
+  await share.getByRole('button', { name: 'Done' }).click();
+  await openDialogs(page, 1);
+  expect(await focusInSheet(page)).toBe(true);
+});
+
+test("every action of the sheet's head and its More menu opens at most one window over the sheet, and closing it gives the sheet back", async ({ world }) => {
+  const { page } = await board(world, 'sheetwalk');
+  await titleButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await openDialogs(page, 1);
+  const more = sheet(page).getByRole('button', { name: 'More for Note' });
+  await more.click();
+  const entries = await page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem').allTextContents();
+  await more.click();
+  expect(entries.length).toBeGreaterThan(0);
+  const actions: { name: string; open: () => Promise<void> }[] = [
+    { name: 'Share', open: () => sheet(page).getByRole('button', { name: 'Share Note' }).click() },
+    ...entries.map((entry) => ({
+      name: entry,
+      open: async () => {
+        await more.click();
+        await page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem', { name: entry }).click();
+      },
+    })),
+  ];
+  for (const action of actions) {
+    await action.open();
+    await openDialogs(page, 2);
+    // The window is on top: Escape closes it and only it.
+    await page.keyboard.press('Escape');
+    await openDialogs(page, 1);
+    await expect(sheet(page), action.name).toBeVisible();
+    expect(await focusInSheet(page), action.name).toBe(true);
+  }
+  // The dock's chat is no window: it stays one dialog.
+  await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(chatPanel(page)).toBeVisible();
+  await openDialogs(page, 1);
 });

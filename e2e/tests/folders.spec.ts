@@ -278,6 +278,13 @@ function looseFiles() {
   return { ...files, 'board.json': JSON.stringify(board) };
 }
 
+/** Exactly `n` dialogs are open, and still 300 ms later: none piles up. */
+async function openDialogs(page: Page, n: number) {
+  await expect(page.locator('dialog[open]')).toHaveCount(n);
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog[open]')).toHaveCount(n);
+}
+
 const tileOf = (page: Page, widget: string) => page.locator(`.zone-pinned .tile[data-widget="${widget}"]`);
 /** The tile's menu, opened by a press on its "…". */
 async function tileMenu(page: Page, widget: string, title: string) {
@@ -321,6 +328,7 @@ test('"Put into folder…" by mouse and by keyboard: a new folder named with uml
   const dialog = page.getByTestId('put-into-folder');
   await expect(dialog.getByRole('heading')).toHaveText('Put “Echo” into a folder');
   await expect(dialog.locator('.folder-choice')).toHaveText(['Plan']);
+  await openDialogs(page, 1);
   await dialog.getByRole('button', { name: 'New folder…' }).click();
   const name = dialog.getByLabel('Name of the new folder');
   await expect(name).toBeFocused();
@@ -439,6 +447,7 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
   await chooseInMore(page, 'Rename…');
   const rename = page.getByTestId('rename-folder');
   await expect(rename.getByRole('heading')).toHaveText('Rename the folder “Misc”');
+  await openDialogs(page, 1);
   const field = rename.getByLabel('Name');
   await field.fill('');
   await expect(rename.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -459,6 +468,7 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
   await chooseByKeys(page, more, 'Dissolve folder', 'ArrowDown');
   const ask = page.getByTestId('dissolve-folder');
   await expect(ask.getByRole('heading')).toHaveText('Dissolve the folder “Plan”?');
+  await openDialogs(page, 1);
   await expect(ask).toContainText('No tile is removed.');
   await expect(ask).toContainText('Its chat stays in the list of chats, marked as not on the board.');
   // Escape asks no more and changes nothing.
@@ -532,4 +542,56 @@ test("a problem of a tile in a folder: one mark on the folder's cover that opens
   await line.getByRole('button', { name: 'Open Plan · Version: New version' }).click();
   await expect(page).toHaveURL(/\/folder\/plan\/version$/);
   await expect(sheet(page)).toBeVisible();
+});
+
+test("a tile opened in a folder: Share and every entry of its More open one window over the sheet, Escape closes that window only, and full screen opens none", async ({ world }) => {
+  const { page, runner } = await world.user('folderwalk', { files: () => folderFiles(), viewport: { width: 1440, height: 900 } });
+  await runner.connect();
+  await page.goto('/folder/plan');
+  await tileOf(page, 'version').getByRole('button', { name: 'Open Version', exact: true }).click();
+  const opened = sheet(page);
+  await expect(page).toHaveURL(/\/folder\/plan\/version$/);
+  await openDialogs(page, 1);
+  const inSheet = () => page.evaluate(() => Boolean(document.activeElement?.closest('dialog.tile-sheet')));
+  const more = opened.getByRole('button', { name: 'More for Version' });
+  await more.click();
+  const entries = await page.getByRole('menu', { name: 'More for Version' }).getByRole('menuitem').allTextContents();
+  await more.click();
+  expect(entries.length).toBeGreaterThan(0);
+  const actions: { name: string; open: () => Promise<void> }[] = [
+    { name: 'Share', open: () => opened.getByRole('button', { name: 'Share Version' }).click() },
+    ...entries.map((entry) => ({
+      name: entry,
+      open: async () => {
+        await more.click();
+        await page.getByRole('menu', { name: 'More for Version' }).getByRole('menuitem', { name: entry }).click();
+      },
+    })),
+  ];
+  for (const action of actions) {
+    await action.open();
+    await openDialogs(page, 2);
+    await page.keyboard.press('Escape');
+    await openDialogs(page, 1);
+    await expect(opened, action.name).toBeVisible();
+    expect(await inSheet(), action.name).toBe(true);
+    await expect(page).toHaveURL(/\/folder\/plan\/version$/);
+  }
+  // Full screen is the same sheet, larger: still one dialog, over the folder.
+  await opened.getByRole('button', { name: 'Full screen', exact: true }).click();
+  await expect(page).toHaveURL(/\/folder\/plan\/version\?full$/);
+  await openDialogs(page, 1);
+  await opened.getByRole('button', { name: 'Share Version' }).click();
+  await openDialogs(page, 2);
+  await page.keyboard.press('Escape');
+  await openDialogs(page, 1);
+  await expect(page).toHaveURL(/\?full$/);
+  // Escape: the normal size, then the folder.
+  await opened.getByRole('button', { name: 'Leave full screen' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/folder\/plan\/version$/);
+  await opened.getByRole('button', { name: 'Close Version' }).focus();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/folder\/plan$/);
+  await openDialogs(page, 0);
 });
