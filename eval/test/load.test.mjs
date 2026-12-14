@@ -86,7 +86,10 @@ describe('the load benchmark', () => {
         assert.equal(typeof k.failures, 'object');
       }
       assert.ok(result.ramp && 'gaveWay' in result.ramp);
-      assert.equal(JSON.stringify(result).includes(os.userInfo().username), false, 'the result names no one');
+      // Neither where this machine keeps a person's files nor what it is called: a user's name alone
+      // can be a word of the result (a machine's user called "runner").
+      const text = JSON.stringify(result);
+      for (const mark of [os.homedir(), os.hostname()]) assert.equal(text.includes(mark), false, 'the result names no one and no machine');
 
       const md = path.join(tmp, 'LOAD.md');
       const { stdout: table } = await run(process.execPath, [LOAD, 'table', path.join(out, file), '--out', md]);
