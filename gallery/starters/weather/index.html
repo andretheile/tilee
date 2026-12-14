@@ -37,6 +37,7 @@
     background: var(--board-bg); color: var(--board-fg); border: 1px solid var(--board-border);
   }
 
+  /* The cover is the hour and the curve of the next 24 hours; the coming days are the opened tile's. */
   .days { display: flex; gap: 4px; }
   .day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .day .name { color: var(--board-muted); font-size: var(--t-xs); }
@@ -89,7 +90,7 @@
   <svg id="svg" role="img" aria-label="{{t.chartLabel}}"></svg>
   <div class="tip" id="tip" hidden></div>
 </section>
-<section class="days" id="days"></section>
+<section class="days t-detail" id="days"></section>
 <div class="empty t-empty" id="empty">
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" id="empty-icon"></svg>
   <strong id="empty-title">{{t.noForecast}}</strong>

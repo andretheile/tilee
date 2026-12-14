@@ -467,14 +467,17 @@ test('the real hub and a real workspace container, started as on the server, dri
       await claude.getByRole('radio', { name: 'Chat' }).check();
       await agents.getByRole('button', { name: 'Done' }).click();
 
-      // The user adds a task in the template's todo widget: data for the assistant to read.
-      const todo = frame(page, 'todo');
+      // The user adds a task in the template's todo tile: data for the assistant to read. Its field is
+      // the opened tile's: its title opens it, and its close button closes it again.
+      await page.locator('[data-zone="pinned"][data-widget="todo"]').getByRole('button', { name: 'Open Todo', exact: true }).click({ timeout: PRESS_MS });
+      const todo = page.frameLocator('.tile-sheet [data-zone="full"][data-widget="todo"] iframe');
       // A person clicks into a widget's field before typing.
       await todo.getByRole('textbox', { name: 'New task' }).click({ timeout: PRESS_MS });
       await todo.getByRole('textbox', { name: 'New task' }).fill('Buy milk');
       await todo.getByRole('textbox', { name: 'New task' }).press('Enter');
       await expect(todo.getByRole('checkbox', { name: 'Buy milk' })).toBeVisible();
       await expect.poll(async () => JSON.stringify((await apiJson(page, '/api/data/todo')).data)).toContain('Buy milk');
+      await page.locator('dialog.tile-sheet').getByRole('button', { name: 'Close Todo' }).click();
 
       const built = await ask(page, 'builder', 'Change the welcome text [fake:edit widgets/welcome/index.html] [fake:run /opt/board-e2e/who.sh]');
       await expect(built).toContainText('/opt/board-e2e/who.sh: exit 0: work');

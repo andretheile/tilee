@@ -44,7 +44,8 @@
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
-    "deleteSure": "Delete for good?"
+    "deleteSure": "Delete for good?",
+    "more": "+ {n} more"
   },
   "de": {
     "locale": "de-DE",
@@ -91,6 +92,7 @@
     "save": "Speichern",
     "cancel": "Abbrechen",
     "delete": "Löschen",
-    "deleteSure": "Wirklich löschen?"
+    "deleteSure": "Wirklich löschen?",
+    "more": "+ {n} weitere"
   }
 }

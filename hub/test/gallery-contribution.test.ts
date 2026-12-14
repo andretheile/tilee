@@ -280,6 +280,22 @@ describe('the repository’s check and a hub agree', () => {
   });
 });
 
+describe('the check of an idea\'s cover', () => {
+  it('notes a field outside t-detail and a large default size, and passes the idea', async () => {
+    const dir = await tempDir('gallery-cover-');
+    folderIdea(dir, 'loud', { page: GOOD_PAGE.replace('<body>', '<body><form><input aria-label="Count"></form>'), manifest: { ...MANIFEST, title: 'loud', size: { w: 6, h: 5 } } });
+    folderIdea(dir, 'quiet', { page: GOOD_PAGE.replace('<body>', '<body><form class="t-detail"><input aria-label="Count"></form>') });
+    const check = checkGalleryFolder(dir, { product: true });
+    expect(check.faults).toEqual([]);
+    expect(check.ideas.map((i) => [i.name, i.problems])).toEqual([['loud', []], ['quiet', []]]);
+    expect(check.notes).toEqual([
+      expect.stringMatching(/^tiles\/loud\/index\.html:\d+: <form> is outside t-detail, so it shows at rest too\./),
+      expect.stringMatching(/^tiles\/loud\/index\.html:\d+: <input type="text"> is outside t-detail/),
+      'tiles/loud/widget.json: The default size 6x5 is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.',
+    ]);
+  });
+});
+
 describe('a gallery holds its ideas in tiles/', () => {
   it('an idea, or any other folder or file, at the top of a checkout is a fault that says where an idea belongs; the repository’s own files and what starts with a dot are not', async () => {
     const dir = await tempDir('gallery-top-');

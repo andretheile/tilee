@@ -43,6 +43,8 @@ export const TOOLING_FILES = [
   'manual/layout.md',
   // The look (theme.json's fields, the colour plates).
   'manual/look.md',
+  // A tile at rest and opened: its cover, its detail, its sizes and its line.
+  'manual/cover.md',
   // Projects that exist as repositories (its pointer is in bin/board's `project`).
   'manual/projects.md',
   // A tile around a project's package from PyPI: its manual and its scaffold.

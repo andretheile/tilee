@@ -22,6 +22,7 @@
 // project away again, and a project whose take no longer waits is taken away when it is done. A preview's address is sealed for one signed-in
 // viewer and their session (widget-server.ts checks both again on every request).
 
+import { coverWarnings } from './cover-check.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -628,6 +629,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return scanned ? { ...read, problems: orderedProblems([...read.problems, ...scanned]) } : null;
   };
 
+  /** What the copy is told about its cover: warnings, which stop no offer. */
+  const warningsOf = (copy: JudgedCopy) => coverWarnings(copy.files.find((f) => f.path === 'index.html')?.content ?? null, copy.manifest?.size);
+
   const preparedView = (c: Context<Env>, widget: string, copy: JudgedCopy, commit: string): PreparedOffer => {
     const user = c.get('user');
     return {
@@ -642,6 +646,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       hasScript: copy.hasScript,
       shown: copy.shown,
       problems: copy.problems,
+      warnings: warningsOf(copy),
       preview: previewUrl(server, ctx.config.widgetOrigin, user, sessionOf(c) ?? '', 'p', widget, copy.shown, langOf(c, server)),
       entry: library.entryOf(user, widget)?.id ?? null,
       project: copy.project ? entryProjectView(copy.project) : null,
@@ -711,7 +716,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const copy = await judged(c.get('user'), body.widget, readCopy(body.files, runnerProblemsOf(body.problems ?? []), body.widget, projectsOf(c.get('user'))));
     if (!copy) return tooManyJudgments(c);
     // What goes with it, from the record now: what the builder tells the person.
-    return c.json({ problems: copy.problems, project: copy.project ? entryProjectView(copy.project) : null });
+    return c.json({ problems: copy.problems, warnings: warningsOf(copy), project: copy.project ? entryProjectView(copy.project) : null });
   });
 
   // --- offering and withdrawing --------------------------------------------------

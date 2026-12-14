@@ -23,7 +23,9 @@
     "noPress": "Tick it again in a few seconds, with a click or a key in the tile.",
     "notOwner": "Only the tile's owner can clear everyone's ticks.",
     "earlierWording": "{names} ticked an earlier wording",
-    "tidy": "Clear old ticks"
+    "tidy": "Clear old ticks",
+    "more": "+ {n} more",
+    "allDone": "All done"
   },
   "de": {
     "tasks": "Aufgaben",
@@ -49,6 +51,8 @@
     "noPress": "Hak sie in ein paar Sekunden noch einmal ab, mit einem Klick oder einer Taste in der Kachel.",
     "notOwner": "Nur wem die Kachel gehört, kann die Haken aller entfernen.",
     "earlierWording": "frühere Fassung abgehakt von {names}",
-    "tidy": "Alte Haken entfernen"
+    "tidy": "Alte Haken entfernen",
+    "more": "+ {n} weitere",
+    "allDone": "Alles erledigt"
   }
 }

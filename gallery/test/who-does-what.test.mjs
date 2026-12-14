@@ -23,7 +23,7 @@ const DATA = {
     { id: 'w3', text: 'Clean the bathroom', for: 'pp_goneGGGGGGGGGGGGG', done: false },
   ],
 };
-const meta = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('li')].map((li) => `${li.querySelector('.text').textContent}|${li.querySelector('.meta')?.textContent ?? ''}`));
+const meta = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#list li')].map((li) => `${li.querySelector('.text').textContent}|${li.querySelector('.meta')?.textContent ?? ''}`));
 const marks = (board) => board.shell(() => window.fakeShell.marks('starter'));
 
 describe('the "Who does what" starter', () => {

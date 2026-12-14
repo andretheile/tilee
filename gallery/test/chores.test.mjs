@@ -74,7 +74,7 @@ describe('the chores starter on a board', () => {
       const view = await board.frame('w').evaluate(() => ({
         big: document.getElementById('big').textContent,
         sub: document.getElementById('sub').textContent,
-        cards: [...document.querySelectorAll('.chore')].map((c) => [c.querySelector('.name').textContent, c.querySelector('.turn').textContent, c.querySelector('.last').textContent, c.querySelector('.done').getAttribute('aria-pressed')]),
+        cards: [...document.querySelectorAll('#list .chore')].map((c) => [c.querySelector('.name').textContent, c.querySelector('.turn').textContent, c.querySelector('.last').textContent, c.querySelector('.done').getAttribute('aria-pressed')]),
       }));
       assert.equal(view.big, '3 offen');
       assert.equal(view.sub, '2 von 5 in dieser Runde erledigt');
@@ -96,7 +96,7 @@ describe('the chores starter on a board', () => {
     const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, width: 380, height: 700 } }, { locale: 'de-DE', now: new Date('2026-12-04T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
-      const who = await board.frame('w').evaluate(() => [...document.querySelectorAll('.chore .turn b')].map((b) => b.textContent));
+      const who = await board.frame('w').evaluate(() => [...document.querySelectorAll('#list .chore .turn b')].map((b) => b.textContent));
       assert.deepEqual(who, ['Jonas', 'Lena', 'Lena', 'Lena', 'Jonas']);
       assert.deepEqual(await board.writes(), []);
     } finally {
@@ -181,7 +181,7 @@ describe('the chores starter on a board', () => {
     try {
       const view = await board.frame('eve').evaluate(() => ({
         enabled: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0 && !b.disabled).map((b) => b.textContent),
-        cards: document.querySelectorAll('.chore').length,
+        cards: document.querySelectorAll('#list .chore').length,
       }));
       assert.deepEqual(view, { enabled: [], cards: 5 });
       assert.deepEqual(await board.writes(), []);

@@ -2563,6 +2563,12 @@ async function prepareCheck(name) {
     console.log(`With it goes the project ${String(project.name)}: ${String(project.package)} ${String(project.version)} and ${Math.max(0, packages.length - 1)} other package(s) from PyPI,\n` +
       `reaching ${hosts.length ? hosts.join(', ') : 'no host'}. Whoever takes it sees this and gets the project set up in their workspace.`);
   }
+  // Warnings about the tile's cover: worth changing, and they stop nothing.
+  const warnings = Array.isArray(res && res.warnings) ? res.warnings.filter(isObj) : [];
+  if (warnings.length > 0) {
+    console.log('Worth changing, though it stops nothing (manual/cover.md):');
+    for (const w of warnings) console.log(`  warning: offers/${name}/${w.file}${Number.isInteger(w.line) ? `:${w.line}` : ''}: ${w.message || w.reason}`);
+  }
   if (problems.length === 0) {
     console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it, list in your answer what you changed in the copy,\n` +
       'and tell the user that they offer it themselves with "Offer to the gallery" in the tile\'s menu on the board page. You never offer it.');

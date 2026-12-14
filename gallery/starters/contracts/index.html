@@ -43,6 +43,13 @@
   li.quiet .name, li.quiet .price { color: var(--board-muted); }
   li.ended .price { text-decoration: line-through; }
 
+  /* The cover: the total and the next three contracts by their deadline, to read; opened, every
+     contract, each a button to change it, and the button to add one. */
+  #first { flex: none; overflow: visible; }
+  #first .price, #first .when .text { display: none; }
+  #first .when { grid-column: auto; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .add { flex: none; }
   .hint { min-width: 0; color: var(--board-muted); font-size: var(--t-xs); line-height: 1.3; }
@@ -71,7 +78,7 @@
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 200px) { .summary { display: none; } }
   @media (max-height: 170px) {
-    ul, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    ul, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
     body:not(.is-empty) .next { display: flex; }
   }
   @media (max-height: 100px) {
@@ -89,18 +96,20 @@
   <div class="summary" id="summary"></div>
 </header>
 <p class="next" id="next"></p>
-<ul class="t-fade" id="list" aria-label="{{t.contracts}}"></ul>
+<ul class="t-cover" id="first" aria-label="{{t.contracts}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.contracts}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
-<div class="foot">
+<div class="foot t-detail">
   <button class="add t-button" id="add" type="button">{{t.add}}</button>
   <span class="hint">{{t.calculatedHint}}</span>
 </div>
 
-<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
   <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
   <label class="field"><span>{{t.fieldProvider}}</span><input class="t-field" id="f-provider" maxlength="60"></label>
@@ -160,6 +169,7 @@
   const URGENT_DAYS = 7;     // marked more strongly
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // contracts the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   // "one|other" strings: the form for n, by the language's plural rules.
   const plural = (text, n) => {
@@ -251,16 +261,17 @@
   const UNIT_WORDS = { days: T.unitDay, weeks: T.unitWeek, months: T.unitMonth };   // "{n} day|{n} days"
   const period = (p) => plural(UNIT_WORDS[p.unit] || T.unitDay, Number(p.n) || 0);
 
-  function rowFor(c, s, day) {
+  /** One contract; a button that opens it in the form, but on the cover (`cover`) only to read. */
+  function rowFor(c, s, day, cover = false) {
     const li = document.createElement('li');
     const days = s.cancelBy ? toDays(s.cancelBy) - toDays(day) : null;
     if (days !== null && days <= URGENT_DAYS) li.className = 'urgent';
     else if (days !== null && days <= SOON_DAYS) li.className = 'soon';
     else if (s.state === 'ending' || s.state === 'ended' || s.state === 'nodate') li.className = `quiet ${s.state}`;
-    const row = document.createElement(board.readOnly ? 'div' : 'button');
+    const row = document.createElement(board.readOnly || cover ? 'div' : 'button');
     row.className = 'row';
     row.dataset.id = c.id;
-    if (!board.readOnly) {
+    if (row.tagName === 'BUTTON') {
       row.type = 'button';
       row.addEventListener('click', () => openSheet(c));
     }
@@ -309,7 +320,7 @@
       when.append(span);
     }
     row.title = detail;
-    row.setAttribute('aria-label', [c.name, c.provider, price.textContent, detail].filter(Boolean).join(', '));
+    if (row.tagName === 'BUTTON') row.setAttribute('aria-label', [c.name, c.provider, price.textContent, detail].filter(Boolean).join(', '));
     row.append(name, price, when);
     li.append(row);
     return li;
@@ -349,6 +360,10 @@
       $('next').title = fill(T.next, { name: first.c.name, date: shortDate(first.s.cancelBy), when: relative(days) });
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    $('first').replaceChildren(...rows.slice(0, FIRST).map((r) => rowFor(r.c, r.s, day, true)));
+    $('first').hidden = rows.length === 0;
+    $('more').hidden = rows.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
     $('list').replaceChildren(...rows.map((r) => rowFor(r.c, r.s, day)));
     focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
     $('list').hidden = rows.length === 0;

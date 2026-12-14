@@ -152,6 +152,57 @@ export function layoutProblemsInPage() {
 }
 
 /**
+ * Run in the frame: what keeps a page from being one line, for a frame at most 100 px high. All the
+ * text it shows lies on one line (every line box overlaps every other), and nothing in it can be
+ * pressed or reached with the Tab key.
+ */
+export function oneLineProblemsInPage() {
+  const problems = [];
+  const shown = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+    }
+    return true;
+  };
+  const lines = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.textContent.trim() || !el || el.closest('script, style, template') || !shown(el)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) {
+      if (!(r.width > 1.5 && r.height > 1.5)) continue;
+      // Shown in full height: no box that clips its overflow (an ellipsis's box squeezed by the
+      // frame, say) cuts the line at its top or its foot, and the frame does not either.
+      let clipped = r.top < -1 || r.bottom > innerHeight + 1;
+      for (let e = el; e && e !== document.documentElement && !clipped; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
+        const box = e.getBoundingClientRect();
+        if (r.top < box.top - 1 || r.bottom > box.bottom + 1) clipped = true;
+      }
+      if (clipped) problems.push(`cut at its top or foot: "${node.textContent.trim().slice(0, 30)}"`);
+      else lines.push({ text: node.textContent.trim().slice(0, 30), top: r.top, bottom: r.bottom });
+    }
+  }
+  if (!lines.length) problems.push('shows no text');
+  const top = Math.max(...lines.map((l) => l.top));
+  const bottom = Math.min(...lines.map((l) => l.bottom));
+  if (lines.length && top >= bottom - 1) {
+    const words = [...new Set(lines.map((l) => `"${l.text}" at ${Math.round(l.top)}`))].slice(0, 6).join(', ');
+    problems.push(`more than one line: ${words}`);
+  }
+  const pressable = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"]), [role="button"], [role="checkbox"]';
+  for (const el of document.querySelectorAll(pressable)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0 && shown(el) && !el.disabled) problems.push(`something to press: ${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} "${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30)}"`);
+  }
+  return problems;
+}
+
+/**
  * Run in the frame: the element tree without text, for comparing two languages. Whether an element
  * is shown is left out: what fits (an ellipsis, chips in two rows) may differ with the length of
  * the words, and that is no difference of shape.

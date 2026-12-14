@@ -13,7 +13,8 @@
   .btn.primary { box-shadow: var(--board-glow); }
   .link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--board-accent); font-size: var(--t-s); }
 
-  /* At rest: how many are due, a start button, the five boxes. */
+  /* At rest: how many are due, a start button, the five boxes. The cover is how many are due and the
+     boxes; a session, and adding cards, are the opened tile's. */
   .rest { flex: 1; }
   .big { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .count { font-size: clamp(30px, 14vmin, 56px); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
@@ -56,13 +57,14 @@
   body.read-only .foot, body.read-only #start, body.read-only #edit, body.in-session .foot { display: none; }
 
   @media (max-height: 260px) { .boxes { display: none; } }
+  @media (max-height: 120px) { .rest .line { display: none; } }
   @media (max-height: 170px) {
-    .rest .line, body:not(.is-empty) .foot, .empty span, .empty svg, .top .link { display: none; }
+    body:not(.is-empty) .foot, .empty span, .empty svg, .top .link { display: none; }
     .rest { gap: 8px; }
     .card { padding: 4px; }
   }
   @media (max-height: 100px) {
-    body { justify-content: center; }
+    body { justify-content: center; padding-top: 4px; padding-bottom: 4px; }
     .rest .btn, .foot, .top, .answers, .back { display: none !important; }
     .count { font-size: 26px; }
   }
@@ -72,11 +74,11 @@
 <section class="rest" id="rest">
   <div class="big"><span class="count" id="due"></span><span class="label" id="due-label"></span></div>
   <div class="line t-muted" id="deck"></div>
-  <button class="btn primary t-button t-primary" id="start" type="button">{{t.start}}</button>
+  <button class="btn primary t-button t-primary t-detail" id="start" type="button">{{t.start}}</button>
   <div class="boxes" id="boxes" role="img"></div>
 </section>
 
-<section class="session" id="session" hidden>
+<section class="session t-detail" id="session" hidden>
   <div class="top"><span class="left" id="left"></span><button class="link" id="edit" type="button">{{t.edit}}</button><button class="link" id="stop" type="button">{{t.stop}}</button></div>
   <div class="card" aria-live="polite">
     <div class="front" id="front"></div>
@@ -89,7 +91,7 @@
   </div>
 </section>
 
-<section class="session" id="finished" hidden>
+<section class="session t-detail" id="finished" hidden>
   <div class="card">
     <div class="front" id="finished-title">{{t.finished}}</div>
     <div class="t-muted" id="finished-text"></div>
@@ -103,9 +105,9 @@
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
-<div class="foot"><button class="btn t-button" id="add" type="button">{{t.add}}</button></div>
+<div class="foot t-detail"><button class="btn t-button" id="add" type="button">{{t.add}}</button></div>
 
-<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
   <label class="field"><span id="front-label">{{t.fieldFront}}</span><input class="t-field" id="f-front" maxlength="120"></label>
   <label class="field"><span id="back-label">{{t.fieldBack}}</span><input class="t-field" id="f-back" maxlength="120"></label>

@@ -52,7 +52,8 @@
     "needEnd": "Enter the day the current term ends.",
     "needNotice": "Enter the notice period as a whole number.",
     "needPrice": "Enter the price as a number.",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "more": "+ {n} more"
   },
   "de": {
     "locale": "de-DE",
@@ -107,6 +108,7 @@
     "needEnd": "Trag ein, wann die Laufzeit endet.",
     "needNotice": "Trag die Kündigungsfrist als ganze Zahl ein.",
     "needPrice": "Trag den Preis als Zahl ein.",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "more": "+ {n} weitere"
   }
 }

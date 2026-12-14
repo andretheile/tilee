@@ -38,7 +38,8 @@
     "needTitle": "Give it a name.",
     "needDate": "Pick the date.",
     "needMilestone": "Write what needs doing.",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "more": "+ {n} more"
   },
   "de": {
     "locale": "de-DE",
@@ -79,6 +80,7 @@
     "needTitle": "Gib ihm einen Namen.",
     "needDate": "Such das Datum aus.",
     "needMilestone": "Schreib, was zu tun ist.",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "more": "+ {n} weitere"
   }
 }

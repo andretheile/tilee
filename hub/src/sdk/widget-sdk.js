@@ -97,6 +97,11 @@
     text-align: center; color: var(--board-muted);
   }
   .t-empty strong { color: var(--board-fg); font-weight: 600; }
+  /* In a frame of one line the empty title stays on that line and ends with an ellipsis. */
+  @media (max-height: 100px) {
+    .t-empty { grid-template-columns: minmax(0, 1fr); }
+    .t-empty strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
   .t-empty svg {
     width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
     stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;

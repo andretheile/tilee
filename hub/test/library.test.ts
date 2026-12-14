@@ -157,13 +157,35 @@ describe('who may do what', () => {
     // A run gets no preview address: that is for a signed-in viewer.
     expect(entry.body.preview).toBeUndefined();
     expect(entry.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
-    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], project: null });
+    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], warnings: [], project: null });
+    // A field on the cover and a large default size: warnings, and no fault.
+    const loud = files({ 'index.html': PAGE.replace('<p id="v">', '<form><input aria-label="Count"></form><p id="v">') }, { ...MANIFEST, size: { w: 6, h: 5 } });
+    const checked = await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: loud } });
+    expect(checked.body.problems).toEqual([]);
+    expect(checked.body.warnings.map((w: { file: string; line: number | null; reason: string }) => [w.file, w.line, w.reason])).toEqual([
+      ['index.html', 1, 'cover_field'],
+      ['index.html', 1, 'cover_field'],
+      ['widget.json', null, 'cover_size'],
+    ]);
+    expect(checked.body.warnings[1]).toMatchObject({ message: expect.stringContaining('<input type="text"> is outside t-detail'), messageSaid: { code: 'library.warning.cover_field', values: { element: '<input type="text">' } } });
+    expect(checked.body.warnings[2].message).toBe('The default size 6x5 is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.');
     expect((await world.api('POST', `/api/workspace/runs/${run}/offers`, { ...as, body: { offers: [{ entry: 'st_weather', sentence: 'It shows the weather.' }] } })).status).toBe(200);
     for (const [method, p, body] of PATHS.filter(([m, p]) => ['/api/library/prepared/tally', '/api/library/le_aaaaaaaaaaaa', '/api/library/st_todo/take', '/api/gallery/ideas', '/api/workspace/offers', '/api/workspace/offers/tally'].includes(p) || (m === 'POST' && p === '/api/library'))) {
       const res = await world.api(method, p, { ...as, body });
       expect(res.status, `${method} ${p}`).toBe(403);
       expect(res.body.error.code, `${method} ${p}`).toBe('token_not_allowed');
     }
+  });
+
+  it('warnings about the cover show in the offer dialog and stop no offer', async () => {
+    await setUp();
+    const copy = files({ 'index.html': PAGE.replace('<p id="v">', '<textarea aria-label="Note"></textarea><p id="v">') }, { ...MANIFEST, size: { w: 5, h: 3 } });
+    expect((await upload('alice', 'tally', copy)).status).toBe(200);
+    const shown = await prepared('alice', 'tally');
+    expect(shown.body.problems).toEqual([]);
+    expect(shown.body.warnings?.map((w) => w.reason)).toEqual(['cover_field', 'cover_size']);
+    const made = await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
+    expect(made.status, made.text).toBe(201);
   });
 
   it('a person acting for a page account offers, takes and withdraws under that account\'s name', async () => {

@@ -47,6 +47,11 @@
   }
   .fold:hover { color: var(--board-fg); }
 
+  /* The cover: what to bring back or what runs out first, and the next three, to read; opened, every
+     purchase, each a button to change it, the ones that ran out, and the button to add one. */
+  #first { flex: none; margin: 0 -6px; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .add { flex: none; }
   .hint { min-width: 0; color: var(--board-muted); font-size: var(--t-xs); line-height: 1.3; }
@@ -70,14 +75,14 @@
 
   @media (max-height: 260px) { .hint { display: none; } }
   @media (max-height: 170px) {
-    .lists, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    .lists, #first, .more, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
     .sub { white-space: normal; }
   }
   @media (max-height: 100px) {
     body { justify-content: center; padding-left: 12px; padding-right: 12px; }
     .top, .foot { display: none; }
     body:not(.is-empty) .tiny { display: flex; gap: 6px; }
-    .tiny .chip { padding: 0 6px; }
+    .tiny .chip { margin-left: 0; padding: 0 6px; }
   }
   @media (max-width: 260px) { .shop { display: none; } }
 </style>
@@ -88,7 +93,9 @@
   <div class="sub" id="sub"></div>
 </header>
 <p class="tiny" id="tiny"></p>
-<div class="lists t-fade" id="lists">
+<ul class="t-cover" id="first" aria-label="{{t.next}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="lists t-fade t-detail" id="lists">
   <h3 class="t-label" id="h-return">{{t.returnHeading}}</h3>
   <ul id="returns" aria-labelledby="h-return"></ul>
   <h3 class="t-label" id="h-warranty"><span>{{t.warrantyHeading}}</span><span id="worth"></span></h3>
@@ -101,12 +108,12 @@
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
-<div class="foot">
+<div class="foot t-detail">
   <button class="add t-button" id="add" type="button">{{t.add}}</button>
   <span class="hint">{{t.calculatedHint}}</span>
 </div>
 
-<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
   <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
   <label class="field"><span>{{t.fieldShop}}</span><input class="t-field" id="f-shop" maxlength="60"></label>
@@ -149,6 +156,7 @@
   const SOON_DAYS = 30;      // a warranty that ends within this many days is marked
   const URGENT_DAYS = 3;     // a return window that closes within this many days is marked strongly
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // purchases the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -227,11 +235,12 @@
     return node;
   };
 
-  function rowFor(item, s, day) {
+  /** One purchase; a button that opens it in the form, but on the cover (`cover`) only to read. */
+  function rowFor(item, s, day, cover = false) {
     const li = el('li', s.state);
-    const row = el(board.readOnly ? 'div' : 'button', 'row');
+    const row = el(board.readOnly || cover ? 'div' : 'button', 'row');
     row.dataset.id = item.id;
-    if (!board.readOnly) {
+    if (row.tagName === 'BUTTON') {
       row.type = 'button';
       row.addEventListener('click', () => openSheet(item));
     }
@@ -261,7 +270,7 @@
       line.append(el('span', 'text', s.state === 'nodate' ? T.noDate : fill(T.boughtOn, { date: longDate(item.bought) })));
     }
     const said = [item.name, item.shop, right.textContent, line.textContent, item.receipt && fill(T.receiptAt, { where: item.receipt })];
-    row.setAttribute('aria-label', said.filter(Boolean).join(', '));
+    if (row.tagName === 'BUTTON') row.setAttribute('aria-label', said.filter(Boolean).join(', '));
     if (item.receipt) row.title = fill(T.receiptAt, { where: item.receipt });
     row.append(name, right, line);
     li.append(row);
@@ -298,6 +307,11 @@
     }
 
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    const next = [...returns, ...warranties];
+    $('first').replaceChildren(...next.slice(0, FIRST).map((r) => rowFor(r.item, r.s, day, true)));
+    $('first').hidden = next.length === 0;
+    $('more').hidden = next.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: next.length - FIRST });
     $('returns').replaceChildren(...returns.map((r) => rowFor(r.item, r.s, day)));
     $('warranties').replaceChildren(...warranties.map((r) => rowFor(r.item, r.s, day)));
     $('expired').replaceChildren(...expired.map((r) => rowFor(r.item, r.s, day)));

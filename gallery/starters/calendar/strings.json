@@ -42,7 +42,9 @@
     "needName": "Every calendar needs a name.",
     "save": "Save",
     "cancel": "Cancel",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "more": "+ {n} more",
+    "next": "Coming up"
   },
   "de": {
     "locale": "de-DE",
@@ -87,6 +89,8 @@
     "needName": "Jeder Kalender braucht einen Namen.",
     "save": "Speichern",
     "cancel": "Abbrechen",
-    "couldNotSave": "Konnte nicht speichern: {reason}"
+    "couldNotSave": "Konnte nicht speichern: {reason}",
+    "more": "+ {n} weitere",
+    "next": "Als Nächstes"
   }
 }

@@ -979,6 +979,8 @@ export const de = {
   'What has to change first': 'Was sich zuerst ändern muss',
   'Nobody can wave these through: the builder changes the copy, and you look at it again.':
     'Darüber kann niemand hinwegsehen: Der Builder ändert die Kopie, und du siehst sie dir noch einmal an.',
+  'Worth a look': 'Einen Blick wert',
+  'These stop nothing: you can offer it as it is.': 'Das hält nichts auf: Du kannst sie so anbieten, wie sie ist.',
   'Ask the builder to change the copy': 'Den Builder bitten, die Kopie zu ändern',
   'Every file of the copy': 'Alle Dateien der Kopie',
   Consent: 'Einverständnis',
@@ -3493,6 +3495,8 @@ export const de = {
   'widget.json is missing: it says what the tile is called and how large it is.': 'widget.json fehlt: Sie sagt, wie die Kachel heißt und wie groß sie ist.',
   'example.json is missing: it holds made-up data that shows the tile working.': 'example.json fehlt: Sie enthält ausgedachte Daten, die zeigen, wie die Kachel arbeitet.',
   'example.json has the key "setup": it would mark the set-up steps as done for whoever takes the tile. Take it out.': 'example.json hat den Schlüssel „setup“: Er würde die Schritte der Einrichtung für jeden, der die Kachel übernimmt, als erledigt zeigen. Nimm ihn heraus.',
+  '{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.': '{element} steht außerhalb von t-detail und ist darum schon in Ruhe zu sehen. In Ruhe zeigt eine Kachel nur das Wichtigste: Felder und Formulare gehören in die geöffnete Kachel, in ein Element mit der Klasse t-detail.',
+  'The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.': 'Die Standardgröße {w}x{h} ist größer als 4x4. In Ruhe zeigt eine Kachel nur das Wichtigste: 3x2 für eine Zahl, 3x3 für eine kurze Liste, ein Diagramm höchstens 6x4.',
   'This file is not valid JSON: {error}': 'Diese Datei ist kein gültiges JSON: {error}',
   'widget.json is not accepted as it is: {problem}': 'widget.json wird so nicht angenommen: {problem}',
   'An embed shows another site and has no page of its own, so it cannot be offered.': 'Eine eingebettete Seite zeigt eine andere Website und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',

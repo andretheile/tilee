@@ -152,6 +152,7 @@ export function OfferDialog({ name, title, client, tokens, onClose }: Props) {
   const shownTitle = loaded.kind === 'prepared' ? loaded.offer.title || title : loaded.kind === 'offered' ? loaded.title : title;
   const prepared = loaded.kind === 'prepared' ? loaded.offer : null;
   const problems = prepared?.problems ?? [];
+  const warnings = prepared?.warnings ?? [];
 
   return (
     <dialog
@@ -303,6 +304,23 @@ export function OfferDialog({ name, title, client, tokens, onClose }: Props) {
                   <WrenchIcon size={13} />
                   {t('Ask the builder to change the copy')}
                 </button>
+              </section>
+            )}
+
+            {warnings.length > 0 && (
+              <section className="share-section offer-warnings" aria-labelledby="offer-warnings">
+                <h3 id="offer-warnings" className="share-heading">
+                  {t('Worth a look')}
+                </h3>
+                <ul className="offer-problem-list">
+                  {warnings.map((warning, index) => (
+                    <li key={`${warning.file}:${warning.line ?? ''}:${index}`} data-reason={warning.reason}>
+                      <code>{problemPlace(warning)}</code>
+                      <span>{saidText(warning.message, warning.messageSaid)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="share-hint">{t('These stop nothing: you can offer it as it is.')}</p>
               </section>
             )}
 

@@ -30,7 +30,8 @@
     "needName": "Give it a name.",
     "couldNotSave": "Could not save: {reason}",
     "streakDaysLong": "{n} day in a row|{n} days in a row",
-    "streakWeeksLong": "{n} week in a row|{n} weeks in a row"
+    "streakWeeksLong": "{n} week in a row|{n} weeks in a row",
+    "more": "+ {n} more"
   },
   "de": {
     "locale": "de-DE",
@@ -63,6 +64,7 @@
     "needName": "Gib ihr einen Namen.",
     "couldNotSave": "Nicht gespeichert: {reason}",
     "streakDaysLong": "{n} Tag am Stück|{n} Tage am Stück",
-    "streakWeeksLong": "{n} Woche am Stück|{n} Wochen am Stück"
+    "streakWeeksLong": "{n} Woche am Stück|{n} Wochen am Stück",
+    "more": "+ {n} weitere"
   }
 }
