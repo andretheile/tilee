@@ -8,8 +8,8 @@
 //
 // It answers every trigger: a chat run (`agent-run`) is played from a recorded stream of a real
 // agent CLI (runner/test/fixtures/streams/claude-session.jsonl) through the runner's own parser,
-// its events spread over `runMs` and delivered at most every 300 ms as the runner delivers them,
-// then its end; a tile's query gets canned rows; the person's tables for the assistant get the
+// its events spread over `runMs` and delivered at most every 300 ms as the runner delivers them
+// (a failed delivery tried again as its outbox does), then its end; a tile's query gets canned rows; the person's tables for the assistant get the
 // empty report; everything else is answered yes. It runs no agent, no container and no database.
 
 import { generateKeyPairSync } from 'node:crypto';
@@ -64,25 +64,40 @@ export class StandInRunner {
     this.loop = null;
   }
 
-  /** One request with the workspace token, timed under `kind`; the parsed answer, or undefined after a failure. */
-  call(kind, method, route, body) {
-    return this.options.recorder.time(kind, async () => {
-      const res = await fetch(`${this.options.origin}${route}`, {
-        method,
-        headers: { ...this.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(60_000),
-      });
-      const text = await res.text();
-      let json = null;
+  /**
+   * One request with the workspace token, timed under `kind`; the parsed answer, or undefined after a
+   * failure (with `rethrow`, the failure is thrown after it is recorded).
+   */
+  async call(kind, method, route, body, { rethrow = false } = {}) {
+    let failure = null;
+    const answer = await this.options.recorder.time(kind, async () => {
       try {
-        json = text ? JSON.parse(text) : null;
-      } catch {
-        // Not JSON.
+        return await this.#request(method, route, body);
+      } catch (error) {
+        failure = error;
+        throw error;
       }
-      if (!res.ok) throw new HubError(res.status, json?.error?.code ?? 'error', json?.error?.message ?? '');
-      return json ?? {};
     });
+    if (failure && rethrow) throw failure;
+    return answer;
+  }
+
+  async #request(method, route, body) {
+    const res = await fetch(`${this.options.origin}${route}`, {
+      method,
+      headers: { ...this.headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      // Not JSON.
+    }
+    if (!res.ok) throw new HubError(res.status, json?.error?.code ?? 'error', json?.error?.message ?? '');
+    return json ?? {};
   }
 
   /** Holds the trigger stream until stop(), connecting again after it ends. Resolves at the first connect. */
@@ -230,14 +245,35 @@ export class StandInRunner {
         if (this.stopped) return;
         batch.push(event);
         if (performance.now() - lastSent >= EVENT_INTERVAL_MS) {
-          await this.call('runner.run-events', 'POST', `/api/workspace/runs/${run}/events`, { events: merged(batch) });
+          await this.#deliver(run, merged(batch));
           batch = [];
           lastSent = performance.now();
         }
       }
-      await this.call('runner.run-events', 'POST', `/api/workspace/runs/${run}/events`, { events: [...merged(batch), end] });
+      await this.#deliver(run, [...merged(batch), end]);
     } finally {
       this.runs.delete(run);
+    }
+  }
+
+  /**
+   * One delivery of a run's events, tried again as the runner's outbox does (runner/src/outbox.ts):
+   * after a failure the hub may get over (no answer, 5xx, 429), from 1 s on, doubling to 30 s, for at
+   * most ten minutes; a refusal (another 4xx) drops it. Every try is recorded.
+   */
+  async #deliver(run, events) {
+    const firstTry = performance.now();
+    for (let delay = 1000; ; delay = Math.min(delay * 2, 30_000)) {
+      let failure = null;
+      try {
+        await this.call('runner.run-events', 'POST', `/api/workspace/runs/${run}/events`, { events }, { rethrow: true });
+        return;
+      } catch (error) {
+        failure = error;
+      }
+      const refused = failure instanceof HubError && failure.status >= 400 && failure.status < 500 && failure.status !== 429;
+      if (refused || this.stopped || performance.now() - firstTry > 10 * 60_000) return;
+      await sleep(delay);
     }
   }
 
