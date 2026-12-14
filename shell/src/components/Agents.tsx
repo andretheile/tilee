@@ -309,11 +309,16 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
   const signingInTo = (name: AgentName) => state.login?.agent === name && state.login.phase !== 'done' && state.login.phase !== 'error' && state.login.phase !== 'choose';
   // Whose checks of how it is kept from its own login the details show.
   const checked = installed.filter((name) => agents?.separateUsers && agents.agents[name]?.signedIn !== false && !signingInTo(name));
-  // The details open by themselves while a check runs or one of its points failed.
+  // The details open by themselves while a check runs or one of its points failed, and then stay
+  // open until the person closes them: a check that ends well does not shut them under its reader.
   const checkNeedsEyes = checked.some((name) => {
     const separation = agents?.agents[name]?.separation;
     return separation && (separation.checking !== null || SEPARATION_POINTS.some((point) => separation[point] === 'failed'));
   });
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => {
+    if (checkNeedsEyes) setDetailsOpen(true);
+  }, [checkNeedsEyes]);
 
   useEffect(() => {
     void client.loadAgents();
@@ -475,7 +480,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
 
         {/* For whoever wants them: each agent's version and its checks, and the way to a terminal. */}
         {agents && !noWorkspace && (
-          <details className="quiet-details agents-details" open={checkNeedsEyes || undefined} data-testid="agents-details">
+          <details className="quiet-details agents-details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)} data-testid="agents-details">
             <summary>{t('Details')}</summary>
             {installed.map((name) => {
               const agent = agents.agents[name]!;
