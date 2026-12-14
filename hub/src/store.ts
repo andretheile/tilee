@@ -19,6 +19,13 @@
 // Every write asks `allowed` inside its transaction, right before it writes: the right of whoever
 // writes, checked at the moment it is used (data-write.ts).
 //
+// At most OPEN_FILES accounts' files are open at once: the one used longest ago is closed when another
+// is opened, with what the store keeps of it in memory (its counts and data_version), which are taken
+// anew at its next open as at a first one. Every method uses its file's handle and statements within
+// one synchronous call, and none leaves the store; the one callback that runs while a handle is in use
+// (`allowed`, inside a write's transaction) could open other files, so a file in a transaction is
+// never the one closed.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -85,6 +92,13 @@ export const ANSWERS_PER_QUERY = 10;
 /** All of a user's kept answers take at most this much. */
 const ANSWERS_BUDGET_BYTES = 16 * 1024 * 1024;
 
+/**
+ * How many accounts' files are open at most: three descriptors each (the file, its log, its shared
+ * memory) and about 130 KB, so 256 take 768 descriptors, below the 1,024 a container's processes get
+ * by default (Node raises its own limit to the hard one, but a process need not), and about 32 MB.
+ */
+const OPEN_FILES = 256;
+
 /** Whose question a kept answer answered: the owner's own board's, or a visitor's. */
 type AnswerAsker = 'owner' | 'visitor';
 
@@ -108,6 +122,8 @@ interface StoreOptions {
   answersBudgetBytes?: number;
   /** The clock for when a widget's data was left behind (tests move it). */
   now?: () => number;
+  /** How many accounts' files are open at most (tests make it smaller). */
+  openFiles?: number;
 }
 
 /** What a row of `json` counts toward the limit. */
@@ -171,7 +187,9 @@ function missingColumns(db: DatabaseSync): string | null {
 
 export class DataStore {
   readonly #dataDir: string;
+  /** The open files, the one used longest ago first. */
   readonly #databases = new Map<string, DatabaseSync>();
+  readonly #openFiles: number;
   /** Bytes each open user's rows take, counted once at open and kept up to date. */
   readonly #used = new Map<string, number>();
   /** Bytes each open user's kept answers take. */
@@ -192,6 +210,17 @@ export class DataStore {
     this.#limit = options.limitBytes ?? DEFAULT_DATA_LIMIT_BYTES;
     this.#answersBudget = options.answersBudgetBytes ?? ANSWERS_BUDGET_BYTES;
     this.#now = options.now ?? Date.now;
+    this.#openFiles = options.openFiles ?? OPEN_FILES;
+  }
+
+  /** How many accounts' files are open now (tests). */
+  get openFiles(): number {
+    return this.#databases.size;
+  }
+
+  /** Whether the user's file is open now (tests). */
+  isOpen(user: string): boolean {
+    return this.#databases.has(user);
   }
 
   /** How much of the limit the user's data takes. */
@@ -528,18 +557,7 @@ export class DataStore {
    */
   forgetAccount(user: string): void {
     assertUser(user);
-    const db = this.#databases.get(user);
-    if (db) {
-      try {
-        db.close();
-      } catch {
-        // Already closed.
-      }
-    }
-    this.#databases.delete(user);
-    this.#used.delete(user);
-    this.#answerBytes.delete(user);
-    this.#versions.delete(user);
+    this.#close(user);
     const file = this.pathFor(user);
     for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(`${file}${suffix}`, { force: true });
   }
@@ -629,21 +647,44 @@ export class DataStore {
   close(): void {
     for (const worker of this.#scrubbing) void worker.terminate();
     this.#scrubbing.clear();
-    for (const db of this.#databases.values()) {
+    for (const user of [...this.#databases.keys()]) this.#close(user);
+  }
+
+  /** Closes the user's file, if it is open, and forgets what this store keeps of it. */
+  #close(user: string): void {
+    const db = this.#databases.get(user);
+    if (db) {
       try {
         db.close();
       } catch {
         // Already closed.
       }
     }
-    this.#databases.clear();
-    this.#used.clear();
-    this.#answerBytes.clear();
+    this.#databases.delete(user);
+    this.#used.delete(user);
+    this.#answerBytes.delete(user);
+    this.#versions.delete(user);
+  }
+
+  /**
+   * While more than #openFiles are open: the file used longest ago is closed, but never `opened` (the
+   * one just opened) nor one in a transaction.
+   */
+  #closeOldest(opened: string): void {
+    for (const [user, db] of this.#databases) {
+      if (this.#databases.size <= this.#openFiles) return;
+      if (user !== opened && !db.isTransaction) this.#close(user);
+    }
   }
 
   #db(user: string): DatabaseSync {
     const open = this.#databases.get(user);
-    if (open) return open;
+    if (open) {
+      // Used last now.
+      this.#databases.delete(user);
+      this.#databases.set(user, open);
+      return open;
+    }
     // An account that is deleted or being deleted gets no file: what is read is empty, what is
     // written goes nowhere (an empty database in memory, kept by nobody). Otherwise a read would make
     // the file, and a late request would bring the folder back.
@@ -678,6 +719,7 @@ export class DataStore {
     `);
     this.#count(user, db);
     this.#databases.set(user, db);
+    this.#closeOldest(user);
     return db;
   }
 
