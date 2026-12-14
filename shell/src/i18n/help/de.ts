@@ -77,9 +77,18 @@ export const helpDe: HelpWriter = (f) => {
           `Mit ${b(t('Arrange'))}, unter ${b(t('More'))} oben auf deinem Board, verschiebst du Kacheln, änderst ihre Größe, nimmst sie vom Board und legst sie zurück. Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern; auf einem Touchscreen halte eine Kachel einen Moment und zieh sie dann. ${b(t('Close gaps'))} schiebt jede Kachel so weit nach oben, wie es geht, etwa nachdem du oben eine Kachel weggenommen hast; Spalten und Größen bleiben, wie sie sind. Alles wird gleich gespeichert; ${b(t('Done'))} beendet das Anordnen.`,
           `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte und es gibt kein ${b(t('Arrange'))}: Dreh das Handy quer. Solange dein Arbeitsbereich offline ist, lässt sich das Board nicht neu anordnen.`,
           `Beim Anordnen enthält ${b(t('Tiles not on the board'))} die Kacheln, die nicht auf deinem Board liegen, und die Kacheln, die andere mit dir teilen. Ein Knopf auf jeder Kachel nimmt sie vom Board; sie bleibt in deinem Arbeitsbereich, und von dort legst du sie zurück. Um eine Kachel ganz zu entfernen, bitte den Builder. Auf einem Board, das der Server ohne Arbeitsbereich führt, entfernt ${b(t('Remove'))} dort eine Kachel ganz: Ihre Daten bleiben 7 Tage erhalten, und der ${b(t('History'))} holt sie zurück (${b(t('Bring back'))}).`,
-          `Kacheln, die zusammengehören, können in einem Ordner liegen: eine Vorderseite auf dem Board, deren Name die Seite des Ordners öffnet. Dort zeigt jede seiner Kacheln wieder ihre Vorderseite und öffnet sich über dem Ordner; Escape oder „Zurück“ im Browser schließt die Kachel, dann den Ordner. Die Vorderseite eines Ordners ist eine seiner Kacheln, oder die Seite macht sie aus einer Zeile jeder Kachel. In einem offenen Ordner ordnet ${b(t('Arrange'))} seine Kacheln.`,
         ),
-        see: ['keyboard'],
+        see: ['folders', 'keyboard'],
+      },
+      folders: {
+        title: 'Ordner',
+        body: p(
+          'Kacheln, die zusammengehören, können in einem Ordner liegen, etwa die Einkaufsliste, der Putzplan und die Geburtstage einer Familie. Auf dem Board ist ein Ordner eine Vorderseite; ihr Titel öffnet den Ordner als eigene Seite, auf der jede seiner Kacheln wieder ihre Vorderseite zeigt und sich über dem Ordner öffnet. Ein Ordner enthält Kacheln, nie einen weiteren Ordner, und eine Kachel liegt in höchstens einem Ordner.',
+          `Um eine Kachel in einen Ordner zu legen, öffne ihr ${b(t('More'))} (…) und wähle ${b(t('Put into folder…'))}, dann einen Ordner oder ${b(t('New folder…'))} mit einem Namen: Der neue Ordner steht, wo die Kachel stand. Beim Anordnen kannst du eine Kachel auch auf die Vorderseite eines Ordners ziehen. Im Ordner nimmt das ${b(t('More'))} (…) einer Kachel sie wieder heraus, zurück an einen freien Platz auf dem Board; geht die letzte Kachel, geht der Ordner mit.`,
+          `Die Vorderseite eines Ordners ist eine seiner Kacheln, gewählt mit ${b(t('Show on the cover'))} im ${b(t('More'))} (…) dieser Kachel, oder die Seite macht sie aus einer Zeile jeder Kachel. Hat eine Kachel im Ordner ein Problem, zeigt auch seine Vorderseite das Zeichen. Im offenen Ordner benennt ${b(t('More'))} oben den Ordner um, und ${b(t('Dissolve folder'))} legt seine Kacheln zurück aufs Board, ohne eine zu entfernen; ${b(t('Arrange'))} ordnet seine Kacheln.`,
+          '„Zurück“ oben im Ordner, Escape oder „Zurück“ im Browser führen aus ihm hinaus: von einer offenen Kachel in den Ordner und vom Ordner aufs Board.',
+        ),
+        see: ['arranging'],
       },
       agent: {
         title: 'Dein Agent',

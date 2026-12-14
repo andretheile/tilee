@@ -25,6 +25,7 @@ const EN: Record<HelpPartId, string> = {
   tiles: 'Tiles',
   gallery: 'The gallery',
   arranging: 'Arranging the board',
+  folders: 'Folders',
   agent: 'Your agent',
   chats: 'The two chats',
   now: 'Now and routines',
@@ -237,6 +238,8 @@ test('the page read and its list used with the keyboard alone', async ({ world }
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   // Tab goes on inside the part: its links, then the way back to the list.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('section#arranging').getByRole('link', { name: EN.folders })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('section#arranging').getByRole('link', { name: EN.keyboard })).toBeFocused();
   await page.keyboard.press('Tab');

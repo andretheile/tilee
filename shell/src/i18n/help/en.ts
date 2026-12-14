@@ -75,9 +75,18 @@ export const helpEn: HelpWriter = (f) => {
           `${b(t('Arrange'))}, under ${b(t('More'))} at the top of your board, lets you move tiles, change their size, take them off the board and put them back. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
           `On a narrow screen, such as a phone held upright, the tiles stand in one column and there is no ${b(t('Arrange'))}: turn the phone sideways. While your workspace is offline, the board cannot be rearranged.`,
           `While you arrange, ${b(t('Tiles not on the board'))} holds the tiles that are not on your board, and the tiles others share with you. A button on each tile takes it off the board; it stays in your workspace, and you can put it back from there. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} there removes a tile for good: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
-          `Tiles that belong together can be in a folder: one cover on the board, whose name opens the folder’s page. There each of its tiles shows its cover again and opens over the folder; Escape or the browser’s Back closes the tile, then the folder. A folder’s cover is one of its tiles, or the page makes it from a line of each tile. In an open folder, ${b(t('Arrange'))} arranges its tiles.`,
         ),
-        see: ['keyboard'],
+        see: ['folders', 'keyboard'],
+      },
+      folders: {
+        title: 'Folders',
+        body: p(
+          'Tiles that belong together can be in a folder, such as the shopping list, the chores and the birthdays of a family. On the board a folder is one cover; its title opens the folder as a page of its own, where each of its tiles shows its cover again and opens over the folder. A folder holds tiles, never another folder, and a tile is in one folder at most.',
+          `To put a tile into a folder, open its ${b(t('More'))} (…) and choose ${b(t('Put into folder…'))}, then a folder, or ${b(t('New folder…'))} with a name: the new folder stands where the tile stood. While you arrange, you can also drag a tile onto a folder’s cover. In a folder, a tile’s ${b(t('More'))} (…) takes it out again, back to a free spot on the board; when the last tile goes, the folder goes with it.`,
+          `A folder’s cover is one of its tiles, chosen with ${b(t('Show on the cover'))} in that tile’s ${b(t('More'))} (…), or the page makes it from a line of each tile. When a tile in the folder has a problem, its cover shows the mark too. In the open folder, ${b(t('More'))} at the top renames the folder, and ${b(t('Dissolve folder'))} puts its tiles back onto the board without removing any; ${b(t('Arrange'))} arranges its tiles.`,
+          'Back at the top of the folder, Escape or the browser’s Back leads out of it: from an open tile to the folder, and from the folder to the board.',
+        ),
+        see: ['arranging'],
       },
       agent: {
         title: 'Your agent',

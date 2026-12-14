@@ -42,7 +42,8 @@ const USAGE = `Usage: bin/board <command>
   data get <widget>            Print the widget's data as JSON
                                <widget> may be @owner/name, a widget someone shares with the user:
                                the assistant in a chat reads it, and changes it when shared to edit
-  widgets                      List the widgets: title, whether they are on the board, who sees them
+  widgets                      List the widgets: title, whether they are on the board and in which
+                               folder, who sees them
   now                          List the Now zone
   now set <widget> --reason "<text>" --until <time> [--first]
                                Put a widget into the Now zone, or change its entry. <time> is an ISO
