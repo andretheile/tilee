@@ -148,8 +148,10 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       return {
         title: notice.ended
           ? t('Your sign-in to {agent} has ended', { agent })
-          : t('Your sign-in to {agent} ends on {date}', { agent, date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
-        sentence: notice.ended ? t('Sign in again to use the chat.') : t('Sign in again before then, so that the chat keeps working.'),
+          : t('Your sign-in to {agent} ends soon', { agent }),
+        sentence: notice.ended
+          ? t('Sign in again to use the chat.')
+          : t('Sign in again before {date}, so that the chat keeps working.', { date: formatDate(notice.expiresAt, { day: 'numeric', month: 'long' }) }),
         action: { label: t('Sign in again'), disabled: state.login !== null, run: () => client.startLogin(notice.agent) },
       };
     }
@@ -415,12 +417,13 @@ function entriesOf(ctx: Context): Entry[] {
   return order.flatMap((group) => [...hub.filter((e) => e.group === group), ...(group === 'problems' ? page : [])]);
 }
 
-/** What the bell's dot says: a problem, something that waits or is new and unread, or nothing. */
+/** What the bell's dot says: a problem; something that waits, is new and unread, or is the administrator's to do; or nothing. */
 type Dot = 'problem' | 'waits' | null;
 
 function dotOf(entries: readonly Entry[]): Dot {
   if (entries.some((e) => e.group === 'problems')) return 'problem';
-  if (entries.some((e) => e.group === 'waiting' || (e.group === 'new' && e.unread))) return 'waits';
+  // The administrator's entries wait as Waiting ones do, but for the count of who has not accepted the terms, which simply stays.
+  if (entries.some((e) => e.group === 'waiting' || (e.group === 'new' && e.unread) || (e.group === 'admin' && e.kind !== 'admin-terms'))) return 'waits';
   return null;
 }
 

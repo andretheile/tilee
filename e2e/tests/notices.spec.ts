@@ -174,7 +174,7 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   expect(await groupsOf(panel)).toEqual(['waiting', 'new']);
   await expect(panel.getByRole('region', { name: 'Waiting for you' })).toBeVisible();
   await expect(panel.getByRole('region', { name: 'New' })).toBeVisible();
-  await expect(panel.getByRole('listitem', { name: /^Your sign-in to Claude Code ends on / })).toBeVisible();
+  await expect(panel.getByRole('listitem', { name: 'Your sign-in to Claude Code ends soon' })).toBeVisible();
   // Tab: the sign-in's button, then the share's "Show" and its dismiss.
   const reached: string[] = [];
   for (let i = 0; i < 3; i++) {
@@ -255,13 +255,13 @@ test.describe('with terms of use and an administrator', () => {
     return { page, runner };
   }
 
-  test('an administrator\'s panel holds the four groups in their order; the terms open in a dialog with "Accept"; the administrator\'s entries light no dot', async ({ browser }) => {
+  test('an administrator\'s panel holds the four groups in their order; the terms open in a dialog with "Accept"; the count of who has not accepted them lights no dot', async ({ browser }) => {
     await createAccount(hub, 'chief', 'Chief Admin', { terms: true });
     const late = uniqueHandle('late');
     await createAccount(hub, late, 'Lea Late', { terms: true });
     const { page, runner } = await board(browser, 'chief');
     try {
-      // Only the administrator's: no dot.
+      // Only the count of who has not accepted the terms: it simply stays, and lights no dot.
       unaccepted(late);
       await page.reload();
       let panel = await openNotices(page);

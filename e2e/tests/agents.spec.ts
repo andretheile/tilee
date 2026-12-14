@@ -605,8 +605,8 @@ test('a login that ends within three days waits in the notices, and leads to the
   const bell = page.getByTestId('notices-button');
   await expect(bell).toHaveAccessibleName('Notices: something waits for you', { timeout: 10_000 });
   const notice = noticeOf(await openNotices(page), 'signin');
-  await expect(notice.locator('.notice-title')).toHaveText(/^Your sign-in to Claude Code ends on .+$/);
-  await expect(notice.locator('.notice-sentence')).toHaveText('Sign in again before then, so that the chat keeps working.');
+  await expect(notice.locator('.notice-title')).toHaveText('Your sign-in to Claude Code ends soon');
+  await expect(notice.locator('.notice-sentence')).toHaveText(/^Sign in again before .+, so that the chat keeps working\.$/);
   await notice.getByRole('button', { name: 'Sign in again' }).click();
   await startSignIn(page, 'Claude Code');
   expect(await runner.waitForTrigger('login-start')).toMatchObject({ agent: 'claude' });
