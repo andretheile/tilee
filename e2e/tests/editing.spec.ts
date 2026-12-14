@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
@@ -103,6 +103,17 @@ function viewerFiles(owner: string): Record<string, string> {
 
 const frameOf = (page: Page, widget: string) => page.frameLocator(`${pinned(widget)} iframe`);
 
+/**
+ * A tile opened by its title, as a person opens it to type into it (its field is the opened tile's),
+ * and put to use there when it is another account's: its frame in the sheet.
+ */
+async function openTile(page: Page, widget: string, title: string): Promise<FrameLocator> {
+  await page.locator(pinned(widget)).getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  const sheet = page.locator(`.tile-sheet [data-zone="full"][data-widget="${widget}"]`);
+  if (widget.startsWith('@')) await putToUse(sheet);
+  return sheet.frameLocator('iframe');
+}
+
 /** The Playwright frame behind a tile, to run code in the widget as its own script would. */
 async function widgetFrame(page: Page, widget: string): Promise<Frame> {
   const src = await page.locator(`${pinned(widget)} iframe`).getAttribute('src');
@@ -183,17 +194,16 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   const bobTile = bob.page.locator(pinned(todoRef));
   await expect(bobTile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await expect(bobTile).toHaveAttribute('data-access', 'edit');
-  const bobTodo = frameOf(bob.page, todoRef);
-  // Another account's widget: a press on its tile puts it to use, then into its field.
-  await putToUse(bobTile);
+  // Its field is in the opened tile: he opens it by its title, and puts it to use there, as another account's.
+  const bobTodo = await openTile(bob.page, todoRef, 'Shopping');
   await bobTodo.getByLabel('New task').click();
   await bobTodo.getByLabel('New task').fill('Bread');
   await bobTodo.getByLabel('New task').press('Enter');
-  await expect(bobTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(bobTodo.locator('#list li .text')).toHaveText(['Bread']);
 
-  // Alice sees it live, with his name; the widget's data says who wrote it.
+  // Alice sees it live on her tile's cover; its opened part says his name, and the widget's data who wrote it.
   const aliceTodo = frameOf(alice.page, 'todo');
-  await expect(aliceTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(aliceTodo.locator('#first li .text')).toHaveText(['Bread']);
   await expect(aliceTodo.locator('#by')).toHaveText('Last changed by Bob Example');
   const stored = await (await alice.page.request.get('/api/data/todo')).json();
   expect(stored.by).toEqual({ id: bob.handle, name: 'Bob Example' });
@@ -206,7 +216,7 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   await expect(carolTile).toHaveAttribute('data-access', 'view');
   await expect(carolTile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   const carolTodo = frameOf(carol.page, todoRef);
-  await expect(carolTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(carolTodo.locator('#first li .text')).toHaveText(['Bread']);
   await expect(carolTodo.getByLabel('New task')).toBeHidden();
   expect((await carol.page.request.fetch(`/api/shared/${alice.handle}/todo/data`, { method: 'PUT', headers: { origin: server.url }, data: { items: [] } })).status()).toBe(403);
 
@@ -270,21 +280,19 @@ test('two editors writing at once never undo each other', async ({ world, server
   for (const page of [bob.page, dave.page]) await expect(frameOf(page, counterRef).locator('#n')).toHaveText(String(stored));
   await expect(frameOf(alice.page, 'counter').locator('#n')).toHaveText(String(stored));
 
-  // The template's todo list: both add an item at the same moment, and both items stay.
-  const bobTodo = frameOf(bob.page, todoRef);
-  const daveTodo = frameOf(dave.page, todoRef);
+  // The template's todo list: both open it, add an item at the same moment, and both items stay.
+  const bobTodo = await openTile(bob.page, todoRef, 'Shopping');
+  const daveTodo = await openTile(dave.page, todoRef, 'Shopping');
   await expect(bobTodo.getByLabel('New task')).toBeVisible();
   await expect(daveTodo.getByLabel('New task')).toBeVisible();
-  await putToUse(bob.page.locator(pinned(todoRef)));
   await bobTodo.getByLabel('New task').click();
   await bobTodo.getByLabel('New task').fill('Milk');
-  await putToUse(dave.page.locator(pinned(todoRef)));
   await daveTodo.getByLabel('New task').click();
   await daveTodo.getByLabel('New task').fill('Eggs');
   await Promise.all([bobTodo.getByLabel('New task').press('Enter'), daveTodo.getByLabel('New task').press('Enter')]);
   for (const todo of [bobTodo, daveTodo, frameOf(alice.page, 'todo')]) {
-    await expect(todo.locator('li .text')).toHaveCount(2);
-    expect((await todo.locator('li .text').allTextContents()).sort()).toEqual(['Eggs', 'Milk']);
+    await expect(todo.locator('#list li .text')).toHaveCount(2);
+    expect((await todo.locator('#list li .text').allTextContents()).sort()).toEqual(['Eggs', 'Milk']);
   }
 });
 

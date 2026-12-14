@@ -140,7 +140,8 @@ for (const lang of ['en', 'de'] as const) {
     await expect(todo.locator('.gallery-facts')).toHaveText(say(lang, 'Starter'));
     await expect(todo.locator('.gallery-card-title')).toHaveText(lang === 'de' ? 'Aufgaben' : 'To-do');
     await todo.scrollIntoViewIfNeeded();
-    await expect(todo.frameLocator('iframe').getByText(lang === 'de' ? 'Vermieterin wegen der Heizung anrufen' : 'Ring the landlord about the radiator')).toBeVisible();
+    // Its first task, ticked off with a press: the cover and the opened list both hold it, and only one shows.
+    await expect(todo.frameLocator('iframe').getByRole('checkbox', { name: lang === 'de' ? 'Vermieterin wegen der Heizung anrufen' : 'Ring the landlord about the radiator' })).toBeVisible();
     // The weather starter names the one host its script contacts.
     await expect(card(page, 'st_weather').locator('.gallery-facts')).toContainText(say(lang, 'Gets its data from {hosts}', { hosts: 'api.open-meteo.com' }));
 
