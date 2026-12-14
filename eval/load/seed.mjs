@@ -98,12 +98,13 @@ async function send(origin, method, route, { headers = {}, body } = {}) {
 export const addressOf = (i, kind) => `10.${kind === 'page' ? 1 : 2}.${Math.floor(i / 250)}.${(i % 250) + 1}`;
 
 /**
- * Step 2: every account's board, data and one shared tile, through the hub at `origin`. `tiles` is
- * the number of starters per board; the first `runners` accounts (those whose runner the stages
- * connect) also get the query tile. Notes, per account, its board's tiles and what is shared.
+ * Step 2a: the boards, histories and data of `accounts[from..to)`, through the hub at `origin`, as
+ * each account's runner uploads them. `tiles` is the number of starters per board; the first
+ * `runners` accounts (those whose runner the stages connect) also get the query tile.
  */
-export async function seedThroughHub(origin, accounts, { tiles, runners, parallel = 8 }) {
-  await eachLimited(accounts, parallel, async (account, i) => {
+export async function seedBoards(origin, accounts, { from, to, tiles, runners, parallel = 8 }) {
+  const slice = accounts.slice(from, to).map((account, k) => [account, from + k]);
+  await eachLimited(slice, parallel, async ([account, i]) => {
     const board = boardOf(i, tiles, { query: i < runners });
     const runner = { authorization: `Bearer ${account.token}`, 'x-forwarded-for': addressOf(i, 'runner') };
     await send(origin, 'PUT', '/api/workspace/snapshot/published', { headers: runner, body: { commit: board.commit, files: board.files } });
@@ -113,7 +114,13 @@ export async function seedThroughHub(origin, accounts, { tiles, runners, paralle
     account.tiles = board.tiles;
     account.query = i < runners;
   });
-  // Each account shares its first tile, to edit, with a list that holds the next account.
+}
+
+/**
+ * Step 2b: each account shares its first tile, to edit, with a list that holds the next account, as
+ * the page's sharing dialog does. Notes on each account the tile shared with it.
+ */
+export async function seedShares(origin, accounts, { parallel = 8 } = {}) {
   await eachLimited(accounts, parallel, async (account, i) => {
     const neighbour = accounts[(i + 1) % accounts.length];
     if (neighbour === account) return;

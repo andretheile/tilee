@@ -57,7 +57,9 @@ export function hubEnv({ dir, dataDir, port, widgetPort, accounts, sleepAfterMin
     TRUSTED_PROXIES: '127.0.0.1',
     REGISTRATION: 'invite',
     MAX_ACCOUNTS: String(Math.max(1000, accounts + 10)),
-    MAX_WORKSPACES: String(Math.max(8, accounts + 10)),
+    // The places for workspaces the server runs count only for new invitations, which the
+    // benchmark does not make; the hub takes at most 1,000.
+    MAX_WORKSPACES: String(Math.min(1000, Math.max(8, accounts + 10))),
     PROVISIONER_SOCKET: path.join(dir, 'hub.sock'),
     SLEEP_AFTER: String(sleepAfterMinutes),
     TILEE_LOAD_OBSERVE: path.join(dir, 'observe.jsonl'),
