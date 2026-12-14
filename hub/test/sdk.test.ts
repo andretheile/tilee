@@ -28,6 +28,7 @@ describe('widget SDK source', () => {
     const parent = { postMessage: (m: unknown) => posted.push(m) };
     const win: Record<string, unknown> = {
       parent,
+      location: { hash: '' },
       matchMedia: () => ({ matches: true }),
       addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
       setTimeout: () => 0,
@@ -78,7 +79,7 @@ describe('widget SDK source', () => {
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
     };
-    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '' }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
     const theme = { ...themeBase('soft'), mode: 'light' as const, fontSize: 'large' as const, background: { kind: 'gradient' as const, preset: 'dusk' as const }, tileOpacity: 0.7 };
     const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(theme) });
     new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
@@ -104,6 +105,7 @@ function fakePage() {
   let nextTimer = 1;
   const win: Record<string, unknown> = {
     parent,
+    location: { hash: '' },
     matchMedia: () => ({ matches: false }),
     addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
     // A short wait (board.update's) runs on the next turn; the 30-second answer timeouts never do.

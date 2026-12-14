@@ -144,7 +144,7 @@ test('a widget asks its query on the owner\'s board, for someone it is shared wi
   expect(await apiCall(page, server, 'PUT', '/api/shares/weekly', { lists: [], instance: 'view' })).toBe(200);
   const bob = await world.user('qrb', { name: 'Bob Example' });
   await bob.page.goto(`/shared/${handle}/weekly`);
-  await expect(bob.page.frameLocator(`[data-widget="@${handle}/weekly"] iframe`).locator('#state')).toHaveText('Fresh · 4 weeks');
+  await expect(bob.page.frameLocator(`.tile-sheet [data-widget="@${handle}/weekly"] iframe`).locator('#state')).toHaveText('Fresh · 4 weeks');
 
   // A public link: anybody, through the public path.
   const link = (await (await page.request.fetch(`/api/shares/weekly/public-link`, { method: 'POST', headers: { origin: server.url } })).json()) as { url: string };
