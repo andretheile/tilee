@@ -156,7 +156,11 @@ test('with the keyboard alone: the menu, the list, asking, cancelling and restor
 
   await page.locator(pinned('version')).getByRole('button', { name: 'More for Version' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'History' })).toBeFocused();
+  // The menu opens with its first entry in the focus; Tab walks down to History.
+  await expect(page.getByRole('menuitem', { name: 'Put into folder…' })).toBeFocused();
+  const historyItem = page.getByRole('menuitem', { name: 'History' });
+  for (let i = 0; i < 8 && !(await historyItem.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(historyItem).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
   await expect(dialog).toBeVisible();
