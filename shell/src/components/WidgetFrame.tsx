@@ -7,12 +7,20 @@ import { openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t } from '../i18n/index.ts';
 import { KeyboardIcon } from './icons.tsx';
 
+export type TileView = 'cover' | 'open';
+
 interface FrameProps {
   /** The widget's name, as the SDK reports it in `board.name`. */
   name: string;
   /** Where its data lives in `source`: the name, or `@owner/name` for someone else's widget. */
   dataKey: string;
   url: string;
+  /**
+   * The view the tile is shown in: `cover` at rest among other tiles, `open` when it is the one tile
+   * shown. Told in the address (`#view=`), which the tile base reads before the first paint. Fixed
+   * for the frame's life.
+   */
+  view: TileView;
   title: string;
   tokens: ThemeTokens;
   source: DataSource;
@@ -227,6 +235,7 @@ function WidgetDocument({
   name,
   dataKey,
   url,
+  view,
   title,
   tokens,
   source,
@@ -249,7 +258,7 @@ function WidgetDocument({
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
-  const [src] = useState(url);
+  const [src] = useState(`${url}#view=${view}`);
   const tokensRef = useRef(tokens);
   const callbacks = useRef({ onFault, onRuntimeError, write, viewer });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.

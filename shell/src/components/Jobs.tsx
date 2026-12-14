@@ -250,7 +250,7 @@ export function JobsButton({ widget, title, client, online }: { widget: string; 
       >
         {running ? <SpinnerIcon size={13} /> : <JobIcon size={14} />}
       </button>
-      {at && createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={close} />, document.body)}
+      {at && createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={close} />, button.current?.closest('dialog') ?? document.body)}
     </div>
   );
 }

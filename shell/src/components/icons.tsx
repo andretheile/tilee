@@ -32,12 +32,6 @@ export const HelpIcon = (p: IconProps) => (
   </Svg>
 );
 
-export const ExpandIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M9.5 2.75h3.75V6.5M6.5 13.25H2.75V9.5M13.25 2.75 9 7M2.75 13.25 7 9" />
-  </Svg>
-);
-
 export const BackIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M10 3.5 5.5 8l4.5 4.5" />
@@ -477,27 +471,6 @@ export const LayersIcon = (p: IconProps) => (
     <path d="m8 2.5 5.5 3L8 8.5 2.5 5.5 8 2.5Z" />
     <path d="m2.5 8.5 5.5 3 5.5-3" />
     <path d="m2.5 11.25 5.5 3 5.5-3" />
-  </Svg>
-);
-
-/** Collapse all tiles into compact title bars. */
-export const CollapseAllIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M2.75 3.75h10.5M2.75 8h10.5M2.75 12.25h10.5" />
-  </Svg>
-);
-
-/** Expand all collapsed tiles back to full grid view. */
-export const ExpandAllIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2" />
-    <rect x="2.5" y="9" width="11" height="4.5" rx="1.2" />
-  </Svg>
-);
-
-export const ChevronDownIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M4 6.25 8 10.25l4-4" />
   </Svg>
 );
 

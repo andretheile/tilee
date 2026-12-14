@@ -3,7 +3,7 @@
 // of their audience changes.
 
 import { MarkNotice } from './People.tsx';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { AccountUser, BoardResponse, OwnedList, SharedWidget, SharesResponse, ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow } from '../hooks.ts';
@@ -16,6 +16,8 @@ import { PlaceButton } from './Place.tsx';
 import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { SharedTile } from './Tile.tsx';
+import { TileSheet } from './TileSheet.tsx';
+import { closeSheet, openTile } from '../sheet.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
 
@@ -48,7 +50,18 @@ export function peopleText(count: number): string {
 
 type Section = 'shared' | 'lists';
 
-function SubPage({ board, tokens, state, client, current, children }: { board: BoardResponse; tokens: ThemeTokens; state: ClientState; client: BoardClient; current: Section; children: React.ReactNode }) {
+interface SubPageProps {
+  board: BoardResponse;
+  tokens: ThemeTokens;
+  state: ClientState;
+  client: BoardClient;
+  current: Section;
+  children: React.ReactNode;
+  /** A tile opened over the page: its sheet, given the chat, which goes into it while it is open. */
+  sheet?: ((chat: React.ReactNode) => React.ReactNode) | null;
+}
+
+function SubPage({ board, tokens, state, client, current, children, sheet = null }: SubPageProps) {
   const bar = useRef<HTMLElement>(null);
   const chat = usePageChat({ board, state, client, tokens });
   return (
@@ -69,8 +82,14 @@ function SubPage({ board, tokens, state, client, current, children }: { board: B
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
-      {chat.dock}
-      {chat.panel}
+      {!sheet && chat.dock}
+      {!sheet && chat.panel}
+      {sheet?.(
+        <>
+          {chat.dock}
+          {chat.panel}
+        </>,
+      )}
     </div>
   );
 }
@@ -84,11 +103,18 @@ interface SharedProps {
   client: BoardClient;
 }
 
-export function SharedView({ board, tokens, state, client }: SharedProps) {
+/**
+ * Shared with me: each tile as its cover, whose title opens it as a sheet over this page, at
+ * /shared/<owner>/<name> (`sheet`).
+ */
+export function SharedView({ board, tokens, state, client, sheet }: SharedProps & { sheet: { owner: string; name: string } | null }) {
   const title = t('Shared with me');
+  const opened = sheet ? state.shared?.widgets.find((w) => w.owner.id === sheet.owner && w.name === sheet.name) : undefined;
   useEffect(() => {
-    document.title = [title, board.appName].join(' · ');
-  }, [title, board.appName]);
+    document.title = (opened ? [opened.manifest.title, `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
+  }, [title, opened, board.appName]);
+  const sheetTitleId = useId();
+  const closeTile = useCallback(() => closeSheet('/shared'), []);
   useEffect(() => {
     void client.loadShared();
   }, [client]);
@@ -101,7 +127,56 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
   }
 
   return (
-    <SubPage board={board} tokens={tokens} state={state} client={client} current="shared">
+    <SubPage
+      board={board}
+      tokens={tokens}
+      state={state}
+      client={client}
+      current="shared"
+      sheet={
+        sheet &&
+        ((chat) => (
+          <TileSheet key={`${sheet.owner}/${sheet.name}`} name={`@${sheet.owner}/${sheet.name}`} labelledBy={sheetTitleId} onClose={closeTile}>
+            {opened ? (
+              <SharedTile
+                dataKey={opened.ref}
+                name={opened.name}
+                title={opened.manifest.title}
+                owner={opened.owner}
+                revision={opened.revision}
+                url={opened.url}
+                tokens={tokens}
+                source={client}
+                zone="full"
+                onClose={closeTile}
+                titleId={sheetTitleId}
+                access={opened.access}
+                viewer={board.user}
+                write={opened.access === 'edit' ? (data, base) => client.putData(opened.ref, data, base) : undefined}
+                people={opened.people}
+                onPeopleAnswer={(answer) => client.answerPeople(opened.ref, answer)}
+                myName={state.me?.name ?? null}
+              />
+            ) : (
+              <div className="tile-sheet-missing">
+                <h2 id={sheetTitleId} className="tile-title">
+                  @{sheet.owner}/{sheet.name}
+                </h2>
+                <p>
+                  {state.shared
+                    ? tx('{widget} is no longer shared with you, or it does not exist.', { widget: <code>{`@${sheet.owner}/${sheet.name}`}</code> })
+                    : (state.sharedError ?? t('Loading…'))}
+                </p>
+                <button type="button" className="button" onClick={closeTile}>
+                  {t('Close')}
+                </button>
+              </div>
+            )}
+            {chat}
+          </TileSheet>
+        ))
+      }
+    >
       <div className="sub-intro">
         <h1 className="sub-title">{t('Shared with me')}</h1>
         <p className="sub-lead">
@@ -145,7 +220,7 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
                       tokens={tokens}
                       source={client}
                       zone="shared"
-                      openHref={`/shared/${widget.owner.id}/${widget.name}`}
+                      onOpen={() => openTile(widget.ref, 'shared')}
                       embed={widget.manifest.kind === 'embed' && widget.manifest.embed ? { url: widget.url, host: new URL(widget.url).host, allowed: true } : undefined}
                       place={<PlaceButton widgetRef={widget.ref} title={widget.manifest.title} ownerName={widget.owner.name} size={widget.manifest.size} state={state} client={client} />}
                       access={widget.access}
@@ -167,78 +242,6 @@ export function SharedView({ board, tokens, state, client }: SharedProps) {
         ))
       )}
     </SubPage>
-  );
-}
-
-/** One shared widget on its own page, at /shared/<owner>/<name>. */
-export function SharedFullView({ owner, name, board, tokens, state, client }: SharedProps & { owner: string; name: string }) {
-  useEffect(() => {
-    void client.loadShared();
-  }, [client]);
-  const widget = state.shared?.widgets.find((w) => w.owner.id === owner && w.name === name);
-  const bar = useRef<HTMLElement>(null);
-  const chat = usePageChat({ board, state, client, tokens });
-  useEffect(() => {
-    if (widget) document.title = [widget.manifest.title, `${widget.owner.name} (@${widget.owner.id})`, board.appName].join(' · ');
-  }, [widget, board.appName]);
-
-  return (
-    <div className="page page-full" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
-      <TopBar
-        bar={bar}
-        board={board}
-        state={state}
-        client={client}
-        place="tile"
-        heading={
-          <a className="back-link" href="/shared" onClick={linkTo('/shared')}>
-            <BackIcon size={16} />
-            <span>{t('Shared with me')}</span>
-          </a>
-        }
-        onFirstSteps={firstSteps(state, client)}
-      />
-      <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />
-      <main className="full-main">
-        {widget ? (
-          <SharedTile
-            dataKey={widget.ref}
-            name={widget.name}
-            title={widget.manifest.title}
-            owner={widget.owner}
-            revision={widget.revision}
-            url={widget.url}
-            tokens={tokens}
-            source={client}
-            zone="full"
-            access={widget.access}
-            viewer={board.user}
-            write={widget.access === 'edit' ? (data, base) => client.putData(widget.ref, data, base) : undefined}
-            people={widget.people}
-            onPeopleAnswer={(answer) => client.answerPeople(widget.ref, answer)}
-                      myName={state.me?.name ?? null}
-          />
-        ) : state.shared ? (
-          <div className="empty">
-            <p className="empty-title">{t('Not shared with you')}</p>
-            <p className="empty-text">
-              {tx('{widget} is no longer shared with you, or it does not exist.', {
-                widget: (
-                  <code>
-                    @{owner}/{name}
-                  </code>
-                ),
-              })}
-            </p>
-          </div>
-        ) : (
-          <p className="sub-empty">{state.sharedError ?? t('Loading…')}</p>
-        )}
-      </main>
-      <PageFoot options={state.mailOptions} />
-      {chat.dock}
-      {chat.panel}
-    </div>
   );
 }
 

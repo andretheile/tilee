@@ -175,6 +175,8 @@ export function PublicPage({ token }: { token: string }) {
                 name=""
                 dataKey="public"
                 url={info.url}
+                // The one tile of the page, opened.
+                view="open"
                 title={t('{title}, shared by {name}', { title: info.manifest.title, name: info.owner.name })}
                 tokens={tokens}
                 source={source}

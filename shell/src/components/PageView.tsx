@@ -648,6 +648,8 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
               name={entry.widget}
               dataKey={entry.widget}
               url={widget.url}
+              // A page has no way to open a tile: each shows the whole of itself in its place.
+              view="open"
               title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.id })}
               tokens={tokens}
               source={source}

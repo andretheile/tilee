@@ -488,7 +488,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(ranAs(W.container, await lastRun(page, 'assistant'))).toBe('quiet');
       await closeChat(page);
       const now = page.locator('section[aria-label="Now"]');
-      await expect(now.locator('[data-zone="now"][data-widget="todo"]')).toBeVisible({ timeout: 30_000 });
+      await expect(now.locator('[data-now-line="todo"]')).toBeVisible({ timeout: 30_000 });
       await expect(now.locator('.now-reason-text')).toHaveText(['Milk today']);
       await expect(now.locator('.now-by')).toHaveText(['by the assistant']);
       // The assistant never commits.

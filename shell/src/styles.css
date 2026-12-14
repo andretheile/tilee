@@ -663,8 +663,7 @@ a {
   box-shadow: var(--halo-accent);
 }
 
-.grid,
-.now-grid {
+.grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--board-gap);
@@ -680,54 +679,113 @@ a {
   grid-row: var(--y) / span var(--h);
 }
 
-.now-grid {
-  align-items: start;
+/*
+ * Now: a line per entry, the tile's name and why it is there; the line opens the tile. Its dismiss
+ * shows on hover and on focus, and always where there is no hover.
+ */
+.now-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.now-item {
+.now-line {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--tile-border);
+  border-radius: var(--radius-pill);
+  background: var(--tile-fill, var(--board-surface));
+  -webkit-backdrop-filter: var(--tile-backdrop, none);
+  backdrop-filter: var(--tile-backdrop, none);
+  box-shadow: var(--tile-shadow);
+}
+
+.now-line-open {
+  display: flex;
+  align-items: center;
   gap: 8px;
   min-width: 0;
-  grid-column: span var(--w);
-  order: var(--order);
-}
-
-.now-item > .tile {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
-  border-color: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
-}
-
-.now-reason {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-height: 19px;
-  margin: 0 2px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
   font-size: var(--fs-m);
-  font-weight: var(--fw-regular);
+  text-align: left;
+  cursor: pointer;
+}
+
+.now-line-open:hover {
+  background: var(--hover);
+}
+
+.now-line-title {
+  flex: none;
+  font-weight: var(--fw-strong);
 }
 
 .now-reason-text {
   min-width: 0;
   overflow: hidden;
+  color: var(--board-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Who put the entry there, when it was not the user. */
+/* Who put the entry there, when it was not the person. */
 .now-by {
   flex: none;
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 11%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
+  color: var(--board-muted);
   font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
   white-space: nowrap;
 }
 
+.now-line-dismiss {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.now-line-dismiss:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.now-line:hover .now-line-dismiss,
+.now-line:focus-within .now-line-dismiss {
+  display: grid;
+}
+
+@media (hover: none) {
+  .now-line-dismiss {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+
+  .now-line-open {
+    min-height: 44px;
+  }
+}
 
 /* ---------------------------------------------------------------- tiles */
 
@@ -916,19 +974,100 @@ button.tile-action {
   margin-top: 6px;
 }
 
-/* ---------------------------------------------------------------- full view */
+/* ---------------------------------------------------------------- an opened tile: its sheet */
 
-.page-full {
+/*
+ * A dialog over the page, the tile in it whole: its bar is the sheet's head, with the close button
+ * at its end, and its page fills the rest. Where the screen is a phone's, the sheet is the whole
+ * screen, and a back arrow before the title takes the close button's place.
+ */
+.dialog.tile-sheet {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  max-width: none;
-  padding-bottom: var(--pad);
-  /* Above the home indicator. */
-  padding-bottom: max(var(--pad), env(safe-area-inset-bottom));
+  width: min(760px, calc(100vw - 48px));
+  height: min(calc(100vh - 152px), 840px);
+  height: min(calc(100dvh - 152px), 840px);
+  max-height: none;
+  /* Above the board's dock, which stays in reach while the sheet is open. */
+  margin: 40px auto auto;
+  overflow: hidden;
 }
 
+.tile-sheet:focus {
+  outline: none;
+}
+
+.tile-sheet > .tile {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tile-sheet > .tile:hover {
+  border-color: transparent;
+}
+
+.tile-sheet .tile-bar {
+  height: auto;
+  min-height: 52px;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.tile-sheet .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-xl);
+}
+
+.tile-sheet .tile-action {
+  opacity: 1;
+}
+
+.tile-sheet-back {
+  display: none;
+}
+
+.tile-sheet-missing {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px;
+}
+
+@media (max-width: 720px) {
+  .dialog.tile-sheet {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tile-sheet .tile-bar {
+    padding: 0 6px;
+  }
+
+  /* The dock lies over the foot of the whole-screen sheet; the tile's page ends above it. */
+  .tile-sheet > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+
+  .tile-sheet-back {
+    display: grid;
+  }
+
+  .tile-sheet-close {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- the way back */
+
+/* On a page around the board, the bar's heading: the way back to it. */
 .back-link {
   display: inline-flex;
   align-items: center;
@@ -951,11 +1090,6 @@ button.tile-action {
 
 .back-link:hover {
   background: var(--hover);
-}
-
-.full-main {
-  flex: 1;
-  min-height: 0;
 }
 
 /* ---------------------------------------------------------------- empty and status */
@@ -6002,7 +6136,7 @@ button.share-badge:hover {
  * Text that sits on the page itself gets a plate while there is a background, with the same fill
  * and backdrop filter as the tiles, so the contrast the tokens keep on a tile holds there too.
  */
-:root[data-backdrop] :is(.topbar-heading, .zone-label, .now-reason, .conn, .ws-offline, .empty, .back-link) {
+:root[data-backdrop] :is(.topbar-heading, .zone-label, .conn, .ws-offline, .empty, .back-link) {
   background: var(--tile-fill, var(--board-surface));
   -webkit-backdrop-filter: var(--tile-backdrop, none);
   backdrop-filter: var(--tile-backdrop, none);
@@ -6029,12 +6163,6 @@ button.share-badge:hover {
   width: fit-content;
   margin-left: -8px;
   padding: 4px 12px 4px 10px;
-  border-radius: var(--radius-pill);
-}
-
-:root[data-backdrop] .now-reason {
-  margin: 0;
-  padding: 3px 10px;
   border-radius: var(--radius-pill);
 }
 
@@ -7222,7 +7350,7 @@ button.share-badge:hover {
     .menu,
     .notices-panel,
     .zone-label,
-    .now-reason,
+    .now-lines,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,
@@ -7617,8 +7745,7 @@ pre.routine-change-before {
 }
 
 @media (max-width: 720px) {
-  .grid,
-  .now-grid {
+  .grid {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
   }
@@ -7628,10 +7755,6 @@ pre.routine-change-before {
     grid-row: auto;
     order: var(--order);
     height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
-  }
-
-  .now-item {
-    grid-column: 1;
   }
 
   /*
@@ -12248,84 +12371,11 @@ summary.code-file-name {
   color: var(--board-muted);
 }
 
-/* -------------------------------------------------- Main & sub-tiles + Collapse all mode */
-
-.page[data-collapsed-all] .topbar {
-  padding-top: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--board-border);
-}
-
-.page[data-collapsed-all] .board-title {
-  font-size: var(--fs-2xl);
-}
+/* -------------------------------------------------- the title that opens a tile, and main and sub-tiles */
 
 /*
- * A folded tile is its title bar, in its own place on the board (so the board keeps its order). While
- * any tile of a grid is folded, its rows take the height of what is in them: a row of bars is a bar
- * high, an open tile keeps its own height (a definite one: its frame fills it). The rows' gap moves
- * into each cell's lower margin, so that the rows a tall folded tile spans add no gaps of their own.
- */
-.grid[data-has-collapsed] {
-  grid-auto-rows: auto;
-  row-gap: 0;
-  align-items: start;
-}
-
-.grid[data-has-collapsed] > .cell {
-  margin-bottom: var(--board-gap);
-}
-
-.grid[data-has-collapsed] > .cell:not([data-collapsed]) {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
-}
-
-.grid > .cell[data-collapsed] {
-  height: auto;
-}
-
-.now-item[data-collapsed] > .tile,
-.subboard-main-wrap[data-collapsed] > .tile,
-.tile[data-collapsed] {
-  height: auto;
-}
-
-.tile-bar[data-collapsed] {
-  cursor: pointer;
-}
-
-.tile-bar[data-collapsed]:hover {
-  background: var(--hover);
-}
-
-/*
- * It takes little of the bar: it reaches into the bar's padding and the gap after it, so that the title
- * keeps its room in a narrow tile (routine-widgets.spec.ts, "the title keeps its room").
- */
-.tile-collapse-toggle {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 18px;
-  height: 24px;
-  margin: 0 -2px 0 -6px;
-  padding: 0;
-  border: 0;
-  border-radius: calc(min(var(--board-radius), 14px) * 0.55);
-  background: transparent;
-  color: var(--board-muted);
-  cursor: pointer;
-}
-
-.tile-collapse-toggle:hover {
-  background: var(--hover);
-  color: var(--board-fg);
-}
-
-/*
- * With a mouse, in a narrow tile, the bar's other buttons are a little narrower, so that its title
- * keeps its room beside the fold control (they show under the pointer only).
+ * With a mouse, in a narrow tile, the bar's buttons are a little narrower, so that its title keeps
+ * its room (they show under the pointer only).
  */
 @media not all and (pointer: coarse) {
   @container (max-width: 300px) {
@@ -12336,42 +12386,25 @@ summary.code-file-name {
 }
 
 /*
- * On a touch screen the control is a finger's 44 pixels, as the tile bar is, and as the bar's other
- * buttons it gives up some width in a narrow tile, never its height, and stays in the tile (the same
- * steps as .tile-action's).
+ * At rest the title is the button that opens the tile: it looks like the title, and its line shows
+ * under the pointer. It reaches into the bar's padding, so that a finger's press lands on it.
  */
-@media (pointer: coarse) {
-  .tile-collapse-toggle {
-    flex: 0 1 auto;
-    width: 44px;
-    min-width: 28px;
-    height: 44px;
-    margin: 0 0 0 -6px;
-    border-radius: var(--radius-xl);
-  }
-
-  @container (max-width: 300px) {
-    .tile-collapse-toggle {
-      width: 36px;
-    }
-  }
-
-  @container (max-width: 200px) {
-    .tile-collapse-toggle {
-      width: 30px;
-      min-width: 16px;
-    }
-  }
-}
-
 .tile-title-button {
-  padding: 0;
+  align-self: stretch;
+  margin-left: -6px;
+  padding: 0 6px;
   border: 0;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.55);
   background: transparent;
-  font: inherit;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.tile-title-button:hover {
   color: var(--board-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Sub-tile count badge in tile header */
@@ -12697,11 +12730,6 @@ summary.code-file-name {
   height: calc(var(--h, 3) * var(--row) + (var(--h, 3) - 1) * var(--board-gap));
 }
 
-.subboard-main-wrap[data-collapsed] {
-  height: auto;
-  max-width: 100%;
-}
-
 .subboard-empty {
   margin: 0;
   padding: 20px;
@@ -12779,18 +12807,6 @@ summary.code-file-name {
   color: var(--board-fg);
   font: inherit;
   font-size: var(--fs-s);
-}
-
-/* A phone stacks the tiles in one column (styles.css above); a folded one there is its bar too, and the
-   column keeps its gap. */
-@media (max-width: 720px) {
-  .grid[data-has-collapsed] {
-    row-gap: var(--board-gap);
-  }
-
-  .grid[data-has-collapsed] > .cell {
-    margin-bottom: 0;
-  }
 }
 
 /* What the workspace gave the person, under Settings, Database. */

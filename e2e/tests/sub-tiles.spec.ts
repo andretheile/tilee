@@ -1,13 +1,12 @@
-// Main tiles and sub-tiles, and "Collapse all", in the browser against the
-// server-mode hub: a bundle made in arrange mode, opened as a topic, shown as tabs, collapsed and
-// taken apart again, on a wide screen and a phone; a frame that belongs to one tile; the board's order
-// when collapsed; each tile folded and opened by itself, all at once, kept per browser and account.
+// Main tiles and sub-tiles in the browser against the server-mode hub: a bundle made in arrange mode,
+// opened as a topic, shown as tabs and taken apart again, on a wide screen and a phone; a frame that
+// belongs to one tile.
 
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
 import { sideways } from '../support/page.ts';
-import { chooseInMore, moreEntry } from '../support/menu.ts';
+import { chooseInMore } from '../support/menu.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
@@ -137,200 +136,7 @@ test('tabs with the keyboard only: the arrow keys move between the tabs, Enter a
   await expect(tab('Three')).toHaveAttribute('aria-selected', 'true');
 });
 
-test("collapse all: no frame stays loaded, the tiles keep the board's order, and the setting is this browser's", async ({ world }) => {
-  const { page, runner } = await world.user('fold', {
-    files: () => ({
-      'board.json': JSON.stringify({
-        version: 1,
-        title: 'Fold',
-        pinned: [
-          { widget: 'zeta', x: 0, y: 0, w: 4, h: 2 },
-          { widget: 'mid', x: 4, y: 0, w: 4, h: 2 },
-          { widget: 'alpha', x: 8, y: 0, w: 4, h: 2 },
-          { widget: 'beta', x: 0, y: 2, w: 4, h: 2 },
-        ],
-      }),
-      'theme.json': JSON.stringify({ version: 1 }),
-      'widgets/zeta/index.html': PLAIN('zeta'),
-      'widgets/zeta/widget.json': manifest('Zeta'),
-      'widgets/mid/index.html': PLAIN('mid'),
-      'widgets/mid/widget.json': manifest('Mid'),
-      'widgets/alpha/index.html': PLAIN('alpha'),
-      'widgets/alpha/widget.json': manifest('Alpha'),
-      'widgets/beta/index.html': PLAIN('beta'),
-      'widgets/beta/widget.json': manifest('Beta'),
-    }),
-  });
-  await runner.connect();
-  await page.goto('/');
-  await expect(page.locator('.grid iframe')).toHaveCount(4);
-  await chooseInMore(page, 'Collapse all');
-  await expect(page.locator('.grid iframe')).toHaveCount(0);
-  const box = async (w: string) => (await cellOf(page, w).boundingBox())!;
-  const [zeta, mid, alpha, beta] = [await box('zeta'), await box('mid'), await box('alpha'), await box('beta')];
-  // On the board: Zeta, Mid, Alpha in the first row, Beta below.
-  expect(zeta.x).toBeLessThan(mid.x);
-  expect(mid.x).toBeLessThan(alpha.x);
-  expect(beta.y).toBeGreaterThan(zeta.y);
-
-  // One tile opened: its frame alone.
-  await page.getByRole('button', { name: 'Expand Mid' }).click();
-  await expect(page.locator('.grid iframe')).toHaveCount(1);
-  await expect(cellOf(page, 'mid').locator('iframe')).toHaveCount(1);
-
-  // Kept in this browser, tile by tile: after a reload Mid is open and the others folded.
-  await page.reload();
-  await expect(page.locator('.grid iframe')).toHaveCount(1);
-  await expect(cellOf(page, 'mid').locator('iframe')).toHaveCount(1);
-  await chooseInMore(page, 'Collapse all');
-  await expect(page.locator('.grid iframe')).toHaveCount(0);
-  await chooseInMore(page, 'Expand all');
-  await expect(page.locator('.grid iframe')).toHaveCount(4);
-});
-
-/** Six tiles of one size, three to a row: "Tile 1" to "Tile 6". */
-function sixTiles(): Record<string, string> {
-  const files: Record<string, string> = {};
-  const pinned = [];
-  for (let i = 1; i <= 6; i++) {
-    pinned.push({ widget: `t${i}`, x: ((i - 1) % 3) * 4, y: Math.floor((i - 1) / 3) * 3, w: 4, h: 3 });
-    files[`widgets/t${i}/index.html`] = PLAIN(`tile ${i}`);
-    files[`widgets/t${i}/widget.json`] = JSON.stringify({ version: 1, title: `Tile ${i}`, size: { w: 4, h: 3 } });
-  }
-  files['board.json'] = JSON.stringify({ version: 1, title: 'Six', pinned });
-  files['theme.json'] = JSON.stringify({ version: 1 });
-  return files;
-}
-
-const tileOf = (page: Page, n: number) => page.locator(`.grid article.tile[data-widget="t${n}"]`);
-/** What this browser keeps of which tiles are folded: the entries under `tilee.collapsed:`. */
-const keptOf = (page: Page) =>
-  page.evaluate(() => Object.entries(window.localStorage).filter(([key]) => key.startsWith('tilee.collapsed:')).map(([key, value]) => ({ key, list: JSON.parse(value) as string[] })));
-
-test('each tile folds and opens by itself, whatever the others are; Collapse all and Expand all set every tile; kept per browser and account, dropped for tiles that are gone, never sent to the hub', async ({ world }) => {
-  const { page, runner, handle } = await world.user('fold-one', { files: () => sixTiles(), viewport: { width: 1280, height: 900 } });
-  await runner.connect();
-  await page.goto('/');
-  const frames = page.locator('.grid iframe');
-  await expect(frames).toHaveCount(6);
-
-  // One folded while the others stay open: a real button, which says the tile and whether it is open.
-  const fold2 = page.getByRole('button', { name: 'Collapse Tile 2', exact: true });
-  await expect(fold2).toHaveAttribute('aria-expanded', 'true');
-  await fold2.click();
-  await expect(page.getByRole('button', { name: 'Expand Tile 2', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await expect(tileOf(page, 2).locator('iframe')).toHaveCount(0);
-  await expect(frames).toHaveCount(5);
-  expect((await tileOf(page, 2).boundingBox())!.height).toBeLessThan(60);
-  expect((await tileOf(page, 1).boundingBox())!.height).toBeGreaterThan(150);
-  await expect(await moreEntry(page, 'Collapse all')).toBeVisible();
-  await page.keyboard.press('Escape');
-
-  // Collapse all, then one opened while the others stay folded: it has its own height, its frame fills
-  // it (on dev it stayed a bar with an empty space below), and a row of bars is a bar high.
-  await chooseInMore(page, 'Collapse all');
-  await expect(frames).toHaveCount(0);
-  await expect(await moreEntry(page, 'Expand all')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Expand Tile 4', exact: true }).click();
-  await expect(frames).toHaveCount(1);
-  expect((await tileOf(page, 4).locator('iframe').boundingBox())!.height).toBeGreaterThan(150);
-  expect((await tileOf(page, 4).boundingBox())!.y - (await tileOf(page, 1).boundingBox())!.y).toBeLessThan(80);
-
-  // Kept across a reload, tile by tile, in this browser for this account; what it keeps names nobody:
-  // a hash of the account for its key, hashes of the account with each tile's name for the list.
-  await page.reload();
-  await expect(frames).toHaveCount(1);
-  await expect(tileOf(page, 4).locator('iframe')).toHaveCount(1);
-  await expect(await moreEntry(page, 'Collapse all')).toBeVisible();
-  await page.keyboard.press('Escape');
-  const kept = await keptOf(page);
-  expect(kept).toHaveLength(1);
-  expect(kept[0]!.list).toHaveLength(5);
-  expect(kept[0]!.list.every((mark) => /^[0-9a-f]{14}$/.test(mark))).toBe(true);
-  const stored = await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)));
-  expect(stored).not.toContain(handle);
-
-  // A tile that is gone from the board is dropped from what is kept.
-  const files = sixTiles();
-  const board = JSON.parse(files['board.json']!) as { pinned: { widget: string }[] };
-  files['board.json'] = JSON.stringify({ ...board, pinned: board.pinned.filter((e) => e.widget !== 't6') });
-  await runner.commit('Take Tile 6 off the board', files);
-  await expect(page.locator('.grid article.tile')).toHaveCount(5);
-  await expect.poll(async () => (await keptOf(page))[0]?.list.length).toBe(4);
-
-  // Collapse all, then Expand all.
-  await chooseInMore(page, 'Collapse all');
-  await expect(frames).toHaveCount(0);
-  await chooseInMore(page, 'Expand all');
-  await expect(frames).toHaveCount(5);
-  expect(await keptOf(page)).toEqual([]);
-
-  // Arrange mode shows every tile unfolded, without the control; after it the fold is as it was.
-  await page.getByRole('button', { name: 'Collapse Tile 3', exact: true }).click();
-  await expect(frames).toHaveCount(4);
-  await chooseInMore(page, 'Arrange');
-  await expect(frames).toHaveCount(5);
-  await expect(page.locator('.tile-collapse-toggle')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(frames).toHaveCount(4);
-
-  // Never sent to the hub, never in board.json.
-  expect(runner.received.filter((trigger) => trigger.type === 'board-edit')).toEqual([]);
-  expect(runner.draft['board.json']).not.toContain('collapsed');
-});
-
-test('on a phone, in German: each tile folds by its own 44-pixel control, an opened one is as wide as the column, and no control is under the dock', async ({ world }) => {
-  const { page, runner } = await world.user('fold-phone', { files: () => sixTiles(), viewport: { width: 390, height: 844 }, touch: true });
-  await runner.connect();
-  await page.goto('/');
-  const origin = new URL(page.url()).origin;
-  // The first page saves the browser's language for the account; German after that.
-  await expect.poll(async () => ((await (await page.request.get(`${origin}/api/me`)).json()) as { language: string | null }).language).not.toBeNull();
-  expect((await page.request.fetch(`${origin}/api/me`, { method: 'PUT', headers: { origin }, data: { language: 'de' } })).status()).toBe(200);
-  await page.reload();
-  const frames = page.locator('.grid iframe');
-  await expect(frames).toHaveCount(6);
-  const control = page.getByRole('button', { name: 'Tile 2 einklappen', exact: true });
-  const box = (await control.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  await control.tap();
-  await expect(page.getByRole('button', { name: 'Tile 2 aufklappen', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await expect(frames).toHaveCount(5);
-
-  // All folded, one opened: in the column's full width, its frame filling its height.
-  // "Collapse all" is in the bar's "More".
-  await page.getByRole('button', { name: /^Mehr(: |$)/ }).tap();
-  await page.getByRole('menuitem', { name: 'Alle einklappen' }).tap();
-  await expect(frames).toHaveCount(0);
-  await page.getByRole('button', { name: 'Tile 3 aufklappen', exact: true }).tap();
-  await expect(frames).toHaveCount(1);
-  const grid = (await page.locator('.grid').boundingBox())!;
-  const three = (await tileOf(page, 3).boundingBox())!;
-  expect(three.width).toBeGreaterThan(grid.width - 2);
-  expect((await tileOf(page, 3).locator('iframe').boundingBox())!.height).toBeGreaterThan(150);
-  for (const n of [1, 2, 4, 5, 6]) expect((await tileOf(page, n).boundingBox())!.width).toBeGreaterThan(grid.width - 2);
-
-  // Scrolled to the end, every control is free: neither the dock nor anything else lies on it.
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  for (const n of [1, 2, 3, 4, 5, 6]) {
-    const button = tileOf(page, n).locator('.tile-collapse-toggle');
-    await button.scrollIntoViewIfNeeded();
-    const free = await button.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return at !== null && el.contains(at);
-    });
-    expect(free, `Tile ${n}`).toBe(true);
-  }
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  const last = (await tileOf(page, 6).locator('.tile-collapse-toggle').boundingBox())!;
-  const dock = (await page.locator('.board-dock').boundingBox())!;
-  expect(last.y + last.height).toBeLessThanOrEqual(dock.y);
-});
-
-test('a bundle made in arrange mode: opened as a topic, shown as tabs, collapsed, on a phone, and taken apart again', async ({ world }) => {
+test('a bundle made in arrange mode: opened as a topic, shown as tabs, on a phone, and taken apart again', async ({ world }) => {
   const { page, runner } = await world.user('bundle');
   await runner.connect();
   await page.goto('/');
@@ -372,21 +178,6 @@ test('a bundle made in arrange mode: opened as a topic, shown as tabs, collapsed
   await expect(cell.locator('article')).toHaveAttribute('data-widget', 'version');
   await expect(cell.locator('iframe')).toHaveCount(1);
   expect(await cell.locator('iframe').getAttribute('src')).toContain('/version/');
-
-  // Collapsed: no frame anywhere; the main tile's title bar says how many tiles it holds.
-  await chooseInMore(page, 'Collapse all');
-  await expect(page.locator('main iframe')).toHaveCount(0);
-  await expect(cell.locator('.tile-bundle-badge')).toHaveText('+1');
-  await chooseInMore(page, 'Expand all');
-  // The main tile by itself: its control says its topic, though the bar shows the chosen tab, and it
-  // folds with its tabs while the other tiles stay open.
-  await cell.getByRole('button', { name: 'Collapse Echo', exact: true }).click();
-  await expect(cell.locator('iframe')).toHaveCount(0);
-  await expect(cell.getByRole('tab')).toHaveCount(0);
-  await expect(cell.locator('.tile-bundle-badge')).toHaveText('+1');
-  await expect(page.locator('.tile[data-widget="weather"] iframe')).toBeVisible();
-  await cell.getByRole('button', { name: 'Expand Echo', exact: true }).click();
-  await expect(cell.getByRole('tab', { name: 'Version' })).toHaveAttribute('aria-selected', 'true');
 
   // A phone: the tab strip and the topic stay on the screen, nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });
