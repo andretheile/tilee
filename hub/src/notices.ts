@@ -316,7 +316,7 @@ export class NoticeStore {
       if (sleep?.failed) add('problems', `wake-failed:${sleep.since}`, sleep.since, { kind: 'wake-failed', reason: sleep.failed });
       const resting = sleep !== undefined && sleep.state !== 'awake';
       const lastSeen = server.triggers.isOnline(account) ? null : server.records.lastSeen(account);
-      if (lastSeen !== null && !resting) add('problems', 'workspace-offline', lastSeen, { kind: 'workspace-offline', lastSeen });
+      if (lastSeen !== null && !resting) add('problems', 'workspace-offline', lastSeen, { kind: 'workspace-offline', lastSeen, mode: user.workspaceMode });
       if (server.usage.get(account)?.over) add('problems', 'storage-over', null, { kind: 'storage-over' });
     }
 

@@ -13,7 +13,7 @@ import type { Browser, Locator, Page } from '@playwright/test';
 import { FakeRunner, type AgentState, type Files } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { noticeOf, openNotices, settingsWindow } from '../support/menu.ts';
+import { noticeOf, openNotices, settingsWindow, workspaceOffline } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, createAccount, expect, signIn, test, uniqueHandle, type World } from '../support/server.ts';
 
@@ -242,6 +242,17 @@ test.describe('with terms of use and an administrator', () => {
     }
   }
 
+  /** Plays an account whose workspace runs on the person's own computer. */
+  function ownComputer(handle: string): void {
+    const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
+    try {
+      db.exec('PRAGMA busy_timeout = 5000');
+      db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = ?").run(handle);
+    } finally {
+      db.close();
+    }
+  }
+
   /** A signed-in page of `handle`, whose workspace is connected; in German with `de`. */
   async function board(browser: Browser, handle: string, lang: 'en' | 'de' = 'en'): Promise<{ page: Page; runner: FakeRunner }> {
     const runner = new FakeRunner(hub.url, hub.admin('workspace-token', handle));
@@ -302,6 +313,37 @@ test.describe('with terms of use and an administrator', () => {
     } finally {
       await page.context().close();
       await runner.disconnect();
+    }
+  });
+
+  test('an offline workspace the server made is a red problem; one on the person\'s own computer is listed under Problems but lights no dot', async ({ browser }) => {
+    const olga = uniqueHandle('olga');
+    await createAccount(hub, olga, 'Olga Offline', { terms: true });
+    const { page, runner } = await board(browser, olga);
+    try {
+      await runner.disconnect();
+      await workspaceOffline(page, true);
+      await page.reload();
+      await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+      await expect(bell(page)).toHaveAccessibleName('Notices: a problem');
+      let entry = noticeOf(await openNotices(page), 'workspace-offline');
+      await expect(entry.locator('.notice-dot')).toHaveAttribute('data-dot', 'problem');
+      await page.keyboard.press('Escape');
+
+      ownComputer(olga);
+      await page.reload();
+      await workspaceOffline(page, true);
+      const panel = await openNotices(page);
+      await expect(panel.getByRole('heading', { level: 3 })).toHaveText(['Problems']);
+      entry = noticeOf(panel, 'workspace-offline');
+      await expect(entry.locator('.notice-title')).toHaveText('Your workspace is offline');
+      await expect(entry.locator('.notice-sentence')).toHaveText('The board still works; scripts, agent runs and restores wait until it is back.');
+      await expect(entry.locator('.notice-dot')).not.toHaveAttribute('data-dot', /.*/);
+      await page.keyboard.press('Escape');
+      await expect(bell(page)).not.toHaveAttribute('data-dot', /.*/);
+      await expect(bell(page)).toHaveAccessibleName('Notices');
+    } finally {
+      await page.context().close();
     }
   });
 

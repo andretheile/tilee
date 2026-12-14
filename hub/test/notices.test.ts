@@ -176,7 +176,7 @@ describe('the list', () => {
     expect(await byKind('refresh-failed')).toEqual([]);
   });
 
-  it('the agent sign-in waits from three days before it ends; an offline workspace and one over its allowance are problems', async () => {
+  it('the agent sign-in waits from three days before it ends; an offline workspace and one over its allowance are problems, the offline one saying who made the workspace', async () => {
     const report = (expiresAt: string) => ({ agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, expiresAt } } });
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'bob', body: report(iso(10 * DAY)) })).status).toBe(200);
     expect(await byKind('signin')).toEqual([]);
@@ -187,7 +187,9 @@ describe('the list', () => {
     world.hub.context.server!.usage.set('bob', { files: 2, database: 0, limit: 1, over: true });
     const problems = (await notices()).filter((n) => n.group === 'problems');
     expect(problems.map((n) => n.kind).sort()).toEqual(['storage-over', 'workspace-offline']);
-    expect(problems.find((n) => n.kind === 'workspace-offline')).toMatchObject({ lastSeen: '2026-12-01T07:00:00.000Z' });
+    expect(problems.find((n) => n.kind === 'workspace-offline')).toMatchObject({ lastSeen: '2026-12-01T07:00:00.000Z', mode: 'provisioned' });
+    run("UPDATE users SET workspace_mode = 'byo' WHERE id = 'bob'");
+    expect(await byKind('workspace-offline')).toMatchObject([{ group: 'problems', lastSeen: '2026-12-01T07:00:00.000Z', mode: 'byo' }]);
   });
 });
 

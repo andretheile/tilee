@@ -3595,7 +3595,9 @@ export type NoticeFacts =
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
-  | { kind: 'workspace-offline'; lastSeen: string }
+  // `mode`: the server made the workspace (`provisioned`), or it runs on the person's own computer
+  // (`byo`), where being switched off is normal.
+  | { kind: 'workspace-offline'; lastSeen: string; mode: 'provisioned' | 'byo' }
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }

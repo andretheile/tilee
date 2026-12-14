@@ -43,6 +43,8 @@ interface Entry {
   action: Action | null;
   /** How it is put away (`name`: the button's name, with the entry's title); null where it stays until the thing is resolved. */
   dismiss: { label: string; name: string; run: () => Promise<void> } | null;
+  /** A problem that is normal, as a workspace on the person's own computer that is switched off: listed, but it lights no dot and carries no red mark. */
+  quiet?: boolean;
 }
 
 /** A dialog the panel opens: it stays when the panel closes. */
@@ -92,7 +94,7 @@ function lookAtRoutine(id: string): Action {
 }
 
 /** The words and the button of one of the hub's entries. */
-function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss'] } {
+function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed':
@@ -192,6 +194,8 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         title: t('Your workspace is offline'),
         sentence: t('The board still works; scripts, agent runs and restores wait until it is back.'),
         action: null,
+        // A computer of the person's own that is switched off is normal; one the server made is not.
+        quiet: notice.mode === 'byo',
       };
     case 'storage-over':
       return {
@@ -401,6 +405,7 @@ function entriesOf(ctx: Context): Entry[] {
       title: words.title,
       sentence: words.sentence,
       action: words.action,
+      quiet: words.quiet === true,
       dismiss:
         words.dismiss ??
         (notice.dismissable
@@ -421,7 +426,7 @@ function entriesOf(ctx: Context): Entry[] {
 type Dot = 'problem' | 'waits' | null;
 
 function dotOf(entries: readonly Entry[]): Dot {
-  if (entries.some((e) => e.group === 'problems')) return 'problem';
+  if (entries.some((e) => e.group === 'problems' && !e.quiet)) return 'problem';
   // The administrator's entries wait as Waiting ones do, but for the count of who has not accepted the terms, which simply stays.
   if (entries.some((e) => e.group === 'waiting' || (e.group === 'new' && e.unread) || (e.group === 'admin' && e.kind !== 'admin-terms'))) return 'waits';
   return null;
@@ -608,7 +613,7 @@ function NoticeItem({ entry, now, observe, onLeave }: { entry: Entry; now: numbe
       setBusy(null);
     }
   };
-  const marked = entry.group === 'problems' ? 'problem' : entry.group === 'waiting' || entry.unread ? 'waits' : null;
+  const marked = entry.group === 'problems' ? (entry.quiet ? null : 'problem') : entry.group === 'waiting' || entry.unread ? 'waits' : null;
   return (
     <li
       className="notice"
