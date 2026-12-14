@@ -22,10 +22,11 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** The frame of a tile whose page is `html`, as the board shows it. */
-async function tile(html: string): Promise<Frame> {
+/** The frame of a tile whose page is `html`, as the board shows it, in `view` when one is told. */
+async function tile(html: string, view?: string): Promise<Frame> {
   const page = await browser!.newPage();
-  await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe src="${TILES}/w/plain" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe>` }));
+  const hash = view ? `#view=${view}` : '';
+  await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe src="${TILES}/w/plain${hash}" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe>` }));
   await page.route(`${TILES}/w/plain`, (route) =>
     route.fulfill({
       contentType: 'text/html',
@@ -34,7 +35,7 @@ async function tile(html: string): Promise<Frame> {
     }),
   );
   await page.goto(`${BOARD}/`);
-  const frame = page.frames().find((f) => f.url() === `${TILES}/w/plain`)!;
+  const frame = page.frames().find((f) => f.url() === `${TILES}/w/plain${hash}`)!;
   await frame.waitForSelector('#ready', { state: 'attached' });
   return frame;
 }
@@ -80,5 +81,35 @@ describe('the base a tile gets', () => {
     );
     expect(await computed(frame, [['body', 'font-size'], ['.t-chip', 'font-size'], ['.t-button', 'border-radius']])).toEqual(['15px', '20px', '2px']);
     await frame.page().close();
+  });
+});
+
+describe('the view a tile is shown in', () => {
+  // The tile's own rule shows both parts as flex; the base's view still hides one of them.
+  const page =
+    '<!doctype html><html><head><meta charset="utf-8"><style>.t-detail, .t-cover { display: flex; }</style></head>' +
+    '<body><form class="t-detail"><input></form><p class="t-cover">+ 10 more</p><p id="ready"></p></body></html>';
+  const shown = (frame: Frame) => computed(frame, [['html', '--none'], ['.t-detail', 'display'], ['.t-cover', 'display']]).then(([, detail, cover]) => [detail, cover]);
+
+  it('as the cover leaves out t-detail, opened leaves out t-cover, and set before the tile\'s own script runs', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const seen = '<script>document.write(\'<i id="seen">\' + document.documentElement.getAttribute("data-view") + \'</i>\')</script>';
+    const cover = await tile(page.replace('<body>', `<body>${seen}`), 'cover');
+    expect(await shown(cover)).toEqual(['none', 'flex']);
+    expect(await cover.evaluate('document.getElementById("seen").textContent')).toBe('cover');
+    await cover.page().close();
+    const open = await tile(page, 'open');
+    expect(await shown(open)).toEqual(['flex', 'none']);
+    await open.page().close();
+  });
+
+  it('is none where the board tells none, or something else: both parts show, as on a page without marks', async (ctx) => {
+    if (!browser) return ctx.skip();
+    for (const view of [undefined, 'large']) {
+      const frame = await tile(page, view);
+      expect(await frame.evaluate('document.documentElement.hasAttribute("data-view")')).toBe(false);
+      expect(await shown(frame)).toEqual(['flex', 'flex']);
+      await frame.page().close();
+    }
   });
 });
