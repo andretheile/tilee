@@ -178,7 +178,7 @@ async function everyPage(browser: Browser, server: ServerHub, lang: Lang, has: H
     const link = await page.request.fetch('/api/shares/echo/public-link', { method: 'POST', headers: { origin: server.url } });
     expect(link.status()).toBe(201);
     publicPath = new URL(((await link.json()) as { url: string }).url).pathname;
-    for (const to of ['/lists', '/shared', '/gallery', '/widget/echo', `/${olga.handle}`, '/explore', '/imprint', '/impressum', '/privacy', '/help', '/hilfe']) {
+    for (const to of ['/lists', '/shared', '/gallery', `/${olga.handle}`, '/explore', '/imprint', '/impressum', '/privacy', '/help', '/hilfe']) {
       expect(await open(page, to), to).toMatchObject(has);
       await expectFoot(page, has, lang, `signed in, ${to}`);
     }

@@ -118,7 +118,7 @@ test('a tile chat: opened from the list, its own history, marks while another ch
   await expect(chips.getByRole('button', { name: 'Weather' })).toBeVisible();
 });
 
-test('a tile\'s full view has the dock, and its chat is the tile\'s own when it has one, else the assistant\'s of the board', async ({ world }) => {
+test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own when it has one, else the assistant\'s of the board', async ({ world }) => {
   const { page, runner } = await world.user('fullchat', { name: 'Ada Example' });
   await runner.connect();
   await runner.reportAgents({ claude: agent });
@@ -148,8 +148,8 @@ test('a tile\'s full view has the dock, and its chat is the tile\'s own when it 
   await dock.getByRole('button', { name: 'Chat' }).click();
   await expect(panel.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true');
   await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
-  // The way back to the board is in the bar.
+  // The way back to the board is the sheet's close button.
   await page.getByRole('button', { name: 'Close the chat' }).click();
-  await page.getByRole('link', { name: /^Back to the board/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^Close / }).click();
   await expect(page).toHaveURL(/\/$/);
 });

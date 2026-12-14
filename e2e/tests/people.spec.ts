@@ -424,17 +424,16 @@ test('no stream of marks from a press elsewhere and a resting pointer, none with
     await expect(bob.page.getByTestId('mark-notice')).toContainText('“Chores”');
   }
 
-  // Chores twice on Alice's board, in Now and pinned; both ask by themselves every 200 ms.
+  // Chores twice on Alice's board, opened in its sheet and pinned under it; both ask by themselves every 200 ms.
   expect(await apiCall(alice.page, server, 'PUT', '/api/data/chores', { auto: true })).toBe(200);
-  expect(await apiCall(alice.page, server, 'PUT', '/api/now', { entries: [{ widget: 'chores', reason: 'twice', until: new Date(Date.now() + 3_600_000).toISOString() }] })).toBe(200);
-  await alice.page.goto('/');
-  const nowFrame = alice.page.frameLocator('[data-zone="now"][data-widget="chores"] iframe');
-  await expect(nowFrame.locator('#auto')).toHaveText('no_press');
+  await alice.page.goto('/widget/chores');
+  const openFrame = alice.page.frameLocator('[data-zone="full"][data-widget="chores"] iframe');
+  await expect(openFrame.locator('#auto')).toHaveText('no_press');
   await expect(chores.locator('#auto')).toHaveText('no_press');
-  // A press of hers in the Now frame, after a quiet moment: that frame's next ask is taken; the pinned one's are not.
+  // A press of hers in the opened frame, after a quiet moment: that frame's next ask is taken; the pinned one's are not.
   await alice.page.waitForTimeout(IDLE_MS);
-  await nowFrame.locator('#people').click();
-  await expect(nowFrame.locator('#set')).not.toHaveText('0', { timeout: 5_000 });
+  await openFrame.locator('#people').click();
+  await expect(openFrame.locator('#set')).not.toHaveText('0', { timeout: 5_000 });
   await alice.page.waitForTimeout(1_000);
   await expect(chores.locator('#set')).toHaveText('0');
 });

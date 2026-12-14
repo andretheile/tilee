@@ -105,8 +105,9 @@ export function PreviewFrame({ url, name, example, title, tokens, onStale, tryIn
   const trying = useSyncExternalStore(subscribeTried, () => tried === key);
   const tryingRef = useRef(trying);
   tryingRef.current = trying;
-  // Fixed for the frame's life: a new address is a new frame (the caller keys it).
-  const [src] = useState(url);
+  // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
+  // tile as it rests on a board: its cover (the tile base reads the view from the address).
+  const [src] = useState(`${url}#view=cover`);
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);

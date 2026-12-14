@@ -489,7 +489,7 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     // Tried again while the board still grows (its tiles load): scrolled to the end of what there was, a tile is below it.
     await expect(async () => {
       await toEnd();
-      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-item')].map((el) => el.getBoundingClientRect().bottom)));
+      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-line')].map((el) => el.getBoundingClientRect().bottom)));
       expect(last, `the last tile at ${size.width}`).toBeLessThanOrEqual(await dockTop());
     }).toPass({ timeout: 5000 });
 
@@ -505,7 +505,7 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     expect(head.x + head.width, `the card's title inside it at ${size.width}`).toBeLessThanOrEqual(hide.x + 0.5);
 
     // The pages around the board too: what they show, and their foot when the server has one, ends above the dock.
-    for (const to of ['/shared', '/gallery', '/widget/echo']) {
+    for (const to of ['/shared', '/gallery']) {
       await page.goto(to);
       await expect(page.locator('main')).toBeVisible();
       await expect(async () => {

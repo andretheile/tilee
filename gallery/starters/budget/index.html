@@ -10,7 +10,8 @@
     padding: var(--board-gap, 16px);
   }
 
-  /* What is left this month, large; how much a day; whether spending keeps pace. */
+  /* What is left this month, large; how much a day; whether spending keeps pace. The cover is the
+     figure and the pace; the day's share, the categories, the expenses and the forms are the opened tile's. */
   .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
   .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .of { color: var(--board-muted); }
@@ -84,9 +85,9 @@
 <body>
 <header class="top" id="top">
   <div class="total"><span class="amount" id="amount">–</span><span class="of" id="of"></span></div>
-  <div class="line"><span id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
+  <div class="line"><span class="t-detail" id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
 </header>
-<div class="scroll t-fade" id="scroll">
+<div class="scroll t-fade t-detail" id="scroll">
   <ul id="cats" aria-label="{{t.categories}}"></ul>
   <h3 class="t-label" id="recent-title">{{t.recent}}</h3>
   <ul class="recent" id="recent" aria-labelledby="recent-title"></ul>
@@ -95,14 +96,14 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="add t-button" id="empty-add" type="button">{{t.addCategory}}</button>
+  <button class="add t-button t-detail" id="empty-add" type="button">{{t.addCategory}}</button>
 </div>
-<div class="foot" id="foot">
+<div class="foot t-detail" id="foot">
   <button class="add t-button" id="add" type="button">{{t.addExpense}}</button>
   <button class="link t-button" id="add-category" type="button">{{t.addCategory}}</button>
 </div>
 
-<form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="expense-sheet" hidden autocomplete="off" novalidate>
   <h2 id="expense-title"></h2>
   <div class="pair">
     <label class="field"><span>{{t.fieldAmount}}</span><input class="t-field" id="e-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
@@ -118,7 +119,7 @@
   </div>
 </form>
 
-<form class="sheet" id="category-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="category-sheet" hidden autocomplete="off" novalidate>
   <h2 id="category-title"></h2>
   <div class="pair">
     <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="c-name" maxlength="30" required placeholder="{{t.fieldNameExample}}"></label>

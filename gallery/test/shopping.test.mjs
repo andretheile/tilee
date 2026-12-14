@@ -1,6 +1,7 @@
 // The shopping list starter: aisles found from the words of each language, quantities read from
 // the front, the example as it is shown, ticking, clearing the basket and adding back with the
-// keyboard alone, two people ticking and adding at the same moment, and a viewer.
+// keyboard alone, two people ticking and adding at the same moment, a viewer, and its cover: the
+// count, the first three with their tick and how many more, following a change made opened.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
@@ -157,11 +158,48 @@ describe('the shopping starter on a board', () => {
       await board.shell(() => window.fakeShell.release());
       await until(async () => JSON.stringify(await summary()) === JSON.stringify(['Brot (im Korb)', 'Kaffee', 'Milch (im Korb)', 'Äpfel']), { message: 'all four changes stored' });
       for (const frame of ['ann', 'bob']) {
-        await until(async () => (await board.frame(frame).evaluate(() => document.querySelectorAll('.item').length)) === 4, { message: `${frame} shows all four` });
+        await until(async () => (await board.frame(frame).evaluate(() => document.querySelectorAll('#list .item').length)) === 4, { message: `${frame} shows all four` });
       }
       assert.ok((await board.log()).refused > 0, 'writes met newer data and were made again on it');
       assert.ok((await board.writes()).every((w) => w.hasBase));
       await until(async () => (await board.frame('ann').evaluate(() => document.getElementById('by').textContent)) === 'Zuletzt geändert von Bob' || (await board.frame('bob').evaluate(() => document.getElementById('by').textContent)) === 'Zuletzt geändert von Ann', { message: 'a "last changed by" line' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('shows the count, the first three to get and how many more on its cover, ticks there, and follows the opened tile', async (t) => {
+    const html = renderStarter('shopping', 'en');
+    const data = starterExample('shopping', 'en', { today: TODAY, now: NOW });
+    const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
+    if (!board) return t.skip('no Chromium');
+    const cover = board.locator('cover');
+    const shown = () => cover.getByRole('checkbox').evaluateAll((boxes) => boxes.map((b) => b.getAttribute('aria-label')));
+    try {
+      const open = (await board.stored()).items.filter((i) => !i.done).length;
+      assert.equal(await cover.locator('#count').textContent(), `${open} things to get`);
+      assert.equal((await shown()).length, 3);
+      assert.equal(await cover.getByText(`+ ${open - 3} more`).isVisible(), true);
+      // Nothing of the opened tile: no field, no other aisles, no chips of before, no delete.
+      for (const hidden of [cover.getByRole('textbox'), cover.locator('#list'), cover.locator('#again'), cover.getByRole('button', { name: /^Delete/ })]) {
+        assert.equal(await hidden.first().isVisible(), false);
+      }
+      // Opened, the whole list and its field, and no "more" line.
+      assert.equal(await board.locator('open').getByRole('textbox', { name: 'New item' }).isVisible(), true);
+      assert.equal(await board.locator('open').locator('#more').isVisible(), false);
+      assert.equal(await board.locator('open').locator('#list .item').count(), (await board.stored()).items.length);
+      // Ticked off on the cover: the next one comes up.
+      const [first, , , fourth] = (await board.locator('open').locator('#list .item').evaluateAll((items) => items.map((i) => i.getAttribute('aria-label'))));
+      assert.deepEqual((await shown())[0], first);
+      await cover.getByRole('checkbox', { name: first }).click();
+      await until(async () => (await shown())[2] === fourth, { message: 'the fourth comes up' });
+      assert.equal((await board.stored()).items.find((i) => `${i.qty ? `${i.qty} ` : ''}${i.text}` === first).done, true);
+      // Added in the opened tile: the cover counts it.
+      const input = board.locator('open').getByRole('textbox', { name: 'New item' });
+      await input.fill('Paper straws');
+      await input.press('Enter');
+      await until(async () => (await cover.locator('#count').textContent()) === `${open} things to get`, { message: 'the cover follows' });
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

@@ -10,7 +10,8 @@
     padding: var(--board-gap, 16px);
   }
 
-  /* The next birthday, large, on a card of its own; today's has the accent. */
+  /* The next birthday, large, on a card of its own; today's has the accent. The cover is that card
+     and the birthday after it; the lists, adding and changing are the opened tile's. */
   .hero {
     position: relative; flex: none; padding: 12px 40px 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8);
     background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface)); box-shadow: var(--board-shadow);
@@ -35,6 +36,7 @@
   .chip { flex: none; font-size: var(--t-xs); background: color-mix(in srgb, var(--board-accent) 16%, var(--board-surface)); }
 
   .lists { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
+  .after { flex: none; margin: 0 -6px; }
   h3 { margin: 2px 6px 4px; }
   ul { list-style: none; margin: 0 0 8px; padding: 0; }
   .row {
@@ -80,7 +82,7 @@
   body.is-empty .hero { display: none; }
 
   @media (max-height: 170px) {
-    .lists, .empty span { display: none; }
+    .lists, .after, .empty span { display: none; }
     .hero { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
     .hero .more { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .empty .pill { margin-top: 2px; }
@@ -99,10 +101,11 @@
     <span class="when" id="hero-when"></span>
     <span class="more" id="hero-more"></span>
   </button>
-  <button class="add" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
+  <button class="add t-detail" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
 </section>
 <p class="tiny" id="tiny"></p>
-<div class="lists t-fade" id="lists">
+<ul class="after t-cover" id="after" aria-label="{{t.later}}"></ul>
+<div class="lists t-fade t-detail" id="lists">
   <h3 class="t-label" id="h-week">{{t.thisWeek}}</h3>
   <ul id="week" aria-labelledby="h-week"></ul>
   <h3 class="t-label" id="h-later">{{t.later}}</h3>
@@ -111,10 +114,10 @@
 <div class="empty t-empty" id="empty" hidden>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="pill t-button" id="add-empty" type="button">{{t.add}}</button>
+  <button class="pill t-button t-detail" id="add-empty" type="button">{{t.add}}</button>
 </div>
 
-<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
   <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required></label>
   <label class="field"><span>{{t.fieldDate}}</span><input class="t-field" id="f-date" type="date" required></label>
@@ -146,6 +149,8 @@
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const WEEK_DAYS = 7;       // "this week": today and the six days after it
   const LEAP_DAY_IN_COMMON_YEARS = '02-28';   // a custom, not a law; some celebrate on 1 March instead
+  // The cover shows the birthdays without opening a form, which is the opened tile's.
+  const COVER = document.documentElement.getAttribute('data-view') === 'cover';
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
 
@@ -214,11 +219,11 @@
   const turns = (n) => (n.age === null ? '' : fill(n.days === 0 ? T.turnsToday : T.turns, { age: n.age }));
   const CAKE = '<svg class="cake" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M5 20v-6.5a1.5 1.5 0 0 1 1.5-1.5h11a1.5 1.5 0 0 1 1.5 1.5V20M5 16c2.3 1.3 4.7 1.3 7 0s4.7-1.3 7 0M8 12V9.5M12 12V9.5M16 12V9.5M8 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5zM12 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5zM16 7.5c-.6-.6-.6-1.4 0-2.5.6 1.1.6 1.9 0 2.5z"/></svg>';
 
-  function rowFor(p, n) {
+  function rowFor(p, n, plain = board.readOnly || COVER) {
     const li = el('li', n.days < WEEK_DAYS ? 'week' : '');
-    const row = el(board.readOnly ? 'div' : 'button', 'row');
+    const row = el(plain ? 'div' : 'button', 'row');
     row.dataset.id = p.id;
-    if (!board.readOnly) {
+    if (!plain) {
       row.type = 'button';
       row.addEventListener('click', () => openSheet(p));
     }
@@ -246,7 +251,7 @@
 
     const first = rows[0];
     heroPerson = first ? first.p : null;
-    $('hero-open').disabled = board.readOnly === true || !first;
+    $('hero-open').disabled = board.readOnly === true || COVER || !first;
     $('hero').classList.toggle('today', Boolean(first && first.n.days === 0));
     $('hero-name').replaceChildren();
     $('hero-when').textContent = '';
@@ -265,6 +270,8 @@
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
     const rest = rows.slice(1);
+    $('after').replaceChildren(...rest.slice(0, 1).map((r) => rowFor(r.p, r.n, true)));
+    $('after').hidden = rest.length === 0;
     const week = rest.filter((r) => r.n.days < WEEK_DAYS);
     const later = rest.filter((r) => r.n.days >= WEEK_DAYS);
     $('week').replaceChildren(...week.map((r) => rowFor(r.p, r.n)));

@@ -116,7 +116,8 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(frame(bob.page, 'echo').locator('#value')).toHaveText('no data');
   // The document came through an address that names neither of them.
   const src = (await shared.locator('iframe').getAttribute('src')) ?? '';
-  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/s/[A-Za-z0-9_-]+/$`));
+  // On the board, the frame is told its view: the cover.
+  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/s/[A-Za-z0-9_-]+/#view=cover$`));
   expect(src).not.toContain(bob.handle);
 
   // A data change by the owner reaches the viewer live.

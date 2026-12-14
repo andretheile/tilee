@@ -255,7 +255,7 @@ test('a Now entry set through the API appears with who set it, and is dismissed'
     body: JSON.stringify({ entries: [{ widget: 'version', until }] }),
   });
   expect(res.status).toBe(200);
-  await expect(zone.locator('[data-zone="now"][data-widget="version"]')).toBeVisible();
+  await expect(zone.locator('[data-now-line="version"]')).toBeVisible();
   await expect(zone.locator('.now-by')).toHaveText(['by a script']);
 
   // The assistant, with its run token, replaces the list.
@@ -263,15 +263,15 @@ test('a Now entry set through the API appears with who set it, and is dismissed'
   await send(page, 'assistant', 'Will it rain?');
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('I put the weather into Now until this afternoon.');
   await panel.getByRole('button', { name: 'Close the chat' }).click();
-  const tile = zone.locator('[data-zone="now"][data-widget="weather"]');
-  await expect(tile).toBeVisible();
+  const line = zone.locator('[data-now-line="weather"]');
+  await expect(line).toBeVisible();
   await expect(zone.locator('.now-reason-text')).toHaveText(['Rain from 15:00']);
   await expect(zone.locator('.now-by')).toHaveText(['by the assistant']);
-  await expect(zone.locator('[data-widget="version"]')).toHaveCount(0);
+  await expect(zone.locator('[data-now-line="version"]')).toHaveCount(0);
 
-  // Dismissed from the tile; it stays gone.
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Dismiss Weather from Now' }).click();
+  // Dismissed from its line; it stays gone.
+  await line.hover();
+  await line.getByRole('button', { name: 'Dismiss Weather from Now' }).click();
   await expect(zone).toHaveCount(0);
   expect((await (await page.request.get('/api/now')).json()).entries).toEqual([]);
   await page.reload();

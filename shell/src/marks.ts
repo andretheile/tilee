@@ -1,5 +1,5 @@
 // A mark for what this browser keeps of an account: a hash, so that the storage names nobody. The
-// first chat's mark (client.ts), the folded tiles (collapse.ts), the set-up cards (tile-setup.ts) and
+// first chat's mark (client.ts), the set-up cards (tile-setup.ts) and
 // the First steps card (first-steps.ts) use it. It imports nothing, so that the browser tests can use
 // it too.
 

@@ -100,6 +100,29 @@ describe('the budget starter on a board', () => {
     }
   });
 
+  it('is the figure and the pace on its cover, without the categories, the expenses and their buttons', async (t) => {
+    const data = starterExample('budget', 'en', { today: TODAY, now: NOW });
+    const html = renderStarter('budget', 'en');
+    const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 150 }, open: { html, data, view: 'open', width: 758, height: 786 } });
+    if (!board) return t.skip('no Chromium');
+    const visible = (frame) => board.frame(frame).evaluate(() => ['amount', 'of', 'pace', 'perday', 'scroll', 'foot'].filter((id) => document.getElementById(id).checkVisibility()));
+    try {
+      assert.deepEqual(await visible('cover'), ['amount', 'of', 'pace']);
+      assert.equal(await board.locator('cover').getByRole('button').count(), 0);
+      assert.deepEqual(await visible('open'), ['amount', 'of', 'pace', 'perday', 'scroll', 'foot']);
+      // An expense added opened: the cover's figure follows.
+      const before = await board.locator('cover').locator('#amount').textContent();
+      const open = board.locator('open');
+      await open.getByRole('button', { name: 'Add expense' }).click();
+      await open.getByLabel('Amount (€)').fill('10');
+      await open.getByRole('button', { name: 'Save' }).click();
+      await until(async () => (await board.locator('cover').locator('#amount').textContent()) !== before, { message: 'the cover follows' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('says plainly when the month is overspent', async (t) => {
     const data = { categories: [{ id: 'a', name: 'Groceries', limit: 100 }], expenses: [{ id: 'x', date: TODAY, amount: 100.4, category: 'a' }] };
     const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data, width: 371, height: 398 } });

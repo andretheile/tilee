@@ -152,24 +152,6 @@
   letter-spacing: -0.005em;
 }
 
-/* atelier: the notch on Now tiles */
-:root[data-style='atelier'] .now-item > .tile {
-  border-color: color-mix(in srgb, var(--board-accent) 26%, var(--board-border));
-}
-
-:root[data-style='atelier'] .now-item > .tile::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 16px;
-  z-index: 3;
-  width: 28px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: var(--board-accent);
-  pointer-events: none;
-}
-
 :root[data-style='atelier'] .zone-label {
   font-family: var(--mono);
   font-size: var(--fs-xs);
@@ -179,13 +161,6 @@
 
 :root[data-style='atelier'] .zone-label::before {
   display: none;
-}
-
-:root[data-style='atelier'] .now-by {
-  border-radius: calc(min(var(--board-radius), 10px) * 0.5);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.02em;
 }
 
 /* A focused field: an ink ring, as the terracotta accent reads like an error on a field. */
@@ -257,11 +232,6 @@
 }
 
 /* ---------------------------------------------------------------- main tiles and sub-tiles */
-
-/* Collapsed, the board's title stays the display serif, smaller. */
-:root[data-style='atelier'] .page[data-collapsed-all] .board-title {
-  font-size: var(--fs-4xl);
-}
 
 /* The tab strip of a main tile shown as tabs: atelier's rounded keys, the chosen one with the tile's rim. */
 :root[data-style='atelier'] .tile-bundle-tab,

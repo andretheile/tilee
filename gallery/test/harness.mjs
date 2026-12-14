@@ -44,12 +44,18 @@ export function tileFrame({ w, h }) {
   return { width: Math.floor(w * column + (w - 1) * GAP) - 2, height: h * ROW + (h - 1) * GAP - 36 - 2 };
 }
 
-/** The sizes every starter is checked at: its own, the smallest tile (2 by 1), and its own height on a phone. */
+/**
+ * The sizes and views every starter is checked at: its cover at its own size, at the smallest tile
+ * (2 by 1) and at its own height on a phone, and opened, in the sheet of a wide screen (760 by 840
+ * less its border and bar of 52 px) and on a phone's whole screen.
+ */
 export function sizesFor(size) {
   return {
-    own: tileFrame(size),
-    smallest: tileFrame({ w: 2, h: 1 }),
-    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2 },
+    own: { ...tileFrame(size), view: 'cover' },
+    smallest: { ...tileFrame({ w: 2, h: 1 }), view: 'cover' },
+    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2, view: 'cover' },
+    opened: { width: 758, height: 840 - 52 - 2, view: 'open' },
+    'opened on a phone': { width: PHONE_WIDTH + 32, height: 640 - 52, view: 'open' },
   };
 }
 
@@ -285,7 +291,9 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     await page.evaluate((cfg) => window.fakeShell.add(cfg), {
       name,
       widget: f.widget ?? 'starter',
-      url: `${WIDGET_ORIGIN}/w/${name}/`,
+      // The view the board tells it (the tile base reads it from the address): the opened tile unless a
+      // test asks for the cover, or for none (null).
+      url: `${WIDGET_ORIGIN}/w/${name}/${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
       width: f.width ?? 400,
       height: f.height ?? 300,
       theme: tokens(f.mode ?? 'light', f.theme),

@@ -14,16 +14,14 @@ import {
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
-import { fullTime, linkTo, relativeTime, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
+  BackIcon,
   ClockIcon,
   CloseIcon,
-  ExpandIcon,
   GlobeIcon,
   KeyIcon,
   LinkIcon,
@@ -51,8 +49,13 @@ import { PeopleStep } from './People.tsx';
 import { TileSetupCard, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
+import { openTile } from '../sheet.ts';
 
-type Zone = 'now' | 'pinned' | 'full' | 'shared';
+/**
+ * Where a tile is shown: on the board or in a topic (`pinned`), on Shared with me (`shared`), each as
+ * its cover, whose title opens it; or opened, in its sheet (`full`).
+ */
+type Zone = 'pinned' | 'full' | 'shared';
 
 interface TileProps {
   name: string;
@@ -66,18 +69,14 @@ interface TileProps {
   audience?: Audience;
   /** Server mode, the user's own widgets: opens the share dialog. */
   onShare?: (name: string) => void;
-  /** The Now zone: takes the entry out of it. */
-  onDismiss?: () => void;
   /** Server mode: opens the settings at Secrets, for a widget whose script misses one. */
   onSecrets?: () => void;
   /** Server mode: opens the settings at Projects, for a tile whose project is not there or failed. */
   onProjects?: () => void;
-  /** Collapse mode: render only the tile's title header bar without loading the body frame. */
-  collapsed?: boolean;
-  /** Folds the tile into its title bar, or opens it again. */
-  onToggleCollapse?: () => void;
-  /** The name the fold control says, where the bar shows another (a bundle's tab): the main tile's topic. */
-  collapseTitle?: string;
+  /** In its sheet: closes it. */
+  onClose?: () => void;
+  /** In its sheet: the id of its title, which names the sheet. */
+  titleId?: string;
   /** Optional display title override (e.g. a topic bundle's groupTitle). */
   titleOverride?: string;
   /** Optional badge rendered inside the tile header bar (e.g. sub-tile count). */
@@ -88,15 +87,6 @@ interface TileProps {
   footer?: React.ReactNode;
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
-}
-
-/** The dismiss button of a tile in the Now zone. */
-function DismissButton({ title, onDismiss }: { title: string; onDismiss: () => void }) {
-  return (
-    <button type="button" className="tile-action tile-dismiss" aria-label={t('Dismiss {title} from Now', { title })} title={t('Dismiss from Now')} onClick={onDismiss}>
-      <CloseIcon size={13} />
-    </button>
-  );
 }
 
 /** "A", "A and B", "A, B and C": names joined as a sentence says them. */
@@ -116,24 +106,12 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onDismiss, collapsed, onToggleCollapse, collapseTitle, titleOverride, headerBadge, topStrip, footer } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, titleOverride, headerBadge, topStrip, footer } = props;
   const ref = parseWidgetRef(name);
   if (!ref) return <OwnTile {...props} />;
   const info = board.widgets[name];
   if (!info?.shared) {
-    return (
-      <NotSharedTile
-        reference={name}
-        zone={zone}
-        onDismiss={onDismiss}
-        collapsed={collapsed}
-        onToggleCollapse={onToggleCollapse}
-        collapseTitle={collapseTitle}
-        headerBadge={headerBadge}
-        topStrip={topStrip}
-        footer={footer}
-      />
-    );
+    return <NotSharedTile reference={name} zone={zone} onClose={onClose} titleId={titleId} headerBadge={headerBadge} topStrip={topStrip} footer={footer} />;
   }
   return (
     <SharedTile
@@ -146,8 +124,9 @@ export function Tile(props: TileProps) {
       tokens={tokens}
       source={client}
       zone={zone}
-      openHref={zone === 'full' ? undefined : `/shared/${ref.owner}/${ref.name}`}
-      onDismiss={onDismiss}
+      onOpen={zone === 'full' ? undefined : () => openTile(name, 'board')}
+      onClose={onClose}
+      titleId={titleId}
       embed={info.embed}
       site={info.site}
       access={info.shared.access}
@@ -157,9 +136,6 @@ export function Tile(props: TileProps) {
       onPeopleAnswer={(answer) => client.answerPeople(name, answer)}
       myName={client.getState().me?.name ?? null}
       peopleTitle={info.manifest.title}
-      collapsed={collapsed}
-      onToggleCollapse={onToggleCollapse}
-      collapseTitle={collapseTitle}
       headerBadge={headerBadge}
       topStrip={topStrip}
       footer={footer}
@@ -176,12 +152,10 @@ function OwnTile({
   triggers = [],
   audience,
   onShare,
-  onDismiss,
   onSecrets,
   onProjects,
-  collapsed = false,
-  onToggleCollapse,
-  collapseTitle,
+  onClose,
+  titleId,
   titleOverride,
   headerBadge,
   topStrip,
@@ -227,26 +201,25 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
+  // At rest its title opens it, over the board.
+  const opener = zone === 'full' ? undefined : () => openTile(name, 'board');
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
     // No folder of that name and nothing broken: a quiet empty place, not an alarm.
     const missing = problems.length === 0;
     return (
-      <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} data-collapsed={collapsed ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
+      <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
         <TileBar
           title={titleOverride ?? name}
-          mark={missing ? undefined : () => client.openNotices()}
-          collapsed={collapsed}
-          onToggleCollapse={onToggleCollapse}
-          collapseTitle={collapseTitle}
+          mark={missing ? undefined : () => (onClose?.(), client.openNotices())}
+          onOpen={opener}
+          onClose={onClose}
+          titleId={titleId}
           headerBadge={headerBadge}
-        >
-          {onDismiss && <DismissButton title={name} onDismiss={onDismiss} />}
-        </TileBar>
-        {!collapsed && topStrip}
-        {!collapsed && (
-          <div className="tile-body">
+        />
+        {topStrip}
+        <div className="tile-body">
             <TileError
               heading={t("This tile can't be shown")}
               icon={missing ? <SearchIcon size={15} /> : undefined}
@@ -257,9 +230,8 @@ function OwnTile({
                     problems.map((p) => ({ text: saidText(p.message, p.messageSaid), file: p.file }))
               }
             />
-          </div>
-        )}
-        {!collapsed && footer}
+        </div>
+        {footer}
       </article>
     );
   }
@@ -313,10 +285,18 @@ function OwnTile({
       data-state={currentFault ? 'error' : 'ok'}
       data-refresh={info.refresh ? refreshState(info.refresh, refreshTrigger) : undefined}
       data-shared={shared ? '' : undefined}
-      data-collapsed={collapsed ? '' : undefined}
       aria-label={displayTitle}
     >
-      <TileBar title={displayTitle} hint={notes.join('\n')} mark={wrong ? () => client.openNotices() : undefined} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+      <TileBar
+        title={displayTitle}
+        hint={notes.join('\n')}
+        // The notices open from the board's bar, so the sheet makes way for them.
+        mark={wrong ? () => (onClose?.(), client.openNotices()) : undefined}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        headerBadge={headerBadge}
+      >
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {shared && <AudienceBadge audience={shared} title={title} onClick={onShare ? () => onShare(name) : undefined} />}
@@ -341,11 +321,6 @@ function OwnTile({
             <ShareIcon size={14} />
           </button>
         )}
-        {zone !== 'full' && (
-          <a className="tile-action tile-action-more" href={`/widget/${name}`} onClick={linkTo(`/widget/${name}`)} aria-label={t('Open {title}', { title })} title={t('Open')}>
-            <ExpandIcon size={14} />
-          </a>
-        )}
         {server && (
           <TileMenu
             title={title}
@@ -359,7 +334,6 @@ function OwnTile({
                   : undefined
             }
             onShare={onShare ? () => onShare(name) : undefined}
-            openHref={zone !== 'full' ? `/widget/${name}` : undefined}
             onHistory={() => setHistoryOpen(true)}
             // While a step is open, the set-up card can be brought back.
             onSetup={setup?.open ? setup.showCard : undefined}
@@ -373,25 +347,24 @@ function OwnTile({
             published={info.manifest.published ?? site?.from ?? null}
           />
         )}
-        {onDismiss && <DismissButton title={title} onDismiss={onDismiss} />}
       </TileBar>
-      {!collapsed && topStrip}
-      {!collapsed && !info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
-      {!collapsed && !info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
+      {topStrip}
+      {!info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
+      {!info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
         <MissingSecrets names={info.refresh.missingSecrets} onSecrets={onSecrets} />
       )}
-      {!collapsed && runLine && (
+      {runLine && (
         <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
           {runLine}
         </p>
       )}
-      {!collapsed && needsWorkspace && (
+      {needsWorkspace && (
         <p className="tile-needs-workspace" role="note">
           {t('This tile needs a workspace to stay current. It shows what it last had.')}
         </p>
       )}
-      {!collapsed && jobs && <JobStrip widget={name} client={client} />}
-      {!collapsed && routineError && (
+      {jobs && <JobStrip widget={name} client={client} />}
+      {routineError && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineError}</p>
           <button type="button" className="icon-button" aria-label={t('Dismiss')} onClick={() => setRoutineError(null)}>
@@ -399,8 +372,7 @@ function OwnTile({
           </button>
         </div>
       )}
-      {!collapsed && (
-        <div className="tile-body">
+      <div className="tile-body">
           {embed ? (
             board.mode === 'server' ? (
               <EmbedBody key={`${name}:${info.revision}`} embed={embed} title={title} owner onAllow={() => setConsent(true)} />
@@ -437,6 +409,7 @@ function OwnTile({
               name={name}
               dataKey={name}
               url={info.url}
+              view={zone === 'full' ? 'open' : 'cover'}
               title={title}
               tokens={tokens}
               source={client}
@@ -454,9 +427,8 @@ function OwnTile({
               }}
             />
           )}
-        </div>
-      )}
-      {!collapsed && footer}
+      </div>
+      {footer}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
       {homeOpen && runsAt?.connectorId && (
         <TileRunDialog client={client} connectorId={runsAt.connectorId} connector={runsAt.connector} widget={name} title={title} onClose={() => setHomeOpen(false)} />
@@ -506,10 +478,12 @@ interface SharedTileProps {
   tokens: ThemeTokens;
   source: DataSource;
   zone: Zone;
-  /** Where "Open" leads; none in the full view. */
-  openHref?: string;
-  /** In the Now zone: takes it out. */
-  onDismiss?: () => void;
+  /** At rest: opens its sheet; none in the sheet. */
+  onOpen?: () => void;
+  /** In its sheet: closes it. */
+  onClose?: () => void;
+  /** In its sheet: the id of its title, which names the sheet. */
+  titleId?: string;
   /** An embed: its address, which its owner allowed. */
   embed?: EmbedInfo;
   /** A site of its owner's, at its public address. */
@@ -529,9 +503,6 @@ interface SharedTileProps {
   myName?: string | null;
   /** The widget's own title for that step, where the title bar shows a topic's name instead. */
   peopleTitle?: string;
-  collapsed?: boolean;
-  onToggleCollapse?: () => void;
-  collapseTitle?: string;
   headerBadge?: React.ReactNode;
   topStrip?: React.ReactNode;
   footer?: React.ReactNode;
@@ -554,17 +525,15 @@ export function SharedTile({
   tokens,
   source,
   zone,
-  openHref,
-  onDismiss,
+  onOpen,
+  onClose,
+  titleId,
   embed,
   site,
   place,
   access = 'view',
   write,
   viewer = null,
-  collapsed = false,
-  onToggleCollapse,
-  collapseTitle,
   headerBadge,
   topStrip,
   footer,
@@ -588,27 +557,19 @@ export function SharedTile({
       data-state={currentFault ? 'error' : 'ok'}
       data-owner={owner.id}
       data-access={editable ? 'edit' : 'view'}
-      data-collapsed={collapsed ? '' : undefined}
       aria-label={
         editable
           ? t('{title}, shared by {name} (@{handle}). You can edit it', { title, name: owner.name, handle: owner.id })
           : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
       }
     >
-      <TileBar title={title} hint={ownerSentence(owner, editable)} error={currentError} owner={owner} editable={editable} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
+      <TileBar title={title} hint={ownerSentence(owner, editable)} error={currentError} owner={owner} editable={editable} onOpen={onOpen} onClose={onClose} titleId={titleId} headerBadge={headerBadge}>
         {embed && <EmbedNote embed={embed} />}
         {site && <SiteOpenLink site={site} title={title} />}
         {place}
-        {openHref && (
-          <a className="tile-action" href={openHref} onClick={linkTo(openHref)} aria-label={t('Open {title}', { title })} title={t('Open')}>
-            <ExpandIcon size={14} />
-          </a>
-        )}
-        {onDismiss && <DismissButton title={title} onDismiss={onDismiss} />}
       </TileBar>
-      {!collapsed && topStrip}
-      {!collapsed && (
-        <div className="tile-body">
+      {topStrip}
+      <div className="tile-body">
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
           ) : site ? (
@@ -632,6 +593,7 @@ export function SharedTile({
               name={name}
               dataKey={dataKey}
               url={url}
+              view={zone === 'full' ? 'open' : 'cover'}
               title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })}
               tokens={tokens}
               source={source}
@@ -646,9 +608,8 @@ export function SharedTile({
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
           )}
-        </div>
-      )}
-      {!collapsed && footer}
+      </div>
+      {footer}
     </article>
   );
 }
@@ -657,20 +618,16 @@ export function SharedTile({
 function NotSharedTile({
   reference,
   zone,
-  onDismiss,
-  collapsed = false,
-  onToggleCollapse,
-  collapseTitle,
+  onClose,
+  titleId,
   headerBadge,
   topStrip,
   footer,
 }: {
   reference: string;
   zone: Zone;
-  onDismiss?: () => void;
-  collapsed?: boolean;
-  onToggleCollapse?: () => void;
-  collapseTitle?: string;
+  onClose?: () => void;
+  titleId?: string;
   headerBadge?: React.ReactNode;
   topStrip?: React.ReactNode;
   footer?: React.ReactNode;
@@ -681,15 +638,11 @@ function NotSharedTile({
       data-widget={reference}
       data-zone={zone}
       data-state="not-shared"
-      data-collapsed={collapsed ? '' : undefined}
       aria-label={t('{reference}: not shared with you', { reference })}
     >
-      <TileBar title={reference} collapsed={collapsed} onToggleCollapse={onToggleCollapse} collapseTitle={collapseTitle} headerBadge={headerBadge}>
-        {onDismiss && <DismissButton title={reference} onDismiss={onDismiss} />}
-      </TileBar>
-      {!collapsed && topStrip}
-      {!collapsed && (
-        <div className="tile-body">
+      <TileBar title={reference} onOpen={zone === 'full' ? undefined : () => openTile(reference, 'board')} onClose={onClose} titleId={titleId} headerBadge={headerBadge} />
+      {topStrip}
+      <div className="tile-body">
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
               <LockIcon size={15} />
@@ -699,9 +652,8 @@ function NotSharedTile({
               {tx('{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.', { reference: <code>{reference}</code> })}
             </p>
           </div>
-        </div>
-      )}
-      {!collapsed && footer}
+      </div>
+      {footer}
     </article>
   );
 }
@@ -713,9 +665,9 @@ function TileBar({
   mark,
   owner,
   editable = false,
-  collapsed = false,
-  onToggleCollapse,
-  collapseTitle,
+  onOpen,
+  onClose,
+  titleId,
   headerBadge,
   children,
 }: {
@@ -729,32 +681,30 @@ function TileBar({
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
   editable?: boolean;
-  collapsed?: boolean;
-  onToggleCollapse?: () => void;
-  /** What the fold control names, where it is not the title (a bundle's tab: its topic). */
-  collapseTitle?: string;
+  /** At rest: the title is a button that opens the tile. */
+  onOpen?: () => void;
+  /** In the sheet: the way out, a back arrow before the title where the sheet is the whole screen, else a close button at the end. */
+  onClose?: () => void;
+  /** In the sheet: the title's id, which names the sheet. */
+  titleId?: string;
   headerBadge?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const named = collapseTitle ?? title;
   return (
-    <header className="tile-bar" data-collapsed={collapsed ? '' : undefined}>
-      {onToggleCollapse && (
-        <button
-          type="button"
-          className="tile-collapse-toggle"
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? t('Expand {title}', { title: named }) : t('Collapse {title}', { title: named })}
-          title={collapsed ? t('Expand tile') : t('Collapse tile')}
-          onClick={onToggleCollapse}
-        >
-          {collapsed ? <ChevronRightIcon size={13} /> : <ChevronDownIcon size={13} />}
+    <header className="tile-bar">
+      {onClose && (
+        <button type="button" className="tile-action tile-sheet-back" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
+          <BackIcon size={16} />
         </button>
       )}
-      {onToggleCollapse && collapsed ? (
-        <button type="button" className="tile-title tile-title-button" title={hint || undefined} onClick={onToggleCollapse}>
+      {onOpen ? (
+        <button type="button" className="tile-title tile-title-button" aria-label={t('Open {title}', { title })} title={hint || undefined} onClick={onOpen}>
           {title}
         </button>
+      ) : onClose ? (
+        <h2 className="tile-title" id={titleId} title={hint || undefined}>
+          {title}
+        </h2>
       ) : (
         <h3 className="tile-title" title={hint || undefined}>
           {title}
@@ -773,6 +723,11 @@ function TileBar({
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
       {children}
+      {onClose && (
+        <button type="button" className="tile-action tile-sheet-close" aria-label={t('Close {title}', { title })} title={t('Close')} onClick={onClose}>
+          <CloseIcon size={14} />
+        </button>
+      )}
     </header>
   );
 }

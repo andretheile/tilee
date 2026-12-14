@@ -802,7 +802,7 @@ test('a preview frame keeps a widget frame\'s sandbox, and one that loads a seco
   const frame = card(page, again).locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
   await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
-  expect(await frame.getAttribute('src')).toMatch(/\/l\/[A-Za-z0-9_-]+\/$/);
+  expect(await frame.getAttribute('src')).toMatch(/\/l\/[A-Za-z0-9_-]+\/#view=cover$/);
   await expect(card(page, again).frameLocator('iframe').locator('#v')).toHaveText('{"n":1}');
   await card(page, again).getByRole('button', { name: 'Try it: Again' }).click();
   await card(page, again).frameLocator('iframe').locator('#again').click();

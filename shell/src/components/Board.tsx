@@ -16,8 +16,8 @@ import {
 } from '@tilee/hub/shared';
 import { addSubTile, bundleInto, setGroupSubMode, setGroupTitle, unbundleFrom, updateSubTiles } from '../bundles.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
-import { useCollapsedTiles } from '../collapse.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
+import { boardSheetOf, closeSheet, openTile } from '../sheet.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
@@ -31,14 +31,14 @@ import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
+import { TileSheet } from './TileSheet.tsx';
 import {
   ArrangeIcon,
   BackIcon,
   BoardMark,
   CheckIcon,
   ChevronRightIcon,
-  CollapseAllIcon,
-  ExpandAllIcon,
+  CloseIcon,
   EyeIcon,
   LayersIcon,
   PencilIcon,
@@ -131,6 +131,14 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
   const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
+  // The tile opened over the board, as a sheet, at its own address.
+  const sheet = boardSheetOf(path);
+  const closeTile = useCallback(() => closeSheet('/'), []);
+  // Which tiles have a chat of their own: the chat opens on an opened tile's own chat.
+  const chatsKnown = state.tileChats !== null;
+  useEffect(() => {
+    if (sheet && board.mode === 'server' && !chatsKnown) void client.loadTileChats();
+  }, [sheet, board.mode, chatsKnown, client]);
   const chat = useChatDock({
     board,
     state,
@@ -142,6 +150,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       openSettings('agent');
       setSettingsFocus('internet');
     },
+    onShow: sheet ? () => client.setChatTab(client.getState().tileChats?.find((c) => c.widget === sheet)?.conversation ?? 'assistant') : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
   // Until the account's first chat message, the chat opens on the builder when
@@ -177,11 +186,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const openProjects = useCallback(() => openSettings('projects'), [openSettings]);
   const zone = { board, tokens, client, triggers: state.triggers, tileProps: sharing.tileProps, onSecrets: server ? openSecrets : undefined, onProjects: server ? openProjects : undefined, onHub: state.workspaceMode === 'hub' };
 
-  // Each tile folds into its title bar and opens again by itself; "Collapse
-  // all" and "Expand all" set every tile. Kept in this browser for this account (collapse.ts).
-  const tileNames = [...now.map((e) => e.widget), ...pinned.flatMap((e) => [e.widget, ...(e.subTiles ?? []).map((s) => s.widget)])];
-  const folded = useCollapsedTiles(board.user ?? '', tileNames, !published);
-
   // Main & Sub Tiles: active topic sub-board (null = main board) + active tab per tabbed bundle.
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
   const [activeTabs, setActiveTabs] = useState<Record<string, string>>({});
@@ -198,8 +202,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const arrangingPage = arranging && target === 'page';
   const staged = useStagedLayout(arrangingPage ? pageOrder : pinned, (next) => (target === 'page' ? client.savePageLayout(next) : client.saveLayout(next)));
   const layout = arranging ? staged.layout : pinned;
-  // Arrange mode shows every tile unfolded; when every tile is folded the header is tightened too.
-  const allCollapsed = folded.allCollapsed && !arranging;
   const groupEntry = !arrangingPage && activeGroup ? (layout.find((e) => e.widget === activeGroup) ?? null) : null;
 
   useEffect(() => {
@@ -269,25 +271,13 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     [layout, arranging, client],
   );
 
-  const { isCollapsed, toggle: toggleTile } = folded;
-  const isTileCollapsed = useCallback((widget: string) => !arranging && isCollapsed(widget), [arranging, isCollapsed]);
-
-  // Every tile has its own control, whatever the others are; arrange mode has none.
-  const collapseControl = useCallback((widget: string) => (arranging ? undefined : () => toggleTile(widget)), [arranging, toggleTile]);
-
   const activeTopicTitle = groupEntry ? (groupEntry.groupTitle || titleOf(groupEntry.widget)) : null;
 
   const bar = useRef<HTMLElement>(null);
-  const collapseLabel = folded.allCollapsed ? t('Expand all') : t('Collapse all');
-  const collapseIcon = folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />;
+  const sheetTitleId = useId();
 
   return (
-    <div
-      className="page board-page"
-      data-chat-open={chat.open ? '' : undefined}
-      data-collapsed-all={allCollapsed ? '' : undefined}
-      data-has-dock={server ? '' : undefined}
-    >
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server ? '' : undefined}>
       <TopBar
         bar={bar}
         board={board}
@@ -304,14 +294,13 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 {title}
               </h1>
             </div>
-            {!allCollapsed && <Today />}
+            <Today />
           </>
         }
         more={[
           ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
         ]}
         moreAfter={[
-          ...(!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []),
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}
@@ -396,9 +385,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             zone={zone}
             arranging={arranging}
             canEdit={canArrange && online}
-            collapsedAll={allCollapsed}
-            isTileCollapsed={isTileCollapsed}
-            collapseControl={collapseControl}
             onBack={() => setActiveGroup(null)}
             onModeChange={(mode) => changeSubMode(groupEntry.widget, mode)}
             onArrangeSubs={(nextSubs, said) => arrange(updateSubTiles(layout, groupEntry.widget, nextSubs), said)}
@@ -410,14 +396,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         ) : (
           <>
             {!arrangingPage && (
-              <NowZone
-                entries={now}
-                {...zone}
-                collapsedAll={allCollapsed}
-                isTileCollapsed={isTileCollapsed}
-                collapseControl={collapseControl}
-                onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})}
-              />
+              <NowZone entries={now} board={board} state={state} onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})} />
             )}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
@@ -425,9 +404,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 {...zone}
                 arranging={arranging}
                 arrangingPage={arrangingPage}
-                collapsedAll={allCollapsed}
-                isTileCollapsed={isTileCollapsed}
-                collapseControl={collapseControl}
                 activeTabs={activeTabs}
                 onSelectTab={(parent, tab) => setActiveTabs((prev) => ({ ...prev, [parent]: tab }))}
                 onOpenGroup={(parent) => setActiveGroup(parent)}
@@ -449,7 +425,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           </>
         )}
       </main>
-      {chat.dock}
+      {!sheet && chat.dock}
       <ToTop bar={bar} />
       {/*
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
@@ -457,7 +433,29 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       */}
       <PageFoot language={!server} options={server ? state.mailOptions : null} />
       {sharing.dialog}
-      {chat.panel}
+      {!sheet && chat.panel}
+      {sheet && (
+        // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
+        // outside it the page cannot be used while it is open.
+        <TileSheet key={sheet} name={sheet} labelledBy={sheetTitleId} onClose={closeTile}>
+          <Tile
+            name={sheet}
+            board={board}
+            tokens={tokens}
+            client={client}
+            triggers={state.triggers}
+            zone="full"
+            {...sharing.tileProps(sheet)}
+            onSecrets={zone.onSecrets}
+            onProjects={zone.onProjects}
+            onHub={zone.onHub}
+            onClose={closeTile}
+            titleId={sheetTitleId}
+          />
+          {chat.dock}
+          {chat.panel}
+        </TileSheet>
+      )}
       {settings && (
         <SettingsWindow
           state={state}
@@ -522,68 +520,41 @@ function byLabel(by: Exclude<NowBy, 'user'>): string {
   }
 }
 
-function NowZone({
-  entries,
-  board,
-  tokens,
-  client,
-  triggers,
-  tileProps,
-  onSecrets,
-  onProjects,
-  onHub,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
-  onDismiss,
-}: ZoneProps<NowEntry> & {
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
-  onDismiss: (widget: string) => void;
-}) {
+/**
+ * Now: one line per entry, the tile's name and why it is there ("Countdown · Check the passports"),
+ * and who put it there when it was not the person.
+ * The line opens the tile's sheet; its dismiss shows on hover and on focus, and always on a screen
+ * without hover.
+ */
+function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEntry[]; board: BoardResponse; state: ClientState; onDismiss: (widget: string) => void }) {
   const deadlines = entries.map((e) => (e.until ? Date.parse(e.until) : NaN)).filter(Number.isFinite);
   const now = useNowUntil(deadlines);
   const visible = entries.filter((e) => !e.until || !(Date.parse(e.until) <= now));
   if (visible.length === 0) return null;
-  const byOf = (entry: NowEntry) => (entry.by && entry.by !== 'user' ? byLabel(entry.by) : null);
-  const captions = !collapsedAll && visible.some((e) => e.reason || byOf(e));
+  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name;
 
   return (
     <section className="zone zone-now" aria-label={t('Now')}>
       <h2 className="zone-label">{t('Now')}</h2>
-      <div className="now-grid" data-captions={captions || undefined} data-collapsed-all={collapsedAll ? '' : undefined}>
-        {keyed(visible).map(({ key, entry, order }) => {
-          const size = board.widgets[entry.widget]?.manifest.size ?? DEFAULT_SIZE;
-          const collapsed = isTileCollapsed(entry.widget);
-          const style = { '--w': Math.min(size.w, 12), '--h': size.h, '--order': order } as React.CSSProperties;
+      <ul className="now-lines">
+        {visible.map((entry, index) => {
+          const title = titleOf(entry.widget);
+          const by = entry.by && entry.by !== 'user' ? byLabel(entry.by) : null;
+          const why = [entry.reason, by].filter(Boolean).join(', ');
           return (
-            <div className="now-item" key={key} style={style} data-by={entry.by} data-collapsed={collapsed ? '' : undefined}>
-              {captions && (
-                <p className="now-reason">
-                  <span className="now-reason-text">{entry.reason ?? ''}</span>
-                  {byOf(entry) && <span className="now-by">{byOf(entry)}</span>}
-                </p>
-              )}
-              <Tile
-                name={entry.widget}
-                board={board}
-                tokens={tokens}
-                client={client}
-                triggers={triggers}
-                zone="now"
-                collapsed={collapsed}
-                onToggleCollapse={collapseControl(entry.widget)}
-                onHub={onHub}
-                {...tileProps(entry.widget)}
-                onSecrets={onSecrets}
-                onProjects={onProjects}
-                onDismiss={() => onDismiss(entry.widget)}
-              />
-            </div>
+            <li key={`${entry.widget}#${index}`} className="now-line" data-now-line={entry.widget} data-by={entry.by}>
+              <button type="button" className="now-line-open" aria-label={why ? t('Open {title}: {reason}', { title, reason: why }) : t('Open {title}', { title })} onClick={() => openTile(entry.widget, 'board')}>
+                <strong className="now-line-title">{title}</strong>
+                {entry.reason && <span className="now-reason-text">{entry.reason}</span>}
+                {by && <span className="now-by">{by}</span>}
+              </button>
+              <button type="button" className="now-line-dismiss" aria-label={t('Dismiss {title} from Now', { title })} title={t('Dismiss from Now')} onClick={() => onDismiss(entry.widget)}>
+                <CloseIcon size={12} />
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
@@ -595,9 +566,6 @@ interface SubBoardViewProps {
   zone: Omit<ZoneProps<never>, 'entries'>;
   arranging: boolean;
   canEdit: boolean;
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
   onBack: () => void;
   onModeChange: (mode: SubTileMode) => void;
   onArrangeSubs: (nextSubs: PinnedEntry[], said: string) => void;
@@ -612,9 +580,6 @@ function SubBoardView({
   zone,
   arranging,
   canEdit,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
   onBack,
   onModeChange,
   onArrangeSubs,
@@ -622,7 +587,6 @@ function SubBoardView({
 }: SubBoardViewProps) {
   const subs = entry.subTiles ?? [];
   const mode: SubTileMode = entry.subMode === 'tabs' ? 'tabs' : 'drill';
-  const mainCollapsed = isTileCollapsed(entry.widget);
   const mainStyle = { '--w': Math.min(entry.w, 12), '--h': entry.h } as React.CSSProperties;
 
   return (
@@ -655,7 +619,7 @@ function SubBoardView({
 
       <section className="zone subboard-main" aria-label={t('Main tile')}>
         <h3 className="zone-label">{t('Main tile')}</h3>
-        <div className="subboard-main-wrap" style={mainStyle} data-collapsed={mainCollapsed ? '' : undefined}>
+        <div className="subboard-main-wrap" style={mainStyle}>
           <Tile
             name={entry.widget}
             board={zone.board}
@@ -663,8 +627,6 @@ function SubBoardView({
             client={zone.client}
             triggers={zone.triggers}
             zone="pinned"
-            collapsed={mainCollapsed}
-            onToggleCollapse={collapseControl(entry.widget)}
             {...zone.tileProps(entry.widget)}
             onSecrets={zone.onSecrets}
             onProjects={zone.onProjects}
@@ -681,9 +643,6 @@ function SubBoardView({
             {...zone}
             arranging={arranging}
             arrangingPage={false}
-            collapsedAll={collapsedAll}
-            isTileCollapsed={isTileCollapsed}
-            collapseControl={collapseControl}
             activeTabs={{}}
             onArrange={onArrangeSubs}
             onUnbundle={onUnbundle}
@@ -762,9 +721,6 @@ function TabStrip({
 interface PinnedProps extends ZoneProps<PinnedEntry> {
   arranging: boolean;
   arrangingPage: boolean;
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
   activeTabs: Record<string, string>;
   onSelectTab?: (parent: string, tab: string) => void;
   onOpenGroup?: (parent: string) => void;
@@ -788,9 +744,6 @@ function PinnedGrid({
   onHub,
   arranging,
   arrangingPage,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
   activeTabs,
   onSelectTab,
   onOpenGroup,
@@ -934,8 +887,6 @@ function PinnedGrid({
         className="grid"
         ref={arrange.gridRef}
         data-arranging={arranging ? '' : undefined}
-        data-collapsed-all={collapsedAll ? '' : undefined}
-        data-has-collapsed={!arranging && shown.some((e) => isTileCollapsed(e.widget)) ? '' : undefined}
       >
         {keyed(shown).map(({ key, entry, order }) => {
           const subs = !isSubBoard && !arrangingPage ? (entry.subTiles ?? []) : [];
@@ -943,13 +894,12 @@ function PinnedGrid({
           const tabMode = hasBundle && entry.subMode === 'tabs';
           const selectedTab = tabMode ? (activeTabs[entry.widget] ?? entry.widget) : entry.widget;
           const activeWidget = tabMode && (selectedTab === entry.widget || subs.some((s) => s.widget === selectedTab)) ? selectedTab : entry.widget;
-          const collapsed = isTileCollapsed(entry.widget);
           const topicLabel = entry.groupTitle || titleOf(entry.widget);
 
           const style = { ...arrange.cellStyle(order, entry), '--order': stackOrder.indexOf(entry) } as React.CSSProperties;
 
           const headerBadge =
-            hasBundle && (collapsed || !tabMode) && onOpenGroup ? (
+            hasBundle && !tabMode && onOpenGroup ? (
               <button
                 type="button"
                 className="tile-bundle-badge"
@@ -969,7 +919,7 @@ function PinnedGrid({
           const tabsId = `${gridId}-${entry.widget}`;
           const tabWidgets = [entry.widget, ...subs.map((s) => s.widget)];
           const strip =
-            tabMode && !arranging && !collapsed ? (
+            tabMode && !arranging ? (
               <TabStrip
                 id={tabsId}
                 label={t('Tiles in {topic}', { topic: topicLabel })}
@@ -1021,10 +971,7 @@ function PinnedGrid({
               client={client}
               triggers={triggers}
               zone="pinned"
-              collapsed={collapsed}
-              onToggleCollapse={collapseControl(entry.widget)}
-              collapseTitle={hasBundle ? topicLabel : undefined}
-              titleOverride={hasBundle && (collapsed || (tabMode && entry.groupTitle)) ? topicLabel : undefined}
+              titleOverride={tabMode && entry.groupTitle ? topicLabel : undefined}
               headerBadge={headerBadge}
               footer={footer}
               {...tileProps(activeWidget)}
@@ -1040,7 +987,6 @@ function PinnedGrid({
               key={key}
               style={style}
               data-moving={arrange.isMoving(order) ? '' : undefined}
-              data-collapsed={collapsed ? '' : undefined}
               data-bundled={hasBundle ? (tabMode ? 'tabs' : 'drill') : undefined}
               data-tab-strip={strip ? '' : undefined}
             >

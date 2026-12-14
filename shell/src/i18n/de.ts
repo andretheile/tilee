@@ -521,6 +521,7 @@ export const de = {
   'Share {title}': '{title} teilen',
   Open: 'Öffnen',
   'Open {title}': '{title} öffnen',
+  'Open {title}: {reason}': '{title} öffnen: {reason}',
   'The last run had no {list}: set it in {place}, then refresh.':
     'Beim letzten Lauf fehlte {list}: Trag es unter {place} ein und aktualisiere dann.',
   'The last run had no {list}: set them in {place}, then refresh.':
@@ -3696,12 +3697,7 @@ export const de = {
     'Die Tabelle hat sich geändert, seit du sie erlaubt hast; darum wirst du neu gefragt:',
   'its columns are in another order':
     'ihre Spalten stehen in anderer Reihenfolge',
-  'Expand all': 'Alle aufklappen',
-  'Collapse all': 'Alle einklappen',
-  'Expand {title}': '{title} aufklappen',
-  'Collapse {title}': '{title} einklappen',
-  'Expand tile': 'Kachel aufklappen',
-  'Collapse tile': 'Kachel einklappen',
+  'Close {title}': '{title} schließen',
   'Arranging topic “{topic}”.': 'Thema „{topic}“ wird angeordnet.',
   'Drag sub-tiles to arrange this topic, add tiles from below, or move any sub-tile back to the main board.':
     'Ziehe Unterkacheln, um dieses Thema anzuordnen, füge unten Kacheln hinzu oder verschiebe eine Unterkachel zurück auf das Hauptboard.',

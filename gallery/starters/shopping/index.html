@@ -9,6 +9,10 @@
 
   .add { display: flex; }
   .count { font-size: var(--t-s); }
+  /* The cover: how many, the first three, and how many more; opened, the whole list. */
+  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
+  .first { flex: none; }
+  .more { margin: 0; font-size: var(--t-s); }
   .tiny { display: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny b { font-weight: 650; }
 
@@ -57,26 +61,28 @@
   body.read-only .item { cursor: default; }
 
   @media (max-height: 260px) { .again, .by { display: none; } }
-  @media (max-height: 170px) { body:not(.is-empty) .add, .empty span, .empty svg { display: none; } }
+  @media (max-height: 170px) { body:not(.is-empty) .add, .empty span, .empty svg, .more { display: none; } }
   @media (max-height: 100px) {
     body { justify-content: center; }
-    .list, .count, .add { display: none; }
+    .list, .first, .count, .add { display: none; }
     body:not(.is-empty) .tiny { display: block; }
   }
 </style>
 </head>
 <body>
-<form class="add" id="add" autocomplete="off"><input class="t-field" id="input" maxlength="80" placeholder="{{t.placeholder}}" aria-label="{{t.newItem}}"></form>
+<form class="add t-detail" id="add" autocomplete="off"><input class="t-field" id="input" maxlength="80" placeholder="{{t.placeholder}}" aria-label="{{t.newItem}}"></form>
 <div class="count t-muted" id="count"></div>
 <p class="tiny" id="tiny"></p>
-<div class="list t-fade" id="list" aria-label="{{t.listLabel}}"></div>
+<ul class="first t-cover" id="first" aria-label="{{t.listLabel}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="list t-fade t-detail" id="list" aria-label="{{t.listLabel}}"></div>
 <div class="empty t-empty" id="empty" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h10.2L20 7H6.3"/><circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
-<div class="again" id="again" hidden></div>
-<div class="by t-muted" id="by" hidden></div>
+<div class="again t-detail" id="again" hidden></div>
+<div class="by t-muted t-detail" id="by" hidden></div>
 <div class="error" id="error" role="status" hidden></div>
 <script>
   // Data (dataVersion 1):
@@ -92,6 +98,7 @@
   const AISLES = ['produce', 'bakery', 'dairy', 'meat', 'frozen', 'pantry', 'sweets', 'drinks', 'household', 'other'];
   const RECENT_MAX = 20;
   const AGAIN_SHOWN = 8;
+  const FIRST = 3;           // items the cover shows; the opened tile shows them all
   const $ = (id) => document.getElementById(id);
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
@@ -200,7 +207,8 @@
   }
 
   // ------------------------------------------------------------ showing it
-  function row(item) {
+  /** One item, ticked off with a press; with its delete button in the opened tile's list (`full`). */
+  function row(item, full = true) {
     const li = document.createElement('li');
     li.className = item.done ? 'done' : '';
     const label = item.qty ? `${item.qty} ${item.text}` : item.text;
@@ -230,11 +238,13 @@
     del.textContent = '×';
     del.setAttribute('aria-label', fill(T.deleteItem, { item: label }));
     del.addEventListener('click', () => change(remove(item.id)));
-    li.append(check, del);
+    li.append(check);
+    if (full) li.append(del);
     return li;
   }
 
   function section(title, items, extra) {
+    // The opened tile's list, aisle by aisle.
     const part = document.createElement('section');
     const head = document.createElement('div');
     head.className = 'basket-head';
@@ -267,11 +277,18 @@
     } else $('tiny').textContent = view.items.length ? T.allInBasket : '';
 
     const focused = document.activeElement?.dataset?.id;
+    const focusedIn = document.activeElement?.closest('#first, #list')?.id;
     const parts = [];
+    const walk = [];   // what is still to get, in the order of a walk through the shop
     for (const aisle of AISLES) {
       const here = open.filter((i) => (AISLES.includes(i.aisle) ? i.aisle : aisleOf(i.text)) === aisle);
       if (here.length) parts.push(section(T[`aisle${cap(aisle)}`], here));
+      walk.push(...here);
     }
+    $('first').replaceChildren(...walk.slice(0, FIRST).map((item) => row(item, false)));
+    $('first').hidden = walk.length === 0;
+    $('more').hidden = walk.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: walk.length - FIRST });
     if (basket.length) {
       const clear = document.createElement('button');
       clear.type = 'button';
@@ -282,7 +299,8 @@
     }
     $('list').replaceChildren(...parts);
     $('list').hidden = view.items.length === 0;
-    if (focused) document.querySelector(`.item[data-id="${CSS.escape(focused)}"]`)?.focus();   // keep the focus on its item
+    // Keep the focus on its item, in the part of the page it was in.
+    if (focused) document.querySelector(`#${focusedIn ?? 'list'} .item[data-id="${CSS.escape(focused)}"]`)?.focus();
 
     const again = view.recent.filter((r) => !open.some((i) => same(i.text, r))).slice(0, AGAIN_SHOWN);
     const label = document.createElement('span');

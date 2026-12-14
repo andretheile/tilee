@@ -1,7 +1,7 @@
 // The board's top bar and what goes with it, on a phone (touch, at 360 and 390 pixels) and on a wide
 // screen: the bar is one row of buttons with the account at its end, never two rows, also in German;
 // at rest it holds the gallery, the bell of the notices, "More" and the account; "More" holds Arrange,
-// "Shared with me", "Collapse all" and the published board; "Live" shows
+// "Shared with me" and the published board; "Live" shows
 // only when the page is not live; on a wide screen the bar stays in view while the board scrolls, in a
 // smaller form; the board's history is in
 // Settings, Look; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
@@ -123,12 +123,11 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
     // At rest: the gallery, the bell, More and the account; the rest is in More, by name.
     await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
     await expect(bar.getByTestId('notices-button')).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'Collapse all' })).toHaveCount(0);
     await expect(bar.locator('.conn')).toBeHidden();
     await page.getByRole('button', { name: /^More(: |$)/ }).click();
     const more = page.getByRole('menu', { name: 'More' });
     // "Shared with me" also says how many are new when another account of the server shares with everyone.
-    await expect(more.getByRole('menuitem')).toHaveText([/^Shared with me/, 'Collapse all', 'View published']);
+    await expect(more.getByRole('menuitem')).toHaveText([/^Shared with me/, 'View published']);
     const m = await box(more);
     expect(m.x).toBeGreaterThanOrEqual(0);
     expect(m.x + m.width).toBeLessThanOrEqual(size.width);
@@ -138,10 +137,6 @@ test('on a phone the bar is one row of buttons as high as a finger, the account 
   }
   // More's entries do what they say.
   await page.getByRole('button', { name: /^More(: |$)/ }).click();
-  await page.getByRole('menuitem', { name: 'Collapse all' }).click();
-  await expect(page.locator(`${pinned('long')}[data-collapsed]`)).toHaveCount(1);
-  await page.getByRole('button', { name: /^More(: |$)/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'Expand all' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'View published' }).click();
   await expect(page.getByText('You are looking at the published board')).toBeVisible();
   await page.locator('.board-bar').getByRole('link', { name: 'Gallery' }).click();
@@ -157,9 +152,9 @@ test('on a wide screen the bar holds the gallery, the bell, More and the account
   await expect(bar.getByRole('link', { name: 'Gallery' })).toBeVisible();
   await expect(bar.locator('.conn')).toBeHidden();
   await expect(bar.getByText('Unpublished changes')).toHaveCount(0);
-  for (const name of ['Collapse all', 'Arrange']) await expect(bar.getByRole('button', { name })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Arrange' })).toHaveCount(0);
   await page.getByRole('button', { name: /^More(: |$)/ }).click();
-  await expect(page.getByRole('menu', { name: 'More' }).getByRole('menuitem')).toHaveText(['Arrange', /^Shared with me/, 'Collapse all', 'View published']);
+  await expect(page.getByRole('menu', { name: 'More' }).getByRole('menuitem')).toHaveText(['Arrange', /^Shared with me/, 'View published']);
   await page.getByRole('menuitem', { name: 'Arrange' }).click();
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
   await page.getByRole('button', { name: /^More(: |$)/ }).click();
@@ -271,7 +266,7 @@ test('in German the bar stays one line at a wide screen and on a phone, also wit
     await oneRow(page, `German at ${size.width}`);
   }
   await page.getByRole('button', { name: new RegExp(`^${G('More')}(: |$)`) }).click();
-  await expect(page.getByRole('menu', { name: G('More') }).getByRole('menuitem')).toHaveText([new RegExp(`^${G('Shared with me')}`), G('Collapse all'), G('View published')]);
+  await expect(page.getByRole('menu', { name: G('More') }).getByRole('menuitem')).toHaveText([new RegExp(`^${G('Shared with me')}`), G('View published')]);
 });
 
 test('"Live" shows only while the page is not live, and what it says then stays in the bar', async ({ world }) => {
@@ -396,13 +391,13 @@ test('with a mouse a tile takes the pointer at once, and an opened tile on a tou
 
   const phone = await open(world, { width: 390, height: 844 }, true);
   await phone.page.goto('/widget/counter');
-  await expect(phone.page.locator('.frame-box[data-touch-rest]')).toHaveCount(0);
-  const opened = phone.page.frameLocator('[data-widget="counter"] iframe');
+  await expect(phone.page.locator('[data-zone="full"] .frame-box[data-touch-rest]')).toHaveCount(0);
+  const opened = phone.page.frameLocator('[data-zone="full"][data-widget="counter"] iframe');
   await opened.locator('#press').tap();
   await expect(opened.locator('#count')).toHaveText('1');
 });
 
-test('"Shared with me", the gallery and a tile\'s full view have the board\'s bar: the way back to the board, the account, and the chat in the dock', async ({ world }) => {
+test('"Shared with me" and the gallery have the board\'s bar: the way back to the board, the account, and the chat in the dock', async ({ world }) => {
   const wide = await open(world, { width: 1440, height: 900 }, false);
   const touch = await open(world, { width: 360, height: 740 }, true);
   for (const size of [
@@ -412,7 +407,7 @@ test('"Shared with me", the gallery and a tile\'s full view have the board\'s ba
   ]) {
     const page = size.touch ? touch.page : wide.page;
     await page.setViewportSize(size);
-    for (const to of ['/shared', '/lists', '/gallery', '/widget/echo']) {
+    for (const to of ['/shared', '/lists', '/gallery']) {
       await page.goto(to);
       const bar = page.locator('.board-bar');
       await expect(bar, `${to} at ${size.width}`).toHaveCount(1);
@@ -564,7 +559,7 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await expect(noticeOf(page.getByTestId('notices-panel'), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 
-test('on a phone a tile\'s bar holds its menu alone, which has refresh, share and open', async ({ world }) => {
+test('on a phone a tile\'s bar holds its title, which opens it, and its menu, which has refresh and share', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 390, height: 844 }, true);
   const now = Date.now();
   await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date(now - 5 * 60_000).toISOString(), lastSuccess: new Date(now - 5 * 60_000).toISOString(), nextRun: null, message: '' } });
@@ -572,11 +567,11 @@ test('on a phone a tile\'s bar holds its menu alone, which has refresh, share an
   const tile = page.locator(pinned('weather'));
   await tile.scrollIntoViewIfNeeded();
   await expect(tile.locator('.tile-bar :is(button, a):visible')).toHaveCount(2);
-  await expect(tile.getByRole('button', { name: 'Collapse Weather' })).toBeVisible();
+  await expect(tile.getByRole('button', { name: 'Open Weather', exact: true })).toBeVisible();
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'Open', 'History', 'Offer to the gallery']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Offer to the gallery']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();

@@ -7,10 +7,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { createPortal } from 'react-dom';
 import type { PublishedFrom } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { fullTime, linkTo, relativeTime, useDismiss, useNoHover, useNow, useOnScreen } from '../hooks.ts';
+import { fullTime, relativeTime, useDismiss, useNoHover, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExpandIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
@@ -18,7 +18,7 @@ import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExpandIcon, HistoryIcon, 
  */
 /**
  * `notes`: what the tile's bar shows only on hover or focus (how current it is, who sees it), as lines;
- * `onRefresh`, `onShare` and `openHref`: the bar's own actions, here only on a screen without hover,
+ * `onRefresh` and `onShare`: the bar's own actions, here only on a screen without hover,
  * where the bar shows this menu alone; `onHistory`: the widget's own history, where its push address
  * is too;
  * `onSetup`: brings the tile's set-up card back, while one of its steps is open; `onHome`: what of
@@ -30,7 +30,6 @@ export function TileMenu({
   notes = [],
   onRefresh,
   onShare,
-  openHref,
   onHistory,
   onOffer,
   onSetup,
@@ -42,7 +41,6 @@ export function TileMenu({
   notes?: readonly string[];
   onRefresh?: TileRefresh;
   onShare?: () => void;
-  openHref?: string;
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
@@ -86,7 +84,6 @@ export function TileMenu({
             onRefresh={noHover ? onRefresh : undefined}
             // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
             onShare={noHover && onShare ? () => (button.current?.focus(), onShare()) : undefined}
-            openHref={noHover ? openHref : undefined}
             // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
             onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
             onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
@@ -95,7 +92,8 @@ export function TileMenu({
             onUpdate={onUpdate && { to: onUpdate.to, open: () => (button.current?.focus(), onUpdate.open()) }}
             published={published ?? null}
           />,
-          document.body,
+          // Over the page, or, in an opened tile's sheet, in the sheet, outside which the page is inert.
+          button.current?.closest('dialog') ?? document.body,
         )}
     </div>
   );
@@ -116,7 +114,6 @@ interface PopoverProps {
   notes: readonly string[];
   onRefresh?: TileRefresh;
   onShare?: () => void;
-  openHref?: string;
   onHistory?: () => void;
   onOffer?: () => void;
   onSetup?: () => void;
@@ -126,7 +123,7 @@ interface PopoverProps {
   published: PublishedFrom | null;
 }
 
-function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, openHref, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
+function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button');
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
@@ -180,20 +177,6 @@ function TileMenuPopover({ ref, at, title, onClose, notes, onRefresh, onShare, o
           <ShareIcon size={14} />
           {t('Share')}
         </button>
-      )}
-      {openHref && (
-        <a
-          role="menuitem"
-          className="menu-item"
-          href={openHref}
-          onClick={(event) => {
-            onClose();
-            linkTo(openHref)(event);
-          }}
-        >
-          <ExpandIcon size={14} />
-          {t('Open')}
-        </a>
       )}
       {onSetup && (
         <button

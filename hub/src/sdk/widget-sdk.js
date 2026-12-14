@@ -106,7 +106,19 @@
     .t-button, .t-field { min-height: 44px; }
     .t-field { font-size: 16px; }
   }
+  /* The view the board shows the tile in: at rest its cover leaves out what is only for the opened
+     tile (t-detail); opened, the tile leaves out what only the cover says (t-cover). */
+  :root[data-view='cover'] .t-detail, :root[data-view='open'] .t-cover { display: none !important; }
 }`;
+
+  /**
+   * The view the board shows this document in, from its address (`#view=cover` or `#view=open`), or
+   * null where the board says none: then neither class hides anything.
+   */
+  var VIEW = (function () {
+    var match = /^#view=(cover|open)$/.exec(window.location.hash);
+    return match ? match[1] : null;
+  })();
 
   var shell = window.parent;
   var shellOrigin = config.shellOrigin;
@@ -734,6 +746,8 @@
   base.textContent = BASE_CSS;
   var head = document.head || root;
   head.insertBefore(base, head.firstChild);
+  // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
+  if (VIEW) root.setAttribute('data-view', VIEW);
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {

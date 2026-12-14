@@ -1,7 +1,7 @@
 // What every starter must do, in both languages: its
 // file follows the rules for a widget's page; in a real browser, with the real SDK and the board's own themes, it
-// shows its example and no data at all, in light and dark, at its own size, at the smallest tile
-// and on a phone, without text cut off and without scrolling sideways, and without writing
+// shows its example and no data at all, in light and dark, as its cover at its own size, at the
+// smallest tile and on a phone, and opened, without text cut off and without scrolling sideways, and without writing
 // anything; every control can be reached and seen with the keyboard; the German and the English
 // page have the same shape; and the page's words all come from strings.json.
 //
@@ -81,12 +81,12 @@ for (const name of listStarters()) {
         });
       }
 
-      it(`${lang}: every control can be reached with the Tab key, has a name and shows its focus`, async (t) => {
-        for (const data of [example, null]) {
-          const board = await openBoard({ w: { html, data, ...sizes.own } }, { locale: LOCALES[lang] });
+      it(`${lang}: every control can be reached with the Tab key, has a name and shows its focus, on the cover and opened`, async (t) => {
+        for (const [data, size] of [example, null].flatMap((data) => [sizes.own, sizes.opened].map((size) => [data, size]))) {
+          const board = await openBoard({ w: { html, data, ...size } }, { locale: LOCALES[lang] });
           if (!board) return t.skip('Playwright has no Chromium here');
           try {
-            assert.deepEqual(await keyboardProblems(board, 'w'), [], data ? 'with its example' : 'with no data');
+            assert.deepEqual(await keyboardProblems(board, 'w'), [], `${data ? 'with its example' : 'with no data'}, ${size.view}`);
             assert.deepEqual(await board.problems(), []);
           } finally {
             await board.close();

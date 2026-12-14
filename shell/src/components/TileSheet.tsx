@@ -1,0 +1,53 @@
+// An opened tile: a dialog over the page it was opened from, with the tile in its `open` view. Its
+// head is the tile's own bar with a way out: a close button on a wide screen, a back arrow where the
+// sheet is the whole screen (a phone). Escape, either of them and a press on the dimmed page close it,
+// and the focus goes back to what opened it (the tile's title, or Now's line), or to the tile's title
+// when a link opened it. A press on the page closes it only where it began and ended on the dim, so a
+// selection dragged out of the sheet does not close it.
+
+import { useLayoutEffect, useRef } from 'react';
+
+/** The tile's title on the page under the sheet, where the focus goes when nothing else opened it. */
+function titleOf(name: string): HTMLElement | null {
+  const tile = `.tile[data-widget="${CSS.escape(name)}"]:not([data-zone="full"]) .tile-title-button`;
+  const line = `[data-now-line="${CSS.escape(name)}"] .now-line-open`;
+  return document.querySelector<HTMLElement>(tile) ?? document.querySelector<HTMLElement>(line);
+}
+
+export function TileSheet({ name, labelledBy, onClose, children }: { name: string; labelledBy: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const pressedOnDim = useRef(false);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    dialog?.focus();
+    return () => {
+      // The page under the sheet takes the focus only once the sheet has left the top layer.
+      if (dialog?.open) dialog.close();
+      const back = opener?.isConnected ? opener : titleOf(name);
+      back?.focus();
+    };
+  }, [name]);
+  return (
+    <dialog
+      ref={ref}
+      className="dialog tile-sheet"
+      aria-labelledby={labelledBy}
+      tabIndex={-1}
+      onCancel={(event) => {
+        event.preventDefault();
+        close.current();
+      }}
+      onPointerDown={(event) => (pressedOnDim.current = event.target === ref.current)}
+      onClick={(event) => {
+        if (event.target === ref.current && pressedOnDim.current) close.current();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}

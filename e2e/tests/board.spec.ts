@@ -4,7 +4,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { resolveTheme } from '../../hub/src/shared/theme.ts';
 import { validateTheme } from '../../hub/src/validate.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
-import { moreEntry, noticeOf, openNotices } from '../support/menu.ts';
+import { noticeOf, openNotices } from '../support/menu.ts';
 
 const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
 const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
@@ -197,25 +197,27 @@ test('the Now zone shows captions and hides entries past their until', async ({ 
   expect(res.status(), await res.text()).toBe(200);
   await page.goto('/');
   const now = page.locator('section[aria-label="Now"]');
-  await expect(now.locator('[data-widget="echo"]')).toBeVisible();
+  await expect(now.locator('[data-now-line="echo"]')).toBeVisible();
   await expect(now.locator('.now-by')).toHaveText(['by the builder', 'by the builder']);
-  await expect(now.locator('[data-widget="counter"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(now.locator('[data-now-line="counter"]')).toHaveCount(0, { timeout: 15_000 });
   await expect(now.locator('.now-reason-text')).toHaveText(['Testing the Now zone']);
   await expect(now.locator('.now-by')).toHaveText(['by the builder']);
 });
 
-test('a widget has its own page', async ({ page, request }) => {
+test('a tile opens as a sheet over the board, and its address opens the same sheet', async ({ page, request }) => {
   await putData(request, 'echo', { text: 'full view' });
   await page.goto('/');
-  await page.locator(pinned('echo')).hover();
-  await page.locator(`${pinned('echo')} a[aria-label="Open Echo"]`).click();
+  await page.locator(pinned('echo')).getByRole('button', { name: 'Open Echo', exact: true }).click();
   await expect(page).toHaveURL(/\/widget\/echo$/);
+  const sheet = page.getByRole('dialog', { name: 'Echo' });
   await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
-  await page.getByRole('link', { name: 'Test board' }).click();
+  await sheet.getByRole('button', { name: 'Close Echo' }).click();
   await expect(page).toHaveURL(/\/$/);
-  // Direct load of the route (the hub falls back to the shell).
+  await expect(sheet).toHaveCount(0);
+  // Direct load of the route (the hub falls back to the shell): the board, the sheet over it.
   await page.goto('/widget/echo');
   await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
+  await expect(page.locator(pinned('echo'))).toBeAttached();
 });
 
 test('the notices list the problems in the tiles\' files, and the bell shows a problem', async ({ page }) => {
@@ -297,8 +299,8 @@ test('local mode shows no account interface, and account links show the board', 
   await expect(page.locator('.board-bar').getByTestId('help-mark')).toHaveAttribute('href', '/help');
   // Sharing exists in server mode only.
   await expect(page.locator('.share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
-  await expect(await moreEntry(page, 'Shared with me')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // Nor is anything else of "More" here, so the bar has no "More".
+  await expect(page.locator('.board-bar .topbar-more-button')).toHaveCount(0);
   for (const path of ['/invite/abc', '/reset/abc', '/shared', '/lists']) {
     await page.goto(path);
     await expect(page.locator('.board-title')).toHaveText('Test board');
