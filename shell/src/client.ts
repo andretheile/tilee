@@ -113,6 +113,8 @@ import {
   type RunKind,
   type RunSetting,
   type SecretsResponse,
+  type MailboxAnswer,
+  type MailboxResponse,
   type ConnectorsResponse,
   type ConnectorTokenResponse,
   type TileRunResponse,
@@ -148,7 +150,7 @@ import { withoutTile } from './bundles.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { language, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { saidText, toldText, type Told } from './i18n/said.ts';
-import { EncryptionError, encryptLoginCode, encryptSecretValue } from './login-crypto.ts';
+import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { accountMark } from './marks.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
@@ -336,6 +338,8 @@ export interface ClientState {
   delivered: { conversation: Conversation; text: string; at: number } | null;
   /** Server mode: the secrets' names, what widgets want, and the runner's key, once loaded. */
   secrets: SecretsResponse | null;
+  /** Server mode, MAILBOXES: the mailbox as the hub keeps it and the runner's key, while the Mailbox settings are open. */
+  mailbox: MailboxResponse | null;
   /** Server mode: the person's connectors, their tiles and secrets, while a part of the page keeps them. */
   connectors: ConnectorsResponse | null;
   /** Server mode: counts the `connectors` events, so that an open yes card loads its tile again. */
@@ -835,6 +839,37 @@ export function secretErrorText(error: unknown, deleting = false): string {
   return t("Can't reach the hub. Check your connection and try again.");
 }
 
+/** What to tell the person when the hub did not relay a mailbox's sign-in, its test or its removal. */
+export function mailboxErrorText(error: unknown): string {
+  if (error instanceof UnreachableError) return error.message;
+  if (notWoken(error)) return notWokenSentence();
+  if (error instanceof HubError) {
+    switch (error.code) {
+      case 'workspace_offline':
+        return t('Your workspace is offline. Start it, then try again.');
+      case 'workspace_starting':
+        return t('Your workspace is starting. Try again in a moment.');
+      case 'workspace_not_protected':
+        return t('Your workspace needs an update before it can keep a mailbox. Nothing was sent.');
+      case 'no_workspace':
+        return t('Your board has no workspace, and a mailbox is read in one.');
+      case 'mailbox_not_for_page_account':
+        return t('A mailbox is for your own account only. Switch back to your own account first.');
+      case 'no_mailbox':
+        return t('No mailbox is connected.');
+      case 'invalid_server':
+        return t('The mail server is a host name, such as imap.example.org.');
+      case 'mailbox_too_large':
+        return t('The user name and the password may have at most 4 KB together.');
+      default:
+        return errorSentence(error);
+    }
+  }
+  if (error instanceof EncryptionError) return error.message;
+  if (error instanceof Error) return error.message;
+  return t("Can't reach the hub. Check your connection and try again.");
+}
+
 /** As secretErrorText, for a secret of the connector `name`: its own words where they differ. */
 export function connectorSecretErrorText(error: unknown, name: string, deleting = false): string {
   if (error instanceof HubError && error.code === 'connector_offline') {
@@ -1028,6 +1063,7 @@ function firstState(): ClientState {
     outbox: { assistant: null, builder: null },
     delivered: null,
     secrets: null,
+    mailbox: null,
     connectors: null,
     connectorsStamp: 0,
     connect: null,
@@ -1094,6 +1130,8 @@ export class BoardClient implements DataSource {
   #cancelConnectStart = false;
   /** How many parts of the page keep the secrets' list (the Secrets settings, a tile's set-up card). */
   #secretsHolders = 0;
+  /** Whether the Mailbox settings are open. */
+  #mailboxOpen = false;
   /** How many parts of the page keep the connectors' list (their settings, the Secrets settings, a tile's set-up card). */
   #connectorsHolders = 0;
   #events: EventSource | null = null;
@@ -1282,7 +1320,10 @@ export class BoardClient implements DataSource {
     // Secrets, connect scripts and push addresses.
     on('secrets', () => {
       void this.loadSecrets();
+      // The runner's key comes with its report of the secrets.
+      void this.loadMailbox();
     });
+    on('mailbox', () => void this.loadMailbox());
     // A connector was made, removed, connected or went away, or its tiles, their yes or its secrets
     // changed: its list, and the board's word on the tiles that run there.
     on('connectors', () => {
@@ -3243,6 +3284,73 @@ export class BoardClient implements DataSource {
     const outcome = await this.#outcomeOf(trigger);
     if (!outcome.ok) throw new RefusedError(outcome.message || t('The workspace did not delete it.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     void this.loadSecrets();
+  }
+
+  // --- the mailbox -----------------------------------------------------------------------
+
+  /** The Mailbox settings opened: loads what is connected, and keeps it current until dropMailbox. */
+  openMailbox(): Promise<void> {
+    this.#mailboxOpen = true;
+    return this.loadMailbox();
+  }
+
+  async loadMailbox(): Promise<void> {
+    if (!this.#mailboxOpen) return;
+    try {
+      const mailbox = await this.#call<MailboxResponse>('GET', '/api/mailbox');
+      if (this.#mailboxOpen) this.#set({ mailbox });
+    } catch {
+      // The settings show "Loading…" until this works; the next event tries again.
+    }
+  }
+
+  dropMailbox(): void {
+    this.#mailboxOpen = false;
+    this.#set({ mailbox: null });
+  }
+
+  /** The runner's answer, and what the hub keeps now, into the page's state. */
+  #mailboxAnswered(answer: MailboxAnswer): MailboxAnswer {
+    const current = this.#state.mailbox;
+    if (current && this.#mailboxOpen) this.#set({ mailbox: { ...current, mailbox: answer.mailbox } });
+    return answer;
+  }
+
+  /**
+   * Connects a mailbox, or replaces the one there: the user name and password are sealed here for the
+   * key of the runner that is connected now, with the server's name, and go nowhere else. Resolves
+   * with the runner's answer; throws a HubError when the hub did not relay it.
+   */
+  async connectMailbox(server: string, user: string, password: string): Promise<MailboxAnswer> {
+    // As for a secret: while the workspace wakes, the page waits here for its runner and its key.
+    const woke = this.#sleeping() || wakeFailure(this.#state.board?.workspace) !== null;
+    if (woke) await this.#untilAwake();
+    let current = await this.#call<MailboxResponse>('GET', '/api/mailbox');
+    for (let tries = 0; woke && current.available && current.workspace.online && !current.publicKey && tries < 20; tries++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
+      current = await this.#call<MailboxResponse>('GET', '/api/mailbox');
+    }
+    if (this.#mailboxOpen) this.#set({ mailbox: current });
+    // The messages of these are never shown: mailboxErrorText has a sentence for each code.
+    if (!current.available) {
+      // i18n-ignore
+      throw new HubError('not available', current.reason === 'not_reported' && !current.workspace.online ? 'workspace_offline' : 'workspace_not_protected', 409);
+    }
+    if (!current.workspace.online) throw new HubError('offline', 'workspace_offline', 409); // i18n-ignore
+    if (!current.publicKey) throw new HubError('starting', 'workspace_starting', 409); // i18n-ignore
+    const sealed = await encryptMailbox(server, user, password, current.publicKey);
+    // Never sent again by itself: after a restart the runner has a new key.
+    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('PUT', '/api/mailbox', { server, ...sealed }, false));
+  }
+
+  /** One try of the mailbox in the workspace; resolves with the runner's answer. */
+  async testMailbox(): Promise<MailboxAnswer> {
+    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('POST', '/api/mailbox/test', undefined, false));
+  }
+
+  /** Forgets the mailbox in the workspace; resolves with the runner's answer. */
+  async removeMailbox(): Promise<MailboxAnswer> {
+    return this.#mailboxAnswered(await this.#call<MailboxAnswer>('DELETE', '/api/mailbox', undefined, false));
   }
 
   // --- connectors ------------------------------------------------------------------------

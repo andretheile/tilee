@@ -1387,6 +1387,17 @@ export const MIGRATIONS: readonly string[] = [
     UNIQUE (user_id, provider)
   ) STRICT;
   `,
+  // 53: the mailbox a person connected for their assistant (mailboxes.ts): the server's name, when
+  // the runner took it, and when the server last refused its user name or password. Never the user
+  // name or the password, which only the runner holds. It goes with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE mailboxes (
+    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    server     TEXT NOT NULL,
+    set_at     TEXT NOT NULL,
+    refused_at TEXT
+  ) STRICT;
+  `,
 ];
 
 /** The schema version this code works with. */

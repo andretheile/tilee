@@ -1,4 +1,4 @@
--- user_version 52
+-- user_version 53
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -210,6 +210,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_lists_2 on lists
 
 -- index sqlite_autoindex_lists_3 on lists
+
+-- index sqlite_autoindex_mailboxes_1 on mailboxes
 
 -- index sqlite_autoindex_managed_requests_1 on managed_requests
 
@@ -918,6 +920,14 @@ CREATE TABLE mail_waiting (
     queued_at  INTEGER NOT NULL,
     tries      INTEGER NOT NULL,
     delivering INTEGER NOT NULL
+  ) STRICT;
+
+-- table mailboxes on mailboxes
+CREATE TABLE mailboxes (
+    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    server     TEXT NOT NULL,
+    set_at     TEXT NOT NULL,
+    refused_at TEXT
   ) STRICT;
 
 -- table managed_requests on managed_requests

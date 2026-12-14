@@ -70,6 +70,7 @@ import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
+import { MailboxStore } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
@@ -306,6 +307,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         // A take stores the example as the copy's first data, then tells the page.
         case 'library-take':
           parts.takes.answered(user, outcome);
+          return;
+        // The mailbox's paths wait for the answer and give it to the page; other pages hear that it changed.
+        case 'mail-set':
+        case 'mail-test':
+        case 'mail-delete':
+          if (parts.mailboxes?.answered(user, record, outcome, timedOut)) bus.publish(user, { event: 'mailbox', data: {} });
           return;
         // A check reports by itself; a refusal ends it.
         case 'agent-check':
@@ -554,6 +561,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       changed: () => busyNow.changed(),
     }),
     secretReports: new SecretReports(db),
+    // Only where the administrator switched mailboxes on.
+    mailboxes: config.mailboxes ? new MailboxStore(db, options.now) : null,
     connects: new ConnectHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'connect', data: event }),

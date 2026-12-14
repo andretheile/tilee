@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 52', async () => {
-    expect(SCHEMA_VERSION).toBe(52);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 53', async () => {
+    expect(SCHEMA_VERSION).toBe(53);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -388,7 +388,7 @@ describe('step 52: sign-in through an identity provider', () => {
     db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(52);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT * FROM account_identities')).toEqual([]);
     const after = openHubDb(dataDir);
     const insert = after.prepare("INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at) VALUES (?, 'alice', ?, ?, ?, '2026-12-13T00:00:00Z')");
@@ -400,6 +400,33 @@ describe('step 52: sign-in through an identity provider', () => {
     expect(after.prepare('SELECT COUNT(*) AS n FROM account_identities').get()).toEqual({ n: 0 });
     after.close();
     const fresh = await tempDir('hub-step-52-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 53: the mailbox a person connected', () => {
+  it('a database at 52 with an account comes to 53 with no mailbox, keeps one per account, and loses it with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-53-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 5));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 52 });
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(53);
+    expect(rows(dataDir, 'SELECT * FROM mailboxes')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const insert = after.prepare("INSERT INTO mailboxes (user_id, server, set_at) VALUES ('alice', ?, '2026-12-13T00:00:00Z')");
+    insert.run('imap.example.org');
+    expect(() => insert.run('imap.example.net')).toThrow(/UNIQUE|PRIMARY/);
+    expect(after.prepare('SELECT user_id, server, refused_at FROM mailboxes').all().map((r) => ({ ...r }))).toEqual([{ user_id: 'alice', server: 'imap.example.org', refused_at: null }]);
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 0 });
+    after.close();
+    const fresh = await tempDir('hub-step-53-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

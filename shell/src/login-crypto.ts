@@ -1,13 +1,13 @@
 // Text encrypted in the browser for the user's runner, so that the hub only relays bytes it cannot
 // read: the code a vendor shows after sign-in, what the user pastes for a
-// widget's connect script, and the value of a secret. Web Crypto only:
+// widget's connect script, the value of a secret, and the sign-in of a mailbox. Web Crypto only:
 //
 //   shared secret  ECDH(page private key, runner public key), P-256
 //   AES key        HKDF-SHA-256(secret, salt empty, info), 32 bytes; the info string is
 //                  "board-login-code" for a sign-in code and a pasted connect value, "board-secret"
-//                  for a secret's value
+//                  for a secret's value, "board-mail" for a mailbox's user name and password
 //   cipher         AES-256-GCM, a random 12-byte iv, additional data as UTF-8: the login id, the
-//                  connect id, or the secret's name
+//                  connect id, the secret's name, or the mail server's name
 //   ciphertext     the encrypted bytes followed by the 16-byte tag
 //   encoding       ephemeralKey: the page's public key as a JWK; iv, ciphertext: base64url, no padding
 //
@@ -38,6 +38,8 @@ export interface EncryptedLoginCode {
 const LOGIN_CODE_INFO = 'board-login-code';
 /** A secret's value is encrypted as a sign-in code is, with an info string of its own. */
 const SECRET_INFO = 'board-secret';
+/** So are a mailbox's user name and password, together as JSON (runner/src/mail.ts). */
+const MAIL_INFO = 'board-mail';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -115,6 +117,15 @@ export function encryptLoginCode(
  */
 export function encryptSecretValue(value: string, name: string, runnerKey: LoginPublicJwk, options: EncryptOptions = {}): Promise<EncryptedLoginCode> {
   return encryptForRunner(value.trim(), SECRET_INFO, name, runnerKey, options);
+}
+
+/**
+ * Encrypts a mailbox's user name and password for the runner's key, as `{"user", "password"}`, with
+ * the server's name as the additional data, so that the bytes open only as the sign-in of that server.
+ * Spaces and line breaks around either are dropped.
+ */
+export function encryptMailbox(server: string, user: string, password: string, runnerKey: LoginPublicJwk, options: EncryptOptions = {}): Promise<EncryptedLoginCode> {
+  return encryptForRunner(JSON.stringify({ user: user.trim(), password: password.trim() }), MAIL_INFO, server, runnerKey, options);
 }
 
 /** Why the page could not encrypt, in a sentence for the person (in the page's language). */

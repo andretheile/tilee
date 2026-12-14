@@ -27,6 +27,7 @@ import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
 import { RoutinesPanel } from './Routines.tsx';
 import { SecretsSettings } from './Secrets.tsx';
+import { MailboxSettings } from './Mailbox.tsx';
 import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
@@ -388,6 +389,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <ChannelsSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
+    case 'mailbox':
+      return <MailboxSettings state={state} client={client} />;
     case 'database':
       return <DatabaseSettings state={state} client={client} />;
     case 'projects':

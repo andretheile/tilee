@@ -1,0 +1,12 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example//Stand-in//EN
+BEGIN:VEVENT
+UID:text@example.org
+DTSTART:20261127T150000Z
+DTEND:20261127T160000Z
+SUMMARY:Party\, at last [31m<script>parent.postMessage("x"\,"*")</script>‮​end
+LOCATION:Line one\nLine two\; with a ver
+ y long folded line
+END:VEVENT
+END:VCALENDAR

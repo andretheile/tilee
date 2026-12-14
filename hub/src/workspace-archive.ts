@@ -11,8 +11,9 @@
 // tokens only in an archive that is encrypted.
 //
 // What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
-// through an identity provider (account_identities), a reset, an invitation,
-// a run token, a mail address, a channel's pairing, a provisioner's job, anything of another account
+// through an identity provider (account_identities), a reset, an invitation, a run token, the
+// mailbox (the workspace's export leaves its sign-in out, so the server's name alone would be
+// untrue), a mail address, a channel's pairing, a provisioner's job, anything of another account
 // (members of a list are handles, as the account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the

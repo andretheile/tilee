@@ -101,7 +101,7 @@ export class Gallery {
             description: starter.manifest[lang].description,
             html,
             widgetJson,
-            size: bytes(html) + bytes(widgetJson) + bytes(example) + (starter.script ? bytes(starter.script.text) : 0),
+            size: bytes(html) + bytes(widgetJson) + bytes(example) + starter.scripts.reduce((n, script) => n + bytes(script.text), 0),
           };
         }
         this.#starters.set(name, {
@@ -109,8 +109,8 @@ export class Gallery {
           id: `${STARTER_PREFIX}${name}`,
           version: starter.manifest.version,
           tags: [...starter.manifest.tags],
-          hasScript: starter.script !== null,
-          contacts: starter.script ? contactsOf([starter.script.text]) : [],
+          hasScript: starter.scripts.length > 0,
+          contacts: contactsOf(starter.scripts.map((script) => script.text)),
           text,
           starter,
         });

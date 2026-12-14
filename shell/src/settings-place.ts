@@ -12,6 +12,7 @@ export type SettingsEntry =
   | 'routines'
   | 'channels'
   | 'secrets'
+  | 'mailbox'
   | 'database'
   | 'projects'
   | 'sources'
@@ -57,6 +58,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   routines: () => t('Routines'),
   channels: () => t('Messages outside the board'),
   secrets: () => t('Secrets'),
+  mailbox: () => t('Mailbox'),
   database: () => t('Database'),
   projects: () => t('Projects'),
   sources: () => t('Publishing'),
@@ -85,6 +87,7 @@ const SLUGS: Record<ShownEntry, string> = {
   routines: 'routines',
   channels: 'messages',
   secrets: 'secrets',
+  mailbox: 'mailbox',
   database: 'database',
   projects: 'projects',
   sources: 'publishing',

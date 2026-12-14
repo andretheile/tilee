@@ -150,6 +150,8 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/now' || pathname.startsWith('/api/now/')) return 'session-or-token';
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
   if (pathname === '/api/routines' || pathname.startsWith('/api/routines/')) return 'session-or-token';
+  // The mailbox is a session's alone: no token sets, tries or removes it, nor reads what is kept of it.
+  if (pathname === '/api/mailbox' || pathname.startsWith('/api/mailbox/')) return 'session';
   if (pathname === '/api/workspace' || pathname.startsWith('/api/workspace/')) return 'token';
   if (pathname === '/api/connector' || pathname.startsWith('/api/connector/')) return 'connector';
   return 'session';

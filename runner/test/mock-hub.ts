@@ -86,6 +86,9 @@
 //     409 not_approved.
 
 // Secrets, Connect, refresh, push addresses and the page arrangement, the runner-facing side:
+//   - PUT /api/workspace/mailbox (workspace token), only with the option mailboxes (MAILBOXES on the
+//     hub; 404 without it): { "mailbox": { "server", "setAt", "refused" } | null }, nothing else,
+//     kept as the user's `mailbox`; each report is counted in `mailboxReports`.
 //   - PUT /api/workspace/secrets (workspace token): { "secrets": [{ "name", "updatedAt" }],
 //     "publicKey": <P-256 JWK>, "protected": true | false (optional) }, nothing else; an entry with
 //     any other field is 400, so that a value can never be reported. It answers { "ok", "stored" }:
@@ -722,6 +725,9 @@ export interface UserState {
   events: HubEvent[];
   /** The runner's last secrets report (only a protected one, unless the option says otherwise). */
   secrets?: SecretsReport;
+  /** The runner's last report of the mailbox it holds (option mailboxes); undefined before any. */
+  mailbox?: { server: string; setAt: string; refused: boolean } | null;
+  mailboxReports: number;
   usage?: UsageReport;
   /** The runs of jobs, by job id, and the builder's requests. */
   jobs: Map<string, JobRecord>;
@@ -804,6 +810,8 @@ export interface MockHubOptions {
    * any, for tests of a runner without separate users.
    */
   secretsNeedProtection?: boolean;
+  /** The hub's operator switched mailboxes on: PUT /api/workspace/mailbox exists. */
+  mailboxes?: boolean;
   /**
    * Link hosts the hub refuses as it refuses a link that is not https (403
    * link_not_allowed, then connect-cancel), to test the runner's side of that answer.
@@ -843,7 +851,7 @@ const newConversationState = (): ConversationState => ({ queue: [], current: nul
 function newUser(id: string): UserState {
   return {
     id, shares: {}, sharedWithMe: [], snapshots: {}, problems: { draft: [], published: [] }, data: new Map(), streams: new Set(), lastSeen: null,
-    pending: new Map(), outcomes: [], events: [], uploads: [], chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
+    pending: new Map(), outcomes: [], events: [], uploads: [], mailboxReports: 0, chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
     chat: {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
@@ -1011,7 +1019,7 @@ export class MockHub {
   url = '';
 
   constructor(opts: MockHubOptions = {}) {
-    this.opts = { mode: 'server', host: '127.0.0.1', port: 0, heartbeatMs: 25_000, triggerTimeoutMs: 60_000, viewers: 0, runIdleMs: 5 * 60_000, routineTickMs: 1000, dailyLimit: 48, secretsNeedProtection: true, refuseConnectHosts: [], ...opts };
+    this.opts = { mode: 'server', host: '127.0.0.1', port: 0, heartbeatMs: 25_000, triggerTimeoutMs: 60_000, viewers: 0, runIdleMs: 5 * 60_000, routineTickMs: 1000, dailyLimit: 48, secretsNeedProtection: true, refuseConnectHosts: [], mailboxes: false, ...opts };
     this.publicOrigin = opts.publicOrigin;
     this.widgetOrigin = opts.widgetOrigin;
   }
@@ -3404,6 +3412,16 @@ export class MockHub {
       }
       if (JSON.stringify(this.secretsState(user)) !== before) this.pushEvent(user, 'secrets', {});
       this.json(res, 200, { ok: true, stored });
+      return true;
+    }
+    if (path === '/api/workspace/mailbox' && method === 'PUT' && this.opts.mailboxes) {
+      const body = (await this.body(req, 1024)) as Record<string, unknown> | null;
+      const m = body?.mailbox as Record<string, unknown> | null | undefined;
+      const fine = body && Object.keys(body).join(',') === 'mailbox' && (m === null || (m && typeof m === 'object' && Object.keys(m).sort().join(',') === 'refused,server,setAt' && typeof m.server === 'string' && isIso(m.setAt) && typeof m.refused === 'boolean'));
+      if (!fine) throw new ApiError(400, 'invalid_body', 'expected { "mailbox": { "server", "setAt", "refused" } | null } and nothing else');
+      user.mailbox = m as UserState['mailbox'];
+      user.mailboxReports += 1;
+      this.json(res, 200, { ok: true });
       return true;
     }
     if (path === '/api/workspace/secrets' && method === 'GET') {

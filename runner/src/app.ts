@@ -191,6 +191,7 @@ export async function runApp(opts: AppOptions = {}): Promise<number> {
     allowance: execDir ? { limit, filesDir: filesState === 'ready' ? filesDir : null, filesState } : undefined,
     handover,
     projects: { stateFile: path.join(config.stateDir, 'projects-slots.json'), ...(execDir ? { secretsOutRoot: path.join(execDir, 'project-out') } : {}), ...projectTestSettings(env, log) },
+    mail: { file: path.join(config.homeDir, '.board', 'mail.json'), ...mailTestSettings(env, log) },
   });
   projectGone = (user) => runner.projectServiceGone(user);
   try {
@@ -264,5 +265,26 @@ function projectTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?:
   if (env.BOARD_PROJECTS_TEST_CA?.trim()) out.ca = env.BOARD_PROJECTS_TEST_CA.trim();
   if (env.BOARD_PROJECTS_TEST_PYPI?.trim()) out.pythonIndex = env.BOARD_PROJECTS_TEST_PYPI.trim();
   if (Object.keys(out).length) log.warn('projects.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in git host' });
+  return out;
+}
+
+/**
+ * For tests only: `BOARD_MAIL_TEST_HOSTS=imap.example.org=11.22.33.10:993,...` lets the mail helper
+ * reach a stand-in server at an address the runner would not take (the packet filter still holds),
+ * `BOARD_MAIL_TEST_CA` names the stand-in's authority. From the container's environment, which only
+ * the administrator sets; never passed on (RUNNER_KEYS); the log says when they are on.
+ */
+function mailTestSettings(env: NodeJS.ProcessEnv, log: Logger): { testHosts?: Map<string, { address: string; port: number }>; ca?: string } {
+  const out: { testHosts?: Map<string, { address: string; port: number }>; ca?: string } = {};
+  const hosts = env.BOARD_MAIL_TEST_HOSTS?.trim();
+  if (hosts) {
+    out.testHosts = new Map();
+    for (const item of hosts.split(',')) {
+      const m = /^([a-z0-9.-]+)=([0-9.]+):(\d+)$/.exec(item.trim());
+      if (m) out.testHosts.set(m[1]!, { address: m[2]!, port: Number(m[3]) });
+    }
+  }
+  if (env.BOARD_MAIL_TEST_CA?.trim()) out.ca = env.BOARD_MAIL_TEST_CA.trim();
+  if (Object.keys(out).length) log.warn('mail.test-settings', { hosts: [...(out.testHosts?.keys() ?? [])].join(','), ca: Boolean(out.ca), note: 'settings for tests with a stand-in mail server' });
   return out;
 }

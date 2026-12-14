@@ -40,6 +40,7 @@ const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
+import { registerMailboxRoutes } from './mailboxes-api.ts';
 import { connectorMayData, connectorProblems, registerConnectorRoutes, tileRunInfos } from './connectors-api.ts';
 import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
@@ -180,6 +181,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerGivenFileRoutes(app, ctx);
   registerEditRoutes(app, ctx);
   registerSecretRoutes(app, ctx);
+  registerMailboxRoutes(app, ctx);
   // Connectors: the person's settings and yes, the workspace's tiles' files, the connector's own paths.
   registerConnectorRoutes(app, ctx);
   registerConnectRoutes(app, ctx);

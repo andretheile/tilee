@@ -62,11 +62,14 @@ const RUNNER_KEYS: readonly string[] = [
   'BOARD_FILES_STATE',
   'BOARD_ALLOWANCE',
   'BOARD_HUB_PLAIN_HTTP_HOST',
-  // Settings of the test suite: a runner without separate users, and a stand-in git host for projects.
+  // Settings of the test suite: a runner without separate users, a stand-in git host for projects,
   UNSEPARATED_FOR_TESTS,
   'BOARD_PROJECTS_TEST_HOSTS',
   'BOARD_PROJECTS_TEST_CA',
   'BOARD_PROJECTS_TEST_PYPI',
+  // and a stand-in mail server.
+  'BOARD_MAIL_TEST_HOSTS',
+  'BOARD_MAIL_TEST_CA',
 ];
 
 /**

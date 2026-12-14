@@ -20,7 +20,9 @@
 // routine of the widget whose script or job the caller belongs to, naming that widget itself. And
 // two for the kept originals: POST /runner/files/keep for a script or a job (the copy is read as the caller's
 // own user, never the runner's), GET /runner/files/kept for every caller it can place (a page of the
-// list of kept originals, from their ledger).
+// list of kept originals, from their ledger). And two for mail (mail.ts): POST /runner/mail for the
+// commands of an assistant or routine run at a web level that opens no page, GET
+// /runner/connections for every run, what is connected and whether that run may read it.
 //
 // Node cannot ask a socket who is at its other end, so a small front (board_exec.py front, as the
 // runner) accepts each connection, reads the peer's user id, process id, session and chain of
@@ -37,6 +39,7 @@ import { Duplex } from 'node:stream';
 import type { AgentName } from './agents/types.ts';
 import { AGENT_USER, EXEC_SCRIPT, pythonCommand, type UserIds } from './exec.ts';
 import { HubUnreachable, type HubClient } from './hub.ts';
+import type { InternetLevel } from './internet.ts';
 import { WIDGET_NAME } from './limits.ts';
 import { PACKAGE_LOCK_MAX_BYTES } from '@tilee/rules/project-request';
 import { runMayAsk } from './run-paths.ts';
@@ -62,6 +65,11 @@ export interface RunPlace {
   /** The process ids of the run's CLI processes (one per attempt). */
   pids: readonly number[];
   token: string;
+  /**
+   * The web level the run's agent was given: `open` for a builder run, the level its CLI can keep
+   * for an assistant or routine run. Missing counts as `open`.
+   */
+  web?: InternetLevel;
 }
 
 /** What started a script's session: the scheduler (a refresh script), a connection (a connect script), or the job service (a job). */
@@ -143,6 +151,12 @@ function fileKeepRefusal(placement: Placement): string | null {
   if (placement.kind === 'run') return placement.run.mode === 'builder' ? "a builder's run" : "an assistant's or routine's run";
   return placement.reason;
 }
+
+/** The runner's own paths for `bin/board mail` and `bin/board connections`. */
+export const MAIL_PATH = '/runner/mail';
+export const CONNECTIONS_PATH = '/runner/connections';
+/** What `bin/board mail` sends is a question of a few fields. */
+const MAIL_BODY_MAX = 8 * 1024;
 
 /** The runner's own path for `bin/board file give`. */
 export const GIVE_FILE_PATH = '/runner/files/give';
@@ -322,6 +336,11 @@ interface BoardSocketOptions {
    * /runner/projects/* endpoints (`bin/board project list|add|env|update`).
    */
   projectAction?: (run: RunPlace, method: string, pathname: string, body: unknown) => Promise<SocketAnswer>;
+  /** POST /runner/mail and GET /runner/connections (mail.ts), which decide who may themselves. */
+  mail?: {
+    ask: (peer: Peer, placement: Exclude<Placement, { kind: 'refused' }>, body: string) => Promise<SocketAnswer>;
+    connections: (peer: Peer, placement: Exclude<Placement, { kind: 'refused' }>) => SocketAnswer;
+  };
   log: Logger;
   python?: string;
   script?: string;
@@ -521,7 +540,9 @@ export class BoardSocket {
     const fileKept = url.pathname === FILE_KEPT_PATH;
     const giveFile = url.pathname === GIVE_FILE_PATH;
     const dbEnsure = url.pathname === DB_ENSURE_PATH;
-    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || fileKeep || fileKept || giveFile || dbEnsure || isProjects;
+    const mailPath = url.pathname === MAIL_PATH;
+    const connectionsPath = url.pathname === CONNECTIONS_PATH;
+    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
     if (!url.pathname.startsWith('/api/') && !local) return reply(404, 'not_found', 'the runner passes on /api/ paths only');
     const placement = this.opts.decide(peer);
     const caller = placement.kind === 'run' ? `run ${placement.run.run}` : placement.kind === 'script' ? `script of ${placement.script.widget}` : 'nobody';
@@ -569,6 +590,7 @@ export class BoardSocket {
       return;
     }
     if (giveFile) return this.giveFile(req, res, peer, placement, reply);
+    if (mailPath || connectionsPath) return this.mail(req, res, peer, placement, mailPath, reply);
     if (dbEnsure) {
       // A builder run, script or job that uses the database creates it on demand;
       // an assistant or routine run only reads and does not create an empty database.
@@ -672,6 +694,47 @@ export class BoardSocket {
       this.opts.log.warn('socket.forward-failed', { caller, path: url.pathname.slice(0, 120), error: errorText(error) });
       reply(502, unreachable ? 'hub_unreachable' : 'forward_failed', unreachable ? 'The runner cannot reach the hub right now.' : 'The runner could not pass the request on.');
     }
+  }
+
+  /** `bin/board mail` and `bin/board connections`: the body read bounded, the answer mail.ts's own. */
+  private async mail(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    peer: Peer,
+    placement: Exclude<Placement, { kind: 'refused' }>,
+    asking: boolean,
+    reply: (status: number, code: string, message: string) => void,
+  ): Promise<void> {
+    const mail = this.opts.mail;
+    if (!mail) {
+      req.resume();
+      return reply(404, 'not_found', 'This runner keeps no mail.');
+    }
+    if (req.method !== (asking ? 'POST' : 'GET')) {
+      req.resume();
+      return reply(405, 'method_not_allowed', asking ? 'POST only' : 'GET only');
+    }
+    let answer: SocketAnswer;
+    if (asking) {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      try {
+        for await (const chunk of req) {
+          size += (chunk as Buffer).length;
+          if (size > MAIL_BODY_MAX) return reply(413, 'too_large', 'a mail question is far smaller than this');
+          chunks.push(chunk as Buffer);
+        }
+      } catch {
+        return reply(400, 'invalid_body', 'the request could not be read');
+      }
+      answer = await mail.ask(peer, placement, Buffer.concat(chunks).toString('utf8'));
+    } else {
+      req.resume();
+      answer = mail.connections(peer, placement);
+    }
+    if (res.destroyed) return;
+    res.writeHead(answer.status, { 'content-type': answer.contentType ?? 'application/json' });
+    res.end(answer.body);
   }
 
   /**

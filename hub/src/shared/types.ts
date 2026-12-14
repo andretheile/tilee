@@ -763,6 +763,44 @@ export interface WorkspaceSecretsResponse {
   connectors: { name: string; secrets: { name: string }[]; wanted: WantedSecret[] }[];
 }
 
+// --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
+
+/**
+ * A server's name as a mailbox takes it: a host name with a letter in its last part, in lower case
+ * (no address, no wildcard, no port: the port is 993 with TLS). The runner checks the same.
+ */
+export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The mailbox as the hub keeps it: never the user name or the password. */
+export interface MailboxInfo {
+  server: string;
+  /** When the runner took it. */
+  setAt: string;
+  /** The server refused the user name or the password at the last "Test" or at an agent's use. */
+  refused: boolean;
+}
+
+/** `GET /api/mailbox` */
+export interface MailboxResponse {
+  /** The workspace may be given a mailbox: it runs with separate users (as for secrets). */
+  available: boolean;
+  /** Null while `available` is true. */
+  reason: SecretsUnavailable | null;
+  mailbox: MailboxInfo | null;
+  /** The runner's key, made when it started; null while it is offline or has not reported. */
+  publicKey: PublicJwk | null;
+  workspace: WorkspaceStatus;
+}
+
+/** What `PUT /api/mailbox`, `POST /api/mailbox/test` and `DELETE /api/mailbox` answer: the runner's word, and the mailbox as kept now. */
+export interface MailboxAnswer {
+  ok: boolean;
+  /** The runner's sentence (empty for a plain yes), with its code when it gave one. */
+  message: string;
+  messageSaid?: Said;
+  mailbox: MailboxInfo | null;
+}
+
 // --- connectors (server mode) -----------------------------------------------------------------
 
 /**
@@ -1742,6 +1780,8 @@ export interface SigninOptions {
   telegram?: true;
   /** There, and true, only where PAGES is on. */
   pages?: true;
+  /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
+  mailboxes?: true;
   /** There, and true, only where the server proposes tiles to the gallery through its account there. */
   galleryProposals?: true;
   /**
@@ -2030,6 +2070,10 @@ export type TriggerType =
   | 'resume'
   | 'secret-set'
   | 'secret-delete'
+  // The mailbox: taken (its sign-in sealed for the runner), tried once, forgotten.
+  | 'mail-set'
+  | 'mail-test'
+  | 'mail-delete'
   | 'connect-start'
   | 'connect-code'
   | 'connect-cancel'
@@ -3528,6 +3572,8 @@ export type HubEvent =
   | { event: 'page'; data: Record<string, never> }
   /** The runner's report of its secrets changed: names, times, or its key. */
   | { event: 'secrets'; data: Record<string, never> }
+  /** The mailbox the hub keeps changed (connected, tried, refused, forgotten): GET /api/mailbox again. */
+  | { event: 'mailbox'; data: Record<string, never> }
   /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
   | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */

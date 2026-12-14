@@ -99,7 +99,7 @@ HOME_USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode',
 # Homes of users that earlier images had (`cursor`, the Cursor CLI's): an archive made then may hold
 # one; it is taken as checked and left out of the volume.
 GONE_HOME_USERS = ('cursor',)
-FORBIDDEN_HOME = ('runner/.board/workspace-token',)
+FORBIDDEN_HOME = ('runner/.board/workspace-token', 'runner/.board/mail.json')
 
 
 class Refused(Exception):

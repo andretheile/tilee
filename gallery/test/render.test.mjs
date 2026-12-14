@@ -17,6 +17,7 @@ import {
   listStarters,
   loadStarter,
   renderPage,
+  renderScript,
   renderStarter,
   resolveDates,
   shiftDate,
@@ -141,7 +142,7 @@ describe('dates in an example', () => {
 
 const MANIFEST = { version: 3, size: { w: 4, h: 3 }, dataVersion: 2, tags: ['money'], en: { title: 'Budget', description: 'Money left this month' }, de: { title: 'Budget', description: 'Was diesen Monat übrig ist' } };
 
-function writeStarter(dir, name, { manifest = MANIFEST, html = '<p>{{t.a}}</p><script>const T = /*STRINGS*/{};</script>', str = strings({ a: 'A' }, { a: 'Ä' }), example = { n: 1 }, script } = {}) {
+function writeStarter(dir, name, { manifest = MANIFEST, html = '<p>{{t.a}}</p><script>const T = /*STRINGS*/{};</script>', str = strings({ a: 'A' }, { a: 'Ä' }), example = { n: 1 }, script, connect } = {}) {
   const folder = path.join(dir, name);
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, 'starter.json'), JSON.stringify(manifest));
@@ -149,6 +150,7 @@ function writeStarter(dir, name, { manifest = MANIFEST, html = '<p>{{t.a}}</p><s
   fs.writeFileSync(path.join(folder, 'strings.json'), JSON.stringify(str));
   for (const lang of LANGUAGES) fs.writeFileSync(path.join(folder, `example.${lang}.json`), JSON.stringify(example));
   if (script) fs.writeFileSync(path.join(folder, 'refresh.mjs'), script);
+  if (connect) fs.writeFileSync(path.join(folder, 'connect.mjs'), connect);
   return folder;
 }
 
@@ -183,6 +185,38 @@ describe('a starter\'s files', () => {
     }
   });
 
+  it('carries a script\'s secrets, its connect command and set-up steps into the widget.json, and the taker\'s language into the script', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-'));
+    try {
+      const manifest = {
+        ...MANIFEST,
+        refresh: { command: './refresh.mjs', every: '30m', secrets: ['FEED_ADDRESS'] },
+        connect: { command: './connect.mjs' },
+        setup: [{ id: 'add', does: 'connect' }],
+        en: { ...MANIFEST.en, connect: 'Add a feed', steps: { add: 'Add your feed' } },
+        de: { ...MANIFEST.de, connect: 'Feed hinzufügen', steps: { add: 'Deinen Feed hinzufügen' } },
+      };
+      writeStarter(dir, 'budget', { manifest, script: "#!/usr/bin/env node\nconst LANG = /*LANGUAGE*/'en';\n", connect: "#!/usr/bin/env node\nimport './refresh.mjs';\n" });
+      const json = starterWidgetJson('budget', 'de', { dir, appName: 'Example' });
+      assert.deepEqual(json.refresh, { command: './refresh.mjs', every: '30m', secrets: ['FEED_ADDRESS'] });
+      assert.deepEqual(json.connect, { command: './connect.mjs', title: 'Feed hinzufügen' });
+      assert.deepEqual(json.setup, [{ id: 'add', title: 'Deinen Feed hinzufügen', does: 'connect' }]);
+      const problems = [];
+      assert.ok(validateManifest(json, 'widgets/budget/widget.json', problems));
+      assert.deepEqual(problems.map((p) => `${p.level}: ${p.message}`), []);
+
+      const take = takeStarter('budget', 'de', { dir, today: '2026-11-27' });
+      assert.deepEqual(take.files.map((f) => [f.path, f.executable]), [['index.html', false], ['widget.json', false], ['refresh.mjs', true], ['connect.mjs', true]]);
+      assert.equal(take.files[2].content, "#!/usr/bin/env node\nconst LANG = /*LANGUAGE*/'de';\n");
+      assert.equal(renderScript("x = /*LANGUAGE*/'en'", 'en'), "x = /*LANGUAGE*/'en'");
+
+      writeStarter(dir, 'twice', { manifest, script: '#!/usr/bin/env node\n', connect: "/*LANGUAGE*/'en'; /*LANGUAGE*/'en';\n" });
+      assert.throws(() => loadStarter('twice', { dir }), fault('invalid_script', /once/));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a starter.json with a wrong value or an unknown field', () => {
     const bad = (change, pattern) => assert.throws(() => checkStarterJson({ ...MANIFEST, ...change }), fault('invalid_starter', pattern));
     bad({ version: 0 }, /version/);
@@ -194,6 +228,13 @@ describe('a starter\'s files', () => {
     bad({ en: { title: '', description: 'x' } }, /"en"\.title/);
     bad({ de: { title: 'x'.repeat(81), description: 'x' } }, /"de"\.title/);
     bad({ colour: 'red' }, /unknown field "colour"/);
+    const refresh = { command: './refresh.mjs', every: '1h' };
+    bad({ refresh: { ...refresh, secrets: ['lower'] } }, /refresh/);
+    bad({ refresh: { ...refresh, command: './calendar.mjs' } }, /refresh\.<ext>/);
+    bad({ connect: { command: './refresh.mjs' }, en: { ...MANIFEST.en, connect: 'Add' }, de: { ...MANIFEST.de, connect: 'Add' } }, /connect\.<ext>/);
+    bad({ refresh, connect: { command: './connect.mjs' } }, /"en" must be/);
+    bad({ refresh, setup: [{ id: 'key', does: 'secret:KEY' }], en: { ...MANIFEST.en, steps: { key: 'Key' } }, de: { ...MANIFEST.de, steps: { key: 'Key' } } }, /declared secret/);
+    bad({ refresh: { ...refresh, secrets: ['KEY'] }, setup: [{ id: 'key', does: 'secret:KEY' }], en: { ...MANIFEST.en, steps: { key: 'Key' } }, de: { ...MANIFEST.de, steps: {} } }, /steps/);
   });
 
   it('says plainly which starter or file is missing', (t) => {

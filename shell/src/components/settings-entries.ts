@@ -92,6 +92,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.'),
     words: () => t('token key API#search'),
   },
+  // Where the server offers it: the mailbox the assistant reads in the workspace.
+  mailbox: {
+    heading: 'data',
+    icon: MailIcon,
+    lead: () => t('Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.'),
+    words: () => t('mail inbox IMAP Gmail calendar#search'),
+  },
   database: {
     heading: 'data',
     icon: DatabaseIcon,
@@ -220,6 +227,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'routines',
   'channels',
   'secrets',
+  'mailbox',
   'database',
   'projects',
   'sources',
@@ -267,6 +275,9 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     routines: true,
     channels: true,
     secrets: true,
+    // Where the server offers it, for an account whose workspace is a container; the person's own, not
+    // while acting for a page account, whose workspace every manager's assistant reads.
+    mailbox: state.mailOptions?.mailboxes === true && (state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo') && !state.actor,
     database: true,
     // Only for an account whose workspace is a container.
     projects: state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo',
