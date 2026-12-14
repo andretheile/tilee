@@ -22,7 +22,7 @@ const MAX_WARNINGS = 5;
  * or `>`, so every character is read by one try at most (a `>` inside a quoted value ends it early,
  * which is good enough for a warning).
  */
-const TAG = /<!--[\s\S]*?(?:-->|$)|<![^<>]*>?|<\/?([a-zA-Z][a-zA-Z0-9-]*)([^<>]*)>?/g;
+const TAG_SOURCE = /<!--[\s\S]*?(?:-->|$)|<![^<>]*>?|<\/?([a-zA-Z][a-zA-Z0-9-]*)([^<>]*)>?/;
 const CLASS = /(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 const TYPE = /(?:^|\s)type\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 const ROLE_IMG = /(?:^|\s)role\s*=\s*["']?img\b/i;
@@ -49,7 +49,8 @@ export function readCover(html: string): { outside: { element: string; line: num
     for (let i = at; i < to; i++) if (html.charCodeAt(i) === 10) line++;
     at = to;
   };
-  TAG.lastIndex = 0;
+  // Its own regular expression: `lastIndex` is this call's.
+  const TAG = new RegExp(TAG_SOURCE.source, 'g');
   let m: RegExpExecArray | null;
   while ((m = TAG.exec(html))) {
     if (m[0].length === 0) {
