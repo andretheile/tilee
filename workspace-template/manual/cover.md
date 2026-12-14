@@ -20,7 +20,7 @@ One lead figure or line, at most three items, at most one kind of action (tick a
 A frame at most 100 px high shows one line: the lead figure and what it is about, ending in an ellipsis, with nothing to press. Every page needs this form:
 
 ```css
-.line { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line { display: none; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* flex: none, or the body's padding squeezes it */
 @media (max-height: 100px) {
   body { justify-content: center; }
   .list, .more { display: none; }

@@ -20,7 +20,7 @@
   .renew .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .expired .chip { background: var(--board-danger); color: var(--board-surface); }
   /* The smallest tile: one short sentence, with a dot in the state's colour. */
-  .tiny { display: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny { display: none; flex: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: var(--board-success); }
   .tiny.renew::before { background: var(--board-warning); }
   .tiny.expired::before { background: var(--board-danger); }

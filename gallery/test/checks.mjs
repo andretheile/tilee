@@ -172,7 +172,20 @@ export function oneLineProblemsInPage() {
     if (!node.textContent.trim() || !el || el.closest('script, style, template') || !shown(el)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
-    for (const r of range.getClientRects()) if (r.width > 1.5 && r.height > 1.5) lines.push({ text: node.textContent.trim().slice(0, 30), top: r.top, bottom: r.bottom });
+    for (const r of range.getClientRects()) {
+      if (!(r.width > 1.5 && r.height > 1.5)) continue;
+      // Shown in full height: no box that clips its overflow (an ellipsis's box squeezed by the
+      // frame, say) cuts the line at its top or its foot, and the frame does not either.
+      let clipped = r.top < -1 || r.bottom > innerHeight + 1;
+      for (let e = el; e && e !== document.documentElement && !clipped; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowY === 'visible' && cs.overflowX === 'visible') continue;
+        const box = e.getBoundingClientRect();
+        if (r.top < box.top - 1 || r.bottom > box.bottom + 1) clipped = true;
+      }
+      if (clipped) problems.push(`cut at its top or foot: "${node.textContent.trim().slice(0, 30)}"`);
+      else lines.push({ text: node.textContent.trim().slice(0, 30), top: r.top, bottom: r.bottom });
+    }
   }
   if (!lines.length) problems.push('shows no text');
   const top = Math.max(...lines.map((l) => l.top));
