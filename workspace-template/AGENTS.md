@@ -67,7 +67,7 @@ Before you build a new widget, and only then (not for a change to a widget, a qu
 ```
 
 ```json
-{ "version": 1, "title": "My widget", "description": "What it shows", "size": { "w": 4, "h": 3 }, "dataVersion": 1 }
+{ "version": 1, "title": "My widget", "description": "What it shows", "size": { "w": 3, "h": 3 }, "dataVersion": 1 }
 ```
 
 `title` is required. `size` is the default tile size in grid units and is used in the Now zone. When you change the data shape, raise `dataVersion` and rewrite the stored data in the same step. Add `refresh` only with a refresh script (below).
@@ -111,13 +111,14 @@ Every widget gets a base under its own styles, which always win. Use it; write C
 | Colours | `--board-bg`, `--board-surface`, `--board-fg`, `--board-muted`, `--board-border`, `--board-accent`, `--board-accent-fg` (on accent), `--board-danger`, `--board-warning`, `--board-success` |
 | Type | the body at 13px in the board's font, tabular figures; `--t-xs` 11, `--t-s` 12, `--t-m` 13, `--t-l` 14, `--t-xl` 18 px, `--t-2xl` the lead figure |
 | Space | `--board-gap` (padding), `--t-gap-s` 6, `--t-gap` 10 px, `--t-radius` (corners) |
-| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot) |
+| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot), `t-cover`, `t-detail` |
 
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
 - Adapt to tiles from about 200x88 px to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
 - Lead with the most important number or line, large; short labels; one accent.
+- At rest a tile is a cover: its lead figure or line, at most three items, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`; the person opens the tile to use them. Sizes: 3x2 a figure, 3x3 a short list, 6x4 a chart. Read `manual/cover.md` before you write or reshape a widget's page.
 - `null` data shows a calm empty state of what will appear; missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
 - Charts: inline SVG coloured with the variables (see `widgets/weather`) or a library from a CDN below; label only the values that matter.
@@ -187,7 +188,7 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` (`bi
 { "version": 1, "title": "My board", "pinned": [{ "widget": "todo", "x": 0, "y": 0, "w": 4, "h": 3 }] }
 ```
 
-- `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap. Rough sizes: 3x2 a single number, 4x3 a list or small chart, 6x4 a large chart, 12 wide a full page.
+- `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap.
 - Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or a main tile's `subTiles`, `page.pinned` and the Now zone; delete its folder only when the user asks you to delete it.
 - A tile may hold sub-tiles (`subTiles`). Read `manual/layout.md` before you bundle tiles or change or remove such a tile.
 - `"page": { "pinned": [...] }`, when present, is the arrangement of the user's public page, set on the board page. Keep it as it is; who sees a widget there is the user's choice, not the file's.
