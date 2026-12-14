@@ -32,7 +32,7 @@ test('a starter is taken: the first free name, its tile, its commit, and its exa
   expect(Object.keys(runner.head!.files).filter((p) => p.startsWith('widgets/weather-2/')).sort()).toEqual(['widgets/weather-2/index.html', 'widgets/weather-2/refresh.mjs', 'widgets/weather-2/widget.json']);
   await expect.poll(async () => (await api(page, 'GET', '/api/data/weather-2')).body?.data ?? null).not.toBeNull();
   const board = await api(page, 'GET', '/api/board');
-  expect(board.body.widgets['weather-2'].manifest.from).toEqual({ entry: 'st_weather', version: 1, by: expect.any(String) });
+  expect(board.body.widgets['weather-2'].manifest.from).toEqual({ entry: 'st_weather', version: 1, by: expect.any(String), hash: expect.stringMatching(/^[0-9a-f]{64}$/), lang: 'en' });
   expect(board.body.board.pinned.map((t: { widget: string }) => t.widget)).toContain('weather-2');
 });
 
