@@ -43,7 +43,7 @@ describe('bin/board routine, with a hub that asks the user to allow routines', (
     expect(add.status).toBe(0);
     expect(add.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily 07:00\.$/m); // no next run: it waits
     expect(add.stdout).toContain('It is a proposal: it does not run until the user allows it on the board page');
-    expect(add.stdout).toContain('Tell the user in your answer that they have to allow it.');
+    expect(add.stdout).toContain('The board shows it as a card under your answer');
     const id = user().routines[0]!.id;
     expect(user().routines[0]!.approved).toBe(false);
 

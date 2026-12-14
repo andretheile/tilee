@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { INTERNET_LEVEL_TEXT } from '../../hub/src/shared/types.ts';
 import { checkSteps, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, test, type UserOptions, type World } from '../support/server.ts';
-import { openAgents, openSetting } from '../support/menu.ts';
+import { agentChecks, openAgents, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -295,7 +295,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
     },
   });
   let agents = await openAgents(page);
-  let section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+  let section = await agentChecks(agents, 'claude');
   await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it keeps to searching in assistant and routine runs: not checked yet.');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
@@ -327,7 +327,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
   await expect(dialog.locator('.internet-kind[data-kind="assistant"] .model-status')).toHaveText('Saved.');
   await dialog.getByRole('button', { name: 'Done' }).click();
   agents = await openAgents(page);
-  section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+  section = await agentChecks(agents, 'claude');
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'unconfirmed');
   await expect(section.locator('[data-point="network"] .separation-text')).toHaveText('Whether it can reach the internet in assistant and routine runs: not checked yet.');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
@@ -335,7 +335,7 @@ test('Check follows the assistant\'s level: a page off the list refused, a searc
 
   // Any page: the user's choice, a fact neither green nor red, without a check; the page follows at once.
   agents = await openAgents(page);
-  section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+  section = await agentChecks(agents, 'claude');
   expect(await apiCall(page, server, 'PUT', '/api/agents/models', { internet: { assistant: 'open' } })).toBe(200);
   const network = section.locator('[data-point="network"]');
   await expect(network).toHaveAttribute('data-state', 'open');

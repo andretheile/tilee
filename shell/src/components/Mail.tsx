@@ -98,12 +98,16 @@ export function knownAppName(): string {
   return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
 }
 
+/** Fewer boards left than this, and the pages say how many. */
+const FEW_BOARDS_LEFT = 20;
+
 /**
- * How many boards are left on a server open to anyone, where the sign-in
- * page offers "Create a board" and on the sign-up's first screen. Information, not an advertisement.
+ * How many boards are left on a server open to anyone, where the sign-in page offers "Create a board"
+ * and on the sign-up's first screen: only when few are, as information for someone who is about to
+ * make one; null otherwise.
  */
-export function boardsLeft(n: number): string {
-  return t('{n} board is left on this server.|{n} boards are left on this server.', { n });
+export function boardsLeft(n: number | null): string | null {
+  return n !== null && n < FEW_BOARDS_LEFT ? t('{n} board is left on this server.|{n} boards are left on this server.', { n }) : null;
 }
 
 /** The same with none left: the sign-in page, the sign-up page, and a sign-up refused for lack of room (`accounts_full`). */
@@ -521,7 +525,8 @@ export function SignupPage({ client }: { client: BoardClient }) {
       );
     }
     const start = app ? t('Start with your e-mail address to create your board on {app}.', { app }) : null;
-    const left = options.accountsLeft === null ? null : <span data-testid="accounts-left">{boardsLeft(options.accountsLeft)}</span>;
+    const few = boardsLeft(options.accountsLeft);
+    const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
       <AuthLayout title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
         {above}

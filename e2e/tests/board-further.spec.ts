@@ -1,5 +1,5 @@
 // In the browser: a routine that an agent renamed
-// shows as waiting, with what changed; the account menu says how much of the limit the
+// shows as waiting, with what changed; the settings say, near the limit, how much of it the
 // widgets' data takes; and a page or a public link whose stream was cut connects again and
 // loads what changed meanwhile, as the board does. The gesture before a write, in the browser, is in
 // gestures.spec.ts.
@@ -50,12 +50,23 @@ test('a routine an agent renamed after the user allowed it shows as waiting, wit
   await expect(row.getByTestId('routine-changes')).toHaveCount(0);
 });
 
-test('the account menu says how much of its limit the widgets\' data takes', async ({ world }) => {
+test('the settings say how much of its limit the tiles\' data takes only near the limit, from 80 %', async ({ world }) => {
   const { runner, page } = await world.user('sto', { name: 'Ada Example' });
   await runner.putData('echo', { text: 'x'.repeat(300_000) });
   await page.goto('/');
   await openSettings(page);
-  await expect(page.getByTestId('storage')).toHaveText('Tile data: 0.3 MB of 200 MB');
+  await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible();
+  await expect(page.getByTestId('storage')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Near the limit: the hub's answer, made larger on its way.
+  await page.route('**/api/me/storage', async (route) => {
+    const answer = (await (await route.fetch()).json()) as { used: number; limit: number };
+    await route.fulfill({ json: { ...answer, used: Math.ceil(answer.limit * 0.8) } });
+  });
+  await page.reload();
+  await openSettings(page);
+  await expect(page.getByTestId('storage')).toHaveText('Tile data: 160 MB of 200 MB');
 });
 
 test('a page and a public link whose stream was cut connect again and load what changed meanwhile', async ({ browser }) => {

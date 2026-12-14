@@ -21,9 +21,9 @@ import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, us
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { LoginExpiryNotice } from './Agents.tsx';
-import { ArrangeBar, ArrangeButton, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
+import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { useChatDock } from './Chat.tsx';
-import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, UnpublishedIndicator, WakeNotice } from './Chrome.tsx';
+import { boardTitle, EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, WakeNotice } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { nudgeDismissed } from './Mail.tsx';
@@ -35,12 +35,14 @@ import { TermsNotice } from './Terms.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile } from './Tile.tsx';
 import {
+  ArrangeIcon,
   BackIcon,
   BoardMark,
   CheckIcon,
   ChevronRightIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  EyeIcon,
   LayersIcon,
   PencilIcon,
   SpinnerIcon,
@@ -166,13 +168,17 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
-  const { title, now, pinned } = board.board;
+  const { now, pinned } = board.board;
+  const title = boardTitle(board.board.title);
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
-  // While the workspace is not ready, the board says so in place of the tiles; a board on the hub has
-  // no workspace to wait for, also after a request for one that ended without it.
+  // While the workspace is not ready, a board without tiles says so in their place, unless the First steps
+  // card says it; a board on the hub has no workspace to wait for, also after a request for one that
+  // ended without it.
   const notReady = server && state.onboarding !== null && state.onboarding.workspace.state !== 'ready' && state.workspaceMode !== 'hub';
+  // A workspace that could not be made: the hub's sentence.
+  const madeFailure = state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null;
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
   const sharing = useSharing(board, state, client, pagesOn ? () => openSettings('page') : undefined);
@@ -228,6 +234,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     eligible: server && !published && state.actor === null && !arranging && !groupEntry,
     onAsked: uncoverFirstSteps,
   });
+  // Said in one place: the card, a board without tiles, or the bar.
+  const waitShown = notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
@@ -308,32 +316,17 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             {!allCollapsed && <Today />}
           </>
         }
-        states={
-          <>
-            {server && !published && board.hasUnpublishedChanges && <UnpublishedIndicator onShowPublished={() => client.setView('published')} />}
-            <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
-          </>
-        }
-        actions={
-          !empty && (
-            <button
-              type="button"
-              className="button collapse-all-button"
-              aria-label={collapseLabel}
-              aria-pressed={folded.allCollapsed}
-              disabled={arranging}
-              title={folded.allCollapsed ? t('Expand all tiles') : t('Collapse all tiles into title bars')}
-              onClick={() => folded.setAll(!folded.allCollapsed)}
-            >
-              {collapseIcon}
-              <span>{collapseLabel}</span>
-            </button>
-          )
-        }
-        tail={canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
-        more={!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []}
+        states={<ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />}
+        more={[
+          ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
+        ]}
+        moreAfter={[
+          ...(!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+        ]}
         onSettings={() => openSettings()}
         nudge={nudge}
+        makingSaid={firstSteps.shown || waitShown}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
       >
         {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
@@ -409,8 +402,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             }}
           />
         )}
-        {notReady && !arranging ? (
-          <WorkspaceWait message={state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null} />
+        {waitShown ? (
+          <WorkspaceWait message={madeFailure} />
         ) : groupEntry ? (
           <SubBoardView
             key={groupEntry.widget}

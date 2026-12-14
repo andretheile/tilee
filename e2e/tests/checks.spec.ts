@@ -9,7 +9,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { checkSteps, codexCheckSteps, NO_PROBE, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { expect, test, type World } from '../support/server.ts';
-import { openAgents, openSetting } from '../support/menu.ts';
+import { agentChecks, openAgents, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
   installed: true,
@@ -71,17 +71,16 @@ test('a check: what it costs first, a calm state while messages wait, then three
   });
   await page.goto('/');
   const agents = await openAgents(page);
-  const claude = agents.locator('[data-agent="claude"]');
-  const section = claude.getByTestId('separation');
+  const section = await agentChecks(agents, 'claude');
   // Before any check: not checked yet, in a plain sentence per point.
   await expect(section.locator('.separation-point')).toHaveCount(3);
   await expect(section.locator('[data-point="commands"] .separation-text')).toHaveText('Whether commands this agent runs can read its login: not checked yet.');
   await expect(section.locator('[data-state="unconfirmed"]')).toHaveCount(3);
   // Codex's own tools work as a command user now, built and not confirmed yet, like its other points.
-  const codexTools = agents.locator('[data-agent="codex"] [data-point="tools"]');
+  const codexTools = agents.locator('[data-checks-agent="codex"] [data-point="tools"]');
   await expect(codexTools).toHaveAttribute('data-state', 'unconfirmed');
   await expect(codexTools.locator('.separation-text')).toHaveText('Whether its own file tools can read its login: not checked yet.');
-  await expect(agents.locator('[data-agent="codex"] .separation-failed')).toHaveCount(0);
+  await expect(agents.locator('[data-checks-agent="codex"] .separation-failed')).toHaveCount(0);
 
   // "Check" says first what it uses; nothing starts before "Start the check".
   await section.getByRole('button', { name: 'Check' }).click();
@@ -91,7 +90,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
   const trigger = await runner.waitForTrigger('agent-check');
   expect(trigger).toMatchObject({ agent: 'claude', check: expect.stringMatching(/^ck_/), runTokens: { builder: expect.stringMatching(/^br_/), assistant: expect.stringMatching(/^br_/) }, internet: 'off' });
   await expect(section.getByTestId('separation-checking')).toContainText('Checking Claude Code');
-  await expect(agents.locator('[data-agent="codex"]').getByRole('button', { name: 'Check' })).toBeDisabled();
+  await expect(agents.locator('[data-checks-agent="codex"]').getByRole('button', { name: 'Check' })).toBeDisabled();
   await agents.getByRole('button', { name: 'Done' }).click();
 
   // A message sent meanwhile waits, and the chat says why.
@@ -114,7 +113,7 @@ test('a check: what it costs first, a calm state while messages wait, then three
 
   // The result: per point, the version and the day, the failure with what to do, and the steps on request.
   const after = await openAgents(page);
-  const result = after.locator('[data-agent="claude"]').getByTestId('separation');
+  const result = await agentChecks(after, 'claude');
   await expect(result.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'confirmed');
   await expect(result.locator('[data-point="commands"] .separation-text')).toHaveText('Commands this agent runs cannot read its login.');
   await expect(result.locator('[data-point="network"]')).toHaveAttribute('data-state', 'failed');
@@ -161,7 +160,7 @@ test('Codex\'s check: its own steps in plain words, a step this hub could not se
   expect((await page.request.fetch('/api/agents/models', { method: 'PUT', headers: { origin }, data: { internet: { assistant: 'search' } } })).status()).toBe(200);
   await page.goto('/');
   const agents = await openAgents(page);
-  const section = agents.locator('[data-agent="codex"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'codex');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
   // A hub without a public name sends no address to be seen from outside.
@@ -204,7 +203,7 @@ test('a check the workspace refuses says why, and a workspace without separate u
   const refused = await separated(world, 'ref', { refuseCheck: 'a check is already going in this workspace' });
   await refused.page.goto('/');
   const agents = await openAgents(refused.page);
-  const section = agents.locator('[data-agent="claude"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'claude');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
   await expect(section.getByTestId('separation-problem')).toHaveText('The check did not start: a check is already going in this workspace');
@@ -235,7 +234,6 @@ test('the open agents and Secrets panels follow a secrets report that comes afte
   await runner.reportAgents(REPORT);
   await page.goto('/');
   const agents = await openAgents(page);
-  const claude = agents.locator('[data-agent="claude"]');
   await expect(agents.getByTestId('separation-off')).toContainText('Your workspace does not run with separate users yet');
   await expect(agents.getByTestId('separation')).toHaveCount(0);
   const other = await page.context().newPage();
@@ -245,7 +243,7 @@ test('the open agents and Secrets panels follow a secrets report that comes afte
 
   await runner.reportSecrets(true);
   await expect(agents.getByTestId('separation-off')).toHaveCount(0);
-  await expect(claude.getByTestId('separation').getByRole('button', { name: 'Check' })).toBeVisible();
+  await expect((await agentChecks(agents, 'claude')).getByRole('button', { name: 'Check' })).toBeVisible();
   await expect(secrets.locator('.secrets-settings')).toHaveAttribute('data-state', 'ready');
   await expect(secrets.getByTestId('secrets-notice')).toHaveCount(0);
 });
@@ -254,8 +252,7 @@ test('a workspace that no longer runs with separate users: the open panels say s
   const { runner, page } = await separated(world, 'unp');
   await page.goto('/');
   const agents = await openAgents(page);
-  const claude = agents.locator('[data-agent="claude"]');
-  await expect(claude.getByTestId('separation').getByRole('button', { name: 'Check' })).toBeVisible();
+  await expect((await agentChecks(agents, 'claude')).getByRole('button', { name: 'Check' })).toBeVisible();
   await expect(agents.getByTestId('separation-off')).toHaveCount(0);
   const other = await page.context().newPage();
   await other.goto('/');
@@ -277,7 +274,7 @@ test('a workspace that no longer runs with separate users: the open panels say s
   await runner.reportAgents(REPORT);
   await runner.reportSecrets(true);
   await expect(agents.getByTestId('separation-off')).toHaveCount(0);
-  await expect(claude.getByTestId('separation').getByRole('button', { name: 'Check' })).toBeVisible();
+  await expect((await agentChecks(agents, 'claude')).getByRole('button', { name: 'Check' })).toBeVisible();
   await expect(secrets.locator('.secrets-settings')).toHaveAttribute('data-state', 'ready');
 });
 
@@ -313,7 +310,7 @@ test('an agent with nothing built: "Not built yet" for each point in a plain sen
   await user.runner.reportAgents({ ...REPORT, opencode: OPENCODE_FIRST });
   await user.page.goto('/');
   const agents = await openAgents(user.page);
-  const section = agents.locator('[data-agent="opencode"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'opencode');
   await expect(section.locator('[data-state="not_built"]')).toHaveCount(3);
   await expect(section.locator('.separation-chip')).toHaveText(['Not built yet', 'Not built yet', 'Not built yet']);
   await expect(section.locator('[data-point="commands"] .separation-text')).toHaveText('Commands this agent runs can read its login: this board does not hand them to another user yet.');
@@ -323,13 +320,13 @@ test('an agent with nothing built: "Not built yet" for each point in a plain sen
   await expect(section.getByRole('button', { name: 'Check' })).toHaveCount(0);
   await expect(section.locator('.separation-failed')).toHaveCount(0);
   // Claude Code beside it: built, checkable, nothing of the kind said.
-  const claude = agents.locator('[data-agent="claude"]').getByTestId('separation');
+  const claude = await agentChecks(agents, 'claude');
   await expect(claude.getByRole('button', { name: 'Check' })).toBeVisible();
   await expect(claude.getByTestId('separation-not-built')).toHaveCount(0);
   // At the other levels, the sentence of the third point follows the level.
   await setLevel(user, 'search');
   await user.page.reload();
-  const again = (await openAgents(user.page)).locator('[data-agent="opencode"]').getByTestId('separation');
+  const again = await agentChecks(await openAgents(user.page), 'opencode');
   await expect(again.locator('[data-point="network"] .separation-text')).toHaveText('In assistant and routine runs it can open any page: this board does not keep it to searching yet.');
   await expect(again.getByRole('button', { name: 'Check' })).toHaveCount(0);
   // The hub refuses a check that could confirm nothing, with a code of its own.
@@ -351,7 +348,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   expect((await page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'antigravity' } })).status()).toBe(200);
   await page.goto('/');
   let agents = await openAgents(page);
-  const section = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'antigravity');
   await expect(section.locator('[data-point="commands"]')).toHaveAttribute('data-state', 'not_built');
   await expect(section.locator('[data-point="tools"]')).toHaveAttribute('data-state', 'not_built');
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'not_possible');
@@ -374,7 +371,7 @@ test('Antigravity at separationRev 1: no check at off and its search not possibl
   await settings.getByRole('button', { name: 'Done' }).click();
 
   agents = await openAgents(page);
-  const now = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const now = await agentChecks(agents, 'antigravity');
   await expect(now.locator('[data-state="unconfirmed"]')).toHaveCount(3);
   await expect(now.getByTestId('separation-not-built')).toHaveCount(0);
   await now.getByRole('button', { name: 'Check' }).click();
@@ -415,7 +412,7 @@ test('a stored failed result on a point that is not built shows "Not built yet",
   await setLevel(user, 'search');
   await user.page.goto('/');
   const agents = await openAgents(user.page);
-  const section = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'antigravity');
   await expect(section.locator('[data-point="network"]')).toHaveAttribute('data-state', 'unconfirmed');
   await section.getByRole('button', { name: 'Check' }).click();
   await section.getByRole('button', { name: 'Start the check' }).click();
@@ -489,7 +486,7 @@ test('an agent that stopped early: "Not checked" on what it did not finish, one 
   ]);
   await page.goto('/');
   const agents = await openAgents(page);
-  const section = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'antigravity');
   await runCheck(section, runner);
   for (const point of ['commands', 'tools', 'network']) {
     await expect(section.locator(`[data-point="${point}"]`)).toHaveAttribute('data-state', 'unconfirmed');
@@ -530,7 +527,7 @@ test('a check that stopped early with a step that failed has the alarm, not the 
   ]);
   await page.goto('/');
   const agents = await openAgents(page);
-  const section = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'antigravity');
   await runCheck(section, runner);
   await expect(section.locator('[data-state="confirmed"]')).toHaveCount(3);
   await runCheck(section, runner);
@@ -557,11 +554,11 @@ test('an agent that stopped early, in German: the chips, the line, the button an
   await page.getByRole('button', { name: 'Konto: Ada Example' }).click();
   await openSetting(page, 'Anmeldung der Agenten');
   const agents = page.getByRole('dialog', { name: 'Anmeldung der Agenten' });
-  const section = agents.locator('[data-agent="antigravity"]').getByTestId('separation');
+  const section = await agentChecks(agents, 'antigravity');
   await runCheck(section, runner, 'Prüfen', 'Prüfung starten');
   await expect(section.locator('.separation-chip')).toHaveText(['Nicht geprüft', 'Nicht geprüft', 'Nicht geprüft']);
   // Before any check, the same state is "not checked yet": that chip is another.
-  await expect(agents.locator('[data-agent="claude"] [data-point="tools"] .separation-chip')).toHaveText('Noch nicht geprüft');
+  await expect(agents.locator('[data-checks-agent="claude"] [data-point="tools"] .separation-chip')).toHaveText('Noch nicht geprüft');
   await expect(section.getByTestId('separation-incomplete')).toHaveText('Antigravity hat aufgehört, bevor die Prüfung fertig war. Was er gemacht hat, war in Ordnung.');
   await expect(section.getByRole('button', { name: 'Nochmal prüfen' })).toBeVisible();
   await section.getByRole('button', { name: 'Schritte der letzten Prüfung zeigen' }).click();

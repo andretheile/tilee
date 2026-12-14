@@ -13,7 +13,7 @@ import { EVENT_RUNS_DEFAULT, type Routine } from '../../hub/src/shared/types.ts'
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, openSetting } from '../support/menu.ts';
+import { agentChecks, boardHistory, openSetting } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const catalog: Record<string, string> = de;
@@ -188,7 +188,7 @@ test('the agents panel in German: an agent’s state, a sign-in that fails, a ch
   await expect(claude.getByTestId('agent-detail')).toHaveText(G('The login may have ended; sign in again.'));
 
   // "Check", refused by the workspace with its reason: the hub's sentence around the runner's, in German.
-  const section = claude.getByTestId('separation');
+  const section = await agentChecks(agents, 'claude');
   await section.getByRole('button', { name: G('Check') }).click();
   await section.getByRole('button', { name: G('Start the check') }).click();
   await expect(section.getByTestId('separation-problem')).toHaveText(

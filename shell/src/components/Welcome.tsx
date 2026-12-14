@@ -27,7 +27,7 @@ import { errorSentence, type BoardClient, type ClientState, type LoginView } fro
 import { useNowUntil } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { SignInProgress, SIGN_IN_TEXT, STAY_NOTE, VENDORS } from './Agents.tsx';
-import { PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from './Foot.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, LockIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
 import { saidText } from '../i18n/said.ts';
@@ -92,6 +92,8 @@ export function WelcomePage({ board, state, client }: WelcomeProps) {
 
   return (
     <div className="onb-page">
+      {/* No account menu here: the help's "?" at the corner. */}
+      <HelpMark corner />
       <main className="onb-card" data-view={view}>
         <Stepper done={view === 'connected'} />
         {view === 'connected' && connected ? (

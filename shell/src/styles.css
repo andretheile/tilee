@@ -175,8 +175,7 @@ a {
 
 /*
  * The board's bar: its controls in one row, each as high as the others (a finger's 44 pixels on a
- * touch screen), the same gap between them, the account at the end. "More" holds, on a phone, what
- * the row has no room for (below, up to 720 pixels).
+ * touch screen), the same gap between them, the account at the end.
  */
 .board-bar {
   --bar-control: 34px;
@@ -187,37 +186,30 @@ a {
   gap: 8px;
 }
 
-.board-bar .topbar-actions :is(.button, .problems-button, .unpublished, button.ws-offline) {
+.board-bar .topbar-actions :is(.button, .problems-button, button.ws-offline) {
   height: var(--bar-control);
 }
 
 .topbar-more {
   position: relative;
-  display: none;
 }
 
 .board-bar .topbar-more-button {
+  position: relative;
   width: var(--bar-control);
   padding: 0;
 }
 
-.shared-link {
-  position: relative;
-}
-
-/* How many shared tiles are new: on the button, after its name, or at its corner where only the icon shows. */
-.bar-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
+/* Something in "More" is new: a dot at the button's corner (its name says how much). */
+.bar-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--board-accent);
-  color: var(--board-accent-fg);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  line-height: 1;
+  box-shadow: 0 0 0 2px var(--board-surface);
 }
 
 /*
@@ -353,6 +345,10 @@ a {
   font-size: var(--fs-m);
   font-weight: var(--fw-regular);
   white-space: nowrap;
+}
+
+.conn[hidden] {
+  display: none;
 }
 
 .conn-dot {
@@ -745,8 +741,9 @@ button.tile-action {
   cursor: pointer;
 }
 
+/* A tile's actions show on hover and while the keyboard's focus is in the tile; at rest the bar is its title and marks. */
 .tile:hover .tile-action,
-.tile-action:focus-visible {
+.tile:focus-within .tile-action {
   opacity: 1;
 }
 
@@ -755,10 +752,17 @@ button.tile-action {
   color: var(--board-fg);
 }
 
-/* Without hover the buttons are always there, fully visible; their size is the touch rule's (44 pixels). */
+/*
+ * Without hover the buttons are always there, fully visible; their size is the touch rule's (44 pixels).
+ * Those the tile's menu holds there too (refresh, share, open) leave the bar to it.
+ */
 @media (hover: none) {
   .tile-action {
     opacity: 1;
+  }
+
+  .tile-action-more {
+    display: none;
   }
 }
 
@@ -950,47 +954,6 @@ button.tile-action {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   white-space: nowrap;
-}
-
-.unpublished {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 4px 0 12px;
-  border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.unpublished-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--board-warning);
-  box-shadow: var(--halo-warning);
-}
-
-.unpublished-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  transition: color 0.15s;
-}
-
-.unpublished:hover .unpublished-action {
-  color: var(--board-fg);
 }
 
 .view-banner {
@@ -1288,10 +1251,6 @@ a.menu-item {
   font-size: var(--fs-s);
 }
 
-.commit-meta code {
-  font-size: var(--fs-s);
-}
-
 .commit-side {
   display: flex;
   align-items: flex-start;
@@ -1496,6 +1455,18 @@ a.menu-item {
 .tile-refresh-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/*
+ * At rest the bar does not say how current a tile is: that shows on hover and on focus within it, and
+ * is in the title's tooltip and the tile's menu. What is wrong, waits or runs stays, as its mark alone.
+ */
+.tile:not(:hover, :focus-within) .tile-refresh:is([data-state='ok'], [data-state='never']) {
+  display: none;
+}
+
+.tile:not(:hover, :focus-within) .tile-refresh-label {
+  display: none;
 }
 
 .tile-refresh[data-state='failing'] {
@@ -2016,77 +1987,42 @@ a.menu-item {
 
 /* ---------------------------------------------------------------- sharing: tiles */
 
-.shared-link,
 .gallery-link {
   text-decoration: none;
 }
 
-.shared-link svg,
 .gallery-link svg {
   color: var(--board-muted);
 }
 
-/* The audience of one of the user's own tiles. Always visible. */
+/* One of the user's own tiles is shared: a small glyph; who sees it is in its tooltip and name. */
 .share-badge {
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 5px;
-  max-width: 48%;
-  height: 22px;
-  padding: 0 8px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
+  background: transparent;
+  color: var(--board-muted);
   font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
 }
 
 button.share-badge {
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 button.share-badge:hover {
-  background: color-mix(in srgb, var(--board-accent) 20%, transparent);
+  background: var(--hover);
+  color: var(--board-fg);
 }
 
+/* Anyone with a link or the page can see it: the glyph says so in the warning's colour. */
 .share-badge[data-public] {
-  background: color-mix(in srgb, var(--board-warning) 14%, transparent);
   color: color-mix(in srgb, var(--board-warning) 78%, var(--board-fg));
-}
-
-button.share-badge[data-public]:hover {
-  background: color-mix(in srgb, var(--board-warning) 22%, transparent);
-}
-
-.share-badge svg {
-  flex: none;
-}
-
-.share-badge-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Who of the audience may change the widget's data: a pencil after each such name. */
-.share-badge-part {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.share-badge-part + .share-badge-part {
-  margin-left: 4px;
-}
-
-.share-badge-edit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
 }
 
 /*
@@ -2098,70 +2034,42 @@ button.share-badge[data-public]:hover {
   background: var(--subtle);
 }
 
+/*
+ * Someone else's tile: their initials at rest. On hover and on focus within the tile their name and
+ * whole handle show beside them; the name gives way first, and the handle may take a second line
+ * rather than be cut (.tile-shared .tile-bar wraps).
+ */
 .tile-owner {
-  /*
-   * The handle never shrinks, wraps or is pushed out. The name's column
-   * may shrink to nothing, so the pill is never narrower than its avatar and handle (min-content),
-   * which wins over its share of the bar. Only when even that does not fit beside the title does
-   * the pill move to a line of its own (.tile-shared .tile-bar wraps).
-   */
-  display: inline-grid;
+  display: inline-flex;
   flex: 0 1 auto;
-  grid-template-columns: auto minmax(0, max-content) max-content;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 6px;
-  min-width: min-content;
-  max-width: 55%;
-  padding: 0 8px 0 3px;
-  height: 22px;
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  box-shadow: inset 0 0 0 1px var(--board-border);
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 60%;
   color: var(--board-fg);
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  white-space: nowrap;
 }
 
 .tile-owner-name {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/*
- * The owner lets the user change what is in the widget; drawn by the shell,
- * like the owner. It comes after everything else in the bar, and in a tile too narrow for the title,
- * the owner and it on one line it has a row of its own below them, so that it never squeezes the
- * title or pushes the tile's buttons onto a row of their own.
- */
-.tile-can-edit-row {
-  display: flex;
-  flex: none;
-  order: 1;
-}
-
-@container (max-width: 560px) {
-  .tile-can-edit-row {
-    flex-basis: 100%;
-    margin-bottom: 7px;
-  }
-
-}
-
-.tile-can-edit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-success) 14%, transparent);
-  color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
   white-space: nowrap;
+}
+
+/* In a tile too narrow for the whole handle on one line, it takes more lines; it is never cut. */
+.tile-owner .tile-owner-handle {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tile:not(:hover, :focus-within) :is(.tile-owner-name, .tile-owner-handle) {
+  display: none;
 }
 
 .tile-shared .tile-bar {
@@ -2176,31 +2084,6 @@ button.share-badge[data-public]:hover {
   flex: 1 1 0%;
   min-height: var(--bar);
   line-height: var(--bar);
-}
-
-/* Too narrow for the avatar and the whole handle on one line (Tile.tsx): the handle alone, on its own row, whole. */
-.tile-owner[data-cramped] {
-  flex: 1 1 100%;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  min-height: 22px;
-  margin-bottom: 6px;
-  padding: 3px 8px;
-  border-radius: var(--radius-l);
-  white-space: normal;
-}
-
-.tile-owner[data-cramped] .avatar,
-.tile-owner[data-cramped] .tile-owner-name {
-  display: none;
-}
-
-.tile-owner[data-cramped] .tile-owner-handle {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .avatar-xs {
@@ -3331,13 +3214,30 @@ button.share-badge[data-public]:hover {
   font-size: var(--fs-m);
 }
 
-/* Under the agent's name, across the row: the three points, the check and its steps. */
+/* The agent page's details: each agent's version and its checks, then the way to a terminal. */
+.agents-details[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.agents-detail {
+  display: grid;
+  gap: 8px;
+}
+
+.agents-detail-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/* Under the agent's name: the three points, the check and its steps. */
 .separation {
   display: grid;
-  flex: 1 1 100%;
   gap: 8px;
   min-width: 0;
-  margin-left: 46px;
   padding-top: 10px;
   border-top: 1px dashed var(--board-border);
 }
@@ -3632,9 +3532,6 @@ button.share-badge[data-public]:hover {
 }
 
 .agent-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
@@ -5112,11 +5009,45 @@ button.share-badge[data-public]:hover {
   text-align: center;
 }
 
-.chat-model {
-  margin-top: 3px;
-  padding: 0 2px;
+/* What only some want to see: the model, a run's steps, a check's state. Small and closed. */
+.quiet-details {
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+.quiet-details > summary {
+  width: fit-content;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.quiet-details > summary:hover {
+  color: var(--board-fg);
+}
+
+.quiet-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.quiet-details > p {
+  margin: 0;
+  padding: 0 2px;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding-left: 4px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.chat-working svg {
+  flex: none;
+  color: var(--board-accent);
 }
 
 .chat-notice[data-tone='info'] {
@@ -5960,12 +5891,6 @@ button.share-badge[data-public]:hover {
   color: var(--board-fg);
   font-size: var(--fs-m);
   letter-spacing: 0;
-}
-
-@media (hover: hover) {
-  :root[data-style='calm'] .tile:focus-within .tile-action {
-    opacity: 1;
-  }
 }
 
 /* The heading's plate fits its words and starts where the tiles start; so does the way back on the pages around the board. */
@@ -7089,16 +7014,6 @@ button.share-badge[data-public]:hover {
   border: 0;
 }
 
-.arrange-button[aria-pressed='true'] {
-  border-color: transparent;
-  background: var(--board-accent);
-  color: var(--board-accent-fg);
-}
-
-.arrange-button[aria-pressed='true']:hover {
-  background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
-}
-
 .arrange-bar {
   display: grid;
   gap: 10px;
@@ -7583,11 +7498,6 @@ button.share-badge[data-public]:hover {
   gap: 8px;
 }
 
-.routine-proposal-hint {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-}
-
 /* What an agent changed since the user allowed it: before, then now. */
 .routine-proposal-changes {
   padding: 6px 8px;
@@ -7646,13 +7556,9 @@ pre.routine-change-before {
 @media (max-width: 1024px) {
   .conn-label,
   .problems-button span,
-  .shared-link span:not(.bar-count),
   .gallery-link span,
   .chat-button span:not(.chat-button-dot),
-  .arrange-button span,
-  .ws-offline-label,
-  .unpublished-label,
-  .unpublished-action-text {
+  .ws-offline-label {
     display: none;
   }
 
@@ -7660,32 +7566,16 @@ pre.routine-change-before {
     gap: 8px;
   }
 
-  /* Where only the icon shows, a button of the bar is square, and the count sits at its corner. */
-  .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
+  /* Where only the icon shows, a button of the bar is square. */
+  .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
     width: var(--bar-control);
     padding: 0;
-  }
-
-  .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
   }
 }
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(
-      .conn-label,
-      .problems-button span,
-      .shared-link span:not(.bar-count),
-      .gallery-link span,
-      .chat-button span:not(.chat-button-dot),
-      .arrange-button span,
-      .ws-offline-label,
-      .unpublished-label,
-      .unpublished-action-text
-    ) {
+  .page[data-chat-open] :is(.conn-label, .problems-button span, .gallery-link span, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
     display: none;
   }
 
@@ -7693,15 +7583,9 @@ pre.routine-change-before {
     gap: 8px;
   }
 
-  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
+  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .gallery-link) {
     width: var(--bar-control);
     padding: 0;
-  }
-
-  .page[data-chat-open] .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
   }
 }
 
@@ -7728,30 +7612,16 @@ pre.routine-change-before {
 
 /*
  * Up to 1024 pixels a tile is often narrow (a phone, or the grid's columns on a phone on its side):
- * the title keeps its room. The audience badge gives way first, down to its icon (the whole audience
- * stays in its name and tooltip), and someone else's tile keeps some of its title before the owner
- * moves to a line of its own.
+ * someone else's tile keeps some of its title before the owner's name and handle move to a line of
+ * their own, and the tile's buttons stay beside the title.
  */
 @media (max-width: 1024px) {
-  .share-badge {
-    flex: 0 1000 auto;
-    min-width: 28px;
-  }
-
   .tile-shared .tile-title {
     min-width: min(7.5em, 100%);
   }
 
-  /* When the owner needs a line of its own, the tile's buttons stay beside the title. */
   .tile-shared .tile-owner {
     order: 1;
-  }
-
-  /* In a tile as narrow as a phone, the badge is its icon: a name cut to "Pa…" says nothing. */
-  @container (max-width: 440px) {
-    .share-badge-label {
-      display: none;
-    }
   }
 }
 
@@ -7906,18 +7776,14 @@ pre.routine-change-before {
     flex-basis: 100%;
   }
 
-  .tile-owner {
-    max-width: 50%;
-  }
-
   .public-by {
     white-space: normal;
   }
 
   /*
    * The board's bar is one row of buttons at the top, the account at its end, and the board's name
-   * under it. The states (unpublished, problems, the workspace, the connection) stand at its start,
-   * the rest at its end; what does not fit in 360 pixels is in "More". It never wraps.
+   * under it. The states (problems, the workspace, the connection) stand at its start, the gallery,
+   * "More" and the account at its end. It never wraps.
    */
   .board-bar {
     column-gap: 8px;
@@ -7933,21 +7799,17 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > .conn {
-    margin-right: auto;
+  .board-bar .topbar-actions > :is(.gallery-link, .topbar-more) {
+    margin-left: auto;
+  }
+
+  .board-bar .topbar-actions > .gallery-link ~ .topbar-more {
+    margin-left: 0;
   }
 
   .board-bar .topbar-heading {
     order: 2;
     flex: 1 1 100%;
-  }
-
-  .board-bar :is(.collapse-all-button, .gallery-link) {
-    display: none;
-  }
-
-  .board-bar .topbar-more {
-    display: block;
   }
 
   /* The account is as large as the bar's other buttons. */
@@ -9825,20 +9687,10 @@ pre.routine-change-before {
   }
 
   .button,
-  .problems-button,
-  .unpublished {
+  .problems-button {
     height: 44px;
     padding: 0 16px;
     font-size: var(--fs-l);
-  }
-
-  .unpublished {
-    padding: 0 5px 0 14px;
-  }
-
-  .unpublished-action {
-    height: 34px;
-    padding: 0 11px;
   }
 
   .button-small {
@@ -9971,7 +9823,6 @@ pre.routine-change-before {
   }
 
   .tile-bar > .tile-refresh,
-  .tile-bar > .share-badge,
   .tile-bar > .tile-owner,
   .tile-bar > .tile-embed-note {
     margin-right: 6px;
@@ -9984,14 +9835,8 @@ pre.routine-change-before {
 
   button.share-badge {
     position: relative;
-    justify-content: center;
-    min-width: 44px;
-  }
-
-  button.share-badge::after {
-    content: '';
-    position: absolute;
-    inset: -11px 0;
+    width: 44px;
+    height: 44px;
   }
 
   .chat-agent {
@@ -10551,6 +10396,45 @@ pre.routine-change-before {
   text-align: center;
 }
 
+/* ---------------------------------------------------------------- the help's "?" (HelpMark) */
+
+.help-mark {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.help-mark:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  color: var(--board-accent);
+}
+
+/* On a page without a head to hold it: at its top corner, over the page. */
+.help-mark-corner {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+
+@media (pointer: coarse) {
+  /* A finger's size. */
+  .help-mark {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* ---------------------------------------------------------------- the First steps card */
 
 /* Framed as a tile is (its border, corners, surface and shadow), across the board's whole width. */
@@ -10580,6 +10464,12 @@ pre.routine-change-before {
   margin-left: auto;
 }
 
+.first-steps-count {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
 .first-steps :is(.tile-title, .first-step-title):focus {
   outline: none;
 }
@@ -10596,19 +10486,18 @@ pre.routine-change-before {
   padding: 4px 16px 16px;
 }
 
-.first-steps-lead {
+.first-steps-lead,
+.first-steps .first-steps-list {
   max-width: 72ch;
 }
 
 /*
- * A plain list: the steps side by side where there is room, one below the other on a phone, each under
- * a hairline. Its mark says its state: a check when done, the number in the accent when it is the
- * next, an outlined number when it comes later.
+ * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
+ * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
 .first-steps-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 0 24px;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10677,6 +10566,11 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
 }
 
+/* The First steps card shows the next step alone, under its count: "Next step" would say it twice. */
+.first-steps .first-step[data-next][data-state='open'] .first-step-state {
+  display: none;
+}
+
 .first-step[data-state='done'] .first-step-state {
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
 }
@@ -10718,30 +10612,10 @@ pre.routine-change-before {
   gap: 6px;
 }
 
-.first-steps-how {
-  display: grid;
-  gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--board-border);
-  font-size: var(--fs-m);
-}
-
-.first-steps-how-title {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.first-steps-how ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--board-muted);
-}
-
-.first-steps-how a {
+.first-steps-help {
   width: fit-content;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
 }
 
@@ -10809,10 +10683,6 @@ pre.routine-change-before {
 .tile-setup-lead,
 .tile-setup-foot {
   color: var(--board-muted);
-}
-
-.tile-setup .first-steps-list {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .tile-setup .first-step {
@@ -12386,12 +12256,6 @@ summary.code-file-name {
 
 /* -------------------------------------------------- Main & sub-tiles + Collapse all mode */
 
-.collapse-all-button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
-}
-
 .page[data-collapsed-all] .topbar {
   padding-top: 10px;
   padding-bottom: 10px;
@@ -12538,6 +12402,11 @@ summary.code-file-name {
 .tile-bundle-badge:hover {
   background: color-mix(in srgb, var(--board-accent) 18%, transparent);
   border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
+}
+
+/* At rest its glyph alone: how many sub-tiles shows on hover and on focus within the tile, and in its tooltip. */
+.tile:not(:hover, :focus-within) .tile-bundle-badge > span {
+  display: none;
 }
 
 /* In-place tabbed bundle mode (`subMode: 'tabs'`): the strip is the head of the tile, so that the tile
@@ -12927,20 +12796,6 @@ summary.code-file-name {
 
   .grid[data-has-collapsed] > .cell {
     margin-bottom: 0;
-  }
-}
-
-/* As the header's other buttons: up to a small laptop and on a phone on its side only the icon shows,
-   and the name stays for screen readers. */
-@media (max-width: 1024px) {
-  .collapse-all-button span {
-    display: none;
-  }
-}
-
-@media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] .collapse-all-button span {
-    display: none;
   }
 }
 

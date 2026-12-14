@@ -3,8 +3,9 @@
 // many, one and none left, in English and in German, at a phone's width. With none left
 // neither "Create a board" nor a field for an address, also on /signup opened directly, and a sign-up
 // refused for lack of room says the same sentence. A page that is open shows the new number at its
-// next look, going from the one page to the other, without a reload. With ACCOUNTS_LEFT_SHOWN=off the
-// pages say no number; servers of invited people are mail.spec.ts's and server.spec.ts's.
+// next look, going from the one page to the other, without a reload. With ACCOUNTS_LEFT_SHOWN=off, or
+// with 20 or more left, the pages say no number; servers of invited people are mail.spec.ts's and
+// server.spec.ts's.
 
 import type { Browser } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
@@ -132,6 +133,27 @@ test('with ACCOUNTS_LEFT_SHOWN=off the pages of an open server say no number', a
     await expect(page.getByLabel('Your e-mail address')).toBeVisible();
     await expect(page.locator('.auth-lead')).toHaveText('Start with your e-mail address to create your board on Example.');
     await expect(page.getByTestId('accounts-left')).toHaveCount(0);
+  } finally {
+    await context.close();
+    await mail.stop();
+  }
+});
+
+test('with 20 or more boards left the pages say no number; with 19 they do', async ({ browser }) => {
+  const mail = await startMailHub({ env: { REGISTRATION: 'open', WORKSPACE_MODE: 'byo', MAX_ACCOUNTS: '20' } });
+  const context = await newBrowserContext(browser, mail.server);
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Create a board' })).toBeVisible();
+    await expect(page.getByTestId('accounts-left')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Create a board' }).click();
+    await expect(page.locator('.auth-lead')).toHaveText('Start with your e-mail address to create your board on Example.');
+    await expect(page.getByTestId('accounts-left')).toHaveCount(0);
+
+    await opened(browser, mail, uniqueHandle('nineteen'));
+    await page.goto('/');
+    await expect(page.getByTestId('accounts-left')).toHaveText('19 boards are left on this server.');
   } finally {
     await context.close();
     await mail.stop();

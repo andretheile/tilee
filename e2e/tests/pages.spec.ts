@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { chooseInMore, openSetting } from '../support/menu.ts';
 
 /** The step before another account's widget goes on the board, as the page says it. */
 const PAGE_SENTENCE = '{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.';
@@ -65,7 +65,7 @@ test('a page shows a stranger what is on it, and a list member more', async ({ w
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
   await expect(stranger.locator('.tile-page')).toHaveCount(1);
   // Nothing of the board's own controls, and nothing else of the board.
-  await expect(stranger.locator('.arrange-button, .chat-button, .history-button, .zone-now, .account-button')).toHaveCount(0);
+  await expect(stranger.locator('.topbar-more, .chat-button, .history-button, .zone-now, .account-button')).toHaveCount(0);
   expect(await stranger.content()).not.toContain('Snapshot board');
   await expect(stranger.locator('.place-put')).toHaveCount(0);
   await expect(stranger.locator('.conn')).toHaveAttribute('data-connection', 'live');
@@ -105,7 +105,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   const dialog = alice.page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();
-  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveText('Page');
+  await expect(alice.page.locator(`${pinned('echo')} .share-badge`)).toHaveAttribute('title', /everyone who opens your page/);
   await expect(tile(stranger, 'echo')).toBeVisible();
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
 
@@ -163,7 +163,7 @@ test('the page can have an arrangement of its own, and the owner looks at it as 
   await expect(cellOf('version')).toHaveAttribute('style', /--x: 1;.*--y: 3/);
 
   // "Use the board's order" takes the page's own arrangement away.
-  await alice.page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(alice.page, 'Arrange');
   await alice.page.getByRole('radio', { name: 'Page' }).check();
   await alice.page.getByRole('button', { name: "Use the board's order" }).click();
   await alice.runner.waitForTrigger('board-edit', (t) => t.page === null);
@@ -207,7 +207,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
   await expect(tile(bob.page, 'echo').getByRole('button', { name: 'Put Echo on my board' })).toBeVisible();
 
   // From "Shared with me".
-  await board.getByRole('link', { name: /^Shared with me/ }).click();
+  await chooseInMore(board, /^Shared with me/);
   const group = board.getByRole('region', { name: 'Shared by Alice Example' });
   await group.getByRole('button', { name: 'Put Version on my board' }).click();
   await confirmPut(board);
@@ -216,7 +216,7 @@ test('a widget from a page or from "Shared with me" goes on the board and off ag
   await expect(board.locator(pinned(`@${alice.handle}/version`))).toHaveAttribute('data-state', 'ok');
 
   // The arrange tray lists what others share, under the owner's name.
-  await board.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMore(board, 'Arrange');
   await board.locator(pinned(`@${alice.handle}/version`)).locator('..').locator('.arrange-remove').click();
   const tray = board.getByLabel('Shared by Alice Example');
   await expect(tray.getByRole('button', { name: 'Put Version by Alice Example on the board' })).toBeVisible();

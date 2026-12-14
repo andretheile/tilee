@@ -385,7 +385,6 @@ export function RoutineProposal({ routine, client, titleOf = (name) => name, pla
           {busy === 'discard' ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />}
           {t('Discard')}
         </button>
-        <span className="routine-proposal-hint">{t('Discard deletes the routine.')}</span>
       </div>
       {error && (
         <p className="form-error routine-error" role="alert">
