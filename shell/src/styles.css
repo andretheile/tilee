@@ -2888,7 +2888,7 @@ button.share-badge:hover {
 }
 
 .sub-title {
-  /* A topic's title: a step below the board's title, growing with the window like it. */
+  /* The title of a page around the board: a step below the board's title, growing with the window like it. */
   font-size: clamp(20px, 1.4vw + 12px, 24px);
   font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
