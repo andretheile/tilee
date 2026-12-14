@@ -61,7 +61,7 @@ export function renderLoadTable(results) {
   for (const r of results) {
     const m = r.machine;
     const machine = `${m.cpu}, ${m.cores} cores, ${Math.round(m.memoryBytes / 2 ** 30)} GB, ${m.os}, Node ${m.node}`;
-    const seeding = r.seeding ? `${((r.seeding.storeMs + r.seeding.throughHubMs) / 1000).toFixed(0)} s, data ${mb(r.seeding.dataFolderBytes)} MB (hub.sqlite ${mb(r.seeding.hubSqliteBytes)} MB)` : '–';
+    const seeding = r.seeding ? `${((r.seeding.storeMs + r.seeding.throughHubMs + (r.seeding.shareMs ?? 0)) / 1000).toFixed(0)} s, data ${mb(r.seeding.dataFolderBytes)} MB (hub.sqlite ${mb(r.seeding.hubSqliteBytes)} MB)` : '–';
     const start = r.start?.accounts ? `${ms(median(r.start.accounts.ms))} ms (10 accounts: ${ms(median(r.start.small?.ms))} ms)` : '–';
     const ramp = r.ramp ? (r.ramp.gaveWay ? `×${r.ramp.gaveWay.factor}: ${r.ramp.gaveWay.why.join('; ')}` : `held to ×${r.ramp.ceiling}`) : '–';
     lines.push(`| ${cell(r.label)} | ${cell(machine)} | ${r.options.accounts}, ${r.options.runners}, ${r.options.pages} | ${cell(seeding)} | ${cell(start)} | ${cell(ramp)} |`);

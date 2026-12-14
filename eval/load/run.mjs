@@ -22,9 +22,9 @@ import { HubProcess, REPO, folderBytes } from './hub-process.mjs';
 import { StageMeter, sqliteBytes } from './meter.mjs';
 import { StandInPage } from './page.mjs';
 import { StandInRunner, recordedRun } from './runner.mjs';
-import { addressOf, allShared, eachLimited, seedBoards, seedShares, seedStore } from './seed.mjs';
+import { addressOf, eachLimited, seedBoards, seedShares, seedStore, shareBoards } from './seed.mjs';
 import { SleepDriver } from './sleep.mjs';
-import { Recorder, spread } from './stats.mjs';
+import { Recorder } from './stats.mjs';
 
 export const RESULT_FORMAT = 1;
 export const STAGES = ['start', 'idle', 'connected', 'active', 'ramp', 'sleep'];
@@ -47,15 +47,6 @@ function commit() {
   }
 }
 
-/**
- * The boards are uploaded through a hub restarted after every SEED_CHUNK accounts: a hub keeps the
- * data file of every account whose data it touched open (hub/src/store.ts, three file descriptors
- * each), and one hub that wrote every account's data would hold more files than a process may have
- * open on macOS (10,240) from about 3,400 accounts on. A hub in the stages touches only the files of
- * the accounts that are active.
- */
-const SEED_CHUNK = 2000;
-
 /** Seeds `count` accounts into a new data folder in `dir`; the accounts, the password, the provisioner's token and what it took. */
 async function seed(dir, count, tiles, runners, log) {
   const dataDir = path.join(dir, 'data');
@@ -64,37 +55,21 @@ async function seed(dir, count, tiles, runners, log) {
   const storeMs = performance.now() - started;
   log(`  ${count} accounts in hub.sqlite in ${(storeMs / 1000).toFixed(1)} s`);
   const hub = new HubProcess({ dir, dataDir, accounts: count, log });
-  let hubMs = 0;
-  let sharedMs = null;
-  let collectLoop = null;
-  let hubStarts = 0;
-  let lastStart = 0;
+  let hubMs;
   try {
-    for (let from = 0; from < count; from += SEED_CHUNK) {
-      if (from > 0) await hub.stop();
-      await hub.start();
-      lastStart = performance.now();
-      hubStarts += 1;
-      const chunkStarted = performance.now();
-      await seedBoards(hub.origin, seeded.accounts, { from, to: Math.min(count, from + SEED_CHUNK), tiles, runners });
-      hubMs += performance.now() - chunkStarted;
-    }
-    const sharesStarted = performance.now();
+    await hub.start();
+    const hubStarted = performance.now();
+    await seedBoards(hub.origin, seeded.accounts, { tiles, runners });
     await seedShares(hub.origin, seeded.accounts);
-    hubMs += performance.now() - sharesStarted;
-    log(`  boards, data and shares through the hub in ${(hubMs / 1000).toFixed(1)} s${hubStarts > 1 ? ` (the hub started ${hubStarts} times)` : ''}`);
-    // The hub's collector shares what the uploads marked, a minute after its start: waited for, at
-    // most ten minutes, and the main loop's delay over that time kept.
-    const from = hub.observed(0).next;
-    const until = performance.now() + 10 * 60_000;
-    while (!allShared(dataDir) && performance.now() < until) await sleep(1000);
-    if (allShared(dataDir)) sharedMs = Math.round(performance.now() - lastStart);
-    const lag = hub.observed(from).lines.flatMap((line) => line.lag);
-    collectLoop = lag.length ? spread(lag) : null;
-    log(`  ${sharedMs === null ? 'the collector had not shared every board after ten minutes' : `every board shared into the store ${(sharedMs / 1000).toFixed(0)} s after the hub's last start`}`);
+    hubMs = performance.now() - hubStarted;
+    log(`  boards, data and shares through the hub in ${(hubMs / 1000).toFixed(1)} s`);
   } finally {
     await hub.stop();
   }
+  const shareStarted = performance.now();
+  await shareBoards(dataDir);
+  const shareMs = performance.now() - shareStarted;
+  log(`  every board shared into the store in ${(shareMs / 1000).toFixed(1)} s`);
   return {
     dataDir,
     seeded,
@@ -102,9 +77,7 @@ async function seed(dir, count, tiles, runners, log) {
       accounts: count,
       storeMs: Math.round(storeMs),
       throughHubMs: Math.round(hubMs),
-      hubStarts,
-      sharedAfterStartMs: sharedMs,
-      loopUntilShared: collectLoop,
+      shareMs: Math.round(shareMs),
       dataFolderBytes: folderBytes(dataDir),
       hubSqliteBytes: sqliteBytes(dataDir),
     },

@@ -1,4 +1,4 @@
-// Fills the benchmark's own data folder with N made-up accounts, in two steps:
+// Fills the benchmark's own data folder with N made-up accounts, in three steps:
 //
 // 1. Before the hub starts, with the hub's own store classes from hub/dist on hub.sqlite (what the
 //    admin command uses): per account an invitation with its handle and its acceptance, as the page's
@@ -13,6 +13,7 @@
 //    uploads its published and its draft board and its history, and writes each tile's first data;
 //    each account makes a list with its neighbour in it and shares its first tile with that list to
 //    edit, as the page's sharing dialog does.
+// 3. With the hub ended, its own collector shares the uploaded boards into its store of files.
 //
 // What a real registration does and this does not: the mail with the invitation and its
 // confirmation code, the scrypt of each password, the onboarding, the provisioner's job that makes
@@ -98,13 +99,12 @@ async function send(origin, method, route, { headers = {}, body } = {}) {
 export const addressOf = (i, kind) => `10.${kind === 'page' ? 1 : 2}.${Math.floor(i / 250)}.${(i % 250) + 1}`;
 
 /**
- * Step 2a: the boards, histories and data of `accounts[from..to)`, through the hub at `origin`, as
- * each account's runner uploads them. `tiles` is the number of starters per board; the first
- * `runners` accounts (those whose runner the stages connect) also get the query tile.
+ * Step 2a: the boards, histories and data of every account, through the hub at `origin`, as each
+ * account's runner uploads them. `tiles` is the number of starters per board; the first `runners`
+ * accounts (those whose runner the stages connect) also get the query tile.
  */
-export async function seedBoards(origin, accounts, { from, to, tiles, runners, parallel = 8 }) {
-  const slice = accounts.slice(from, to).map((account, k) => [account, from + k]);
-  await eachLimited(slice, parallel, async ([account, i]) => {
+export async function seedBoards(origin, accounts, { tiles, runners, parallel = 8 }) {
+  await eachLimited(accounts, parallel, async (account, i) => {
     const board = boardOf(i, tiles, { query: i < runners });
     const runner = { authorization: `Bearer ${account.token}`, 'x-forwarded-for': addressOf(i, 'runner') };
     await send(origin, 'PUT', '/api/workspace/snapshot/published', { headers: runner, body: { commit: board.commit, files: board.files } });
@@ -137,14 +137,18 @@ export async function seedShares(origin, accounts, { parallel = 8 } = {}) {
 }
 
 /**
- * Whether every board an upload marked has been shared into the store of files by content: the hub's
- * collector does it a minute after its start, then hourly (snapshots.ts). Seeding waits for it, so
- * that the stages start from a data folder as a hub that has run a while leaves it.
+ * Step 3, with no hub running: every board an upload marked is shared into the store of files by
+ * content, by the hub's own collector (snapshots.ts), which a running hub starts a minute after its
+ * start and then hourly; so the stages start from a data folder as a hub that has run a while leaves
+ * it. Throws when a board is left unshared.
  */
-export function allShared(dataDir) {
+export async function shareBoards(dataDir) {
+  const { SnapshotStore } = await import(dist('snapshots.js'));
+  await new SnapshotStore(dataDir, { log: () => {} }).collect({ share: true });
   const users = path.join(dataDir, 'users');
   for (const user of fs.readdirSync(users)) {
-    for (const view of ['draft', 'published']) if (fs.existsSync(path.join(users, user, 'snapshots', view, '.unshared'))) return false;
+    for (const view of ['draft', 'published']) {
+      if (fs.existsSync(path.join(users, user, 'snapshots', view, '.unshared'))) throw new Error(`the board of ${user} (${view}) was not shared into the store`);
+    }
   }
-  return true;
 }

@@ -29,7 +29,7 @@ const alive = (pid) => {
 const number = (value, what) => assert.equal(typeof value, 'number', `${what} is a number`);
 
 describe('the load benchmark', () => {
-  it('runs its own small hub through the stages, records every field, and leaves nothing behind', { timeout: 240_000 }, async () => {
+  it('runs its own small hub through the stages, records every field, and leaves nothing behind', { timeout: 120_000 }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-'));
     const scratch = path.join(tmp, 't');
     const out = path.join(tmp, 'results');
@@ -38,7 +38,7 @@ describe('the load benchmark', () => {
       const stages = ['start', 'idle', 'connected', 'active', 'ramp'].flatMap((s) => ['--stage', s]);
       const { stdout } = await run(process.execPath, [LOAD, 'run', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '2', '--ramp-ceiling', '4', '--rate', '1', ...stages, '--label', 'test', '--out', out], {
         env: { ...process.env, TMPDIR: scratch },
-        timeout: 220_000,
+        timeout: 100_000,
       });
 
       const started = [...stdout.matchAll(/hub started, process (\d+)/g)].map((m) => Number(m[1]));
@@ -58,7 +58,7 @@ describe('the load benchmark', () => {
       number(result.machine.cores, 'cores');
       number(result.machine.memoryBytes, 'memory');
       assert.deepEqual(result.options, { accounts: 20, runners: 3, pages: 3, seconds: 2, tiles: 4, rate: 1, runMs: 12000, rampCeiling: 4, stages: ['start', 'idle', 'connected', 'active', 'ramp'] });
-      for (const field of ['storeMs', 'throughHubMs', 'dataFolderBytes', 'hubSqliteBytes']) number(result.seeding[field], `seeding.${field}`);
+      for (const field of ['storeMs', 'throughHubMs', 'shareMs', 'dataFolderBytes', 'hubSqliteBytes']) number(result.seeding[field], `seeding.${field}`);
       assert.equal(result.start.accounts.ms.length, 3);
       assert.equal(result.start.small.ms.length, 3);
       assert.deepEqual(
