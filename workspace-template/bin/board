@@ -935,7 +935,8 @@ function checkTiles(list, where, known, bad, folders = false) {
    */
   const overlapping = (tile, shown, label) => {
     const clash = shown.find((o) => tile.x < o.x + o.w && o.x < tile.x + tile.w && tile.y < o.y + o.h && o.y < tile.y + tile.h);
-    if (clash) bad(`${label} entries "${clash.widget || clash.folder}" (${clash.at}) and "${tile.widget || tile.folder}" (${tile.at}) overlap`);
+    // Only the board's own list holds folders; elsewhere every entry is a tile.
+    if (clash) bad(`${label} ${label === 'pinned' ? 'entries' : 'tiles'} "${clash.widget || clash.folder}" (${clash.at}) and "${tile.widget || tile.folder}" (${tile.at}) overlap`);
     return Boolean(clash);
   };
   const shows = (tile, shown, label) => {
