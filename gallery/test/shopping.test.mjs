@@ -65,7 +65,10 @@ describe('the shopping starter on a board', () => {
         count: document.getElementById('count').textContent,
         sections: [...document.querySelectorAll('#list section')].map((s) => `${s.querySelector('h3').textContent}: ${[...s.querySelectorAll('.item')].map((i) => i.getAttribute('aria-label')).join(', ')}`),
         again: [...document.querySelectorAll('.chip')].filter((c) => !c.hidden).map((c) => c.textContent),
+        withoutDelete: [...document.querySelectorAll('#list li')].filter((li) => !li.querySelector('.del')).map((li) => li.textContent),
       }));
+      // Every item of the opened list has its delete button, the first of each aisle too.
+      assert.deepEqual(view.withoutDelete, []);
       assert.equal(view.count, '13 Sachen fehlen noch');
       assert.deepEqual(view.sections, [
         'Obst & Gemüse: 1 kg Äpfel, Bananen, Rucola',

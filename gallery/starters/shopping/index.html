@@ -254,7 +254,7 @@
     head.append(h3);
     if (extra) head.append(extra);
     const ul = document.createElement('ul');
-    ul.append(...items.map(row));
+    ul.append(...items.map((item) => row(item)));
     part.append(head, ul);
     return part;
   }
