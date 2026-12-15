@@ -179,7 +179,8 @@ test('an open sign-up with a provider that proves the address: no password, no c
     await expect(page.getByLabel('Code from the e-mail')).toBeVisible();
     await page.getByLabel('Code from the e-mail').fill(codeOf(await nthMail(sso.mail.relay, next, 1)));
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-    await expect(page.getByText(next)).toBeVisible();
+    // The address stands in the entry's line and, for a moment, in the sentence that says it changed.
+    await expect(page.getByText(next).first()).toBeVisible();
 
     // Its one way in stays.
     await page.goto('/settings/sign-ins');
