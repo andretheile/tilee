@@ -2015,7 +2015,8 @@ function spawnHop() { execFileSync('/bin/sh', ['-c', '/workspace/hop.py </dev/nu
       expect((await job(id)).events[0]).toEqual({ progress: 0.1, note: 'as job' });
       const result = (await state('dana')).data.importer.data;
       expect(result).toMatchObject({ user: 'job', secrets: ['GARMIN_TOKEN'], tokens: 0, reads: ['EACCES', 'EACCES', 'EACCES', 'EACCES', 'EACCES'], out: 'EACCES', own: 'ok', usage: { limit: ALLOWANCE, over: false } });
-      expect(result.other).toContain('may read and write the data of its own widget (importer) and say its lines in Today');
+      // The script keeps the first 120 characters of what bin/board said.
+      expect(result.other).toContain('may read and write the data of its own widget (importer) and say its lines');
       await until('the renewed secret', async () => ((await state('dana')).secrets.secrets as Array<{ name: string; updatedAt: string }>).find((x) => x.name === 'GARMIN_TOKEN')!.updatedAt !== before, 30_000);
       expect(psql(WDB, 'quiet', 'select count(*) from imported').out).toBe('1000');
       expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/files/importer', '/files/importer/original.fit'])).toBe('job:files 2775\njob:files 664\n');
