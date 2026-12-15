@@ -492,12 +492,65 @@ retag_from() {
 
 # Builds image <kind> of the commit from the tree in <folder>, tagged with the commit, as
 # docker/README.md says for a server: the classic builder; the hub with the commit as REVISION.
+#
+# The classic builder keeps an untagged image of every step of every stage: its cache, and nothing
+# else ever removes them (50 of them filled a stage's disk in two days). --force-rm: the container of
+# a step that failed goes too (it would hold the step before it). The ids it prints for its
+# steps (" ---> <id>", not the FROM lines, which name base images) are noted in
+# $STATE/builds/<commit>: the images the deployer made itself, which remove_leftovers removes.
 build_image() {
-  local kind="$1" commit="$2" src="$3" extra=()
+  local kind="$1" commit="$2" src="$3" extra=() code
   if [[ "$kind" != workspace ]]; then extra+=(--label "org.opencontainers.image.revision=$commit"); fi
   if [[ "$kind" == hub ]]; then extra+=(--build-arg "REVISION=$commit"); fi
-  readable logged env DOCKER_BUILDKIT=0 docker build --file "$src/docker/$kind.Dockerfile" "${extra[@]}" \
-    --tag "${IMAGE[$kind]}:$commit" "$src"
+  mkdir -p "$STATE/builds"
+  set +e
+  readable env DOCKER_BUILDKIT=0 docker build --force-rm --file "$src/docker/$kind.Dockerfile" "${extra[@]}" \
+    --tag "${IMAGE[$kind]}:$commit" "$src" 2>&1 \
+    | awk -v ids="$STATE/builds/$commit" '/^Step [0-9]+\/[0-9]+ : /{from = /^Step [0-9]+\/[0-9]+ : FROM /} /^ ---> [0-9a-f]{12}$/ && !from {print $2 >>ids} {print; fflush()}' \
+    | masked >>"$RUNLOG"
+  code="${PIPESTATUS[0]}"
+  set -e
+  return "$code"
+}
+
+# Removes the commit tags of the images of a build. With a note of that build's steps, without
+# their untagged parents (--no-prune): Docker would take those even when a newer build uses them as
+# its cache; remove_leftovers takes the ones no longer needed.
+untag_build() {
+  local commit="$1" kind no_prune=()
+  if [[ -f "$STATE/builds/$commit" ]]; then no_prune=(--no-prune); fi
+  for kind in hub workspace provisioner embed; do docker image rm "${no_prune[@]}" "${IMAGE[$kind]}:$commit" >/dev/null 2>&1 || true; done
+}
+
+# The images the deployer's builds made ($STATE/builds/<commit>) that are untagged now: removed,
+# except those of the newest build that ended (the first commit of `built`), the next build's cache.
+# Only these ids, one by one, never their parents; an image that is tagged or that a container uses
+# stays, noted, and goes at a later run once it is neither.
+remove_leftovers() {
+  local newest keep="" file id tags left
+  newest="$(field "$(state_get built)" 1)"
+  if [[ -n "$newest" && -f "$STATE/builds/$newest" ]]; then keep="$(cat "$STATE/builds/$newest")"; fi
+  for file in "$STATE"/builds/*; do
+    [[ -f "$file" && "${file##*/}" != "$newest" ]] || continue
+    left=""
+    while read -r id; do
+      [[ "$id" =~ ^[0-9a-f]{12}$ ]] || continue
+      if grep -qxF "$id" <<<"$keep"; then continue; fi
+      tags="$(docker image inspect -f '{{len .RepoTags}}' "$id" 2>/dev/null)" || continue
+      if [[ "$tags" == 0 ]] && docker image rm --no-prune "$id" >/dev/null 2>&1; then continue; fi
+      left+="$id"$'\n'
+    done < <(sort -u "$file")
+    if [[ -n "$left" ]]; then printf '%s' "$left" >"$file"; else rm -f "$file"; fi
+  done
+}
+
+# A build that is not used: its commit tags and its images go, and `built` forgets it.
+drop_build() {
+  local commit="$1" built
+  untag_build "$commit"
+  built="$(state_get built)"
+  if [[ "$(field "$built" 1)" == "$commit" ]]; then state_put built "$(awk '{print $2, $3}' <<<"$built")"; fi
+  remove_leftovers
 }
 
 # ------------------------------------------------------------------------------------ status
@@ -798,8 +851,7 @@ cmd_run() {
     say "building the $kind image of ${commit:0:12}"
     if ! build_image "$kind" "$commit" "$src"; then
       logged_tail
-      local other
-      for other in $used; do docker image rm "${IMAGE[$other]}:$commit" >/dev/null 2>&1 || true; done
+      drop_build "$commit"
       failed_once "$commit" "the $kind image did not build"
     fi
   done
@@ -815,10 +867,12 @@ cmd_run() {
   schema="$(image_schema "${IMAGE[hub]}:$commit")" || failed_once "$commit" "the schema its hub knows could not be read"
   if [[ "$db_now" != none ]]; then
     if (( $(field "$schema" 1) < db_now )); then
+      drop_build "$commit"
       give_up "$commit" "its hub knows the database schema $(field "$schema" 1), the data is at $db_now: that is going back across a migration, which needs the backup from before it restored by a person"
       exit 1
     fi
     if (( $(field "$schema" 2) > db_now )); then
+      drop_build "$commit"
       give_up "$commit" "its hub reads databases from schema $(field "$schema" 2) on, the data is at $db_now"
       exit 1
     fi
@@ -876,20 +930,21 @@ cmd_run() {
     if [[ "$up_ok" == 0 ]]; then status="scripts/up failed"; logged_tail; fi
     # 8. Going back.
     say "the hub is not healthy after the deployment: $status"
-    go_back "the hub was not healthy: $status" || true
+    # Its images go only when the ones before run again; otherwise a person may still need them.
+    if go_back "the hub was not healthy: $status"; then drop_build "$commit"; fi
     give_up "$commit" "the hub was not healthy ($status)"
     exit 1
   fi
 
   # 9. The workspaces.
   update_workspaces "$commit"
-  # The images built two deployments ago are neither :latest nor :previous any more; the backups it
-  # made beyond the newest DEPLOY_KEEP_BACKUPS go.
+  # The images built two deployments ago are neither :latest nor :previous any more, and the steps
+  # of every build but this one are no cache any more; the backups it made beyond the newest
+  # DEPLOY_KEEP_BACKUPS go.
   local older
   older="$(field "$(state_get built)" 3)"
-  if [[ -n "$older" && "$older" != "$commit" ]]; then
-    for kind in hub workspace provisioner embed; do docker image rm "${IMAGE[$kind]}:$older" >/dev/null 2>&1 || true; done
-  fi
+  if [[ -n "$older" && "$older" != "$commit" ]]; then untag_build "$older"; fi
+  remove_leftovers
   prune_backups
   find "$STATE/logs" -type f -name '*.log' | sort | head -n -30 | xargs -r rm -f
 }
