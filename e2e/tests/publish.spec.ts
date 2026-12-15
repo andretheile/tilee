@@ -6,7 +6,7 @@
 // shown in its tile, published again changed, and the tile showing the new one; and the same in German.
 
 import { expect, pinned, test } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, tileMenu } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 import { api } from '../support/page.ts';
 
@@ -124,7 +124,10 @@ test('a source publishes a site: its tile shows it, the next publish replaces it
   expect((await api(page, server.url, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await tile.getByRole('button', { name: G('More for {title}', { title: 'Budget simulator' }) }).click();
+  // The page is at rest first: the menu closes when the page moves under it.
+  await expect(tile.frameLocator('iframe').locator('#v')).toHaveText('two');
+  await expect(tile.getByRole('button', { name: G('More for {title}', { title: 'Budget simulator' }) })).toBeAttached();
+  await tileMenu(tile);
   await expect(page.getByTestId('tile-published')).toHaveText(G('Published by {source}, {version}', { source: 'budget-repo', version: 'build-18' }));
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Ada Example/ }).click();

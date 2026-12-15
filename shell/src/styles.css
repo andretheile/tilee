@@ -669,8 +669,10 @@ a {
   margin-bottom: var(--board-gap);
 }
 
-.today-bar {
+/* Its bar holds no buttons: the gap and the room at the end stay on a touch screen too. */
+.tile-bar.today-bar {
   gap: 12px;
+  padding-right: 14px;
 }
 
 .tile-title.today-title {
