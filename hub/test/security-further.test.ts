@@ -19,7 +19,7 @@ import { addressKey } from '../src/proxies.ts';
 import { PUBLIC_REQUESTS_PER_MINUTE } from '../src/public-api.ts';
 import { Sealer } from '../src/secrets.ts';
 import { compactLayout } from '../src/shares.ts';
-import { closeGaps, type PinnedEntry, type PostMessageResponse, type Problem } from '../src/shared/types.ts';
+import { closeGaps, type PinnedEntry, type PinnedTile, type PostMessageResponse, type Problem } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
 import { boardFiles, freePort, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey } from './runner-key.ts';
@@ -191,8 +191,8 @@ async function open(world: World, cookie: string, path = '/api/events'): Promise
 // ------------------------------------------------------------------------------------------
 
 /** A costly layout: rows of 12 one-by-one tiles of the same widget, with a gap below each row. */
-function rows(count: number, widget = 'notes', gap = 2): PinnedEntry[] {
-  const out: PinnedEntry[] = [];
+function rows(count: number, widget = 'notes', gap = 2): PinnedTile[] {
+  const out: PinnedTile[] = [];
   for (let k = 0; k < count; k++) for (let x = 0; x < 12; x++) out.push({ widget, x, y: gap * k, w: 1, h: 1 });
   return out;
 }
@@ -319,7 +319,7 @@ describe('no board can make the hub work for long', () => {
 });
 
 describe('closing the gaps of a layout (arrange mode, the same rule as the page)', () => {
-  const tile = (widget: string, x: number, y: number, w: number, h: number): PinnedEntry => ({ widget, x, y, w, h });
+  const tile = (widget: string, x: number, y: number, w: number, h: number): PinnedTile => ({ widget, x, y, w, h });
 
   it('closes the gap a removed top tile leaves', () => {
     // "top" at y 0, height 3, was taken off.
@@ -338,9 +338,9 @@ describe('closing the gaps of a layout (arrange mode, the same rule as the page)
   });
 
   it('keeps every other field of an entry, its place in the list, and its columns and size', () => {
-    const topic: PinnedEntry = { widget: 'topic', x: 3, y: 4, w: 5, h: 2, groupTitle: 'Running', subMode: 'tabs', subTiles: [tile('pace', 0, 0, 4, 2)] };
-    const result = closeGaps([tile('after', 3, 9, 2, 1), topic]);
-    expect(result).toEqual([tile('after', 3, 2, 2, 1), { ...topic, y: 0 }]);
+    const folder: PinnedEntry = { folder: 'running', groupTitle: 'Running', cover: 'pace', x: 3, y: 4, w: 5, h: 2, subTiles: [tile('pace', 0, 0, 4, 2)] };
+    const result = closeGaps<PinnedEntry>([tile('after', 3, 9, 2, 1), folder]);
+    expect(result).toEqual([tile('after', 3, 2, 2, 1), { ...folder, y: 0 }]);
   });
 
   it('gives a layout without gaps back as it is', () => {
@@ -351,7 +351,7 @@ describe('closing the gaps of a layout (arrange mode, the same rule as the page)
   });
 
   it('lays the page out as before, five fields each', () => {
-    const order = [{ ...tile('a', 0, 2, 6, 2), groupTitle: 'T', subTiles: [tile('s', 0, 0, 2, 2)] }, tile('b', 6, 5, 6, 1)];
+    const order = [{ ...tile('a', 0, 2, 6, 2), zz: 1 }, tile('b', 6, 5, 6, 1)];
     expect(compactLayout(order, new Set(['a', 'b']))).toEqual([tile('a', 0, 0, 6, 2), tile('b', 6, 0, 6, 1)]);
   });
 

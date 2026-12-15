@@ -19,6 +19,13 @@
 // Every write asks `allowed` inside its transaction, right before it writes: the right of whoever
 // writes, checked at the moment it is used (data-write.ts).
 //
+// At most OPEN_FILES accounts' files are open at once: the one used longest ago is closed when another
+// is opened, with what the store keeps of it in memory (its counts and data_version), which are taken
+// anew at its next open as at a first one. Every method uses its file's handle and statements within
+// one synchronous call, and none leaves the store; the one callback that runs while a handle is in use
+// (`allowed`, inside a write's transaction) could open other files, so a file in a transaction is
+// never the one closed.
+//
 // The same file keeps the last answer of each widget's query, so that a board
 // still shows something while its workspace restarts: per widget, query and parameters, the last
 // answer the database gave, with when it gave it. Nothing else of a query's rows is kept anywhere.
@@ -36,8 +43,9 @@ import type { Worker } from 'node:worker_threads';
 import { accountStands } from './account-stands.ts';
 import { secureDelete } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
+import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
-import { WIDGET_NAME_PATTERN } from './shared/types.ts';
+import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
 
 export interface StoredData {
   /** JSON text as stored. */
@@ -85,6 +93,24 @@ export const ANSWERS_PER_QUERY = 10;
 /** All of a user's kept answers take at most this much. */
 const ANSWERS_BUDGET_BYTES = 16 * 1024 * 1024;
 
+/**
+ * How many accounts' files are open at most: three descriptors each (the file, its log, its shared
+ * memory) and about 130 KB, so 256 take 768 descriptors, below the 1,024 a container's processes get
+ * by default (Node raises its own limit to the hard one, but a process need not), and about 32 MB.
+ */
+const OPEN_FILES = 256;
+
+/**
+ * An account's write-ahead log is written back into its file after this many pages (about 400 KB;
+ * SQLite's own default of 1,000 pages leaves a 4 MB log beside every file that was written), and cut
+ * to LOG_KEPT_BYTES when it starts anew. A write costs about as much either way (measured).
+ */
+const LOG_PAGES = 100;
+const LOG_KEPT_BYTES = 64 * 1024;
+
+/** How many statements each open file keeps prepared: more than the store's own SQL texts. */
+const FILE_STATEMENTS = 64;
+
 /** Whose question a kept answer answered: the owner's own board's, or a visitor's. */
 type AnswerAsker = 'owner' | 'visitor';
 
@@ -108,6 +134,8 @@ interface StoreOptions {
   answersBudgetBytes?: number;
   /** The clock for when a widget's data was left behind (tests move it). */
   now?: () => number;
+  /** How many accounts' files are open at most (tests make it smaller). */
+  openFiles?: number;
 }
 
 /** What a row of `json` counts toward the limit. */
@@ -147,6 +175,23 @@ const SCHEMA = `
     entries    TEXT NOT NULL,
     updated_at TEXT NOT NULL
   ) STRICT;
+
+  -- Now: the lines each tile on the user's board said (board.setNow), as JSON, by its name or @owner/name.
+  -- A tile without lines has no row.
+  CREATE TABLE IF NOT EXISTS now_lines (
+    widget     TEXT PRIMARY KEY,
+    lines      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
+
+  -- Now: the lines the user's own tiles say from a script or a job (bin/board now say), as JSON, by
+  -- the tile's name: the tile's, shown to its owner and to everyone it is shared with. A tile without
+  -- such lines has no row.
+  CREATE TABLE IF NOT EXISTS tile_lines (
+    widget     TEXT PRIMARY KEY,
+    lines      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
 `;
 
 /** The columns of each table of SCHEMA. */
@@ -154,6 +199,8 @@ const COLUMNS: Record<string, readonly string[]> = {
   widget_data: ['widget', 'json', 'updated_at', 'by_id', 'size', 'gone_since'],
   query_answers: ['widget', 'query', 'asker', 'key', 'sql_hash', 'answer', 'as_of', 'size'],
   now_zone: ['id', 'entries', 'updated_at'],
+  now_lines: ['widget', 'lines', 'updated_at'],
+  tile_lines: ['widget', 'lines', 'updated_at'],
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -171,7 +218,9 @@ function missingColumns(db: DatabaseSync): string | null {
 
 export class DataStore {
   readonly #dataDir: string;
+  /** The open files, the one used longest ago first. */
   readonly #databases = new Map<string, DatabaseSync>();
+  readonly #openFiles: number;
   /** Bytes each open user's rows take, counted once at open and kept up to date. */
   readonly #used = new Map<string, number>();
   /** Bytes each open user's kept answers take. */
@@ -192,6 +241,17 @@ export class DataStore {
     this.#limit = options.limitBytes ?? DEFAULT_DATA_LIMIT_BYTES;
     this.#answersBudget = options.answersBudgetBytes ?? ANSWERS_BUDGET_BYTES;
     this.#now = options.now ?? Date.now;
+    this.#openFiles = options.openFiles ?? OPEN_FILES;
+  }
+
+  /** How many accounts' files are open now (tests). */
+  get openFiles(): number {
+    return this.#databases.size;
+  }
+
+  /** Whether the user's file is open now (tests). */
+  isOpen(user: string): boolean {
+    return this.#databases.has(user);
   }
 
   /** How much of the limit the user's data takes. */
@@ -312,6 +372,10 @@ export class DataStore {
       db.prepare('UPDATE widget_data SET gone_since = NULL WHERE widget IN (SELECT value FROM json_each(?)) AND gone_since IS NOT NULL').run(names);
       const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
+      // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
+      // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
+      db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
+      db.prepare('DELETE FROM tile_lines WHERE widget NOT IN (SELECT value FROM json_each(?))').run(names);
       db.exec('COMMIT');
       const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
       if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
@@ -432,6 +496,46 @@ export class DataStore {
       .run(entries, now);
   }
 
+  /** Every tile's lines in Now as stored (JSON text), by widget. */
+  getNowLines(user: string): Map<string, string> {
+    const rows = this.#db(user).prepare('SELECT widget, lines FROM now_lines').all() as { widget: string; lines: string }[];
+    return new Map(rows.map((row) => [row.widget, row.lines]));
+  }
+
+  /** Replaces a tile's lines in Now; null takes them away. */
+  setNowLines(user: string, widget: string, lines: string | null): void {
+    if (!WIDGET_REF_PATTERN.test(widget)) assertWidget(widget);
+    const db = this.#db(user);
+    if (lines === null) {
+      db.prepare('DELETE FROM now_lines WHERE widget = ?').run(widget);
+      return;
+    }
+    db.prepare(
+      `INSERT INTO now_lines (widget, lines, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
+    ).run(widget, lines, new Date(this.#now()).toISOString());
+  }
+
+  /** The lines the user's own tiles say from a script (JSON text), by widget. */
+  getTileLines(user: string): Map<string, string> {
+    const rows = this.#db(user).prepare('SELECT widget, lines FROM tile_lines').all() as { widget: string; lines: string }[];
+    return new Map(rows.map((row) => [row.widget, row.lines]));
+  }
+
+  /** Replaces the lines a tile of the user says from a script; null takes them away. */
+  setTileLines(user: string, widget: string, lines: string | null): void {
+    assertWidget(widget);
+    const db = this.#db(user);
+    if (lines === null) {
+      db.prepare('DELETE FROM tile_lines WHERE widget = ?').run(widget);
+      return;
+    }
+    db.prepare(
+      `INSERT INTO tile_lines (widget, lines, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
+    ).run(widget, lines, new Date(this.#now()).toISOString());
+  }
+
   /** Whether the user has any stored widget data or Now zone entries. */
   hasUserData(user: string): boolean {
     const file = this.pathFor(user);
@@ -528,18 +632,8 @@ export class DataStore {
    */
   forgetAccount(user: string): void {
     assertUser(user);
-    const db = this.#databases.get(user);
-    if (db) {
-      try {
-        db.close();
-      } catch {
-        // Already closed.
-      }
-    }
-    this.#databases.delete(user);
-    this.#used.delete(user);
-    this.#answerBytes.delete(user);
-    this.#versions.delete(user);
+    // The file is deleted next: nothing of it is written back.
+    this.#close(user, false);
     const file = this.pathFor(user);
     for (const suffix of ['', '-wal', '-shm', '-journal']) fs.rmSync(`${file}${suffix}`, { force: true });
   }
@@ -629,21 +723,56 @@ export class DataStore {
   close(): void {
     for (const worker of this.#scrubbing) void worker.terminate();
     this.#scrubbing.clear();
-    for (const db of this.#databases.values()) {
+    for (const user of [...this.#databases.keys()]) this.#close(user);
+  }
+
+  /**
+   * Closes the user's file, if it is open, and forgets what this store keeps of it. Its log is written
+   * back and emptied first (`emptyLog`) unless another connection reads the file: tried once, without
+   * waiting, as the log is cut at its next start anyway.
+   */
+  #close(user: string, emptyLog = true): void {
+    const db = this.#databases.get(user);
+    if (db) {
+      try {
+        if (emptyLog) {
+          db.exec('PRAGMA busy_timeout = 0');
+          db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+        }
+      } catch {
+        // Held by another connection, or already closed.
+      }
       try {
         db.close();
       } catch {
         // Already closed.
       }
     }
-    this.#databases.clear();
-    this.#used.clear();
-    this.#answerBytes.clear();
+    this.#databases.delete(user);
+    this.#used.delete(user);
+    this.#answerBytes.delete(user);
+    this.#versions.delete(user);
+  }
+
+  /**
+   * While more than #openFiles are open: the file used longest ago is closed, but never `opened` (the
+   * one just opened) nor one in a transaction.
+   */
+  #closeOldest(opened: string): void {
+    for (const [user, db] of this.#databases) {
+      if (this.#databases.size <= this.#openFiles) return;
+      if (user !== opened && !db.isTransaction) this.#close(user);
+    }
   }
 
   #db(user: string): DatabaseSync {
     const open = this.#databases.get(user);
-    if (open) return open;
+    if (open) {
+      // Used last now.
+      this.#databases.delete(user);
+      this.#databases.set(user, open);
+      return open;
+    }
     // An account that is deleted or being deleted gets no file: what is read is empty, what is
     // written goes nowhere (an empty database in memory, kept by nobody). Otherwise a read would make
     // the file, and a late request would bring the folder back.
@@ -654,7 +783,7 @@ export class DataStore {
     }
     const file = this.pathFor(user);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const db = new DatabaseSync(file);
+    const db = new Database(file, { statements: FILE_STATEMENTS });
     // A file whose tables lack what this store writes is not opened, and nothing of it is changed.
     let missing: string | null;
     try {
@@ -669,8 +798,9 @@ export class DataStore {
       throw new Error(`users/${user}/data.sqlite has another form than this hub writes (${missing}); it was not opened, and nothing in it was changed`);
     }
     // What a write frees is overwritten, so that a deletion's change leaves nothing of the name in a
-    // file too large to be written anew.
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;');
+    // file too large to be written anew. The log is written back every LOG_PAGES pages and then cut to
+    // LOG_KEPT_BYTES, so that an account's file and its log take little more than its rows.
+    db.exec(`PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON; PRAGMA wal_autocheckpoint = ${LOG_PAGES}; PRAGMA journal_size_limit = ${LOG_KEPT_BYTES};`);
     db.exec(SCHEMA);
     db.exec(`
       CREATE INDEX IF NOT EXISTS widget_data_gone ON widget_data (gone_since) WHERE gone_since IS NOT NULL;
@@ -678,6 +808,7 @@ export class DataStore {
     `);
     this.#count(user, db);
     this.#databases.set(user, db);
+    this.#closeOldest(user);
     return db;
   }
 

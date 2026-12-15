@@ -572,6 +572,18 @@ RUN install -d -m 0711 -o root -g root /run/board/home-out \
     done \
  && test "$(id -nG runner | tr ' ' '\n' | grep -c '^home[1-4]$')" = 4 \
  && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
+# The mail helper's user (runner/exec/board-mail, runner/src/mail.ts): imap (uid 1014, with its own
+# group 1014 and no other), with no home (it keeps nothing between calls) and no shell, and an exec
+# service only the runner may ask (ask-imap, 1123), which starts the mail helper by its full path and
+# nothing else. board-start's packet filter (table board-imap) lets it reach TCP port 993 of public
+# addresses and nothing else, no name lookups either. It reaches neither the runner's socket for
+# bin/board, nor the database, nor the file space.
+RUN groupadd --gid 1123 ask-imap \
+ && useradd --uid 1014 --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin imap \
+ && test "$(id -G imap)" = 1014 \
+ && install -d -m 2750 -o root -g ask-imap /run/board/imap \
+ && usermod --append --groups ask-imap runner \
+ && if find / -xdev -type f -perm /6000 | grep -q .; then echo "a setuid or setgid program is left" >&2; exit 1; fi
 # The projects' own commands on an assistant's search path also in a login shell (a CLI's
 # commands run as `bash -l -c`, and /etc/profile sets PATH anew): only the runner's folders of them
 # (/var/lib/board/project-commands/project<n>, one link per declared command), never an environment.

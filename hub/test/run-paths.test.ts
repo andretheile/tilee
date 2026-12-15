@@ -99,5 +99,12 @@ describe('the runner\'s list of paths for a run is the hub\'s', () => {
     // The builder searches before it builds; the assistant does not.
     expect(runMayAsk('builder', 'POST', '/api/widgets/search')).toBe(true);
     expect(runMayAsk('assistant', 'POST', '/api/widgets/search')).toBe(false);
+    // Every run reads Today (bin/board now: the entries and the tiles' lines); none says a tile's lines.
+    for (const mode of MODES) {
+      expect(runMayAsk(mode, 'GET', '/api/now')).toBe(true);
+      for (const method of ['PUT', 'POST', 'DELETE']) {
+        for (const path of ['/api/now-lines', '/api/now-lines/dismiss', '/api/tile-lines/todo']) expect(runMayAsk(mode, method, path), `${mode} ${method} ${path}`).toBe(false);
+      }
+    }
   });
 });

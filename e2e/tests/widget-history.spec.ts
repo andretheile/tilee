@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import type { Files } from '../support/fake-runner.ts';
 import { boardFiles, expect, frame, pinned, test } from '../support/server.ts';
-import { boardHistory } from '../support/menu.ts';
+import { boardHistory, workspaceOffline } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const hour = 3600_000;
@@ -40,7 +40,7 @@ test('a tile\'s History lists that widget\'s versions, and restores one after as
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 3');
   await runner.connect();
-  await expect(page.locator('.ws-offline')).toHaveCount(0);
+  await workspaceOffline(page, false);
 
   await openWidgetHistory(page, 'Version');
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
@@ -156,7 +156,11 @@ test('with the keyboard alone: the menu, the list, asking, cancelling and restor
 
   await page.locator(pinned('version')).getByRole('button', { name: 'More for Version' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('menuitem', { name: 'History' })).toBeFocused();
+  // The menu opens with its first entry in the focus; Tab walks down to History.
+  await expect(page.getByRole('menu', { name: 'More for Version' }).getByRole('menuitem').first()).toBeFocused();
+  const historyItem = page.getByRole('menuitem', { name: 'History' });
+  for (let i = 0; i < 8 && !(await historyItem.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(historyItem).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'History of “Version”' });
   await expect(dialog).toBeVisible();

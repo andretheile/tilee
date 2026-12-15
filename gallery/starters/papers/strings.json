@@ -47,7 +47,9 @@
     "couldNotSave": "Could not save: {reason}",
     "tinyRenew": "Renew: {name}",
     "tinyExpired": "Expired: {name}",
-    "tinyFine": "{name} {when}"
+    "tinyFine": "{name} {when}",
+    "more": "+ {n} more",
+    "nowRenew": "{name}: start renewing now"
   },
   "de": {
     "locale": "de-DE",
@@ -97,6 +99,8 @@
     "couldNotSave": "Nicht gespeichert: {reason}",
     "tinyRenew": "{name} verlängern",
     "tinyExpired": "{name} abgelaufen",
-    "tinyFine": "{name} {when}"
+    "tinyFine": "{name} {when}",
+    "more": "+ {n} weitere",
+    "nowRenew": "{name}: jetzt verlängern"
   }
 }

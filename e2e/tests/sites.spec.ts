@@ -12,6 +12,7 @@ import dgram from 'node:dgram';
 import { chromium, type Page } from '@playwright/test';
 import { SITE_FRAME_SANDBOX } from '../../hub/src/shared/types.ts';
 import { watchNetworkChanges } from '../support/browser.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 import { downloaderSite, EXAMPLE_ENTRY, exampleSite, goodSite, grabberSite, hostileSite, manifestOf, startElsewhere, type SiteFiles } from '../support/sites.ts';
 import { putToUse } from '../support/press.ts';
@@ -52,7 +53,8 @@ test('a site with modules, a style sheet, a font, a picture and its own JSON wor
   expect(await frameElement.getAttribute('sandbox')).toBe(SITE_FRAME_SANDBOX);
   expect(await frameElement.getAttribute('src')).toMatch(new RegExp(`^${server.widgetOrigin}/site/${user.handle}/shop/draft/`));
   // Not public yet: no address to open it at.
-  await expect(tile.locator('.tile-site-open')).toHaveCount(0);
+  await expect(await tileMenuEntry(tile, 'Open as a page')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // A link to its own second page works inside the frame.
   await inside.locator('#out').click();
   await expect(inside.locator('#about')).toHaveText('The second page of the site.');
@@ -81,7 +83,8 @@ test('a site with modules, a style sheet, a font, a picture and its own JSON wor
   await makePublic(page, server.url, 'shop');
   const address = `${server.widgetOrigin}/sites/${user.handle}/shop/`;
   await page.goto('/');
-  await expect(tile.locator('.tile-site-open')).toHaveAttribute('href', address);
+  await expect(await tileMenuEntry(tile, 'Open as a page')).toHaveAttribute('href', address);
+  await page.keyboard.press('Escape');
   const stranger = await world.anonymous();
   await stranger.goto(address);
   await expect(stranger.locator('#version')).toHaveText('one');

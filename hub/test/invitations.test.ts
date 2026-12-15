@@ -10,7 +10,7 @@ import { INVITATION_KEEP_MS } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
 import type { HubConfig } from '../src/config.ts';
-import type { InvitationsResponse, NewInvitationResponse } from '../src/shared/types.ts';
+import type { AdminAccountsResponse, NewAccountsResponse, NewInvitationResponse } from '../src/shared/types.ts';
 import { cookiesFrom, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -35,7 +35,7 @@ afterEach(() => world.close());
 afterAll(removeTempDirs);
 
 const server = () => world.hub.context.server!;
-const list = async (as = 'root') => (await world.api<InvitationsResponse>('GET', '/api/admin/invitations', { as })).body;
+const list = async (as = 'root') => (await world.api<NewAccountsResponse>('GET', '/api/admin/new-accounts', { as })).body;
 const make = (note?: unknown, as = 'root') => world.api<NewInvitationResponse & { error: { code: string } }>('POST', '/api/admin/invitations', { as, body: note === undefined ? {} : { note } });
 const withdraw = (id: string, as = 'root') => world.api('DELETE', `/api/admin/invitations/${id}`, { as });
 const codeOf = (link: string) => link.split('/').at(-1)!;
@@ -107,7 +107,8 @@ describe('the settings', () => {
 
 describe('who may use the paths', () => {
   const paths: [string, string][] = [
-    ['GET', '/api/admin/invitations'],
+    ['GET', '/api/admin/new-accounts'],
+    ['PUT', '/api/admin/new-accounts'],
     ['POST', '/api/admin/invitations'],
     ['DELETE', '/api/admin/invitations/iv_AAAAAAAAAAAA'],
     ['POST', '/api/admin/workspaces/alice/retry'],
@@ -202,14 +203,12 @@ describe('making an invitation', () => {
       madeBy: 'root',
       handle: null,
       account: null,
-      workspace: null,
-      agentConnected: null,
     });
     expect(Date.parse(invitation.expiresAt) - Date.parse(invitation.createdAt)).toBe(7 * 24 * 60 * 60 * 1000);
     // The link works, and the list never shows it again; the hub keeps only the hash of its code.
     expect((await world.api('GET', `/api/invites/${codeOf(link)}`)).body).toEqual({ valid: true, handle: null, address: false });
     const listed = await list();
-    expect(listed).toEqual({ places: { total: 8, used: 3, held: 1, left: 4 }, registration: 'invite', invitations: [invitation], removals: [] });
+    expect(listed).toEqual({ places: { total: 8, used: 3, held: 1, left: 4 }, registration: 'invite', invitations: [invitation], builder: true });
     expect(JSON.stringify(listed)).not.toContain(codeOf(link));
     const db = database();
     expect(JSON.stringify(db.prepare('SELECT * FROM invites').all())).not.toContain(codeOf(link));
@@ -359,27 +358,23 @@ describe('the list', () => {
     expect(server().accounts.invitation(old)).toBeNull();
   });
 
-  it('a used invitation shows its account, the workspace and whether an AI was ever connected', async () => {
+  it('a used invitation shows its account; its workspace and AI are in the account’s row (Accounts)', async () => {
     const invitation = (await make('Hana')).body;
     const hana = await accept(codeOf(invitation.link), 'hana', 'Hana Example');
     expect(hana.status).toBe(201);
-    let shown = (await list()).invitations[0]!;
-    expect(shown).toMatchObject({
-      state: 'used',
-      endedAt: expect.any(String),
-      account: { id: 'hana', name: 'Hana Example' },
-      workspace: { state: 'none', step: null, requestedAt: null, since: expect.any(String), message: null },
-      agentConnected: false,
-    });
+    const shown = (await list()).invitations[0]!;
+    expect(shown).toMatchObject({ state: 'used', endedAt: expect.any(String), account: { id: 'hana', name: 'Hana Example' } });
+    expect(shown).not.toHaveProperty('workspace');
+    const row = async () => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body.accounts.find((a) => a.handle === 'hana')!.workspace;
+    expect(await row()).toMatchObject({ setup: { state: 'none', step: null, requestedAt: null, since: expect.any(String), message: null }, agentConnected: false });
     // Its runner connects: ready. It reports an agent signed in: connected, for good.
     const runner = await world.runner('hana');
-    shown = (await list()).invitations[0]!;
-    expect(shown.workspace).toEqual({ state: 'ready', step: null, requestedAt: null, since: null, message: null });
+    expect((await row()).setup).toEqual({ state: 'ready', step: null, requestedAt: null, since: null, message: null });
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'hana', body: REPORT })).status).toBe(200);
-    expect((await list()).invitations[0]!.agentConnected).toBe(true);
+    expect((await row()).agentConnected).toBe(true);
     const signedOut = { agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, signedIn: false } } };
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'hana', body: signedOut })).status).toBe(200);
-    expect((await list()).invitations[0]!.agentConnected).toBe(true);
+    expect((await row()).agentConnected).toBe(true);
     runner.close();
   });
 });
@@ -406,6 +401,40 @@ describe('withdrawing', () => {
       expect(unknown.status, id).toBe(404);
       expect(unknown.body.error.code).toBe('unknown_invitation');
     }
+  });
+});
+
+describe('whether new accounts get the builder', () => {
+  it('on by default; switched off, a person who accepts an invitation afterwards starts without it, and those before keep theirs; on again, the next one has it', async () => {
+    expect((await list()).builder).toBe(true);
+    const admin = await world.shell('root');
+    const heard = () => admin.events.filter((e) => e.event === 'invitations').length;
+    const off = await world.api<NewAccountsResponse>('PUT', '/api/admin/new-accounts', { as: 'root', body: { builder: false } });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ builder: false, places: expect.any(Object), invitations: [] });
+    expect((await list()).builder).toBe(false);
+    // Every administrator's page hears it.
+    await waitFor(() => (heard() >= 1 ? true : undefined));
+
+    const nora = await accept(codeOf((await make('Nora')).body.link), 'nora', 'Nora');
+    expect(nora.status).toBe(201);
+    expect((await withCookie(nora.cookie, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'nora' }, noBuilder: true });
+    // Those made before keep what they have.
+    expect((await world.api('GET', '/api/me', { as: 'alice' })).body).not.toHaveProperty('noBuilder');
+
+    expect((await world.api('PUT', '/api/admin/new-accounts', { as: 'root', body: { builder: true } })).body.builder).toBe(true);
+    const otto = await accept(codeOf((await make('Otto')).body.link), 'otto', 'Otto');
+    expect((await withCookie(otto.cookie, 'GET', '/api/me')).body).not.toHaveProperty('noBuilder');
+    expect((await withCookie(nora.cookie, 'GET', '/api/me')).body).toMatchObject({ noBuilder: true });
+    admin.close();
+  });
+
+  it('refuses any other body with 400, and changes nothing', async () => {
+    for (const body of [{}, { builder: 'no' }, { builder: false, extra: 1 }, { on: false }, '{ nope']) {
+      const res = await world.api('PUT', '/api/admin/new-accounts', { as: 'root', body });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await list()).builder).toBe(true);
   });
 });
 

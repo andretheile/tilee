@@ -1,5 +1,6 @@
-// Tile chats: a chat with the assistant for one tile, or for a main tile and its topic, beside the
-// board's assistant. Each is a conversation of the assistant's mode (`assistant:<widget>`) with its
+// Tile chats: a chat with the assistant for one tile, or for a folder and its tiles, beside the
+// board's assistant. Each is a conversation of the assistant's mode (`assistant:<key>`, the tile's
+// name or the folder's key) with its
 // own messages and agent session (chat.ts); its assistant runs wait in the one queue of the
 // account's assistant runs. This file keeps the rows of table tile_chats: the title, an id that is
 // new for every opening (so that work begun for one opening is never taken for the next), and the
@@ -7,8 +8,8 @@
 // the topics, and marks one as removed when its tile chat is), and the agent session that was told
 // which tile it is about. At most TILE_CHATS_MAX per account.
 //
-// A tile chat stays when its tile leaves the board (the tile may come back from the history); a tile
-// of the same name that comes back continues it.
+// A tile chat stays when its tile or folder leaves the board (the tile may come back from the
+// history); a tile or folder of the same name that comes back continues it.
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';

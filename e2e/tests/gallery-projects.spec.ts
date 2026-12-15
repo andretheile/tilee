@@ -2,9 +2,9 @@
 // version and the hosts, marked with the gallery; the take shows the gallery's project (its packages,
 // hosts and what the gallery says it is for) before the yes, sets it up first and then puts the tile on
 // the board, where its set-up card waits; in German and at a phone's width. And a person proposing a
-// tile that runs a project of their workspace: what the project is for, in English and German, pre-filled
-// with the workspace's sentence or the gallery's purpose, and not asked when only the tile goes; the
-// folder of the project beside the tile's, file by file, the consent naming the package and the hosts;
+// tile that runs a project of their workspace, in the last stage of the tile's Share dialog: what the
+// project is for, in English and German, pre-filled with the workspace's sentence or the gallery's
+// purpose, and not asked when only the tile goes; the consent naming the package and the hosts;
 // the administrator sees both folders and sends them, with the purpose as typed. The
 // gallery's idea is put into the hub's own record of its build's copy (as loadBuild would), so that the
 // product's copy stays as it is; the hub's App talks to the stand-in of GitHub's API, never GitHub.
@@ -143,6 +143,15 @@ async function person(world: World, prefix: string, lang: 'en' | 'de', options: 
 
 const card = (page: Page, id: string) => page.locator(`article.gallery-card[data-entry="${id}"]`);
 
+/** The last stage of "Copies for others" in the tile's Share dialog, opened from the person's own card. */
+async function everyoneStage(page: Page, entry: string, german = false): Promise<Locator> {
+  await page.goto('/gallery');
+  await card(page, entry).getByRole('button', { name: german ? inGerman('Copies for others') : 'Copies for others' }).click();
+  const stage = page.locator('dialog.share-dialog .copy-stage[data-stage="everyone"]');
+  await expect(stage).toHaveAttribute('data-state', 'open');
+  return stage;
+}
+
 async function shot(target: Page | Locator, name: string): Promise<void> {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -196,7 +205,7 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   expect((await runnerCall(taker.runner, 'PUT', '/api/workspace/projects/state', { projects: [{ name: 'example_sync', state: 'ready', commit: null, lock: sha(LOCK), env: 'python', message: null }] })).status).toBe(200);
   const take = await taker.runner.waitForTrigger('library-take');
   expect(take).toMatchObject({ entry: IDEA, project: { name: 'example_sync', lockSha256: sha(LOCK) } });
-  expect(JSON.parse(take.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: IDEA, version: 1, by: 'Tilee', project: 1 });
+  expect(JSON.parse(take.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: IDEA, version: 1, by: 'Tilee', project: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await expect.poll(() => taker.runner.answered.find((a) => a.id === take.id)?.ok).toBe(true);
   await page.goto('/');
   const tile = page.locator(pinned('runs'));
@@ -238,7 +247,7 @@ const ownFiles = (project: string) => ({
   'job.py': `#!/usr/bin/env python3\nimport ${project}\n${project}.run()\n`,
 });
 
-/** A person with a ready project of packages in their workspace and a tile offered that runs it; the entry's id. */
+/** A person with a ready project of packages in their workspace and their board's tile `echo` offered, made to run it; the entry's id. */
 async function offering(world: World, prefix: string, lang: 'en' | 'de', project: { name: string; package: string; lock: string; hosts: string[]; purpose: string }) {
   const owner = await person(world, prefix, lang, { name: 'Petra Person' });
   const asked = await runnerCall(owner.runner, 'POST', '/api/workspace/projects/requests', { kind: 'add', source: 'packages', ...project });
@@ -247,9 +256,9 @@ async function offering(world: World, prefix: string, lang: 'en' | 'de', project
   await owner.runner.waitForTrigger('project-apply' as never);
   expect((await runnerCall(owner.runner, 'POST', `/api/workspace/projects/requests/${asked.body.id}/done`, { ok: true })).status).toBe(200);
   expect((await runnerCall(owner.runner, 'PUT', '/api/workspace/projects/state', { projects: [{ name: project.name, state: 'ready', commit: null, lock: sha(project.lock), env: 'python', message: null }] })).status).toBe(200);
-  expect(await owner.runner.prepareOffer('weekly', ownFiles(project.name))).toBe(200);
-  const shown = await call(owner.page, owner.origin, 'GET', '/api/library/prepared/weekly');
-  const made = await call(owner.page, owner.origin, 'POST', '/api/library', { widget: 'weekly', consent: '1', shown: shown.body.shown });
+  expect(await owner.runner.prepareOffer('echo', ownFiles(project.name))).toBe(200);
+  const shown = await call(owner.page, owner.origin, 'GET', '/api/library/prepared/echo');
+  const made = await call(owner.page, owner.origin, 'POST', '/api/library', { widget: 'echo', consent: '1', shown: shown.body.shown });
   expect(made.status).toBe(201);
   return { owner, entry: made.body.id as string };
 }
@@ -271,50 +280,39 @@ async function chief(browser: Browser, server: ServerHub): Promise<{ page: Page;
 
 const TYPED_PURPOSE = { en: 'Imports the runs of the week from the service.', de: 'Holt die Läufe der Woche vom Dienst.' };
 
-test('a person proposes a tile with a project the gallery lacks: what it is for, both folders file by file, the consent names the package and hosts; the administrator sees both and sends the purpose as typed', async ({ world, server, browser, host }) => {
+test('a person proposes a tile with a project the gallery lacks: what it is for, the consent names the package and hosts; the administrator sees both and sends the purpose as typed', async ({ world, server, browser, host }) => {
   test.setTimeout(90_000);
   const { owner, entry } = await offering(world, 'gp-propose-', 'en', { name: 'run_sync', package: 'run-sync', lock: OWN_LOCK, hosts: ['api.example.org'], purpose: OWN_PURPOSE });
 
   const page = owner.page;
-  await page.goto('/gallery');
-  await card(page, entry).getByRole('button', { name: 'Share with everyone' }).click();
-  const dialog = page.locator('dialog.contribute-dialog');
+  const dialog = await everyoneStage(page, entry);
   const consent = GALLERY_PROJECT_CONSENT_TEXT.replace(/\{(\w+)\}/g, (_, k: string) => ({ name: 'run_sync', package: 'run-sync', version: '2.0.1', n: '2', hosts: 'api.example.org' })[k]!);
   await expect(dialog.getByTestId('consent-project')).toHaveText(consent);
   await dialog.getByLabel('Name of the idea').fill('weekly-runs');
   // What the project is for: the workspace's sentence in the English field, the German empty.
   const purpose = dialog.getByTestId('contribute-purpose');
-  await expect(purpose.locator('legend')).toHaveText('What the project run_sync is for, in English');
-  const en = dialog.getByRole('group', { name: 'What the project run_sync is for, in English' }).getByRole('textbox');
-  const german = dialog.getByRole('group', { name: 'What the project run_sync is for, in German (optional, wanted)' }).getByRole('textbox');
+  const en = dialog.getByLabel('What the project run_sync is for, in English');
+  const german = dialog.getByLabel('What the project run_sync is for, in German (optional)');
   await expect(en).toHaveValue(OWN_PURPOSE);
   await expect(german).toHaveValue('');
   await expect(purpose).toContainText('In English: everyone who takes this tile reads it before they say yes to the project.');
-  await dialog.locator('.offer-consent input[type="checkbox"]').check();
-  // Without English it cannot be made.
+  await dialog.getByTestId('everyone-consent').locator('input').check();
+  // Without English it cannot be proposed.
+  const button = dialog.getByRole('button', { name: 'Propose it for everyone' });
   await en.fill('');
-  await expect(dialog.getByRole('button', { name: 'Make the idea’s folder' })).toBeDisabled();
+  await expect(button).toBeDisabled();
   await en.fill(TYPED_PURPOSE.en);
   await german.fill(TYPED_PURPOSE.de);
   await purpose.scrollIntoViewIfNeeded();
   await shot(dialog, 'contribute-purpose');
-  await shot(dialog.locator('.offer-consent'), 'contribute-consent');
+  await shot(dialog.getByTestId('everyone-consent'), 'contribute-consent');
   const making = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/library/${entry}/contribution`);
-  await dialog.getByRole('button', { name: 'Make the idea’s folder' }).click();
-  expect((await making).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
-  await expect(dialog.getByText('The folder weekly-runs/ is ready. Look at every file, then propose it.')).toBeVisible();
-  const projectPart = dialog.getByTestId('contribute-project');
-  await expect(projectPart.getByRole('heading')).toHaveText('Every file of projects/run_sync/');
-  await expect(projectPart).toContainText('The gallery does not have the project run_sync yet. It goes with the tile, made from your workspace’s project as it is now: version 1.');
-  await expect(projectPart.locator('details.code-file summary code')).toHaveText(['projects/run_sync/project.json', 'projects/run_sync/lock.txt']);
-  await shot(dialog, 'proposal-files');
-  await projectPart.scrollIntoViewIfNeeded();
-  await shot(projectPart, 'proposal-project-folder');
   const proposing = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/library/${entry}/proposal`);
-  await dialog.getByRole('button', { name: 'Propose it' }).click();
+  await button.click();
+  expect((await making).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
   expect((await proposing).postDataJSON().purpose).toEqual(TYPED_PURPOSE);
-  await expect(dialog.getByTestId('proposed')).toBeVisible();
-  await dialog.locator('.dialog-foot').getByRole('button', { name: 'Close' }).click();
+  await expect(dialog.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
+  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: 'Done' }).click();
 
   const admin = await chief(browser, server);
   try {
@@ -345,30 +343,25 @@ test('in German: a tile whose project the gallery has at another lock shows the 
   putIntoGallery(server);
   const otherLock = `example-sync==1.3.0 --hash=sha256:${H('e')}\n`;
   const { owner, entry } = await offering(world, 'gp-purpose-de-', 'de', { name: 'example_sync', package: 'example-sync', lock: otherLock, hosts: HOSTS, purpose: 'Mein eigener Satz' });
-  const page = owner.page;
-  await page.goto('/gallery');
-  await card(page, entry).getByRole('button', { name: inGerman('Share with everyone') }).click();
-  const dialog = page.locator('dialog.contribute-dialog');
-  const en = dialog.getByRole('group', { name: inGerman('What the project {name} is for, in English', { name: 'example_sync' }) }).getByRole('textbox');
-  const german = dialog.getByRole('group', { name: inGerman('What the project {name} is for, in German (optional, wanted)', { name: 'example_sync' }) }).getByRole('textbox');
+  const dialog = await everyoneStage(owner.page, entry, true);
+  const en = dialog.getByLabel(inGerman('What the project {name} is for, in English', { name: 'example_sync' }));
+  const german = dialog.getByLabel(inGerman('What the project {name} is for, in German (optional)', { name: 'example_sync' }));
   await expect(en).toHaveValue(PURPOSE.en);
   await expect(german).toHaveValue(PURPOSE.de);
   await dialog.getByTestId('contribute-purpose').scrollIntoViewIfNeeded();
   await shot(dialog, 'contribute-purpose-de');
-  await shot(dialog.locator('.offer-consent'), 'contribute-consent-de');
+  await shot(dialog.getByTestId('everyone-consent'), 'contribute-consent-de');
 
   // The same project as the gallery has it: only the tile goes, and nothing is asked or sent of its purpose.
   const same = await offering(world, 'gp-purpose-there-', 'de', { name: 'example_sync', package: 'example-sync', lock: LOCK, hosts: HOSTS, purpose: 'Mein eigener Satz' });
-  await same.owner.page.goto('/gallery');
-  await card(same.owner.page, same.entry).getByRole('button', { name: inGerman('Share with everyone') }).click();
-  const there = same.owner.page.locator('dialog.contribute-dialog');
+  const there = await everyoneStage(same.owner.page, same.entry, true);
   await expect(there.getByTestId('consent-project')).toBeVisible();
   await there.getByLabel(inGerman('Name of the idea')).fill('runs-again');
-  await there.locator('.offer-consent input[type="checkbox"]').check();
-  await expect(there.getByRole('button', { name: inGerman('Make the idea’s folder') })).toBeEnabled();
+  await there.getByTestId('everyone-consent').locator('input').check();
+  await expect(there.getByRole('button', { name: inGerman('Propose it for everyone') })).toBeEnabled();
   await expect(there.getByTestId('contribute-purpose')).toHaveCount(0);
   const making = same.owner.page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/library/${same.entry}/contribution`);
-  await there.getByRole('button', { name: inGerman('Make the idea’s folder') }).click();
+  await there.getByRole('button', { name: inGerman('Propose it for everyone') }).click();
   expect((await making).postDataJSON()).not.toHaveProperty('purpose');
-  await expect(there.getByTestId('contribute-project-there')).toBeVisible();
+  await expect(there.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
 });

@@ -16,6 +16,7 @@ import {
   GlobeIcon,
   InviteIcon,
   KeyIcon,
+  LinkIcon,
   LockIcon,
   MailIcon,
   PageIcon,
@@ -29,7 +30,8 @@ import {
 } from './icons.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
-export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account';
+/** `admin`: an administrator's entries, about the server and its accounts rather than the person's own board. */
+export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'admin';
 
 export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   board: () => t('Board'),
@@ -37,6 +39,7 @@ export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   data: () => t('Data'),
   sharing: () => t('Sharing'),
   account: () => t('Account'),
+  admin: () => t('Admin'),
 };
 
 interface EntryText {
@@ -90,6 +93,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     icon: KeyIcon,
     lead: () => t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.'),
     words: () => t('token key API#search'),
+  },
+  // Where the server offers it: the mailbox the assistant reads in the workspace.
+  mailbox: {
+    heading: 'data',
+    icon: MailIcon,
+    lead: () => t('Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.'),
+    words: () => t('mail inbox IMAP Gmail calendar#search'),
   },
   database: {
     heading: 'data',
@@ -155,25 +165,26 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Tiles shared with you by name may ask whether to show your name. What you answered, and where to change it.'),
     words: () => t('privacy shown name#search'),
   },
-  invitations: {
-    heading: 'sharing',
-    icon: InviteIcon,
-    lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
-    words: () => t('invite link new account#search'),
-  },
   // Every account on the hub, with deleting one.
   accounts: {
-    heading: 'sharing',
+    heading: 'admin',
     icon: UsersIcon,
     lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
-    words: () => t('users people members delete mail address handle#search'),
+    words: () => t('admin users people members delete mail address handle workspace terms#search'),
+  },
+  // How new accounts come: registration, the places, and invitations.
+  'new-accounts': {
+    heading: 'admin',
+    icon: InviteIcon,
+    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.'),
+    words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
-    heading: 'sharing',
+    heading: 'admin',
     icon: GalleryIcon,
     lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
-    words: () => t('GitHub gallery pull request#search'),
+    words: () => t('admin GitHub gallery pull request#search'),
   },
   address: {
     heading: 'account',
@@ -194,6 +205,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Sign in with your device instead of typing your password.'),
     words: () => t('password sign in device fingerprint#search'),
   },
+  // Sign-ins through other services, where the server offers them or the account has one.
+  'sign-ins': {
+    heading: 'account',
+    icon: LinkIcon,
+    lead: () => t('Sign in with an account you have at another service.'),
+    words: () => t('password sign in service account login#search'),
+  },
   // First what a person takes along, then leaving. The download is every account's, deleting the
   // person's own only, so its name says which.
   account: {
@@ -212,6 +230,7 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'routines',
   'channels',
   'secrets',
+  'mailbox',
   'database',
   'projects',
   'sources',
@@ -222,16 +241,17 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'page-accounts',
   'lists',
   'people',
-  'invitations',
-  'accounts',
-  'proposals',
   'address',
   'timezone',
   'passkeys',
+  'sign-ins',
   'account',
+  'accounts',
+  'new-accounts',
+  'proposals',
 ];
 
-export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account'];
+export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'admin'];
 
 export function entryHeading(entry: SettingsEntry): SettingsHeading {
   return ENTRY_TEXT[entry].heading;
@@ -258,6 +278,9 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     routines: true,
     channels: true,
     secrets: true,
+    // Where the server offers it, for an account whose workspace is a container; the person's own, not
+    // while acting for a page account, whose workspace every manager's assistant reads.
+    mailbox: state.mailOptions?.mailboxes === true && (state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo') && !state.actor,
     database: true,
     // Only for an account whose workspace is a container.
     projects: state.workspaceMode === 'provisioned' || state.workspaceMode === 'byo',
@@ -272,7 +295,7 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     lists: true,
     people: server,
     // Administrators only.
-    invitations: state.admin,
+    'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
     accounts: state.admin && !state.actor,
     proposals: state.admin && state.board?.galleryProposals === true,
@@ -281,6 +304,9 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     timezone: true,
     // The person's own, where the server has passkeys on; not while acting for a page account.
     passkeys: state.mailOptions?.passkeys === true && !state.actor,
+    // The person's own, where the server offers sign-ins through other services or the account has
+    // one; not while acting for a page account.
+    'sign-ins': ((state.mailOptions?.providers?.length ?? 0) > 0 || (state.identities?.length ?? 0) > 0) && !state.actor,
     // The download for every account, deleting for the person's own.
     account: server,
   };

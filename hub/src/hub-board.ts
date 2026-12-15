@@ -36,6 +36,7 @@ import {
   type Language,
   type LibraryFile,
   type PinnedEntry,
+  type PinnedTile,
   type RemovedWidget,
   type ThemeFile,
   type TriggerOutcome,
@@ -54,6 +55,9 @@ import {
   TAKE_MAX_TRIES,
   withoutTile,
   withTile,
+  FOLDERS_MESSAGE,
+  foldersFromTopics,
+  type Entry,
   type Tile,
 } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
@@ -582,7 +586,7 @@ export function applyHubLayout(ctx: HubContext, userId: string, pinned: PinnedEn
         const parsed = parseBoardText(current);
         if (!parsed.ok) return unreadable(parsed);
         const dirs = widgetDirsOf(files);
-        const merged = mergePinned(parsed.board.pinned, pinned as Tile[], (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
+        const merged = mergePinned(parsed.board.pinned, pinned as Entry[], (w) => ctx.server!.hubBoards.unseen(userId, w), (w) => dirs.has(w));
         const next = formatJson(boardWithLayout(parsed.board, merged.pinned));
         // Same content, perhaps in another format: left as it is.
         if (current === null || next !== formatJson(parsed.board)) setFile(files, 'board.json', next);
@@ -596,7 +600,7 @@ export function applyHubLayout(ctx: HubContext, userId: string, pinned: PinnedEn
   );
 }
 
-export function applyHubPageLayout(ctx: HubContext, userId: string, page: PinnedEntry[] | null, may?: () => boolean): Promise<HubAnswer> {
+export function applyHubPageLayout(ctx: HubContext, userId: string, page: PinnedTile[] | null, may?: () => boolean): Promise<HubAnswer> {
   return runEdit(
     ctx,
     userId,
@@ -903,7 +907,13 @@ export function restoreHubBoard(ctx: HubContext, user: string, id: string, may?:
       return {
         outcome: { type: 'restore', sha: state.id },
         message: `Restore the board from ${timeOf(state.at)} (${state.id.slice(0, 7)})`,
-        build: () => ({ files: copyFiles(files) }),
+        // A state from before folders comes back with folders (foldersFromTopics).
+        build: () => {
+          const out = copyFiles(files);
+          const folders = Object.hasOwn(out, 'board.json') ? foldersFromTopics(out['board.json']!) : null;
+          if (folders !== null) setFile(out, 'board.json', folders);
+          return { files: out };
+        },
         restores: true,
       };
     },
@@ -1132,6 +1142,36 @@ export function bringBackBoards(ctx: HubContext): void {
   if (!server) return;
   for (const { user, back } of server.accounts.boardsBack()) {
     void boardCameToHub(ctx, user, { from: 'byo', to: 'hub', toHub: { handedOver: back === 'taken' } });
+  }
+}
+
+/**
+ * At the hub's start, every board on the hub that is due to get folders (schema step 55) gets them,
+ * each in its queue: both views with board.json written by foldersFromTopics, as one new state of its
+ * history. A board without the shape from before folders is left as it is. The account is due no more
+ * once that is done, or once its board is not the hub's; an edit that fails leaves it due, for the
+ * next start.
+ */
+export function foldersOnHub(ctx: HubContext): void {
+  const server = ctx.server;
+  if (!server) return;
+  for (const user of server.accounts.foldersDue()) {
+    // A board that was never written is none to give folders, and none is made for it here.
+    void runEdit(ctx, user, (views) => views.none ? { refuse: { status: 404, code: 'no_board', message: 'there is no board on the hub' } } : {
+      outcome: { type: 'board-edit', edit: 'layout' },
+      message: FOLDERS_MESSAGE,
+      build: (files) => {
+        const folders = Object.hasOwn(files, 'board.json') ? foldersFromTopics(files['board.json']!) : null;
+        if (folders !== null) setFile(files, 'board.json', folders);
+        return { files };
+      },
+    }).then(
+      (answer) => {
+        if (answer.kind === 'not_hub' || (answer.kind === 'refused' && answer.code === 'no_board') || (answer.kind === 'done' && answer.outcome.ok)) server.accounts.foldersDone(user);
+        else console.error(`hubboard.folders ${user}: ${answer.kind === 'refused' ? answer.code : answer.kind}`);
+      },
+      (error: Error) => console.error(`hubboard.folders ${user}: ${error.name} ${String(error.message).slice(0, 200)}`),
+    );
   }
 }
 

@@ -19,7 +19,8 @@
 // names, at most one refresh.*, one connect.* and one job.*, as the hub counts them.
 
 import type { Git } from './git.ts';
-import { WIDGET_NAME } from './limits.ts';
+import { MAX_FILE_BYTES, WIDGET_NAME } from './limits.ts';
+import { takenHash, tileFacts, type TakenFile, type TileFacts } from '@tilee/rules/taken';
 import { candidate, entryShapeProblem, manifestSize, TAKE_FILE, TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, TAKE_MAX_TRIES, TAKE_TOTAL_MAX_BYTES, withTile } from '@tilee/rules/board-rules';
 import { say, type Said, type Sentence } from './said.ts';
 import { groupWritable } from './tooling.ts';
@@ -28,6 +29,8 @@ import { groupWritable } from './tooling.ts';
 // lives on the hub too: rules/board-rules.ts, the hub's too.
 export { TAKE_FILE_MAX_BYTES, TAKE_MAX_FILES, candidate, entryShapeProblem } from '@tilee/rules/board-rules';
 const AVOID_MAX = 1000;
+/** An entry (le_), a starter (st_) or an idea of a gallery the hub follows (gi_). */
+const ENTRY_ID = /^(?:le_[A-Za-z0-9_-]{12}|st_[a-z0-9][a-z0-9-]{0,39}|gi_(?:product|g[0-9a-f]{10})_[a-z0-9][a-z0-9-]{0,39})$/;
 const TITLE_MAX = 80;
 const ERROR_MAX = 300;
 
@@ -69,41 +72,54 @@ function cleanTitle(value: unknown, fallback: string): string {
 export function parseTake(trigger: Record<string, unknown>, packagesAt: (name: string) => string | null = () => null): TakeRequest | { error: string } {
   const name = trigger.name;
   if (typeof name !== 'string' || !WIDGET_NAME.test(name)) return { error: 'library-take needs "name" to be a widget name' };
-  // An entry (le_), a starter (st_) or an idea of a gallery the hub follows (gi_).
-  if (typeof trigger.entry !== 'string' || !/^(?:le_[A-Za-z0-9_-]{12}|st_[a-z0-9][a-z0-9-]{0,39}|gi_(?:product|g[0-9a-f]{10})_[a-z0-9][a-z0-9-]{0,39})$/.test(trigger.entry)) return { error: 'library-take needs "entry" to be an entry id' };
+  if (typeof trigger.entry !== 'string' || !ENTRY_ID.test(trigger.entry)) return { error: 'library-take needs "entry" to be an entry id' };
   const version = trigger.version === undefined || trigger.version === null ? null : trigger.version;
   if (version !== null && (typeof version !== 'number' || !Number.isInteger(version) || version < 1)) return { error: 'library-take needs "version" to be a whole number' };
   const avoidList = trigger.avoid === undefined ? [] : trigger.avoid;
   if (!Array.isArray(avoidList) || avoidList.length > AVOID_MAX) return { error: `library-take needs "avoid" to be a list of at most ${AVOID_MAX} names` };
   const avoid = new Set(avoidList.filter((n): n is string => typeof n === 'string' && WIDGET_NAME.test(n)));
   if (trigger.place !== undefined && typeof trigger.place !== 'boolean') return { error: 'library-take needs "place" to be true or false' };
-  let project: TakeRequest['project'] = null;
-  if (trigger.project !== undefined && trigger.project !== null) {
-    const p = trigger.project;
-    if (!isObj(p) || typeof p.name !== 'string' || typeof p.lockSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(p.lockSha256)) return { error: 'library-take needs "project" to be { "name", "lockSha256" } or nothing' };
-    project = { name: p.name, lockSha256: p.lockSha256 };
-  }
+  const project = projectOf(trigger, 'library-take');
+  if (project !== null && 'error' in project) return project;
+  const files = takeFilesOf(trigger, 'library-take', project, packagesAt);
+  if ('error' in files) return files;
+  return { entry: trigger.entry, project, version, title: cleanTitle(trigger.title, name), name, avoid, files, place: trigger.place !== false };
+}
+
+/** The trigger's project, `{ name, lockSha256 }` or nothing; null for nothing. */
+function projectOf(trigger: Record<string, unknown>, type: string): TakeRequest['project'] | { error: string } {
+  if (trigger.project === undefined || trigger.project === null) return null;
+  const p = trigger.project;
+  if (!isObj(p) || typeof p.name !== 'string' || typeof p.lockSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(p.lockSha256)) return { error: `${type} needs "project" to be { "name", "lockSha256" } or nothing` };
+  return { name: p.name, lockSha256: p.lockSha256 };
+}
+
+/**
+ * The files of a take or an update, checked whole: only the names a taken widget may have, each
+ * once, within the sizes, index.html and widget.json among them, and the shape of an entry, a project
+ * only as the trigger names it and this runner's record has it, as packages at that lock.
+ */
+function takeFilesOf(trigger: Record<string, unknown>, type: string, project: TakeRequest['project'], packagesAt: (name: string) => string | null): TakeRequest['files'] | { error: string } {
   const files = trigger.files;
-  if (!Array.isArray(files) || files.length < 1 || files.length > TAKE_MAX_FILES) return { error: `library-take needs "files": 1 to ${TAKE_MAX_FILES} files` };
+  if (!Array.isArray(files) || files.length < 1 || files.length > TAKE_MAX_FILES) return { error: `${type} needs "files": 1 to ${TAKE_MAX_FILES} files` };
   const out: Array<{ path: string; content: string }> = [];
   let total = 0;
   for (const [i, file] of files.entries()) {
-    if (!isObj(file) || typeof file.path !== 'string' || typeof file.content !== 'string') return { error: `library-take: files[${i}] must be { "path", "content" }` };
+    if (!isObj(file) || typeof file.path !== 'string' || typeof file.content !== 'string') return { error: `${type}: files[${i}] must be { "path", "content" }` };
     // Only the names a taken widget may have, so no folder, no "..", no absolute path, no example.json.
-    if (!TAKE_FILE.test(file.path)) return { error: `library-take: "${file.path.slice(0, 80)}" is not a file a taken widget may have (index.html, widget.json, refresh.*, connect.* or job.*)` };
-    if (out.some((f) => f.path === file.path)) return { error: `library-take: ${file.path} is there twice` };
+    if (!TAKE_FILE.test(file.path)) return { error: `${type}: "${file.path.slice(0, 80)}" is not a file a taken widget may have (index.html, widget.json, refresh.*, connect.* or job.*)` };
+    if (out.some((f) => f.path === file.path)) return { error: `${type}: ${file.path} is there twice` };
     const size = Buffer.byteLength(file.content);
-    if (size > TAKE_FILE_MAX_BYTES) return { error: `library-take: ${file.path} is larger than 256 KB` };
+    if (size > TAKE_FILE_MAX_BYTES) return { error: `${type}: ${file.path} is larger than 256 KB` };
     total += size;
     out.push({ path: file.path, content: file.content });
   }
-  if (total > TAKE_TOTAL_MAX_BYTES) return { error: 'library-take: the files are larger than 512 KB together' };
-  if (!out.some((f) => f.path === 'index.html') || !out.some((f) => f.path === 'widget.json')) return { error: 'library-take needs index.html and widget.json' };
-  // A project only as the trigger names it and this runner's record has it, as packages at that lock.
+  if (total > TAKE_TOTAL_MAX_BYTES) return { error: `${type}: the files are larger than 512 KB together` };
+  if (!out.some((f) => f.path === 'index.html') || !out.some((f) => f.path === 'widget.json')) return { error: `${type} needs index.html and widget.json` };
   const vouch = (named: string) => project !== null && named === project.name && packagesAt(named) === project.lockSha256;
   const shape = entryShapeProblem(out, vouch);
-  if (shape) return { error: `library-take: ${shape}` };
-  return { entry: trigger.entry, project, version, title: cleanTitle(trigger.title, name), name, avoid, files: out, place: trigger.place !== false };
+  if (shape) return { error: `${type}: ${shape}` };
+  return out;
 }
 
 export interface TreeRecord {
@@ -233,3 +249,122 @@ export async function commitTree(git: Git, head: string, records: readonly TreeR
   await git.text(['update-ref', '-m', `${reflog}: ${message}`, 'HEAD', commit, head]);
   return commit;
 }
+
+// ---------------------------------------------------------------- updating a taken tile
+//
+// A taken tile's widget.json keeps `from` with the hash of the files as they were taken (the hub
+// writes it, rules/taken.ts says how it is made). Before an update the hub asks for the tile's facts
+// as it is now (`library-update-check`); on the person's yes (`library-update`) the runner replaces
+// the tile's taken files (index.html, widget.json, refresh.*, connect.*, job.*) with the new ones in
+// one commit and nothing else: every other file of the folder stays, and so do the tile's name, its
+// place on the board, its data, secrets, shares and chat, which are not in the folder. It writes only
+// while the record names the same source and the taken files are still the ones the person saw.
+
+export interface UpdateRequest {
+  widget: string;
+  entry: string;
+  version: number;
+  /** The taken files' hash the dialog showed. */
+  base: string;
+  project: TakeRequest['project'];
+  files: TakeRequest['files'];
+}
+
+export interface CheckResult {
+  ok: boolean;
+  message: string;
+  messageSaid?: Said;
+  tile?: TileFacts;
+}
+
+/** The check's trigger, checked whole: the widget and the source its record must name. */
+export function parseUpdateCheck(trigger: Record<string, unknown>): { widget: string; entry: string } | { error: string } {
+  if (typeof trigger.widget !== 'string' || !WIDGET_NAME.test(trigger.widget)) return { error: 'library-update-check needs "widget" to be a widget name' };
+  if (typeof trigger.entry !== 'string' || !ENTRY_ID.test(trigger.entry)) return { error: 'library-update-check needs "entry" to be an entry id' };
+  return { widget: trigger.widget, entry: trigger.entry };
+}
+
+/** The update's trigger, checked whole as a take's is; nothing is written for a fault. */
+export function parseUpdate(trigger: Record<string, unknown>, packagesAt: (name: string) => string | null = () => null): UpdateRequest | { error: string } {
+  const head = parseUpdateCheck({ ...trigger });
+  if ('error' in head) return { error: head.error.replace('library-update-check', 'library-update') };
+  const version = trigger.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { error: 'library-update needs "version" to be a whole number' };
+  if (typeof trigger.base !== 'string' || !/^[0-9a-f]{64}$/.test(trigger.base)) return { error: 'library-update needs "base" to be the hash of the tile\'s taken files' };
+  const project = projectOf(trigger, 'library-update');
+  if (project !== null && 'error' in project) return project;
+  const files = takeFilesOf(trigger, 'library-update', project, packagesAt);
+  if ('error' in files) return files;
+  return { widget: head.widget, entry: head.entry, version, base: trigger.base, project, files };
+}
+
+/** The source a widget.json's record names, with its hash; null when it has no record. */
+function recordIn(widgetJson: string | undefined): { entry: string; hash: string } | null {
+  try {
+    const from = (JSON.parse(widgetJson ?? '') as { from?: unknown }).from;
+    if (!isObj(from) || typeof from.entry !== 'string' || typeof from.hash !== 'string' || !/^[0-9a-f]{64}$/.test(from.hash)) return null;
+    return { entry: from.entry, hash: from.hash };
+  } catch {
+    return null;
+  }
+}
+
+/** The facts of `widgets/<widget>/` in the working folder, when its record names `entry`. Reads, never writes. */
+export async function checkTile(git: Git, check: { widget: string; entry: string }): Promise<CheckResult> {
+  const folder = `widgets/${check.widget}`;
+  const entries = await git.files.list(folder).catch(() => null);
+  if (!entries) return result(false, say('update.no_tile', { name: check.widget }));
+  const files: TakenFile[] = [];
+  for (const entry of entries) {
+    if (entry.type !== 'file' || !TAKE_FILE.test(entry.name)) continue;
+    const data = await git.files.readFile(`${folder}/${entry.name}`, MAX_FILE_BYTES);
+    if (data) files.push({ path: entry.name, content: data.toString('utf8') });
+  }
+  const record = recordIn(files.find((f) => f.path === 'widget.json')?.content);
+  if (!record || record.entry !== check.entry) return result(false, say('update.no_source', { name: check.widget }));
+  return { ok: true, message: '', tile: tileFacts(files) };
+}
+
+/**
+ * Writes the update as one commit "Update widgets/<name>/ from the library to version <n>". Uncommitted
+ * work is saved first, as a restore saves it; then the tile's taken files at HEAD must still be those
+ * the dialog showed (`base`), and its record must name the same source. The caller holds the git lock.
+ */
+export async function updateEntry(git: Git, update: UpdateRequest): Promise<TakeResult> {
+  if (!(await git.head())) return result(false, say('take.no_commits'));
+  try {
+    await git.commitAll(UPDATE_SAVE_MESSAGE);
+    const head = (await git.head())!;
+    const root = await readTree(git, (await git.text(['rev-parse', `${head}^{tree}`])).trim());
+    const widgetsEntry = root.find((r) => r.name === 'widgets' && r.type === 'tree');
+    const widgets = widgetsEntry ? await readTree(git, widgetsEntry.oid) : [];
+    const folderEntry = widgets.find((r) => r.name === update.widget && r.type === 'tree');
+    if (!folderEntry) return result(false, say('update.no_tile', { name: update.widget }));
+    const folder = await readTree(git, folderEntry.oid);
+    const taken = folder.filter((r) => r.type === 'blob' && TAKE_FILE.test(r.name));
+    const blobs = await git.readBlobs(taken.map((r) => r.oid));
+    const now: TakenFile[] = taken.map((r) => ({ path: r.name, content: blobs.get(r.oid)?.toString('utf8') ?? '' }));
+    const record = recordIn(now.find((f) => f.path === 'widget.json')?.content);
+    if (!record || record.entry !== update.entry) return result(false, say('update.no_source', { name: update.widget }));
+    if (takenHash(now) !== update.base) return result(false, say('update.changed', { name: update.widget }));
+
+    // The folder: what the take did not write stays; the taken files are the new ones.
+    const records = folder.filter((r) => !(r.type === 'blob' && TAKE_FILE.test(r.name)));
+    for (const file of update.files) {
+      const oid = (await git.text(['hash-object', '-w', '--stdin'], file.content)).trim();
+      const script = file.path.startsWith('refresh.') || file.path.startsWith('connect.') || file.path.startsWith('job.');
+      records.push({ mode: script ? '100755' : '100644', type: 'blob', oid, name: file.path });
+    }
+    const folderTree = await mktree(git, records);
+    const widgetsTree = await mktree(git, [...widgets.filter((r) => r.name !== update.widget), { mode: '040000', type: 'tree', oid: folderTree, name: update.widget }]);
+    const rootRecords = root.filter((r) => r.name !== 'widgets').concat({ mode: '040000', type: 'tree', oid: widgetsTree, name: 'widgets' });
+    const message = `Update widgets/${update.widget}/ from the library to version ${update.version}`; // said-ignore: a commit message
+    const commit = await commitTree(git, head, rootRecords, message, 'library');
+    return { ok: true, message: '', widget: update.widget, commit };
+  } catch (error) {
+    const text = ((error as { stderr?: string }).stderr || (error as Error).message || String(error)).trim().slice(0, ERROR_MAX);
+    return result(false, say('update.failed', { error: text }));
+  }
+}
+
+export const UPDATE_SAVE_MESSAGE = 'Save changes before update'; // said-ignore: a commit message

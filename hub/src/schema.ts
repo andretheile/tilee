@@ -1369,6 +1369,112 @@ export const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE jobs ADD COLUMN put_away_at TEXT;
   `,
+  // 52: sign-in through an identity provider (oidc.ts). account_identities: one row per identity an
+  // account added, tied to it by the provider's issuer and its subject for the person and by nothing
+  // else; provider is the id in OIDC_FILE it came through, which names it in the settings and says
+  // whether it is available. An account has at most one per provider. They go with the account
+  // (ON DELETE CASCADE), and a new password deletes them.
+  `
+  CREATE TABLE account_identities (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    issuer       TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    UNIQUE (issuer, subject),
+    UNIQUE (user_id, provider)
+  ) STRICT;
+  `,
+  // 53: the mailbox a person connected for their assistant (mailboxes.ts): the server's name, when
+  // the runner took it, and when the server last refused its user name or password. Never the user
+  // name or the password, which only the runner holds. It goes with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE mailboxes (
+    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    server     TEXT NOT NULL,
+    set_at     TEXT NOT NULL,
+    refused_at TEXT
+  ) STRICT;
+  `,
+  // 54: the notices panel (notices.ts). notice_seen: per account the entries it saw in the open panel
+  // and those it dismissed, by the entry's key; it goes with the account (ON DELETE CASCADE), and the
+  // rows of entries that are listed no more go 30 days after they were written. audience_lists and
+  // instance_shares: when the share began (shared_at); a share from before has none and is no news.
+  `
+  CREATE TABLE notice_seen (
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key          TEXT NOT NULL,
+    seen_at      TEXT,
+    dismissed_at TEXT,
+    PRIMARY KEY (user_id, key)
+  ) STRICT;
+  ALTER TABLE audience_lists ADD COLUMN shared_at TEXT;
+  ALTER TABLE instance_shares ADD COLUMN shared_at TEXT;
+  `,
+  // 55: the boards that live on the hub whose board.json may still hold the shape from before folders
+  // (a main tile with `subTiles`): every account of the mode `hub` at this step. The hub's start writes
+  // each such board with folders (hub-board.ts, foldersOnHub) and takes its row away once that is
+  // done, so that a start after an interrupted one goes on with the rest and a later start reads none.
+  `
+  CREATE TABLE board_folders_due (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
+  ) STRICT;
+  INSERT INTO board_folders_due (user_id) SELECT id FROM users WHERE workspace_mode = 'hub';
+  `,
+  // 56: a tile's lines on the phone (line-tells.ts). tile_phone: one row per person and tile they
+  // switched on (`widget` is a name of their own or `@owner/name`), since when; when the hub looks
+  // at the tile's lines next (`next_at`, ms, NULL while nothing is ahead), the lines it handled while
+  // they live (`seen`, a JSON list of { text, from, until }, sent or not), how many it sent on the
+  // person's day `day`, and the day a cap held a line back (`held`). The hub keeps no line here: it
+  // reads them when they are due. It goes with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE tile_phone (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget  TEXT NOT NULL,
+    since   TEXT NOT NULL,
+    next_at INTEGER,
+    seen    TEXT NOT NULL DEFAULT '[]',
+    day     TEXT NOT NULL DEFAULT '',
+    sent    INTEGER NOT NULL DEFAULT 0,
+    held    TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
+  CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
+  `,
+  // 57: a daily routine's schedule has a list of times (routines.ts): its one `time` becomes `times`
+  // with that one time, in the schedule and in what the user allowed (`allowed`, JSON with a
+  // schedule). Every other value stays as it was.
+  `
+  UPDATE routines SET schedule = json_remove(json_set(schedule, '$.times', json_array(schedule ->> '$.time')), '$.time')
+    WHERE json_valid(schedule) AND schedule ->> '$.kind' = 'daily' AND json_type(schedule, '$.time') = 'text';
+  UPDATE routines SET allowed = json_remove(json_set(allowed, '$.schedule.times', json_array(allowed ->> '$.schedule.time')), '$.schedule.time')
+    WHERE json_valid(allowed) AND allowed ->> '$.schedule.kind' = 'daily' AND json_type(allowed, '$.schedule.time') = 'text';
+  `,
+  // 58: accounts without the builder. users.builder_off_at: since when an administrator switched the
+  // builder off for this person (NULL: on, every account until now). hub_settings: the one row of
+  // what administrators set in the page; new_builder_off = 1 starts every new person without it.
+  // chat_runs.sent_by: the person who sent a run's message while acting for a page account (NULL:
+  // the account's own person, or no message), so that switching that person's builder off finds it.
+  `
+  ALTER TABLE users ADD COLUMN builder_off_at TEXT;
+  ALTER TABLE chat_runs ADD COLUMN sent_by TEXT;
+  CREATE TABLE hub_settings (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    new_builder_off INTEGER NOT NULL DEFAULT 0 CHECK (new_builder_off IN (0, 1))
+  ) STRICT;
+  INSERT INTO hub_settings (id) VALUES (1);
+  `,
+  // 59: a tile is shared with everyone only by a proposal through the hub's account at the gallery's
+  // host. gallery_proposals.replaced_by: the proposal that replaced a sent one, whose pull request the hub
+  // closed when it sent the new one (NULL for every other, every one until now). gallery_contributions,
+  // the record of the consents given with the download there was before, is written no more; its rows
+  // stay, as the record of those consents.
+  `
+  ALTER TABLE gallery_proposals ADD COLUMN replaced_by TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

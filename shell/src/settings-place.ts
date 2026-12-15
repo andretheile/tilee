@@ -12,6 +12,7 @@ export type SettingsEntry =
   | 'routines'
   | 'channels'
   | 'secrets'
+  | 'mailbox'
   | 'database'
   | 'projects'
   | 'sources'
@@ -22,12 +23,13 @@ export type SettingsEntry =
   | 'page-accounts'
   | 'lists'
   | 'people'
-  | 'invitations'
   | 'accounts'
+  | 'new-accounts'
   | 'proposals'
   | 'address'
   | 'timezone'
   | 'passkeys'
+  | 'sign-ins'
   | 'account';
 
 /** The two entries that lead out of the window, to a page of their own. */
@@ -56,6 +58,7 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   routines: () => t('Routines'),
   channels: () => t('Messages outside the board'),
   secrets: () => t('Secrets'),
+  mailbox: () => t('Mailbox'),
   database: () => t('Database'),
   projects: () => t('Projects'),
   sources: () => t('Publishing'),
@@ -66,12 +69,13 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   'page-accounts': () => t('Page accounts'),
   lists: () => t('Your lists'),
   people: () => t('Your name in tiles'),
-  invitations: () => t('Invitations'),
   accounts: () => t('Accounts'),
+  'new-accounts': () => t('New accounts'),
   proposals: () => t('Proposed for everyone'),
   address: () => t('E-mail address'),
   timezone: () => t('Time zone'),
   passkeys: () => t('Passkeys'),
+  'sign-ins': () => t('Sign-ins'),
   account: (state) => (state === null || offersAccountSettings(state) ? t('Download and delete') : t('Download your tiles')),
 };
 
@@ -83,6 +87,7 @@ const SLUGS: Record<ShownEntry, string> = {
   routines: 'routines',
   channels: 'messages',
   secrets: 'secrets',
+  mailbox: 'mailbox',
   database: 'database',
   projects: 'projects',
   sources: 'publishing',
@@ -91,12 +96,13 @@ const SLUGS: Record<ShownEntry, string> = {
   page: 'page-settings',
   'page-accounts': 'page-accounts',
   people: 'your-name-in-tiles',
-  invitations: 'invitations',
   accounts: 'accounts',
+  'new-accounts': 'new-accounts',
   proposals: 'proposed-for-everyone',
   address: 'e-mail-address',
   timezone: 'time-zone',
   passkeys: 'passkeys',
+  'sign-ins': 'sign-ins',
   account: 'account',
 };
 

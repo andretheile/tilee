@@ -1,9 +1,11 @@
-// The administrators' paths: the invitations with the places of the server,
-// making and withdrawing one, and trying again to make a workspace; the workspaces of deleted
-// accounts that wait to be removed by hand, with "Removed"; where the server
-// has terms of use, who has not accepted them; and, on a server with an account at the gallery's
-// host, the tiles proposed for everyone: each one opened, sent, declined and merged; and every
-// account on the hub with its address, and deleting one as the admin command `delete-account` does.
+// The administrators' paths. New accounts: registration and the places of the server, and the
+// invitations, making and withdrawing one. Accounts: every account on the hub with its address and
+// where making its workspace stands, with the workspaces of deleted accounts that wait to be removed
+// by hand ("Removed") and, where the server has terms of use, who has not accepted them; trying again
+// to make a workspace, and deleting an account as the admin command `delete-account` does. And, on a
+// server with an account at the gallery's host, the tiles proposed for everyone: each one opened,
+// sent, declined and merged. And accounts without the builder: the switch per person, and whether new
+// persons start with it.
 //
 // Every path needs a session (auth.ts: a token gets 403 `token_not_allowed`, as on every session
 // path), and a session whose person is one of ADMINS (invitations.ts), also while it acts for a page
@@ -18,6 +20,7 @@ import { normalizeHandle, type InvitationRecord } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { checkActorPassword } from './account-api.ts';
+import { setBuilder } from './builder-switch.ts';
 import { effectiveMaxAccounts } from './config.ts';
 import { adminDeletionCheck, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, removeCommand } from './deletions.ts';
 import { apiError, readCapped } from './http.ts';
@@ -29,7 +32,7 @@ import {
   type AdminDeletionPreview,
   type AdminProposalFull,
   type Invitation,
-  type InvitationsResponse,
+  type NewAccountsResponse,
   type NewInvitationResponse,
   type ProposalsResponse,
 } from './shared/types.ts';
@@ -41,9 +44,21 @@ import { PROPOSAL_LIMITS, type ProposalOutcome } from './gallery-proposals.ts';
 
 const NOTE_BODY_MAX = 4096;
 
-/** An invitation as the administrators' list shows it: its account's workspace and AI once used. */
-function invitationView(server: ServerParts, record: InvitationRecord): Invitation {
-  const used = record.state === 'used' && record.account !== null;
+/** A body `{ [key]: boolean }` and nothing else: the boolean, or the refusal (400). */
+async function switchBody(c: Context<Env>, key: string): Promise<boolean | Response> {
+  const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+  }
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 1 || typeof raw[key] !== 'boolean') return apiError(c, 400, 'invalid_body', `the body is { "${key}": true or false }`);
+  return raw[key];
+}
+
+/** An invitation as the administrators' list shows it. */
+function invitationView(record: InvitationRecord): Invitation {
   return {
     id: record.id,
     note: record.note,
@@ -54,8 +69,6 @@ function invitationView(server: ServerParts, record: InvitationRecord): Invitati
     madeBy: record.madeBy,
     handle: record.handle,
     account: record.account,
-    workspace: used ? server.onboarding.workspace(record.account!.id) : null,
-    agentConnected: used ? server.onboarding.agentConnected(record.account!.id) : null,
   };
 }
 
@@ -72,19 +85,28 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     return next();
   });
 
-  const list = (): InvitationsResponse => {
-    const terms = server.texts.terms;
-    return {
-      places: server.accounts.places(config.maxWorkspaces),
-      registration: config.registration,
-      invitations: server.accounts.invitations().map((record) => invitationView(server, record)),
-      removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
-      // Who has not accepted the terms the server has now; only where it has them.
-      ...(terms ? { terms: server.accounts.personsWithoutTerms(terms.hash, TERMS_LIST_SHOWN) } : {}),
-    };
-  };
+  const newAccountsAnswer = (): NewAccountsResponse => ({
+    places: server.accounts.places(config.maxWorkspaces),
+    registration: config.registration,
+    invitations: server.accounts.invitations().map(invitationView),
+    builder: !server.accounts.newAccountsWithoutBuilder(),
+  });
 
-  app.get('/api/admin/invitations', (c) => c.json(list()));
+  app.get('/api/admin/new-accounts', (c) => c.json(newAccountsAnswer()));
+
+  // `{ "builder": boolean }`: whether persons who join from now on start with the builder. Existing
+  // accounts keep what they have.
+  app.put(
+    '/api/admin/new-accounts',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      const raw = await switchBody(c, 'builder');
+      if (raw instanceof Response) return raw;
+      server.accounts.setNewAccountsWithoutBuilder(!raw);
+      server.invitations.changed();
+      return c.json(newAccountsAnswer());
+    },
+  );
 
   app.post(
     '/api/admin/invitations',
@@ -116,7 +138,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'no_places_left', `all ${config.maxWorkspaces} places are taken (MAX_WORKSPACES)`);
       }
       server.invitations.changed();
-      const body: NewInvitationResponse = { invitation: invitationView(server, made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
+      const body: NewInvitationResponse = { invitation: invitationView(made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
       return c.json(body, 201);
     },
   );
@@ -128,30 +150,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The mail codes sent for the invitation stop with it.
     server.codes?.endInvitation(result.id);
     server.invitations.changed();
-    return c.json({ invitation: invitationView(server, result) });
-  });
-
-  // An administrator removed the workspace of a deleted account on the server.
-  app.delete('/api/admin/workspace-removals/:handle', (c) => {
-    const handle = normalizeHandle(c.req.param('handle') ?? '');
-    const removed = server.deletions.workspaceRemoved(handle, c.get('actor'));
-    if (removed === 'unknown') return apiError(c, 404, 'unknown_removal', 'no workspace of this handle waits to be removed');
-    if (removed !== 'removed') {
-      // Which machine, when it last reported, and whether its
-      // provisioner counts as connected; when it does not, the admin CLI's command that forgets its report.
-      const connected = (server.provisioning?.connectedTo(removed.listed) ?? false) || reportedRecently(removed.reportedAt, Date.now());
-      return c.json(
-        {
-          error: { code: 'workspace_still_listed', message: `the provisioner of "${removed.listed}" still reports this workspace on its machine; it is removed when its report no longer names it` },
-          machine: removed.listed,
-          reportedAt: removed.reportedAt,
-          connected,
-          command: connected ? null : `forget-inventory ${removed.listed}`,
-        },
-        409,
-      );
-    }
-    return c.json(list());
+    return c.json({ invitation: invitationView(result) });
   });
 
   // --- tiles proposed for everyone ------------------------------------------------------------
@@ -225,13 +224,67 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   app.use('/api/admin/accounts', ownSession);
   app.use('/api/admin/accounts/*', ownSession);
+  app.use('/api/admin/workspace-removals/*', ownSession);
 
-  app.get('/api/admin/accounts', (c) =>
-    c.json({
-      accounts: server.accounts.adminAccounts({ sleep: Boolean(server.provisioning), admins: config.admins }),
+  const accountsAnswer = (): AdminAccountsResponse => {
+    const terms = server.texts.terms;
+    return {
+      accounts: server.accounts.adminAccounts({
+        sleep: Boolean(server.provisioning),
+        admins: config.admins,
+        setup: (handle) => server.onboarding.workspace(handle),
+        agentConnected: (handle) => server.onboarding.agentConnected(handle),
+      }),
       maxAccounts: effectiveMaxAccounts(config),
-    } satisfies AdminAccountsResponse),
+      removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
+      // Who has not accepted the terms the server has now; only where it has them.
+      ...(terms ? { terms: server.accounts.personsWithoutTerms(terms.hash, TERMS_LIST_SHOWN) } : {}),
+    };
+  };
+
+  app.get('/api/admin/accounts', (c) => c.json(accountsAnswer()));
+
+  // `{ "on": boolean }`: switches a person's builder on or off (builder-switch.ts); no password, it
+  // can be undone. A page account has no switch of its own (409 `not_a_person`).
+  app.put(
+    '/api/admin/accounts/:handle/builder',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      const on = await switchBody(c, 'on');
+      if (on instanceof Response) return on;
+      const handle = normalizeHandle(c.req.param('handle') ?? '');
+      const result = setBuilder(server, ctx.bus, handle, on);
+      if (!result.ok) {
+        if (result.reason === 'not_found') return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
+        return apiError(c, 409, 'not_a_person', 'a page account has no builder of its own: what counts is the person who acts for it');
+      }
+      return c.json(accountsAnswer());
+    },
   );
+
+  // An administrator removed the workspace of a deleted account on the server.
+  app.delete('/api/admin/workspace-removals/:handle', (c) => {
+    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const removed = server.deletions.workspaceRemoved(handle, c.get('actor'));
+    if (removed === 'unknown') return apiError(c, 404, 'unknown_removal', 'no workspace of this handle waits to be removed');
+    if (removed !== 'removed') {
+      // Which machine, when it last reported, and whether its
+      // provisioner counts as connected; when it does not, the admin CLI's command that forgets its report.
+      const connected = (server.provisioning?.connectedTo(removed.listed) ?? false) || reportedRecently(removed.reportedAt, Date.now());
+      return c.json(
+        {
+          error: { code: 'workspace_still_listed', message: `the provisioner of "${removed.listed}" still reports this workspace on its machine; it is removed when its report no longer names it` },
+          machine: removed.listed,
+          reportedAt: removed.reportedAt,
+          connected,
+          command: connected ? null : `forget-inventory ${removed.listed}`,
+        },
+        409,
+      );
+    }
+    return c.json(accountsAnswer());
+  });
+
 
   /** What goes with an account, or the admin command's refusal of it. */
   app.get('/api/admin/accounts/:handle/deletion', (c) => {
@@ -289,7 +342,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return c.json({ error: { code: 'last_manager', message: lastManagerWords(handle, check.pageAccounts) }, pageAccounts: check.pageAccounts }, 409);
       }
       if (typeof raw.handle !== 'string' || normalizeHandle(raw.handle) !== handle) return apiError(c, 400, 'handle_mismatch', HANDLE_MISMATCH_WORDS);
-      const refused = await checkActorPassword(c, ctx, raw.password);
+      const refused = await checkActorPassword(c, ctx, raw.password, 'accounts');
       if (refused) return refused;
       const result = server.deletions.begin(handle, { by: 'admin', pageAccounts, admin: c.get('actor') });
       if (!result.ok) {

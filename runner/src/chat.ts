@@ -26,7 +26,7 @@ import { AgentRun, type AgentRunTimings } from './agent-run.ts';
 import { BRIDGE_DEADLINE_MS } from './agents/codex.ts';
 import { activityEvent, truncate as truncateText } from './agents/common.ts';
 import { CHECK_INSTRUCTIONS } from './check.ts';
-import { giveInternet, impossibleSentence, internetOfTrigger, reducedNote, type InternetAsk, type InternetGiven } from './internet.ts';
+import { giveInternet, impossibleSentence, internetOfTrigger, reducedNote, type InternetAsk, type InternetGiven, type InternetLevel } from './internet.ts';
 import type { RunPlace } from './board-socket.ts';
 import { AGENT_USER, plainExec, type Exec } from './exec.ts';
 import type { Adapter, AgentName, ErrorKind, InvocationOptions, ParsedEvent, ParsedResult } from './agents/types.ts';
@@ -388,7 +388,13 @@ export class Chat {
   placeRuns(): RunPlace[] {
     return [this.slots.builder, this.slots.assistant]
       .filter((c): c is Current => c !== null)
-      .map((c) => ({ run: c.run, mode: c.mode, agent: c.agent, pids: c.cliPids, token: c.runToken }));
+      .map((c) => ({ run: c.run, mode: c.mode, agent: c.agent, pids: c.cliPids, token: c.runToken, web: this.webOf(c) }));
+  }
+
+  /** The web level a run's agent has: `open` in a builder run, the level its CLI keeps in an assistant or routine run. */
+  private webOf(c: Current): InternetLevel {
+    if (!c.internet) return 'open';
+    return giveInternet(this.opts.adapters[c.agent], c.internet.level)?.given ?? 'open';
   }
 
   /** The user's message for the currently active builder run, if any. */

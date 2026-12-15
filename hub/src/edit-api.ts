@@ -13,8 +13,13 @@ import type { HubContext, ServerParts } from './context.ts';
 import { applyHubLayout, applyHubPageLayout, applyHubTheme, isHubNativeBoard, removeFromHubBoard, type HubAnswer } from './hub-board.ts';
 import { apiError } from './http.ts';
 import { sharedWidget } from './shares.ts';
-import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, normalizePinnedEntry, parseWidgetRef, WIDGET_NAME_PATTERN, type PinnedEntry, type Problem } from './shared/types.ts';
+import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, parseWidgetRef, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
 import { checkThemeBody, isPlainObject, validateBoard } from './validate.ts';
+
+// said-ignore: the page shows its own sentence for each code (shell/src/i18n/errors.ts)
+const BEFORE_FOLDERS = 'the board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there';
+// said-ignore: as above
+const RUNNER_BEFORE_FOLDERS = 'folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there';
 
 /** At most this many tiles: the widget limit of a snapshot. */
 const LAYOUT_MAX_TILES = BOARD_MAX_WIDGETS;
@@ -72,18 +77,24 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 400, 'invalid_layout', 'expected { "pinned": [{ "widget", "x", "y", "w", "h" }] } or { "page": { "pinned": [...] } }');
     }
     if (raw.pinned.length > LAYOUT_MAX_TILES) return apiError(c, 400, 'invalid_layout', `at most ${LAYOUT_MAX_TILES} tiles`);
-    // Sub-tiles count with the tiles, before any is looked at.
-    if (countTiles(raw.pinned) > LAYOUT_MAX_TILES) return apiError(c, 400, 'invalid_layout', `at most ${LAYOUT_MAX_TILES} tiles including sub-tiles`);
+    // The tiles of folders count with the tiles, before any is looked at.
+    if (countTiles(raw.pinned) > LAYOUT_MAX_TILES) return apiError(c, 400, 'invalid_layout', `at most ${LAYOUT_MAX_TILES} tiles including the tiles of folders`);
     const user = c.get('user');
     const draft = await ctx.boards.load(user, 'draft');
+    // A board the hub holds with a tile of the shape from before folders shows that tile without its
+    // others: a layout of the page would take them off the board, so none is taken until the board has
+    // folders (the workspace's start writes them).
+    if (draft.problems.some((p) => p.messageSaid?.code === 'problem.topic_shape')) {
+      return apiError(c, 409, 'board_before_folders', BEFORE_FOLDERS);
+    }
     // The rules of board.json, against the widgets in the draft.
     const problems: Problem[] = [];
     const board = validateBoard({ version: 1, title: draft.board.title, pinned: raw.pinned }, { dirs: new Set(draft.widgetDirs) }, problems);
     const first = problems[0];
     if (first) {
-      return apiError(c, 400, 'invalid_layout', first.message.replace(/; (the tile is|it is) not shown$/, '').replace(/; (it is ignored|its sub-tiles are not shown)$/, '').replace(/ is not a known field and is ignored$/, ' is not a known field'));
+      return apiError(c, 400, 'invalid_layout', first.message.replace(/; (the tile is|the folder is|it is) not shown$/, '').replace(/; it is ignored(, and the page makes the folder's cover)?$/, '').replace(/ is not a known field and is ignored$/, ' is not a known field'));
     }
-    // A widget someone shares may stay where it is (main or sub-tile), or be placed while shared.
+    // A widget someone shares may stay where it is (on its own or in a folder), or be placed while shared.
     for (const widget of allPinnedWidgets(board.pinned)) {
       const ref = parseWidgetRef(widget);
       if (!ref || hasPinnedWidget(draft.board.pinned, widget)) continue;
@@ -91,10 +102,9 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 400, 'invalid_layout', `${widget} is not shared with you`);
       }
     }
-    // Written as the runner writes them: a main tile's title and way of
-    // showing only beside its sub-tiles.
+    // Written as the runner writes them: a tile's five fields, a folder's own.
     const pinned: PinnedEntry[] = board.pinned.map(normalizePinnedEntry);
-    // A board that lives on the hub is edited by the hub itself, sub-tiles and
+    // A board that lives on the hub is edited by the hub itself, folders and
     // all: no runner is asked.
     if (isHubNativeBoard(server, user)) {
       const limited = tooManyHubEdits(c, ctx, user);
@@ -104,6 +114,10 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // A sleeping workspace is woken, and the edit waits for it.
     await server.sleep.awake(user, 'edit');
+    // A runner that does not say it knows folders would drop them from board.json.
+    if (pinned.some(isFolder) && server.triggers.isOnline(user) && !server.triggers.knows(user, 'folders')) {
+      return apiError(c, 409, 'runner_before_folders', RUNNER_BEFORE_FOLDERS);
+    }
     const trigger = server.triggers.send(user, { type: 'board-edit', layout: { pinned } });
     if (!trigger) return offline(c);
     return c.json({ trigger: trigger.id }, 202);
@@ -113,7 +127,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
   const pageLayout = async (c: Context<Env>, raw: Record<string, unknown>): Promise<Response> => {
     const user = c.get('user');
     if (Object.keys(raw).length !== 1) return apiError(c, 400, 'invalid_layout', 'the body is { "pinned" } or { "page" }');
-    let nextPage: PinnedEntry[] | null = null;
+    let nextPage: PinnedTile[] | null = null;
     if (raw.page !== null) {
       const page = raw.page;
       if (!isPlainObject(page) || !Array.isArray(page.pinned) || Object.keys(page).some((key) => key !== 'pinned')) {

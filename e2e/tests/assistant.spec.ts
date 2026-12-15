@@ -235,18 +235,18 @@ test('the builder’s commands use its own run’s token: a shared widget’s da
   await expect(theirs).toHaveText('hi from the assistant');
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   await expect(page.frameLocator('[data-zone="pinned"][data-widget="echo"] iframe').locator('#value')).toHaveText('hi from the assistant');
-  await expect(page.locator('section[aria-label="Now"] .now-by')).toHaveText(['by the builder']);
+  await expect(page.locator('section.today .today-line-by')).toHaveText(['by the builder']);
 });
 
-test('a Now entry set through the API appears with who set it, and is dismissed', async ({ world }) => {
+test('an entry put into Today through the API appears with who set it, and is dismissed', async ({ world }) => {
   const { runner, page } = await ready(world, 'now', async (run, r) => {
     const until = new Date(Date.now() + 3600_000).toISOString();
     const res = await r.asAgent(run, 'PUT', '/api/now', { entries: [{ widget: 'weather', reason: 'Rain from 15:00', until }] });
     expect(res.status).toBe(200);
     await end(r, run.run, 'I put the weather into Now until this afternoon.');
   });
-  const zone = page.locator('section[aria-label="Now"]');
-  await expect(zone).toHaveCount(0);
+  const zone = page.locator('section.today');
+  await expect(zone).toHaveAttribute('data-empty', '');
   // The workspace token, as a refresh script would: a script.
   const until = new Date(Date.now() + 3600_000).toISOString();
   const res = await fetch(`${runner.hubUrl}/api/now`, {
@@ -255,28 +255,28 @@ test('a Now entry set through the API appears with who set it, and is dismissed'
     body: JSON.stringify({ entries: [{ widget: 'version', until }] }),
   });
   expect(res.status).toBe(200);
-  await expect(zone.locator('[data-zone="now"][data-widget="version"]')).toBeVisible();
-  await expect(zone.locator('.now-by')).toHaveText(['by a script']);
+  await expect(zone.locator('[data-now-line="version"]')).toBeVisible();
+  await expect(zone.locator('.today-line-by')).toHaveText(['by a script']);
 
   // The assistant, with its run token, replaces the list.
   const panel = await openChat(page);
   await send(page, 'assistant', 'Will it rain?');
   await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('I put the weather into Now until this afternoon.');
   await panel.getByRole('button', { name: 'Close the chat' }).click();
-  const tile = zone.locator('[data-zone="now"][data-widget="weather"]');
-  await expect(tile).toBeVisible();
-  await expect(zone.locator('.now-reason-text')).toHaveText(['Rain from 15:00']);
-  await expect(zone.locator('.now-by')).toHaveText(['by the assistant']);
-  await expect(zone.locator('[data-widget="version"]')).toHaveCount(0);
+  const line = zone.locator('[data-now-line="weather"]');
+  await expect(line).toBeVisible();
+  await expect(zone.locator('.today-line-text')).toHaveText(['Rain from 15:00']);
+  await expect(zone.locator('.today-line-by')).toHaveText(['by the assistant']);
+  await expect(zone.locator('[data-now-line="version"]')).toHaveCount(0);
 
-  // Dismissed from the tile; it stays gone.
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Dismiss Weather from Now' }).click();
-  await expect(zone).toHaveCount(0);
+  // Dismissed from its line; it stays gone.
+  await line.hover();
+  await line.getByRole('button', { name: 'Hide Weather from Today' }).click();
+  await expect(zone).toHaveAttribute('data-empty', '');
   expect((await (await page.request.get('/api/now')).json()).entries).toEqual([]);
   await page.reload();
   await expect(page.locator('[data-zone="pinned"][data-widget="weather"]')).toBeVisible();
-  await expect(page.locator('section[aria-label="Now"]')).toHaveCount(0);
+  await expect(page.locator('section.today')).toHaveText(/Nothing for today/);
 });
 
 test('a routine made in the panel runs now, and its answer appears in the assistant tab', async ({ world }) => {
@@ -323,6 +323,39 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   await expect(answer.locator('.chat-bubble')).toHaveText('You have a dentist appointment at 10:00.');
   // No message of the user: nobody asked.
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
+});
+
+test('a routine of several times a day: the panel adds, changes and removes its times, and says them in order', async ({ world }) => {
+  const { page } = await ready(world, 'tim', async () => {});
+  const dialog = await openRoutines(page);
+  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByLabel('Title').fill('Today');
+  await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
+  // One time cannot be removed: at least one stays.
+  await expect(dialog.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Add a time' }).click();
+  // Each new time is the next free hour after the last.
+  for (const [n, time] of [[1, '07:00'], [2, '08:00'], [3, '09:00'], [4, '10:00']] as const) await expect(dialog.getByLabel(`Time of day ${n}`, { exact: true })).toHaveValue(time);
+  await dialog.getByLabel('Time of day 4', { exact: true }).fill('19:00');
+  await dialog.getByLabel('Time of day 2', { exact: true }).fill('15:00');
+  await dialog.getByLabel('Time of day 3', { exact: true }).fill('11:00');
+  await dialog.getByLabel('What the assistant does').fill('Sum up today on the board.');
+  await dialog.getByRole('button', { name: 'Add routine' }).click();
+
+  const row = dialog.locator('.routine-row');
+  await expect(row.locator('.routine-schedule')).toContainText('Every day at 07:00, 11:00, 15:00 and 19:00');
+  const stored = async () => (await (await page.request.get('/api/routines')).json()).routines[0].schedule;
+  expect(await stored()).toEqual({ kind: 'daily', times: ['07:00', '11:00', '15:00', '19:00'] });
+
+  // Editing: remove one, on weekdays only.
+  await row.getByRole('button', { name: 'Edit Today' }).click();
+  await expect(dialog.getByLabel('Time of day 2', { exact: true })).toHaveValue('11:00');
+  await dialog.getByRole('button', { name: 'Remove 11:00' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(3);
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row.locator('.routine-schedule')).toContainText('Weekdays at 07:00, 15:00 and 19:00');
+  expect(await stored()).toEqual({ kind: 'daily', times: ['07:00', '15:00', '19:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] });
 });
 
 test('a quiet routine that answers NOTHING leaves no message', async ({ world }) => {
@@ -385,4 +418,18 @@ test('at phone width the chat has both tabs, and the routines panel fits', async
   await expect(dialog.getByLabel('Sunday')).toBeAttached();
   expect((await dialog.boundingBox())?.width).toBe(phone.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  // Four times a day fit, and each can be removed.
+  for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Add a time' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(4);
+  for (const n of [1, 2, 3, 4]) {
+    const box = await dialog.getByLabel(`Time of day ${n}`, { exact: true }).boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(phone.width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  await dialog.getByRole('button', { name: 'Remove 08:00' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(3);
+  await dialog.getByLabel('Title').fill('Today');
+  await dialog.getByLabel('What the assistant does').fill('Sum up today.');
+  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  await expect(dialog.locator('.routine-row .routine-schedule')).toContainText('Every day at 07:00, 09:00 and 10:00');
 });

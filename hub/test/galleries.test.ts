@@ -279,7 +279,7 @@ describe('a gallery served by a stand-in', () => {
     const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take'));
     expect(trigger).toMatchObject({ entry: plant, version: 1, name: 'plant-round', title: 'Plant round' });
     expect(trigger.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json']);
-    expect(JSON.parse(trigger.files[1].content).from).toEqual({ entry: plant, version: 1, by: 'Ann Gardner' });
+    expect(JSON.parse(trigger.files[1].content).from).toEqual({ entry: plant, version: 1, by: 'Ann Gardner', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect((await s.world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'plant-round' } })).status).toBe(200);
     await waitFor(() => (s.world.hub.context.store.get('bob', 'plant-round') ? true : undefined));
     expect(JSON.parse(s.world.hub.context.store.get('bob', 'plant-round')!.json)).toEqual({ plants: 3 });
@@ -297,7 +297,7 @@ describe('a gallery served by a stand-in', () => {
     expect(seen.status, seen.text).toBe(202);
     const second = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take' && t.entry === rain));
     expect(second.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
-    expect(JSON.parse(second.files[1].content).from).toEqual({ entry: rain, version: 1, by: 'gallery.test' });
+    expect(JSON.parse(second.files[1].content).from).toEqual({ entry: rain, version: 1, by: 'gallery.test', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   });
 
   it('takes an idea into a board on the hub, and none with a script', async () => {

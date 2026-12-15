@@ -406,8 +406,8 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'probe', '-'],
       expect(result).toMatchObject({ user: 'script', secrets: ['PROBE_A'], a: true, tokens: 0, out: 'EACCES' });
       await until('the renewed secret', async () => ((await state('ann')).secrets.secrets as Array<{ name: string; updatedAt: string }>).find((x) => x.name === 'PROBE_A')!.updatedAt !== before, 30_000);
       for (const [file, outcome] of Object.entries(result.reads as Record<string, string>)) expect(outcome, file).toBe('EACCES');
-      expect(result.other).toContain('may read and write the data of its own widget (probe) and nothing else');
-      expect(result.now).toContain('may read and write the data of its own widget (probe) and nothing else');
+      expect(result.other).toContain('may read and write the data of its own widget (probe) and say its lines in Today');
+      expect(result.now).toContain('may read and write the data of its own widget (probe) and say its lines in Today');
     }, 180_000);
 
     it('docker exec as quiet sees no token; quiet reaches no network at all while work and the CLIs reach the hub', () => {
@@ -2015,7 +2015,8 @@ function spawnHop() { execFileSync('/bin/sh', ['-c', '/workspace/hop.py </dev/nu
       expect((await job(id)).events[0]).toEqual({ progress: 0.1, note: 'as job' });
       const result = (await state('dana')).data.importer.data;
       expect(result).toMatchObject({ user: 'job', secrets: ['GARMIN_TOKEN'], tokens: 0, reads: ['EACCES', 'EACCES', 'EACCES', 'EACCES', 'EACCES'], out: 'EACCES', own: 'ok', usage: { limit: ALLOWANCE, over: false } });
-      expect(result.other).toContain('may read and write the data of its own widget (importer) and nothing else');
+      // The script keeps the first 120 characters of what bin/board said.
+      expect(result.other).toContain('may read and write the data of its own widget (importer) and say its lines');
       await until('the renewed secret', async () => ((await state('dana')).secrets.secrets as Array<{ name: string; updatedAt: string }>).find((x) => x.name === 'GARMIN_TOKEN')!.updatedAt !== before, 30_000);
       expect(psql(WDB, 'quiet', 'select count(*) from imported').out).toBe('1000');
       expect(must(['exec', WDB, 'stat', '-c', '%U:%G %a', '/files/importer', '/files/importer/original.fit'])).toBe('job:files 2775\njob:files 664\n');

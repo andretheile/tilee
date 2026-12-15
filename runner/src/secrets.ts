@@ -311,6 +311,14 @@ export class SecretStore {
     return redactValues(text, this.values());
   }
 
+  /**
+   * What the page encrypted for this key under another scheme's `info` (the mail connection's), as
+   * text. Throws CodeError when it cannot be read.
+   */
+  openText(info: string, aad: string, encrypted: EncryptedCode, maxCiphertextBytes: number): string {
+    return this.key.openText(info, aad, encrypted, maxCiphertextBytes);
+  }
+
   /** `secret-set`: decrypts the value (the name is the additional data) and stores it. */
   async setEncrypted(name: unknown, encrypted: EncryptedCode): Promise<TriggerResult> {
     const problem = secretNameProblem(name);

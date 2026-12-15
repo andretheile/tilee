@@ -73,7 +73,7 @@ async function runTokens(): Promise<{ runner: EventStream; token: (conversation:
       return { token: trigger.runToken as string, run: sent.body.run.id as string };
     },
     async routine() {
-      const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', time: '07:00' } } });
+      const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
       const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
       const trigger = await triggerOf(started.body.run.id);
       expect(trigger).toMatchObject({ origin: 'routine' });
@@ -157,13 +157,35 @@ describe('who may do what', () => {
     // A run gets no preview address: that is for a signed-in viewer.
     expect(entry.body.preview).toBeUndefined();
     expect(entry.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
-    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], project: null });
+    expect((await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: files() } })).body).toEqual({ problems: [], warnings: [], project: null });
+    // A field on the cover and a large default size: warnings, and no fault.
+    const loud = files({ 'index.html': PAGE.replace('<p id="v">', '<form><input aria-label="Count"></form><p id="v">') }, { ...MANIFEST, size: { w: 6, h: 5 } });
+    const checked = await world.api('POST', '/api/library/check', { ...as, body: { widget: 'tally', files: loud } });
+    expect(checked.body.problems).toEqual([]);
+    expect(checked.body.warnings.map((w: { file: string; line: number | null; reason: string }) => [w.file, w.line, w.reason])).toEqual([
+      ['index.html', 1, 'cover_field'],
+      ['index.html', 1, 'cover_field'],
+      ['widget.json', null, 'cover_size'],
+    ]);
+    expect(checked.body.warnings[1]).toMatchObject({ message: expect.stringContaining('<input type="text"> is outside t-detail'), messageSaid: { code: 'library.warning.cover_field', values: { element: '<input type="text">' } } });
+    expect(checked.body.warnings[2].message).toBe('The default size 6x5 is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.');
     expect((await world.api('POST', `/api/workspace/runs/${run}/offers`, { ...as, body: { offers: [{ entry: 'st_weather', sentence: 'It shows the weather.' }] } })).status).toBe(200);
     for (const [method, p, body] of PATHS.filter(([m, p]) => ['/api/library/prepared/tally', '/api/library/le_aaaaaaaaaaaa', '/api/library/st_todo/take', '/api/gallery/ideas', '/api/workspace/offers', '/api/workspace/offers/tally'].includes(p) || (m === 'POST' && p === '/api/library'))) {
       const res = await world.api(method, p, { ...as, body });
       expect(res.status, `${method} ${p}`).toBe(403);
       expect(res.body.error.code, `${method} ${p}`).toBe('token_not_allowed');
     }
+  });
+
+  it('warnings about the cover show in the offer dialog and stop no offer', async () => {
+    await setUp();
+    const copy = files({ 'index.html': PAGE.replace('<p id="v">', '<textarea aria-label="Note"></textarea><p id="v">') }, { ...MANIFEST, size: { w: 5, h: 3 } });
+    expect((await upload('alice', 'tally', copy)).status).toBe(200);
+    const shown = await prepared('alice', 'tally');
+    expect(shown.body.problems).toEqual([]);
+    expect(shown.body.warnings?.map((w) => w.reason)).toEqual(['cover_field', 'cover_size']);
+    const made = await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
+    expect(made.status, made.text).toBe(201);
   });
 
   it('a person acting for a page account offers, takes and withdraws under that account\'s name', async () => {
@@ -296,10 +318,36 @@ describe('offering', () => {
     expect(seen.body).toMatchObject({ id: made.id, mine: false, by: { name: 'Alice Example' } });
     // A second offer of the same widget is the next version of the same entry.
     await upload('alice', 'tally', files({ 'example.json': '{ "count": 4 }' }), [], 'b'.repeat(64));
+    // The copy that was offered is the entry as it is; the changed one is not, and says which entry it would change.
     const shown = await prepared('alice', 'tally');
-    expect(shown.body.entry).toBe(made.id);
+    expect(shown.body.entry).toMatchObject({ id: made.id, version: 1, same: false, removed: false });
+    expect(Date.parse(shown.body.preparedAt)).toBeGreaterThan(Date.now() - 60_000);
+    // What it changes against version 1, in facts: the refresh script and its secret go, the example changes.
+    expect(shown.body.changes).toEqual({
+      since: 1,
+      page: false,
+      scripts: [{ path: 'refresh.mjs', kind: 'refresh', change: 'removed' }],
+      secretsAdded: [],
+      secretsRemoved: ['TALLY_KEY'],
+      hostsAdded: [],
+      dataVersion: null,
+      card: false,
+      example: true,
+    });
+    // Without a history the tile's last change is not known; with one, it is its newest commit's time.
+    expect(shown.body.tileChangedAt).toBeNull();
+    const at = '2026-12-15T10:00:00.000Z';
+    const history = { head: 'abc1234', commits: [{ sha: 'abc1234', message: 'Tally', at, author: 'agent', widgets: ['tally'] }], widgets: { tally: [{ sha: 'abc1234', message: 'Tally', at, author: 'agent' }] } };
+    expect((await world.api('PUT', '/api/workspace/history', { token: 'alice', body: history })).status).toBe(200);
+    expect((await prepared('alice', 'tally')).body.tileChangedAt).toBe(at);
     const next = await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
     expect(next.body).toMatchObject({ id: made.id, version: 2, hasScript: false, example: { count: 4 } });
+    expect((await prepared('alice', 'tally')).body).toMatchObject({ entry: { id: made.id, version: 2, same: true }, changes: null });
+    // Nothing prepared any more: the 404 still names the entry, for the Share dialog.
+    expect((await world.api('DELETE', '/api/workspace/offers/tally', { token: 'alice' })).status).toBe(200);
+    const none = await world.api<{ error: { code: string }; entry: unknown }>('GET', '/api/library/prepared/tally', { as: 'alice' });
+    expect(none.status).toBe(404);
+    expect(none.body).toMatchObject({ error: { code: 'not_prepared' }, entry: { id: made.id, version: 2, same: false, removed: false }, tileChangedAt: at });
     // The version before keeps its record, without its files.
     expect(rows('SELECT version, files FROM library_versions ORDER BY version')).toEqual([
       { version: 1, files: '[]' },

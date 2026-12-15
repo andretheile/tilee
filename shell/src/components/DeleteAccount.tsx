@@ -9,13 +9,14 @@
 // person's own deletion and nothing goes back to anyone.
 
 import { useEffect, useId, useState } from 'react';
-import type { PageAccount } from '@tilee/hub/shared';
+import type { ConfirmReturn, PageAccount } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { offersAccountSettings } from '../settings-place.ts';
 import { DownloadFirst } from './Export.tsx';
 import { SpinnerIcon, TrashIcon } from './icons.tsx';
+import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** The page accounts whose only manager `person` is: they go with the person. */
 function lastManaged(accounts: readonly PageAccount[], person: string): PageAccount[] {
@@ -47,8 +48,24 @@ function administratorText(): string {
   return t('You are an administrator of this server, so your account is not deleted from here. Whoever runs the server takes your handle out of ADMINS first, or deletes it with the admin command delete-account.');
 }
 
-/** The password and the handle typed again, and the last button: what every deletion asks (an administrator's too, Accounts.tsx). */
+/** What a deletion's form keeps across a confirmation through a sign-in: which deletion, and the handle typed. */
+export interface DeletionKept {
+  typed: string;
+  /** The account the form is for, where a place has several. */
+  account: string;
+  withPages: boolean;
+}
+
+/**
+ * The password and the handle typed again, and the last button: what every deletion asks (an
+ * administrator's too, Accounts.tsx). An account without a password confirms through a sign-in
+ * instead, at `back`'s place; the handle typed and `keep` stay across the trip. `onSubmit` answers
+ * the failure, if any, so that a refused confirmation comes up again.
+ */
 export function Confirm({
+  client,
+  back,
+  keep = {},
   handle,
   button,
   busy,
@@ -56,29 +73,38 @@ export function Confirm({
   onSubmit,
   onCancel,
 }: {
+  client: BoardClient;
+  back: ConfirmReturn;
+  keep?: Partial<DeletionKept>;
   handle: string;
   button: string;
   busy: boolean;
   error: string | null;
-  onSubmit: (password: string, typed: string) => void;
+  onSubmit: (password: string, typed: string) => Promise<{ failure: unknown } | void>;
   onCancel: () => void;
 }) {
   const [password, setPassword] = useState('');
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(() => (confirmationFor<DeletionKept>(back)?.remember.typed === handle ? handle : ''));
   const hint = useId();
   const matches = typed.trim().toLowerCase() === handle;
+  const asked = usePasswordAgain(client, back, () => ({ ...keep, typed: typed.trim().toLowerCase() }));
   return (
     <form
       className="auth-form delete-confirm"
       onSubmit={(event) => {
         event.preventDefault();
-        if (matches && password && !busy) onSubmit(password, typed.trim().toLowerCase());
+        if (!matches || !asked.ready(password) || busy) return;
+        void onSubmit(password, typed.trim().toLowerCase()).then((answer) => (answer ? asked.refused(answer.failure) : asked.done()));
       }}
     >
-      <label className="field">
-        <span className="field-label">{t('Current password')}</span>
-        <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} />
-      </label>
+      {asked.without ? (
+        asked.field
+      ) : (
+        <label className="field">
+          <span className="field-label">{t('Current password')}</span>
+          <input className="input" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} />
+        </label>
+      )}
       <label className="field">
         <span className="field-label">{t('Type the handle again')}</span>
         <input
@@ -87,6 +113,7 @@ export function Confirm({
           autoComplete="off"
           spellCheck={false}
           required
+          autoFocus={asked.without}
           aria-describedby={hint}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
@@ -101,7 +128,7 @@ export function Confirm({
         </p>
       )}
       <div className="secret-form">
-        <button type="submit" className="button button-danger" disabled={busy || !password || !matches}>
+        <button type="submit" className="button button-danger" disabled={busy || !asked.ready(password) || !matches}>
           {busy ? <SpinnerIcon size={14} /> : <TrashIcon size={14} />}
           {button}
         </button>
@@ -116,7 +143,8 @@ export function Confirm({
 export function AccountSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const me = state.me;
   const headingId = useId();
-  const [asking, setAsking] = useState(false);
+  // Back from confirming through a sign-in: the form is open again.
+  const [asking, setAsking] = useState(() => confirmationFor('account') !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The hub's own lists, when it named other page accounts than the page knew (409 last_manager).
@@ -151,6 +179,7 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
       }
       setError(refusalText(failure, handle));
       setBusy(false);
+      return { failure };
     }
   };
 
@@ -218,11 +247,13 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
           </div>
         ) : (
           <Confirm
+            client={client}
+            back="account"
             handle={handle}
             button={t('Delete my account for good')}
             busy={busy}
             error={error}
-            onSubmit={(password, typed) => void remove(password, typed)}
+            onSubmit={remove}
             onCancel={() => {
               setAsking(false);
               setError(null);
@@ -240,7 +271,8 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
  * Not while the session acts for a page account.
  */
 export function DeletePageAccount({ account, client, busy: other }: { account: PageAccount; client: BoardClient; busy: boolean }) {
-  const [asking, setAsking] = useState(false);
+  // Back from confirming through a sign-in for this page account: the form is open again.
+  const [asking, setAsking] = useState(() => confirmationFor<DeletionKept>('page-accounts')?.remember.account === account.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!asking) {
@@ -261,17 +293,23 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
         })}
       </p>
       <Confirm
+        client={client}
+        back="page-accounts"
+        keep={{ account: account.id }}
         handle={account.id}
         button={t('Delete {name} for good', { name: account.name })}
         busy={busy}
         error={error}
-        onSubmit={(password, typed) => {
+        onSubmit={async (password, typed) => {
           setBusy(true);
           setError(null);
-          void client.deletePageAccount(account.id, password, typed).catch((failure: unknown) => {
+          try {
+            await client.deletePageAccount(account.id, password, typed);
+          } catch (failure) {
             setError(refusalText(failure, account.id));
             setBusy(false);
-          });
+            return { failure };
+          }
         }}
         onCancel={() => {
           setAsking(false);

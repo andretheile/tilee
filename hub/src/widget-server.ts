@@ -597,7 +597,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
         name = proposal.name;
       }
     } else if (kind === 'p' && WIDGET_NAME_PATTERN.test(id)) {
-      // The owner's own copy, as the offer dialog shows it: only while it is the copy it was sealed for.
+      // The owner's own copy, as the tile's Share dialog shows it: only while it is the copy it was sealed for.
       const prepared = library.prepared(viewer, id);
       const page = prepared?.files.find((f) => f.path === 'index.html');
       if (prepared && page && readCopy(prepared.files, prepared.problems, id, (project) => server.projects.standing(viewer, project)).shown === version) {

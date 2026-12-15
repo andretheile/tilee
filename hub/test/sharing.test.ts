@@ -23,6 +23,7 @@ import type {
   WorkspaceSharedResponse,
   WorkspaceSharesResponse,
 } from '../src/shared/types.ts';
+import { entryKey } from '../src/shared/types.ts';
 import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
@@ -418,6 +419,54 @@ describe('audiences', () => {
     expect((await api('GET', '/api/workspace/shares', { as: 'alice' })).status).toBe(403);
   });
 
+  it('of several tiles are given in one go: each gets the lists besides what it has, and the receiver gets one notice naming the owner’s folder', async () => {
+    const folderBoard = boardFiles({
+      'board.json': JSON.stringify({
+        version: 1,
+        title: 'Snapshot board',
+        pinned: [{ folder: 'family', groupTitle: 'Family', x: 0, y: 0, w: 3, h: 3, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }, { widget: 'notes', x: 0, y: 3, w: 4, h: 3 }] }],
+      }),
+    });
+    await upload('alice', 'published', folderBoard);
+    const family = await createList('alice', 'Family');
+    const friends = await createList('alice', 'Friends');
+    await addMember('alice', family, 'bob');
+    // Notes is shared with Friends already: that stays.
+    await share('alice', 'notes', [friends]);
+    const many = (body: unknown) => api<SharesResponse>('POST', '/api/shares', { as: 'alice', body });
+    expect((await many({ widgets: ['todo', 'notes'], lists: [], instance: false })).body).toMatchObject({ error: { code: 'nobody' } });
+    expect((await many({ widgets: ['todo', 'ghost'], lists: [{ id: family, access: 'view' }], instance: false })).body).toMatchObject({ error: { code: 'not_published' } });
+    expect((await many({ widgets: ['todo'], lists: [{ id: 'nope', access: 'view' }], instance: false })).status).toBe(404);
+    // Refused: nothing changed.
+    expect((await api<SharesResponse>('GET', '/api/shares', { as: 'alice' })).body.widgets.todo).toBeUndefined();
+
+    const res = await many({ widgets: ['todo', 'notes'], lists: [{ id: family, access: 'edit' }], instance: false });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.widgets.todo!.lists).toEqual([{ id: family, name: 'Family', access: 'edit' }]);
+    expect(res.body.widgets.notes!.lists).toHaveLength(2);
+    expect(res.body.widgets.notes!.lists).toEqual(expect.arrayContaining([
+      { id: friends, name: 'Friends', access: 'view' },
+      { id: family, name: 'Family', access: 'edit' },
+    ]));
+    // Bob hears of both in one entry, with Alice's folder's name.
+    const notices = (await api<{ notices: { kind: string }[] }>('GET', '/api/notices', { as: 'bob' })).body.notices.filter((n) => n.kind.startsWith('share'));
+    expect(notices).toEqual([
+      expect.objectContaining({
+        kind: 'shares',
+        owner: { id: 'alice', name: 'Alice Example' },
+        tiles: expect.arrayContaining([
+          { ref: '@alice/todo', widget: 'todo', title: 'Todo' },
+          { ref: '@alice/notes', widget: 'notes', title: 'Notes' },
+        ]),
+        folder: 'Family',
+      }),
+    ]);
+    // Put on another list that has Notes too, Bob hears nothing new of Notes: it reached him already.
+    await addMember('alice', friends, 'bob');
+    const after = (await api<{ notices: { kind: string }[] }>('GET', '/api/notices', { as: 'bob' })).body.notices.map((n) => n.kind).filter((k) => k.startsWith('share'));
+    expect(after).toEqual(['shares']);
+  });
+
   it('lose a deleted list', async () => {
     const family = await createList('alice', 'Family');
     await addMember('alice', family, 'bob');
@@ -609,7 +658,8 @@ describe('what others share', () => {
     expect(bobs.light.accent).not.toBe(themeTokenSet(validateTheme({ version: 1 }, [])).light.accent);
     expect(html).toContain(`"accent":"${bobs.light.accent}"`);
     expect(html).toContain('"name":"todo"');
-    expect(html).not.toContain('bob');
+    // As a word: the tile base itself names the role "combobox".
+    expect(html).not.toMatch(/\bbob\b/);
     expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'/);
     expect(res.headers.get('permissions-policy')).toContain('camera=()');
     expect(res.headers.get('cross-origin-resource-policy')).toBe('same-site');
@@ -728,7 +778,7 @@ describe('references on a board', () => {
     expect(now.status).toBe(200);
     const before = (await api<BoardResponse>('GET', '/api/board', { as: 'bob' })).body;
     expect(Object.keys(before.widgets).sort()).toEqual(['notes', 'todo']);
-    expect(before.board.pinned.map((p) => p.widget)).toEqual(['@alice/todo', '@alice/notes', '@carol/todo', '@bob/todo', 'todo']);
+    expect(before.board.pinned.map((p) => entryKey(p))).toEqual(['@alice/todo', '@alice/notes', '@carol/todo', '@bob/todo', 'todo']);
     expect(before.problems.filter((p) => p.file === 'board.json')).toEqual([
       // Each with its code, which the page says in the person's language.
       { level: 'warning', file: 'board.json', message: '@alice/todo is not shared with you', messageSaid: { code: 'problem.not_shared', values: { ref: '@alice/todo' } } },
@@ -752,7 +802,7 @@ describe('references on a board', () => {
     // Bob's published board has no reference pinned yet; its Now zone is data, the same in both
     // views. The agent sees the draft's warnings in check.
     const published = (await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body;
-    expect(published.board.pinned.map((p) => p.widget)).not.toContain('@alice/todo');
+    expect(published.board.pinned.map((p) => entryKey(p))).not.toContain('@alice/todo');
     expect(published.board.now.map((e) => e.widget)).toEqual(['@alice/todo']);
     expect((await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body.widgets['@alice/notes']).toBeUndefined();
     const check = (await api<CheckResponse>('GET', '/api/check', { token: 'bob' })).body;
@@ -784,13 +834,14 @@ describe('events', () => {
     const list = await createList('alice', 'Family');
     expect(alice.map((e) => e.event)).toEqual(['shares']);
     await addMember('alice', list, 'bob');
-    expect(bob.map((e) => e.event)).toEqual(['shares', 'shared']);
+    // Being put on a list is a notice too.
+    expect(bob.map((e) => e.event)).toEqual(['shares', 'shared', 'notices']);
     bob.length = 0;
     alice.length = 0;
 
     await share('alice', 'todo', [list]);
     expect(alice).toEqual([{ event: 'shares', data: {} }]);
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     expect(carol).toEqual([]);
     bob.length = 0;
 
@@ -812,7 +863,7 @@ describe('events', () => {
     bob.length = 0;
     // A changed manifest: the list and the board change, so `shared`.
     await upload('alice', 'published', boardFiles({ 'widgets/todo/index.html': '<p>todo v2</p>', 'widgets/todo/widget.json': '{"title":"Shopping"}' }));
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     expect(carol).toEqual([]);
   });
 
@@ -820,8 +871,8 @@ describe('events', () => {
     const bob = listen('bob');
     const carol = listen('carol');
     await share('alice', 'notes', [], true);
-    expect(bob).toEqual([{ event: 'shared', data: {} }]);
-    expect(carol).toEqual([{ event: 'shared', data: {} }]);
+    expect(bob).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
+    expect(carol).toEqual([{ event: 'shared', data: {} }, { event: 'notices', data: {} }]);
     await putData('alice', 'notes', { n: 1 });
     expect(carol.at(-1)).toMatchObject({ event: 'shared-data', data: { ref: '@alice/notes', data: { n: 1 } } });
     await share('alice', 'notes', [], false);
@@ -846,7 +897,7 @@ describe('events', () => {
     const list = await familyWithBob();
     const bob = listen('bob');
     await api('PATCH', `/api/lists/${list}`, { as: 'alice', body: { name: 'Family and friends' } });
-    expect(bob.map((e) => e.event).sort()).toEqual(['shared', 'shares']);
+    expect(bob.map((e) => e.event).sort()).toEqual(['notices', 'shared', 'shares']);
     expect((await sharedList('bob'))[0]?.via).toEqual(['list:Family and friends']);
   });
 });

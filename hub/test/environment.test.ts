@@ -13,7 +13,7 @@ import { loadConfig } from '../src/config.ts';
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
-const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml'];
+const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
 
 /**
  * Set by a file that switches a part on, to the same value on every server, and by no other file
@@ -34,6 +34,8 @@ const SET_BY_FILE: Record<string, { file: string; value: string }> = {
   GALLERY_APP_KEY_FILE: { file: 'compose.gallery.yaml', value: '/run/secrets/gallery-app-key.pem' },
   // Where the token file of the listener for Prometheus is mounted.
   METRICS_TOKEN_FILE: { file: 'compose.metrics.yaml', value: '/run/secrets/metrics-token' },
+  // Where the identity providers' file is mounted.
+  OIDC_FILE: { file: 'compose.oidc.yaml', value: '/run/secrets/oidc.json' },
 };
 /**
  * Passed from .env by a file that switches a part on, and by no other file (compose.mail.yaml).
@@ -198,6 +200,19 @@ describe('the settings the hub reads, and the compose files', () => {
     expect(text).toMatch(/\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/gallery-app-key\.pem\n {8}target: \/run\/secrets\/gallery-app-key\.pem\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
     expect(read('.gitignore')).toMatch(/^\/gallery-app-key\.pem$/m);
     expect(read('.dockerignore')).toMatch(/^gallery-app-key\.pem$/m);
+  });
+
+  it('compose.oidc.yaml mounts the providers’ file read-only where OIDC_FILE names it, never makes the file, and the file is in neither git nor an image', () => {
+    const text = read('compose.oidc.yaml');
+    expect(text).toMatch(/\n {4}environment:\n(?: {6}#.*\n)? {6}OIDC_FILE: \/run\/secrets\/oidc\.json\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/oidc\.json\n {8}target: \/run\/secrets\/oidc\.json\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n/);
+    expect(read('.gitignore')).toMatch(/^\/oidc\.json$/m);
+    expect(read('.dockerignore')).toMatch(/^oidc\.json$/m);
+    // The guide names the redirect address and what mailProven means, with made-up values only.
+    const readme = read('docker/README.md');
+    expect(readme).toContain('### Sign-in with an identity provider');
+    expect(readme).toContain('https://BOARD_HOST/api/signin/oidc/<id>/callback');
+    expect(readme).toContain('`mailProven`');
+    expect(readme).toContain('"issuer": "https://id.example.org"');
   });
 
   it('compose.mail.yaml mounts the relay’s password read-only where SMTP_PASSWORD_FILE names it, and never makes the file', () => {

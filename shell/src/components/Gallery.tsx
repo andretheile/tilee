@@ -8,22 +8,23 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalOpen, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { saidText } from '../i18n/said.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
-import { ContributeDialog } from './Contribute.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
-import { problemPlace } from './Offer.tsx';
+import { problemPlace, takeBackError } from './ShareCopies.tsx';
+import { useSharing } from './ShareDialog.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
+import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
 
 interface Props {
@@ -135,10 +136,18 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const order = useMemo(() => (q ? entries : [...people, ...starters, ...shared]).map((e) => e.id), [q, entries, people, starters, shared]);
   const live = useLivePreviews(order);
 
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true };
+  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
+  const noBuilder = state.noBuilder;
+  useEffect(() => {
+    if (noBuilder && filter === 'ideas') setFilter('all');
+  }, [noBuilder, filter]);
+  // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
+  const sharing = useSharing(board, state, client, tokens);
+  const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
-  const ideaFilter = filter === 'all' || filter === 'ideas';
+  const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
 
   return (
     <div className="page page-sub gallery-page" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
@@ -149,11 +158,13 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         <div className="sub-intro">
           <h1 className="sub-title">{t('Gallery')}</h1>
           <p className="sub-lead">
-            {t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
+            {noBuilder
+              ? t('What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.')
+              : t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
           </p>
         </div>
         <div className="gallery-tools">
-          <GalleryFilters filter={filter} onFilter={setFilter} />
+          <GalleryFilters filter={filter} ideas={!noBuilder} onFilter={setFilter} />
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
@@ -193,7 +204,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           <GallerySection
             heading={t('From people here')}
             text={t('Tiles the people of this server offered to each other.')}
-            empty={t('Nobody here has offered a tile yet. You can offer one of yours from its menu.')}
+            empty={t('Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.')}
             count={people.length}
             id="gallery-people"
             // In "All", an empty part says nothing: the starters follow.
@@ -252,6 +263,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       <ToTop bar={bar} />
       {chat.dock}
       {chat.panel}
+      {sharing.dialog}
     </div>
   );
 }
@@ -263,7 +275,7 @@ function searchErrorText(error: unknown): string {
   return errorSentence(error);
 }
 
-function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter: (filter: GalleryFilter) => void }) {
+function GalleryFilters({ filter, ideas, onFilter }: { filter: GalleryFilter; ideas: boolean; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
   // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
   const row = useRef<HTMLDivElement>(null);
@@ -285,7 +297,7 @@ function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter:
   };
   return (
     <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
-      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).map((value) => (
+      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => ideas || value !== 'ideas').map((value) => (
         <label key={value}>
           <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
           <span>{labels[value]()}</span>
@@ -419,8 +431,10 @@ interface CardProps {
   onStale: () => void;
   /** The product's name, which names its own gallery. */
   appName: string;
-  /** The hub proposes to the gallery through its App. */
-  proposals: boolean;
+  /** Whether a widget is one of the person's tiles on their board: its Share dialog can open. */
+  onBoard: (widget: string) => boolean;
+  /** The person has no builder: no "Start from this". */
+  noBuilder: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -429,12 +443,11 @@ function byline(entry: LibraryEntry, appName: string): string {
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, proposals }: CardProps) {
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder }: CardProps) {
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
@@ -558,6 +571,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
           ))}
         </ul>
       </div>
+      {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}
       <div className="gallery-actions">
         {entry.mine ? (
           confirming ? (
@@ -575,9 +589,9 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               <button type="button" className="button" aria-describedby={titleId} onClick={() => setConfirming(true)}>
                 {t('Withdraw')}
               </button>
-              {canShareWithEveryone(entry) && !proposalOpen(entry.proposal) && (
-                <button type="button" className="button" aria-describedby={titleId} onClick={() => setSharing(true)}>
-                  {t('Share with everyone')}
+              {canShareWithEveryone(entry) && onBoard(entry.widget) && !noBuilder && (
+                <button type="button" className="button" aria-describedby={titleId} onClick={() => client.askShare(entry.widget)}>
+                  {t('Copies for others')}
                 </button>
               )}
             </>
@@ -593,11 +607,14 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
         ) : (
           <>
             <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} primary />
-            <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />
+            {!noBuilder && <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />}
           </>
         )}
       </div>
-      {entry.mine && entry.proposal && <ProposalState proposal={entry.proposal} entry={entry.id} client={client} />}
+      {entry.mine && entry.proposal && (
+        // Without the Share dialog (the tile is not on the board, or the builder is off), a waiting proposal is taken back here.
+        <ProposalState proposal={entry.proposal} entry={entry.id} client={client} takeBack={!onBoard(entry.widget) || noBuilder} titleId={titleId} />
+      )}
       {state.phase === 'failed' && (
         <p className="form-error" role="alert">
           {state.error}
@@ -620,29 +637,68 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
         )
       )}
       {take.dialog}
-      {sharing && <ContributeDialog entry={entry} client={client} proposals={proposals} onClose={() => setSharing(false)} />}
     </article>
   );
 }
 
-/** Where the person's proposal for everyone stands, on their own card; the page loads again with the library event. */
-function ProposalState({ proposal, entry, client }: { proposal: ProposalView; entry: string; client: BoardClient }) {
+/**
+ * The person's tiles taken from this card's source, by their record: which version each has, and for
+ * one whose source has a newer version the way to update it, which opens the update's dialog.
+ */
+function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryEntry; tiles: TakenTile[]; client: BoardClient; titleId: string; onUpdated: () => void }) {
+  const [open, setOpen] = useState<TakenTile | null>(null);
+  const several = tiles.length > 1;
+  return (
+    <div className="gallery-on-board" data-testid="gallery-on-board">
+      {tiles.map((tile) => (
+        <p key={tile.widget} data-widget={tile.widget}>
+          <CheckIcon size={11} /> <span>{onBoardLine(tile, several)}</span>
+          {tile.newer && (
+            <button type="button" className="button button-small" aria-describedby={titleId} onClick={() => setOpen(tile)}>
+              {updateLabel(entry.starter ? null : entry.version)}
+            </button>
+          )}
+        </p>
+      ))}
+      {open && (
+        <TileUpdateDialog
+          client={client}
+          widget={open.widget}
+          title={open.title}
+          onClose={() => {
+            setOpen(null);
+          }}
+          onUpdated={onUpdated}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where the person's proposal for everyone stands, on their own card; the page loads again with the
+ * library event. Taking back one that waits is in the tile's Share dialog, which the card's button
+ * opens; where that cannot open (`takeBack`: the tile is not on the board, or the person has no
+ * builder), it is here.
+ */
+function ProposalState({ proposal, entry, client, takeBack, titleId }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const takeBack = async () => {
+  const withdraw = async () => {
     setBusy(true);
     setError(null);
     try {
       await client.withdrawProposal(entry);
     } catch (failure) {
-      setError(failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure));
+      setError(takeBackError(failure));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state}>
+    <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state)}</p>
+      {proposal.galleryHas !== null && <p className="gallery-proposal-reason">{t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}</p>}
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && (
         <ul className="offer-problem-list">
@@ -659,8 +715,8 @@ function ProposalState({ proposal, entry, client }: { proposal: ProposalView; en
           {t('Open the proposal at the gallery')}
         </a>
       )}
-      {proposal.state === 'waiting' && (
-        <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
+      {takeBack && proposal.state === 'waiting' && (
+        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy} onClick={() => void withdraw()}>
           {busy && <SpinnerIcon size={12} />} {t('Take it back')}
         </button>
       )}

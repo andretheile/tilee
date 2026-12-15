@@ -8,7 +8,7 @@
 //   ways; a suspended account gives nothing, and its files and pictures are as if they did not exist; an
 //   account whose board lives on the hub has no workspace that could give, keeps what one gave, and a
 //   board on the hub does not count it; a tile the hub removes takes its pictures.
-// - A picture of a widget that is a sub-tile shown as a tab.
+// - A picture of a widget that is a tile in a folder.
 // - What `/f/` answered and the lane's numbers, under fixed labels.
 
 import { createHash } from 'node:crypto';
@@ -254,27 +254,27 @@ describe('the one limit, a suspended account, and a board on the hub', () => {
   });
 });
 
-describe('a picture in a sub-tile shown as a tab', () => {
-  it('a sub-tile\'s widget gets its pictures and a new version when one is given, as a tile does', async () => {
+describe('a picture in a tile of a folder', () => {
+  it('a widget in a folder gets its pictures and a new version when one is given, as a tile does', async () => {
     world = await createWorld({ routineTickMs: 0, givenSweepMs: 0 });
     world.addUser('alice');
     const board = {
       version: 1,
-      title: 'Topics',
-      pinned: [{ widget: 'todo', x: 0, y: 0, w: 6, h: 4, subMode: 'tabs', groupTitle: 'Week', subTiles: [{ widget: 'notes', x: 0, y: 0, w: 6, h: 4 }] }],
+      title: 'Folders',
+      pinned: [{ folder: 'week', groupTitle: 'Week', cover: 'todo', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 6, h: 4 }, { widget: 'notes', x: 6, y: 0, w: 6, h: 4 }] }],
     };
     await snapshot('alice', boardFiles({ 'board.json': JSON.stringify(board) }));
     const before = (await world.api('GET', '/api/board?view=published', { as: 'alice' })).body;
-    expect(before.board.pinned[0].subTiles[0].widget).toBe('notes');
+    expect(before.board.pinned[0].subTiles[1].widget).toBe('notes');
     expect((await give('alice', await png(), { name: 'map.png', widget: 'notes', key: 'map' })).status).toBe(201);
     const after = (await world.api('GET', '/api/board?view=published', { as: 'alice' })).body;
-    // The tab's frame is mounted anew for its new version, and its document names the picture.
+    // The tile's frame is mounted anew for its new version, and its document names the picture.
     expect(after.widgets.notes.revision).not.toBe(before.widgets.notes.revision);
     expect(after.widgets.todo.revision).toBe(before.widgets.todo.revision);
     const address = pictureIn(await (await fetchWidget(after.widgets.notes.url)).text(), 'map');
     expect(address).toMatch(/\/f\//);
     expect((await fetchWidget(address!)).status).toBe(200);
-    // A picture stays with its widget while it is a sub-tile: an upload that keeps it keeps the picture.
+    // A picture stays with its widget while it is in a folder: an upload that keeps it keeps the picture.
     await snapshot('alice', boardFiles({ 'board.json': JSON.stringify(board), 'widgets/todo/index.html': '<!doctype html><p>todo v2</p>' }));
     expect((await fetchWidget(address!)).status).toBe(200);
   });

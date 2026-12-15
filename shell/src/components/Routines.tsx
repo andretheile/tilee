@@ -24,6 +24,7 @@ import {
   EVENT_RUNS_DEFAULT,
   EVENT_RUNS_MAX,
   INTERNET_LEVELS,
+  ROUTINE_TIMES_MAX,
   ROUTINE_WAIT_MINUTES,
   internetFit,
   parseWidgetRef,
@@ -91,8 +92,14 @@ function errorText(error: unknown): string {
   return t("Can't reach the hub. Check your connection and try again.");
 }
 
+/** "07:00", "07:00 and 19:00", "07:00, 11:00, 15:00 and 19:00". */
+function timesText(times: readonly string[]): string {
+  if (times.length <= 1) return times.join('');
+  return t('{list} and {last}', { list: times.slice(0, -1).join(', '), last: times.at(-1)! });
+}
+
 /**
- * "Every day at 07:00", "Weekdays at 07:00", "Mon, Wed at 18:30", "Every hour", "Every 45 minutes".
+ * "Every day at 07:00", "Weekdays at 07:00 and 19:00", "Mon, Wed at 18:30", "Every hour", "Every 45 minutes".
  * `inline` is the form inside a sentence: all lowercase in English; in German only the
  * first letter, and not of a list of days ("Mo., Mi. um 18:30"), whose names keep their capitals.
  */
@@ -114,12 +121,22 @@ function scheduleWords(schedule: RoutineSchedule): string {
     return t('Every {minutes} minutes', { minutes });
   }
   const days = schedule.days ?? [];
-  const time = schedule.time;
+  const time = timesText(schedule.times);
   if (days.length === 0 || days.length === 7) return t('Every day at {time}', { time });
   if (isWeekdays(days)) return t('Weekdays at {time}', { time });
   if (isWeekend(days)) return t('Weekends at {time}', { time });
   if (days.length === 1) return t('{day}s at {time}', { day: dayName(days[0]!, 'long'), time });
   return t('{days} at {time}', { days: WEEK.filter((day) => days.includes(day)).map((day) => dayName(day, 'short')).join(', '), time });
+}
+
+/** A time for "Add a time": the first whole hour after the last one that is not taken, else after midnight. */
+function laterTime(times: readonly string[]): string {
+  const last = Number((times.at(-1) ?? '07:00').slice(0, 2));
+  for (let step = 1; step <= 24; step++) {
+    const time = `${String((last + step) % 24).padStart(2, '0')}:00`;
+    if (!times.includes(time)) return time;
+  }
+  return '12:00';
 }
 
 type LastState = 'none' | 'running' | 'ok' | 'failed' | 'skipped';
@@ -385,7 +402,6 @@ export function RoutineProposal({ routine, client, titleOf = (name) => name, pla
           {busy === 'discard' ? <SpinnerIcon size={12} /> : <TrashIcon size={12} />}
           {t('Discard')}
         </button>
-        <span className="routine-proposal-hint">{t('Discard deletes the routine.')}</span>
       </div>
       {error && (
         <p className="form-error routine-error" role="alert">
@@ -540,7 +556,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                   <ClockIcon size={18} />
                 </span>
                 <p className="chat-empty-title">{t('No routines yet')}</p>
-                <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Now.')}</p>
+                <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
               </div>
             ) : (
               <ul className="routine-list" aria-label={t('Your routines')}>
@@ -841,7 +857,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const [title, setTitle] = useState(routine?.title ?? '');
   const [prompt, setPrompt] = useState(routine?.prompt ?? '');
   const [kind, setKind] = useState<RoutineSchedule['kind']>(initial?.kind ?? 'daily');
-  const [time, setTime] = useState(initial?.kind === 'daily' ? initial.time : '07:00');
+  const [times, setTimes] = useState<string[]>(initial?.kind === 'daily' ? initial.times : ['07:00']);
   const [days, setDays] = useState<Weekday[]>(initial?.kind === 'daily' ? (initial.days ?? []) : []);
   const [minutes, setMinutes] = useState(String(initial?.kind === 'every' ? initial.minutes : 60));
   const [quiet, setQuiet] = useState(routine?.quiet ?? true);
@@ -865,9 +881,10 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
       if (!Number.isInteger(n) || n < EVERY_MIN) return t('Run it every {minutes} minutes or less often.', { minutes: EVERY_MIN });
       return { kind: 'every', minutes: n };
     }
-    if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) return t('Choose a time of day.');
-    // No day, or all of them, is every day.
-    return days.length === 0 || days.length === 7 ? { kind: 'daily', time } : { kind: 'daily', time, days };
+    if (times.some((time) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return t('Choose a time of day.');
+    // Each time once, in order; no day, or all of them, is every day.
+    const chosen = [...new Set(times)].sort();
+    return days.length === 0 || days.length === 7 ? { kind: 'daily', times: chosen } : { kind: 'daily', times: chosen, days };
   };
 
   const submit = async () => {
@@ -924,7 +941,31 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         </div>
         {kind === 'daily' ? (
           <div className="routine-daily">
-            <input className="input routine-time" type="time" aria-label={t('Time of day')} step={60} required value={time} onChange={(e) => setTime(e.target.value)} />
+            <div className="routine-times" role="group" aria-label={t('Times of day')}>
+              {times.map((time, i) => (
+                <span key={i} className="routine-time-item">
+                  <input
+                    className="input routine-time"
+                    type="time"
+                    aria-label={times.length > 1 ? t('Time of day {n}', { n: i + 1 }) : t('Time of day')}
+                    step={60}
+                    required
+                    value={time}
+                    onChange={(e) => setTimes((list) => list.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  {times.length > 1 && (
+                    <button type="button" className="icon-button" aria-label={t('Remove {time}', { time: time || t('this time') })} title={t('Remove')} onClick={() => setTimes((list) => list.filter((_, j) => j !== i))}>
+                      <TrashIcon size={13} />
+                    </button>
+                  )}
+                </span>
+              ))}
+              {times.length < ROUTINE_TIMES_MAX && (
+                <button type="button" className="button button-small" onClick={() => setTimes((list) => [...list, laterTime(list)])}>
+                  <PlusIcon size={13} /> {t('Add a time')}
+                </button>
+              )}
+            </div>
             <div className="day-chips" role="group" aria-label={t('Days (none means every day)')}>
               {WEEK.map((day) => (
                 <label key={day} className="day-chip" title={dayName(day, 'long')}>
@@ -965,12 +1006,12 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
           name="prompt"
           rows={5}
           maxLength={PROMPT_MAX}
-          placeholder={t('Look at my calendar and the weather, and put what matters today into Now.')}
+          placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
         />
         <span className="field-hint">
-          {t('The assistant reads your data and may change it and the Now zone; it never changes your tiles.')}
+          {t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
           {prompt.length > PROMPT_MAX - 500 ? ` ${formatNumber(prompt.length)} / ${formatNumber(PROMPT_MAX)}` : ''}
         </span>
       </label>

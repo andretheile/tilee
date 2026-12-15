@@ -11,7 +11,7 @@ after(closeBrowser);
 
 const ANN = { id: 'u_ann', name: 'Ann' };
 const BOB = { id: 'u_bob', name: 'Bob' };
-const texts = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('li .text')].map((e) => e.textContent));
+const texts = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#list li .text')].map((e) => e.textContent));
 const stored = async (board) => ((await board.stored())?.items ?? []).map((i) => i.text + (i.done ? ' (done)' : '')).sort();
 
 async function add(board, name, text, label) {

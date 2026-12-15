@@ -175,8 +175,7 @@ a {
 
 /*
  * The board's bar: its controls in one row, each as high as the others (a finger's 44 pixels on a
- * touch screen), the same gap between them, the account at the end. "More" holds, on a phone, what
- * the row has no room for (below, up to 720 pixels).
+ * touch screen), the same gap between them, the account at the end.
  */
 .board-bar {
   --bar-control: 34px;
@@ -187,37 +186,34 @@ a {
   gap: 8px;
 }
 
-.board-bar .topbar-actions :is(.button, .problems-button, .unpublished, button.ws-offline) {
+.board-bar .topbar-actions :is(.button, button.ws-offline) {
   height: var(--bar-control);
 }
 
-.topbar-more {
+.notices {
   position: relative;
-  display: none;
 }
 
-.board-bar .topbar-more-button {
+.board-bar :is(.account-more, .notices-button) {
+  position: relative;
   width: var(--bar-control);
   padding: 0;
 }
 
-.shared-link {
-  position: relative;
+/* The bell's dot: something waits or is new and unread, in the accent; a problem, in the look's colour for one. Its name says which. */
+.bar-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--board-accent);
+  box-shadow: 0 0 0 2px var(--board-surface);
 }
 
-/* How many shared tiles are new: on the button, after its name, or at its corner where only the icon shows. */
-.bar-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: var(--board-accent);
-  color: var(--board-accent-fg);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  line-height: 1;
+.bar-dot[data-dot='problem'] {
+  background: var(--board-danger);
 }
 
 /*
@@ -355,6 +351,10 @@ a {
   white-space: nowrap;
 }
 
+.conn[hidden] {
+  display: none;
+}
+
 .conn-dot {
   width: 8px;
   height: 8px;
@@ -383,8 +383,7 @@ a {
 
 /* ---------------------------------------------------------------- buttons */
 
-.button,
-.problems-button {
+.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -403,18 +402,15 @@ a {
   transition: background-color 0.15s, border-color 0.15s, transform 0.1s;
 }
 
-.button:hover,
-.problems-button:hover {
+.button:hover {
   background: color-mix(in srgb, var(--board-fg) 4%, var(--board-surface));
 }
 
-.button:active:not(:disabled),
-.problems-button:active:not(:disabled) {
+.button:active:not(:disabled) {
   transform: translateY(0.5px);
 }
 
-.button:focus-visible,
-.problems-button:focus-visible {
+.button:focus-visible {
   outline: 2px solid var(--board-accent);
   outline-offset: 2px;
 }
@@ -463,20 +459,6 @@ a {
   }
 }
 
-.problems-button[data-level='error'] {
-  color: var(--board-danger);
-  border-color: color-mix(in srgb, var(--board-danger) 35%, var(--board-border));
-}
-
-.problems-button[data-level='warning'] {
-  color: var(--board-warning);
-  border-color: color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-}
-
-.problems-button span {
-  color: var(--board-fg);
-}
-
 .icon-button {
   display: grid;
   place-items: center;
@@ -495,94 +477,195 @@ a {
   color: var(--board-fg);
 }
 
-/* ---------------------------------------------------------------- problems panel */
+/* ---------------------------------------------------------------- the notices */
 
-.problems-panel {
+/* Under the bell on a wide screen; the whole screen on a phone (below). */
+.notices-panel {
   position: absolute;
-  top: calc(100% - 6px);
+  top: calc(100% + 8px);
   right: 0;
-  z-index: 20;
-  width: min(460px, calc(100vw - 2 * var(--pad)));
-  max-height: min(70vh, 560px);
-  overflow: auto;
+  z-index: 30;
+  width: min(400px, calc(100vw - 2 * var(--pad)));
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--board-border);
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--board-surface);
   box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  text-align: left;
   outline: none;
 }
 
-.problems-head {
+.notices-head {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 12px 12px 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 12px;
   border-bottom: 1px solid var(--board-border);
   background: var(--board-surface);
 }
 
-.problems-head h2 {
+.notices-head h2 {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
 
-.problems-head p {
-  margin-top: 2px;
+/* Clear all: quiet, at the head's end, a text and no accent. */
+.notices-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px -6px -6px auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  cursor: pointer;
+}
+
+.notices-clear:hover:not(:disabled) {
+  color: var(--board-fg);
+}
+
+.notices-clear:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 0;
+}
+
+.notices-clear:disabled {
+  cursor: default;
+}
+
+.notices-clear-error {
+  padding: 8px 16px 0;
+}
+
+/* The way back, on a phone only. */
+.notices-back {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 -10px -12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--board-fg);
+  cursor: pointer;
+}
+
+.notices-empty {
+  padding: 22px 16px;
   color: var(--board-muted);
   font-size: var(--fs-m);
 }
 
-.problems-list {
+.notices-group + .notices-group {
+  border-top: 1px solid var(--board-border);
+}
+
+.notices-group-title {
+  padding: 14px 16px 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notices-list {
   margin: 0;
-  padding: 6px 0;
+  padding: 0 0 8px;
   list-style: none;
 }
 
-.problem {
+.notice {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
   gap: 10px;
-  padding: 10px 16px;
+  align-items: start;
+  padding: 8px 16px;
 }
 
-.problem + .problem {
-  border-top: 1px solid color-mix(in srgb, var(--board-border) 60%, transparent);
+.notice-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
 }
 
-.problem-level {
-  margin-top: 1px;
-  padding: 1px 7px;
-  border-radius: var(--radius-s);
-  font-size: var(--fs-xs);
+.notice-dot[data-dot='waits'] {
+  background: var(--board-accent);
+}
+
+.notice-dot[data-dot='problem'] {
+  background: var(--board-danger);
+}
+
+/* Two lines at most, cut after the second. */
+.notice-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  height: fit-content;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.problem[data-level='error'] .problem-level {
-  background: color-mix(in srgb, var(--board-danger) 13%, transparent);
-  color: var(--board-danger);
+/* A New entry that was seen: its title in the text's own weight. */
+.notices-group[data-group='new'] .notice:not([data-unread]) .notice-title {
+  font-weight: var(--fw-regular);
 }
 
-.problem[data-level='warning'] .problem-level {
-  background: color-mix(in srgb, var(--board-warning) 15%, transparent);
-  color: var(--board-warning);
-}
-
-.problem-file {
+.notice-sentence {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
   color: var(--board-muted);
   font-size: var(--fs-s);
-  word-break: break-all;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
-.problem-message {
-  margin-top: 2px;
-  font-size: var(--fs-m);
-  overflow-wrap: anywhere;
+.notice-action {
+  margin-top: 8px;
+}
+
+.notice-error {
+  margin-top: 6px;
+}
+
+.notice-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 22px;
+}
+
+.notice-time {
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notice-dismiss {
+  width: 24px;
+  height: 24px;
 }
 
 /* ---------------------------------------------------------------- zones */
@@ -591,29 +674,7 @@ a {
   margin-top: calc(var(--board-gap) * 2);
 }
 
-.zone-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 2px 12px;
-  color: var(--board-muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.zone-label::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--board-accent);
-  box-shadow: var(--halo-accent);
-}
-
-.grid,
-.now-grid {
+.grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: var(--board-gap);
@@ -629,54 +690,147 @@ a {
   grid-row: var(--y) / span var(--h);
 }
 
-.now-grid {
-  align-items: start;
+/*
+ * Today: the board's first row, a part in a tile's card (the classes tile, tile-bar and tile-title
+ * give it the tile's look in every style), as wide as the board. Its lines stand side by side in
+ * columns on a desk, one under the other on a phone: the tile's name small over its text. With
+ * nothing to say it is the bar alone. Its dismiss shows under the pointer and the keyboard's focus,
+ * and always where there is no hover.
+ */
+.tile.today {
+  height: auto;
+  margin-bottom: var(--board-gap);
 }
 
-.now-item {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  grid-column: span var(--w);
-  order: var(--order);
+/* Its bar holds no buttons: the gap and the room at the end stay on a touch screen too. */
+.tile-bar.today-bar {
+  gap: 12px;
+  padding-right: 14px;
 }
 
-.now-item > .tile {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
-  border-color: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
+.tile-title.today-title {
+  flex: none;
+  margin: 0;
 }
 
-.now-reason {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-height: 19px;
-  margin: 0 2px;
-  font-size: var(--fs-m);
-  font-weight: var(--fw-regular);
-}
-
-.now-reason-text {
+.today-quiet {
   min-width: 0;
   overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Who put the entry there, when it was not the user. */
-.now-by {
-  flex: none;
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 11%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 70%, var(--board-fg));
+.today-lines {
+  display: grid;
+  grid-template-columns: repeat(var(--today-columns, 1), minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0 8px 10px;
+  list-style: none;
+}
+
+.today-line {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.today-line-open {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-line-open:hover {
+  background: var(--hover);
+}
+
+/* The assistant's note: across the row, first, and plain text. */
+.today-note {
+  grid-column: 1 / -1;
+}
+
+.today-note .today-line-open {
+  cursor: default;
+}
+
+.today-note .today-line-open:hover {
+  background: transparent;
+}
+
+.today-line-name {
+  overflow: hidden;
+  color: var(--board-muted);
   font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.today-line-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.today-line-dismiss {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--board-muted);
+  cursor: pointer;
+}
+
+.today-line-dismiss:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.today-line:hover .today-line-dismiss,
+.today-line:focus-within .today-line-dismiss {
+  display: grid;
+}
+
+/* "Show all (n)": under the lines, where they start, as small as the names. */
+.link-button.today-more {
+  align-self: flex-start;
+  margin: -4px 0 12px 14px;
+  font-size: var(--fs-s);
+}
+
+@media (hover: none) {
+  .today-line-dismiss {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+
+  .today-line-open {
+    min-height: 44px;
+  }
+}
 
 /* ---------------------------------------------------------------- tiles */
 
@@ -745,8 +899,9 @@ button.tile-action {
   cursor: pointer;
 }
 
+/* A tile's actions show on hover and while the keyboard's focus is in the tile; at rest the bar is its title and marks. */
 .tile:hover .tile-action,
-.tile-action:focus-visible {
+.tile:focus-within .tile-action {
   opacity: 1;
 }
 
@@ -842,19 +997,181 @@ button.tile-action {
   margin-top: 6px;
 }
 
-/* ---------------------------------------------------------------- full view */
+/* ---------------------------------------------------------------- an opened tile: its sheet */
 
-.page-full {
+/*
+ * A dialog over the page, the tile in it whole: its bar is the sheet's head, with the close button
+ * at its end, and its page fills the rest. Where the screen is a phone's, the sheet is the whole
+ * screen, and a back arrow before the title takes the close button's place.
+ */
+.dialog.tile-sheet {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  max-width: none;
-  padding-bottom: var(--pad);
-  /* Above the home indicator. */
-  padding-bottom: max(var(--pad), env(safe-area-inset-bottom));
+  width: min(760px, calc(100vw - 48px));
+  height: min(calc(100vh - 152px), 840px);
+  height: min(calc(100dvh - 152px), 840px);
+  max-height: none;
+  /* Above the board's dock, which stays in reach while the sheet is open. */
+  margin: 40px auto auto;
+  overflow: hidden;
 }
 
+/*
+ * Its entrance only fades: a transform would make the sheet the frame of reference of the chat and
+ * the dock in it (both fixed to the window), which would then lie inside the sheet while it comes in.
+ */
+.dialog.tile-sheet[open] {
+  animation-name: tile-sheet-in;
+}
+
+@keyframes tile-sheet-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * With the chat open, the sheet stands in the room left of it, centred there, never under it. It
+ * is at least 360 pixels wide, the width at which the gallery's tests check every starter opened on
+ * a phone: that needs a window of 840 pixels (the chat's 432 and the sheet's margins of 24). In a
+ * narrower window the chat lies over the sheet, as it lies over the board there, and its own close
+ * button gives the tile back; on a phone both are the whole screen.
+ */
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet {
+    right: calc(max(12px, env(safe-area-inset-right)) + 420px);
+    width: min(760px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
+  }
+
+  /* The dock in the sheet stands under it, left of the chat (from 1180 pixels the board does the same). */
+  .page[data-chat-open] .tile-sheet .board-dock-wrap {
+    padding-right: 444px;
+  }
+}
+
+.tile-sheet:focus {
+  outline: none;
+}
+
+.tile-sheet > .tile {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tile-sheet > .tile:hover {
+  border-color: transparent;
+}
+
+.tile-sheet .tile-bar {
+  height: auto;
+  min-height: 52px;
+  padding: 0 10px 0 20px;
+  border-bottom: 1px solid var(--board-border);
+}
+
+.tile-sheet .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-xl);
+}
+
+.tile-sheet .tile-action {
+  opacity: 1;
+}
+
+.tile-sheet-back {
+  display: none;
+}
+
+.tile-sheet-missing {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px;
+}
+
+@media (max-width: 720px) {
+  .dialog.tile-sheet {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tile-sheet .tile-bar {
+    padding: 0 6px;
+  }
+
+  /* The dock lies over the foot of the whole-screen sheet; the tile's page ends above it. */
+  .tile-sheet > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+
+  .tile-sheet-back {
+    display: grid;
+  }
+
+  .tile-sheet-close {
+    display: none;
+  }
+}
+
+/*
+ * As large as the window (`?full`) on a wider screen: as on a phone, without the dim and the margins
+ * around it; the tile's page ends above the dock, which lies over the sheet's foot. With the chat
+ * open it stands left of the chat from a window of 840 pixels; below that the chat lies over it, and
+ * the sheet's buttons stand left of the chat. On a phone the sheet is the whole screen anyway, so its
+ * button and the bar's icon that open a tile so are not there.
+ */
+@media (min-width: 721px) {
+  .dialog.tile-sheet[data-full] {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dialog.tile-sheet[data-full]::backdrop {
+    background: none;
+    backdrop-filter: none;
+  }
+
+  .tile-sheet[data-full] > .tile {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+}
+
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet[data-full] {
+    width: calc(100vw - max(12px, env(safe-area-inset-right)) - 420px);
+    margin: 0;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 839px) {
+  .page[data-chat-open] .tile-sheet[data-full] .tile-bar {
+    padding-right: 444px;
+  }
+}
+
+@media (max-width: 720px) {
+  .tile-full-open,
+  .tile-sheet-full {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- the way back */
+
+/* On a page around the board, the bar's heading: the way back to it. */
 .back-link {
   display: inline-flex;
   align-items: center;
@@ -877,11 +1194,6 @@ button.tile-action {
 
 .back-link:hover {
   background: var(--hover);
-}
-
-.full-main {
-  flex: 1;
-  min-height: 0;
 }
 
 /* ---------------------------------------------------------------- empty and status */
@@ -950,47 +1262,6 @@ button.tile-action {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   white-space: nowrap;
-}
-
-.unpublished {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 4px 0 12px;
-  border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.unpublished-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--board-warning);
-  box-shadow: var(--halo-warning);
-}
-
-.unpublished-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-  transition: color 0.15s;
-}
-
-.unpublished:hover .unpublished-action {
-  color: var(--board-fg);
 }
 
 .view-banner {
@@ -1101,14 +1372,6 @@ button.tile-action {
   font-variant-numeric: tabular-nums;
 }
 
-/* Over the allowance: said calmly, under the line. */
-.menu-storage-over {
-  display: block;
-  margin-top: 3px;
-  color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
-  line-height: 1.35;
-}
-
 .menu-item {
   display: flex;
   align-items: center;
@@ -1139,6 +1402,26 @@ a.menu-item {
   outline: none;
 }
 
+/* A switch in a menu: a check at the end while it is on. */
+.menu-item-check {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.menu-item .menu-item-check svg {
+  color: var(--board-fg);
+}
+
+/* What cannot be done now stays in its place, faint; its tooltip says why. */
+.menu-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.menu-item:disabled:hover {
+  background: transparent;
+}
+
 /* Where a published widget or site comes from, on its tile's menu. */
 .menu-note {
   margin: 0;
@@ -1156,22 +1439,9 @@ a.menu-item {
   border-top: 1px solid var(--board-border);
 }
 
-/* The account menu: "Settings", "First steps", the server's links and "Sign out". */
+/* The bar's one menu: the page's entries, the places, the person's. */
 .account-menu {
   min-width: 220px;
-}
-
-.menu-item-name {
-  flex: 1;
-}
-
-/* Something in the settings asks for the person's attention: a dot, in the colour of a warning's sentence. */
-.attention-mark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
 /* ---------------------------------------------------------------- the board's history (Settings, Look) and notices */
@@ -1285,10 +1555,6 @@ a.menu-item {
 .commit-meta {
   margin-top: 1px;
   color: var(--board-muted);
-  font-size: var(--fs-s);
-}
-
-.commit-meta code {
   font-size: var(--fs-s);
 }
 
@@ -1498,22 +1764,22 @@ a.menu-item {
   text-overflow: ellipsis;
 }
 
+/*
+ * At rest the bar does not say how current a tile is: that shows on hover and on focus within it, and
+ * is in the title's tooltip and the tile's menu. What runs stays, as its spinner alone; what is wrong
+ * is the tile's one mark.
+ */
+.tile:not(:hover, :focus-within) .tile-refresh:not([data-state='pending']) {
+  display: none;
+}
+
+.tile:not(:hover, :focus-within) .tile-refresh-label {
+  display: none;
+}
+
 .tile-refresh[data-state='failing'] {
   color: var(--board-danger);
   font-weight: var(--fw-strong);
-}
-
-.tile-refresh-button:disabled {
-  cursor: default;
-  opacity: 0 !important;
-}
-
-.tile:hover .tile-refresh-button:disabled {
-  opacity: 0.4 !important;
-}
-
-.tile[data-refresh='failing'] .tile-refresh-button:not(:disabled) {
-  opacity: 1;
 }
 
 .tile-needs-workspace {
@@ -1874,22 +2140,6 @@ a.menu-item {
   margin-top: 4px;
 }
 
-.address-nudge {
-  display: grid;
-  gap: 8px;
-  margin: 4px 6px 6px;
-  padding: 10px 11px;
-  border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
-  font-size: var(--fs-m);
-}
-
-.address-nudge-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .auth-card-wide .md {
   margin-top: 14px;
   overflow-wrap: anywhere;
@@ -2016,77 +2266,24 @@ a.menu-item {
 
 /* ---------------------------------------------------------------- sharing: tiles */
 
-.shared-link,
-.gallery-link {
-  text-decoration: none;
-}
-
-.shared-link svg,
-.gallery-link svg {
-  color: var(--board-muted);
-}
-
-/* The audience of one of the user's own tiles. Always visible. */
+/* One of the user's own tiles is shared: a small glyph; who sees it is in its tooltip and name. */
 .share-badge {
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  gap: 5px;
-  max-width: 48%;
-  height: 22px;
-  padding: 0 8px;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 78%, var(--board-fg));
+  background: transparent;
+  color: var(--board-muted);
   font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
 }
 
-button.share-badge {
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-button.share-badge:hover {
-  background: color-mix(in srgb, var(--board-accent) 20%, transparent);
-}
-
+/* Anyone with a link or the page can see it: the glyph says so in the warning's colour. */
 .share-badge[data-public] {
-  background: color-mix(in srgb, var(--board-warning) 14%, transparent);
   color: color-mix(in srgb, var(--board-warning) 78%, var(--board-fg));
-}
-
-button.share-badge[data-public]:hover {
-  background: color-mix(in srgb, var(--board-warning) 22%, transparent);
-}
-
-.share-badge svg {
-  flex: none;
-}
-
-.share-badge-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Who of the audience may change the widget's data: a pencil after each such name. */
-.share-badge-part {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.share-badge-part + .share-badge-part {
-  margin-left: 4px;
-}
-
-.share-badge-edit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
 }
 
 /*
@@ -2098,70 +2295,42 @@ button.share-badge[data-public]:hover {
   background: var(--subtle);
 }
 
+/*
+ * Someone else's tile: their initials at rest. On hover and on focus within the tile their name and
+ * whole handle show beside them; the name gives way first, and the handle may take a second line
+ * rather than be cut (.tile-shared .tile-bar wraps).
+ */
 .tile-owner {
-  /*
-   * The handle never shrinks, wraps or is pushed out. The name's column
-   * may shrink to nothing, so the pill is never narrower than its avatar and handle (min-content),
-   * which wins over its share of the bar. Only when even that does not fit beside the title does
-   * the pill move to a line of its own (.tile-shared .tile-bar wraps).
-   */
-  display: inline-grid;
+  display: inline-flex;
   flex: 0 1 auto;
-  grid-template-columns: auto minmax(0, max-content) max-content;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 6px;
-  min-width: min-content;
-  max-width: 55%;
-  padding: 0 8px 0 3px;
-  height: 22px;
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  box-shadow: inset 0 0 0 1px var(--board-border);
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 60%;
   color: var(--board-fg);
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
-  white-space: nowrap;
 }
 
 .tile-owner-name {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/*
- * The owner lets the user change what is in the widget; drawn by the shell,
- * like the owner. It comes after everything else in the bar, and in a tile too narrow for the title,
- * the owner and it on one line it has a row of its own below them, so that it never squeezes the
- * title or pushes the tile's buttons onto a row of their own.
- */
-.tile-can-edit-row {
-  display: flex;
-  flex: none;
-  order: 1;
-}
-
-@container (max-width: 560px) {
-  .tile-can-edit-row {
-    flex-basis: 100%;
-    margin-bottom: 7px;
-  }
-
-}
-
-.tile-can-edit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-success) 14%, transparent);
-  color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
   white-space: nowrap;
+}
+
+/* In a tile too narrow for the whole handle on one line, it takes more lines; it is never cut. */
+.tile-owner .tile-owner-handle {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tile:not(:hover, :focus-within) :is(.tile-owner-name, .tile-owner-handle) {
+  display: none;
 }
 
 .tile-shared .tile-bar {
@@ -2176,31 +2345,6 @@ button.share-badge[data-public]:hover {
   flex: 1 1 0%;
   min-height: var(--bar);
   line-height: var(--bar);
-}
-
-/* Too narrow for the avatar and the whole handle on one line (Tile.tsx): the handle alone, on its own row, whole. */
-.tile-owner[data-cramped] {
-  flex: 1 1 100%;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  min-height: 22px;
-  margin-bottom: 6px;
-  padding: 3px 8px;
-  border-radius: var(--radius-l);
-  white-space: normal;
-}
-
-.tile-owner[data-cramped] .avatar,
-.tile-owner[data-cramped] .tile-owner-name {
-  display: none;
-}
-
-.tile-owner[data-cramped] .tile-owner-handle {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .avatar-xs {
@@ -2279,7 +2423,7 @@ button.share-badge[data-public]:hover {
 }
 
 /*
- * Both answers are always in the tile, in a tile, a tab and an opened topic, whatever the language:
+ * Both answers are always in the tile, in a tile, on the board, in a folder and opened, whatever the language:
  * they stand at the step's foot, and what they answer takes the room above them. When it is longer
  * than that room it scrolls there, and its lower edge fades out as a sign that there is more; the
  * room's last 20 pixels are padding, so scrolled to its end the last line stands clear of the fade.
@@ -2755,7 +2899,7 @@ button.share-badge[data-public]:hover {
 }
 
 .sub-title {
-  /* A topic's title: a step below the board's title, growing with the window like it. */
+  /* The title of a page around the board: a step below the board's title, growing with the window like it. */
   font-size: clamp(20px, 1.4vw + 12px, 24px);
   font-weight: var(--fw-strong);
   letter-spacing: -0.02em;
@@ -3331,13 +3475,30 @@ button.share-badge[data-public]:hover {
   font-size: var(--fs-m);
 }
 
-/* Under the agent's name, across the row: the three points, the check and its steps. */
+/* The agent page's details: each agent's version and its checks, then the way to a terminal. */
+.agents-details[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.agents-detail {
+  display: grid;
+  gap: 8px;
+}
+
+.agents-detail-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/* Under the agent's name: the three points, the check and its steps. */
 .separation {
   display: grid;
-  flex: 1 1 100%;
   gap: 8px;
   min-width: 0;
-  margin-left: 46px;
   padding-top: 10px;
   border-top: 1px dashed var(--board-border);
 }
@@ -3632,9 +3793,6 @@ button.share-badge[data-public]:hover {
 }
 
 .agent-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
@@ -4072,39 +4230,17 @@ button.share-badge[data-public]:hover {
   overflow-wrap: anywhere;
 }
 
-/* ---------------------------------------------------------------- agents: a login that ends soon */
+/* ---------------------------------------------------------------- the terms of use, to accept */
 
-.expiry-banner {
-  border-color: color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
-}
-
-.expiry-banner > svg {
-  color: var(--board-warning);
-}
-
-.expiry-banner .icon-button {
-  flex: none;
-  width: 24px;
-  height: 24px;
-}
-
-/* Terms of use the person has not accepted yet. */
-.terms-banner .icon-button {
-  flex: none;
-  width: 24px;
-  height: 24px;
-}
-
-.terms-banner .terms-link {
-  color: inherit;
-  font-weight: var(--fw-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.terms-banner-error {
-  color: var(--board-danger);
+.terms-dialog-text {
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------- chat */
@@ -4158,6 +4294,12 @@ button.share-badge[data-public]:hover {
     opacity: 0;
     transform: translateX(12px);
   }
+}
+
+/* The panel moved with an opened tile's sheet (Chat.tsx): it stands where it was, in every look. */
+.chat-panel[data-still],
+:root[data-style] .chat-panel[data-still] {
+  animation: none;
 }
 
 @media (min-width: 1180px) {
@@ -5112,11 +5254,45 @@ button.share-badge[data-public]:hover {
   text-align: center;
 }
 
-.chat-model {
-  margin-top: 3px;
-  padding: 0 2px;
+/* What only some want to see: the model, a run's steps, a check's state. Small and closed. */
+.quiet-details {
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+.quiet-details > summary {
+  width: fit-content;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.quiet-details > summary:hover {
+  color: var(--board-fg);
+}
+
+.quiet-details[open] > summary {
+  margin-bottom: 4px;
+}
+
+.quiet-details > p {
+  margin: 0;
+  padding: 0 2px;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  padding-left: 4px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.chat-working svg {
+  flex: none;
+  color: var(--board-accent);
 }
 
 .chat-notice[data-tone='info'] {
@@ -5748,6 +5924,20 @@ button.share-badge[data-public]:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.routine-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.routine-time-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .routine-minutes {
   width: 90px;
 }
@@ -5847,8 +6037,7 @@ button.share-badge[data-public]:hover {
 }
 
 /* The dock's Chat keeps its accent ground (atelier.css). */
-:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button),
-:root[data-style='soft'] .problems-button {
+:root[data-style='soft'] .button:not(.button-primary, .button-danger, .board-dock .chat-button) {
   border-color: transparent;
   background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
 }
@@ -5857,15 +6046,9 @@ button.share-badge[data-public]:hover {
   background: color-mix(in srgb, var(--board-accent) 15%, var(--board-surface));
 }
 
-:root[data-style='soft'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
+:root[data-style='soft'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
   border-color: transparent;
   border-radius: 22px;
-}
-
-:root[data-style='soft'] .zone-label::before {
-  width: 8px;
-  height: 8px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--board-accent) 16%, transparent);
 }
 
 /* neon: thin lines in the accent, a glow around every tile, a heads-up title bar. */
@@ -5896,11 +6079,7 @@ button.share-badge[data-public]:hover {
   box-shadow: 0 0 20px -4px color-mix(in srgb, var(--board-accent) 75%, transparent);
 }
 
-:root[data-style='neon'] .zone-label::before {
-  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--board-accent) 65%, transparent);
-}
-
-:root[data-style='neon'] :is(.dialog, .menu, .problems-panel, .chat-panel) {
+:root[data-style='neon'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
   border-color: color-mix(in srgb, var(--board-accent) 28%, var(--board-border));
 }
 
@@ -5929,13 +6108,6 @@ button.share-badge[data-public]:hover {
   letter-spacing: -0.005em;
 }
 
-:root[data-style='paper'] .zone-label {
-  font-size: var(--fs-m);
-  font-variant: small-caps;
-  letter-spacing: 0.06em;
-  text-transform: lowercase;
-}
-
 /*
  * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
  * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
@@ -5962,12 +6134,6 @@ button.share-badge[data-public]:hover {
   letter-spacing: 0;
 }
 
-@media (hover: hover) {
-  :root[data-style='calm'] .tile:focus-within .tile-action {
-    opacity: 1;
-  }
-}
-
 /* The heading's plate fits its words and starts where the tiles start; so does the way back on the pages around the board. */
 :root[data-style='calm'][data-backdrop] .topbar-heading {
   flex: 0 1 auto;
@@ -5979,15 +6145,15 @@ button.share-badge[data-public]:hover {
   margin-left: 0;
 }
 
-:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button) {
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button) {
   border-color: var(--line-control);
 }
 
-:root[data-style='calm'] :is(.button, .problems-button):not(.button-primary, .button-danger, .board-dock .chat-button):hover {
+:root[data-style='calm'] .button:not(.button-primary, .button-danger, .board-dock .chat-button):hover {
   border-color: color-mix(in srgb, var(--board-fg) 60%, transparent);
 }
 
-:root[data-style='calm'] .topbar-actions :is(.button, .problems-button):not(.button-primary, .button-danger, [aria-pressed='true']) {
+:root[data-style='calm'] .topbar-actions .button:not(.button-primary, .button-danger, [aria-pressed='true']) {
   background: color-mix(in srgb, var(--board-surface) 72%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -6034,7 +6200,7 @@ button.share-badge[data-public]:hover {
   opacity: 1;
 }
 
-:root[data-style='contrast'] :is(.button, .problems-button, .input) {
+:root[data-style='contrast'] :is(.button, .input) {
   border-width: 2px;
   border-color: var(--board-fg);
 }
@@ -6066,7 +6232,7 @@ button.share-badge[data-public]:hover {
  * Text that sits on the page itself gets a plate while there is a background, with the same fill
  * and backdrop filter as the tiles, so the contrast the tokens keep on a tile holds there too.
  */
-:root[data-backdrop] :is(.topbar-heading, .zone-label, .now-reason, .conn, .ws-offline, .empty, .back-link) {
+:root[data-backdrop] :is(.topbar-heading, .conn, .ws-offline, .empty, .back-link) {
   background: var(--tile-fill, var(--board-surface));
   -webkit-backdrop-filter: var(--tile-backdrop, none);
   backdrop-filter: var(--tile-backdrop, none);
@@ -6087,19 +6253,6 @@ button.share-badge[data-public]:hover {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
-}
-
-:root[data-backdrop] .zone-label {
-  width: fit-content;
-  margin-left: -8px;
-  padding: 4px 12px 4px 10px;
-  border-radius: var(--radius-pill);
-}
-
-:root[data-backdrop] .now-reason {
-  margin: 0;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
 }
 
 :root[data-backdrop] .conn {
@@ -6138,19 +6291,6 @@ button.share-badge[data-public]:hover {
   color: var(--board-accent);
 }
 
-/* A wake that failed, with "Try again"; calmer than an error, since nothing is lost. */
-.wake-notice {
-  border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
-}
-
-.wake-notice > svg {
-  color: var(--board-warning);
-}
-
-.wake-notice-error {
-  color: var(--board-muted);
-}
 
 /* What waits for the workspace's wake, as a line of its own (Waking.tsx); a button says it in its label. */
 .waiting-wake {
@@ -7089,16 +7229,6 @@ button.share-badge[data-public]:hover {
   border: 0;
 }
 
-.arrange-button[aria-pressed='true'] {
-  border-color: transparent;
-  background: var(--board-accent);
-  color: var(--board-accent-fg);
-}
-
-.arrange-button[aria-pressed='true']:hover {
-  background: color-mix(in srgb, var(--board-accent) 88%, var(--board-fg));
-}
-
 .arrange-bar {
   display: grid;
   gap: 10px;
@@ -7307,16 +7437,15 @@ button.share-badge[data-public]:hover {
     .topbar-actions > :not(.account),
     .account-button,
     .menu,
-    .problems-panel,
-    .zone-label,
-    .now-reason,
+    .notices-panel,
+    .today-lines,
+    .today-more,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,
     .tile-notice,
     .empty,
     .view-banner,
-    .expiry-banner,
     .chat-panel,
     .dialog,
     .back-link,
@@ -7583,11 +7712,6 @@ button.share-badge[data-public]:hover {
   gap: 8px;
 }
 
-.routine-proposal-hint {
-  color: var(--board-muted);
-  font-size: var(--fs-s);
-}
-
 /* What an agent changed since the user allowed it: before, then now. */
 .routine-proposal-changes {
   padding: 6px 8px;
@@ -7632,11 +7756,6 @@ pre.routine-change-before {
   margin-top: 4px;
 }
 
-.tile-refresh[data-state='waiting'] {
-  color: var(--board-warning);
-  font-weight: var(--fw-strong);
-}
-
 /* ---------------------------------------------------------------- narrow screens */
 
 /*
@@ -7645,63 +7764,24 @@ pre.routine-change-before {
  */
 @media (max-width: 1024px) {
   .conn-label,
-  .problems-button span,
-  .shared-link span:not(.bar-count),
-  .gallery-link span,
   .chat-button span:not(.chat-button-dot),
-  .arrange-button span,
-  .ws-offline-label,
-  .unpublished-label,
-  .unpublished-action-text {
+  .ws-offline-label {
     display: none;
   }
 
   .topbar-actions {
     gap: 8px;
   }
-
-  /* Where only the icon shows, a button of the bar is square, and the count sits at its corner. */
-  .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
-    width: var(--bar-control);
-    padding: 0;
-  }
-
-  .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-  }
 }
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(
-      .conn-label,
-      .problems-button span,
-      .shared-link span:not(.bar-count),
-      .gallery-link span,
-      .chat-button span:not(.chat-button-dot),
-      .arrange-button span,
-      .ws-offline-label,
-      .unpublished-label,
-      .unpublished-action-text
-    ) {
+  .page[data-chat-open] :is(.conn-label, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
     display: none;
   }
 
   .page[data-chat-open] .topbar-actions {
     gap: 8px;
-  }
-
-  .page[data-chat-open] .board-bar .topbar-actions :is(.problems-button, .shared-link, .gallery-link, .arrange-button, .collapse-all-button) {
-    width: var(--bar-control);
-    padding: 0;
-  }
-
-  .page[data-chat-open] .board-bar .bar-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
   }
 }
 
@@ -7728,36 +7808,21 @@ pre.routine-change-before {
 
 /*
  * Up to 1024 pixels a tile is often narrow (a phone, or the grid's columns on a phone on its side):
- * the title keeps its room. The audience badge gives way first, down to its icon (the whole audience
- * stays in its name and tooltip), and someone else's tile keeps some of its title before the owner
- * moves to a line of its own.
+ * someone else's tile keeps some of its title before the owner's name and handle move to a line of
+ * their own, and the tile's buttons stay beside the title.
  */
 @media (max-width: 1024px) {
-  .share-badge {
-    flex: 0 1000 auto;
-    min-width: 28px;
-  }
-
   .tile-shared .tile-title {
     min-width: min(7.5em, 100%);
   }
 
-  /* When the owner needs a line of its own, the tile's buttons stay beside the title. */
   .tile-shared .tile-owner {
     order: 1;
-  }
-
-  /* In a tile as narrow as a phone, the badge is its icon: a name cut to "Pa…" says nothing. */
-  @container (max-width: 440px) {
-    .share-badge-label {
-      display: none;
-    }
   }
 }
 
 @media (max-width: 720px) {
-  .grid,
-  .now-grid {
+  .grid {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: auto;
   }
@@ -7767,10 +7832,6 @@ pre.routine-change-before {
     grid-row: auto;
     order: var(--order);
     height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
-  }
-
-  .now-item {
-    grid-column: 1;
   }
 
   /*
@@ -7804,6 +7865,60 @@ pre.routine-change-before {
 
   .chat-close {
     display: none;
+  }
+
+  /* The notices are the whole screen, with the way back at their start; an entry is at least 44 pixels tall. */
+  :root:has(.notices-panel) {
+    overflow: hidden;
+  }
+
+  .notices-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    animation: sheet-in 0.2s ease-out;
+  }
+
+  .notices-back {
+    display: grid;
+  }
+
+  .notices-head h2 {
+    font-size: var(--fs-xl);
+  }
+
+  .notices-clear {
+    min-height: 44px;
+    margin: -10px -6px -10px auto;
+    font-size: var(--fs-m);
+  }
+
+  .notice {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .notice-title {
+    font-size: var(--fs-l);
+  }
+
+  .notice-sentence {
+    font-size: var(--fs-m);
+  }
+
+  .notice-dismiss {
+    width: 44px;
+    height: 44px;
+    margin: -10px -12px -10px 0;
   }
 
   .agent-row {
@@ -7842,10 +7957,6 @@ pre.routine-change-before {
   .signin-code-form .button {
     flex: 1;
     justify-content: center;
-  }
-
-  .expiry-banner {
-    flex-wrap: wrap;
   }
 
   .shared-grid {
@@ -7906,18 +8017,14 @@ pre.routine-change-before {
     flex-basis: 100%;
   }
 
-  .tile-owner {
-    max-width: 50%;
-  }
-
   .public-by {
     white-space: normal;
   }
 
   /*
-   * The board's bar is one row of buttons at the top, the account at its end, and the board's name
-   * under it. The states (unpublished, problems, the workspace, the connection) stand at its start,
-   * the rest at its end; what does not fit in 360 pixels is in "More". It never wraps.
+   * The board's bar is one row of buttons at the top and the board's name under it. The states (the
+   * workspace, the connection) stand at its start, the bell and the person's button at its end. It
+   * never wraps.
    */
   .board-bar {
     column-gap: 8px;
@@ -7933,21 +8040,13 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > .conn {
-    margin-right: auto;
+  .board-bar .topbar-actions > .notices {
+    margin-left: auto;
   }
 
   .board-bar .topbar-heading {
     order: 2;
     flex: 1 1 100%;
-  }
-
-  .board-bar :is(.collapse-all-button, .gallery-link) {
-    display: none;
-  }
-
-  .board-bar .topbar-more {
-    display: block;
   }
 
   /* The account is as large as the bar's other buttons. */
@@ -9039,6 +9138,61 @@ pre.routine-change-before {
   }
 }
 
+/* ---------------------------------------------------------------- the mailbox */
+
+/* The vendor's own way first: one quiet line per agent signed in, on a hairline. */
+.mailbox-vendors {
+  display: grid;
+  gap: 6px;
+}
+
+.mailbox-vendor {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  font-size: var(--fs-m);
+}
+
+.mailbox-vendor a {
+  white-space: nowrap;
+}
+
+.mailbox-unfold {
+  justify-self: start;
+}
+
+.mailbox-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mailbox-form .input {
+  height: 34px;
+  font-size: var(--fs-m);
+}
+
+.mailbox-mono {
+  font-family: var(--mono);
+}
+
+.mailbox-server,
+.mailbox-first {
+  margin: 0;
+}
+
+.mailbox-row .secret-head > svg {
+  flex: none;
+  color: var(--board-muted);
+}
+
+.mailbox-when,
+.mailbox-calendar {
+  margin: 0;
+}
+
 /* A tile whose refresh script ran without a secret it declares. */
 .tile-missing-secrets {
   align-items: center;
@@ -9062,53 +9216,6 @@ pre.routine-change-before {
 }
 
 /* ---------------------------------------------------------------- connect */
-
-/* Always shown, unlike the other tile actions: it is how a widget gets going. */
-.tile-action.tile-connect {
-  display: inline-flex;
-  flex: 0 1 auto;
-  gap: 5px;
-  width: auto;
-  min-width: 26px;
-  padding: 0 8px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: var(--radius-pill);
-  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-  opacity: 1;
-}
-
-.tile-action.tile-connect svg {
-  flex: none;
-}
-
-.tile-action.tile-connect:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.tile-connect-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* In a narrow tile the button is its plug alone (its name stays for a screen reader and under the
-   pointer), so that the tile's title keeps its room. */
-@container (max-width: 400px) {
-  .tile-action.tile-connect {
-    flex: none;
-    justify-content: center;
-    width: 30px;
-    padding: 0;
-  }
-
-  .tile-connect-label {
-    display: none;
-  }
-}
 
 /* The host first and large: the one thing to check before opening a link a script showed. */
 .connect-link {
@@ -9204,7 +9311,7 @@ pre.routine-change-before {
 
 /* ---------------------------------------------------------------- jobs */
 
-/* The job of a widget that is going, or its last result, under the tile's title. */
+/* The job of a tile while it runs, under the tile's title. */
 .tile-job {
   display: grid;
   flex: none;
@@ -9217,20 +9324,6 @@ pre.routine-change-before {
   background: color-mix(in srgb, var(--board-accent) 8%, transparent);
   color: var(--board-fg);
   font-size: var(--fs-s);
-}
-
-.tile-job[data-state='done'] {
-  background: color-mix(in srgb, var(--board-success) 10%, transparent);
-}
-
-.tile-job[data-state='failed'] {
-  background: color-mix(in srgb, var(--board-danger) 9%, transparent);
-  color: color-mix(in srgb, var(--board-danger) 80%, var(--board-fg));
-}
-
-.tile-job[data-state='stopped'] {
-  background: var(--hover);
-  color: var(--board-muted);
 }
 
 .tile-job-line {
@@ -9247,15 +9340,6 @@ pre.routine-change-before {
   gap: 6px;
   min-width: 0;
   margin: 0;
-}
-
-.tile-job-text > svg {
-  flex: none;
-  align-self: center;
-}
-
-.tile-job[data-state='done'] .tile-job-text > svg {
-  color: var(--board-success);
 }
 
 .tile-job-title {
@@ -9277,8 +9361,7 @@ pre.routine-change-before {
   font-variant-numeric: tabular-nums;
 }
 
-.tile-job-note,
-.tile-job-when {
+.tile-job-note {
   overflow: hidden;
   min-width: 0;
   color: var(--board-muted);
@@ -9286,27 +9369,11 @@ pre.routine-change-before {
   white-space: nowrap;
 }
 
-.tile-job-result {
-  display: -webkit-box;
-  overflow: hidden;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
 .tile-job .button-small {
   flex: none;
   height: 24px;
   padding: 0 8px;
   font-size: var(--fs-s);
-}
-
-.tile-job .icon-button {
-  flex: none;
-  width: 20px;
-  height: 20px;
 }
 
 .tile-job-bar {
@@ -9349,10 +9416,6 @@ pre.routine-change-before {
 .tile-job-error {
   margin: 0;
   color: var(--board-danger);
-}
-
-.tile-jobs-button[data-running] {
-  color: var(--board-accent);
 }
 
 /* The tile's list of jobs. */
@@ -9769,21 +9832,10 @@ pre.routine-change-before {
     overscroll-behavior: contain;
   }
 
-  .button,
-  .problems-button,
-  .unpublished {
+  .button {
     height: 44px;
     padding: 0 16px;
     font-size: var(--fs-l);
-  }
-
-  .unpublished {
-    padding: 0 5px 0 14px;
-  }
-
-  .unpublished-action {
-    height: 34px;
-    padding: 0 11px;
   }
 
   .button-small {
@@ -9813,13 +9865,13 @@ pre.routine-change-before {
   }
 
   /* In a strip of its own, the button keeps the strip low; its tap still covers 44 pixels. */
-  :is(.tile-refresh-error, .panel-notice, .expiry-banner, .edit-notice) .icon-button {
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button {
     position: relative;
     width: 32px;
     height: 32px;
   }
 
-  :is(.tile-refresh-error, .panel-notice, .expiry-banner, .edit-notice) .icon-button::after {
+  :is(.tile-refresh-error, .panel-notice, .edit-notice) .icon-button::after {
     content: '';
     position: absolute;
     inset: -6px;
@@ -9894,49 +9946,10 @@ pre.routine-change-before {
     }
   }
 
-  /* The connect button is a pill with words: it keeps its look, and its tap is as tall as the bar. */
-  .tile-action.tile-connect {
-    position: relative;
-    height: 32px;
-    margin-right: 6px;
-    overflow: visible;
-  }
-
-  .tile-action.tile-connect::after {
-    content: '';
-    position: absolute;
-    inset: -7px 0;
-  }
-
-  /* Its plug alone in a narrow tile: the tap is 44 pixels wide too. */
-  @container (max-width: 400px) {
-    .tile-action.tile-connect::after {
-      inset: -7px;
-    }
-  }
-
   .tile-bar > .tile-refresh,
-  .tile-bar > .share-badge,
   .tile-bar > .tile-owner,
   .tile-bar > .tile-embed-note {
     margin-right: 6px;
-  }
-
-  /* Without hover, a button that cannot run now is invisible: it gives its room to the title. */
-  .tile-refresh-button:disabled {
-    display: none;
-  }
-
-  button.share-badge {
-    position: relative;
-    justify-content: center;
-    min-width: 44px;
-  }
-
-  button.share-badge::after {
-    content: '';
-    position: absolute;
-    inset: -11px 0;
   }
 
   .chat-agent {
@@ -10496,6 +10509,45 @@ pre.routine-change-before {
   text-align: center;
 }
 
+/* ---------------------------------------------------------------- the help's "?" (HelpMark) */
+
+.help-mark {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  background: var(--board-surface);
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.help-mark:hover {
+  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
+  color: var(--board-accent);
+}
+
+/* On a page without a head to hold it: at its top corner, over the page. */
+.help-mark-corner {
+  position: absolute;
+  z-index: 2;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+
+@media (pointer: coarse) {
+  /* A finger's size. */
+  .help-mark {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* ---------------------------------------------------------------- the First steps card */
 
 /* Framed as a tile is (its border, corners, surface and shadow), across the board's whole width. */
@@ -10525,6 +10577,12 @@ pre.routine-change-before {
   margin-left: auto;
 }
 
+.first-steps-count {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
 .first-steps :is(.tile-title, .first-step-title):focus {
   outline: none;
 }
@@ -10541,19 +10599,18 @@ pre.routine-change-before {
   padding: 4px 16px 16px;
 }
 
-.first-steps-lead {
+.first-steps-lead,
+.first-steps .first-steps-list {
   max-width: 72ch;
 }
 
 /*
- * A plain list: the steps side by side where there is room, one below the other on a phone, each under
- * a hairline. Its mark says its state: a check when done, the number in the accent when it is the
- * next, an outlined number when it comes later.
+ * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
+ * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
 .first-steps-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 0 24px;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -10622,6 +10679,11 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
 }
 
+/* The First steps card shows the next step alone, under its count: "Next step" would say it twice. */
+.first-steps .first-step[data-next][data-state='open'] .first-step-state {
+  display: none;
+}
+
 .first-step[data-state='done'] .first-step-state {
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
 }
@@ -10663,30 +10725,10 @@ pre.routine-change-before {
   gap: 6px;
 }
 
-.first-steps-how {
-  display: grid;
-  gap: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--board-border);
-  font-size: var(--fs-m);
-}
-
-.first-steps-how-title {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.first-steps-how ul {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--board-muted);
-}
-
-.first-steps-how a {
+.first-steps-help {
   width: fit-content;
   color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
 }
 
@@ -10754,10 +10796,6 @@ pre.routine-change-before {
 .tile-setup-lead,
 .tile-setup-foot {
   color: var(--board-muted);
-}
-
-.tile-setup .first-steps-list {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .tile-setup .first-step {
@@ -11185,6 +11223,28 @@ button.ws-offline:hover {
   display: none;
 }
 
+/* A person's switch "Builder", in the folded row. */
+.account-builder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+  font-size: var(--fs-s);
+}
+
+/* Where making the workspace stands, and "Try again" beside it once it failed. */
+.account-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.account-setup .button {
+  margin-top: 4px;
+}
+
 .account-delete {
   display: grid;
   gap: 6px;
@@ -11455,7 +11515,7 @@ button.ws-offline:hover {
 
 /* Compact for a mouse only: on a touch screen the rule of 44 pixels holds (touch screens, below). */
 @media (hover: hover) and (pointer: fine) {
-  .gallery-card :is(.gallery-actions, .preview-try-slot) .button {
+  .gallery-card :is(.gallery-actions, .preview-try-slot, .gallery-on-board) .button {
     height: 30px;
     padding: 0 10px;
     font-size: var(--fs-s);
@@ -11479,6 +11539,36 @@ button.ws-offline:hover {
 
 .gallery-confirm {
   flex: 1 1 100%;
+}
+
+/* The person's tiles taken from this card's source: their version, and the way to update one. */
+.gallery-on-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 2px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.gallery-on-board p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gallery-on-board svg {
+  flex: none;
+  color: var(--board-success);
+}
+
+/* The update's dialog: the source as it is now. */
+.tile-update-source {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Where the person's proposal for everyone stands, on their own card. */
@@ -11666,11 +11756,226 @@ button.ws-offline:hover {
   text-decoration-color: currentColor;
 }
 
-/* ---------------------------------------------------------------- the offer dialog and the script step */
+/* ---------------------------------------------------------------- copies for others and the script step */
 
-.dialog.offer-dialog,
 .dialog.take-dialog {
   width: min(680px, calc(100vw - 24px));
+}
+
+/* A tile's Share dialog with its copies for others: wide enough for a copy's preview beside its facts;
+   on a phone it stays the sheet at the bottom. */
+@media (min-width: 721px) {
+  .dialog.share-dialog-copies {
+    width: min(600px, calc(100vw - 24px));
+  }
+}
+
+/* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
+.copy-stages {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  list-style: none;
+}
+
+.copy-stage {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.copy-stage + .copy-stage {
+  border-top: 1px solid var(--board-border);
+}
+
+.copy-stage-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+}
+
+.copy-stage:is([data-state='open'], [data-state='waits']) .copy-stage-mark {
+  border-color: transparent;
+  background: var(--board-fg);
+  color: var(--board-surface);
+}
+
+.copy-stage[data-state='done'] .copy-stage-mark {
+  border-color: color-mix(in srgb, var(--board-success) 60%, transparent);
+  background: color-mix(in srgb, var(--board-success) 12%, transparent);
+  color: var(--board-success);
+}
+
+.copy-stage-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.copy-stage-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 22px;
+  padding-top: 1px;
+  font-weight: var(--fw-strong);
+}
+
+.copy-stage[data-state='later'] .copy-stage-title {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.copy-stage-time {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.copy-stage-body > .copy-stage-title + .share-hint {
+  margin-top: -8px;
+}
+
+.copy-stage-body > .button,
+.copy-commit {
+  justify-self: start;
+}
+
+.copy-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.copy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.copy-view,
+.copy-everyone,
+.offer-problems,
+.offer-warnings {
+  display: grid;
+  gap: 10px;
+}
+
+.copy-card {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  gap: 14px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.copy-card .tile.offer-preview {
+  height: 180px;
+}
+
+.copy-card .offer-facts {
+  align-content: start;
+  gap: 6px;
+}
+
+.copy-card .offer-try {
+  justify-self: start;
+}
+
+.copy-subhead {
+  font-weight: var(--fw-strong);
+}
+
+.copy-files > summary {
+  cursor: pointer;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.copy-files[open] > summary {
+  margin-bottom: 8px;
+}
+
+.copy-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.copy-fields textarea.input {
+  resize: vertical;
+  min-height: 3.5em;
+}
+
+.copy-proposal {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-m);
+}
+
+/* A tile changed since its copy: a sentence and the button for a new copy. */
+.copy-outdated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  font-size: var(--fs-m);
+}
+
+/* A new version as one step: the stages, then "Not now" and the one button. */
+.copy-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* A phone: the stages stack, and so do the copy and its facts, and the card's fields. */
+@media (max-width: 560px) {
+  .copy-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .copy-card,
+  .copy-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The copy's preview keeps to a glance; "Try it" shows the whole tile. */
+  .copy-card .tile.offer-preview {
+    height: 120px;
+  }
+
+  .copy-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .copy-stage-mark {
+    display: none;
+  }
 }
 
 /* Before another account's widget comes onto the board: a sentence and two buttons. */
@@ -11953,7 +12258,7 @@ summary.code-file-name {
   display: none;
 }
 
-/* In the offer dialog: under the preview. */
+/* In the Share dialog's copy: under its facts. */
 .share-section > .offer-try {
   order: 1;
   justify-self: start;
@@ -12097,8 +12402,6 @@ summary.code-file-name {
 }
 
 .tile:hover .frame-cover:not([aria-pressed='true']) span,
-/* A tile shown as tabs: its tab strip is its head and lies over the tile's top. */
-.cell[data-tab-strip]:hover .frame-cover:not([aria-pressed='true']) span,
 .frame-cover:not([aria-pressed='true']):focus-visible span {
   opacity: 1;
 }
@@ -12263,90 +12566,47 @@ summary.code-file-name {
   margin: 12px 0;
 }
 
-/* -------------------------------------------------- Main & sub-tiles + Collapse all mode */
-
-.collapse-all-button[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
+/* Sign-ins through other services: the page's own quiet buttons, no service's colours. */
+.provider-sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
 }
-
-.page[data-collapsed-all] .topbar {
-  padding-top: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--board-border);
+.passkey-sign-in + .provider-sign-in {
+  margin-top: 8px;
 }
-
-.page[data-collapsed-all] .board-title {
-  font-size: var(--fs-2xl);
+.identity-line {
+  margin: 0 0 12px;
 }
-
-/*
- * A folded tile is its title bar, in its own place on the board (so the board keeps its order). While
- * any tile of a grid is folded, its rows take the height of what is in them: a row of bars is a bar
- * high, an open tile keeps its own height (a definite one: its frame fills it). The rows' gap moves
- * into each cell's lower margin, so that the rows a tall folded tile spans add no gaps of their own.
- */
-.grid[data-has-collapsed] {
-  grid-auto-rows: auto;
-  row-gap: 0;
-  align-items: start;
+/* For an account without a password, where the password is asked again. */
+.password-again {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-
-.grid[data-has-collapsed] > .cell {
-  margin-bottom: var(--board-gap);
+.password-again .field-hint {
+  margin: 0;
 }
-
-.grid[data-has-collapsed] > .cell:not([data-collapsed]) {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+.password-again-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.grid > .cell[data-collapsed] {
-  height: auto;
-}
-
-.now-item[data-collapsed] > .tile,
-.subboard-main-wrap[data-collapsed] > .tile,
-.tile[data-collapsed] {
-  height: auto;
-}
-
-.tile-bar[data-collapsed] {
-  cursor: pointer;
-}
-
-.tile-bar[data-collapsed]:hover {
-  background: var(--hover);
-}
-
-/*
- * It takes little of the bar: it reaches into the bar's padding and the gap after it, so that the title
- * keeps its room in a narrow tile (routine-widgets.spec.ts, "the title keeps its room").
- */
-.tile-collapse-toggle {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 18px;
-  height: 24px;
-  margin: 0 -2px 0 -6px;
-  padding: 0;
-  border: 0;
-  border-radius: calc(min(var(--board-radius), 14px) * 0.55);
-  background: transparent;
+.password-again-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9em;
   color: var(--board-muted);
-  cursor: pointer;
 }
 
-.tile-collapse-toggle:hover {
-  background: var(--hover);
-  color: var(--board-fg);
-}
+/* -------------------------------------------------- the title that opens a tile, and folders */
 
 /*
- * With a mouse, in a narrow tile, the bar's other buttons are a little narrower, so that its title
- * keeps its room beside the fold control (they show under the pointer only).
+ * With a mouse, in a narrow tile, the bar's buttons are a little narrower, so that its title keeps
+ * its room (they show under the pointer only).
  */
 @media not all and (pointer: coarse) {
   @container (max-width: 300px) {
@@ -12357,469 +12617,202 @@ summary.code-file-name {
 }
 
 /*
- * On a touch screen the control is a finger's 44 pixels, as the tile bar is, and as the bar's other
- * buttons it gives up some width in a narrow tile, never its height, and stays in the tile (the same
- * steps as .tile-action's).
+ * At rest the title is the button that opens the tile: it looks like the title, and its line shows
+ * under the pointer. It reaches into the bar's padding, so that a finger's press lands on it.
  */
-@media (pointer: coarse) {
-  .tile-collapse-toggle {
-    flex: 0 1 auto;
-    width: 44px;
-    min-width: 28px;
-    height: 44px;
-    margin: 0 0 0 -6px;
-    border-radius: var(--radius-xl);
-  }
-
-  @container (max-width: 300px) {
-    .tile-collapse-toggle {
-      width: 36px;
-    }
-  }
-
-  @container (max-width: 200px) {
-    .tile-collapse-toggle {
-      width: 30px;
-      min-width: 16px;
-    }
-  }
-}
-
 .tile-title-button {
-  padding: 0;
+  align-self: stretch;
+  margin-left: -6px;
+  padding: 0 6px;
   border: 0;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.55);
   background: transparent;
-  font: inherit;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
-  color: var(--board-fg);
 }
 
-/* Sub-tile count badge in tile header */
-.tile-bundle-badge {
+.tile-title-button:hover {
+  color: var(--board-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A folder's cover: the folder's sign before its name, in the title that opens it. */
+.tile-title-button > svg {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+/* With a cover tile: under its cover, the line that names the folder's tiles, the cover tile first. */
+.folder-foot {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px 10px;
+  overflow: hidden;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.folder-foot strong {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+/*
+ * Without one, the page makes the cover: a line per tile, its title above the tile itself in its form
+ * of one line (folderLines in Board.tsx counts on 56 pixels a line). A press on a line opens the
+ * folder: the tile in it takes no pointer and no keyboard.
+ */
+.folder-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 14px 10px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.folder-line {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  height: 56px;
+  padding: 6px 0 4px;
+}
+
+.folder-line + .folder-line {
+  border-top: 1px solid var(--board-border);
+}
+
+.folder-line-title {
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.folder-line-frame {
+  position: relative;
+  flex: none;
+  height: 32px;
+  overflow: hidden;
+}
+
+.folder-line-frame .widget-frame {
+  pointer-events: none;
+}
+
+.folder-also {
+  margin: auto 0 0;
+  padding-top: 6px;
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A folder's page: above its name, the way back to the board, by the board's name. */
+.folder-back {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--board-accent) 32%, var(--board-border));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 10%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font: inherit;
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-
-.tile-bundle-badge:hover {
-  background: color-mix(in srgb, var(--board-accent) 18%, transparent);
-  border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
-}
-
-/* In-place tabbed bundle mode (`subMode: 'tabs'`): the strip is the head of the tile, so that the tile
-   starts on its row's line like its neighbours. In the page it stays outside the tile that is mounted
-   anew for each tab, so that the focus stays on the chosen tab: it lies over the tile's top, and the
-   tile leaves it that room. */
-.cell[data-tab-strip] {
-  --tab-strip: 38px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.cell[data-tab-strip] > .tile-bundle-tabs {
-  position: absolute;
-  z-index: 1;
-  inset: 1px 1px auto;
-  height: var(--tab-strip);
-  padding: 10px 8px 0 12px;
-}
-
-.tile-bundle-panel > .tile {
-  padding-top: var(--tab-strip);
-}
-
-.tile-bundle-panel {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.tile-bundle-panel > .tile {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
-
-.tile-bundle-tabs {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  padding: 0 2px;
-}
-
-.tile-bundle-tabs-list {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.tile-bundle-tabs-list::-webkit-scrollbar {
-  display: none;
-}
-
-.tile-bundle-tab {
-  flex: none;
-  padding: 4px 10px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
+  min-height: 28px;
+  margin: 0 0 2px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
   color: var(--board-muted);
   font: inherit;
   font-size: var(--fs-s);
-  font-weight: var(--fw-regular);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
-}
-
-.tile-bundle-tab:hover {
-  background: color-mix(in srgb, var(--board-fg) 6%, var(--board-surface));
-  color: var(--board-fg);
-}
-
-.tile-bundle-tab[data-active] {
-  border-color: color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
-  color: var(--board-fg);
   font-weight: var(--fw-strong);
-}
-
-.tile-bundle-open-icon {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-muted);
   cursor: pointer;
 }
 
-.tile-bundle-open-icon:hover {
+.folder-back:hover {
   background: var(--hover);
   color: var(--board-fg);
 }
 
-/* On a touch screen a tab and the topic's button are 32 pixels to see and 44 to tap. */
 @media (pointer: coarse) {
-  .cell[data-tab-strip] {
-    --tab-strip: 48px;
-  }
-
-  .tile-bundle-tabs-list {
-    margin: -6px 0;
-    padding: 6px 0;
-  }
-
-  .tile-bundle-tab,
-  .tile-bundle-open-icon {
-    position: relative;
-    height: 32px;
-  }
-
-  .tile-bundle-open-icon {
-    width: 32px;
-  }
-
-  :is(.tile-bundle-tab, .tile-bundle-open-icon)::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0;
-  }
-
-  .tile-bundle-open-icon::after {
-    inset: -6px;
+  .folder-back {
+    min-height: 44px;
   }
 }
 
-/* Drill-down bundle footer (`subMode: 'drill'`) */
-.tile-bundle-footer {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
-  border-top: 1px solid var(--board-border);
-  background: color-mix(in srgb, var(--board-accent) 5%, var(--board-surface));
-  color: var(--board-muted);
-  font: inherit;
-  font-size: var(--fs-s);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+/* Arranging: a folder's cover under a dragged tile takes it; under a dragged folder it refuses. */
+.cell[data-drop] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
 }
 
-.tile-bundle-footer:hover {
-  background: color-mix(in srgb, var(--board-accent) 11%, var(--board-surface));
+.cell[data-drop='refuses'] > .tile {
+  outline-style: dashed;
+  outline-color: var(--board-danger);
+}
+
+/* "Put into folder…", a folder's new name, and the question before it is dissolved. */
+.dialog.folder-dialog {
+  width: min(440px, calc(100vw - 24px));
+}
+
+.dialog.folder-dialog .dialog-lead {
   color: var(--board-fg);
 }
 
-.tile-bundle-footer-lead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  overflow: hidden;
+/* A folder's Share: the people, then which tiles it shares and which it leaves, with why. */
+.dialog.folder-dialog.folder-share-dialog {
+  width: min(560px, calc(100vw - 24px));
 }
 
-.tile-bundle-topic {
-  flex: none;
-  color: var(--board-fg);
-  font-weight: var(--fw-strong);
+.folder-share-tiles {
+  display: grid;
+  gap: 6px;
 }
 
-.tile-bundle-chips {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  overflow: hidden;
+.folder-share-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-m);
 }
 
-.tile-bundle-chip {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-fg) 7%, transparent);
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tile-bundle-footer-go {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-}
-
-/* Topic sub-board view */
-.subboard {
+.folder-choices {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
 }
 
-.subboard-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--board-radius);
-  background: var(--board-surface);
+.folder-choice {
+  justify-content: flex-start;
+  width: 100%;
 }
 
-.subboard-back {
-  flex: none;
+.folder-new .field {
+  margin-bottom: 12px;
 }
 
-/* On a phone the way back, the topic's name and its count keep to one line. */
-@media (max-width: 480px) {
-  .subboard-bar {
-    gap: 8px;
-    padding: 8px 10px;
-  }
-
-  .subboard-heading {
-    gap: 6px;
-  }
-}
-
-.subboard-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.subboard-title {
-  margin: 0;
-  font-size: var(--fs-2xl);
-  font-weight: var(--fw-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.subboard-count {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
-  color: color-mix(in srgb, var(--board-accent) 82%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-}
-
-.subboard-mode {
-  flex: none;
-}
-
-/* In an opened topic, "Main tile" and "Sub-tiles" are small muted labels, not headings of the board. */
-:is(.subboard-main, .subboard-subs) > .zone-label {
-  margin-bottom: 8px;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-regular);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-:is(.subboard-main, .subboard-subs) > .zone-label::before {
-  display: none;
-}
-
-:root[data-backdrop] :is(.subboard-main, .subboard-subs) > .zone-label {
-  margin-left: -6px;
-  padding: 2px 8px;
-  box-shadow: none;
-}
-
-.subboard-main-wrap {
-  max-width: min(100%, calc(var(--w, 6) * 110px));
-  height: calc(var(--h, 3) * var(--row) + (var(--h, 3) - 1) * var(--board-gap));
-}
-
-.subboard-main-wrap[data-collapsed] {
-  height: auto;
-  max-width: 100%;
-}
-
-.subboard-empty {
-  margin: 0;
-  padding: 20px;
-  border: 1px dashed var(--board-border);
-  border-radius: var(--board-radius);
-  color: var(--board-muted);
-  text-align: center;
-}
-
-/* Arrange mode bundle controls inside .arrange-layer: a band of their own at the tile's foot, beside
-   the resize handle, so that they never lie over what the tile shows. */
-.arrange-extra {
-  position: absolute;
-  right: 2px;
-  bottom: 2px;
-  left: 2px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 38px 6px 8px;
-  border-top: 1px solid var(--board-border);
-  border-radius: 0 0 calc(var(--board-radius) - 2px) calc(var(--board-radius) - 2px);
-  background: var(--board-surface);
-  pointer-events: auto;
-}
-
-.arrange-bundle-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
-.arrange-chip,
-.arrange-bundle-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  cursor: pointer;
-}
-
-.arrange-chip:hover,
-.arrange-bundle-select:hover {
-  border-color: var(--board-accent);
-}
-
-.arrange-bundle-select {
-  max-width: 170px;
-  padding-right: 10px;
-}
-
-.arrange-title-form {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.arrange-title-input {
-  width: 120px;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--board-accent);
-  border-radius: var(--radius-pill);
-  background: var(--board-surface);
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-s);
-}
-
-/* A phone stacks the tiles in one column (styles.css above); a folded one there is its bar too, and the
-   column keeps its gap. */
-@media (max-width: 720px) {
-  .grid[data-has-collapsed] {
-    row-gap: var(--board-gap);
-  }
-
-  .grid[data-has-collapsed] > .cell {
-    margin-bottom: 0;
-  }
-}
-
-/* As the header's other buttons: up to a small laptop and on a phone on its side only the icon shows,
-   and the name stays for screen readers. */
-@media (max-width: 1024px) {
-  .collapse-all-button span {
-    display: none;
-  }
-}
-
-@media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] .collapse-all-button span {
-    display: none;
+@media (pointer: coarse) {
+  .folder-choice {
+    min-height: 44px;
   }
 }
 
@@ -12926,39 +12919,7 @@ summary.code-file-name {
 }
 
 
-/* Sharing one's own entry with everyone, and an idea's source on its card. */
-.contribute-fields {
-  display: grid;
-  gap: 12px;
-}
-
-.contribute-texts {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.contribute-texts legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-weight: var(--fw-strong);
-}
-
-.contribute-fields textarea.input {
-  resize: vertical;
-  min-height: 3.5em;
-}
-
-.contribute-download {
-  justify-self: start;
-  margin-top: 8px;
-}
-
-.contribute-repository code {
-  overflow-wrap: anywhere;
-}
+/* An idea's source on its card. */
 
 .gallery-card[data-gallery] .gallery-by {
   font-weight: var(--fw-regular);

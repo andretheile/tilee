@@ -2,14 +2,11 @@
 // each file with its CRC-32 (node:zlib's). Names are UTF-8 (flag bit 11). No ZIP64: at most 65,535
 // files and 4 GB, which neither use comes near.
 //
-// - `storedZip` (a contribution's folder as one download): every file
-//   stored as it is, with the same fixed time, so that the same files make the same bytes.
 // - `zipPart` and `zipEnd` (a person's tiles as one download): an archive made in parts,
 //   each part's files deflated where that makes them smaller (beside the main loop, in a worker),
 //   its records placed after the parts before it; the end names them all. A file keeps
 //   whether it may be run (a tile's script), as the Unix mode of its central record.
-// - `readZip` reads both kinds back, checking each file's CRC-32, and `readStoredZip` the first, for
-//   the tests.
+// - `readZip` reads it back, checking each file's CRC-32, for the tests.
 
 import zlib from 'node:zlib';
 
@@ -25,93 +22,6 @@ const UTF8_NAMES = 1 << 11;
 interface ZipFile {
   path: string;
   bytes: Uint8Array;
-}
-
-/** The archive of `files`, in their order, each stored. */
-export function storedZip(files: readonly ZipFile[]): Uint8Array {
-  const encoder = new TextEncoder();
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const file of files) {
-    const name = Buffer.from(encoder.encode(file.path));
-    const data = Buffer.from(file.bytes);
-    const crc = crc32(file.bytes);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4); // version needed: 2.0
-    local.writeUInt16LE(UTF8_NAMES, 6);
-    local.writeUInt16LE(0, 8); // stored
-    local.writeUInt16LE(DOS_TIME, 10);
-    local.writeUInt16LE(DOS_DATE, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    local.writeUInt16LE(0, 28);
-    locals.push(local, name, data);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4); // made by: 2.0
-    central.writeUInt16LE(20, 6);
-    central.writeUInt16LE(UTF8_NAMES, 8);
-    central.writeUInt16LE(0, 10);
-    central.writeUInt16LE(DOS_TIME, 12);
-    central.writeUInt16LE(DOS_DATE, 14);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(name.length, 28);
-    central.writeUInt16LE(0, 30); // extra
-    central.writeUInt16LE(0, 32); // comment
-    central.writeUInt16LE(0, 34); // disk
-    central.writeUInt16LE(0, 36); // internal attributes
-    central.writeUInt32LE(0, 38); // external attributes
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, name);
-    offset += local.length + name.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(0, 4);
-  end.writeUInt16LE(0, 6);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  end.writeUInt16LE(0, 20);
-  return new Uint8Array(Buffer.concat([...locals, directory, end]));
-}
-
-/** The files of an archive storedZip made (or any stored one without ZIP64), by its central directory; throws on anything else. */
-export function readStoredZip(archive: Uint8Array): ZipFile[] {
-  const buf = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
-  const endAt = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (endAt < 0) throw new Error('not a zip archive');
-  const count = buf.readUInt16LE(endAt + 10);
-  let at = buf.readUInt32LE(endAt + 16);
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const out: ZipFile[] = [];
-  for (let i = 0; i < count; i++) {
-    if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error('a broken central directory');
-    const method = buf.readUInt16LE(at + 10);
-    const crc = buf.readUInt32LE(at + 16);
-    const size = buf.readUInt32LE(at + 20);
-    const nameLength = buf.readUInt16LE(at + 28);
-    const extra = buf.readUInt16LE(at + 30);
-    const comment = buf.readUInt16LE(at + 32);
-    const local = buf.readUInt32LE(at + 42);
-    const path = decoder.decode(buf.subarray(at + 46, at + 46 + nameLength));
-    if (method !== 0) throw new Error(`${path} is compressed`);
-    if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error('a broken local header');
-    const dataAt = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const bytes = new Uint8Array(buf.subarray(dataAt, dataAt + size));
-    if (crc32(bytes) !== crc) throw new Error(`${path}: its CRC does not match`);
-    out.push({ path, bytes });
-    at += 46 + nameLength + extra + comment;
-  }
-  return out;
 }
 
 /** A file of an archive made in parts: `executable` for a file that may be run (mode 755). */

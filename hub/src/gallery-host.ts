@@ -455,6 +455,13 @@ export class GalleryHost {
     return { number, state };
   }
 
+  /** Closes a pull request without merging it (one the host merged meanwhile stays merged). */
+  async closePull(number: number): Promise<PullState> {
+    const done = await this.#call('PATCH', this.#repoPath(`/pulls/${number}`), { state: 'closed' });
+    const json = isObject(done.json) ? done.json : {};
+    return { number, state: json.merged === true ? 'merged' : json.state === 'closed' ? 'closed' : 'open' };
+  }
+
   /** Asks the host to merge a pull request: true when it did; else the host's status and its message. */
   async merge(number: number): Promise<{ merged: true } | { merged: false; status: number; message: string }> {
     const done = await this.#call('PUT', this.#repoPath(`/pulls/${number}/merge`), {}, [405, 409, 422]);

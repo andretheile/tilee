@@ -4,7 +4,8 @@
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
-// write, every error a frame reports and every request that tried to leave. It does not check for
+// write, every error a frame reports, the lines each frame says for Now and every request that
+// tried to leave. It does not check for
 // a gesture before a write, as the shell does for someone else's widget: Playwright's
 // own calls into a page count as one. The tests check something stronger: a starter that is only
 // shown writes nothing at all.
@@ -44,12 +45,21 @@ export function tileFrame({ w, h }) {
   return { width: Math.floor(w * column + (w - 1) * GAP) - 2, height: h * ROW + (h - 1) * GAP - 36 - 2 };
 }
 
-/** The sizes every starter is checked at: its own, the smallest tile (2 by 1), and its own height on a phone. */
+/**
+ * The sizes and views every starter is checked at: its cover at its own size, at the smallest tile
+ * (2 by 1) and at its own height on a phone, as one line (a frame at most 100 px high, as wide as a
+ * tile of 3 columns, and a low one as wide as 2), and opened, in the sheet of a wide screen (760 by
+ * 840 less its border and bar of 52 px) and on a phone's whole screen.
+ */
 export function sizesFor(size) {
   return {
-    own: tileFrame(size),
-    smallest: tileFrame({ w: 2, h: 1 }),
-    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2 },
+    own: { ...tileFrame(size), view: 'cover' },
+    smallest: { ...tileFrame({ w: 2, h: 1 }), view: 'cover' },
+    'one line': { width: tileFrame({ w: 3, h: 1 }).width, height: 100, view: 'cover' },
+    'one low line': { width: tileFrame({ w: 2, h: 1 }).width, height: 36, view: 'cover' },
+    phone: { width: PHONE_WIDTH - 2, height: size.h * ROW + (size.h - 1) * GAP - 44 - 2, view: 'cover' },
+    opened: { width: 758, height: 840 - 52 - 2, view: 'open' },
+    'opened on a phone': { width: PHONE_WIDTH + 32, height: 640 - 52, view: 'open' },
   };
 }
 
@@ -68,7 +78,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -193,6 +203,11 @@ window.fakeShell = (() => {
       case 'board:open-link':
         log.links.push({ frame: f.cfg.name, url: m.url });
         break;
+      // The tile's lines for Now, as it sent them (the tests check them as the page does).
+      case 'board:now':
+        log.now.push({ frame: f.cfg.name, lines: clone(m.lines) });
+        later(() => post(f, { type: 'board:now-result', id: m.id, ok: true }));
+        break;
     }
   });
 
@@ -285,7 +300,9 @@ export async function openBoard(frames, { now = NOW, timeZone = TIME_ZONE, local
     await page.evaluate((cfg) => window.fakeShell.add(cfg), {
       name,
       widget: f.widget ?? 'starter',
-      url: `${WIDGET_ORIGIN}/w/${name}/`,
+      // The view the board tells it (the tile base reads it from the address): the opened tile unless a
+      // test asks for the cover, or for none (null).
+      url: `${WIDGET_ORIGIN}/w/${name}/${f.view === null ? '' : `#view=${f.view ?? 'open'}`}`,
       width: f.width ?? 400,
       height: f.height ?? 300,
       theme: tokens(f.mode ?? 'light', f.theme),

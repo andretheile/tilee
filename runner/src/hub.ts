@@ -1,5 +1,6 @@
 // The hub's workspace API, seen from the runner.
 
+import type { TileFacts } from '@tilee/rules/taken';
 import type { Said } from './said.ts';
 import type { Handover } from './handover.ts';
 import type { AgentState, ErrorKind } from './agents/types.ts';
@@ -65,8 +66,10 @@ export interface TriggerResult {
   ok: boolean;
   message: string;
   messageSaid?: Said;
-  /** `library-take` only: the name the taken widget got. */
+  /** `library-take` and `library-update` only: the name the taken widget got, or the one updated. */
   widget?: string;
+  /** `library-update-check` only: the tile's facts as it is now. */
+  tile?: TileFacts;
 }
 
 /** The body of `POST /api/workspace/logins/:login/steps` is one step of a guided sign-in. */
@@ -409,6 +412,11 @@ export class HubClient {
     return this.request('PUT', '/api/workspace/secrets', report);
   }
 
+  /** What mailbox the runner holds (mail.ts): the server's name, since when, whether refused; null for none. */
+  putMailbox(report: { mailbox: { server: string; setAt: string; refused: boolean } | null }): Promise<unknown> {
+    return this.request('PUT', '/api/workspace/mailbox', report);
+  }
+
   /** The one report of a "Check" (check.ts). */
   postCheck(check: string, report: unknown): Promise<unknown> {
     return this.request('POST', `/api/workspace/checks/${encodeURIComponent(check)}`, report);
@@ -467,7 +475,8 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
-    return this.send('GET', route, { headers: this.headers(undefined, 'text/event-stream'), signal });
+    // The runner says what it knows of the board's shape: the hub sends folders only to one that does.
+    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': 'folders' }, signal });
   }
 }
 

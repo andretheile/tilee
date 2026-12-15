@@ -27,7 +27,8 @@ import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './conte
 import { shellHostGuard } from './hosts.ts';
 import { ownerFull, writeData } from './data-write.ts';
 import { apiError, baseParam } from './http.ts';
-import { boardNow } from './now.ts';
+import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
+import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
 import { registerPageRoutes } from './pages-api.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
@@ -40,6 +41,7 @@ const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
+import { registerMailboxRoutes } from './mailboxes-api.ts';
 import { connectorMayData, connectorProblems, registerConnectorRoutes, tileRunInfos } from './connectors-api.ts';
 import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
@@ -52,6 +54,7 @@ import { sessionStream } from './session-streams.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { isPageRoute, serveShell } from './static.ts';
 import {
+  allPinnedWidgets,
   BOARD_VIEWS,
   WIDGET_NAME_PATTERN,
   type BoardResponse,
@@ -70,6 +73,9 @@ import { ownSiteInfo, siteProblems } from './site-server.ts';
 import { tilePages } from './tile-libraries.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
+import { registerNoticeRoutes } from './notices-api.ts';
+import { isHubNativeBoard } from './hub-board.ts';
+import { newerVersions } from './tile-updates.ts';
 
 const MAX_ERROR_REPORT_BYTES = 64 * 1024;
 /** What `GET /api/check` says of an error a published widget's page reported. */
@@ -180,6 +186,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerGivenFileRoutes(app, ctx);
   registerEditRoutes(app, ctx);
   registerSecretRoutes(app, ctx);
+  registerMailboxRoutes(app, ctx);
   // Connectors: the person's settings and yes, the workspace's tiles' files, the connector's own paths.
   registerConnectorRoutes(app, ctx);
   registerConnectRoutes(app, ctx);
@@ -190,6 +197,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerEmbedRoutes(app, ctx, libraryFinder(ctx));
   // The library and the gallery.
   registerLibraryRoutes(app, ctx);
+  // The notices panel: what waits, what is broken, what is new.
+  registerNoticeRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {
@@ -214,6 +223,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const publishedWidgets = ctx.server ? ((await ctx.server.snapshots.get(user, 'published'))?.snapshot.widgets ?? {}) : {};
     // Where the tiles that run at a connector stand, by the published view.
     const atConnector = ctx.server ? await tileRunInfos(ctx.server, user) : new Map();
+    // The owner's working board in a workspace: whose tiles' sources have a newer version, one lookup per kind.
+    const updates = ctx.server && view === 'draft' && !isHubNativeBoard(ctx.server, user) ? newerVersions(ctx.server, snapshot.widgets) : new Map<string, { to: number | null }>();
     const widgets: Record<string, WidgetInfo> = {};
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
@@ -243,6 +254,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         const { author } = whosePage(ctx, user, name, published);
         info.peopleOffer = author ? { author } : {};
       }
+      const update = updates.get(name);
+      if (update) info.update = update;
       widgets[name] = info;
     }
     // Widgets other users share, referenced as @owner/name.
@@ -256,6 +269,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
+      nowLines: boardNowLines(ctx, user, board.pinned, widgets, view === 'draft'),
+      nowNote: ctx.nowZone.note(user),
       problems: [
         ...snapshot.problems,
         ...references.problems,
@@ -271,6 +286,12 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.frameHosts = await boardFrameHosts(ctx, user);
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
+      if (ctx.server.channels.paired(user)) {
+        // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
+        const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
+        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
+        body.phone = ctx.server.lineTells.state(user);
+      }
     }
     return c.json(body);
   });

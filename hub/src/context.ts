@@ -17,7 +17,7 @@ import type { TileChatStore } from './tile-chats.ts';
 import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
 import type { ModelSettings } from './models.ts';
-import type { NowZone } from './now.ts';
+import type { NowLines, NowZone, TileLines } from './now.ts';
 import type { InvitationHub } from './invitations.ts';
 import type { OnboardingHub } from './onboarding.ts';
 import type { OperatorTexts } from './operator-texts.ts';
@@ -30,6 +30,7 @@ import type { UploadStore } from './uploads.ts';
 import type { TablesAndKeptHub } from './tables-and-kept.ts';
 import type { QueryHub } from './queries.ts';
 import type { UsageStore } from './usage.ts';
+import type { LineTells } from './line-tells.ts';
 import type { RoutineHub } from './routines.ts';
 import { USER_ID_PATTERN, type HubConfig } from './config.ts';
 import type { EmbedIndex } from './embed.ts';
@@ -42,6 +43,7 @@ import type { EventBus } from './events.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
+import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
@@ -58,10 +60,12 @@ import type { LoadMonitor } from './load.ts';
 import type { HubBoards } from './hub-board.ts';
 import type { SiteParts } from './site-server.ts';
 import type { Passkeys } from './passkeys.ts';
+import type { Identities } from './identities.ts';
 import type { PairingNotices } from './pairing.ts';
 import type { RunnerUploads } from './runner-uploads.ts';
 import type { TileExports } from './export.ts';
 import type { ProjectHub } from './projects.ts';
+import type { NoticeStore } from './notices.ts';
 import type { TileLibraries } from './tile-libraries.ts';
 
 /**
@@ -80,6 +84,8 @@ export interface ServerParts {
   accounts: AccountStore;
   /** Passkeys: their credentials, challenges and limits; null while PASSKEYS is off. */
   passkeys: Passkeys | null;
+  /** Sign-in through identity providers: the providers, the identities, the flows' cookies and limits; null without OIDC_FILE. */
+  identities: Identities | null;
   records: WorkspaceRecords;
   snapshots: SnapshotStore;
   triggers: TriggerHub;
@@ -122,6 +128,8 @@ export interface ServerParts {
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
+  /** A tile's lines on the phone: the switches, and the timer that sends them. */
+  lineTells: LineTells;
   /** The users' background pictures. */
   assets: AssetStore;
   /** Files and pictures handed from a workspace to its person. */
@@ -138,6 +146,8 @@ export interface ServerParts {
   maxPageAccounts: number;
   /** The runners' reports of their secrets: names and times, and their keys. */
   secretReports: SecretReports;
+  /** The mailbox each person connected, as the hub keeps it (server's name and dates); null while MAILBOXES is off. */
+  mailboxes: MailboxStore | null;
   /** Connect scripts in progress, in memory only. */
   connects: ConnectHub;
   /** Push addresses. */
@@ -208,6 +218,8 @@ export interface ServerParts {
   projects: ProjectHub;
   /** Accounts being deleted, from their mark on. Set once the hub's context exists. */
   deletions: AccountDeletions;
+  /** What each account saw and dismissed of its notices, and their list (notices.ts). */
+  notices: NoticeStore;
 }
 
 /**
@@ -233,6 +245,10 @@ export interface HubContext {
   boards: BoardSource;
   /** The Now zone, as data in both modes. */
   nowZone: NowZone;
+  /** The lines the tiles on a person's board say for Now from their page, kept for that person. */
+  nowLines: NowLines;
+  /** The lines a person's own tiles say for Now from a script or a job: the tile's. */
+  tileLines: TileLines;
   /** Null in local mode. */
   server: ServerParts | null;
   /** The worker threads of the hub's heavy work beside its main loop. */

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, tileMenuEntry } from '../support/menu.ts';
 
 const WEATHER = JSON.stringify({ version: 1, title: 'Weather', size: { w: 4, h: 2 }, refresh: { command: './refresh.mjs', every: '15m', secrets: ['WEATHER_API_KEY'] } });
 const STRAVA_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><p>Strava</p></body></html>';
@@ -168,7 +168,7 @@ test.describe('secrets', () => {
     expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
     // Connect is not offered either.
     await dialog.getByRole('button', { name: 'Done' }).click();
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const connect = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect a service');
     expect(runner.received.filter((t) => t.type === 'connect-start')).toEqual([]);
@@ -191,6 +191,8 @@ test.describe('secrets', () => {
   test('a tile whose script ran without a secret it declares says which, and leads to Secrets', async ({ world }) => {
     const { runner, page } = await ready(world, 'mis');
     await page.goto('/');
+    // The page hears of the status through its stream: the upload comes once that is live.
+    await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
     await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date().toISOString(), lastSuccess: new Date().toISOString(), nextRun: null, message: '', missingSecrets: ['WEATHER_API_KEY'] } });
     const tile = page.locator(pinned('weather'));
     await expect(tile.getByRole('note')).toHaveText(/The last run had no WEATHER_API_KEY: set it in Settings, Secrets, then refresh\./);
@@ -219,7 +221,7 @@ test.describe('connecting a service', () => {
       if (request.method() === 'POST' && /\/api\/connects\/[^/]+\/code$/.test(request.url())) sent.push(request.postData() ?? '');
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: 'Connect Strava: Strava' }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByTestId('connect-host')).toHaveText('www.strava.com');
     await expect(dialog.getByTestId('connect-host')).toHaveCSS('font-size', '22px');
@@ -260,7 +262,7 @@ test.describe('connecting a service', () => {
       },
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByText('The connection did not finish')).toBeVisible();
     await expect(dialog).toContainText('not a plain https address');
@@ -275,7 +277,7 @@ test.describe('connecting a service', () => {
       },
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByTestId('connect-host')).toHaveText('www.strava.com');
     await dialog.locator('.dialog-foot').getByRole('button', { name: 'Cancel' }).click();
@@ -286,14 +288,16 @@ test.describe('connecting a service', () => {
 });
 
 test.describe('push addresses', () => {
-  test('made in the tile’s menu, copied, used by another system, shown as last used, and revoked', async ({ world, server }) => {
+  test('made from the tile’s history, copied, used by another system, shown as last used, and revoked', async ({ world, server }) => {
     const { page } = await ready(world, 'psh');
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
     const tile = page.locator(pinned('weather'));
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Weather' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Weather”' });
     await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Make a push address' }).click();
@@ -313,7 +317,9 @@ test.describe('push addresses', () => {
     await dialog.getByRole('button', { name: 'Done' }).click();
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Weather' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     await expect(dialog.getByTestId('push-used')).toHaveText(/^Last used just now\. Made just now\.$/);
 
     await dialog.getByRole('button', { name: 'Revoke' }).click();
@@ -330,7 +336,9 @@ test.describe('push addresses', () => {
     const tile = page.locator(pinned('fresh'));
     await tile.hover();
     await tile.getByRole('button', { name: 'More for Fresh' }).click();
-    await page.getByRole('menuitem', { name: 'Push address' }).click();
+    // In the tile's history, at its foot.
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Make a push address' }).click();
     await expect(dialog.getByRole('alert')).toHaveText('“Fresh” is not in your published board yet. A push address can be made once your agent has committed the tile.');

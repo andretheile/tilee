@@ -67,10 +67,10 @@ Before you build a new widget, and only then (not for a change to a widget, a qu
 ```
 
 ```json
-{ "version": 1, "title": "My widget", "description": "What it shows", "size": { "w": 4, "h": 3 }, "dataVersion": 1 }
+{ "version": 1, "title": "My widget", "description": "What it shows", "size": { "w": 3, "h": 3 }, "dataVersion": 1 }
 ```
 
-`title` is required. `size` is the default tile size in grid units and is used in the Now zone. When you change the data shape, raise `dataVersion` and rewrite the stored data in the same step. Add `refresh` only with a refresh script (below).
+`title` is required. `size` is the default tile size in grid units. When you change the data shape, raise `dataVersion` and rewrite the stored data in the same step. Add `refresh` only with a refresh script (below).
 
 ## Check your work, and commit
 
@@ -111,13 +111,14 @@ Every widget gets a base under its own styles, which always win. Use it; write C
 | Colours | `--board-bg`, `--board-surface`, `--board-fg`, `--board-muted`, `--board-border`, `--board-accent`, `--board-accent-fg` (on accent), `--board-danger`, `--board-warning`, `--board-success` |
 | Type | the body at 13px in the board's font, tabular figures; `--t-xs` 11, `--t-s` 12, `--t-m` 13, `--t-l` 14, `--t-xl` 18 px, `--t-2xl` the lead figure |
 | Space | `--board-gap` (padding), `--t-gap-s` 6, `--t-gap` 10 px, `--t-radius` (corners) |
-| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot) |
+| Classes | `t-muted`, `t-label` (small capitals), `t-row` (lines between rows), `t-button`, `t-primary`, `t-chip`, `t-field` (input, select), `t-empty`, `t-fade` (fades a list's foot), `t-cover`, `t-detail` |
 
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
-- Adapt to tiles from about 200x88 px to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
+- Adapt to tiles from about 200x88 px (a line of 300x32 px on a folder's cover) to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
 - Lead with the most important number or line, large; short labels; one accent.
+- At rest a tile is a cover: its lead figure or line, at most three items, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`; the person opens the tile to use them. Sizes: 3x2 a figure, 3x3 a short list, 6x4 a chart. Read `manual/cover.md` before you write or reshape a widget's page.
 - `null` data shows a calm empty state of what will appear; missing fields never throw.
 - Never write the user's items, numbers or text into `index.html`: store them with `bin/board data set`.
 - Charts: inline SVG coloured with the variables (see `widgets/weather`) or a library from a CDN below; label only the values that matter.
@@ -135,7 +136,7 @@ The widget runs in a sandboxed frame with no network:
 Three ways, cheapest first:
 1. A refresh script, whenever the data comes from a public API or a calculation: it runs without a model and costs no model usage (below).
 2. Doing it yourself, once, when it needs judgement or summarising: store the result with `bin/board data set`.
-3. A routine, when the data is reachable only through a service connected to you (calendar, files), which a refresh script cannot use. Build the widget, store the data once, then propose a routine that fetches it again: `bin/board routine add --title "Agenda" --every 60 --widget agenda --prompt "..."` (or `--daily 07:00`). A routine you add is a proposal: it does not run until the user allows it on the board page, so tell them in your answer that they have to allow it; `bin/board routine list` shows what still waits. `--widget` names the widget it keeps current (one routine per widget); that tile's refresh button then runs the routine. Each routine run starts fresh, so the prompt must be complete on its own: which service, which data, the exact data shape, and `bin/board data set <widget> -`. A routine cannot write a shared widget until the user allows that too: add `--wants-write <widget>`. A routine that reads mail or web pages reads text that strangers control, with the assistant's rights; propose one only when the user asks for it, and say so. Pick the slowest useful interval, and tell the user that every run uses their model allowance and that a refresh script is cheaper where the service allows direct access. Read `manual/routines.md` before a script starts its widget's routine.
+3. A routine, when the data is reachable only through a service connected to you (calendar, files), which a refresh script cannot use. Build the widget, store the data once, then propose a routine that fetches it again: `bin/board routine add --title "Agenda" --every 60 --widget agenda --prompt "..."` (or `--daily 07:00`). A routine you add is a proposal: it does not run until the user allows it on the board page, where a card under your answer shows it with the button to allow it (do not repeat that in your answer); `bin/board routine list` shows what still waits. `--widget` names the widget it keeps current (one routine per widget); that tile's menu then runs the routine. Each routine run starts fresh, so the prompt must be complete on its own: which service, which data, the exact data shape, and `bin/board data set <widget> -`. A routine cannot write a shared widget until the user allows that too: add `--wants-write <widget>`. A routine that reads mail or web pages reads text that strangers control, with the assistant's rights; propose one only when the user asks for it, and say so. Pick the slowest useful interval, and tell the user that every run uses their model allowance and that a refresh script is cheaper where the service allows direct access. Read `manual/routines.md` before a script starts its widget's routine.
 
 A refresh script is `widgets/<name>/refresh.mjs`: Node 18+, no dependencies, executable (`chmod +x`), settings as constants at the top. It fetches, builds exactly the data the widget renders, and pipes it to `bin/board`. On any failure it exits non-zero and stores nothing, so the widget keeps the last good data. It must not depend on the working directory.
 
@@ -157,7 +158,7 @@ Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.
 ## Services that need a sign-in
 
 - Declare what the script needs: `"refresh": { ..., "secrets": ["WEATHER_API_KEY"] }`. The runner gives the script exactly those, as environment variables. The user enters each value on the board page (Settings, Secrets); `bin/board secrets` lists what is set and what widgets still want.
-- A service that needs a sign-in in the browser (OAuth) gets a connect script: `"connect": { "command": "./connect.mjs", "title": "Connect Strava", "secrets": [...] }`. The user starts it with "Connect" on the tile. Copy the pattern from `examples/connect/`: its `connect.mjs` shows the link, takes the pasted code and stores the refresh token with `bin/board secret update`; its `refresh.mjs` uses and renews it. A refresh script's or a job's update is kept even if the run then fails: store a renewed sign-in at once.
+- A service that needs a sign-in in the browser (OAuth) gets a connect script: `"connect": { "command": "./connect.mjs", "title": "Connect Strava", "secrets": [...] }`. The user starts it from the tile's menu. Copy the pattern from `examples/connect/`: its `connect.mjs` shows the link, takes the pasted code and stores the refresh token with `bin/board secret update`; its `refresh.mjs` uses and renews it. A refresh script's or a job's update is kept even if the run then fails: store a renewed sign-in at once.
 - Never ask for a secret in the chat, never write one into a file, never look for one, and never print one: not to stdout, not to stderr, not in an error message. You do not need a value: test with `bin/board refresh <name>`.
 - Read `manual/home.md` before a script reaches a device at home (`runsAt`).
 
@@ -187,9 +188,9 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` (`bi
 { "version": 1, "title": "My board", "pinned": [{ "widget": "todo", "x": 0, "y": 0, "w": 4, "h": 3 }] }
 ```
 
-- `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap. Rough sizes: 3x2 a single number, 4x3 a list or small chart, 6x4 a large chart, 12 wide a full page.
-- Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or a main tile's `subTiles`, `page.pinned` and the Now zone; delete its folder only when the user asks you to delete it.
-- A tile may hold sub-tiles (`subTiles`). Read `manual/layout.md` before you bundle tiles or change or remove such a tile.
+- `pinned` is the stable board: 12 columns, rows of 88 px. `x`, `y`, `w`, `h` are integers, `x + w <= 12`, and tiles must not overlap.
+- Never move, resize or remove a pinned tile unless the user asks. Put a new widget in the first free spot unless the user says where. For "next to X" with no free spot beside X, put it directly below X and tell the user. To remove a widget, take it out of `pinned` or its folder's `subTiles`, `page.pinned` and the Now zone; delete `widgets/<name>/` only when the user asks you to delete it.
+- An entry may be a folder of tiles (`folder`, `subTiles`), which opens as a page of its own; a tile is in at most one. Read `manual/layout.md` before you make, change or remove a folder.
 - `"page": { "pinned": [...] }`, when present, is the arrangement of the user's public page, set on the board page. Keep it as it is; who sees a widget there is the user's choice, not the file's.
 
 ## A site as a tile
@@ -202,10 +203,11 @@ A whole web app of static files, such as a project's build, can be a site: `site
 
 ## The Now zone
 
-A short row above the board for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`: it changes without a commit, and the assistant and routines keep it current too.
+The board's first row, which the user knows as "Today" (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
-- A widget can be only in the Now zone, only pinned, or both; a Now tile has the `size` from `widget.json`. Change entries others set only when the user asks.
+- A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
+- A widget with dates says what is current itself, with `board.setNow`: read `manual/cover.md` first.
 
 ## Sharing
 

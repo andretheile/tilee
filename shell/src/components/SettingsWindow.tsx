@@ -9,7 +9,7 @@ import { loadPage, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { AttentionMark, StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
+import { StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { ChannelsSettings } from './Channels.tsx';
 import { DatabaseSettings } from './Database.tsx';
@@ -17,15 +17,17 @@ import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
-import { InvitationsSettings } from './Invitations.tsx';
-import { AddressNudge, AddressPanel } from './Mail.tsx';
+import { NewAccountsSettings } from './NewAccounts.tsx';
+import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
+import { SignInsSettings } from './SignIns.tsx';
 import { PeopleSettings } from './People.tsx';
 import { ProjectsSettings } from './Projects.tsx';
 import { ProposalsSettings } from './Proposals.tsx';
 import { RoutinesPanel } from './Routines.tsx';
 import { SecretsSettings } from './Secrets.tsx';
+import { MailboxSettings } from './Mailbox.tsx';
 import { AgentSettings, LookEntry, PageSettingsPanel } from './Settings.tsx';
 import {
   entryHeading,
@@ -81,11 +83,9 @@ interface SettingsWindowProps {
   onClose: () => void;
   /** Shows the First steps card, from Agent sign-in without a workspace. */
   onFirstSteps: () => void;
-  /** The hint to add an e-mail address, while it waits: shown at E-mail address and marked. */
-  nudge: { handle: string; onDismiss: () => void } | null;
 }
 
-export function SettingsWindow({ state, client, user, asked, focus, onChoose, onClose, onFirstSteps, nudge }: SettingsWindowProps) {
+export function SettingsWindow({ state, client, user, asked, focus, onChoose, onClose, onFirstSteps }: SettingsWindowProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -255,7 +255,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                           user={user}
                           current={each === entry && view === 'entry'}
                           tabStop={each === tabStop}
-                          mark={(each === 'address' && nudge !== null) || (each === 'database' && storage?.workspace?.over === true)}
                           onFocus={() => setRoving(each)}
                           onOpen={(keyboard) => open(each, keyboard)}
                         />
@@ -299,7 +298,6 @@ export function SettingsWindow({ state, client, user, asked, focus, onChoose, on
                 onModels={() => choose('agent', false)}
                 onFirstSteps={onFirstSteps}
                 onTitle={setOverride}
-                nudge={nudge}
               />
             )}
           </div>
@@ -320,13 +318,12 @@ interface EntryLinkProps {
   user: string;
   current: boolean;
   tabStop: boolean;
-  mark: boolean;
   onFocus: () => void;
   onOpen: (keyboard: boolean) => void;
 }
 
-/** An entry of the list: its icon and name, a value for two of them, a mark, an arrow for one that leads out. */
-function EntryLink({ entry, state, user, current, tabStop, mark, onFocus, onOpen }: EntryLinkProps) {
+/** An entry of the list: its icon and name, a value for two of them, an arrow for one that leads out. */
+function EntryLink({ entry, state, user, current, tabStop, onFocus, onOpen }: EntryLinkProps) {
   const Icon = entryIcon(entry);
   const leaving = isLeaving(entry);
   const href = entry === 'your-page' ? `/${user}` : entry === 'lists' ? '/lists' : settingsPath(entry);
@@ -350,7 +347,6 @@ function EntryLink({ entry, state, user, current, tabStop, mark, onFocus, onOpen
       <Icon size={15} />
       <span className="settings-entry-name">{entryName(entry, state)}</span>
       {value !== null && <span className="settings-entry-value">{value}</span>}
-      {mark && <AttentionMark testId={`mark-${entry}`} />}
       {leaving && (
         <span className="settings-entry-leaves" title={t('Leaves the settings')}>
           <LeaveIcon size={13} />
@@ -369,11 +365,10 @@ interface EntryContentProps {
   onModels: () => void;
   onFirstSteps: () => void;
   onTitle: (title: string | null) => void;
-  nudge: SettingsWindowProps['nudge'];
 }
 
 /** The whole content of an entry, on the right. */
-function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onTitle, nudge }: EntryContentProps) {
+function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onTitle }: EntryContentProps) {
   switch (entry) {
     case 'look':
       return <LookEntry state={state} client={client} />;
@@ -387,6 +382,8 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <ChannelsSettings state={state} client={client} />;
     case 'secrets':
       return <SecretsSettings state={state} client={client} />;
+    case 'mailbox':
+      return <MailboxSettings state={state} client={client} />;
     case 'database':
       return <DatabaseSettings state={state} client={client} />;
     case 'projects':
@@ -403,25 +400,20 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <PageAccountsPanel state={state} client={client} />;
     case 'people':
       return <PeopleSettings state={state} client={client} />;
-    case 'invitations':
-      return <InvitationsSettings state={state} client={client} />;
+    case 'new-accounts':
+      return <NewAccountsSettings state={state} client={client} />;
     case 'accounts':
       return <AccountsSettings state={state} client={client} />;
     case 'proposals':
       return <ProposalsSettings state={state} client={client} />;
     case 'address':
-      return (
-        <AddressPanel
-          address={state.address}
-          appName={state.board?.appName ?? ''}
-          client={client}
-          nudge={nudge && <AddressNudge handle={nudge.handle} onDismiss={nudge.onDismiss} />}
-        />
-      );
+      return <AddressPanel address={state.address} appName={state.board?.appName ?? ''} client={client} />;
     case 'timezone':
       return <TimezonePanel timezone={state.timezone} client={client} />;
     case 'passkeys':
       return <PasskeysSettings state={state} client={client} />;
+    case 'sign-ins':
+      return <SignInsSettings state={state} client={client} />;
     case 'account':
       return (
         <div className="settings-body account-tab">

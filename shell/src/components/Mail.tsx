@@ -9,12 +9,14 @@
 // screen for a registration, whose mail tells an address that has a board so instead.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions } from '@tilee/hub/shared';
+import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions, type SignupIdentityResponse } from '@tilee/hub/shared';
 import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
+import { settingsPlace } from '../settings-place.ts';
 import { AuthLayout, FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
+import { IdentityGone, IdentityLine, ProviderButtons, usePasswordAgain, useSignupIdentity, confirmationFor, type SignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
 
 const PASSWORD_MIN = 10;
@@ -96,12 +98,16 @@ export function knownAppName(): string {
   return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
 }
 
+/** Fewer boards left than this, and the pages say how many. */
+const FEW_BOARDS_LEFT = 20;
+
 /**
- * How many boards are left on a server open to anyone, where the sign-in
- * page offers "Create a board" and on the sign-up's first screen. Information, not an advertisement.
+ * How many boards are left on a server open to anyone, where the sign-in page offers "Create a board"
+ * and on the sign-up's first screen: only when few are, as information for someone who is about to
+ * make one; null otherwise.
  */
-export function boardsLeft(n: number): string {
-  return t('{n} board is left on this server.|{n} boards are left on this server.', { n });
+export function boardsLeft(n: number | null): string | null {
+  return n !== null && n < FEW_BOARDS_LEFT ? t('{n} board is left on this server.|{n} boards are left on this server.', { n }) : null;
 }
 
 /** The same with none left: the sign-in page, the sign-up page, and a sign-up refused for lack of room (`accounts_full`). */
@@ -406,10 +412,11 @@ function useCodeFlow<S>(client: BoardClient, purpose: 'signup' | 'reset', verifi
 }
 
 /** "Check your e-mail" with the code's form, the code step of a flow. */
-function CodeStepPage<S>({ flow, step, app, lead }: { flow: CodeFlow<S>; step: Extract<CodeStep, { kind: 'code' }>; app: string; lead: React.ReactNode }) {
+function CodeStepPage<S>({ flow, step, app, lead, above = null }: { flow: CodeFlow<S>; step: Extract<CodeStep, { kind: 'code' }>; app: string; lead: React.ReactNode; above?: React.ReactNode }) {
   const { client } = flow;
   return (
     <AuthLayout title={t('Check your e-mail')} lead={lead}>
+      {above}
       <CodeForm
         purpose={flow.purpose}
         address={step.address}
@@ -442,36 +449,65 @@ function BackToSignIn() {
 type SignupDone = { kind: 'details'; address: string; handle: string | null };
 const signupDone = ({ address, handle }: Pick<CodeVerified, 'address' | 'handle'>): SignupDone => ({ kind: 'details', address, handle });
 
-/** Signing up through an invitation: the address, the code, then name, handle and password. */
-export function InviteWithAddress({ code, fixed, client }: { code: string; fixed: string | null; client: BoardClient }) {
+/**
+ * Signing up through an invitation: the address, the code, then name, handle and password. With a
+ * sign-in through another service that waits (`identity`), its line stands on each step and the
+ * last asks for no password.
+ */
+export function InviteWithAddress({ code, fixed, client, identity: waiting, over }: { code: string; fixed: string | null; client: BoardClient; identity: SignupIdentity; over: (error: unknown) => boolean }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
   const flow = useCodeFlow(client, 'signup', signupDone, code);
   const { step, setStep, ask } = flow;
+  const identity = waiting.kind === 'ready' ? waiting.identity : null;
+  const above = (
+    <>
+      {waiting.kind === 'gone' && <IdentityGone message={waiting.message} />}
+      {identity && <IdentityLine identity={identity} />}
+    </>
+  );
 
   if (step.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (step.kind === 'address') {
     return (
       <AuthLayout title={t("You're invited")} lead={app ? t('Someone made room for you on {app}. Start with your e-mail address: you’ll use it to sign in.', { app }) : null}>
+        {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
+        {!identity && <ProviderButtons client={client} providers={options?.providers} invite={code} />}
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
   }
-  return <SignupDetails address={step.address} fixed={step.handle ?? fixed} app={app} options={options} client={client} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
+  return <SignupDetails address={step.address} fixed={step.handle ?? fixed} app={app} options={options} client={client} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }
 
-/** /signup: open registration with an e-mail address and its code. */
+/**
+ * /signup: open registration with an e-mail address and its code. Back from another service
+ * (`?with=`), the account is made with that sign-in: where the service proved the address, straight
+ * to the last step; otherwise the address and its code first. The last step asks for no password then.
+ */
 export function SignupPage({ client }: { client: BoardClient }) {
   const options = useSigninOptions(client);
   const app = options?.appName ?? '';
   const flow = useCodeFlow(client, 'signup', signupDone);
   const { step, setStep, ask } = flow;
+  const { identity: waiting, over } = useSignupIdentity(client);
+  const identity = waiting.kind === 'ready' ? waiting.identity : null;
   const back = <BackToSignIn />;
+  const above = (
+    <>
+      {waiting.kind === 'gone' && <IdentityGone message={waiting.message} />}
+      {identity && <IdentityLine identity={identity} />}
+    </>
+  );
 
-  if (step.kind === 'loading' || !options) return <AuthLayout title={t('Create your board')}>{null}</AuthLayout>;
+  if (step.kind === 'loading' || !options || waiting.kind === 'loading') return <AuthLayout title={t('Create your board')}>{null}</AuthLayout>;
+  // The address the service proved needs no code.
+  if (identity && !identity.code && identity.address) {
+    return <SignupDetails address={identity.address} fixed={null} app={app} options={options} client={client} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message })} />;
+  }
   if (options.registration !== 'open' || !options.codes) {
     return (
       <AuthLayout title={t('Create your board')} lead={t('Open sign-up is not enabled on this server. Ask the person who runs {app} for an invite.', { app })}>
@@ -489,24 +525,40 @@ export function SignupPage({ client }: { client: BoardClient }) {
       );
     }
     const start = app ? t('Start with your e-mail address to create your board on {app}.', { app }) : null;
-    const left = options.accountsLeft === null ? null : <span data-testid="accounts-left">{boardsLeft(options.accountsLeft)}</span>;
+    const few = boardsLeft(options.accountsLeft);
+    const left = few === null ? null : <span data-testid="accounts-left">{few}</span>;
     return (
       <AuthLayout title={t('Create your board')} lead={start && left ? <>{start} {left}</> : (start ?? left)}>
+        {above}
         <AddressForm start={ask} app={app} options={options} hint={t("We'll send you a code to make sure the address is yours.")} initial={step.address} message={step.message} />
+        {!identity && <ProviderButtons client={client} providers={options.providers} />}
         <div className="auth-links">{back}</div>
       </AuthLayout>
     );
   }
   if (step.kind === 'code') {
-    return <CodeStepPage flow={flow} step={step} app={app} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
+    return <CodeStepPage flow={flow} step={step} app={app} above={above} lead={tx("We've sent an e-mail to {address}. Enter the code from it.", { address: <strong>{step.address}</strong> })} />;
   }
-  return <SignupDetails address={step.address} fixed={step.handle} app={app} options={options} client={client} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
+  return <SignupDetails address={step.address} fixed={step.handle} app={app} options={options} client={client} identity={identity} over={over} onExpired={(message) => setStep({ kind: 'address', message, address: step.address })} />;
 }
 
 type HandleState = { handle: string; text: string; ok: boolean } | null;
 
-/** Name, handle and password, after the right code. */
-function SignupDetails({ address, fixed, app, options, client, onExpired }: { address: string; fixed: string | null; app: string; options: SigninOptions | null; client: BoardClient; onExpired: (message: string) => void }) {
+interface SignupDetailsProps {
+  address: string;
+  fixed: string | null;
+  app: string;
+  options: SigninOptions | null;
+  client: BoardClient;
+  /** The sign-in through another service the account is made with: then no password is asked. */
+  identity: SignupIdentityResponse | null;
+  /** Takes an answer that ends the waiting sign-in (useSignupIdentity). */
+  over: (error: unknown) => boolean;
+  onExpired: (message: string) => void;
+}
+
+/** Name, handle and password (or the sign-in it is made with), after the right code. */
+function SignupDetails({ address, fixed, app, options, client, identity, over, onExpired }: SignupDetailsProps) {
   const [name, setName] = useState('');
   const [handle, setHandle] = useState(fixed ?? '');
   const [password, setPassword] = useState('');
@@ -547,7 +599,7 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    if (password.length < PASSWORD_MIN) {
+    if (!identity && password.length < PASSWORD_MIN) {
       setFailed(new HubError('invalid_password', 'invalid_password', 400));
       return;
     }
@@ -559,9 +611,10 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
     setFailed(null);
     try {
       const hash = terms ? await shownTerms.current() : undefined;
-      await client.signUp({ handle: fixed ?? handle, name, password, ...(hash ? { terms: hash } : {}) });
+      await client.signUp({ handle: fixed ?? handle, name, ...(identity ? {} : { password }), ...(hash ? { terms: hash } : {}) });
       navigate('/', { replace: true });
     } catch (error) {
+      if (over(error)) return setBusy(false);
       if (error instanceof HubError && error.code === 'no_challenge') return onExpired(mailMessage(error, 'details', app));
       // The server has another text of the terms now: the page takes it, the box is to be ticked
       // again for it, and the sentence says why; everything typed stays.
@@ -574,9 +627,28 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
     }
   };
   const taken = failed instanceof HubError && failed.code === 'address_taken';
+  // A sign-in through another service is never tied to a board by its address: the person signs in
+  // there and adds it.
+  const message =
+    taken && identity
+      ? t('This address already has a board. Sign in there with your password, and add the sign-in with {name} in {place}.', { name: identity.provider.name, place: settingsPlace('sign-ins') })
+      : failed
+        ? mailMessage(failed, 'details', app)
+        : null;
 
   return (
-    <AuthLayout title={t('Create your board')} lead={tx('Your address {address} is confirmed. Now choose how you appear and how you sign in.', { address: <strong>{address}</strong> })}>
+    <AuthLayout
+      title={t('Create your board')}
+      lead={
+        // The line of the sign-in names the address the service proved.
+        identity?.address
+          ? t('Choose how you appear.')
+          : identity
+            ? tx('Your address {address} is confirmed. Now choose how you appear.', { address: <strong>{address}</strong> })
+          : tx('Your address {address} is confirmed. Now choose how you appear and how you sign in.', { address: <strong>{address}</strong> })
+      }
+    >
+      {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
         <input type="email" name="email" autoComplete="username" value={address} readOnly hidden />
         <label className="field">
@@ -611,7 +683,7 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
               : t("Your public name here, in the address of your page and next to everything you share. Lowercase letters, digits, - and _. It can't be changed later.")}
           </span>
         </label>
-        <PasswordField value={password} onChange={setPassword} label={t('Choose a password')} hint={t("At least 10 characters. You'll sign in with your e-mail address or your handle, and this password.")} />
+        {!identity && <PasswordField value={password} onChange={setPassword} label={t('Choose a password')} hint={t("At least 10 characters. You'll sign in with your e-mail address or your handle, and this password.")} />}
         {terms && (
           <TermsBox
             checked={accepted}
@@ -622,7 +694,7 @@ function SignupDetails({ address, fixed, app, options, client, onExpired }: { ad
             }}
           />
         )}
-        <FormError message={failed ? mailMessage(failed, 'details', app) : null} />
+        <FormError message={message} />
         {taken && (
           <a className="button button-block" href="/" onClick={(e) => (e.preventDefault(), navigate('/', { replace: true }))}>
             {t('Sign in')}
@@ -713,17 +785,20 @@ function NewPassword({ handle, app, client, onExpired }: { handle: string | null
 type DialogStep = { kind: 'show' } | { kind: 'form'; message?: string } | { kind: 'code'; address: string; sent: Pick<CodeStarted, 'resendAt' | 'sendsLeft'> } | { kind: 'done'; address: string };
 
 /** The settings' E-mail address: the address, and adding or changing it with the password, then the code. */
-export function AddressPanel({ address, appName, client, nudge }: { address: string | null; appName: string; client: BoardClient; nudge: React.ReactNode }) {
-  const [step, setStep] = useState<DialogStep>(address ? { kind: 'show' } : { kind: 'form' });
+export function AddressPanel({ address, appName, client }: { address: string | null; appName: string; client: BoardClient }) {
+  // Back from confirming through another service: the form again, with the address typed before.
+  const [back] = useState(() => confirmationFor<{ address: string }>('address')?.remember ?? null);
+  const [step, setStep] = useState<DialogStep>(address && !back ? { kind: 'show' } : { kind: 'form' });
   // The field takes the focus when the form comes after a press in the panel, not when the entry opens with it.
   const opening = useRef(true);
   useEffect(() => {
     opening.current = false;
   }, []);
-  const [typed, setTyped] = useState('');
+  const [typed, setTyped] = useState(back?.address ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
+  const asked = usePasswordAgain(client, 'address', () => ({ address: typed }));
 
   const start = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -732,9 +807,11 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
     setFailed(null);
     try {
       const started = await client.startAddress(typed, password);
+      asked.done();
       setPassword('');
       setStep({ kind: 'code', address: started.address, sent: started });
     } catch (error) {
+      asked.refused(error);
       setFailed(error);
     } finally {
       setBusy(false);
@@ -743,7 +820,6 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
 
   return (
     <div className="settings-body address-panel">
-      {nudge}
       {step.kind === 'show' && address && (
         <div>
           <p className="address-current">
@@ -774,7 +850,7 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
             <span className="field-label">{t('E-mail address')}</span>
             <input className="input" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} required autoFocus={!opening.current} value={typed} onChange={(e) => setTyped(e.target.value)} />
           </label>
-          <PasswordField value={password} onChange={setPassword} label={t('Your password')} hint={t("To check that it's you.")} />
+          {asked.without ? asked.field : <PasswordField value={password} onChange={setPassword} label={t('Your password')} hint={t("To check that it's you.")} />}
           <FormError message={failed ? mailMessage(failed, 'account', appName) : null} />
           <div className="entry-actions">
             {address && (
@@ -782,7 +858,7 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
                 {t('Cancel')}
               </button>
             )}
-            <button type="submit" className="button button-primary" disabled={busy}>
+            <button type="submit" className="button button-primary" disabled={busy || (asked.without && !asked.ready(''))}>
               {busy && <SpinnerIcon size={13} />}
               {t('Send a code')}
             </button>
@@ -808,7 +884,7 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
             }
           }}
           resend={() => client.resendAddress()}
-          again={async () => setStep({ kind: 'form', message: t('Enter your password again for a new code.') })}
+          again={async () => setStep({ kind: 'form', message: asked.without ? t('Confirm again for a new code.') : t('Enter your password again for a new code.') })}
           restart={(message) => setStep({ kind: 'form', message })}
         />
       )}
@@ -816,38 +892,3 @@ export function AddressPanel({ address, appName, client, nudge }: { address: str
   );
 }
 
-const NUDGE_KEY = 'board-address-hint';
-
-/** Whether the hint about an address was dismissed in this browser, for `handle`. */
-export function nudgeDismissed(handle: string): boolean {
-  try {
-    return window.localStorage.getItem(`${NUDGE_KEY}:${handle}`) === 'dismissed';
-  } catch {
-    return false;
-  }
-}
-
-/** Shown at the settings' E-mail address, until dismissed; the window and the account menu mark it meanwhile. */
-export function AddressNudge({ handle, onDismiss }: { handle: string; onDismiss: () => void }) {
-  return (
-    <div className="address-nudge" data-testid="address-nudge">
-      <p>{t('Add an e-mail address, so that you can set a new password yourself if you forget yours.')}</p>
-      <div className="address-nudge-actions">
-        <button
-          type="button"
-          className="button button-small"
-          onClick={() => {
-            try {
-              window.localStorage.setItem(`${NUDGE_KEY}:${handle}`, 'dismissed');
-            } catch {
-              // Storage may be blocked: the hint then goes away for this page only.
-            }
-            onDismiss();
-          }}
-        >
-          {t('Dismiss')}
-        </button>
-      </div>
-    </div>
-  );
-}

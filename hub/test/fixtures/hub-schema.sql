@@ -1,4 +1,4 @@
--- user_version 51
+-- user_version 59
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -123,6 +123,12 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_account_deletions_1 on account_deletions
 
+-- index sqlite_autoindex_account_identities_1 on account_identities
+
+-- index sqlite_autoindex_account_identities_2 on account_identities
+
+-- index sqlite_autoindex_account_identities_3 on account_identities
+
 -- index sqlite_autoindex_agent_access_1 on agent_access
 
 -- index sqlite_autoindex_agent_checks_1 on agent_checks
@@ -134,6 +140,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_assistant_db_versions_1 on assistant_db_versions
 
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
+
+-- index sqlite_autoindex_board_folders_due_1 on board_folders_due
 
 -- index sqlite_autoindex_channel_days_1 on channel_days
 
@@ -205,7 +213,11 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_lists_3 on lists
 
+-- index sqlite_autoindex_mailboxes_1 on mailboxes
+
 -- index sqlite_autoindex_managed_requests_1 on managed_requests
+
+-- index sqlite_autoindex_notice_seen_1 on notice_seen
 
 -- index sqlite_autoindex_onboarding_1 on onboarding
 
@@ -289,6 +301,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
 
+-- index sqlite_autoindex_tile_phone_1 on tile_phone
+
 -- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
 
 -- index sqlite_autoindex_tile_runs_1 on tile_runs
@@ -330,6 +344,12 @@ CREATE INDEX tile_library_names_by_time ON tile_library_names (view, named_at);
 -- index tile_library_parts_by_path on tile_library_parts
 CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
 
+-- index tile_phone_by_widget on tile_phone
+CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
+
+-- index tile_phone_due on tile_phone
+CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
+
 -- index widget_origins_by_author on widget_origins
 CREATE INDEX widget_origins_by_author ON widget_origins (author_id);
 
@@ -365,6 +385,19 @@ CREATE TABLE account_deletions (
     days        INTEGER,
     lease_owner TEXT,
     lease_until INTEGER
+  ) STRICT;
+
+-- table account_identities on account_identities
+CREATE TABLE account_identities (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    issuer       TEXT NOT NULL,
+    subject      TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT,
+    UNIQUE (issuer, subject),
+    UNIQUE (user_id, provider)
   ) STRICT;
 
 -- table agent_access on agent_access
@@ -438,9 +471,14 @@ CREATE TABLE audience_lists (
     owner_id TEXT NOT NULL,
     widget   TEXT NOT NULL,
     list_id  TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
     PRIMARY KEY (owner_id, widget, list_id),
     FOREIGN KEY (list_id, owner_id) REFERENCES lists (id, owner_id) ON DELETE CASCADE
+  ) STRICT;
+
+-- table board_folders_due on board_folders_due
+CREATE TABLE board_folders_due (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
   ) STRICT;
 
 -- table channel_days on channel_days
@@ -525,7 +563,7 @@ CREATE TABLE chat_runs (
     error_said         TEXT,
     internet_note_said TEXT,
     offers             TEXT
-  ) STRICT;
+  , sent_by TEXT) STRICT;
 
 -- table chat_sessions on chat_sessions
 CREATE TABLE chat_sessions (
@@ -693,7 +731,7 @@ CREATE TABLE gallery_proposals (
     asked_at        TEXT,
     checked_at      TEXT,
     check_failed_at TEXT
-  , project TEXT) STRICT;
+  , project TEXT, replaced_by TEXT) STRICT;
 
 -- table gallery_refusals on gallery_refusals
 CREATE TABLE gallery_refusals (
@@ -746,11 +784,17 @@ CREATE TABLE given_log (
     bytes   INTEGER NOT NULL
   ) STRICT;
 
+-- table hub_settings on hub_settings
+CREATE TABLE hub_settings (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    new_builder_off INTEGER NOT NULL DEFAULT 0 CHECK (new_builder_off IN (0, 1))
+  ) STRICT;
+
 -- table instance_shares on instance_shares
 CREATE TABLE instance_shares (
     owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     widget   TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
@@ -901,11 +945,28 @@ CREATE TABLE mail_waiting (
     delivering INTEGER NOT NULL
   ) STRICT;
 
+-- table mailboxes on mailboxes
+CREATE TABLE mailboxes (
+    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    server     TEXT NOT NULL,
+    set_at     TEXT NOT NULL,
+    refused_at TEXT
+  ) STRICT;
+
 -- table managed_requests on managed_requests
 CREATE TABLE managed_requests (
     user_id      TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     requested_at TEXT NOT NULL,
     ends_at      TEXT NOT NULL
+  ) STRICT;
+
+-- table notice_seen on notice_seen
+CREATE TABLE notice_seen (
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    key          TEXT NOT NULL,
+    seen_at      TEXT,
+    dismissed_at TEXT,
+    PRIMARY KEY (user_id, key)
   ) STRICT;
 
 -- table onboarding on onboarding
@@ -1325,6 +1386,19 @@ CREATE TABLE tile_library_views (
     PRIMARY KEY (user_id, view)
   ) STRICT;
 
+-- table tile_phone on tile_phone
+CREATE TABLE tile_phone (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget  TEXT NOT NULL,
+    since   TEXT NOT NULL,
+    next_at INTEGER,
+    seen    TEXT NOT NULL DEFAULT '[]',
+    day     TEXT NOT NULL DEFAULT '',
+    sent    INTEGER NOT NULL DEFAULT 0,
+    held    TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+
 -- table tile_run_approvals on tile_run_approvals
 CREATE TABLE tile_run_approvals (
     connector_id TEXT NOT NULL REFERENCES connectors (id) ON DELETE CASCADE,
@@ -1362,7 +1436,7 @@ CREATE TABLE users (
     board_handover    TEXT,
     terms_hash        TEXT,
     terms_accepted_at TEXT
-  ) STRICT;
+  , builder_off_at TEXT) STRICT;
 
 -- table widget_origins on widget_origins
 CREATE TABLE widget_origins (

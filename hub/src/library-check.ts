@@ -1,6 +1,6 @@
 // What the hub refuses in an offer, and what it
 // reads of a copy: its title and description, the hosts its scripts name (`contacts`), the secrets
-// it declares (`wantsSecrets`), and the hash of all of it that the offer dialog shows (`shown`).
+// it declares (`wantsSecrets`), and the hash of all of it that the tile's Share dialog shows (`shown`).
 //
 // A copy is code that one person's agent prepared and that every account of the server will see and
 // may take into its workspace. Everything in it is hostile input, and so is the owner's stored data
@@ -38,6 +38,7 @@
 
 import { createHash, randomBytes, randomFillSync } from 'node:crypto';
 import { say, type Sentence } from './said.ts';
+import { contactsOf } from '@tilee/rules/taken';
 import type { ProjectStanding } from './projects.ts';
 import {
   ENTRY_FILE_PATTERN,
@@ -383,7 +384,7 @@ export function judgeCopy(given: readonly LibraryFile[], runnerProblems: readonl
 }
 
 /**
- * The hash the offer dialog shows and an offer sends back: of every file and of what the hub read of
+ * The hash the tile's Share dialog shows and an offer sends back: of every file and of what the hub read of
  * them, and of the project part that goes with it, when one does.
  */
 export function shownHash(copy: { files: readonly LibraryFile[]; title: string; description: string; contacts: readonly string[]; wantsSecrets: readonly string[]; hasScript: boolean; project?: EntryProjectPart | null }): string {
@@ -879,15 +880,5 @@ function fileOf(starts: readonly number[], at: number): number {
 
 // --- what the scripts contact ----------------------------------------------------------------
 
-/** The hosts the scripts name in an address (http, https, ws, wss), lower-case, sorted, at most 20. */
-export function contactsOf(scripts: readonly string[]): string[] {
-  const hosts = new Set<string>();
-  for (const text of scripts) {
-    for (const match of text.matchAll(/\b(?:https?|wss?):\/\/(?:[^\s/@"'`]{0,64}@)?(\[[0-9a-f:.]{2,45}\]|[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)/gi)) {
-      const host = (match[1] ?? '').toLowerCase().replace(/\.$/, '');
-      if (host) hosts.add(host);
-      if (hosts.size >= 20) break;
-    }
-  }
-  return [...hosts].sort();
-}
+// The hosts the scripts name in an address, as the runner reckons them for an update too (rules/taken.ts).
+export { contactsOf };

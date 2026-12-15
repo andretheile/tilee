@@ -128,6 +128,8 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/password-reset' || pathname === '/api/signin/options') return 'account';
   // Signing in with a passkey; its paths are judged as POST /api/session is.
   if (pathname === '/api/signin/passkey' || pathname === '/api/signin/passkey/options') return 'account';
+  // Signing in through an identity provider, and the provider's redirect back; judged as POST /api/session is.
+  if (OIDC_SIGN_IN_PATH.test(pathname)) return 'account';
   if (OPERATOR_TEXT_PATHS.has(pathname)) return 'public';
   if (pathname.startsWith('/api/data/') || pathname === '/api/check') return 'session-or-token';
   // The data of a widget another user shares with this one: a person's, or an assistant's run in a
@@ -146,12 +148,21 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/library' || pathname.startsWith('/api/library/')) return 'session-or-token';
   // The Now zone and routines; running a routine now is the user's.
   if (pathname === '/api/now' || pathname.startsWith('/api/now/')) return 'session-or-token';
+  // The assistant's note: an assistant's run token writes it; the route refuses every other token.
+  if (pathname === '/api/now-note') return 'session-or-token';
+  // A tile's lines from its script or job: the workspace token or a connector; the route refuses a session.
+  if (pathname.startsWith('/api/tile-lines/')) return 'session-or-token';
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
   if (pathname === '/api/routines' || pathname.startsWith('/api/routines/')) return 'session-or-token';
+  // The mailbox is a session's alone: no token sets, tries or removes it, nor reads what is kept of it.
+  if (pathname === '/api/mailbox' || pathname.startsWith('/api/mailbox/')) return 'session';
   if (pathname === '/api/workspace' || pathname.startsWith('/api/workspace/')) return 'token';
   if (pathname === '/api/connector' || pathname.startsWith('/api/connector/')) return 'connector';
   return 'session';
 }
+
+/** Starting a sign-in through a provider, and its callback: `/api/signin/oidc/:provider[/callback]`. */
+const OIDC_SIGN_IN_PATH = /^\/api\/signin\/oidc\/[^/]+(?:\/callback)?$/;
 
 /** The data of a widget shared with the user: `/api/shared/:owner/:widget/data`. */
 const SHARED_DATA_PATH = /^\/api\/shared\/[^/]+\/[^/]+\/data$/;
@@ -258,6 +269,7 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  *   GET, HEAD, POST /api/routines               what a token creates is a proposal
  *   PATCH, DELETE   /api/routines/:id
  * An assistant or routine run only:
+ *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels
  * An assistant's run in a chat only (no routine's):
@@ -286,6 +298,7 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   if (pathname === '/api/db/assistant-grants') return read || (mode === 'builder' && method === 'POST');
   if (pathname === '/api/now') return read || method === 'PUT';
   if (pathname.startsWith('/api/now/')) return method === 'DELETE';
+  if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
@@ -320,6 +333,7 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
  *   PUT             /api/connector/secrets               the names and times of its secrets, and its key
  *   GET, PUT        /api/connector/refresh-status        its scripts' last runs
  *   GET, HEAD, PUT  /api/data/:widget                    a tile it runs
+ *   PUT             /api/tile-lines/:widget              a tile it runs: its lines in Today
  */
 export function connectorMay(method: string, pathname: string): boolean {
   const read = method === 'GET' || method === 'HEAD';
@@ -329,11 +343,12 @@ export function connectorMay(method: string, pathname: string): boolean {
   if (/^\/api\/connector\/tiles\/[^/]+\/files$/.test(pathname)) return method === 'GET';
   if (pathname === '/api/connector/secrets') return method === 'PUT';
   if (pathname === '/api/connector/refresh-status') return method === 'GET' || method === 'PUT';
+  if (/^\/api\/tile-lines\/[^/]+$/.test(pathname)) return method === 'PUT';
   return false;
 }
 
 const CONNECTOR_TOKEN_SCOPE =
-  "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, and reads and writes the data of the tiles it runs; nothing else";
+  "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, reads and writes the data of the tiles it runs and says their lines in Today; nothing else";
 
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
 export type RunKind = ChatMode | 'routine';

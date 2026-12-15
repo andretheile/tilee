@@ -227,6 +227,7 @@ export const HUB_SAID = {
   'problem.unknown_widget': '{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)',
   'problem.not_own_on_page': '{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there',
   'problem.overlaps': '{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown',
+  'problem.topic_shape': '{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there',
   'problem.embed_html': 'an embed shows its address, not a document; this file is ignored',
   'problem.embed_no_url': 'an embed needs "embed": { "url": "https://..." }',
   'problem.embed_not_read': 'embed is only read when "kind" is "embed"; it is ignored',
@@ -369,9 +370,15 @@ export const HUB_SAID = {
   'library.take.project_failed': 'The packages of the project {name} could not be installed, so nothing was taken: {why}',
   'library.take.project_timeout': 'The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.',
   'library.take.project_offline': 'Your workspace went offline once the packages of the project {name} were installed, so they are removed again and nothing was taken.',
+  'library.update.project_failed': 'The packages of the project {name} could not be installed, so the tile was not updated: {why}',
+  'library.update.project_timeout': 'The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.',
+  'library.update.project_offline': 'Your workspace went offline once the packages of the project {name} were installed, so the tile was not updated.',
   'library.problem.control_characters.title': 'The title has a control character or one that changes the direction of text.',
   'library.problem.control_characters.description': 'The description has a control character or one that changes the direction of text.',
   'library.problem.too_costly': 'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.',
+  // A tile's cover (cover-check.ts): warnings, which stop nothing.
+  'library.warning.cover_field': '{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.',
+  'library.warning.cover_size': 'The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.',
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': "This file is not the one the gallery's index names: its hash or its size differs.",
   'gallery.problem.missing_file': "The gallery's index names this file, and it could not be read.",

@@ -1,51 +1,50 @@
 import { MarkNotice } from './People.tsx';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   boardOrderForPage,
   compactLayout,
-  GROUP_TITLE_MAX,
+  entryKey,
+  folderByKey,
+  folderName,
+  folderOf,
+  folderTiles,
+  GRID_ROW_HEIGHT,
+  isFolder,
   parseWidgetRef,
   type BoardResponse,
   type NowBy,
   type NowEntry,
   type PinnedEntry,
+  type PinnedFolder,
+  type PinnedTile,
   type Said,
   type SharesResponse,
-  type SubTileMode,
   type ThemeTokens,
 } from '@tilee/hub/shared';
-import { addSubTile, bundleInto, setGroupSubMode, setGroupTitle, unbundleFrom, updateSubTiles } from '../bundles.ts';
+import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames } from '../folders.ts';
 import { canReach, editWaits, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
-import { useCollapsedTiles } from '../collapse.ts';
-import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useToday } from '../hooks.ts';
+import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
+import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
+import { tileNameOutside } from '../tile-names.ts';
+import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
-import { LoginExpiryNotice } from './Agents.tsx';
-import { ArrangeBar, ArrangeButton, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
+import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
 import { useChatDock } from './Chat.tsx';
-import { EditNotice, ProblemsButton, ProblemsPanel, PublishedBanner, ToTop, TopBar, UnpublishedIndicator, WakeNotice } from './Chrome.tsx';
+import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
-import { nudgeDismissed } from './Mail.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
-import { TermsNotice } from './Terms.tsx';
+import { signinFailureText, useSigninFailure } from './SignIns.tsx';
+import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { Tile } from './Tile.tsx';
-import {
-  BackIcon,
-  BoardMark,
-  CheckIcon,
-  ChevronRightIcon,
-  CollapseAllIcon,
-  ExpandAllIcon,
-  LayersIcon,
-  PencilIcon,
-  SpinnerIcon,
-  TabsIcon,
-  UnbundleIcon,
-} from './icons.tsx';
+import { Tile, TileLine, tileWrong } from './Tile.tsx';
+import type { TileMenuEntry } from './PushAddress.tsx';
+import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
+import { TileSheet } from './TileSheet.tsx';
+import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon, ShareIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 
 interface BoardProps {
@@ -57,16 +56,32 @@ interface BoardProps {
 
 const DEFAULT_SIZE = { w: 4, h: 3 };
 
+/** The gap between two rows of the board, as styles.css has it (`--board-gap`). */
+const ROW_GAP = 16;
+/** What a cover of the page's making needs besides its lines: its bar, its padding and the line "Also: …". */
+const FOLDER_COVER_ROOM = 66;
+/** One line of such a cover: the tile's title above, and the tile itself in its form of one line. */
+const FOLDER_LINE = 56;
+/** The most lines such a cover shows. */
+const FOLDER_LINES_MOST = 4;
+
+/** How many of its tiles a cover of the page's making shows as lines at a height of `h` rows: four at 3, two at 2. */
+export function folderLines(h: number): number {
+  const height = h * GRID_ROW_HEIGHT + (h - 1) * ROW_GAP;
+  return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
+}
+
 /**
  * Keys stay the same when the agent moves a tile, and the DOM order stays stable: moving an
  * iframe in the DOM reloads it. Visual order comes from CSS (grid placement, or `order`).
  */
-function keyed<T extends { widget: string }>(entries: readonly T[]): { key: string; entry: T; order: number }[] {
+function keyed<T extends PinnedEntry>(entries: readonly T[]): { key: string; entry: T; order: number }[] {
   const seen = new Map<string, number>();
   const withKeys = entries.map((entry, order) => {
-    const n = seen.get(entry.widget) ?? 0;
-    seen.set(entry.widget, n + 1);
-    return { key: `${entry.widget}#${n}`, entry, order };
+    const name = entryKey(entry);
+    const n = seen.get(name) ?? 0;
+    seen.set(name, n + 1);
+    return { key: `${name}#${n}`, entry, order };
   });
   return withKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -74,9 +89,9 @@ function keyed<T extends { widget: string }>(entries: readonly T[]): { key: stri
 /**
  * The page's order when it has none of its own: the board's tiles of
  * the user's own widgets that some visitor of the page could see, as such a visitor sees them: moved
- * up, each a tile of five fields, a main tile's sub-tiles right after it (the page has no sub-tiles).
+ * up, each a tile of five fields, a folder's tiles in a row where the folder stands (the page has no folders).
  */
-function defaultPageOrder(pinned: readonly PinnedEntry[], shares: SharesResponse | null): PinnedEntry[] {
+function defaultPageOrder(pinned: readonly PinnedEntry[], shares: SharesResponse | null): PinnedTile[] {
   const order = boardOrderForPage(pinned).filter((entry) => !parseWidgetRef(entry.widget));
   return compactLayout(order, new Set(order.filter((entry) => reachesPage(shares, entry.widget)).map((entry) => entry.widget)), [], true);
 }
@@ -103,8 +118,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const taken = takeArrange();
     return pagesOn || taken !== 'page' ? taken : null;
   });
-  const [problemsOpen, setProblemsOpen] = useState(false);
-  const closeProblems = useCallback(() => setProblemsOpen(false), []);
   // The settings window is open while the address is `/settings` or one of its entries'.
   const path = usePath();
   const settings = board.mode === 'server' ? settingsOfPath(path) : null;
@@ -133,17 +146,37 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   }, []);
   const openAgents = useCallback(() => openSettings('agents'), [openSettings]);
   const showFirstSteps = useCallback(() => client.showFirstSteps('workspace'), [client]);
+  // The tile opened over the board or a folder, as a sheet, at its own address.
+  const sheet = boardSheetOf(path);
+  // The opened tile as large as the window (`?full`).
+  const sheetFull = isFullSearch(useSearch());
+  // The folder whose page is open, by the address.
+  const folderAt = folderOfPath(path);
+  const closeTile = useCallback(() => closeSheet(folderAt ? `/folder/${folderAt.key}` : '/'), [folderAt?.key]);
+  // Which tiles and folders have a chat of their own: the chat opens on an opened tile's, or its folder's.
+  const chatsKnown = state.tileChats !== null;
+  useEffect(() => {
+    if ((sheet || folderAt) && board.mode === 'server' && !chatsKnown) void client.loadTileChats();
+  }, [sheet, folderAt, board.mode, chatsKnown, client]);
+  // A tile in a folder talks in the folder's chat.
+  const chatKey = folderAt ? folderAt.key : sheet ? (folderOf(board.board.pinned, sheet)?.folder ?? sheet) : null;
+  // What lies under the chat, where its way back on a phone leads: the opened tile, else the folder.
+  const titleAt = (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name;
+  const folderUnder = folderAt ? folderByKey(board.board.pinned, folderAt.key) : null;
+  const under = sheet ? titleAt(sheet) : folderUnder ? folderName(folderUnder, titleAt) : undefined;
   const chat = useChatDock({
     board,
     state,
     client,
     tokens,
+    under,
     onAgents: openAgents,
     onFirstSteps: showFirstSteps,
     onInternet: () => {
       openSettings('agent');
       setSettingsFocus('internet');
     },
+    onShow: chatKey ? () => client.setChatTab(client.getState().tileChats?.find((c) => c.widget === chatKey)?.conversation ?? 'assistant') : undefined,
   });
   const { show: showChat, close: closeChat } = chat;
   // Until the account's first chat message, the chat opens on the builder when
@@ -153,38 +186,46 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
     if (board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
   }, [client, board.mode, showChat]);
-  // Text for the builder from the gallery or an offer dialog: the chat opens
+  // Text for the builder from the gallery or an offer card: the chat opens
   // on the builder with it in the input.
   const draft = state.chatDraft;
   useEffect(() => {
     if (draft && board.mode === 'server') showChat();
   }, [draft, board.mode, showChat]);
-  // The hint to add an e-mail address, the person's, whose handle the session signed in with.
-  const person = state.actor?.id ?? board.user ?? '';
-  const [nudgeGone, setNudgeGone] = useState(() => nudgeDismissed(person));
-  const nudge = (state.mailOptions?.codes ?? false) && !state.address && !nudgeGone;
-  const { title, now, pinned } = board.board;
+  // Adding a sign-in or confirming through another service that failed there, once.
+  const [signinFailure, dismissSigninFailure] = useSigninFailure();
+  const { now, pinned } = board.board;
+  const title = boardTitle(board.board.title);
   const empty = now.length === 0 && pinned.length === 0;
   const server = board.mode === 'server';
   const published = server && board.view === 'published';
-  // While the workspace is not ready, the board says so in place of the tiles; a board on the hub has
-  // no workspace to wait for, also after a request for one that ended without it.
+  // While the workspace is not ready, a board without tiles says so in their place, unless the First steps
+  // card says it; a board on the hub has no workspace to wait for, also after a request for one that
+  // ended without it.
   const notReady = server && state.onboarding !== null && state.onboarding.workspace.state !== 'ready' && state.workspaceMode !== 'hub';
+  // A workspace that could not be made: the hub's sentence.
+  const madeFailure = state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null;
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
-  const sharing = useSharing(board, state, client, pagesOn ? () => openSettings('page') : undefined);
+  const sharing = useSharing(board, state, client, tokens, pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
   const openProjects = useCallback(() => openSettings('projects'), [openSettings]);
-  const zone = { board, tokens, client, triggers: state.triggers, tileProps: sharing.tileProps, onSecrets: server ? openSecrets : undefined, onProjects: server ? openProjects : undefined, onHub: state.workspaceMode === 'hub' };
-
-  // Each tile folds into its title bar and opens again by itself; "Collapse
-  // all" and "Expand all" set every tile. Kept in this browser for this account (collapse.ts).
-  const tileNames = [...now.map((e) => e.widget), ...pinned.flatMap((e) => [e.widget, ...(e.subTiles ?? []).map((s) => s.widget)])];
-  const folded = useCollapsedTiles(board.user ?? '', tileNames, !published);
-
-  // Main & Sub Tiles: active topic sub-board (null = main board) + active tab per tabbed bundle.
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
-  const [activeTabs, setActiveTabs] = useState<Record<string, string>>({});
+  const titleOf = useCallback(
+    (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name,
+    [board.widgets, state.shared],
+  );
+  const zone = {
+    board,
+    tokens,
+    client,
+    triggers: state.triggers,
+    trouble: state.tileTrouble,
+    tileProps: sharing.tileProps,
+    onSecrets: server ? openSecrets : undefined,
+    onProjects: server ? openProjects : undefined,
+    onHub: state.workspaceMode === 'hub',
+    titleOf,
+  };
 
   // Arrange mode: wide screens, the owner's draft, server mode.
   const narrow = useNarrow();
@@ -196,96 +237,158 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const [announcement, setAnnouncement] = useState('');
   const pageOrder = board.board.page?.pinned ?? defaultPageOrder(pinned, state.shares);
   const arrangingPage = arranging && target === 'page';
-  const staged = useStagedLayout(arrangingPage ? pageOrder : pinned, (next) => (target === 'page' ? client.savePageLayout(next) : client.saveLayout(next)));
+  const staged = useStagedLayout(arrangingPage ? pageOrder : pinned, (next) =>
+    target === 'page' ? client.savePageLayout(next.filter((entry): entry is PinnedTile => !isFolder(entry))) : client.saveLayout(next),
+  );
   const layout = arranging ? staged.layout : pinned;
-  // Arrange mode shows every tile unfolded; when every tile is folded the header is tightened too.
-  const allCollapsed = folded.allCollapsed && !arranging;
-  const groupEntry = !arrangingPage && activeGroup ? (layout.find((e) => e.widget === activeGroup) ?? null) : null;
-
+  // The folder's page: in place of the board's tiles, whose frames go meanwhile.
+  const openedFolder = folderAt && !arrangingPage ? folderByKey(layout, folderAt.key) : null;
+  const openedName = openedFolder ? folderName(openedFolder, titleOf) : null;
+  // An address of a folder the board does not have (any more) is the board's.
+  const folderMissing = folderAt !== null && folderByKey(layout, folderAt.key) === null;
   useEffect(() => {
-    if (activeGroup && !layout.some((e) => e.widget === activeGroup)) setActiveGroup(null);
-  }, [activeGroup, layout]);
+    if (folderMissing) navigate('/', { replace: true, scroll: false });
+  }, [folderMissing]);
+  // A tile in a folder opens in its folder: its own address leads there, in place.
+  const ownSheet = WIDGET_ROUTE.exec(path)?.[1] ?? null;
+  const sheetFolder = ownSheet ? (folderOf(pinned, ownSheet)?.folder ?? null) : null;
+  useEffect(() => {
+    if (ownSheet && sheetFolder) navigate(tileAddress(ownSheet, sheetFolder), { replace: true, state: window.history.state, scroll: false });
+  }, [ownSheet, sheetFolder]);
+  // The focus goes to the folder's name when its page opens, and back to its cover when it closes.
+  const shownFolder = useRef<string | null>(null);
+  useEffect(() => {
+    const key = openedFolder?.folder ?? null;
+    const was = shownFolder.current;
+    shownFolder.current = key;
+    if (key === was) return;
+    if (key) document.querySelector<HTMLElement>('.board-title')?.focus();
+    else if (was) document.querySelector<HTMLElement>(`.cell[data-folder="${was}"] .tile-title-button`)?.focus();
+  }, [openedFolder?.folder]);
 
   const stopArranging = useCallback(() => {
     staged.flush();
     setArranging(false);
   }, [staged]);
   // The First steps card: on the person's own board, not while acting for a page account, arranging
-  // or in a sub-board. Asked for, it closes what covers it.
+  // or in a folder. Asked for, it closes what covers it.
   const uncoverFirstSteps = useCallback(() => {
     closeChat();
     closeSettings();
-    setActiveGroup(null);
+    if (folderOfPath(window.location.pathname)) closeFolder();
     if (arranging) stopArranging();
   }, [arranging, stopArranging, closeSettings, closeChat]);
   const firstSteps = useFirstSteps({
     board,
     state,
     client,
-    eligible: server && !published && state.actor === null && !arranging && !groupEntry,
+    eligible: server && !published && state.actor === null && !arranging && !openedFolder,
     onAsked: uncoverFirstSteps,
   });
+  // Said in one place: the card, a board without tiles, or the bar.
+  const waitShown = notReady && !arranging && (madeFailure !== null || (empty && !firstSteps.shown));
   const switchTarget = (next: ArrangeTarget) => {
     staged.flush();
     setTarget(next);
-    if (next === 'page') setActiveGroup(null);
+    if (next === 'page' && folderOfPath(window.location.pathname)) closeFolder();
   };
   useEffect(() => {
     if (arranging && !canArrange) stopArranging();
   }, [arranging, canArrange, stopArranging]);
+  // Escape ends arranging, else closes the folder's page; an open dialog (a tile's sheet), the open
+  // chat and the notices take it first.
+  const folderOpen = openedFolder !== null;
+  const chatOpen = chat.open;
   useEffect(() => {
-    if (!arranging && !activeGroup) return;
+    if (!arranging && !folderOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
       if (arranging) stopArranging();
-      else if (activeGroup) setActiveGroup(null);
+      else if (!chatOpen) closeFolder();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [arranging, activeGroup, stopArranging]);
+  }, [arranging, folderOpen, chatOpen, stopArranging]);
 
   const arrange = (next: PinnedEntry[], said: string) => {
-    staged.stage(next);
+    // A folder whose cover tile left keeps the name it had: the check reads no folder without either.
+    staged.stage(withNames(layout, next, titleOf));
     setAnnouncement(said);
   };
 
-  const titleOf = useCallback(
-    (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name,
-    [board.widgets, state.shared],
-  );
+  // The folders' commands: in a tile's menu and the folder's head, wherever the board's arrangement
+  // can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
+  const canPlace = server && !published && !arrangingPage && online;
+  const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve' | 'share'; key: string } | { kind: 'share-like'; widget: string; key: string } | null>(null);
+  /** A tile of the person's put into a folder whose other tiles are shared alike: asked once whether it is shared so too. */
+  const askShareLike = (widget: string, key: string) => {
+    const folder = folderByKey(layout, key);
+    if (server && folder && folderAudience(folder, widget, board, state.shares)) setFolderAsk({ kind: 'share-like', widget, key });
+  };
+  /** A command's new arrangement, saved as arranging saves it, and said; nothing when it does not apply. */
+  const place = (next: PinnedEntry[] | null, said: string) => {
+    if (!next) return;
+    if (arranging) return arrange(next, said);
+    void client.saveLayout(withNames(layout, next, titleOf));
+    setAnnouncement(said);
+  };
+  const intoFolder = (widget: string, key: string) => {
+    const target = folderByKey(layout, key);
+    if (!target) return;
+    place(moveIntoFolder(layout, widget, key), t('{title} is in the folder “{folder}”.', { title: titleOf(widget), folder: folderName(target, titleOf) }));
+    askShareLike(widget, key);
+  };
+  const newFolder = (widget: string, name: string) => {
+    const taken = new Set([...Object.keys(board.widgets), ...layout.filter(isFolder).map((f) => f.folder)]);
+    place(newFolderWith(layout, widget, folderKeyFor(name, taken, widget), name), t('{title} is in the new folder “{folder}”.', { title: titleOf(widget), folder: name }));
+  };
+  /** What a tile's menu offers about where it stands: into a folder on the board; out of it, and its cover, in its folder. */
+  const placesOf = (widget: string, folderKey: string | null): TileMenuEntry[] => {
+    if (!canPlace) return [];
+    if (folderKey === null) {
+      if (folderOf(layout, widget)) return [];
+      return [{ key: 'into-folder', label: t('Put into folder…'), icon: <FolderIcon size={14} />, dialog: true, run: () => setFolderAsk({ kind: 'put', widget }) }];
+    }
+    const folder = folderByKey(layout, folderKey);
+    if (!folder) return [];
+    const name = folderName(folder, titleOf);
+    const entries: TileMenuEntry[] = [
+      {
+        key: 'take-out',
+        label: t('Take out of {folder}', { folder: name }),
+        icon: <LeaveIcon size={14} />,
+        run: () => place(takeOutOfFolder(layout, widget), t('{title} is on the board again.', { title: titleOf(widget) })),
+      },
+    ];
+    if (folder.cover !== widget) {
+      entries.push({ key: 'cover', label: t('Show on the cover'), icon: <ImageIcon size={14} />, run: () => place(withCover(layout, folder.folder, widget), t('{title} is the cover of “{folder}”.', { title: titleOf(widget), folder: name })) });
+    } else if (folder.groupTitle) {
+      entries.push({ key: 'page-cover', label: t('Let the page make the cover'), icon: <FrameIcon size={14} />, run: () => place(withCover(layout, folder.folder, null), t('The cover of “{folder}” is made of its tiles.', { folder: name })) });
+    }
+    return entries;
+  };
 
-  /** Update a bundle's display mode directly (works both inside and outside Arrange mode). */
-  const changeSubMode = useCallback(
-    (parentWidget: string, mode: SubTileMode) => {
-      const next = setGroupSubMode(layout, parentWidget, mode);
-      if (arranging) {
-        arrange(next, mode === 'tabs' ? t('Switched topic to tabs.') : t('Switched topic to sub-board.'));
-      } else {
-        void client.saveLayout(next);
-      }
-    },
-    [layout, arranging, client],
-  );
-
-  const { isCollapsed, toggle: toggleTile } = folded;
-  const isTileCollapsed = useCallback((widget: string) => !arranging && isCollapsed(widget), [arranging, isCollapsed]);
-
-  // Every tile has its own control, whatever the others are; arrange mode has none.
-  const collapseControl = useCallback((widget: string) => (arranging ? undefined : () => toggleTile(widget)), [arranging, toggleTile]);
-
-  const activeTopicTitle = groupEntry ? (groupEntry.groupTitle || titleOf(groupEntry.widget)) : null;
+  // Arranging, in the board's own menu and in every tile's: the page the tile is on, the board or its folder.
+  const arrangeEntry: TileMenuEntry | null =
+    canArrange && !arranging
+      ? {
+          key: 'arrange',
+          label: t('Arrange'),
+          icon: <ArrangeIcon size={14} />,
+          disabled: !online,
+          title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'),
+          run: () => setArranging(true),
+        }
+      : null;
+  const arrangeEntries = arrangeEntry ? [arrangeEntry] : [];
+  /** A tile's board commands: where it stands, then arranging its page. */
+  const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
 
   const bar = useRef<HTMLElement>(null);
-  const collapseLabel = folded.allCollapsed ? t('Expand all') : t('Collapse all');
-  const collapseIcon = folded.allCollapsed ? <ExpandAllIcon size={14} /> : <CollapseAllIcon size={14} />;
+  const sheetTitleId = useId();
 
   return (
-    <div
-      className="page board-page"
-      data-chat-open={chat.open ? '' : undefined}
-      data-collapsed-all={allCollapsed ? '' : undefined}
-      data-has-dock={server ? '' : undefined}
-    >
+    <div className="page board-page" data-chat-open={chat.open ? '' : undefined} data-has-dock={server ? '' : undefined}>
       <TopBar
         bar={bar}
         board={board}
@@ -293,76 +396,77 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         client={client}
         place="board"
         heading={
-          <>
-            <div className="topbar-title-row">
-              <span className="topbar-mark" aria-hidden="true">
-                <BoardMark size={22} />
-              </span>
-              <h1 className="board-title" tabIndex={-1}>
-                {title}
-              </h1>
-            </div>
-            {!allCollapsed && <Today />}
-          </>
-        }
-        states={
-          <>
-            {server && !published && board.hasUnpublishedChanges && <UnpublishedIndicator onShowPublished={() => client.setView('published')} />}
-            <ProblemsButton problems={board.problems} open={problemsOpen} onToggle={() => setProblemsOpen((open) => !open)} />
-          </>
-        }
-        actions={
-          !empty && (
-            <button
-              type="button"
-              className="button collapse-all-button"
-              aria-label={collapseLabel}
-              aria-pressed={folded.allCollapsed}
-              disabled={arranging}
-              title={folded.allCollapsed ? t('Expand all tiles') : t('Collapse all tiles into title bars')}
-              onClick={() => folded.setAll(!folded.allCollapsed)}
-            >
-              {collapseIcon}
-              <span>{collapseLabel}</span>
-            </button>
+          openedFolder ? (
+            // The folder's page: the way back to the board, by its name, and the folder's name.
+            <>
+              <button type="button" className="folder-back" aria-label={t('Back to {board}', { board: title })} onClick={closeFolder}>
+                <BackIcon size={13} />
+                <span>{title}</span>
+              </button>
+              <div className="topbar-title-row">
+                <span className="topbar-mark" aria-hidden="true">
+                  <FolderIcon size={20} />
+                </span>
+                <h1 className="board-title" tabIndex={-1}>
+                  {openedName}
+                </h1>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="topbar-title-row">
+                <span className="topbar-mark" aria-hidden="true">
+                  <BoardMark size={22} />
+                </span>
+                <h1 className="board-title" tabIndex={-1}>
+                  {title}
+                </h1>
+              </div>
+              <Today />
+            </>
           )
         }
-        tail={canArrange && <ArrangeButton active={arranging} online={online} onToggle={() => (arranging ? stopArranging() : setArranging(true))} />}
-        more={!empty ? [{ key: 'collapse', label: collapseLabel, icon: collapseIcon, disabled: arranging, onSelect: () => folded.setAll(!folded.allCollapsed) }] : []}
+        more={[
+          ...(openedFolder && canPlace
+            ? [
+                { key: 'rename-folder', label: t('Rename…'), icon: <PencilIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'rename', key: openedFolder.folder }) },
+                { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
+              ]
+            : []),
+          // Its own tiles shared with the same people in one go; the folder itself is not shared.
+          ...(openedFolder && server && !published ? [{ key: 'share-folder', label: t('Share'), icon: <ShareIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'share', key: openedFolder.folder }) }] : []),
+          ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
+          ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
+        ]}
         onSettings={() => openSettings()}
-        nudge={nudge}
+        makingSaid={firstSteps.shown || waitShown}
         onFirstSteps={state.actor === null && !published ? () => client.showFirstSteps() : undefined}
-      >
-        {problemsOpen && board.problems.length > 0 && <ProblemsPanel problems={board.problems} onClose={closeProblems} />}
-      </TopBar>
+      />
 
       {server && <ActingBanner state={state} client={client} />}
-      {server && <LoginExpiryNotice state={state} client={client} />}
-      {server && <WakeNotice workspace={board.workspace} client={client} />}
-      {/* Terms of use the person has not accepted yet, told until they do. */}
-      {server && <TermsNotice state={state} client={client} />}
       {published && <PublishedBanner onBack={() => client.setView('draft')} />}
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
+      {server && signinFailure && <EditNotice message={() => signinFailureText(signinFailure, state.mailOptions?.registration ?? null)} onDismiss={dismissSigninFailure} />}
       {/* What the user's tiles marked in their name, said outside the tiles. */}
       {server && <MarkNotice notice={state.markNotice} client={client} settingsHref={settingsPath('people')} />}
 
       {arranging && (
         <ArrangeBar
           board={board}
-          layout={groupEntry ? (groupEntry.subTiles ?? []) : layout}
+          layout={openedFolder ? openedFolder.subTiles : layout}
           allPinned={arrangingPage ? undefined : layout}
-          topicLabel={activeTopicTitle}
+          folderName={openedName}
           online={online}
           waiting={editWaits(state, arrangingPage ? 'page' : 'layout')}
           announcement={announcement}
           onAdd={(name, size) => {
             const tileTitle = titleOf(name);
-            if (groupEntry) {
-              const resolvedSize = size ?? board.widgets[name]?.manifest.size ?? DEFAULT_SIZE;
+            if (openedFolder) {
               arrange(
-                addSubTile(layout, groupEntry.widget, name, resolvedSize),
-                t('{title} added to topic “{topic}”.', { title: tileTitle, topic: activeTopicTitle ?? '' }),
+                addToFolder(layout, openedFolder.folder, name, size ?? board.widgets[name]?.manifest.size ?? DEFAULT_SIZE),
+                t('{title} is in the folder “{folder}”.', { title: tileTitle, folder: openedName ?? '' }),
               );
+              askShareLike(name, openedFolder.folder);
             } else {
               arrange(
                 withWidget(board, layout, name, size),
@@ -386,7 +490,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               : undefined
           }
           shared={state.shared?.widgets ?? null}
-          onCloseGaps={(next, said) => arrange(groupEntry ? updateSubTiles(layout, groupEntry.widget, next) : next, said)}
+          onCloseGaps={(next, said) => arrange(openedFolder ? withFolderTiles(layout, openedFolder.folder, next) : next, said)}
         />
       )}
 
@@ -400,76 +504,60 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             onAgents={openAgents}
             onWorkspaceSettings={() => openSettings('workspace')}
             onBuilder={() => {
-              client.setChatTab('builder');
+              client.setChatTab(state.noBuilder ? 'assistant' : 'builder');
               showChat();
             }}
           />
         )}
-        {notReady && !arranging ? (
-          <WorkspaceWait message={state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null} />
-        ) : groupEntry ? (
-          <SubBoardView
-            key={groupEntry.widget}
-            boardTitle={title}
-            entry={groupEntry}
-            topicTitle={activeTopicTitle ?? titleOf(groupEntry.widget)}
-            zone={zone}
+        {waitShown ? (
+          <WorkspaceWait message={madeFailure} />
+        ) : openedFolder ? (
+          <PinnedGrid
+            key={`folder:${openedFolder.folder}`}
+            entries={openedFolder.subTiles}
+            {...zone}
+            label={openedName ?? ''}
+            folder={openedFolder.folder}
             arranging={arranging}
-            canEdit={canArrange && online}
-            collapsedAll={allCollapsed}
-            isTileCollapsed={isTileCollapsed}
-            collapseControl={collapseControl}
-            onBack={() => setActiveGroup(null)}
-            onModeChange={(mode) => changeSubMode(groupEntry.widget, mode)}
-            onArrangeSubs={(nextSubs, said) => arrange(updateSubTiles(layout, groupEntry.widget, nextSubs), said)}
-            onUnbundle={(subWidget) => {
-              const subTitle = titleOf(subWidget);
-              arrange(unbundleFrom(layout, groupEntry.widget, subWidget), t('{title} moved back to the main board.', { title: subTitle }));
-            }}
+            onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
+            placesOf={menuOf}
           />
         ) : (
           <>
-            {!arrangingPage && (
-              <NowZone
+            {/* Today: on the board itself, never while arranging nor in the published view. */}
+            {!arranging && !published && (
+              <TodayPart
                 entries={now}
-                {...zone}
-                collapsedAll={allCollapsed}
-                isTileCollapsed={isTileCollapsed}
-                collapseControl={collapseControl}
+                board={board}
+                state={state}
                 onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})}
+                onDismissLine={(widget, text) => void client.dismissNowLine(widget, text).catch(() => {})}
+                onDismissNote={() => void client.removeNowNote().catch(() => {})}
               />
             )}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
                 entries={layout}
                 {...zone}
+                label={t('Pinned')}
+                folder={null}
                 arranging={arranging}
-                arrangingPage={arrangingPage}
-                collapsedAll={allCollapsed}
-                isTileCollapsed={isTileCollapsed}
-                collapseControl={collapseControl}
-                activeTabs={activeTabs}
-                onSelectTab={(parent, tab) => setActiveTabs((prev) => ({ ...prev, [parent]: tab }))}
-                onOpenGroup={(parent) => setActiveGroup(parent)}
                 onArrange={arrange}
-                onBundleInto={(source, targetWidget) => {
-                  arrange(
-                    bundleInto(layout, source, targetWidget),
-                    t('{title} bundled into {target}.', { title: titleOf(source), target: titleOf(targetWidget) }),
-                  );
-                }}
-                onToggleSubMode={(parent, nextMode) => changeSubMode(parent, nextMode)}
-                onSetGroupTitle={(parent, nextTitle) => {
-                  arrange(setGroupTitle(layout, parent, nextTitle), t('Updated topic title.'));
+                placesOf={menuOf}
+                onInto={(index, key) => {
+                  const entry = layout[index];
+                  if (!entry) return;
+                  if (isFolder(entry)) setAnnouncement(t('A folder does not go into a folder.'));
+                  else intoFolder(entry.widget, key);
                 }}
               />
             )}
             {/* On an empty board the First steps card stands in place of the text. */}
-            {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} onFirstSteps={showFirstSteps} />}
+            {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} onFirstSteps={showFirstSteps} />}
           </>
         )}
       </main>
-      {chat.dock}
+      {!sheet && chat.dock}
       <ToTop bar={bar} />
       {/*
         The board's foot, after the tiles and above the dock (the page's end has room for it). A local
@@ -477,7 +565,91 @@ export function Board({ board, tokens, client, state }: BoardProps) {
       */}
       <PageFoot language={!server} options={server ? state.mailOptions : null} />
       {sharing.dialog}
-      {chat.panel}
+      {/* What a folder's command did, said where arranging does not say it. */}
+      {!arranging && (
+        <p className="sr-only" aria-live="polite">
+          {announcement}
+        </p>
+      )}
+      {folderAsk?.kind === 'put' && (
+        <PutIntoFolderDialog
+          title={titleOf(folderAsk.widget)}
+          folders={layout.filter(isFolder).map((f) => ({ key: f.folder, name: folderName(f, titleOf) }))}
+          onChoose={(key) => {
+            setFolderAsk(null);
+            intoFolder(folderAsk.widget, key);
+          }}
+          onNew={(name) => {
+            setFolderAsk(null);
+            newFolder(folderAsk.widget, name);
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'rename' && folderByKey(layout, folderAsk.key) && (
+        <RenameFolderDialog
+          name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          hasCover={folderByKey(layout, folderAsk.key)!.cover !== undefined}
+          onSave={(name) => {
+            setFolderAsk(null);
+            place(renamed(layout, folderAsk.key, name), name ? t('The folder is called “{folder}” now.', { folder: name }) : t('The folder has its cover tile’s name now.'));
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'dissolve' && folderByKey(layout, folderAsk.key) && (
+        <DissolveFolderDialog
+          name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          hasChat={(state.tileChats ?? []).some((c) => c.widget === folderAsk.key)}
+          onDissolve={() => {
+            const name = folderName(folderByKey(layout, folderAsk.key)!, titleOf);
+            setFolderAsk(null);
+            place(dissolved(layout, folderAsk.key), t('The folder “{folder}” is dissolved; its tiles are on the board.', { folder: name }));
+          }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'share' && folderByKey(layout, folderAsk.key) && (
+        <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} board={board} state={state} client={client} onClose={() => setFolderAsk(null)} />
+      )}
+      {folderAsk?.kind === 'share-like' && folderByKey(layout, folderAsk.key) && (
+        <ShareLikeFolderDialog
+          widget={folderAsk.widget}
+          title={titleOf(folderAsk.widget)}
+          folder={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          audience={folderAudience(folderByKey(layout, folderAsk.key)!, folderAsk.widget, board, state.shares) ?? { lists: [], instance: false }}
+          client={client}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {!sheet && chat.panel}
+      {sheet && (
+        // The opened tile, over the board, which stays as it is behind it. The chat goes with the sheet:
+        // outside it the page cannot be used while it is open. Its key is the page's own among its
+        // siblings: the share window beside it is keyed by the same tile's name, and two equal keys make
+        // React mount the window again at every render while the old ones stay in the page.
+        <TileSheet key={`sheet:${sheet}`} name={sheet} labelledBy={sheetTitleId} full={sheetFull} onLeaveFull={() => setSheetFull(false)} onClose={closeTile}>
+          <Tile
+            name={sheet}
+            full={{ on: sheetFull, toggle: () => setSheetFull(!sheetFull) }}
+            board={board}
+            tokens={tokens}
+            client={client}
+            triggers={state.triggers}
+            zone="full"
+            {...sharing.tileProps(sheet)}
+            onSecrets={zone.onSecrets}
+            onProjects={zone.onProjects}
+            onHub={zone.onHub}
+            onClose={closeTile}
+            titleId={sheetTitleId}
+            // Arranging from an opened tile arranges the page behind it, with the tile closed.
+            places={arrangeEntries.map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
+          />
+          {chat.dock}
+          {chat.panel}
+        </TileSheet>
+      )}
       {settings && (
         <SettingsWindow
           state={state}
@@ -488,7 +660,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           onChoose={openSettings}
           onClose={closeSettings}
           onFirstSteps={showFirstSteps}
-          nudge={nudge ? { handle: person, onDismiss: () => setNudgeGone(true) } : null}
         />
       )}
       {/* After a sign-in with the password, the passkeys that no longer sign in here. */}
@@ -515,10 +686,14 @@ function Today() {
 
 interface ZoneProps<T> {
   entries: readonly T[];
+  /** A tile's title, or the name it has on the board. */
+  titleOf: (name: string) => string;
   board: BoardResponse;
   tokens: ThemeTokens;
   client: BoardClient;
   triggers: readonly TriggerState[];
+  /** What went wrong in the frames of the person's tiles, for the marks of folders' covers. */
+  trouble: ClientState['tileTrouble'];
   /** Server mode: the share action and badge for the user's own tiles. */
   tileProps: ReturnType<typeof useSharing>['tileProps'];
   /** Server mode: opens the settings at Secrets. */
@@ -529,7 +704,7 @@ interface ZoneProps<T> {
   onHub?: boolean;
 }
 
-/** Who put an entry into Now, when it was not the user. */
+/** Who put an entry into Today, when it was not the user. */
 function byLabel(by: Exclude<NowBy, 'user'>): string {
   switch (by) {
     case 'assistant':
@@ -543,535 +718,227 @@ function byLabel(by: Exclude<NowBy, 'user'>): string {
   }
 }
 
-function NowZone({
-  entries,
-  board,
-  tokens,
-  client,
-  triggers,
-  tileProps,
-  onSecrets,
-  onProjects,
-  onHub,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
-  onDismiss,
-}: ZoneProps<NowEntry> & {
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
-  onDismiss: (widget: string) => void;
-}) {
-  const deadlines = entries.map((e) => (e.until ? Date.parse(e.until) : NaN)).filter(Number.isFinite);
-  const now = useNowUntil(deadlines);
-  const visible = entries.filter((e) => !e.until || !(Date.parse(e.until) <= now));
-  if (visible.length === 0) return null;
-  const byOf = (entry: NowEntry) => (entry.by && entry.by !== 'user' ? byLabel(entry.by) : null);
-  const captions = !collapsedAll && visible.some((e) => e.reason || byOf(e));
+/** Today's columns of lines on a desk by the window's width; a phone (useNarrow) has one. */
+const TODAY_FOUR = '(min-width: 1100px)';
+const TODAY_THREE = '(min-width: 840px)';
+/** How many lines Today shows at rest on a phone, one under the other. */
+const TODAY_PHONE_LINES = 3;
 
-  return (
-    <section className="zone zone-now" aria-label={t('Now')}>
-      <h2 className="zone-label">{t('Now')}</h2>
-      <div className="now-grid" data-captions={captions || undefined} data-collapsed-all={collapsedAll ? '' : undefined}>
-        {keyed(visible).map(({ key, entry, order }) => {
-          const size = board.widgets[entry.widget]?.manifest.size ?? DEFAULT_SIZE;
-          const collapsed = isTileCollapsed(entry.widget);
-          const style = { '--w': Math.min(size.w, 12), '--h': size.h, '--order': order } as React.CSSProperties;
-          return (
-            <div className="now-item" key={key} style={style} data-by={entry.by} data-collapsed={collapsed ? '' : undefined}>
-              {captions && (
-                <p className="now-reason">
-                  <span className="now-reason-text">{entry.reason ?? ''}</span>
-                  {byOf(entry) && <span className="now-by">{byOf(entry)}</span>}
-                </p>
-              )}
-              <Tile
-                name={entry.widget}
-                board={board}
-                tokens={tokens}
-                client={client}
-                triggers={triggers}
-                zone="now"
-                collapsed={collapsed}
-                onToggleCollapse={collapseControl(entry.widget)}
-                onHub={onHub}
-                {...tileProps(entry.widget)}
-                onSecrets={onSecrets}
-                onProjects={onProjects}
-                onDismiss={() => onDismiss(entry.widget)}
-              />
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+function subscribeMedia(onChange: () => void): () => void {
+  const lists = [TODAY_FOUR, TODAY_THREE].map((query) => window.matchMedia(query));
+  for (const list of lists) list.addEventListener('change', onChange);
+  return () => {
+    for (const list of lists) list.removeEventListener('change', onChange);
+  };
 }
 
-interface SubBoardViewProps {
-  boardTitle: string;
-  entry: PinnedEntry;
-  topicTitle: string;
-  zone: Omit<ZoneProps<never>, 'entries'>;
-  arranging: boolean;
-  canEdit: boolean;
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
-  onBack: () => void;
-  onModeChange: (mode: SubTileMode) => void;
-  onArrangeSubs: (nextSubs: PinnedEntry[], said: string) => void;
-  onUnbundle: (subWidget: string) => void;
+/** How many lines Today shows at rest: one row of columns on a desk, three on a phone. */
+function useTodayRoom(): { columns: number; lines: number } {
+  const narrow = useNarrow();
+  const wide = useSyncExternalStore(subscribeMedia, () => (window.matchMedia(TODAY_FOUR).matches ? 4 : window.matchMedia(TODAY_THREE).matches ? 3 : 2));
+  return narrow ? { columns: 1, lines: TODAY_PHONE_LINES } : { columns: wide, lines: wide };
 }
 
-/** Topic sub-board view when drilling into a main tile bundle. */
-function SubBoardView({
-  boardTitle,
-  entry,
-  topicTitle,
-  zone,
-  arranging,
-  canEdit,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
-  onBack,
-  onModeChange,
-  onArrangeSubs,
-  onUnbundle,
-}: SubBoardViewProps) {
-  const subs = entry.subTiles ?? [];
-  const mode: SubTileMode = entry.subMode === 'tabs' ? 'tabs' : 'drill';
-  const mainCollapsed = isTileCollapsed(entry.widget);
-  const mainStyle = { '--w': Math.min(entry.w, 12), '--h': entry.h } as React.CSSProperties;
+/** One line of Today: where it comes from and what it says, as shown. */
+interface TodayLine {
+  key: string;
+  widget: string;
+  text: string;
+  /** Who placed it, when it was placed by someone other than the person. */
+  by: string | null;
+  /** A placed entry, or a line the tile said itself. */
+  placed: boolean;
+}
 
+/**
+ * The assistant's note at the top of Today: one line of its own that belongs to no tile, across the
+ * row, named as the assistant's; plain text, nothing to open. Hidden, it is gone (the hub's DELETE).
+ */
+function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void }) {
   return (
-    <div className="subboard">
-      <div className="subboard-bar">
-        <button type="button" className="button subboard-back" onClick={onBack}>
-          <BackIcon size={14} />
-          <span>{boardTitle}</span>
-        </button>
-        <div className="subboard-heading">
-          <LayersIcon size={15} />
-          <h2 className="subboard-title">{topicTitle}</h2>
-          <span className="subboard-count">
-            {t('{n} sub-tile|{n} sub-tiles', { n: subs.length })}
-          </span>
-        </div>
-        {canEdit && subs.length > 0 && (
-          <div className="segmented subboard-mode" role="radiogroup" aria-label={t('Bundle display mode')}>
-            <label>
-              <input type="radio" name="subboard-mode" checked={mode === 'drill'} onChange={() => onModeChange('drill')} />
-              <span>{t('Sub-board')}</span>
-            </label>
-            <label>
-              <input type="radio" name="subboard-mode" checked={mode === 'tabs'} onChange={() => onModeChange('tabs')} />
-              <span>{t('Tabs')}</span>
-            </label>
-          </div>
-        )}
+    <li className="today-line today-note" data-now-note="">
+      <div className="today-line-open">
+        <span className="today-line-name">
+          <span className="today-line-title">{t('From the assistant')}</span>
+        </span>
+        <span className="today-line-text">{text}</span>
       </div>
-
-      <section className="zone subboard-main" aria-label={t('Main tile')}>
-        <h3 className="zone-label">{t('Main tile')}</h3>
-        <div className="subboard-main-wrap" style={mainStyle} data-collapsed={mainCollapsed ? '' : undefined}>
-          <Tile
-            name={entry.widget}
-            board={zone.board}
-            tokens={zone.tokens}
-            client={zone.client}
-            triggers={zone.triggers}
-            zone="pinned"
-            collapsed={mainCollapsed}
-            onToggleCollapse={collapseControl(entry.widget)}
-            {...zone.tileProps(entry.widget)}
-            onSecrets={zone.onSecrets}
-            onProjects={zone.onProjects}
-            onHub={zone.onHub}
-          />
-        </div>
-      </section>
-
-      <section className="zone subboard-subs" aria-label={t('Sub-tiles')}>
-        <h3 className="zone-label">{t('Sub-tiles')}</h3>
-        {subs.length > 0 || arranging ? (
-          <PinnedGrid
-            entries={subs}
-            {...zone}
-            arranging={arranging}
-            arrangingPage={false}
-            collapsedAll={collapsedAll}
-            isTileCollapsed={isTileCollapsed}
-            collapseControl={collapseControl}
-            activeTabs={{}}
-            onArrange={onArrangeSubs}
-            onUnbundle={onUnbundle}
-            isSubBoard
-          />
-        ) : (
-          <p className="subboard-empty">{t('No sub-tiles in this topic yet. Use Arrange to add or bundle tiles here.')}</p>
-        )}
-      </section>
-    </div>
+      <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
+        <CloseIcon size={12} />
+      </button>
+    </li>
   );
 }
 
 /**
- * The tabs of a main tile shown as tabs: a tab list as one is used with the
- * keyboard. The chosen tab is in the page's tab order; the arrow keys, Home and End move between the
- * tabs, and Enter or Space chooses one. It stands outside the tile it controls, which is mounted anew
- * for each tab, so the focus stays on the tab that was chosen.
+ * Today: the board's first row, a part that looks like a tile and is no tile (not in `pinned`, no
+ * menu, nothing to move). It holds the entries placed in Now first, then the lines the tiles on the
+ * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
+ * soonest to end first. At rest one row of them, at most one per tile; "Show all ({n})" shows every
+ * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
+ * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
+ * where it is, over its folder for a tile in one; its dismiss shows under the pointer or the
+ * keyboard's focus, and always on a screen without hover. Above them all, the assistant's note when
+ * it wrote one (TodayNote), outside the count of one row.
  */
-function TabStrip({
-  id,
-  label,
-  tabs,
-  active,
-  onSelect,
-  open,
+function TodayPart({
+  entries,
+  board,
+  state,
+  onDismiss,
+  onDismissLine,
+  onDismissNote,
 }: {
-  id: string;
-  label: string;
-  tabs: readonly { widget: string; title: string }[];
-  active: string;
-  onSelect: (widget: string) => void;
-  open?: { label: string; title: string; onOpen: () => void };
+  entries: readonly NowEntry[];
+  board: BoardResponse;
+  state: ClientState;
+  onDismiss: (widget: string) => void;
+  onDismissLine: (widget: string, text: string) => void;
+  onDismissNote: () => void;
 }) {
-  const list = useRef<HTMLDivElement>(null);
-  const move = (event: React.KeyboardEvent, index: number) => {
-    const last = tabs.length - 1;
-    const to = event.key === 'ArrowRight' ? (index === last ? 0 : index + 1) : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? last : null;
-    if (to === null) return;
-    event.preventDefault();
-    list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to]?.focus();
+  const [all, setAll] = useState(false);
+  const room = useTodayRoom();
+  const heading = useId();
+  const said = board.nowLines.filter((line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget));
+  const deadlines = [
+    board.nowNote ? Date.parse(board.nowNote.until) : NaN,
+    ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
+    ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
+  ].filter(Number.isFinite);
+  const now = useNowUntil(deadlines);
+  const placed: TodayLine[] = entries
+    .filter((e) => !e.until || !(Date.parse(e.until) <= now))
+    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, placed: true }));
+  const open = said
+    .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
+    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until))
+    .map((line): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false }));
+  const note = board.nowNote && Date.parse(board.nowNote.until) > now ? board.nowNote : null;
+  const every = [...placed, ...open];
+  // At rest, one line per tile of what the tiles say, as many as one row holds.
+  const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
+  const atRest = [...placed, ...first].slice(0, room.lines);
+  const more = every.length > atRest.length;
+  const shown = all && more ? every : atRest;
+
+  const nameOf = (widget: string) => {
+    const info = board.widgets[widget];
+    // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
+    const owner = info?.shared?.owner;
+    if (info && owner) return tileNameOutside(board, widget, t('{title} · shared by {name}', { title: info.manifest.title, name: owner.name }));
+    return tileNameOutside(board, widget, info?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === widget)?.manifest.title ?? widget);
   };
+
   return (
-    <div className="tile-bundle-tabs">
-      <div className="tile-bundle-tabs-list" role="tablist" aria-label={label} ref={list}>
-        {tabs.map(({ widget, title }, index) => {
-          const isActive = widget === active;
-          return (
-            <button
-              key={widget}
-              id={`${id}-tab-${index}`}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={isActive ? `${id}-panel` : undefined}
-              tabIndex={isActive ? 0 : -1}
-              className="tile-bundle-tab"
-              data-active={isActive ? '' : undefined}
-              onClick={() => onSelect(widget)}
-              onKeyDown={(event) => move(event, index)}
-            >
-              {title}
-            </button>
-          );
-        })}
+    <section className="tile today" aria-labelledby={heading} data-empty={every.length === 0 && !note ? '' : undefined}>
+      <div className="tile-bar today-bar">
+        <h2 id={heading} className="tile-title today-title">
+          {t('Today')}
+        </h2>
+        {every.length === 0 && !note && <span className="today-quiet">{t('Nothing for today')}</span>}
       </div>
-      {open && (
-        <button type="button" className="tile-bundle-open-icon" title={open.title} aria-label={open.label} onClick={open.onOpen}>
-          <LayersIcon size={13} />
+      {(shown.length > 0 || note) && (
+        <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
+          {note && <TodayNote text={note.text} onDismiss={onDismissNote} />}
+          {shown.map((line) => {
+            const name = nameOf(line.widget);
+            const why = [line.text, line.by].filter(Boolean).join(', ');
+            return (
+              <li key={line.key} className="today-line" {...(line.placed ? { 'data-now-line': line.widget } : { 'data-now-said': line.widget })}>
+                <button
+                  type="button"
+                  className="today-line-open"
+                  aria-label={why ? t('Open {title}: {reason}', { title: name, reason: why }) : t('Open {title}', { title: name })}
+                  onClick={() => openOnBoard(board.board.pinned, line.widget)}
+                >
+                  <span className="today-line-name">
+                    <span className="today-line-title">{name}</span>
+                    {line.by && (
+                      <>
+                        {' · '}
+                        <span className="today-line-by">{line.by}</span>
+                      </>
+                    )}
+                  </span>
+                  {line.text && <span className="today-line-text">{line.text}</span>}
+                </button>
+                <button
+                  type="button"
+                  className="today-line-dismiss"
+                  aria-label={line.placed ? t('Hide {title} from Today', { title: name }) : t('Hide this line of {title}', { title: name })}
+                  title={t('Hide')}
+                  onClick={() => (line.placed ? onDismiss(line.widget) : onDismissLine(line.widget, line.text))}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {more && (
+        <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
+          {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
         </button>
       )}
-    </div>
+    </section>
   );
 }
 
 interface PinnedProps extends ZoneProps<PinnedEntry> {
+  /** What the grid is, for a screen reader: the board's tiles, or the folder's name. */
+  label: string;
+  /** The folder whose page this grid is; null on the board. */
+  folder: string | null;
   arranging: boolean;
-  arrangingPage: boolean;
-  collapsedAll: boolean;
-  isTileCollapsed: (widget: string) => boolean;
-  collapseControl: (widget: string) => (() => void) | undefined;
-  activeTabs: Record<string, string>;
-  onSelectTab?: (parent: string, tab: string) => void;
-  onOpenGroup?: (parent: string) => void;
   onArrange: (layout: PinnedEntry[], said: string) => void;
-  onBundleInto?: (source: string, target: string) => void;
-  onToggleSubMode?: (parent: string, mode: SubTileMode) => void;
-  onSetGroupTitle?: (parent: string, title: string | null) => void;
-  onUnbundle?: (subWidget: string) => void;
-  isSubBoard?: boolean;
+  /** A tile's commands about where it stands, by its widget and the folder whose page it is on. */
+  placesOf: (widget: string, folder: string | null) => TileMenuEntry[];
+  /** Arranging the board: the entry at `index` was let go over folder `key`'s cover. */
+  onInto?: (index: number, key: string) => void;
 }
 
-function PinnedGrid({
-  entries,
-  board,
-  tokens,
-  client,
-  triggers,
-  tileProps,
-  onSecrets,
-  onProjects,
-  onHub,
-  arranging,
-  arrangingPage,
-  collapsedAll,
-  isTileCollapsed,
-  collapseControl,
-  activeTabs,
-  onSelectTab,
-  onOpenGroup,
-  onArrange,
-  onBundleInto,
-  onToggleSubMode,
-  onSetGroupTitle,
-  onUnbundle,
-  isSubBoard = false,
-}: PinnedProps) {
-  const titleOf = (name: string) => board.widgets[name]?.manifest.title ?? name;
-  const [editingTitle, setEditingTitle] = useState<string | null>(null);
-  const [titleDraft, setTitleDraft] = useState('');
-  const gridId = useId();
-
-  const extraLayer = (_index: number, entry: PinnedEntry): React.ReactNode => {
-    if (arrangingPage) return null;
-    if (isSubBoard && onUnbundle) {
-      return (
-        <button
-          type="button"
-          className="arrange-chip"
-          title={t('Move this sub-tile back to the main board')}
-          onClick={() => onUnbundle(entry.widget)}
-        >
-          <UnbundleIcon size={12} />
-          <span>{t('Main board')}</span>
-        </button>
-      );
-    }
-    const subCount = entry.subTiles?.length ?? 0;
-    if (subCount > 0) {
-      const mode: SubTileMode = entry.subMode === 'tabs' ? 'tabs' : 'drill';
-      const nextMode: SubTileMode = mode === 'tabs' ? 'drill' : 'tabs';
-      const isEditing = editingTitle === entry.widget;
-      return (
-        <div className="arrange-bundle-controls">
-          {onOpenGroup && (
-            <button
-              type="button"
-              className="arrange-chip"
-              title={t('Open this topic to arrange its sub-tiles')}
-              onClick={() => onOpenGroup(entry.widget)}
-            >
-              <LayersIcon size={12} />
-              <span>{t('{n} sub-tile|{n} sub-tiles', { n: subCount })}</span>
-            </button>
-          )}
-          {onToggleSubMode && (
-            <button
-              type="button"
-              className="arrange-chip"
-              title={nextMode === 'tabs' ? t('Show sub-tiles as in-place tabs') : t('Show sub-tiles as a drill-down sub-board')}
-              onClick={() => onToggleSubMode(entry.widget, nextMode)}
-            >
-              <TabsIcon size={12} />
-              <span>{mode === 'tabs' ? t('Tabs') : t('Sub-board')}</span>
-            </button>
-          )}
-          {onSetGroupTitle &&
-            (isEditing ? (
-              <form
-                className="arrange-title-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onSetGroupTitle(entry.widget, titleDraft);
-                  setEditingTitle(null);
-                }}
-              >
-                <input
-                  type="text"
-                  className="arrange-title-input"
-                  value={titleDraft}
-                  maxLength={GROUP_TITLE_MAX}
-                  placeholder={titleOf(entry.widget)}
-                  aria-label={t('Topic title')}
-                  autoFocus
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.stopPropagation();
-                      setEditingTitle(null);
-                    }
-                  }}
-                />
-                <button type="submit" className="arrange-chip" aria-label={t('Save topic title')}>
-                  <CheckIcon size={12} />
-                </button>
-              </form>
-            ) : (
-              <button
-                type="button"
-                className="arrange-chip"
-                title={t('Rename topic')}
-                onClick={() => {
-                  setTitleDraft(entry.groupTitle ?? '');
-                  setEditingTitle(entry.widget);
-                }}
-              >
-                <PencilIcon size={11} />
-                <span>{entry.groupTitle || t('Topic name')}</span>
-              </button>
-            ))}
-        </div>
-      );
-    }
-
-    const targets = entries.filter((other) => other.widget !== entry.widget);
-    if (!onBundleInto || targets.length === 0) return null;
-    return (
-      <label className="arrange-bundle-select-wrap">
-        <span className="sr-only">{t('Bundle into topic')}</span>
-        <select
-          className="arrange-bundle-select"
-          value=""
-          aria-label={t('Bundle {title} into a main tile', { title: titleOf(entry.widget) })}
-          onChange={(e) => {
-            const targetWidget = e.target.value;
-            if (targetWidget) onBundleInto(entry.widget, targetWidget);
-          }}
-        >
-          <option value="">{t('Bundle into…')}</option>
-          {targets.map((other) => (
-            <option key={other.widget} value={other.widget}>
-              {other.groupTitle || titleOf(other.widget)}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  };
-
+/** The board's tiles and folders at their places, or a folder's tiles on its page. */
+function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf, label, folder, arranging, onArrange, placesOf, onInto }: PinnedProps) {
+  const nameOf = (entry: PinnedEntry) => (isFolder(entry) ? folderName(entry, titleOf) : titleOf(entry.widget));
   // The same grid and cells in arrange mode, so that no widget frame reloads.
-  const arrange = useArrangeGrid({ enabled: arranging, layout: entries, titleOf, onChange: onArrange, extraLayer });
+  const arrange = useArrangeGrid({ enabled: arranging, layout: entries, titleOf: nameOf, onChange: onArrange, onInto });
   const shown = arrange.shown;
   // On narrow screens tiles stack in y, then x order.
   const stackOrder = [...shown].sort((a, b) => a.y - b.y || a.x - b.x);
+  const zone = { board, tokens, client, triggers, trouble, tileProps, onSecrets, onProjects, onHub, titleOf };
   return (
-    <section className="zone zone-pinned" aria-label={isSubBoard ? t('Sub-tiles') : t('Pinned')}>
-      <div
-        className="grid"
-        ref={arrange.gridRef}
-        data-arranging={arranging ? '' : undefined}
-        data-collapsed-all={collapsedAll ? '' : undefined}
-        data-has-collapsed={!arranging && shown.some((e) => isTileCollapsed(e.widget)) ? '' : undefined}
-      >
+    <section className="zone zone-pinned" aria-label={label}>
+      <div className="grid" ref={arrange.gridRef} data-arranging={arranging ? '' : undefined}>
         {keyed(shown).map(({ key, entry, order }) => {
-          const subs = !isSubBoard && !arrangingPage ? (entry.subTiles ?? []) : [];
-          const hasBundle = subs.length > 0;
-          const tabMode = hasBundle && entry.subMode === 'tabs';
-          const selectedTab = tabMode ? (activeTabs[entry.widget] ?? entry.widget) : entry.widget;
-          const activeWidget = tabMode && (selectedTab === entry.widget || subs.some((s) => s.widget === selectedTab)) ? selectedTab : entry.widget;
-          const collapsed = isTileCollapsed(entry.widget);
-          const topicLabel = entry.groupTitle || titleOf(entry.widget);
-
           const style = { ...arrange.cellStyle(order, entry), '--order': stackOrder.indexOf(entry) } as React.CSSProperties;
-
-          const headerBadge =
-            hasBundle && (collapsed || !tabMode) && onOpenGroup ? (
-              <button
-                type="button"
-                className="tile-bundle-badge"
-                title={t('Open topic “{topic}” ({n} sub-tile)|Open topic “{topic}” ({n} sub-tiles)', { topic: topicLabel, n: subs.length })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenGroup(entry.widget);
-                }}
-              >
-                <LayersIcon size={11} />
-                <span>+{subs.length}</span>
-              </button>
-            ) : undefined;
-
-          // The tab strip stands in the cell, outside the tile that is keyed by the chosen tab, so that
-          // choosing a tab keeps the strip and the focus where they are.
-          const tabsId = `${gridId}-${entry.widget}`;
-          const tabWidgets = [entry.widget, ...subs.map((s) => s.widget)];
-          const strip =
-            tabMode && !arranging && !collapsed ? (
-              <TabStrip
-                id={tabsId}
-                label={t('Tiles in {topic}', { topic: topicLabel })}
-                tabs={tabWidgets.map((widget) => ({ widget, title: titleOf(widget) }))}
-                active={activeWidget}
-                onSelect={(widget) => onSelectTab?.(entry.widget, widget)}
-                open={
-                  onOpenGroup
-                    ? { label: t('Open topic “{topic}”', { topic: topicLabel }), title: t('Open topic sub-board'), onOpen: () => onOpenGroup(entry.widget) }
-                    : undefined
-                }
-              />
-            ) : undefined;
-
-          const footer =
-            hasBundle && !tabMode && !arranging && onOpenGroup ? (
-              <button
-                type="button"
-                className="tile-bundle-footer"
-                onClick={() => onOpenGroup(entry.widget)}
-                aria-label={t('Open topic “{topic}” with {n} sub-tile|Open topic “{topic}” with {n} sub-tiles', { topic: topicLabel, n: subs.length })}
-              >
-                <span className="tile-bundle-footer-lead">
-                  <LayersIcon size={13} />
-                  {entry.groupTitle && <strong className="tile-bundle-topic">{entry.groupTitle}</strong>}
-                  <span className="tile-bundle-chips">
-                    {subs.slice(0, 3).map((sub) => (
-                      <span key={sub.widget} className="tile-bundle-chip">
-                        {titleOf(sub.widget)}
-                      </span>
-                    ))}
-                    {subs.length > 3 && <span className="tile-bundle-chip">+{subs.length - 3}</span>}
-                  </span>
-                </span>
-                <span className="tile-bundle-footer-go">
-                  <span>{t('{n} sub-tile|{n} sub-tiles', { n: subs.length })}</span>
-                  <ChevronRightIcon size={13} />
-                </span>
-              </button>
-            ) : undefined;
-
-          // A frame belongs to one tile: a tab of another widget mounts that widget's own frame.
-          const tile = (
-            <Tile
-              key={activeWidget}
-              name={activeWidget}
-              board={board}
-              tokens={tokens}
-              client={client}
-              triggers={triggers}
-              zone="pinned"
-              collapsed={collapsed}
-              onToggleCollapse={collapseControl(entry.widget)}
-              collapseTitle={hasBundle ? topicLabel : undefined}
-              titleOverride={hasBundle && (collapsed || (tabMode && entry.groupTitle)) ? topicLabel : undefined}
-              headerBadge={headerBadge}
-              footer={footer}
-              {...tileProps(activeWidget)}
-              onSecrets={onSecrets}
-              onProjects={onProjects}
-              onHub={onHub}
-            />
-          );
-
           return (
             <div
               className="cell"
               key={key}
               style={style}
               data-moving={arrange.isMoving(order) ? '' : undefined}
-              data-collapsed={collapsed ? '' : undefined}
-              data-bundled={hasBundle ? (tabMode ? 'tabs' : 'drill') : undefined}
-              data-tab-strip={strip ? '' : undefined}
+              data-folder={isFolder(entry) ? entry.folder : undefined}
+              data-drop={arrange.dropOn(order)}
             >
-              {strip}
-              {strip ? (
-                <div className="tile-bundle-panel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tabWidgets.indexOf(activeWidget)}`}>
-                  {tile}
-                </div>
+              {isFolder(entry) ? (
+                // Its cover tile's menu: that tile is in the folder, so of the board's commands only arranging.
+                <FolderCover folder={entry} name={nameOf(entry)} zone={zone} places={entry.cover ? placesOf(entry.cover, folder) : []} />
               ) : (
-                tile
+                <Tile
+                  name={entry.widget}
+                  board={board}
+                  tokens={tokens}
+                  client={client}
+                  triggers={triggers}
+                  zone="pinned"
+                  folder={folder}
+                  {...tileProps(entry.widget)}
+                  onSecrets={onSecrets}
+                  onProjects={onProjects}
+                  onHub={onHub}
+                  places={placesOf(entry.widget, folder)}
+                />
               )}
               {arrange.layer(order, entry)}
             </div>
@@ -1080,6 +947,76 @@ function PinnedGrid({
         {arrange.target}
       </div>
     </section>
+  );
+}
+
+/**
+ * A folder on the board: its bar names it and opens its page. With a cover tile, that tile's cover
+ * and a line at its foot that names the folder's tiles, the cover tile first and in bold. Without one,
+ * the page makes the cover: a line per tile (its title, then the tile itself in its form of one line),
+ * as many as fit and at most four, and the rest named in one line. A press on the lines opens the
+ * folder; the tiles in them take no pointer and no keyboard.
+ */
+function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; places: readonly TileMenuEntry[] }) {
+  const { board, tokens, client, titleOf } = zone;
+  const tiles = folderTiles(folder);
+  const open = () => openFolder(folder.folder);
+  // The one mark of a tile, when any tile of the folder has something wrong; what waits for an answer is only among the notices.
+  const wrong = tiles.some((tile) => tileWrong(board, tile.widget, zone.triggers, zone.trouble));
+  if (folder.cover !== undefined) {
+    const foot = (
+      <p className="folder-foot" onClick={open}>
+        {tiles.map((tile, index) => (
+          <Fragment key={tile.widget}>
+            {index > 0 && ' · '}
+            {index === 0 ? <strong>{titleOf(tile.widget)}</strong> : titleOf(tile.widget)}
+          </Fragment>
+        ))}
+      </p>
+    );
+    return (
+      <Tile
+        name={folder.cover}
+        board={board}
+        tokens={tokens}
+        client={client}
+        triggers={zone.triggers}
+        zone="pinned"
+        {...zone.tileProps(folder.cover)}
+        onSecrets={zone.onSecrets}
+        onProjects={zone.onProjects}
+        onHub={zone.onHub}
+        folderCover={{ name, open, foot, wrong }}
+        places={places}
+      />
+    );
+  }
+  const count = folderLines(folder.h);
+  const lines = tiles.slice(0, count);
+  const rest = tiles.slice(count).map((tile) => titleOf(tile.widget));
+  return (
+    <article className="tile folder-cover" data-zone="pinned" aria-label={name}>
+      <header className="tile-bar">
+        <button type="button" className="tile-title tile-title-button" aria-label={t('Open {title}', { title: name })} onClick={open}>
+          <FolderIcon size={14} />
+          {name}
+        </button>
+        {wrong && (
+          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: name })} title={t('Something is wrong. The notices say what.')}>
+            <AlertIcon size={14} />
+          </span>
+        )}
+      </header>
+      <div className="folder-lines" onClick={open}>
+        {lines.map((tile) => (
+          <div className="folder-line" key={tile.widget} data-line={tile.widget}>
+            <span className="folder-line-title">{titleOf(tile.widget)}</span>
+            <TileLine name={tile.widget} board={board} tokens={tokens} client={client} />
+          </div>
+        ))}
+        {rest.length > 0 && <p className="folder-also">{lines.length > 0 ? t('Also: {names}', { names: rest.join(' · ') }) : rest.join(' · ')}</p>}
+      </div>
+    </article>
   );
 }
 
@@ -1094,9 +1031,20 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
   );
 }
 
-function EmptyBoard({ server, noWorkspace, onFirstSteps }: { server: boolean; noWorkspace: boolean; onFirstSteps: () => void }) {
+function EmptyBoard({ server, noWorkspace, noBuilder, onFirstSteps }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; onFirstSteps: () => void }) {
   // An empty board points to the builder and to the gallery; without a workspace there is no
-  // builder yet, and the First steps card shows the way to one.
+  // builder yet, and the First steps card shows the way to one. Without the builder (switched off
+  // by an administrator): the one sentence that says so.
+  if (server && noBuilder) {
+    return (
+      <div className="empty">
+        <p className="empty-title">{t('Nothing here yet.')}</p>
+        <p className="empty-text" data-testid="no-builder">
+          {noBuilderSentence()}
+        </p>
+      </div>
+    );
+  }
   if (server && noWorkspace) {
     return (
       <div className="empty">

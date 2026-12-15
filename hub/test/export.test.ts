@@ -73,7 +73,7 @@ const BOARD = {
   version: 1,
   title: 'Alice',
   pinned: [
-    { widget: 'notes', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'chart', x: 0, y: 0, w: 6, h: 4 }] },
+    { folder: 'notes', groupTitle: 'Notes', cover: 'notes', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'notes', x: 0, y: 0, w: 6, h: 4 }, { widget: 'chart', x: 0, y: 4, w: 6, h: 4 }] },
     { widget: 'keys', x: 6, y: 0, w: 3, h: 3 },
     { widget: '@bob/diary', x: 9, y: 0, w: 3, h: 3 },
   ],
@@ -82,7 +82,7 @@ const THEME = { version: 1, mode: 'dark', style: 'atelier' };
 const page = (title: string) => `<!doctype html><html><body><h1>${title}</h1></body></html>`;
 
 /**
- * Alice's workspace: a repository with her board, three tiles (one a sub-tile, one with a key that a
+ * Alice's workspace: a repository with her board, three tiles (one in a folder, one with a key that a
  * file of it holds), files that are not tiles, files whose names start with a dot, a link to an
  * agent's sign-in, and a change that is not committed.
  */
@@ -261,12 +261,12 @@ describe('the archive', () => {
     expectNoneOf(bobEntries, [KEY, 'milk']);
   });
 
-  it('a board the hub keeps: its files and its data, compared file by file; a sub-tile is a tile', async () => {
+  it('a board the hub keeps: its files and its data, compared file by file; a tile in a folder is a tile', async () => {
     world = await createWorld();
     const w = world;
     w.addUser('carol');
     const files = {
-      'board.json': json({ version: 1, title: 'Carol', pinned: [{ widget: 'plan', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'pace', x: 0, y: 0, w: 6, h: 4 }] }] }),
+      'board.json': json({ version: 1, title: 'Carol', pinned: [{ folder: 'plan', cover: 'plan', x: 0, y: 0, w: 6, h: 4, subTiles: [{ widget: 'plan', x: 0, y: 0, w: 6, h: 4 }, { widget: 'pace', x: 0, y: 4, w: 6, h: 4 }] }] }),
       'theme.json': json(THEME),
       'widgets/plan/index.html': page('Plan'),
       'widgets/plan/widget.json': json({ title: 'Plan', size: { w: 6, h: 4 } }),

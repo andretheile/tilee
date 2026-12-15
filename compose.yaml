@@ -65,6 +65,8 @@ services:
       # Passkeys beside the password: off unless switched on, once the address is final.
       PASSKEYS: ${PASSKEYS:-}
       PASSKEY_ALGORITHMS: ${PASSKEY_ALGORITHMS:-}
+      # A mailbox each person may connect for their assistant to read: off unless switched on.
+      MAILBOXES: ${MAILBOXES:-}
       # The galleries of shared tile ideas the hub follows, and the product's own gallery's address:
       # unset, the product's own from the build; none, no gallery at all.
       GALLERIES: ${GALLERIES:-}

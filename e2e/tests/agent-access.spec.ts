@@ -26,20 +26,25 @@ const agent = (change: Partial<AgentState> = {}): AgentState => ({
 
 const REPORT = { claude: agent({ version: '2.1.326' }), codex: agent({ version: '0.172.0' }) };
 
-/** A user whose runner is online and signs Claude Code in when asked, over a link and nothing else. */
+/**
+ * A user whose runner is online and signs Claude Code in when asked, over a link and nothing else.
+ * The sign-in ends when the test calls `linkSeen`: the dialog shows the link's host only until then.
+ */
 async function connected(world: World, prefix: string) {
+  let linkSeen = () => {};
+  const seen = new Promise<void>((resolve) => (linkSeen = resolve));
   const user = await world.user(prefix, {
     name: 'Ada Example',
     async onLogin(login, r) {
       await r.loginStep(login.id, { step: 'link', url: 'https://claude.ai/oauth/authorize?code=true', userCode: null });
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await seen;
       await r.loginStep(login.id, { step: 'done', ok: true, message: 'Signed in.' });
       await r.setAgent(login.agent, { signedIn: true, method: 'subscription' });
     },
   });
   await user.runner.connect();
   await user.runner.reportAgents(REPORT);
-  return user;
+  return { ...user, linkSeen };
 }
 
 /** Moves the end of an agent's time into the past, as if the hours had gone by. */
@@ -56,7 +61,7 @@ function timeIsUp(server: ServerHub, handle: string, agentName: string, at: numb
 const accessSets = (runner: FakeRunner) => runner.received.filter((t) => t.type === 'access-set' && t.signedInUntil);
 
 test('signed in for 4 hours: the dialog asks first, the panel counts down, Extend and Pause work, and the chat says what to do', async ({ world, server }) => {
-  const { handle, runner, page } = await connected(world, 'lim');
+  const { handle, runner, page, linkSeen } = await connected(world, 'lim');
   await page.goto('/');
   const agents = await openAgents(page);
   const row = agents.locator('[data-agent="claude"]');
@@ -72,6 +77,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await choices.getByRole('radio', { name: '4 hours', exact: true }).check();
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai');
+  linkSeen();
   await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible();
   const started = Date.now();
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -165,7 +171,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   expect(await apiCall(page, server, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
   const created = await page.request.post('/api/routines', {
     headers: { origin: server.url },
-    data: { title: 'Morning', prompt: 'Look at the weather', schedule: { kind: 'daily', time: '07:00' } },
+    data: { title: 'Morning', prompt: 'Look at the weather', schedule: { kind: 'daily', times: ['07:00'] } },
   });
   const routine = (await created.json()) as { id: string };
   expect(await apiCall(page, server, 'POST', '/api/agents/claude/pause', { hours: null })).toBe(200);

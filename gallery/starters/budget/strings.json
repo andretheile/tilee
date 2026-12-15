@@ -37,7 +37,9 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "deleteSure": "Delete for good?",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "nowAhead": "{name} ahead of pace: {percent} spent on day {day}",
+    "nowOver": "{name}: {amount} over budget"
   },
   "de": {
     "locale": "de-DE",
@@ -77,6 +79,8 @@
     "cancel": "Abbrechen",
     "delete": "Löschen",
     "deleteSure": "Wirklich löschen?",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "nowAhead": "{name} schneller als geplant: {percent} ausgegeben am {day}. Tag",
+    "nowOver": "{name}: {amount} über dem Budget"
   }
 }

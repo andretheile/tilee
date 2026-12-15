@@ -33,6 +33,7 @@ function page() {
   const parent = { postMessage: (m: Record<string, unknown>) => posted.push(m) };
   const win: Record<string, unknown> = {
     parent,
+    location: { hash: '' },
     matchMedia: () => ({ matches: false }),
     addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
     setTimeout: () => 0,

@@ -1,13 +1,12 @@
 // Tile ideas shared through galleries, in a browser: the gallery shows the
 // ideas of the build's copy of the product's gallery beside the starters, each marked with the
 // gallery it comes from; one is taken onto a board after the step that says someone outside this
-// server wrote its page; an administrator hides it, and it is gone; and "Share with everyone" on
-// one's own entry makes the idea's folder after its own consent, shows every file, offers it as one
-// download, and says where it goes. The real hub (no gallery reachable: it reads its build's copy),
+// server wrote its page; an administrator hides it, and it is gone; and on a hub without an account
+// at the gallery for everyone, one's own card opens the tile's Share dialog, whose copies for others
+// end at this server's gallery. The real hub (no gallery reachable: it reads its build's copy),
 // the fake runner of e2e/support, and a browser.
 
 import type { Page } from '@playwright/test';
-import { GALLERY_CONSENT_TEXT, GALLERY_CONSENT_VERSION } from '../../hub/src/shared/types.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import { expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
@@ -69,7 +68,7 @@ test('the gallery shows an idea of the product’s gallery marked with its sourc
   await dialog.getByRole('button', { name: 'Add to my board' }).click();
   const trigger = await viewer.runner.waitForTrigger('library-take');
   expect(trigger).toMatchObject({ entry: PACKING, name: 'packing-list', place: true });
-  expect(JSON.parse(trigger.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: PACKING, version: 1, by: 'Tilee' });
+  expect(JSON.parse(trigger.files!.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: PACKING, version: 1, by: 'Tilee', hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await expect(packing.locator('.gallery-added')).toHaveText('Added.Open my board');
   await expect.poll(() => viewer.runner.head?.message).toBe('Add widgets/packing-list/ from the library');
   await packing.getByRole('link', { name: 'Open my board' }).click();
@@ -99,56 +98,38 @@ test('in German the card says its gallery and its texts in German', async ({ wor
   await expect(reading.locator('.gallery-by')).toHaveText(inGerman('From the {app} gallery', { app: 'Tilee' }));
 });
 
-test('Share with everyone, from one’s own entry: its own consent first, then every file of the folder, one download, and where it goes; nothing is sent elsewhere', async ({ world }) => {
+test('on a hub without an account at the gallery for everyone, one’s own card opens the tile’s Share dialog at its copies for others, which ends at this server’s gallery', async ({ world }) => {
   const owner = await person(world, 'ideas-share-', 'en', { name: 'Ottilie Owner' });
   const files = {
     'index.html': '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;color:var(--board-fg);background:var(--board-surface)}</style></head><body><p id="v">empty</p><script>board.onData(function (d) { document.getElementById("v").textContent = d && d.text ? d.text : "empty"; });</script></body></html>\n',
     'widget.json': JSON.stringify({ version: 1, title: 'Note', description: 'A note to keep', size: { w: 3, h: 2 } }),
     'example.json': '{ "text": "an example" }',
   };
-  expect(await owner.runner.prepareOffer('note', files)).toBe(200);
-  const shown = await api(owner.page, owner.origin, 'GET', '/api/library/prepared/note');
-  const made = await api(owner.page, owner.origin, 'POST', '/api/library', { widget: 'note', consent: '1', shown: shown.body.shown });
+  expect(await owner.runner.prepareOffer('echo', files)).toBe(200);
+  const shown = await api(owner.page, owner.origin, 'GET', '/api/library/prepared/echo');
+  const made = await api(owner.page, owner.origin, 'POST', '/api/library', { widget: 'echo', consent: '1', shown: shown.body.shown });
   expect(made.status).toBe(201);
   const page = owner.page;
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
   await page.goto('/gallery');
   const mine = card(page, made.body.id);
-  // Only on one's own entry; never on an idea of a gallery or a starter.
-  await expect(card(page, 'st_todo').getByRole('button', { name: 'Share with everyone' })).toHaveCount(0);
-  await expect(card(page, PACKING).getByRole('button', { name: 'Share with everyone' })).toHaveCount(0, { timeout: 15_000 });
-  await mine.getByRole('button', { name: 'Share with everyone' }).click();
-  const dialog = page.locator('dialog.contribute-dialog');
-  await expect(dialog.getByRole('heading', { name: 'Share “Note” with everyone' })).toBeVisible();
-  await expect(dialog.getByLabel('Name of the idea')).toHaveValue('note');
-  // The consent of its own, with its version; nothing can be made before it is given.
-  const consent = dialog.getByRole('checkbox', { name: GALLERY_CONSENT_TEXT });
-  await expect(consent).not.toBeChecked();
-  await expect(dialog.getByText(`Consent text, version ${GALLERY_CONSENT_VERSION}. It is kept with the idea’s folder here.`)).toBeVisible();
-  const makeButton = dialog.getByRole('button', { name: 'Make the idea’s folder' });
-  await expect(makeButton).toBeDisabled();
-  await dialog.getByLabel('Name of the idea').fill('keep-a-note');
-  await dialog.getByLabel('Credit me as (optional)').fill('Ottilie');
-  await dialog.locator('fieldset').nth(1).getByLabel('Title').fill('Notiz');
-  await dialog.locator('fieldset').nth(1).getByLabel('Description').fill('Eine Notiz zum Behalten');
-  await consent.check();
-  await makeButton.click();
-
-  await expect(dialog.getByText('The folder keep-a-note/ is ready. Look at every file, then download it.')).toBeVisible();
-  await expect(dialog.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
-  await dialog.locator('details.code-file[data-file="idea.json"] summary').click();
-  await expect(dialog.locator('details.code-file[data-file="idea.json"] pre')).toContainText('"credit": "Ottilie"');
-  await expect(dialog.locator('details.code-file[data-file="idea.json"] pre')).toContainText('"licence": "Apache-2.0"');
-  const download = dialog.getByRole('link', { name: 'Download keep-a-note.zip' });
-  await expect(download).toHaveAttribute('download', 'keep-a-note.zip');
-  const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
-  expect(saved.suggestedFilename()).toBe('keep-a-note.zip');
-  await expect(dialog.getByText('where it adds tiles/keep-a-note/', { exact: false })).toBeVisible();
-  const repository = dialog.getByTestId('repository').getByRole('link', { name: 'https://github.com/andretheile/tilee-gallery' });
-  await expect(repository).toHaveAttribute('href', 'https://github.com/andretheile/tilee-gallery');
-  await expect(repository).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(dialog.getByText('Once the gallery has taken it, it cannot be taken back', { exact: false })).toBeVisible();
-  // Every request the page made went to this hub.
-  for (const url of requests) expect(/^(?:blob:|data:|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/)/.test(url), url).toBe(true);
+  // The door is only on one's own entry; never on an idea of a gallery or a starter.
+  await expect(card(page, 'st_todo').getByRole('button', { name: 'Copies for others' })).toHaveCount(0);
+  await expect(card(page, PACKING).getByRole('button', { name: 'Copies for others' })).toHaveCount(0, { timeout: 15_000 });
+  await mine.getByRole('button', { name: 'Copies for others' }).click();
+  const dialog = page.locator('dialog.share-dialog');
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Share “Echo”');
+  await expect(dialog.locator('#share-copies')).toBeFocused();
+  const stages = dialog.locator('.copy-stage');
+  await expect(stages).toHaveCount(2);
+  await expect(dialog.locator('.copy-stage[data-stage="copy"]')).toHaveAttribute('data-state', 'done');
+  const server = dialog.locator('.copy-stage[data-stage="server"]');
+  await expect(server).toHaveAttribute('data-state', 'done');
+  await expect(server).toContainText('Version 1. People here can take it.');
+  // Nothing of the gallery for everyone: no stage, no consent of its, no download.
+  await expect(dialog.getByText('In the gallery for everyone')).toHaveCount(0);
+  await expect(dialog.getByRole('link', { name: /\.zip$/ })).toHaveCount(0);
+  // "Show its card" leads back to the card.
+  await server.getByRole('button', { name: 'Show its card' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(mine).toBeInViewport();
 });

@@ -32,12 +32,6 @@ export const HelpIcon = (p: IconProps) => (
   </Svg>
 );
 
-export const ExpandIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M9.5 2.75h3.75V6.5M6.5 13.25H2.75V9.5M13.25 2.75 9 7M2.75 13.25 7 9" />
-  </Svg>
-);
-
 export const BackIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M10 3.5 5.5 8l4.5 4.5" />
@@ -447,14 +441,6 @@ export const SearchIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Offering a widget to the gallery: a tile going out. */
-export const OfferIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 10.5V2.75M5 5.5l3-3 3 3" />
-    <path d="M3 9.5v2.75c0 .55.45 1 1 1h8c.55 0 1-.45 1-1V9.5" />
-  </Svg>
-);
-
 /** A keyboard: the keyboard a frame took by itself. */
 export const KeyboardIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -471,55 +457,12 @@ export const TryIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Stacked tiles: a main tile bundle with sub-tiles. */
-export const LayersIcon = (p: IconProps) => (
+/** Stacked tiles: a folder. */
+export const FolderIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m8 2.5 5.5 3L8 8.5 2.5 5.5 8 2.5Z" />
     <path d="m2.5 8.5 5.5 3 5.5-3" />
     <path d="m2.5 11.25 5.5 3 5.5-3" />
-  </Svg>
-);
-
-/** Collapse all tiles into compact title bars. */
-export const CollapseAllIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M2.75 3.75h10.5M2.75 8h10.5M2.75 12.25h10.5" />
-  </Svg>
-);
-
-/** Expand all collapsed tiles back to full grid view. */
-export const ExpandAllIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2" />
-    <rect x="2.5" y="9" width="11" height="4.5" rx="1.2" />
-  </Svg>
-);
-
-export const ChevronDownIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M4 6.25 8 10.25l4-4" />
-  </Svg>
-);
-
-export const ChevronRightIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M6.25 4 10.25 8l-4 4" />
-  </Svg>
-);
-
-/** In-place tabbed view for a tile bundle. */
-export const TabsIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <rect x="2.25" y="3.25" width="11.5" height="9.5" rx="1.5" />
-    <path d="M2.25 6.5h11.5M6.75 3.25V6.5M10.5 3.25V6.5" />
-  </Svg>
-);
-
-/** Move a sub-tile back out to the main board. */
-export const UnbundleIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 11.75V3.5M4.75 6.75 8 3.5l3.25 3.25" />
-    <path d="M3 12.5h10" />
   </Svg>
 );
 
@@ -536,5 +479,33 @@ export const SettingsIcon = (p: IconProps) => (
 export const LeaveIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M5 11 11 5M6.25 5H11v4.75" />
+  </Svg>
+);
+
+/** An opened tile made as large as the window: four corners pointing out. */
+export const ExpandIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.25 6V2.25H6M10 2.25h3.75V6M13.75 10v3.75H10M6 13.75H2.25V10" />
+  </Svg>
+);
+
+/** Its normal size again: four corners pointing in. */
+export const ShrinkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 2.25V6H2.25M13.75 6H10V2.25M10 13.75V10h3.75M2.25 10H6v3.75" />
+  </Svg>
+);
+
+/** A tile's lines on the phone: a phone. */
+export const PhoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.25 1.75h5.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-5.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1ZM7 12h2" />
+  </Svg>
+);
+
+/** The notices: a bell. */
+export const BellIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.25 11.25V7.5a3.75 3.75 0 0 1 7.5 0v3.75l1 1.25H3.25ZM6.6 14a1.6 1.6 0 0 0 2.8 0" />
   </Svg>
 );

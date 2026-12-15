@@ -12,14 +12,14 @@ import { proposalStateText } from '../gallery.ts';
 import { fullTime, relativeTime, useNow, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
-import { OfferFile } from './Offer.tsx';
+import { OfferFile } from './ShareCopies.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
 /** The bound of the administrator's sentence when declining (PROPOSAL_LIMITS.reason). */
 const REASON_MAX = 300;
 
 /** Why the host did not do it, in one sentence with its status; never more of what it said than its own message. */
-function failureText(failure: ProposalFailure): string {
+export function failureText(failure: ProposalFailure): string {
   const status = failure.status ?? '–';
   switch (failure.code) {
     case 'token':
@@ -66,10 +66,31 @@ function errorText(error: unknown): string {
   return errorSentence(error);
 }
 
+/** The proposal the bell's entry asked to open, until Proposals opens it. */
+let asked: string | null = null;
+const ASKED = 'tilee:proposal-asked';
+
+/** Opens one proposal in Settings, Proposals (the bell's entry of a proposal that waits to be sent). */
+export function askProposal(id: string): void {
+  asked = id;
+  window.dispatchEvent(new Event(ASKED));
+}
+
+function takeAsked(): string | null {
+  const id = asked;
+  asked = null;
+  return id;
+}
+
 export function ProposalsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const [data, setData] = useState<ProposalsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(takeAsked);
+  useEffect(() => {
+    const opened = () => setOpen(takeAsked());
+    window.addEventListener(ASKED, opened);
+    return () => window.removeEventListener(ASKED, opened);
+  }, []);
   const now = useNow(60_000);
 
   const load = useCallback(async () => {

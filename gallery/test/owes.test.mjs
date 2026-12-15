@@ -1,4 +1,4 @@
-// The "who owes whom" starter: the sums people rely on (an equal split in whole cents, who paid
+// The "Shared costs" starter: the sums people rely on (an equal split in whole cents, who paid
 // everything, settlements, the fewest payments), the German example as it is shown, an expense and
 // a settlement with the keyboard alone, two friends adding at the same moment, and a viewer.
 

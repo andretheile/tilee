@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { dosDay, readStoredZip, readZip, storedZip, zipEnd, zipPart, type ZipEntry } from '../src/zip.ts';
+import { dosDay, readZip, zipEnd, zipPart, type ZipEntry } from '../src/zip.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
@@ -111,15 +111,5 @@ describe('the zip writer, read by others', () => {
   it('says where it cannot go on: ZIP64 is not made', () => {
     expect(() => zipPart([{ path: 'x', bytes: new Uint8Array(1) }], 0xffffffff - 10)).toThrow(/ZIP64/);
     expect(() => zipEnd(70_000, 10, 0)).toThrow(/ZIP64/);
-  });
-
-  it('the stored archive of a contribution\'s folder is byte for byte the one expected', () => {
-    const files = [{ path: 'idea/index.html', bytes: new TextEncoder().encode('<p>hi</p>') }];
-    const zip = storedZip(files);
-    expect(readStoredZip(zip)).toEqual(files);
-    // Its CRC-32 is node:zlib's; the bytes are pinned, so that any change of the format shows.
-    expect(Buffer.from(zip).toString('base64')).toBe(
-      'UEsDBBQAAAgAAAAAIQBl0jdtCQAAAAkAAAAPAAAAaWRlYS9pbmRleC5odG1sPHA+aGk8L3A+UEsBAhQAFAAACAAAAAAhAGXSN20JAAAACQAAAA8AAAAAAAAAAAAAAAAAAAAAAGlkZWEvaW5kZXguaHRtbFBLBQYAAAAAAQABAD0AAAA2AAAAAAA=',
-    );
   });
 });

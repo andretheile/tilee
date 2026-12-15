@@ -169,19 +169,127 @@ export interface NowItem {
   at: string;
 }
 
-/** `GET /api/now`, and the answer to `PUT /api/now` and `DELETE /api/now/:widget`. */
+/** The answer to `PUT /api/now` and `DELETE /api/now/:widget`; `GET /api/now` adds the lines (NowRead). */
 export interface NowResponse {
   entries: NowItem[];
 }
 
-/** How a main tile presents its bundled sub-tiles: drill-down topic sub-board or in-place tabs. */
-export type SubTileMode = 'drill' | 'tabs';
-export const SUB_TILE_MODES = ['drill', 'tabs'] as const;
-/** Maximum length of a topic bundle title (`groupTitle`). */
+/**
+ * A tile's own lines in Now (`board.setNow` in the tile base): what is current, in a short line
+ * with a time window. At most NOW_LINES_MAX per tile, each of at most NOW_LINE_TEXT_MAX characters
+ * of plain text, and neither end more than NOW_LINE_AHEAD_DAYS days ahead. A tile's next call
+ * replaces its lines.
+ */
+export const NOW_LINES_MAX = 3;
+export const NOW_LINE_TEXT_MAX = 80;
+export const NOW_LINE_AHEAD_DAYS = 30;
+const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
+
+/** One line as a tile says it: `from` left out is "from now on". */
+export interface NowLineInput {
+  text: string;
+  from?: string;
+  until: string;
+}
+
+/**
+ * A line of a tile on the person's board, their own or one someone shares with them (`@owner/name`),
+ * in `GET /api/board` as `nowLines`. What the tile's page says (board.setNow) is kept for the person
+ * alone: a shared tile's owner never sees it. What its script or job says (bin/board now say) is the
+ * tile's: its owner and everyone it is shared with see it. A text both say shows once, as the page's.
+ */
+export interface NowLine extends NowLineInput {
+  widget: string;
+  /** The person dismissed it; it stays away until the tile says a line with another text. */
+  dismissed?: true;
+  /** Said by the tile's script or job, not by its page. */
+  script?: true;
+}
+
+/** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
+export interface NowRead extends NowResponse {
+  /** The assistant's note at the top, or null. */
+  note: NowNote | null;
+  /** A shared tile's line carries its owner's name. */
+  lines: Array<NowLine & { owner?: string }>;
+}
+
+/**
+ * Characters a line may not hold: control characters, and those that turn the direction of the
+ * text or break it into lines, with which a line could seem to stand under another name.
+ */
+const NOW_LINE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A tile's lines checked and in one form (trimmed text, times as `toISOString`), with the lines
+ * whose time is over left out; or why they are refused, for the tile's author, in English. `now`
+ * is the clock the 30 days count from; `graceMs` allows for a browser's clock that runs ahead.
+ * The page and the hub both check with this.
+ */
+export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: NowLineInput[] } | { error: string } {
+  if (!Array.isArray(value)) return { error: 'lines are a list of { text, from, until }; an empty list clears them' };
+  if (value.length > NOW_LINES_MAX) return { error: `a tile says at most ${NOW_LINES_MAX} lines` };
+  const latest = now + NOW_LINE_AHEAD_MS + graceMs;
+  const lines: NowLineInput[] = [];
+  for (const [index, line] of value.entries()) {
+    const which = `line ${index + 1}`;
+    if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
+    const { text, from, until } = line as Record<string, unknown>;
+    if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
+    const trimmed = text.trim();
+    if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
+    if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: `${which}: text is one line of plain text, without control characters or direction marks` };
+    const time = (raw: unknown): number | null => (typeof raw === 'string' && ISO_TIME.test(raw) && Number.isFinite(Date.parse(raw)) ? Date.parse(raw) : null);
+    const end = time(until);
+    if (end === null) return { error: `${which}: until is required, a date and time such as 2026-12-24T00:00:00Z` };
+    const start = from === undefined ? null : time(from);
+    if (from !== undefined && start === null) return { error: `${which}: from must be a date and time such as 2026-12-23T00:00:00Z, or left out for "from now on"` };
+    if (start !== null && start >= end) return { error: `${which}: from must be before until` };
+    if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
+    if (end <= now) continue;
+    lines.push(start === null ? { text: trimmed, until: new Date(end).toISOString() } : { text: trimmed, from: new Date(start).toISOString(), until: new Date(end).toISOString() });
+  }
+  return { lines };
+}
+
+/**
+ * The assistant's own note at the top of Today: one line of plain text that belongs to no tile, at
+ * most NOW_NOTE_MAX characters (a sentence across a few tiles, in German too, in two lines of a
+ * phone), with an end at most NOW_LINE_AHEAD_DAYS days ahead. One at a time: a new one replaces it.
+ * Only a run of the assistant (a chat's or a routine's) writes it; the person removes it.
+ */
+export const NOW_NOTE_MAX = 120;
+export const NOW_NOTE_BY = ['assistant', 'routine'] as const;
+
+export interface NowNote {
+  text: string;
+  until: string;
+  by: (typeof NOW_NOTE_BY)[number];
+  /** When it was written. */
+  at: string;
+}
+
+/** A note as the assistant writes it, checked and in one form; or why it is refused, in English. */
+export function nowNoteOf(value: unknown, now: number): { text: string; until: string } | { error: string } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { error: 'the note is { text, until }' };
+  const { text, until } = value as Record<string, unknown>;
+  if (typeof text !== 'string' || text.trim() === '') return { error: 'text is required' };
+  const trimmed = text.trim();
+  if (Array.from(trimmed).length > NOW_NOTE_MAX) return { error: `text may have at most ${NOW_NOTE_MAX} characters` };
+  if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: 'text is one line of plain text, without control characters or direction marks' };
+  const end = typeof until === 'string' && ISO_TIME.test(until) && Number.isFinite(Date.parse(until)) ? Date.parse(until) : null;
+  if (end === null) return { error: 'until is required, a date and time such as 2026-12-24T18:00:00Z' };
+  if (end <= now) return { error: 'until has passed already' };
+  if (end > now + NOW_LINE_AHEAD_MS) return { error: `until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead` };
+  return { text: trimmed, until: new Date(end).toISOString() };
+}
+
+/** The longest name of a folder (`groupTitle`). */
 export const GROUP_TITLE_MAX = 60;
 
-/** A sub-tile bundled inside a main tile (1 level deep: sub-tiles cannot contain nested sub-tiles). */
-export interface SubTileEntry {
+/** A tile: on the board, in a folder (on the folder's own grid) and on the page alike. */
+export interface PinnedTile {
   widget: string;
   x: number;
   y: number;
@@ -189,81 +297,129 @@ export interface SubTileEntry {
   h: number;
 }
 
-export interface PinnedEntry {
-  widget: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Optional topic label for a main tile bundle (defaults to the main tile's title). */
+/**
+ * A folder: a named set of tiles that is one cover on the board. `folder` is its key, fixed for its
+ * life, which names its address (`/folder/<key>`) and its chat; equal to a tile's name only when that
+ * tile is in this folder. `groupTitle` is its name; without one, its cover tile's title stands in, and
+ * without that its key. `cover` names one of its tiles, whose cover is the folder's; without it the
+ * page makes the cover from the folder's tiles. A folder holds at least one tile, and no folder.
+ */
+export interface PinnedFolder {
+  folder: string;
   groupTitle?: string;
-  /** Optional sub-tiles bundled under this main tile (1 level deep). */
-  subTiles?: SubTileEntry[];
-  /** How sub-tiles open: `'drill'` (topic sub-board, default) or `'tabs'` (in-place tabs inside the tile). */
-  subMode?: SubTileMode;
+  cover?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  subTiles: PinnedTile[];
 }
 
-/** Every widget name or `@owner/name` reference pinned on the board, including sub-tiles. */
+/** An entry of `pinned`: a tile or a folder. */
+export type PinnedEntry = PinnedTile | PinnedFolder;
+
+export function isFolder(entry: PinnedEntry): entry is PinnedFolder {
+  return 'folder' in entry;
+}
+
+/** What names an entry among the board's entries: a tile's widget, or `folder:<key>`. */
+export function entryKey(entry: PinnedEntry): string {
+  return isFolder(entry) ? `folder:${entry.folder}` : entry.widget;
+}
+
+/** Every widget name or `@owner/name` reference on the board, the tiles of its folders included. */
 export function allPinnedWidgets(pinned: readonly PinnedEntry[]): string[] {
   const out: string[] = [];
   for (const entry of pinned) {
-    out.push(entry.widget);
-    if (entry.subTiles) for (const sub of entry.subTiles) out.push(sub.widget);
+    if (isFolder(entry)) for (const sub of entry.subTiles) out.push(sub.widget);
+    else out.push(entry.widget);
   }
   return out;
 }
 
-/** Whether `widget` is pinned anywhere on the board (top-level or bundled as a sub-tile). */
+/** Whether `widget` is on the board, on its own or in a folder. */
 export function hasPinnedWidget(pinned: readonly PinnedEntry[], widget: string): boolean {
-  return pinned.some((entry) => entry.widget === widget || Boolean(entry.subTiles?.some((sub) => sub.widget === widget)));
+  return pinned.some((entry) => (isFolder(entry) ? entry.subTiles.some((sub) => sub.widget === widget) : entry.widget === widget));
+}
+
+/** The folder `widget` is in; null for a tile on its own or one not on the board. */
+export function folderOf(pinned: readonly PinnedEntry[], widget: string): PinnedFolder | null {
+  for (const entry of pinned) if (isFolder(entry) && entry.subTiles.some((sub) => sub.widget === widget)) return entry;
+  return null;
+}
+
+/** The folder of key `key`; null when the board has none. */
+export function folderByKey(pinned: readonly PinnedEntry[], key: string): PinnedFolder | null {
+  for (const entry of pinned) if (isFolder(entry) && entry.folder === key) return entry;
+  return null;
+}
+
+/** A folder's name: its `groupTitle`, else its cover tile's title, else its key. */
+export function folderName(folder: PinnedFolder, titleOf: (widget: string) => string | undefined): string {
+  return folder.groupTitle?.trim() || (folder.cover !== undefined ? titleOf(folder.cover) : undefined) || folder.folder;
 }
 
 /**
- * A tile as it is written: its five fields, and only on a main tile, one that has sub-tiles, the
- * topic's title and way of showing. A tile without sub-tiles is five fields,
- * so both go with the last sub-tile.
+ * A folder's tiles in the order a person reads them: its cover tile first, then the rest by row, then
+ * column, of its own grid.
  */
+export function folderTiles(folder: PinnedFolder): PinnedTile[] {
+  const byPlace = (a: PinnedTile, b: PinnedTile) => a.y - b.y || a.x - b.x;
+  const sorted = [...folder.subTiles].sort(byPlace);
+  const cover = sorted.find((t) => t.widget === folder.cover);
+  return cover ? [cover, ...sorted.filter((t) => t !== cover)] : sorted;
+}
+
+/** An entry as it is written: a tile's five fields; a folder's key, name, cover, place and tiles. */
 export function normalizePinnedEntry(entry: PinnedEntry): PinnedEntry {
-  const out: PinnedEntry = { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
-  if (entry.subTiles && entry.subTiles.length > 0) {
-    const title = entry.groupTitle?.trim();
-    if (title) out.groupTitle = title;
-    if (entry.subMode === 'tabs' || entry.subMode === 'drill') out.subMode = entry.subMode;
-    out.subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
-  }
-  return out;
+  if (!isFolder(entry)) return { widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h };
+  const title = entry.groupTitle?.trim();
+  const subTiles = entry.subTiles.map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  const cover = entry.cover !== undefined && subTiles.some((t) => t.widget === entry.cover) ? entry.cover : undefined;
+  return {
+    folder: entry.folder,
+    ...(title ? { groupTitle: title } : {}),
+    ...(cover !== undefined ? { cover } : {}),
+    x: entry.x,
+    y: entry.y,
+    w: entry.w,
+    h: entry.h,
+    subTiles,
+  };
 }
 
 /**
- * How many tiles a `pinned` list holds, every main tile's sub-tiles included, valid or not:
- * what is counted before any tile is looked at. The caller
- * has refused a list of more than BOARD_MAX_WIDGETS entries already, so this takes at most that many
- * steps, whatever the sub-tile lists hold.
+ * How many tiles a `pinned` list holds, every folder's tiles included, valid or not: what is counted
+ * before any tile is looked at. The caller has refused a list of more than BOARD_MAX_WIDGETS entries
+ * already, so this takes at most that many steps, whatever the lists of tiles hold.
  */
 export function countTiles(pinned: readonly unknown[]): number {
   let count = pinned.length;
   for (const entry of pinned) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    // A folder is no tile of its own: its tiles count in its place.
     const subs = (entry as { subTiles?: unknown }).subTiles;
-    if (Array.isArray(subs)) count += subs.length;
+    if (Array.isArray(subs)) count += subs.length - ('folder' in entry ? 1 : 0);
   }
   return count;
 }
 
 /**
- * The page's order when it has none of its own: the board's tiles
- * from the top, row by row, each main tile followed by its sub-tiles in the order of their own grid.
- * The page has no sub-tiles: there a sub-tile is a tile of its own, at its own size, put where its
- * main tile is (moved left as far as it must to fit), so that it follows its main tile, also when
- * that one is not on the page. Five fields each; the order of the result is the order to lay out in
- * (compactLayout with `sorted`), never to be sorted again.
+ * The page's order when it has none of its own: the board's entries from the top, row by row, a
+ * folder's tiles in a row where the folder stands, its cover tile first (folderTiles). The page has
+ * no folders: there a tile of a folder is a tile of its own, at its own size, put where its folder is
+ * (moved left as far as it must to fit). Five fields each; the order of the result is the order to lay
+ * out in (compactLayout with `sorted`), never to be sorted again.
  */
-export function boardOrderForPage(pinned: readonly PinnedEntry[]): PinnedEntry[] {
+export function boardOrderForPage(pinned: readonly PinnedEntry[]): PinnedTile[] {
   const byPlace = <T extends { x: number; y: number }>(a: T, b: T) => a.y - b.y || a.x - b.x;
-  const out: PinnedEntry[] = [];
+  const out: PinnedTile[] = [];
   for (const entry of [...pinned].sort(byPlace)) {
-    out.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
-    for (const sub of [...(entry.subTiles ?? [])].sort(byPlace)) {
+    if (!isFolder(entry)) {
+      out.push({ widget: entry.widget, x: entry.x, y: entry.y, w: entry.w, h: entry.h });
+      continue;
+    }
+    for (const sub of folderTiles(entry)) {
       const w = Math.min(Math.max(sub.w, 1), GRID_COLUMNS);
       out.push({ widget: sub.widget, x: Math.min(entry.x, GRID_COLUMNS - w), y: entry.y, w, h: sub.h });
     }
@@ -303,8 +459,8 @@ function stackFromTop() {
 /**
  * The layout with every tile moved up as far as it goes without overlapping another: from the top
  * (row, then column), each tile goes up until it meets the grid's top or a tile above it. Only `y`
- * changes: each entry keeps its columns, its size and every other field (its sub-tiles, its topic's
- * title), and the list keeps its order. An entry that does not move is the same object.
+ * changes: each entry keeps its columns, its size and every other field (a folder's tiles and name),
+ * and the list keeps its order. An entry that does not move is the same object.
  */
 export function closeGaps<T extends { x: number; y: number; w: number; h: number }>(layout: readonly T[]): T[] {
   const stack = stackFromTop();
@@ -325,17 +481,17 @@ export function closeGaps<T extends { x: number; y: number; w: number; h: number
  * is sorted by row, then column, first. Five fields each.
  */
 export function compactLayout(
-  order: readonly PinnedEntry[],
+  order: readonly PinnedTile[],
   keep: ReadonlySet<string>,
   extra: readonly { widget: string; w: number; h: number }[] = [],
   sorted = false,
-): PinnedEntry[] {
+): PinnedTile[] {
   const { top, put, moveUp } = stackFromTop();
-  const place = (widget: string, x: number, w: number, h: number, y: number): PinnedEntry => {
+  const place = (widget: string, x: number, w: number, h: number, y: number): PinnedTile => {
     put(x, w, h, y);
     return { widget, x, y, w, h };
   };
-  const placed: PinnedEntry[] = [];
+  const placed: PinnedTile[] = [];
   const kept = order.filter((e) => keep.has(e.widget));
   if (!sorted) kept.sort((a, b) => a.y - b.y || a.x - b.x);
   for (const entry of kept) placed.push({ widget: entry.widget, ...moveUp(entry) });
@@ -356,6 +512,9 @@ export function compactLayout(
   return placed;
 }
 
+/** The title of a board that names none; the page shows it in the reader's language. */
+export const DEFAULT_BOARD_TITLE = 'My board';
+
 export interface BoardFile {
   version: 1;
   title: string;
@@ -365,7 +524,7 @@ export interface BoardFile {
    * The page's own arrangement, when the owner gave it one: the owner's own
    * widgets only. It never decides who sees a widget; the audiences do.
    */
-  page?: { pinned: PinnedEntry[] };
+  page?: { pinned: PinnedTile[] };
 }
 
 type ThemeMode = 'auto' | 'light' | 'dark';
@@ -677,13 +836,21 @@ export interface PublishedFrom {
   version: string;
 }
 
-/** `from` in widget.json: the entry (or starter) a copy was taken from, its version, and the name of who offered it. */
+/**
+ * `from` in widget.json: the entry, starter or idea a copy was taken from, its version, and the name
+ * of who offered it. With `hash` it is the tile's record of its source, which a take writes and an
+ * update renews: only a tile with one learns of a newer version.
+ */
 export interface WidgetFrom {
   entry: string;
   version: number;
   by: string;
   /** An idea of a gallery taken with the gallery's project of packages: that project's version. */
   project?: number;
+  /** A starter: the language it was rendered in. */
+  lang?: Language;
+  /** The hash of the files as they were taken (rules/taken.ts, takenHash). */
+  hash?: string;
 }
 
 /** `connect` in widget.json. `title` is the button's text, such as "Connect Strava". */
@@ -761,6 +928,44 @@ export interface WorkspaceSecretsResponse {
   wanted: WantedSecret[];
   /** The names each connector holds and still wants, for the tiles that run there. */
   connectors: { name: string; secrets: { name: string }[]; wanted: WantedSecret[] }[];
+}
+
+// --- the mailbox (server mode, MAILBOXES) ----------------------------------------------------
+
+/**
+ * A server's name as a mailbox takes it: a host name with a letter in its last part, in lower case
+ * (no address, no wildcard, no port: the port is 993 with TLS). The runner checks the same.
+ */
+export const MAIL_SERVER_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The mailbox as the hub keeps it: never the user name or the password. */
+export interface MailboxInfo {
+  server: string;
+  /** When the runner took it. */
+  setAt: string;
+  /** The server refused the user name or the password at the last "Test" or at an agent's use. */
+  refused: boolean;
+}
+
+/** `GET /api/mailbox` */
+export interface MailboxResponse {
+  /** The workspace may be given a mailbox: it runs with separate users (as for secrets). */
+  available: boolean;
+  /** Null while `available` is true. */
+  reason: SecretsUnavailable | null;
+  mailbox: MailboxInfo | null;
+  /** The runner's key, made when it started; null while it is offline or has not reported. */
+  publicKey: PublicJwk | null;
+  workspace: WorkspaceStatus;
+}
+
+/** What `PUT /api/mailbox`, `POST /api/mailbox/test` and `DELETE /api/mailbox` answer: the runner's word, and the mailbox as kept now. */
+export interface MailboxAnswer {
+  ok: boolean;
+  /** The runner's sentence (empty for a plain yes), with its code when it gave one. */
+  message: string;
+  messageSaid?: Said;
+  mailbox: MailboxInfo | null;
 }
 
 // --- connectors (server mode) -----------------------------------------------------------------
@@ -1032,6 +1237,11 @@ export interface WidgetInfo {
   peopleOffer?: { author?: PageAuthor };
   /** Server mode, the owner's own board: its refresh script runs at a connector, and where that stands. */
   runsAt?: TileRunInfo;
+  /**
+   * Server mode, the owner's own board in a workspace: the tile's source has a newer version, its
+   * number (null for a starter, which has none). Left out otherwise.
+   */
+  update?: { to: number | null };
 }
 
 /**
@@ -1078,6 +1288,13 @@ export interface BoardResponse {
   /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];
+  /**
+   * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
+   * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
+   */
+  nowLines: NowLine[];
+  /** The assistant's note at the top of Today, until its end, or null. */
+  nowNote: NowNote | null;
   /** Server mode: the snapshot this answer was built from. */
   view?: BoardView;
   /** Server mode: the draft and the published snapshot differ. */
@@ -1094,6 +1311,15 @@ export interface BoardResponse {
   pages?: boolean;
   /** Server mode: there, and true, where the server proposes tiles to the gallery through its account there (compose.gallery.yaml). */
   galleryProposals?: true;
+  /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone (line-tells.ts). */
+  phone?: PhoneState;
+}
+
+/** A tile's lines on the phone: the tiles the person switched on, own (`name`) and shared (`@owner/name`). */
+export interface PhoneState {
+  on: string[];
+  /** Those of which a day's limit held a line back today. */
+  held: string[];
 }
 
 export interface AccountUser {
@@ -1143,6 +1369,18 @@ export interface MeResponse {
    * an earlier text. Left out otherwise.
    */
   terms?: TermsToAccept;
+  /**
+   * There, and true, only while the person who signed in has no password (an account made through a
+   * provider): a request that asks for the password again then takes a confirmation through one of
+   * the person's providers instead (`POST /api/me/confirm/:provider`). Left out otherwise.
+   */
+  noPassword?: true;
+  /**
+   * There, and true, only while an administrator has switched the builder off for the person who
+   * signed in, also while they act for a page account: they work with the assistant only, and every
+   * way to the builder is refused with `builder_off`. Left out otherwise.
+   */
+  noBuilder?: true;
 }
 
 /** Why a person is told of the terms on their board. */
@@ -1256,9 +1494,6 @@ export interface Invitation {
   handle: string | null;
   /** Set once used; null again once that account is deleted. */
   account: AccountUser | null;
-  workspace: WorkspaceSetup | null;
-  /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in. */
-  agentConnected: boolean | null;
 }
 
 /**
@@ -1279,20 +1514,15 @@ export interface WorkspaceRemoval {
   command: string;
 }
 
-/** `GET /api/admin/invitations` */
-export interface InvitationsResponse {
+/** `GET /api/admin/new-accounts`: how new accounts come to the server. */
+export interface NewAccountsResponse {
   places: Places;
+  /** REGISTRATION, as the server's environment sets it; the page only shows it. */
   registration: Registration;
   /** Every open invitation, oldest first, then at most 50 ended ones, newest first. */
   invitations: Invitation[];
-  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
-  removals: WorkspaceRemoval[];
-  /**
-   * There only where the server has terms of use: the persons who have
-   * not accepted the text it has now (`count`), and the first of them by handle (at most
-   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
-   */
-  terms?: { count: number; people: AccountUser[] };
+  /** Whether new persons start with the builder (`PUT /api/admin/new-accounts` `{ "builder" }`); existing accounts keep theirs. */
+  builder: boolean;
 }
 
 /** The administrators' list names at most this many persons who have not accepted the terms. */
@@ -1324,19 +1554,36 @@ export interface AdminAccount {
     sleep: SleepState | null;
     /** When its runner was last heard from; null: never. */
     runnerSeen: string | null;
+    /** Where making it stands (`failed` is what "Try again" is for); null for a board on the hub, which has no workspace. */
+    setup: WorkspaceSetup | null;
+    /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in; null for a board on the hub. */
+    agentConnected: boolean | null;
   };
   /** When a session of it (for a page account: one acting for it) was last used; null when none is left. */
   lastSeen: string | null;
   state: 'active' | 'suspended' | 'deleting';
   /** Named in ADMINS. */
   admin: boolean;
+  /**
+   * A person only: whether the hub starts builder runs for them (false: an administrator switched the
+   * builder off, `PUT /api/admin/accounts/:handle/builder`). A page account has no switch of its own.
+   */
+  builder?: boolean;
 }
 
-/** `GET /api/admin/accounts`: every account on the hub, newest first. */
+/** `GET /api/admin/accounts`: every account on the hub, newest first, and what waits about accounts. */
 export interface AdminAccountsResponse {
   accounts: AdminAccount[];
   /** MAX_ACCOUNTS. */
   maxAccounts: number;
+  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
+  removals: WorkspaceRemoval[];
+  /**
+   * There only where the server has terms of use: the persons who have
+   * not accepted the text it has now (`count`), and the first of them by handle (at most
+   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
+   */
+  terms?: { count: number; people: AccountUser[] };
 }
 
 /** `GET /api/admin/accounts/:handle/deletion`: what a deletion of the account takes with it, or why it is refused. */
@@ -1736,6 +1983,8 @@ export interface SigninOptions {
   telegram?: true;
   /** There, and true, only where PAGES is on. */
   pages?: true;
+  /** There, and true, only where the administrator switched mailboxes on (MAILBOXES). Never whether anyone connected one. */
+  mailboxes?: true;
   /** There, and true, only where the server proposes tiles to the gallery through its account there. */
   galleryProposals?: true;
   /**
@@ -1743,6 +1992,105 @@ export interface SigninOptions {
    * every page links /terms, and making an account takes their acceptance. Left out without them.
    */
   terms?: true;
+  /**
+   * The identity providers the sign-in page offers ("Continue with <name>"), in the operator's
+   * order (OIDC_FILE). Left out while there is none.
+   */
+  providers?: OidcProviderOption[];
+}
+
+/** An identity provider as the pages see it: its id in the paths, and its name. */
+export interface OidcProviderOption {
+  id: string;
+  name: string;
+}
+
+/**
+ * A sign-in through a provider (`POST /api/signin/oidc/:provider`) or adding one
+ * (`POST /api/me/identities/:provider`): the provider's address, which the page goes to with
+ * `location.assign`. The flow's cookie came with the answer.
+ */
+export interface OidcStartResponse {
+  url: string;
+}
+
+/**
+ * Why a provider's callback did not sign in or add the sign-in: the `signin` of `/?signin=<code>`,
+ * the one place the callback sends a failure to.
+ */
+export type OidcCallbackFailure =
+  /** The person said no at the provider. */
+  | 'oidc_cancelled'
+  /** The flow is not this browser's, its answer was not right, or the provider's was refused. */
+  | 'oidc_failed'
+  /** The flow took more than 10 minutes, or its cookie is gone. */
+  | 'oidc_expired'
+  /** The provider did not answer. */
+  | 'oidc_unreachable'
+  /** Too many sign-ins from this address, or too many at once in the whole server. */
+  | 'oidc_busy'
+  /** No account uses this sign-in yet. */
+  | 'oidc_unknown'
+  | 'oidc_suspended'
+  /** Adding: another account uses this sign-in. */
+  | 'oidc_taken'
+  /** Adding: the account has a sign-in with this provider already. */
+  | 'oidc_exists'
+  /** No account uses this sign-in, and the server takes no new accounts (REGISTRATION=closed). */
+  | 'oidc_closed'
+  /** No account uses this sign-in, and the server has no place for a new one (MAX_ACCOUNTS, MAX_PEOPLE). */
+  | 'oidc_full'
+  /** Confirming: the provider let an earlier sign-in stand instead of having the person sign in again (its `auth_time`). */
+  | 'oidc_stale';
+
+/**
+ * The places of the page an account without a password comes back to after confirming through a
+ * provider (`POST /api/me/confirm/:provider` with `{ return: <key> }`): the settings' entries where
+ * the password is asked again. The callback sends the person to the key's path and nowhere else.
+ * The key is also the one place the confirmation counts for: a request of another place, such as
+ * deleting the account after confirming for a new address, is refused and leaves it.
+ */
+export const CONFIRM_RETURNS = {
+  workspace: '/settings/workspace',
+  connectors: '/settings/connectors',
+  address: '/settings/e-mail-address',
+  passkeys: '/settings/passkeys',
+  'sign-ins': '/settings/sign-ins',
+  'page-accounts': '/settings/page-accounts',
+  accounts: '/settings/accounts',
+  account: '/settings/account',
+} as const;
+
+export type ConfirmReturn = keyof typeof CONFIRM_RETURNS;
+
+/**
+ * `GET /api/signup/identity`: the sign-in through a provider that waits in this browser for its
+ * account, after a provider's callback sent the person to the sign-up or an invitation's page with
+ * `?with=<provider>`. `address` is the provider's address for the person, there only when the
+ * provider proves it; `code` is whether the mail code must run first (an open sign-up without such an
+ * address, or an invitation on a server with mail).
+ */
+export interface SignupIdentityResponse {
+  provider: OidcProviderOption;
+  address: string | null;
+  code: boolean;
+}
+
+/** One way into the person's account through a provider (`GET /api/me/identities`). */
+export interface IdentityInfo {
+  id: string;
+  /** The provider's id. */
+  provider: string;
+  /** The provider's name; its id while the server does not offer the provider. */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Whether it signs in now: false once its provider was taken out of the server's list. */
+  available: boolean;
+}
+
+export interface IdentitiesResponse {
+  identities: IdentityInfo[];
 }
 
 /**
@@ -1925,6 +2273,10 @@ export type TriggerType =
   | 'resume'
   | 'secret-set'
   | 'secret-delete'
+  // The mailbox: taken (its sign-in sealed for the runner), tried once, forgotten.
+  | 'mail-set'
+  | 'mail-test'
+  | 'mail-delete'
   | 'connect-start'
   | 'connect-code'
   | 'connect-cancel'
@@ -1936,8 +2288,10 @@ export type TriggerType =
   | 'db-info'
   | 'job-start'
   | 'job-stop'
-  // Taking an entry of the library or a starter of the gallery.
+  // Taking an entry of the library or a starter of the gallery, and updating a tile taken so.
   | 'library-take'
+  | 'library-update-check'
+  | 'library-update'
   // A source's publish, answered on its own path, never with a trigger result.
   | 'publish'
   // The person's yes to a project's request, and a project removed.
@@ -2779,7 +3133,7 @@ type ChatRole = 'user' | 'agent' | 'notice';
  */
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
 export type ChatMode = (typeof CONVERSATIONS)[number];
-/** A tile's own chat with the assistant: `assistant:<widget>`, the widget of the tile (or of a main tile, for its topic). */
+/** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
 export type TileConversation = `assistant:${string}`;
 /**
  * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
@@ -3029,8 +3383,14 @@ export type ChatEvent =
 export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-/** `every`: every `minutes` (at least 15). `daily`: at `time` (HH:MM, the user's time zone), on `days` or every day. */
-export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; time: string; days?: Weekday[] };
+/**
+ * `every`: every `minutes` (at least 15). `daily`: at each of `times` (HH:MM, the user's time zone;
+ * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day.
+ */
+export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] };
+
+/** The most times a day one daily routine has: a quarter of the account's daily limit of routine runs (48). */
+export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
@@ -3333,7 +3693,7 @@ export interface PageResponse {
   /** The owner's look; a picture only when the owner shows it on the page. */
   theme: ThemeFile;
   /** The owner's order with the tiles this visitor does not see taken out, moved up. */
-  layout: PinnedEntry[];
+  layout: PinnedTile[];
   widgets: Record<string, PageWidget>;
   /** The owner's picture, when the theme shows one and the page may show it. */
   background: { url: string } | null;
@@ -3388,6 +3748,104 @@ export interface EmbedHostsResponse {
   hosts: string[];
 }
 
+/**
+ * The groups of the notices panel, in its order: what needs a yes or a sign-in, what is broken, what is
+ * new, and an administrator's own.
+ */
+export const NOTICE_GROUPS = ['waiting', 'problems', 'new', 'admin'] as const;
+export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
+
+/** New entries are listed this long after their time. */
+export const NOTICE_NEW_DAYS = 30;
+/** The reminder that an agent's sign-in ends starts this long before it ends. */
+export const NOTICE_SIGNIN_DAYS = 3;
+/** `POST /api/notices/seen` and `/clear` take at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
+export const NOTICE_SEEN_MAX = 200;
+export const NOTICE_KEY_MAX = 200;
+/**
+ * The page's own problems (`page:` keys) that an account put away are kept by the hub, this many at
+ * most: the oldest go first beyond it. A `page:` key names the problem's occurrence, so that a new one
+ * shows again.
+ */
+export const NOTICE_PAGE_KEEP = 100;
+
+/** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
+export interface NoticeTile {
+  widget: string;
+  title: string | null;
+}
+
+/**
+ * What an entry is about, by its kind: the facts the page makes its sentences and its button from. The
+ * hub sends no sentence of its own here, only a stored one with its code where the record has one
+ * (`message` and `messageSaid`, as on the tile).
+ */
+export type NoticeFacts =
+  // Waiting for you.
+  | { kind: 'routine-proposed'; routine: RoutineRef; tile: NoticeTile | null }
+  | { kind: 'routine-wants'; routine: RoutineRef; tile: NoticeTile | null; writes: string[]; onEvent: boolean; tell: ChannelName[] }
+  | { kind: 'job-request'; request: string; tile: NoticeTile; job: string }
+  | { kind: 'project-request'; request: string; name: string; change: 'add' | 'update' }
+  | { kind: 'table-grant'; table: string }
+  | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
+  | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
+  | { kind: 'terms'; state: 'new' | 'changed' }
+  | { kind: 'address' }
+  // Problems.
+  | { kind: 'workspace-failed' }
+  | { kind: 'wake-failed'; reason: 'start' | 'full' }
+  // `mode`: the server made the workspace (`provisioned`), or it runs on the person's own computer
+  // (`byo`), where being switched off is normal.
+  | { kind: 'workspace-offline'; lastSeen: string; mode: 'provisioned' | 'byo' }
+  | { kind: 'storage-over' }
+  | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
+  | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
+  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
+  // New.
+  | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
+  /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
+  | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
+  | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
+  | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
+  /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
+  | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
+  | { kind: 'update'; tile: NoticeTile; to: number | null }
+  // The builder prepared a copy of the person's tile for others, which is not offered yet.
+  | { kind: 'copy-ready'; tile: NoticeTile }
+  | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
+  | { kind: 'job-done'; run: string; tile: NoticeTile; job: string }
+  // For the administrator.
+  | { kind: 'admin-proposal'; proposal: string; title: string; handle: string }
+  | { kind: 'admin-workspace-failed'; handle: string }
+  | { kind: 'admin-removal'; handle: string; deletedAt: string }
+  | { kind: 'admin-terms'; count: number }
+  | { kind: 'admin-gallery-account'; failure: ProposalFailure };
+
+export type NoticeKind = NoticeFacts['kind'];
+
+/**
+ * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
+ * thing is another key; a problem's key names its occurrence, so that one that happens again is another
+ * key). `at` is the entry's time, null where the record keeps none. `unread` is only on New entries;
+ * `dismissable` is true for New entries, Problems and the mail-address nudge.
+ */
+export type Notice = NoticeFacts & {
+  key: string;
+  group: NoticeGroup;
+  at: string | null;
+  unread?: boolean;
+  dismissable: boolean;
+};
+
+/**
+ * `GET /api/notices`, and the answer of marking: the account's entries, by group in the panel's order,
+ * newest first within one, and the keys of the page's own problems (`page:`) the account put away.
+ */
+export interface NoticesResponse {
+  notices: Notice[];
+  pageDismissed: string[];
+}
+
 /** Events on `GET /api/public/:token/events`. */
 export type PublicEvent =
   | { event: 'widget'; data: { revision: string } }
@@ -3423,6 +3881,8 @@ export type HubEvent =
   | { event: 'page'; data: Record<string, never> }
   /** The runner's report of its secrets changed: names, times, or its key. */
   | { event: 'secrets'; data: Record<string, never> }
+  /** The mailbox the hub keeps changed (connected, tried, refused, forgotten): GET /api/mailbox again. */
+  | { event: 'mailbox'; data: Record<string, never> }
   /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
   | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */
@@ -3443,6 +3903,8 @@ export type HubEvent =
   | { event: 'kept'; data: Record<string, never> }
   /** Administrators only: an invitation was made, withdrawn, used or ran out, or its account's workspace changed. */
   | { event: 'invitations'; data: Record<string, never> }
+  /** An administrator switched the builder of the person signed in off or on: the page loads GET /api/me again. */
+  | { event: 'builder'; data: Record<string, never> }
   /** Any part of the account's first visit changed. */
   | { event: 'onboarding'; data: OnboardingResponse }
   /**
@@ -3456,6 +3918,8 @@ export type HubEvent =
   | { event: 'projects'; data: Record<string, never> }
   /** A file was given to the person, or removed; the list under Settings, Database loads again. */
   | { event: 'given-files'; data: Record<string, never> }
+  /** The account's notices may have changed: the page asks GET /api/notices again. */
+  | { event: 'notices'; data: Record<string, never> }
   /**
    * Something of a tile that knows its people changed, for one of them. `ref` is
    * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,
@@ -3473,6 +3937,8 @@ export type WidgetToShellMessage =
   | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
   | { type: 'board:error'; message: string; stack?: string }
   | { type: 'board:open-link'; url: string }
+  /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
+  | { type: 'board:open' }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**
@@ -3480,7 +3946,9 @@ export type WidgetToShellMessage =
    * `all`, every mark of the key (its owner only). `keys` clears several at once, as one change. Taken
    * only shortly after the person's own press or key while this frame has the keyboard.
    */
-  | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' };
+  | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' }
+  /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
+  | { type: 'board:now'; id: number | string; lines: unknown };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -3528,12 +3996,18 @@ export type ShellToWidgetMessage =
    * `keys` holds each one's; `code` says why not (`no_press`, `too_fast`, `unnamed`, …).
    */
   | { type: 'board:mark-result'; id: number | string; ok: true; marks: TileMark[]; keys?: Record<string, TileMark[]> }
-  | { type: 'board:mark-result'; id: number | string; ok: false; error: string; code: string };
+  | { type: 'board:mark-result'; id: number | string; ok: false; error: string; code: string }
+  /**
+   * The answer to board:now: taken, or left where the board takes no lines (a page, a public link,
+   * a preview); refused only when they are not lines (`invalid_lines`).
+   */
+  | { type: 'board:now-result'; id: number | string; ok: true }
+  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string };
 
 // --- The widget library and the gallery -------------------------------------------------------
 
 /**
- * The consent text of the offer dialog and its version, which the page sends
+ * The consent text of the tile's Share dialog and its version, which the page sends
  * with an offer and the hub stores with the entry. A change of the text is a new version: an offer
  * made with an older one is refused (409 `consent_outdated`) and the dialog shows the new text.
  */
@@ -3650,11 +4124,26 @@ export interface LibraryEntry {
    * proposal to the product's gallery, null for none.
    */
   proposal?: ProposalView | null;
+  /** With `proposal`: what a new proposal of it starts from; null before its first. */
+  proposalCard?: ProposalCard | null;
   /**
    * The project of packages an entry of this server goes with: the hub's copy of its owner's record
    * at the moment of the offer, and what the hub read from its lock. Only such an entry has it.
    */
   project?: EntryProjectView;
+  /** The asker's tiles taken from it, by their record of their source; left out for none. */
+  onBoard?: TakenTile[];
+}
+
+/** A tile of the asker's board taken from an entry, a starter or an idea, by its record. */
+export interface TakenTile {
+  widget: string;
+  /** The tile's title now. */
+  title: string;
+  /** The version it has; null for a starter. */
+  version: number | null;
+  /** Its source has a newer version (a starter: its page or scripts changed) that it can be updated to. */
+  newer: boolean;
 }
 
 /**
@@ -3747,8 +4236,18 @@ export interface LibraryProblem {
   messageSaid?: Said;
 }
 
+/** One warning about a copy: like a fault, but it stops nothing. */
+export interface LibraryWarning {
+  file: string;
+  line: number | null;
+  reason: 'cover_field' | 'cover_size';
+  message: string;
+  /** The code of `message`. */
+  messageSaid?: Said;
+}
+
 /**
- * `GET /api/library/prepared/:widget`: what the offer dialog shows,
+ * `GET /api/library/prepared/:widget`: what the tile's Share dialog shows,
  * exactly what an offer would make into an entry. `shown` is the hash the offer sends back.
  */
 export interface PreparedOffer {
@@ -3766,12 +4265,54 @@ export interface PreparedOffer {
   /** SHA-256 of all of the above that an entry is made of, lower-case hex. */
   shown: string;
   problems: LibraryProblem[];
+  /** What the copy is told about its cover (a field outside t-detail, a large default size): warnings, which stop no offer. */
+  warnings?: LibraryWarning[];
   /** The preview document of this copy, sealed for its owner and this session. */
   preview: string;
+  /** When the runner uploaded this copy: when the builder last changed it. */
+  preparedAt: string;
   /** The owner's entry of this widget, which an offer gives its next version; null for a first offer. */
-  entry: string | null;
+  entry: OwnEntryState | null;
+  /** What this copy changes against the entry's version now, in facts; null for a first offer or the same copy. */
+  changes: CopyChanges | null;
+  /**
+   * When the tile itself (widgets/<name>/) last changed, by the workspace's history; null when that
+   * is not known. Later than `preparedAt`: the copy is older than the tile.
+   */
+  tileChangedAt: string | null;
   /** The project of packages that goes with it, from the owner's record now; null for none. */
   project: EntryProjectView | null;
+}
+
+/** What a new copy of a tile changes against the version offered last, as the Share dialog says it. */
+export interface CopyChanges {
+  /** The version it is compared with. */
+  since: number;
+  page: boolean;
+  scripts: TileUpdateScript[];
+  secretsAdded: string[];
+  secretsRemoved: string[];
+  hostsAdded: string[];
+  /** It keeps its data in another form: from which version to which. */
+  dataVersion: { from: number; to: number } | null;
+  /** Its title or description. */
+  card: boolean;
+  /** Its example data. */
+  example: boolean;
+}
+
+/**
+ * The owner's entry of a widget, as the tile's Share dialog needs it: its version and when it was
+ * offered, whether it is exactly the prepared copy (`same`), and whether an administrator removed it.
+ * Also in the 404 `not_prepared` of `GET /api/library/prepared/:widget`, there with `same` false
+ * and beside the tile's `tileChangedAt` (PreparedOffer).
+ */
+export interface OwnEntryState {
+  id: string;
+  version: number;
+  offeredAt: string;
+  same: boolean;
+  removed: boolean;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */
@@ -3815,14 +4356,64 @@ export interface TakeChangedResponse {
   entry: LibraryEntryFull | null;
 }
 
+/** What an update changes of a script, by its name. */
+export interface TileUpdateScript {
+  path: string;
+  kind: 'refresh' | 'connect' | 'job';
+  change: 'added' | 'changed' | 'removed';
+}
+
 /**
- * The consent before a person's own entry is made into an idea
- * of the product's gallery, and its version, which the page sends and the hub records with the
- * contribution, as an offer's consent is recorded. A change of the text is a new version.
+ * `GET /api/library/updates/:widget`: what an update of a taken tile changes, for the person to read
+ * before their yes. Everything of the source is text, shown as text. The refusals: 404 `no_source`
+ * (the tile has no record of its source), 410 `source_gone` (the source was withdrawn, removed or
+ * hidden, or is not listed now), 409 `nothing_newer`, `needs_workspace` (a board on the hub),
+ * `workspace_offline`, `take_pending`, 422 `refused` with the runner's sentence.
  */
-export const GALLERY_CONSENT_VERSION = '5';
-export const GALLERY_CONSENT_TEXT =
-  "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.";
+export interface TileUpdate {
+  widget: string;
+  /** The tile's title now. */
+  title: string;
+  /** The source: an entry of this server, a starter, an idea of a gallery. */
+  kind: 'entry' | 'starter' | 'idea';
+  /** The version the tile has, and the one it gets; null for a starter. */
+  from: number | null;
+  to: number | null;
+  /** The source as the gallery shows it now: its title, description, who it is by, and its gallery. */
+  source: LibraryEntry;
+  /** The page changes. */
+  page: boolean;
+  scripts: TileUpdateScript[];
+  /** Another's script comes or changes with it: the yes is sent with `"script": "seen"`, once the dialog showed them. */
+  scriptFiles: LibraryFile[];
+  /** The secrets it newly asks for, and those it no longer asks for. */
+  secretsAdded: string[];
+  secretsRemoved: string[];
+  /** The hosts its scripts newly name. */
+  hostsAdded: string[];
+  /** A project of packages it newly sets up, or changes in the workspace: the yes names its `digest`. */
+  project: { change: 'added' | 'changed'; view: EntryProjectView } | null;
+  /** It keeps its data in another form: the version it has and the one it gets. */
+  dataVersion: { from: number; to: number } | null;
+  /** The tile's files are no longer the ones taken: the update replaces those changes. */
+  edited: boolean;
+  /** What the yes names: the files of the version shown, and the tile's files as they were shown. */
+  hash: string;
+  base: string;
+}
+
+/**
+ * `POST /api/library/updates/:widget`. 202 `{ "trigger" }` as a take; the outcome is a trigger of
+ * type `library-update`. 409 `changed` when the version shown is not the newest any more, or the
+ * tile changed since: the page shows the update again.
+ */
+export interface TileUpdateRequest {
+  hash: string;
+  base: string;
+  script?: 'seen';
+  project?: string;
+}
+
 /**
  * The address of the product's gallery repository, where a contribution is proposed as a change.
  * Empty would mean that it has no public address, which the page
@@ -3874,9 +4465,9 @@ export interface ContributionStanding {
 
 /**
  * The consent before a person's own entry is proposed to the product's gallery through this
- * server's account there, and its version: besides what the consent above says, that the server's
- * administrator looks at it first, that it is proposed publicly, and that the person's handle is
- * named with it. A change of the text is a new version.
+ * server's account there, and its version: the licence, that the server's administrator looks at it
+ * first, that it is proposed publicly, and that the person's handle is named with it. A change of the
+ * text is a new version.
  */
 export const GALLERY_PROPOSAL_CONSENT_VERSION = '6';
 export const GALLERY_PROPOSAL_CONSENT_TEXT =
@@ -3923,34 +4514,16 @@ export interface ContributionProject {
 
 /**
  * 201 of `POST /api/library/:id/contribution`: the idea's folder as a gallery holds it, file by
- * file. On a server without an account at the gallery's host (`zip`) also as one download, which
- * the person takes to the gallery's repository; on one with it (`propose`) the person proposes it
- * next, with the hash of what they saw (`POST /api/library/:id/proposal`).
+ * file, which the person proposes next with the hash of what was made (`POST /api/library/:id/proposal`).
  */
-export type ContributionResponse =
-  | {
-      kind: 'zip';
-      name: string;
-      /** Every file of the folder `tiles/<name>/`, as it is in the download. */
-      files: LibraryFile[];
-      /** The project of packages the tile names, null for none; its files go into the download as `projects/<name>/<file>`. */
-      project: ContributionProject | null;
-      /** A stored (uncompressed) zip of `tiles/<name>/<file>` for each file above, and of the project's files, base64. */
-      zip: string;
-      /** SHA-256 of the zip, hex. */
-      hash: string;
-      /** Where it goes: GALLERY_REPOSITORY_URL, empty while it has none. */
-      repository: string;
-    }
-  | {
-      kind: 'propose';
-      name: string;
-      files: LibraryFile[];
-      /** The project of packages the tile names, null for none. */
-      project: ContributionProject | null;
-      /** The hash of the files and the project's files (proposalHash), which the proposal names. */
-      hash: string;
-    };
+export interface ContributionResponse {
+  name: string;
+  files: LibraryFile[];
+  /** The project of packages the tile names, null for none. */
+  project: ContributionProject | null;
+  /** The hash of the files and the project's files (proposalHash), which the proposal names. */
+  hash: string;
+}
 
 /** `POST /api/library/:id/proposal`: what the person typed, as for the contribution, and the hash of the files they saw. */
 export interface ProposalRequest extends ContributionRequest {
@@ -3995,6 +4568,27 @@ export interface ProposalView {
   reason: string | null;
   /** Why it failed the check when it was to be sent. */
   problems: LibraryProblem[];
+  /** The version of the entry it was made of. */
+  entryVersion: number;
+  /** While it waits after a send failed because the gallery has this version of the idea already (or a higher one): that version; else null. */
+  galleryHas: number | null;
+}
+
+/**
+ * What a new proposal of one's own entry starts from (`proposalCard` of the entry; null before its
+ * first): the last proposal's card, the idea's name, and the version the hub takes for it now (one
+ * above the highest the gallery took or had, or that of a proposal the gallery did not take yet). A
+ * proposal with another version is 409 `version`; once the gallery took the idea, one with another
+ * name is 409 `name_fixed`.
+ */
+export interface ProposalCard {
+  name: string;
+  /** The gallery took the idea under `name`: it keeps it. */
+  nameFixed: boolean;
+  version: number;
+  credit: string | null;
+  en: { title: string; description: string };
+  de: { title: string; description: string } | null;
 }
 
 /** A proposal as the administrators' list shows it. */

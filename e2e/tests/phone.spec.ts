@@ -9,7 +9,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -53,8 +53,7 @@ async function phone(world: World, viewport = PHONES[0]!, onRun?: (run: Trigger 
   expect((await user.page.request.fetch('/api/agents/active', { method: 'PUT', headers: { origin }, data: { agent: 'claude' } })).status()).toBe(200);
   await user.page.goto('/');
   await expect(user.page.locator('.conn')).toHaveAttribute('data-connection', 'live');
-  await expect(user.page.locator('.unpublished')).toBeVisible();
-  await expect(user.page.locator('.problems-button')).toBeVisible();
+  await expect(user.page.locator('.notices-button')).toBeVisible();
   return user;
 }
 
@@ -95,9 +94,9 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
   for (const size of PHONES) {
     await page.setViewportSize(size);
     await page.goto('/');
-    await expect(page.locator('.unpublished')).toBeVisible();
+    await expect(page.locator('.notices-button')).toBeVisible();
     expect(await sideways(page), `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
-    for (const selector of ['.unpublished', '.shared-link', '.chat-button', '.problems-button', '.account-button']) {
+    for (const selector of ['.chat-button', '.notices-button', '.account-button']) {
       const b = await box(page.locator(selector));
       expect(b.x, `${selector} at ${size.width}`).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, `${selector} at ${size.width}`).toBeLessThanOrEqual(size.width);
@@ -108,9 +107,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     expect(title.width, `title at ${size.width}`).toBeGreaterThan(200);
     const account = await box(page.locator('.account-button'));
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
-    // A button whose words are hidden keeps its name.
-    await expect(page.getByRole('link', { name: /^Shared with me/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^\d+ problems?$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Notices: a problem' })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
     const menu = page.getByRole('menu', { name: 'Account' });
@@ -140,7 +137,7 @@ test('a tile\'s title keeps its room, its buttons take a finger, and its menu op
     // narrower: 36 pixels up to 300 pixels of tile, less up to 200 (styles.css), and always inside it.
     const t = await box(tile);
     const least = t.width > 300 ? 44 : t.width > 200 ? 36 : 16;
-    for (const button of await tile.locator('.tile-bar button, .tile-bar a').all()) {
+    for (const button of await tile.locator('.tile-bar :is(button, a):visible').all()) {
       const area = await tapArea(button);
       expect(area.height, `a tile's button at ${size.width}`).toBeGreaterThanOrEqual(44);
       expect(area.width, `a tile's button at ${size.width}, in a tile ${t.width} wide`).toBeGreaterThanOrEqual(least);
@@ -153,7 +150,7 @@ test('a tile\'s title keeps its room, its buttons take a finger, and its menu op
     await page.setViewportSize(size);
     for (const each of await page.locator('[data-zone="pinned"].tile').all()) {
       const t = await box(each);
-      for (const button of await each.locator('.tile-bar button, .tile-bar a').all()) {
+      for (const button of await each.locator('.tile-bar :is(button, a):visible').all()) {
         const b = await box(button);
         expect(b.x + b.width, `${await each.getAttribute('data-widget')} at ${size.width}`).toBeLessThanOrEqual(t.x + t.width + 0.5);
       }
@@ -253,7 +250,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
 test('arranging with a finger: a swipe over the tiles scrolls the board, and a tile that is held moves', async ({ world, browserName }) => {
   test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
   const { page, runner } = await phone(world, { width: 844, height: 390 });
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMenu(page, 'Arrange');
   await expect(page.locator('.arrange-hint-touch')).toBeVisible();
   await expect(page.locator('.arrange-hint-pointer')).toBeHidden();
   const layer = page.locator('.arrange-layer[data-widget="echo"]');
@@ -374,7 +371,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
     await expect(dialog).toBeVisible();
     const d = await box(dialog);
     for (const name of ['opencode', 'antigravity']) {
-      const section = dialog.locator(`[data-agent="${name}"]`).getByTestId('separation');
+      const section = await agentChecks(dialog, name);
       await expect(section.locator('[data-state="not_built"]').first()).toBeVisible();
       await expect(section.getByTestId('separation-not-built')).toBeVisible();
       for (const part of await section.locator('.separation-point, .separation-not-built').all()) {
@@ -387,7 +384,7 @@ test('the agents panel with points not built yet, and one\'s own page that is of
         expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth), `a chip of ${name} at ${size.width}`).toBe(true);
       }
     }
-    const check = dialog.locator('[data-agent="claude"]').getByTestId('separation').getByRole('button', { name: 'Check' });
+    const check = (await agentChecks(dialog, 'claude')).getByRole('button', { name: 'Check' });
     await check.scrollIntoViewIfNeeded();
     await expectTappable(check, `Check at ${size.width}`);
     expect(await sideways(page), `the agents panel at ${size.width}x${size.height}`).toBeLessThanOrEqual(0);
@@ -490,7 +487,7 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     // Tried again while the board still grows (its tiles load): scrolled to the end of what there was, a tile is below it.
     await expect(async () => {
       await toEnd();
-      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .now-item')].map((el) => el.getBoundingClientRect().bottom)));
+      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.cell, .today')].map((el) => el.getBoundingClientRect().bottom)));
       expect(last, `the last tile at ${size.width}`).toBeLessThanOrEqual(await dockTop());
     }).toPass({ timeout: 5000 });
 
@@ -505,14 +502,14 @@ test('the First steps card keeps "Hide" inside its head, and every page ends bel
     const head = await box(card.getByRole('heading', { name: 'First steps' }));
     expect(head.x + head.width, `the card's title inside it at ${size.width}`).toBeLessThanOrEqual(hide.x + 0.5);
 
-    // The pages around the board too: their foot ends above the dock.
-    for (const to of ['/shared', '/gallery', '/widget/echo']) {
+    // The pages around the board too: what they show, and their foot when the server has one, ends above the dock.
+    for (const to of ['/shared', '/gallery']) {
       await page.goto(to);
-      await expect(page.locator('.page-foot')).toBeAttached();
+      await expect(page.locator('main')).toBeVisible();
       await expect(async () => {
         await toEnd();
-        const foot = await box(page.locator('.page-foot'));
-        expect(foot.y + foot.height, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
+        const end = await page.evaluate(() => Math.max(...[...document.querySelectorAll('main, .page-foot')].map((el) => el.getBoundingClientRect().bottom)));
+        expect(end, `${to} at ${size.width}`).toBeLessThanOrEqual(await dockTop());
       }).toPass({ timeout: 5000 });
     }
   }
@@ -588,8 +585,8 @@ test('the chat\'s focus ring goes around the composer, never on the field inside
   await page.setViewportSize(KEYBOARD);
   await input.focus();
   expect((await ring('.chat-input')).outline, 'no ring on the field').toBe(false);
-  const composer = await ring('.chat-composer');
-  expect(composer.outline || composer.shadow, 'a ring around the composer').toBe(true);
+  // The ring comes with the focus, which the resize for the keyboard can take a moment to settle.
+  await expect.poll(async () => ((c) => c.outline || c.shadow)(await ring('.chat-composer')), { message: 'a ring around the composer' }).toBe(true);
   await page.getByRole('button', { name: 'Back to the board' }).click();
 
   // A wide screen, by the keyboard.

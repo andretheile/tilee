@@ -44,7 +44,7 @@ type Answer = { started?: boolean; done?: boolean; run?: string; at?: string; ro
 const ask = (body: Record<string, unknown>, init: { as?: string; token?: string; headers?: Record<string, string> } = { token: 'alice' }) =>
   world.api<Answer>('POST', '/api/workspace/routines/run', { ...init, body: { widget: 'todo', by: 'refresh', ...body } });
 
-const keeper = { title: 'Run coach', prompt: 'Look at the newest run and tell me how it went.', schedule: { kind: 'daily', time: '07:00' }, widget: 'todo' };
+const keeper = { title: 'Run coach', prompt: 'Look at the newest run and tell me how it went.', schedule: { kind: 'daily', times: ['07:00'] }, widget: 'todo' };
 const create = (body: Record<string, unknown>, init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
   world.api<Routine & { error: { code: string } }>('POST', '/api/routines', { ...init, body: { ...keeper, ...body } });
 const patch = (id: string, body: Record<string, unknown>, init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
@@ -409,7 +409,7 @@ const boardFilesWithout = (widget: string) => {
 
 describe('what a script asks for does not push out what the person scheduled', () => {
   it('a scheduled routine that comes due while an asked-for run is going waits for its turn, its next time as always, and starts when that run ends', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     await create({ onEvent: true });
     clock = Date.parse('2026-11-25T10:04:00Z');
     const asked = await ask({ key: 'x' });
@@ -431,7 +431,7 @@ describe('what a script asks for does not push out what the person scheduled', (
   });
 
   it('waits at most 30 minutes, then is skipped as busy, with the reason it has today', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     await create({ onEvent: true });
     clock = Date.parse('2026-11-25T10:04:00Z');
     expect((await ask({})).status).toBe(202);
@@ -450,7 +450,7 @@ describe('what a script asks for does not push out what the person scheduled', (
   });
 
   it('while a routine waits for its turn, a script’s request is busy: what the person scheduled goes first', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     await create({ onEvent: true });
     // As after a restart of the hub: it waits, and the run that was in its way is gone.
     server().db.prepare('UPDATE routines SET waiting_since = ? WHERE id = ?').run(iso(clock), morning.id);
@@ -461,7 +461,7 @@ describe('what a script asks for does not push out what the person scheduled', (
   });
 
   it('a restart of the hub while a routine waits: it waits on, from the same time, and starts when the run in its way ends', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
     await create({ onEvent: true });
     clock = Date.parse('2026-11-25T10:04:00Z');
     const asked = await ask({});
@@ -494,7 +494,7 @@ describe('what a script asks for does not push out what the person scheduled', (
   });
 
   it('runs that widgets asked for take at most half of the account’s daily limit; the person’s routines keep the other half', async () => {
-    const evening = (await create({ title: 'Evening briefing', widget: null, schedule: { kind: 'daily', time: '18:00' } })).body;
+    const evening = (await create({ title: 'Evening briefing', widget: null, schedule: { kind: 'daily', times: ['18:00'] } })).body;
     const a = (await create({ onEvent: true })).body;
     const b = (await create({ title: 'Notes keeper', widget: 'notes', onEvent: true })).body;
     expect((await patch(a.id, { maxEventRuns: 24 })).status).toBe(200);
@@ -699,8 +699,8 @@ describe('a routine that waits for its turn', () => {
   });
 
   it('a start of any kind is its turn: a waiting routine run by hand, or whose run in the way belonged to a routine deleted meanwhile, runs once for one due time', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
-    const blocker = (await create({ title: 'Blocker', widget: null, schedule: { kind: 'daily', time: '10:04' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
+    const blocker = (await create({ title: 'Blocker', widget: null, schedule: { kind: 'daily', times: ['10:04'] } })).body;
     clock = Date.parse('2026-11-25T10:04:00Z');
     server().routines.tick();
     await flush();
@@ -735,8 +735,8 @@ describe('a routine that waits for its turn', () => {
   });
 
   it('when its 30 minutes are over it is skipped whatever is or is not in its way, also after a restart of the hub longer than that', async () => {
-    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', time: '10:05' } })).body;
-    const slow = (await create({ title: 'Slow one', widget: null, schedule: { kind: 'daily', time: '10:04' } })).body;
+    const morning = (await create({ title: 'Morning briefing', widget: null, schedule: { kind: 'daily', times: ['10:05'] } })).body;
+    const slow = (await create({ title: 'Slow one', widget: null, schedule: { kind: 'daily', times: ['10:04'] } })).body;
     clock = Date.parse('2026-11-25T10:04:00Z');
     server().routines.tick();
     await flush();

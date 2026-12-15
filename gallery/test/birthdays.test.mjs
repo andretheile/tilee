@@ -1,11 +1,12 @@
 // The birthdays starter: the next birthday and the age, with the awkward cases (the year end,
 // 29 February in common and leap years, a birthday without a year, the day itself and the day
-// after), the example as a person sees it, and adding, changing and deleting a birthday with the
-// keyboard alone, each change a board.update.
+// after), the example as a person sees it, its cover, and adding, changing and deleting a birthday
+// with the keyboard alone, each change a board.update.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -74,6 +75,80 @@ describe('the birthdays starter on a board', () => {
       assert.deepEqual(view.later, ['Dad', 'Ellie', 'Leo (godson)', 'Mrs Okafor', 'Uncle Frank']);
       assert.equal(view.noYear, 'Next door, flowers', 'no age without a year');
       assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('is today\'s birthday and the one after on its cover, with nothing to press, and follows the opened tile', async (t) => {
+    const html = renderStarter('birthdays', 'en');
+    const data = starterExample('birthdays', 'en', { today: TODAY, now: NOW });
+    const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
+    if (!board) return t.skip('no Chromium');
+    const cover = board.locator('cover');
+    try {
+      assert.equal(await cover.locator('#hero-name').textContent(), 'Maya');
+      assert.deepEqual(await cover.locator('#after .who .name').allTextContents(), ['Sam']);
+      assert.equal(await cover.locator('#lists').isVisible(), false);
+      assert.equal(await cover.getByRole('button', { name: 'Add a birthday' }).isVisible(), false);
+      assert.equal(await cover.locator('#hero-open').isDisabled(), true);
+      assert.equal(await cover.locator('button:not([disabled])').evaluateAll((buttons) => buttons.filter((b) => b.checkVisibility()).length), 0);
+      // Opened: the lists and adding, and not the cover's line.
+      const open = board.locator('open');
+      assert.equal(await open.locator('#after').isVisible(), false);
+      assert.equal(await open.locator('#lists').isVisible(), true);
+      // Someone added opened whose birthday is tomorrow comes onto the cover after today's.
+      await open.getByRole('button', { name: 'Add a birthday' }).click();
+      await open.getByLabel('Name').fill('Noor');
+      await open.getByLabel('Birthday', { exact: true }).fill('1990-11-28');
+      await open.getByRole('button', { name: 'Save' }).click();
+      await until(async () => JSON.stringify(await cover.locator('#after .who .name').allTextContents()) === '["Noor"]', { message: 'the cover follows' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says in Now who has a birthday today and tomorrow, each line for its own local day, in English and German', async (t) => {
+    const lastSaid = async (b) => {
+      await until(async () => (await b.log()).now.length > 0, { message: 'lines for Now' });
+      return (await b.log()).now.at(-1).lines;
+    };
+    for (const [lang, locale, texts] of [
+      ['en', 'en-GB', ['Maya turns 30 today', 'Sam turns 34 tomorrow', 'Sam turns 34 today']],
+      ['de', 'de-DE', ['Mia wird heute 30', 'Jonas wird morgen 34', 'Jonas wird heute 34']],
+    ]) {
+      const board = await openBoard({ w: { html: renderStarter('birthdays', lang), data: starterExample('birthdays', lang, { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } }, { locale });
+      if (!board) return t.skip('no Chromium');
+      try {
+        const lines = await lastSaid(board);
+        // Midnight in Berlin, the viewer's zone, is 23:00 UTC the day before.
+        assert.deepEqual(lines, [
+          { text: texts[0], from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
+          { text: texts[1], from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
+          { text: texts[2], from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        ]);
+        // As the board checks them.
+        assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+        assert.deepEqual(await board.problems(), []);
+      } finally {
+        await board.close();
+      }
+    }
+  });
+
+  it('says nothing in Now without birthdays, and a name too long or with control characters as one short line', async (t) => {
+    const long = 'Bartholomew-Maximilian Featherstonehaugh-Wolfeschlegelsteinhausen';
+    const board = await openBoard({ w: { html: renderStarter('birthdays', 'en'), data: { people: [{ id: 'a', name: `${long}\u0007`, date: '1990-11-28' }] }, view: 'cover' } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const [first] = (await board.log()).now.at(-1).lines;
+      assert.equal(Array.from(first.text).length, 80);
+      assert.ok(first.text.endsWith('…'));
+      assert.ok(!('error' in nowLinesOf([first], NOW.getTime())));
+      await board.frame('w').evaluate(() => board.setData({ people: [] }));
+      await until(async () => JSON.stringify((await board.log()).now.at(-1).lines) === '[]', { message: 'no lines' });
     } finally {
       await board.close();
     }

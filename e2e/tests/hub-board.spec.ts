@@ -6,7 +6,7 @@
 import type { BrowserContext } from '@playwright/test';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, test as base, uniqueHandle } from '../support/server.ts';
-import { boardHistory } from '../support/menu.ts';
+import { boardHistory, chooseInMenu } from '../support/menu.ts';
 
 const test = base.extend<object, { mail: MailHub }>({
   mail: [
@@ -49,7 +49,7 @@ test('a tile is removed from a board on the hub, and brought back from its histo
   await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
 
   // Off the board first, then removed from the tray, which asks.
-  await page.getByRole('button', { name: 'Arrange' }).click();
+  await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
   await page.locator('.arrange-layer[data-widget="todo"]').focus();
   await page.keyboard.press('Delete');

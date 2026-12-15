@@ -13,11 +13,9 @@ import {
   canShareWithEveryone,
   entriesFor,
   FILLER_WORDS,
-  galleryConsentText,
   galleryProjectConsentText,
   galleryProposalConsentText,
   gallerySource,
-  zipBytes,
   fixRequest,
   ideaMatches,
   ideasFor,
@@ -33,7 +31,7 @@ import {
 } from '../../shell/src/gallery.ts';
 import { setLanguage } from '../../shell/src/i18n/index.ts';
 import { wordsOf } from '../src/embed-api.ts';
-import { GALLERY_CONSENT_TEXT, GALLERY_PROJECT_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_TEXT, LIBRARY_CONSENT_TEXT, libraryStartFromLine, type GalleryIdea, type LibraryEntry } from '../src/shared/types.ts';
+import { GALLERY_PROJECT_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_TEXT, LIBRARY_CONSENT_TEXT, libraryStartFromLine, type GalleryIdea, type LibraryEntry } from '../src/shared/types.ts';
 
 afterEach(() => setLanguage('en'));
 
@@ -161,14 +159,9 @@ describe('ideas of galleries on the page', () => {
     expect(canShareWithEveryone({ mine: true, starter: false })).toBe(true);
     expect(canShareWithEveryone({ mine: false, starter: false })).toBe(false);
     expect(canShareWithEveryone({ mine: true, starter: false, gallery: { id: 'product', host: null } })).toBe(false);
-    expect(Array.from(zipBytes(Buffer.from([0, 1, 254, 255]).toString('base64')))).toEqual([0, 1, 254, 255]);
   });
 
-  it('the consent of a contribution is in English the hub’s text of its version, and in German the catalog’s', () => {
-    setLanguage('en');
-    expect(galleryConsentText()).toBe(GALLERY_CONSENT_TEXT);
-    setLanguage('de');
-    expect(galleryConsentText()).toMatch(/^Ich gebe /);
+  it('the consent of a proposal is in English the hub’s text of its version, and in German the catalog’s', () => {
     setLanguage('en');
     expect(galleryProposalConsentText()).toBe(GALLERY_PROPOSAL_CONSENT_TEXT);
     setLanguage('de');
@@ -207,7 +200,7 @@ describe('what the page writes for a builder', () => {
     setLanguage('en');
     expect(changeRequest('weather-2')).toBe('Change weather-2: ');
     expect(prepareRequest('echo')).toBe('Prepare my tile widgets/echo/ for the gallery.');
-    expect(fixRequest('echo')).toBe('Change the gallery copy offers/echo/ so that it can be offered: the offer dialog lists what is wrong with it.');
+    expect(fixRequest('echo')).toBe('Change the gallery copy offers/echo/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.');
     expect(libraryStartFromLine('tally')).toContain('widgets/tally/');
     setLanguage('de');
     expect(changeRequest('weather-2')).toBe('Ändere weather-2: ');

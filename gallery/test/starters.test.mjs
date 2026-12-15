@@ -1,17 +1,19 @@
 // What every starter must do, in both languages: its
 // file follows the rules for a widget's page; in a real browser, with the real SDK and the board's own themes, it
-// shows its example and no data at all, in light and dark, at its own size, at the smallest tile
-// and on a phone, without text cut off and without scrolling sideways, and without writing
+// shows its example and no data at all, in light and dark, as its cover at its own size, at the
+// smallest tile and on a phone, as one line with nothing to press in a frame at most 100 px high, and opened, without text cut off and without scrolling sideways, and without writing
 // anything; every control can be reached and seen with the keyboard; the German and the English
-// page have the same shape; and the page's words all come from strings.json.
+// page have the same shape; the page's words all come from strings.json; and the check of the
+// cover (a field outside t-detail, a default size over 4x4) has nothing to say about it.
 //
 //   node --test gallery/test/          (or: pnpm gallery:test)
 
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
-import { fileProblems, keyboardProblems, layoutProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
+import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
 import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens } from './harness.mjs';
+import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
 const DATA_CASES = (example) => [
@@ -21,6 +23,10 @@ const DATA_CASES = (example) => [
 ];
 
 after(closeBrowser);
+
+it('the check of the cover has no note for any starter', () => {
+  assert.deepEqual(starterNotes(), []);
+});
 
 const hex = (color) => {
   const n = parseInt(color.slice(1), 16);
@@ -71,6 +77,8 @@ for (const name of listStarters()) {
                 const type = await frame.evaluate(() => [getComputedStyle(document.body).fontSize, [...document.body.querySelectorAll('*')].filter((e) => getComputedStyle(e).fontVariantNumeric !== 'tabular-nums').length]);
                 assert.deepEqual(type, ['13px', 0], `${at}: the body's size, and elements without tabular figures`);
                 assert.deepEqual(await frame.evaluate(layoutProblemsInPage), [], `${at}: layout`);
+                // A frame at most 100 px high: one line, nothing to press.
+                if (size.height <= 100) assert.deepEqual(await frame.evaluate(oneLineProblemsInPage), [], `${at}: one line`);
               }
               assert.deepEqual(await board.problems(), [], `${sizeName}: errors`);
               assert.deepEqual(await board.writes(), [], `${sizeName}: it wrote without being asked`);
@@ -81,12 +89,12 @@ for (const name of listStarters()) {
         });
       }
 
-      it(`${lang}: every control can be reached with the Tab key, has a name and shows its focus`, async (t) => {
-        for (const data of [example, null]) {
-          const board = await openBoard({ w: { html, data, ...sizes.own } }, { locale: LOCALES[lang] });
+      it(`${lang}: every control can be reached with the Tab key, has a name and shows its focus, on the cover and opened`, async (t) => {
+        for (const [data, size] of [example, null].flatMap((data) => [sizes.own, sizes.opened].map((size) => [data, size]))) {
+          const board = await openBoard({ w: { html, data, ...size } }, { locale: LOCALES[lang] });
           if (!board) return t.skip('Playwright has no Chromium here');
           try {
-            assert.deepEqual(await keyboardProblems(board, 'w'), [], data ? 'with its example' : 'with no data');
+            assert.deepEqual(await keyboardProblems(board, 'w'), [], `${data ? 'with its example' : 'with no data'}, ${size.view}`);
             assert.deepEqual(await board.problems(), []);
           } finally {
             await board.close();

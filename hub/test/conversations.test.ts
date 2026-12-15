@@ -246,7 +246,7 @@ describe('run tokens', () => {
     expect((await withRun('PUT', '/api/now', token, { entries: [{ widget: 'todo', reason: 'Due today', until }] })).status).toBe(200);
     expect((await withRun('GET', '/api/now', token)).body.entries).toMatchObject([{ widget: 'todo', by: 'assistant' }]);
     expect((await withRun('DELETE', '/api/now/todo', token)).status).toBe(200);
-    const created = await withRun('POST', '/api/routines', token, { title: 'Morning', prompt: 'Check', schedule: { kind: 'daily', time: '07:00' } });
+    const created = await withRun('POST', '/api/routines', token, { title: 'Morning', prompt: 'Check', schedule: { kind: 'daily', times: ['07:00'] } });
     expect(created.status).toBe(201);
     expect((await withRun('GET', '/api/routines', token)).body.routines).toHaveLength(1);
     expect((await withRun('PATCH', `/api/routines/${created.body.id}`, token, { enabled: false })).status).toBe(200);

@@ -1,4 +1,4 @@
-// The "Who does what" starter with the real SDK: where the tile knows its
+// The "Shared to-dos" starter with the real SDK: where the tile knows its
 // people, a to-do is for one of them (by the tile's id for them, never a handle) or for anyone; each
 // person ticks with a mark of their own that holds the to-do's text as they saw it, and that counts
 // only while the text is still the same; an unnamed person cannot tick; the owner, named or not,
@@ -23,10 +23,10 @@ const DATA = {
     { id: 'w3', text: 'Clean the bathroom', for: 'pp_goneGGGGGGGGGGGGG', done: false },
   ],
 };
-const meta = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('li')].map((li) => `${li.querySelector('.text').textContent}|${li.querySelector('.meta')?.textContent ?? ''}`));
+const meta = (board, name) => board.frame(name).evaluate(() => [...document.querySelectorAll('#list li')].map((li) => `${li.querySelector('.text').textContent}|${li.querySelector('.meta')?.textContent ?? ''}`));
 const marks = (board) => board.shell(() => window.fakeShell.marks('starter'));
 
-describe('the "Who does what" starter', () => {
+describe('the "Shared to-dos" starter', () => {
   it('says in its widget.json that it is made to know its people, and only that', () => {
     const manifest = starterWidgetJson('who-does-what', 'en');
     assert.equal(manifest.people, true);

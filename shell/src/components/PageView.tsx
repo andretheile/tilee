@@ -14,7 +14,7 @@ import type {
   PageResponse,
   PageSettingsResponse,
   PageWidget,
-  PinnedEntry,
+  PinnedTile,
   QueryAnswer,
   QueryParam,
   SharesResponse,
@@ -30,7 +30,7 @@ import { ConnectionIndicator } from './Chrome.tsx';
 import { EmbedBody, EmbedNote } from './Embed.tsx';
 import { SiteBody, SiteOpenLink } from './Site.tsx';
 import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, EyeIcon, FlagIcon, LockIcon, PageIcon, ReloadIcon } from './icons.tsx';
-import { PageFoot } from './Foot.tsx';
+import { HelpMark, PageFoot } from './Foot.tsx';
 import { initials } from './people.ts';
 import { PlaceButton } from './Place.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
@@ -200,6 +200,7 @@ export function VisitorStatus({ loading, refused, retry, foot, children }: { loa
   return (
     <div className="public-page">
       <StandardBackdrop tokens={tokens} />
+      <HelpMark corner />
       <main className="public-status">
         {loading && <p className="status-text status-loading">{t('Loading…')}</p>}
         {children}
@@ -489,6 +490,7 @@ function PageHeader({ page, full, connection }: { page: PageResponse; full: bool
       </div>
       <div className="page-head-actions">
         <ConnectionIndicator connection={connection} />
+        <HelpMark />
         {action}
       </div>
     </header>
@@ -576,7 +578,7 @@ function ViewAsBar({ page }: { page: PageResponse }) {
 }
 
 interface CellProps {
-  entry: PinnedEntry;
+  entry: PinnedTile;
   order: number;
   widget: PageWidget | undefined;
   page: PageResponse;
@@ -646,6 +648,8 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
               name={entry.widget}
               dataKey={entry.widget}
               url={widget.url}
+              // A page has no way to open a tile: each shows the whole of itself in its place.
+              view="open"
               title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.id })}
               tokens={tokens}
               source={source}

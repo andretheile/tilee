@@ -97,6 +97,11 @@
     text-align: center; color: var(--board-muted);
   }
   .t-empty strong { color: var(--board-fg); font-weight: 600; }
+  /* In a frame of one line the empty title stays on that line and ends with an ellipsis. */
+  @media (max-height: 100px) {
+    .t-empty { grid-template-columns: minmax(0, 1fr); }
+    .t-empty strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
   .t-empty svg {
     width: 34px; height: 34px; fill: none; stroke: var(--board-accent);
     stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
@@ -106,7 +111,22 @@
     .t-button, .t-field { min-height: 44px; }
     .t-field { font-size: 16px; }
   }
+  /* The view the board shows the tile in: at rest its cover leaves out what is only for the opened
+     tile (t-detail); opened, the tile leaves out what only the cover says (t-cover). */
+  :root[data-view='cover'] .t-detail, :root[data-view='open'] .t-cover { display: none !important; }
+  /* A press on a free spot of the cover opens the tile: the pointer says so there. */
+  :root[data-view='cover'] body { cursor: pointer; }
+  :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
 }`;
+
+  /**
+   * The view the board shows this document in, from its address (`#view=cover` or `#view=open`), or
+   * null where the board says none: then neither class hides anything.
+   */
+  var VIEW = (function () {
+    var match = /^#view=(cover|open)$/.exec(window.location.hash);
+    return match ? match[1] : null;
+  })();
 
   var shell = window.parent;
   var shellOrigin = config.shellOrigin;
@@ -644,6 +664,61 @@
     return typeof url === 'string' ? url : null;
   }
 
+  // ------------------------------------------------------------ Now
+  // board.setNow: the tile says what is current, in up to three short lines with a time window, and
+  // the board shows those whose window is open in Now, under the tile's name, for the person looking.
+  // A call replaces the tile's lines; an empty list clears them. The board checks them (count,
+  // length, times) and refuses lines that are not lines; where it takes none (a page, a public link,
+  // a preview) the call resolves all the same.
+  /** @type {Map<number, { resolve: () => void, reject: (error: Error) => void, timer: number }>} */
+  var saying = new Map();
+
+  /** @param {unknown} time */
+  function timeText(time) {
+    return time instanceof Date ? (Number.isNaN(time.getTime()) ? 'Invalid Date' : time.toISOString()) : time;
+  }
+
+  /**
+   * @param {ReadonlyArray<BoardNowLine>} lines
+   * @returns {Promise<void>}
+   */
+  function setNow(lines) {
+    if (!Array.isArray(lines)) return Promise.reject(new TypeError('board.setNow expects a list of { text, from, until }; an empty list clears the lines'));
+    /** @type {Array<Record<string, unknown>>} */
+    var sent = lines.map(function (line) {
+      if (!line || typeof line !== 'object') return /** @type {Record<string, unknown>} */ ({ text: line });
+      /** @type {Record<string, unknown>} */
+      var copy = { text: line.text, until: timeText(line.until) };
+      if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
+      return copy;
+    });
+    return whenInitialized().then(function () {
+      return new Promise(function (resolve, reject) {
+        var id = nextId++;
+        var timer = window.setTimeout(function () {
+          saying.delete(id);
+          reject(new Error('board.setNow: the board did not answer'));
+        }, SET_DATA_TIMEOUT_MS);
+        saying.set(id, { resolve: function () { resolve(); }, reject: reject, timer: timer });
+        post({ type: 'board:now', id: id, lines: sent });
+      });
+    });
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== shell || event.origin !== shellOrigin) return;
+    var message = event.data;
+    if (!message || typeof message !== 'object' || message.type !== 'board:now-result') return;
+    var asked = saying.get(message.id);
+    if (!asked) return;
+    saying.delete(message.id);
+    window.clearTimeout(asked.timer);
+    if (message.ok) return asked.resolve();
+    var refused = /** @type {Error & { code?: string }} */ (new Error('board.setNow: ' + (message.error ? String(message.error) : 'the lines were not taken')));
+    refused.code = typeof message.code === 'string' ? message.code : 'now_failed';
+    asked.reject(refused);
+  });
+
   /** @type {BoardSdk} */
   var board = Object.freeze({
     get name() {
@@ -718,6 +793,7 @@
     clearMarks: function (key) {
       return mark('board.clearMarks', key, { clear: 'all' });
     },
+    setNow: setNow,
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
       if (typeof fn !== 'function') throw new TypeError('board.onTheme expects a function');
@@ -734,6 +810,8 @@
   base.textContent = BASE_CSS;
   var head = document.head || root;
   head.insertBefore(base, head.firstChild);
+  // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
+  if (VIEW) root.setAttribute('data-view', VIEW);
   applyTheme(state.theme);
 
   window.addEventListener('message', function (event) {
@@ -870,6 +948,51 @@
   }
   window.addEventListener('click', onLinkClick, true);
   window.addEventListener('auxclick', onLinkClick, true);
+
+  // A press on a free spot of the tile at rest (its cover view, whether or not the page marks
+  // t-cover or t-detail) asks the board to open the tile. A spot is free when it is
+  // nothing to use: no control, nothing marked `data-no-open`, and no element the page's scripts
+  // listen to for presses. Those listeners are told by the one place they all go through,
+  // addEventListener, which the base sees before the page's scripts run; a listener on the
+  // document or its body serves every spot, so it does not count, and its author marks what it
+  // handles. The board opens only what a person pressed, in a frame under their pointer.
+  if (VIEW === 'cover') {
+    /** Elements with a press listener of the page's own. @type {WeakSet<Element>} */
+    var pressable = new WeakSet();
+    /** @type {Record<string, true>} */
+    var PRESSES = { click: true, dblclick: true, mousedown: true, mouseup: true, pointerdown: true, pointerup: true, touchstart: true, touchend: true };
+    var listen = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (PRESSES[type] && this instanceof Element && this !== root && this !== document.body) pressable.add(this);
+      return listen.call(this, type, listener, options);
+    };
+    var TO_USE =
+      'a[href], area[href], button, input, select, textarea, label, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex], [onclick], [data-no-open], ' +
+      ['button', 'link', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'slider', 'spinbutton', 'textbox', 'searchbox', 'combobox', 'treeitem']
+        .map(function (role) {
+          return '[role="' + role + '"]';
+        })
+        .join(', ');
+    /** @param {Element} element */
+    var toUse = function (element) {
+      if (element.closest(TO_USE)) return true;
+      for (var at = /** @type {Element | null} */ (element); at && at !== root && at !== document.body; at = at.parentElement) {
+        var handlers = /** @type {HTMLElement} */ (at);
+        if (pressable.has(at) || typeof handlers.onclick === 'function' || typeof handlers.onmousedown === 'function' || typeof handlers.onpointerdown === 'function' || typeof handlers.ontouchstart === 'function') return true;
+      }
+      return false;
+    };
+    window.addEventListener('click', function (event) {
+      if (!event.isTrusted || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      var target = event.target instanceof Element ? event.target : null;
+      var selection = window.getSelection();
+      if (!target || toUse(target) || (selection && !selection.isCollapsed)) return;
+      // After the page's own listeners, which may take the press for themselves.
+      setTimeout(function () {
+        if (!event.defaultPrevented) post({ type: 'board:open' });
+      }, 0);
+    });
+  }
 
   // The widget tried to load or contact something the sandbox forbids (for example fetch).
   document.addEventListener('securitypolicyviolation', function (event) {

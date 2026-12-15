@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -58,6 +59,53 @@ describe('the warranties starter', () => {
 });
 
 describe('the warranties starter on a board', () => {
+  it('says in Now how many days are left to send something back, one line a day on the last 5 days, and clears them', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('warranties', 'en'), data: starterExample('warranties', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // The headphones go back by 1 December: a line for each of the next days, each for its own day.
+      // Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: 'Headphones: 4 days left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
+        { text: 'Headphones: 3 days left to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
+        { text: 'Headphones: 2 days left to send back', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Only under warranty: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ items: [{ id: 'a', name: 'Laptop', bought: '2026-01-10', warrantyMonths: 24 }] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      // One day left, and the last day.
+      await board.frame('w').evaluate(() => board.setData({ items: [{ id: 'a', name: 'Lamp', bought: '2026-11-14', returnDays: 14 }] }));
+      await until(async () => (await lastSaid()).length === 2, { message: 'two lines' });
+      assert.deepEqual(await lastSaid(), [
+        { text: 'Lamp: 1 day left to send back', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
+        { text: 'Lamp: last day to send back', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { items: [{ id: 'a', name: 'Kopfhörer', bought: '2026-11-15', returnDays: 14 }] };
+    const board = await openBoard({ w: { html: renderStarter('warranties', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), [
+        'Kopfhörer: noch 2 Tage zum Zurückschicken',
+        'Kopfhörer: noch 1 Tag zum Zurückschicken',
+        'Kopfhörer: heute letzter Tag zum Zurückschicken',
+      ]);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('lists open return windows, then warranties by their end, and folds the expired away (German example)', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('warranties', 'de'), data: starterExample('warranties', 'de', { today: TODAY, now: NOW }), width: 420, height: 800 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');

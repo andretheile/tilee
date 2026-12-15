@@ -118,16 +118,23 @@ function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
 }
 
 /**
- * `extraEnv` adds to the hub's settings; pages are on (PAGES) unless it says otherwise. The tests
+ * `extraEnv` adds to the hub's settings; pages are on (PAGES) unless it says otherwise. `oidc` is
+ * the providers of an OIDC_FILE the hub is given, such as a stand-in's (hub/test/oidc-stand-in.ts).
+ * The tests
  * play many browsers from one machine: the hub believes X-Forwarded-For from loopback, as it would
  * from its proxy, so that the helpers that sign in (server.ts) can each come from an address of
  * their own, under the limit of 30 sign-in attempts per address. A request
  * without the header is counted under 127.0.0.1.
  */
-export async function startServerHub(extraEnv: Record<string, string> = {}): Promise<{ hub: ServerHub; stop: () => Promise<void> }> {
+export async function startServerHub(extraEnv: Record<string, string> = {}, options: { oidc?: readonly object[] } = {}): Promise<{ hub: ServerHub; stop: () => Promise<void> }> {
   requireBuild();
   const temp = tempFolder('pa-e2e-server-');
   const dataDir = path.join(temp, 'data');
+  if (options.oidc) {
+    const file = path.join(temp, 'oidc.json');
+    fs.writeFileSync(file, JSON.stringify({ providers: options.oidc }), { mode: 0o600 });
+    extraEnv = { ...extraEnv, OIDC_FILE: file };
+  }
   // The tests make many accounts by invitation, each taking a place.
   const { hub, env, stop } = await spawnHub(temp, { MODE: 'server', DATA_DIR: dataDir, PAGES: 'on', TRUSTED_PROXIES: '127.0.0.1,::1', MAX_WORKSPACES: '1000', ...extraEnv });
   const admin = (...args: string[]): string => {

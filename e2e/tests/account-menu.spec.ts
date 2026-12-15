@@ -1,5 +1,6 @@
-// The account menu and the settings window. The menu is short: the way back when acting for a page
-// account, "Settings", "First steps", the help and "Sign out". "Settings" opens one window with
+// The bar's menu and the settings window. The menu holds the page's entries, the places (Gallery,
+// Shared with me, Help, First steps) and the person's: "Settings", the way back when acting for a
+// page account, "Sign out". "Settings" opens one window with
 // a list of every entry on the left, under the headings Board, Agent, Data, Sharing and Account, and
 // the chosen entry on the right. What the list holds for an ordinary person, an administrator, a
 // person acting for a page account and a board without pages; the search; the keys of the menu and
@@ -10,7 +11,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
-import { accountMenu, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
+import { accountMenu, noticeOf, openNotices, openSettings, settingsList, settingsWindow } from '../support/menu.ts';
 import { boardFiles, createAccount, expect, signIn, skipFirstVisit, test, uniqueHandle } from '../support/server.ts';
 
 /** Every heading of the window's list with the names of its entries, in the list's order. */
@@ -26,10 +27,10 @@ async function structure(page: Page): Promise<Record<string, string[]>> {
   });
 }
 
-/** The names of the open menu's entries, without a mark's words. */
+/** The names of the open menu's entries. */
 async function menuNames(page: Page): Promise<string[]> {
   const menu = await accountMenu(page);
-  return menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.querySelector('.menu-item-name') ?? item).textContent?.trim() ?? ''));
+  return menu.getByRole('menuitem').allTextContents();
 }
 
 /** The entries the list shows, by name. */
@@ -81,7 +82,7 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   const { page } = await world.user('menu-plain', { name: 'Ada Example' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Account: Ada Example' }).click();
-  expect(await menuNames(page)).toEqual(['Settings', 'First steps', 'Help', 'Sign out']);
+  expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
   expect(await structure(page)).toEqual(PERSON);
   const dialog = settingsWindow(page);
   await expect(page).toHaveURL(/\/settings$/);
@@ -93,8 +94,8 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   await expect(dialog).toHaveAccessibleName('Look');
   await expect(dialog.getByRole('heading', { level: 2, name: 'Look' })).toBeVisible();
   await expect(dialog.locator('.settings-main .dialog-lead')).not.toBeEmpty();
-  // The storage lines are under Data; the time zone shows its value.
-  await expect(settingsList(page).getByTestId('storage')).toBeVisible();
+  // The storage lines show under Data only near the limit; the time zone shows its value.
+  await expect(settingsList(page).getByTestId('storage')).toHaveCount(0);
   await expect(settingsList(page).getByRole('link', { name: /^Time zone/ }).locator('.settings-entry-value')).not.toBeEmpty();
   // Choosing another entry shows it on the right.
   await settingsList(page).getByRole('link', { name: 'Secrets' }).click();
@@ -114,22 +115,27 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Account' });
   const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
-  await expect(item('Settings')).toBeFocused();
+  // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
+  await expect(item('Arrange')).toBeDisabled();
+  await expect(item('Arrange')).toHaveAttribute('title', 'Your workspace is offline, so the board cannot be rearranged now');
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('First steps')).toBeFocused();
+  await expect(item('Shared with me')).toBeFocused();
   await page.keyboard.press('End');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('Settings')).toBeFocused();
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(item('Settings')).toBeFocused();
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+  await expect(account).toBeFocused();
   // Enter on Settings opens the window with the keyboard on the list's first entry.
-  await account.focus();
   await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await expect(item('Settings')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(settingsWindow(page)).toBeVisible();
@@ -263,23 +269,24 @@ test('an entry that leads out of the window carries the mark, closes the window 
   await expect(settingsWindow(page)).toHaveCount(0);
 });
 
-test('over the allowance, Settings in the menu and Database in the list carry a mark, to the eye and to a screen reader', async ({ world }) => {
+test('over the allowance, the notices say so and lead to Database; the menu and the list carry no mark', async ({ world }) => {
   const { page, runner } = await world.user('menu-over', { name: 'Ada Example' });
   await runner.connect();
   await page.goto('/');
-  let menu = await accountMenu(page);
-  await expect(menu.getByTestId('settings-mark')).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).not.toHaveAttribute('data-dot', 'problem');
 
   await runner.reportUsage({ files: Math.round(7.6 * 1024 ** 3), database: Math.round(0.7 * 1024 ** 3), limit: 8 * 1024 ** 3, over: true });
-  menu = await accountMenu(page);
-  await expect(menu.getByTestId('settings-mark')).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: /^Settings/ })).toHaveAccessibleName('Settings Needs your attention');
-  await openSettings(page);
-  const database = settingsList(page).getByRole('link', { name: /^Database/ });
-  await expect(database.getByTestId('mark-database')).toBeVisible();
-  await expect(database).toHaveAccessibleName('Database Needs your attention');
-  await expect(settingsList(page).getByTestId('workspace-usage')).toContainText('Over the allowance');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const menu = await accountMenu(page);
+  await expect(menu.getByRole('menuitem', { name: /^Settings/ })).toHaveAccessibleName('Settings');
+  await page.keyboard.press('Escape');
+  const over = noticeOf(await openNotices(page), 'storage-over');
+  await expect(over.locator('.notice-title')).toHaveText('Your workspace is over its allowance');
+  await over.getByRole('button', { name: 'Open Database' }).click();
+  await expect(settingsWindow(page)).toHaveAccessibleName('Database');
+  await expect(settingsWindow(page).getByTestId('allowance')).toBeFocused();
+  await expect(settingsList(page).getByRole('link', { name: /^Database/ })).toHaveAccessibleName('Database');
+  await expect(settingsList(page).getByTestId('workspace-usage')).toHaveAttribute('data-over', '');
 });
 
 test('an administrator with passkeys and a workspace of their own on offer: every entry, each opening with its name as the title', async ({ browser }) => {
@@ -292,8 +299,10 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       Board: ['Look'],
       Agent: ['Agent sign-in', 'Models and internet', 'Routines', 'Messages outside the board'],
       Data: ['Secrets', 'Database', 'Projects', 'Publishing', 'Workspace', 'Connectors'],
-      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles', 'Invitations', 'Accounts'],
+      Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
+      // The administrator's entries, under a heading of their own at the end.
+      Admin: ['Accounts', 'New accounts'],
     });
     const dialog = settingsWindow(page);
     for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {
@@ -307,7 +316,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
   }
 });
 
-test('acting for a page account: "Back to your own board" first and no first steps; its page, the download only, no passkeys', async ({ browser }) => {
+test('acting for a page account: "Back to your own board" before "Sign out" and no first steps; its page, the download only, no passkeys', async ({ browser }) => {
   const own = await ownHub(browser, { PASSKEYS: 'on' }, 'pia', 'Pia Example');
   try {
     const { page, url } = own;
@@ -317,7 +326,7 @@ test('acting for a page account: "Back to your own board" first and no first ste
     expect((await page.request.post('/api/session/act-as', { headers, data: { handle } })).status()).toBe(200);
     await page.goto('/');
     await page.getByRole('button', { name: /Account: Chess Club, a page account/ }).click();
-    expect(await menuNames(page)).toEqual(['Back to your own board', 'Settings', 'Help', 'Sign out']);
+    expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
       // A connector is a person's own: none while acting for a page account.
@@ -405,7 +414,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect((await page.request.put('/api/me', { headers: { origin: server.url, 'content-type': 'application/json' }, data: { language: 'de' } })).status()).toBe(200);
   await page.goto('/');
   await page.getByRole('button', { name: de['Account: {name}'].replace('{name}', 'Greta Beispiel') }).click();
-  expect(await menuNames(page)).toEqual([de.Settings, de['First steps'], de.Help, de['Sign out']]);
+  expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
   expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards']);

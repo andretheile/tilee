@@ -18,20 +18,33 @@ import { checkGalleryFolder, galleryTask, IDEA_STEP_BUDGET, indexEntryOf, indexT
 import { GalleryHub } from '../src/galleries.ts';
 import { galleryId, type GallerySetting } from '../src/gallery-settings.ts';
 import { checkPage, pageProblems, scanTags } from '../src/page-rules.ts';
-import { GALLERY_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { BusyError, type HubWorkers } from '../src/workers.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
+import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
 let standIn: GalleryStandIn | null = null;
+let host: GitHubStandIn | null = null;
 afterEach(async () => {
   await world?.close();
   world = null;
   await standIn?.close();
   standIn = null;
+  await host?.close();
+  host = null;
 });
+
+/** A hub with an account at the gallery's host (a stand-in), where a tile is shared with everyone, and alice. */
+async function sharingWorld(): Promise<World> {
+  const account = await standInAccount();
+  host = account.host;
+  world = await createWorld({ config: { galleryAccount: account.galleryAccount } });
+  world.addUser('alice');
+  return world;
+}
 afterAll(removeTempDirs);
 
 const PAGE = (extra = '') =>
@@ -146,8 +159,7 @@ describe('a page check in linear time, a budget, and a judgment that fails alone
   });
 
   it('a contribution of a page of 256 KB of `<b` is made without ending a worker', async () => {
-    world = await createWorld({});
-    world.addUser('alice');
+    world = await sharingWorld();
     const files = [
       { path: 'index.html', content: B_PAGE },
       { path: 'widget.json', content: `${JSON.stringify({ version: 1, title: 'Slow', size: { w: 4, h: 3 } }, null, 2)}\n` },
@@ -157,7 +169,7 @@ describe('a page check in linear time, a budget, and a judgment that fails alone
     const shown = await world.api<PreparedOffer>('GET', '/api/library/prepared/slow', { as: 'alice' });
     const entry = (await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'slow', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } })).body;
     const started = Date.now();
-    const made = await world.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { consent: GALLERY_CONSENT_VERSION, name: 'slow', credit: null, version: 1, entryVersion: entry.version, en: { title: 'Slow', description: 'A long page.' } } });
+    const made = await world.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { consent: GALLERY_PROPOSAL_CONSENT_VERSION, name: 'slow', credit: null, version: 1, entryVersion: entry.version, en: { title: 'Slow', description: 'A long page.' } } });
     expect(made.status, made.text).toBe(201);
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(world.log.filter((l) => l.startsWith('workers.timeout'))).toEqual([]);
@@ -398,8 +410,7 @@ describe('what a shared page loads from elsewhere names an exact version and car
   });
 
   it('a contribution of a page with an unpinned script is refused with that fault, in words for the builder', async () => {
-    world = await createWorld({});
-    world.addUser('alice');
+    world = await sharingWorld();
     const page = PAGE('<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@latest"></script>');
     const files = [
       { path: 'index.html', content: page },
@@ -411,7 +422,7 @@ describe('what a shared page loads from elsewhere names an exact version and car
     // The library of the hub takes it as it is.
     expect(shown.body.problems).toEqual([]);
     const entry = (await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'confetti', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } })).body;
-    const made = await world.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { consent: GALLERY_CONSENT_VERSION, name: 'confetti', credit: null, version: 1, entryVersion: entry.version, en: { title: 'Confetti', description: 'Confetti.' } } });
+    const made = await world.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { consent: GALLERY_PROPOSAL_CONSENT_VERSION, name: 'confetti', credit: null, version: 1, entryVersion: entry.version, en: { title: 'Confetti', description: 'Confetti.' } } });
     expect(made.status).toBe(422);
     expect(made.body.problems.map((p: { messageSaid?: { code: string } }) => p.messageSaid?.code)).toEqual(['gallery.problem.page.unpinned']);
   });
@@ -435,8 +446,7 @@ describe('the lease ends a round, and a contribution names the version seen', ()
   });
 
   it('a contribution made for a version of the entry that is no longer the current one is refused', async () => {
-    world = await createWorld({});
-    world.addUser('alice');
+    world = await sharingWorld();
     const files = [
       { path: 'index.html', content: PAGE() },
       { path: 'widget.json', content: `${JSON.stringify({ version: 1, title: 'Tally', size: { w: 4, h: 3 } }, null, 2)}\n` },
@@ -450,7 +460,7 @@ describe('the lease ends a round, and a contribution names the version seen', ()
     expect((await world.api('PUT', '/api/workspace/offers/tally', { token: 'alice', body: { commit: 'abc1235', files: files.map((f) => (f.path === 'example.json' ? { ...f, content: '{ "n": 2 }\n' } : f)), hash: 'b'.repeat(64) } })).status).toBe(200);
     const shownAgain = await world.api<PreparedOffer>('GET', '/api/library/prepared/tally', { as: 'alice' });
     expect((await world.api('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shownAgain.body.shown } })).status).toBe(201);
-    const body = { consent: GALLERY_CONSENT_VERSION, name: 'tally', credit: null, version: 1, en: { title: 'Tally', description: 'Counts.' } };
+    const body = { consent: GALLERY_PROPOSAL_CONSENT_VERSION, name: 'tally', credit: null, version: 1, en: { title: 'Tally', description: 'Counts.' } };
     const stale = await world.api('POST', `/api/library/${first.id}/contribution`, { as: 'alice', body: { ...body, entryVersion: 1 } });
     expect(stale.status).toBe(409);
     expect(stale.body).toMatchObject({ error: { code: 'changed' }, entry: { id: first.id, version: 2 } });

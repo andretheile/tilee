@@ -10,7 +10,8 @@
     padding: var(--board-gap, 16px);
   }
 
-  /* What is left this month, large; how much a day; whether spending keeps pace. */
+  /* What is left this month, large; how much a day; whether spending keeps pace. The cover is the
+     figure and the pace; the day's share, the categories, the expenses and the forms are the opened tile's. */
   .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
   .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .of { color: var(--board-muted); }
@@ -84,9 +85,9 @@
 <body>
 <header class="top" id="top">
   <div class="total"><span class="amount" id="amount">–</span><span class="of" id="of"></span></div>
-  <div class="line"><span id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
+  <div class="line"><span class="t-detail" id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
 </header>
-<div class="scroll t-fade" id="scroll">
+<div class="scroll t-fade t-detail" id="scroll">
   <ul id="cats" aria-label="{{t.categories}}"></ul>
   <h3 class="t-label" id="recent-title">{{t.recent}}</h3>
   <ul class="recent" id="recent" aria-labelledby="recent-title"></ul>
@@ -95,14 +96,14 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="add t-button" id="empty-add" type="button">{{t.addCategory}}</button>
+  <button class="add t-button t-detail" id="empty-add" type="button">{{t.addCategory}}</button>
 </div>
-<div class="foot" id="foot">
+<div class="foot t-detail" id="foot">
   <button class="add t-button" id="add" type="button">{{t.addExpense}}</button>
   <button class="link t-button" id="add-category" type="button">{{t.addCategory}}</button>
 </div>
 
-<form class="sheet" id="expense-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="expense-sheet" hidden autocomplete="off" novalidate>
   <h2 id="expense-title"></h2>
   <div class="pair">
     <label class="field"><span>{{t.fieldAmount}}</span><input class="t-field" id="e-amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
@@ -118,7 +119,7 @@
   </div>
 </form>
 
-<form class="sheet" id="category-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="category-sheet" hidden autocomplete="off" novalidate>
   <h2 id="category-title"></h2>
   <div class="pair">
     <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="c-name" maxlength="30" required placeholder="{{t.fieldNameExample}}"></label>
@@ -145,6 +146,9 @@
   // - The pace: spending evenly, by the end of today the month would have used budget x day / days
   //   in the month; the difference to what was spent is "under" or "over plan".
   // - An expense whose category is gone still counts, as "Other".
+  // - Now, above the board, says "Groceries ahead of pace: 80% spent on day 12" for a category that
+  //   has spent at least 20 points more of its limit than of the month, "… over budget" past its
+  //   limit, for the day it was worked out (board.setNow): one line, the category furthest ahead.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const RECENT = 8;          // expenses listed under the categories
   const $ = (id) => document.getElementById(id);
@@ -268,6 +272,7 @@
     for (const id of ['top', 'scroll', 'foot']) $(id).hidden = empty || !loaded;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('empty-add').hidden = board.readOnly === true;
+    if (loaded) sayNow(s, day);
     if (empty || !loaded) return;
     document.body.classList.toggle('over', s.left < 0);
     $('amount').textContent = s.left >= 0 ? euros(s.left, Math.floor) : euros(-s.left, Math.ceil);
@@ -285,6 +290,32 @@
     $('recent').replaceChildren(...recent.map(expenseRow));
     $('recent-title').hidden = recent.length === 0;
     focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
+  }
+
+  // ------------------------------------------------------------ Now
+  // The line for Now, true for the day it was worked out on: the board shows it until that day
+  // ends, also when nobody opens this tile. Plain text of at most 80 characters.
+  const LINE_MAX = 80;
+  const AHEAD_POINTS = 0.2;   // ahead of pace: this much more of the limit spent than of the month gone
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(s, day) {
+    const gone = Number(day.slice(8, 10)) / daysInMonth(day);
+    const percent = (n) => new Intl.NumberFormat(T.locale, { style: 'percent', maximumFractionDigits: 0 }).format(n);
+    const lines = s.categories
+      .filter((c) => c.limit > 0 && c.spent / c.limit >= gone + AHEAD_POINTS)
+      .sort((a, b) => b.spent / b.limit - a.spent / a.limit)
+      .slice(0, 1)
+      .map((c) => ({
+        text: plainLine(c.over ? fill(T.nowOver, { name: c.name, amount: euros(c.spent - c.limit, Math.ceil) }) : fill(T.nowAhead, { name: c.name, percent: percent(Math.floor((c.spent / c.limit) * 100) / 100), day: Number(day.slice(8, 10)) })),
+        from: localDay(day),
+        until: localDay(day, 1),
+      }));
+    board.setNow(lines).catch(() => {});
   }
 
   // ------------------------------------------------------------ the forms

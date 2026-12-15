@@ -9,6 +9,7 @@
 // 5 failures in 15 minutes per login (a handle, or an address in the form that finds its account) and address.
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
+import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -22,10 +23,14 @@ import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
+import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
+import { registerIdentityRoutes } from './identities-api.ts';
+import { clearConfirmCookie, clearPendingCookie, confirmCookie, pendingIdentity } from './identities.ts';
 import { insertCreateJob } from './provisioning.ts';
 import {
   hashPassword,
+  hashSecret,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   verifyPassword,
@@ -34,6 +39,7 @@ import { checkDisplayName } from './shared/names.ts';
 import {
   isLanguage,
   type AccountSettingsResponse,
+  type ConfirmReturn,
   type LinkInfo,
   type MeResponse,
   type StorageResponse,
@@ -76,7 +82,8 @@ export const displayNameSchema = z
 const acceptSchema = z.object({
   handle: z.string({ error: 'handle is required' }).max(200),
   name: displayNameSchema,
-  password,
+  // Left out only with a sign-in through a provider that waits for this invitation (identities.ts).
+  password: password.optional(),
   // The language the invitation's page was in; checked below for its own code.
   language: z.unknown().optional(),
   // The acceptance of the terms of use, the hash of the text the page
@@ -103,15 +110,31 @@ const invalidLanguage = (c: Context) => apiError(c, 400, 'invalid_language', 'la
 
 /**
  * The password of the person behind the session, asked again before something that cannot be undone
- * (deleting an account, a workspace token), under the limits of a sign-in: 30 attempts in 15 minutes
- * per client address, 5 failures per person and address, two hashes at once. Null when it is right;
- * otherwise the refusal to send.
+ * or that adds a way in (deleting an account, a workspace token, a connector, a new address, a
+ * passkey, a sign-in through a provider), under the limits of a sign-in: 30 attempts in 15 minutes
+ * per client address, 5 failures per person and address, two hashes at once. Every path that asks
+ * for the password again asks through this. Null when it is right; otherwise the refusal to send.
+ *
+ * A person without a password (made through a provider) has none to give: the request passes when
+ * the session confirmed through the person's provider within five minutes for `place` (the key of
+ * CONFIRM_RETURNS whose page asks), in this browser, which carries the confirmation's cookie; that
+ * confirmation is used up by it, and its cookie ends with this answer (identities.ts,
+ * Confirmations). Otherwise, and whatever password it sends, 401 `confirmation_required`, and a
+ * confirmation that waits stays.
  */
-export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown): Promise<Response | null> {
+export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPassword: unknown, place: ConfirmReturn): Promise<Response | null> {
   const server = ctx.server;
   if (!server) return apiError(c, 404, 'not_found', 'server mode only');
   const retryAfter = (ms: number) => c.header('Retry-After', String(Math.max(1, Math.ceil(ms / 1000))));
   const actorId = c.get('actor') || c.get('user');
+  if (server.accounts.person(actorId) && !server.accounts.hasPassword(actorId)) {
+    const session = c.get('session');
+    if (session !== undefined && server.identities?.confirmations.take(session, actorId, place, confirmCookie(c, ctx.config))) {
+      clearConfirmCookie(c, ctx.config);
+      return null;
+    }
+    return apiError(c, 401, 'confirmation_required', 'this account has no password: confirm that it is you by signing in with the service you use for it, then try again');
+  }
   if (typeof rawPassword !== 'string' || rawPassword.length === 0 || rawPassword.length > PASSWORD_MAX_LENGTH) {
     return apiError(c, 400, 'password_required', 'enter your current password to continue');
   }
@@ -164,6 +187,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       body.onboarding = ctx.server.onboarding.state(user.id);
       // The address of the person who signed in, as typed; a page account has none.
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
+      // The person who signed in confirms through a provider instead of a password.
+      if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
+      // The builder is the person's who signed in, also while the session acts for a page account.
+      if (!ctx.server.accounts.hasBuilder(actor || user.id)) body.noBuilder = true;
       // How this account's workspace runs (`hub`, `provisioned`, or `byo`).
       body.workspaceMode = user.workspaceMode;
       // Whether the person who signed in is to be told of the terms; theirs,
@@ -282,8 +309,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // An address finds the account whose confirmed address it is.
     const named = login.includes('@') ? server.accounts.userByAddress(lookup ?? '') : normalizeHandle(login);
-    // An account being deleted is answered as one that does not exist.
-    const user = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
+    // An account being deleted is answered as one that does not exist, and so is one without a
+    // password (`''`), which signs in only through an identity provider.
+    const found = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
+    const user = found && found.password !== '' ? found : null;
     // An unknown login costs the same time and gives the same answer as a wrong password.
     const checked = await server.passwordChecks.run(async () => verifyPassword(body.password, user?.password ?? (await server.accounts.unknownUserHash())));
     if (checked.busy) return busy(c);
@@ -301,8 +330,12 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.delete('/api/session', (c) => {
     const id = sessionCookie(c, config);
-    if (id) server.accounts.deleteSession(id);
+    if (id) {
+      server.accounts.deleteSession(id);
+      server.identities?.confirmations.forgetSession(hashSecret(id));
+    }
     clearSessionCookie(c, config);
+    if (server.identities) clearConfirmCookie(c, config);
     // The streams of this session end at once; a page whose session
     // is gone gets 401 when it reconnects and shows the sign-in page. The person's other sessions,
     // on other devices, are not signed out, so their streams go on.
@@ -343,6 +376,11 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (config.mail) return apiError(c, 409, 'address_required', 'this server registers with an e-mail address and its code: POST /api/codes with purpose "signup"');
     const body = await readBody(c, acceptSchema);
     if (body instanceof Response) return body;
+    // Without a password, the sign-in through a provider that waits for this invitation in this browser.
+    const pending = body.password === undefined ? pendingIdentity(c, config, server.identities) : null;
+    if (body.password === undefined && pending === null) return apiError(c, 400, 'invalid_body', 'password: password is required');
+    if (pending === 'ended') return apiError(c, 410, 'identity_expired', 'the sign-in through another service waited more than 15 minutes for its account: start again');
+    if (pending && pending.invite !== code) return apiError(c, 409, 'identity_mismatch', 'the sign-in through another service was started for another invitation: start again from this one');
     if (body.language !== undefined && body.language !== null && !isLanguage(body.language)) return invalidLanguage(c);
     const language = isLanguage(body.language) ? body.language : null;
     const handle = normalizeHandle(body.handle);
@@ -358,18 +396,32 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const mode = invitedMode(config);
     // Before the password is hashed; the transaction below decides.
     if (mode === 'provisioned' && full()) return noPlace(c);
-    const hashed = await server.passwordChecks.run(() => hashPassword(body.password));
-    if (hashed.busy) return busy(c);
+    let passwordHash = '';
+    if (body.password !== undefined) {
+      const plain = body.password;
+      const hashed = await server.passwordChecks.run(() => hashPassword(plain));
+      if (hashed.busy) return busy(c);
+      passwordHash = hashed.value;
+    }
     // With a provisioner, the account's create job is queued in the
-    // transaction that makes the account.
+    // transaction that makes the account; the identity, without a password, in it too.
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       code,
-      { id: handle, name: body.name, password: hashed.value, language },
-      { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, workspaceMode: mode, terms: server.texts.terms?.hash ?? null },
+      { id: handle, name: body.name, password: passwordHash, language },
+      {
+        total: config.maxWorkspaces,
+        registration: config.registration,
+        onboarding: true,
+        queue: provisioning ? insertCreateJob : undefined,
+        workspaceMode: mode,
+        terms: server.texts.terms?.hash ?? null,
+        ...(pending ? { identity: { provider: pending.provider, issuer: pending.issuer, subject: pending.subject } } : {}),
+      },
     );
     if (result.ok) {
       server.invitations.changed();
+      if (pending) clearPendingCookie(c, config);
       if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? 'en', null);
       else provisioning?.queued(result.user.id);
       return signIn(c, result.user, 201);
@@ -387,6 +439,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'handle_taken', handleProblemMessage(handle, 'taken'));
       case 'address_taken':
         return apiError(c, 409, 'address_taken', 'this address belongs to another account already');
+      case 'identity_taken':
+        return apiError(c, 409, 'identity_taken', 'this sign-in through another service belongs to another account already: sign in with it');
       default:
         return apiError(c, 400, 'invalid_handle', handleProblemMessage(handle, result.reason));
     }
@@ -410,7 +464,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = person ? server.accounts.termsAccepted(person) : null;
     if (!user || !person || !server.accounts.acceptTerms(person, terms.hash)) return apiError(c, 401, 'not_signed_in', 'sign in first');
     // The administrators' list shows who has not accepted: it changed, unless the person had accepted this text already.
-    if (before?.hash !== terms.hash) server.invitations.changed();
+    if (before?.hash !== terms.hash) {
+      server.invitations.changed();
+      noticesChanged(ctx.bus, person);
+    }
     return c.json(me(user, c.get('actor')));
   });
 
@@ -442,9 +499,9 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     passwordSet(user.id);
     // The own token ended, the board is the hub's again.
     if (reset.move) await boardCameToHub(ctx, user.id, reset.move);
-    // The passkeys ended with them, and a passkey being added in one of
+    // The passkeys and the identities ended with them, and a passkey being added in one of
     // those sessions ends too; the person's address hears of it.
-    passkeysEnded(server, user, reset.passkeysRemoved);
+    signInWaysEnded(server, user, { passkeys: reset.passkeysRemoved, identities: reset.identitiesRemoved });
     if (server.accounts.suspended(user.id)) return suspended(c);
     return signIn(c, user);
   });
@@ -457,7 +514,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // separate-users mark and the stored report of secrets. An account whose workspace the server made
   // (`provisioned`) gets 409 for making, replacing and removing a token.
 
-  const verifyActorPassword = (c: Context<Env>, rawPassword: unknown): Promise<Response | null> => checkActorPassword(c, ctx, rawPassword);
+  const verifyActorPassword = (c: Context<Env>, rawPassword: unknown, place: ConfirmReturn): Promise<Response | null> => checkActorPassword(c, ctx, rawPassword, place);
 
   const optionalJson = async (c: Context): Promise<Record<string, unknown>> => {
     const text = await c.req.text();
@@ -542,7 +599,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (user instanceof Response) return user;
     if (user.workspaceMode === 'provisioned') return managed(c);
     const body = await optionalJson(c);
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
     if (!tokensMade.take(user.id)) {
       retryAfter(c, tokensMade.retryAfterMs(user.id));
@@ -570,7 +627,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (user instanceof Response) return user;
     if (user.workspaceMode === 'provisioned') return managed(c);
     const body = await optionalJson(c);
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
     server.accounts.revokeWorkspaceToken(user.id);
     server.triggers.disconnect(user.id);
@@ -609,7 +666,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (config.admins.includes(actor)) {
       return apiError(c, 409, 'administrator', 'an administrator of this server is not deleted from the page: whoever runs the server takes the handle out of ADMINS first, or uses the admin CLI');
     }
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'account');
     if (refused) return refused;
     const result = server.deletions.begin(actor, { by: 'person', pageAccounts });
     if (!result.ok) {
@@ -645,7 +702,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const body = await optionalJson(c);
     if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
-    const refused = await verifyActorPassword(c, body.password);
+    const refused = await verifyActorPassword(c, body.password, 'page-accounts');
     if (refused) return refused;
     const result = server.deletions.begin(handle, { by: 'person', pageAccounts: [] });
     if (!result.ok) return apiError(c, 409, 'deleting', 'this page account is being deleted already');
@@ -679,16 +736,19 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   registerCodeRoutes(app, ctx, { me });
   // Passkeys: a passkey sign-in answers as a password sign-in does.
   registerPasskeyRoutes(app, ctx, { me });
+  // Sign-in through an identity provider, a further way in beside the password.
+  registerIdentityRoutes(app, ctx);
 }
 
 /**
- * After a password reset by the administrator's link, which removes the passkeys: a registration
- * that waits in one of the ended sessions ends, and when passkeys were removed the person's address
- * hears of it (a reset by a mail code says it in its own mail, codes-api.ts).
+ * After a password reset by the administrator's link, which removes the passkeys and the identities:
+ * a registration that waits in one of the ended sessions ends, and when something was removed the
+ * person's address hears of it (a reset by a mail code says it in its own mail, codes-api.ts).
  */
-function passkeysEnded(server: ServerParts, user: UserRecord, passkeysRemoved: number): void {
+function signInWaysEnded(server: ServerParts, user: UserRecord, removed: { passkeys: number; identities: number }): void {
   server.passkeys?.challenges.forgetPerson(user.id);
-  if (passkeysRemoved === 0) return;
+  server.identities?.confirmations.forgetPerson(user.id);
+  const notice = passwordNotice('link', removed);
   const address = server.accounts.address(user.id);
-  if (address) server.mail?.queueNotice('passkeys-ended', address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
+  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
 }

@@ -1,8 +1,9 @@
 // A job that asks the person one thing when it is started (`ask` in widget.json): the question shows
 // beside every "Start", a choice as a group to pick from and a day as the browser's date field, with
-// the default picked; the answer goes with the start, and the tile shows it while the job runs and
-// once it ended. The tile's Start, a set-up step, the builder's request with the answer it proposed
-// (picked, and changed by the person), the keyboard, German and the phone.
+// the default picked; the answer goes with the start, the tile shows it while the job runs, and
+// "Start again" in the notices starts with the same answer. The tile's Start, a set-up step, the
+// builder's request with the answer it proposed (picked, and changed by the person), the keyboard,
+// German and the phone.
 //
 // With SHOTS_DIR set, the tests also leave screenshots there (light and dark).
 
@@ -11,6 +12,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, claudeReady, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { G } from '../support/german.ts';
+import { noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -61,13 +63,13 @@ async function ready(world: World, prefix: string, options: UserOptions = {}) {
 const tile = (page: Page) => page.locator(pinned('sync'));
 const starts = (runner: FakeRunner) => runner.received.filter((t: Trigger) => t.type === 'job-start');
 
-async function openJobs(page: Page, name = 'Jobs of Example Sync') {
-  await tile(page).hover();
-  await tile(page).getByRole('button', { name }).click();
+/** The tile's list of jobs, from its menu's entry `entry`; `name` is the list's. */
+async function openJobs(page: Page, name = 'Jobs of Example Sync', entry = 'Jobs') {
+  await (await tileMenuEntry(tile(page), entry)).click();
   return page.getByRole('dialog', { name });
 }
 
-test('the tile\'s Start: a choice with its default picked, then another; the strip shows what was chosen while it runs and once it ended', async ({ world }) => {
+test('the tile\'s Start: a choice with its default picked, then another; the strip shows what was chosen while it runs; "Start again" in the notices starts with the same answer', async ({ world }) => {
   const { page, runner } = await ready(world, 'ach');
   const list = await openJobs(page);
   const item = list.locator('[data-job="import"]');
@@ -85,15 +87,26 @@ test('the tile\'s Start: a choice with its default picked, then another; the str
   await expect(strip.locator('.tile-job-title')).toHaveText('Import your history (The last five years)');
   await inBoth(page, 'job-ask-running', tile(page));
   expect(await runner.jobEvent(started.id, { done: true, ok: false, message: 'The service did not answer.' })).toBe(200);
-  await expect(strip).toContainText('Import your history (The last five years) failed: The service did not answer.');
-  // "Start again" asks again, with the answer of the run before picked.
-  const again = strip.getByRole('group', { name: 'How far back' });
+  await expect(strip).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const failed = noticeOf(await openNotices(page), 'job-failed');
+  await expect(failed.locator('.notice-title')).toHaveText('Import your history failed');
+  await expect(failed.locator('.notice-sentence')).toHaveText('The service did not answer.');
+  // "Start again" there starts it with the answer of the run before.
+  await failed.getByRole('button', { name: 'Start again' }).click();
+  const second = await runner.waitForTrigger('job-start', (t) => t.id !== started.id);
+  expect(second).toMatchObject({ job: 'import', input: '1825' });
+  expect(await runner.jobEvent(second.id, { done: true, ok: false, message: 'The service did not answer.' })).toBe(200);
+  // Another answer is the list's: it asks again, with the answer of the run before picked.
+  await page.keyboard.press('Escape');
+  const again = (await openJobs(page)).locator('[data-job="import"]');
   await expect(again.getByRole('radio', { name: 'The last five years' })).toBeChecked();
   await again.getByText('The last year', { exact: true }).click();
-  await strip.getByRole('button', { name: 'Start again' }).click();
-  const second = await runner.waitForTrigger('job-start', (t) => t.id !== started.id);
-  expect(second).toMatchObject({ job: 'import', input: '365' });
-  expect(starts(runner)).toHaveLength(2);
+  await again.getByRole('button', { name: 'Start again' }).click();
+  const third = await runner.waitForTrigger('job-start', (t) => t.id !== started.id && t.id !== second.id);
+  expect(third).toMatchObject({ job: 'import', input: '365' });
+  expect(starts(runner)).toHaveLength(3);
 });
 
 test('the tile\'s Start: a day in the browser\'s date field, within its span; the strip shows the day in the person\'s format', async ({ world }) => {
@@ -115,8 +128,11 @@ test('the tile\'s Start: a day in the browser\'s date field, within its span; th
   await item.getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');
   expect(started).toMatchObject({ job: 'since', input: '2024-03-15' });
+  expect(await runner.jobEvent(started.id, { progress: 0.5 })).toBe(200);
+  await expect(tile(page).getByTestId('tile-job').locator('.tile-job-title')).toHaveText('Import from a day (Mar 15, 2024)');
   expect(await runner.jobEvent(started.id, { done: true, ok: true, message: 'Imported 40 runs.' })).toBe(200);
-  await expect(tile(page).getByTestId('tile-job')).toContainText('Import from a day (Mar 15, 2024) finished: Imported 40 runs.');
+  await expect(tile(page).getByTestId('tile-job')).toHaveCount(0);
+  await expect(noticeOf(await openNotices(page), 'job-done').locator('.notice-sentence')).toHaveText('Imported 40 runs.');
 });
 
 test('a set-up step that starts a job asks too', async ({ world }) => {
@@ -177,7 +193,7 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
   const { page, runner } = await ready(world, 'ade');
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }));
+  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }), G('Jobs'));
   const item = list.locator('[data-job="since"]');
   await item.getByLabel('From which day').fill('2024-03-15');
   await item.getByRole('button', { name: G('Start') }).click();
@@ -188,10 +204,10 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
   await inBoth(page, 'job-ask-german', tile(page));
 });
 
-test('at phone width the question fits in the list and on the strip, and nothing scrolls sideways', async ({ world }) => {
+test('at phone width the question fits in the list, a failed job in the notices, and nothing scrolls sideways', async ({ world }) => {
   const phone = { width: 390, height: 844 };
   const { page, runner } = await ready(world, 'aph', { viewport: phone });
-  await tile(page).getByRole('button', { name: 'Jobs of Example Sync' }).click();
+  await (await tileMenuEntry(tile(page), 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Example Sync' });
   const group = list.locator('[data-job="import"]').getByRole('group', { name: 'How far back' });
   await expect(group).toBeVisible();
@@ -204,11 +220,13 @@ test('at phone width the question fits in the list and on the strip, and nothing
   await list.locator('[data-job="import"]').getByRole('button', { name: 'Start' }).click();
   const started = await runner.waitForTrigger('job-start');
   await runner.jobEvent(started.id, { done: true, ok: false, message: 'The service did not answer.' });
-  const strip = tile(page).getByTestId('tile-job');
-  await expect(strip.getByRole('group', { name: 'How far back' })).toBeVisible();
-  const stripBox = await strip.boundingBox();
-  const tileBox = await tile(page).boundingBox();
-  expect(stripBox!.x + stripBox!.width).toBeLessThanOrEqual(tileBox!.x + tileBox!.width);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  const panel = await openNotices(page);
+  const failed = noticeOf(panel, 'job-failed');
+  await expect(failed.getByRole('button', { name: 'Start again' })).toBeVisible();
+  const failedBox = await failed.boundingBox();
+  expect(failedBox!.x + failedBox!.width).toBeLessThanOrEqual(phone.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
-  await inBoth(page, 'job-ask-phone-strip', tile(page));
+  await inBoth(page, 'job-ask-phone-notices', panel);
 });

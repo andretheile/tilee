@@ -7,9 +7,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 
 const manifest = (title: string, size = { w: 4, h: 3 }) => JSON.stringify({ version: 1, title, size });
@@ -19,9 +20,12 @@ const TODO_HTML = fs.readFileSync(path.join(TEMPLATE_WORKSPACE, 'widgets', 'todo
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:13px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
-/** A counter that changes its data with board.update, and shows who changed it last. */
+/**
+ * A counter that changes its data with board.update, and shows who changed it last. Its readout keeps
+ * a press for itself (data-no-open): the tests press there to act in the tile without opening it.
+ */
 const COUNTER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
-<p>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
+<p data-no-open>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
 <button id="inc" type="button">Add one</button>
 <p id="result">idle</p>
 <script>
@@ -103,6 +107,17 @@ function viewerFiles(owner: string): Record<string, string> {
 
 const frameOf = (page: Page, widget: string) => page.frameLocator(`${pinned(widget)} iframe`);
 
+/**
+ * A tile opened by its title, as a person opens it to type into it (its field is the opened tile's),
+ * and put to use there when it is another account's: its frame in the sheet.
+ */
+async function openTile(page: Page, widget: string, title: string): Promise<FrameLocator> {
+  await page.locator(pinned(widget)).getByRole('button', { name: `Open ${title}`, exact: true }).click();
+  const sheet = page.locator(`.tile-sheet [data-zone="full"][data-widget="${widget}"]`);
+  if (widget.startsWith('@')) await putToUse(sheet);
+  return sheet.frameLocator('iframe');
+}
+
 /** The Playwright frame behind a tile, to run code in the widget as its own script would. */
 async function widgetFrame(page: Page, widget: string): Promise<Frame> {
   const src = await page.locator(`${pinned(widget)} iframe`).getAttribute('src');
@@ -141,11 +156,7 @@ async function sharedWorld(world: World, server: ServerHub) {
 }
 
 async function openShareDialog(page: Page, widget: string, title: string): Promise<Locator> {
-  const tile = page.locator(pinned(widget));
-  await tile.hover();
-  const badge = tile.locator('.share-badge');
-  if (await badge.count()) await badge.click();
-  else await tile.getByRole('button', { name: `Share ${title}` }).click();
+  await (await tileMenuEntry(page.locator(pinned(widget)), 'Share')).click();
   const dialog = page.getByRole('dialog', { name: `Share “${title}”` });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -176,26 +187,23 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   ]);
   // Her badge says who can edit.
   const badge = alice.page.locator(`${pinned('todo')} .share-badge`);
-  await expect(badge.locator('.share-badge-label')).toHaveText('Family · Friends');
-  await expect(badge.getByTestId('badge-edit')).toBeVisible();
-  await expect(badge).toHaveAttribute('title', /Family can edit\./);
+  await expect(badge).toHaveAttribute('title', /^Shared with Family and Friends\. Family can edit\./);
 
   // Bob is on Family: his tile says he can edit, and the widget is not read-only for him.
   await bob.page.goto('/');
   const bobTile = bob.page.locator(pinned(todoRef));
-  await expect(bobTile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(bobTile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await expect(bobTile).toHaveAttribute('data-access', 'edit');
-  const bobTodo = frameOf(bob.page, todoRef);
-  // Another account's widget: a press on its tile puts it to use, then into its field.
-  await putToUse(bobTile);
+  // Its field is in the opened tile: he opens it by its title, and puts it to use there, as another account's.
+  const bobTodo = await openTile(bob.page, todoRef, 'Shopping');
   await bobTodo.getByLabel('New task').click();
   await bobTodo.getByLabel('New task').fill('Bread');
   await bobTodo.getByLabel('New task').press('Enter');
-  await expect(bobTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(bobTodo.locator('#list li .text')).toHaveText(['Bread']);
 
-  // Alice sees it live, with his name; the widget's data says who wrote it.
+  // Alice sees it live on her tile's cover; its opened part says his name, and the widget's data who wrote it.
   const aliceTodo = frameOf(alice.page, 'todo');
-  await expect(aliceTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(aliceTodo.locator('#first li .text')).toHaveText(['Bread']);
   await expect(aliceTodo.locator('#by')).toHaveText('Last changed by Bob Example');
   const stored = await (await alice.page.request.get('/api/data/todo')).json();
   expect(stored.by).toEqual({ id: bob.handle, name: 'Bob Example' });
@@ -206,9 +214,9 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   await carol.page.goto('/');
   const carolTile = carol.page.locator(pinned(todoRef));
   await expect(carolTile).toHaveAttribute('data-access', 'view');
-  await expect(carolTile.locator('.tile-can-edit')).toHaveCount(0);
+  await expect(carolTile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   const carolTodo = frameOf(carol.page, todoRef);
-  await expect(carolTodo.locator('li .text')).toHaveText(['Bread']);
+  await expect(carolTodo.locator('#first li .text')).toHaveText(['Bread']);
   await expect(carolTodo.getByLabel('New task')).toBeHidden();
   expect((await carol.page.request.fetch(`/api/shared/${alice.handle}/todo/data`, { method: 'PUT', headers: { origin: server.url }, data: { items: [] } })).status()).toBe(403);
 
@@ -220,8 +228,8 @@ test('the owner lets a list edit; an editor changes the data through the widget,
   // "Shared with me" lets him edit there too.
   await bob.page.goto('/shared');
   const group = bob.page.getByRole('region', { name: 'Shared by Alice Example' });
-  await expect(group.locator(`[data-widget="${todoRef}"] .tile-can-edit`)).toHaveText('you can edit');
-  await expect(group.locator(`[data-widget="@${alice.handle}/counter"] .tile-can-edit`)).toHaveText('you can edit');
+  await expect(group.locator(`[data-widget="${todoRef}"] .tile-owner`)).toHaveAttribute('title', /You can change its data\./);
+  await expect(group.locator(`[data-widget="@${alice.handle}/counter"] .tile-owner`)).toHaveAttribute('title', /You can change its data\./);
 });
 
 test('two editors writing at once never undo each other', async ({ world, server }) => {
@@ -272,21 +280,19 @@ test('two editors writing at once never undo each other', async ({ world, server
   for (const page of [bob.page, dave.page]) await expect(frameOf(page, counterRef).locator('#n')).toHaveText(String(stored));
   await expect(frameOf(alice.page, 'counter').locator('#n')).toHaveText(String(stored));
 
-  // The template's todo list: both add an item at the same moment, and both items stay.
-  const bobTodo = frameOf(bob.page, todoRef);
-  const daveTodo = frameOf(dave.page, todoRef);
+  // The template's todo list: both open it, add an item at the same moment, and both items stay.
+  const bobTodo = await openTile(bob.page, todoRef, 'Shopping');
+  const daveTodo = await openTile(dave.page, todoRef, 'Shopping');
   await expect(bobTodo.getByLabel('New task')).toBeVisible();
   await expect(daveTodo.getByLabel('New task')).toBeVisible();
-  await putToUse(bob.page.locator(pinned(todoRef)));
   await bobTodo.getByLabel('New task').click();
   await bobTodo.getByLabel('New task').fill('Milk');
-  await putToUse(dave.page.locator(pinned(todoRef)));
   await daveTodo.getByLabel('New task').click();
   await daveTodo.getByLabel('New task').fill('Eggs');
   await Promise.all([bobTodo.getByLabel('New task').press('Enter'), daveTodo.getByLabel('New task').press('Enter')]);
   for (const todo of [bobTodo, daveTodo, frameOf(alice.page, 'todo')]) {
-    await expect(todo.locator('li .text')).toHaveCount(2);
-    expect((await todo.locator('li .text').allTextContents()).sort()).toEqual(['Eggs', 'Milk']);
+    await expect(todo.locator('#list li .text')).toHaveCount(2);
+    expect((await todo.locator('#list li .text').allTextContents()).sort()).toEqual(['Eggs', 'Milk']);
   }
 });
 
@@ -398,7 +404,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   const counterRef = `@${alice.handle}/counter`;
   await bob.page.goto('/');
   const tile = bob.page.locator(pinned(counterRef));
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await putToUse(tile);
   await frameOf(bob.page, counterRef).getByRole('button', { name: 'Add one' }).click();
   await expect(frameOf(bob.page, counterRef).locator('#result')).toHaveText('saved');
@@ -409,8 +415,8 @@ test('a share reduced to view, or a member removed, ends the right at once in an
   await dialog.getByRole('combobox', { name: 'What Family may do' }).selectOption('view');
   await expect(dialog.getByRole('combobox', { name: 'What Family may do' })).toHaveValue('view');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(alice.page.locator(`${pinned('counter')} .share-badge`).getByTestId('badge-edit')).toHaveCount(0);
-  await expect(tile.locator('.tile-can-edit')).toHaveCount(0);
+  await expect(alice.page.locator(`${pinned('counter')} .share-badge`)).not.toHaveAttribute('title', /can edit/);
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /Read-only\./);
   await expect(tile).toHaveAttribute('data-access', 'view');
   await expect(frameOf(bob.page, counterRef).locator('#ro')).toHaveText('true');
   await putToUse(tile);
@@ -420,7 +426,7 @@ test('a share reduced to view, or a member removed, ends the right at once in an
 
   // Edit again, then Bob is taken off the list: the tile says it is no longer shared.
   expect(await apiCall(alice.page, server, 'PUT', '/api/shares/counter', { lists: [{ id: ids.Family, access: 'edit' }], instance: false })).toBe(200);
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   expect(await apiCall(alice.page, server, 'DELETE', `/api/lists/${ids.Family}/members/${bob.handle}`)).toBe(200);
   await expect(tile).toHaveAttribute('data-state', 'not-shared');
   expect((await bob.page.request.fetch(`/api/shared/${alice.handle}/counter/data`, { method: 'PUT', headers: { origin: server.url }, data: { n: 99 } })).status()).toBe(404);
@@ -444,7 +450,7 @@ test('a shared widget put on one\'s own board is editable there, and the access 
   await bob.page.goto('/');
   const ref = `@${alice.handle}/counter`;
   const tile = bob.page.locator(`[data-widget="${ref}"]`).first();
-  await expect(tile.locator('.tile-can-edit')).toHaveText('you can edit');
+  await expect(tile.locator('.tile-owner')).toHaveAttribute('title', /You can change its data\./);
   await putToUse(tile);
   await bob.page.frameLocator(`[data-widget="${ref}"] iframe`).first().getByRole('button', { name: 'Add one' }).click();
   await expect.poll(async () => (await (await alice.page.request.get('/api/data/counter')).json()).data).toEqual({ n: 1 });

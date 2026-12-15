@@ -8,8 +8,9 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { LOCAL_USER, USER_ID_PATTERN } from './config.ts';
+import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
 import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA, SCHEMA_VERSION } from './schema.ts';
 import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
@@ -26,7 +27,9 @@ import {
   type Registration,
   type SleepState,
   type UserWorkspaceMode,
+  type WorkspaceSetup,
 } from './shared/types.ts';
+import { Database } from './sqlite-db.ts';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Records of ended invitations are deleted this long after they ended. */
@@ -50,13 +53,16 @@ function newInvitationId(): string {
 
 const INVITATION_ID_PATTERN = /^iv_[A-Za-z0-9_-]{12}$/;
 
+/** A new person's `builder_off_at`, from the default an administrator set: the time given (`?`) or NULL. */
+const NEW_BUILDER_OFF = '(SELECT CASE new_builder_off WHEN 1 THEN ? END FROM hub_settings WHERE id = 1)';
+
 export function hubDbPath(dataDir: string): string {
   return path.join(dataDir, 'hub.sqlite');
 }
 
 export function openHubDb(dataDir: string): DatabaseSync {
   fs.mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(hubDbPath(dataDir));
+  const db = new Database(hubDbPath(dataDir));
   // secure_delete: what is deleted is overwritten in its page, such as a mail that waited.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;');
   migrate(db);
@@ -206,6 +212,7 @@ interface AdminAccountRow {
   person_seen: string | null;
   page_seen: string | null;
   deleting: number;
+  builder_off_at: string | null;
 }
 
 interface UserListing extends UserRecord {
@@ -217,11 +224,11 @@ export type HandleProblem = 'invalid' | 'reserved' | 'taken';
 
 type AcceptResult =
   | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | HandleProblem };
+  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | 'identity_taken' | HandleProblem };
 
 type OpenSignupResult =
   | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'registration_closed' | 'accounts_full' | 'address_taken' | HandleProblem };
+  | { ok: false; reason: 'registration_closed' | 'accounts_full' | 'address_taken' | 'identity_taken' | HandleProblem };
 
 /**
  * What an open sign-up is held to: REGISTRATION, MAX_ACCOUNTS (and MAX_PEOPLE), and the proven
@@ -236,6 +243,8 @@ interface OpenSignupRules {
   address: { lookup: string; display: string };
   /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
   terms?: string | null;
+  /** The sign-in through a provider the account is made with (and without a password): see AcceptRules. */
+  identity?: NewIdentity;
 }
 
 /** `AccountStore.accountCounts()`: every account, and the persons among them. */
@@ -305,6 +314,12 @@ interface AcceptRules {
   workspaceMode?: 'hub' | 'provisioned';
   /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
   terms?: string | null;
+  /**
+   * The sign-in through a provider the account is made with, inserted in the same transaction, so
+   * that an account without a password never exists without its way in. Refused with
+   * `identity_taken` when an account has it already.
+   */
+  identity?: NewIdentity;
 }
 
 /** An invitation as stored, with the account it made. */
@@ -539,6 +554,42 @@ export class AccountStore {
     return held ? 'taken' : null;
   }
 
+  /** Whether a person has a password; one made through a provider has none (`''`). */
+  hasPassword(id: string): boolean {
+    return (this.#db.prepare("SELECT password != '' AS has FROM users WHERE id = ? AND kind = 'person'").get(id) as { has: number } | undefined)?.has === 1;
+  }
+
+  /**
+   * Whether the hub starts builder runs for this person: false only for a person an administrator
+   * switched the builder off for. A page account has no switch of its own (true): what counts there
+   * is the person who acts for it.
+   */
+  hasBuilder(id: string): boolean {
+    return (this.#db.prepare("SELECT builder_off_at FROM users WHERE id = ? AND kind = 'person'").get(id) as { builder_off_at: string | null } | undefined)?.builder_off_at == null;
+  }
+
+  /** Switches a person's builder off (since now) or on again. A page account has no switch. */
+  setBuilderOff(id: string, off: boolean): 'changed' | 'unchanged' | 'not_found' | 'not_a_person' {
+    return transaction(this.#db, () => {
+      const user = this.user(id);
+      if (!user) return 'not_found';
+      if (user.kind !== 'person') return 'not_a_person';
+      const changed = off
+        ? this.#db.prepare('UPDATE users SET builder_off_at = ? WHERE id = ? AND builder_off_at IS NULL').run(this.#iso(), id).changes
+        : this.#db.prepare('UPDATE users SET builder_off_at = NULL WHERE id = ? AND builder_off_at IS NOT NULL').run(id).changes;
+      return changed > 0 ? 'changed' : 'unchanged';
+    });
+  }
+
+  /** Whether a new person starts without the builder (hub_settings, set by an administrator). */
+  newAccountsWithoutBuilder(): boolean {
+    return (this.#db.prepare('SELECT new_builder_off FROM hub_settings WHERE id = 1').get() as { new_builder_off: number } | undefined)?.new_builder_off === 1;
+  }
+
+  setNewAccountsWithoutBuilder(off: boolean): void {
+    this.#db.prepare('UPDATE hub_settings SET new_builder_off = ? WHERE id = 1').run(off ? 1 : 0);
+  }
+
   /**
    * The user with its password hash, for signing in. A page account has no
    * password and can never sign in, so it is not found here.
@@ -701,12 +752,14 @@ export class AccountStore {
   /**
    * Every account for the administrators' list "Accounts", newest first, in one query: its address,
    * how it came, its managers, its workspace and runner, its last session and its state. `sleep`:
-   * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS.
+   * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS; `setup` and
+   * `agentConnected`: where making an account's workspace stands, and whether an AI was ever connected
+   * (onboarding.ts), asked only for an account with a workspace.
    */
-  adminAccounts(options: { sleep: boolean; admins: readonly string[] }): AdminAccount[] {
+  adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (handle: string) => WorkspaceSetup; agentConnected: (handle: string) => boolean }): AdminAccount[] {
     const rows = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at,
+        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, u.builder_off_at,
                 a.display AS address, a.verified_at,
                 inv.n AS invited, inv.made_by, o.user_id IS NOT NULL AS onboarded,
                 pm.managers, ws.last_seen_at AS runner_seen, sl.state AS sleep,
@@ -738,10 +791,17 @@ export class AccountStore {
         address: r.address !== null && r.verified_at !== null ? { display: r.address, confirmedAt: r.verified_at } : null,
         came,
         createdAt: r.created_at,
-        workspace: { mode, sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null, runnerSeen: r.runner_seen },
+        workspace: {
+          mode,
+          sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null,
+          runnerSeen: r.runner_seen,
+          setup: mode === 'hub' ? null : options.setup(r.id),
+          agentConnected: mode === 'hub' ? null : options.agentConnected(r.id),
+        },
         lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
         state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
         admin: kind === 'person' && options.admins.includes(r.id),
+        ...(kind === 'person' ? { builder: r.builder_off_at === null } : {}),
       };
     });
   }
@@ -840,14 +900,6 @@ export class AccountStore {
     ).n;
     const held = (this.#db.prepare(`SELECT COUNT(*) AS n FROM invites i WHERE ${OPEN_INVITE}`).get(now) as { n: number }).n;
     return { total, used, held, left: Math.max(0, total - used - held) };
-  }
-
-  /** Whether the account was made by an invitation: it takes a place for that alone. */
-  madeByInvitation(user: string): boolean {
-    return Boolean(
-      this.#db.prepare('SELECT 1 FROM onboarding WHERE user_id = ?').get(user) ||
-        this.#db.prepare('SELECT 1 FROM invites WHERE used_by = ? AND used_at IS NOT NULL').get(user),
-    );
   }
 
   #record(row: InviteRow): InvitationRecord {
@@ -953,15 +1005,17 @@ export class AccountStore {
       const mode = rules.workspaceMode ?? 'provisioned';
       if (mode === 'provisioned' && rules.total !== undefined && this.places(rules.total).used + 1 > rules.total) return { ok: false, reason: 'no_places_left' };
       if (rules.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) return { ok: false, reason: 'address_taken' };
+      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
       const now = this.#iso();
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
       this.#db
-        .prepare('INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now);
+        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
+        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
       if (rules.address) {
         this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, rules.address.lookup, rules.address.display, now);
       }
+      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
       this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, account.id, hashSecret(code));
       if (mode === 'provisioned') {
         if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(account.id, now);
@@ -989,15 +1043,17 @@ export class AccountStore {
       if (this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) {
         return { ok: false, reason: 'address_taken' };
       }
+      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
       const now = this.#iso();
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
       this.#db
-        .prepare("INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?, 'hub', ?, ?)")
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, terms, terms === null ? null : now);
+        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, 'hub', ?, ?, ${NEW_BUILDER_OFF})`)
+        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, terms, terms === null ? null : now, now);
       this.#db
         .prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)')
         .run(account.id, rules.address.lookup, rules.address.display, now);
+      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
       return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: 'hub' } };
     });
   }
@@ -1131,9 +1187,10 @@ export class AccountStore {
 
   /**
    * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
-   * links stop working, and the account's passkeys are removed. Null for an account that is not a person.
+   * links stop working, and the account's passkeys and identities are removed. Null for an account
+   * that is not a person.
    */
-  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       if (!this.person(userId)) return null;
       this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
@@ -1144,10 +1201,11 @@ export class AccountStore {
       const move = this.#endOwnToken(userId);
       // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
       const user = this.user(userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 
@@ -1175,8 +1233,8 @@ export class AccountStore {
     return row ? { userId: row.user_id } : null;
   }
 
-  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys. Null for a bad code. */
-  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number } | null {
+  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys and identities. Null for a bad code. */
+  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
     return transaction(this.#db, () => {
       const reset = this.passwordReset(code);
       if (!reset) return null;
@@ -1185,10 +1243,11 @@ export class AccountStore {
       this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(reset.userId);
       const move = this.#endOwnToken(reset.userId);
       this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
-      // A reset ends the passkeys with the sessions.
+      // A reset ends the passkeys and the identities with the sessions.
       const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
+      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(reset.userId).changes);
       const user = this.user(reset.userId);
-      return user ? { user, move, passkeysRemoved } : null;
+      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
     });
   }
 
@@ -1464,6 +1523,16 @@ export class AccountStore {
     return rows.map((r) => ({ user: r.id, back: r.board_handover === BACK_TAKEN ? 'taken' : 'waited' }));
   }
 
+  /** The accounts whose board on the hub waits to get folders (schema step 55), for the hub's start. */
+  foldersDue(): string[] {
+    return (this.#db.prepare('SELECT user_id FROM board_folders_due ORDER BY user_id').all() as { user_id: string }[]).map((r) => r.user_id);
+  }
+
+  /** The account's board has folders, or is no board on the hub: it is due no more. */
+  foldersDone(userId: string): void {
+    this.#db.prepare('DELETE FROM board_folders_due WHERE user_id = ?').run(userId);
+  }
+
   /** The board is brought back (boardCameToHub did it): nothing waits any more, if it is still that. */
   boardBrought(userId: string, back: 'taken' | 'waited'): void {
     this.#db.prepare("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ? AND workspace_mode = 'hub'").run(userId, back === 'taken' ? BACK_TAKEN : BACK_WAITED);
@@ -1673,6 +1742,9 @@ export class AccountStore {
         this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
         this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(id);
         this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
+        // What others saw or dismissed of its shares names its handle (notices.ts); its own rows go with its row.
+        const shares = `share:${id}/`;
+        this.#db.prepare('DELETE FROM notice_seen WHERE substr(key, 1, ?) = ?').run(shares.length, shares);
       }
       return { ok: true, accounts: going, takenOff };
     }));

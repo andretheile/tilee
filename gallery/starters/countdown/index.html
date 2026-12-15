@@ -44,6 +44,11 @@
   .date { flex: none; color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; }
   li.late .date { color: var(--board-danger); font-weight: 600; }
 
+  /* The cover: the next three milestones still open, each ticked off with a press; opened, all of them,
+     each text a button to change it, and the buttons to set the date and add a milestone. */
+  #first { flex: none; overflow: visible; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
   .foot { display: flex; flex-wrap: wrap; gap: 8px; }
   .error { color: var(--board-danger); font-size: var(--t-s); }
 
@@ -66,7 +71,7 @@
   @media (min-width: 460px) { .weeks { display: inline; } }
   @media (max-height: 260px) { .bar { display: none; } }
   @media (max-height: 170px) {
-    ul, .when, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
+    ul, .more, .when, .empty span, .empty svg, body:not(.is-empty) .foot { display: none; }
     .count { font-size: clamp(26px, 24vmin, 44px); }
   }
   @media (max-height: 100px) {
@@ -84,19 +89,21 @@
   <div class="when" id="when"></div>
 </section>
 <div class="bar" id="bar" role="progressbar" aria-label="{{t.progress}}" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
-<ul class="t-fade" id="list" aria-label="{{t.milestones}}"></ul>
+<ul class="t-cover" id="first" aria-label="{{t.milestones}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.milestones}}"></ul>
 <div class="empty t-empty" id="empty">
   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
 </div>
 <div class="error" id="error" role="status" hidden></div>
-<div class="foot">
+<div class="foot t-detail">
   <button class="t-button" type="button" id="edit">{{t.setDate}}</button>
   <button class="t-button" type="button" id="add">{{t.addMilestone}}</button>
 </div>
 
-<form class="sheet" id="event-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="event-sheet" hidden autocomplete="off" novalidate>
   <h2>{{t.eventTitle}}</h2>
   <label class="field"><span>{{t.fieldTitle}}</span><input class="t-field" id="e-title" maxlength="60" placeholder="{{t.fieldTitleExample}}"></label>
   <div class="pair">
@@ -110,7 +117,7 @@
   </div>
 </form>
 
-<form class="sheet" id="ms-sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="ms-sheet" hidden autocomplete="off" novalidate>
   <h2 id="ms-title"></h2>
   <label class="field"><span>{{t.fieldMilestone}}</span><input class="t-field" id="m-text" maxlength="80" placeholder="{{t.fieldMilestoneExample}}"></label>
   <label class="field"><span>{{t.fieldMilestoneDate}}</span><input class="t-field" id="m-date" type="date"></label>
@@ -131,8 +138,11 @@
   // Days to go are calendar days from the viewer's today to "date" (so the night the clocks change
   // counts as one day). Milestones are shown by date, those without one last; the first one not
   // done is the next, and one not done whose date has passed is overdue.
+  // Now, above the board, says "Due today: Travel insurance" on a milestone's day and "Overdue: …"
+  // from the day after, until it is ticked (board.setNow), for the first three not done.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -232,7 +242,8 @@
   const longDate = (s) => new Intl.DateTimeFormat(T.locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(at(s));
   const shortDate = (s) => new Intl.DateTimeFormat(T.locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at(s));
 
-  function rowFor(m, day, next) {
+  /** One milestone; its text opens it in the form, but on the cover (`cover`) it is only to read. */
+  function rowFor(m, day, next, cover = false) {
     const li = document.createElement('li');
     const late = !m.done && isDate(m.date) && m.date < day;
     li.className = [m.done ? 'done' : '', m === next ? 'next' : '', late ? 'late' : ''].filter(Boolean).join(' ');
@@ -246,10 +257,10 @@
     check.innerHTML = CHECK;
     check.disabled = board.readOnly === true;
     check.addEventListener('click', () => change(setDone(m.id, !m.done)).catch(() => {}));
-    const text = document.createElement(board.readOnly ? 'span' : 'button');
+    const text = document.createElement(board.readOnly || cover ? 'span' : 'button');
     text.className = 'text';
     text.textContent = m.text;
-    if (!board.readOnly) {
+    if (text.tagName === 'BUTTON') {
       text.type = 'button';
       text.title = T.change;
       text.addEventListener('click', () => openMilestone(m));
@@ -270,8 +281,11 @@
     $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
     $('add').hidden = !s.date;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (loaded) sayNow(s.date ? s.milestones : [], day);
     if (!s.date) {
       $('list').replaceChildren();
+      $('first').replaceChildren();
+      $('more').hidden = true;
       $('bar').hidden = true;
       return;
     }
@@ -305,8 +319,37 @@
     const list = ordered(s.milestones);
     const next = list.find((m) => !m.done);
     const focusedId = document.activeElement?.dataset?.id;
+    const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';
+    const open = list.filter((m) => !m.done);
+    $('first').replaceChildren(...open.slice(0, FIRST).map((m) => rowFor(m, day, next, true)));
+    $('more').hidden = open.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: open.length - FIRST });
     $('list').replaceChildren(...list.map((m) => rowFor(m, day, next)));
-    if (focusedId) $('list').querySelector(`.check[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+    if (focusedId) $(focusedIn).querySelector(`.check[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days it is true on: the board shows a line while its window
+  // is open, also on days nobody opens this tile. Plain text of at most 80 characters, at most 30 days
+  // ahead; an overdue milestone is said again, further on, the next time the tile is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(milestones, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = [];
+    for (const m of ordered(milestones)) {
+      if (m.done || !isDate(m.date)) continue;
+      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1) });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest });
+    }
+    board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }
 
   // ------------------------------------------------------------ the forms

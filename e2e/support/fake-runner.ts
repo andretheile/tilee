@@ -30,8 +30,13 @@
 
 import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { openSealed, readTriggers } from './triggers.ts';
+import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
 
 export type Files = Record<string, string>;
+
+/** An entry of board.json's `pinned`: a tile (`widget`), or a folder of tiles (`folder` and `subTiles`). */
+export type PinnedTile = { widget: string; x: number; y: number; w: number; h: number };
+export type PinnedEntry = { widget?: string; folder?: string; groupTitle?: string; cover?: string; x: number; y: number; w: number; h: number; subTiles?: PinnedTile[] };
 
 interface FakeCommit {
   sha: string;
@@ -59,6 +64,10 @@ export interface Trigger {
     | 'resume'
     | 'secret-set'
     | 'secret-delete'
+    // The mailbox: its sealed sign-in, a try, and forgetting it.
+    | 'mail-set'
+    | 'mail-test'
+    | 'mail-delete'
     | 'connect-start'
     | 'connect-code'
     | 'connect-cancel'
@@ -68,6 +77,8 @@ export interface Trigger {
     | 'job-start'
     | 'job-stop'
     | 'library-take'
+    | 'library-update-check'
+    | 'library-update'
     | 'sleep'
     | 'publish'
     // A page of the kept originals, the person's list for the assistant, and what a table is.
@@ -82,8 +93,10 @@ export interface Trigger {
    * (never example.json) and whether to place its tile.
    */
   entry?: string;
-  /** `library-take`: the entry's version; `publish`: the source's word. */
+  /** `library-take`, `library-update`: the entry's version; `publish`: the source's word. */
   version?: number | string;
+  /** `library-update`: the hash of the tile's taken files the dialog showed. */
+  base?: string;
   /** `publish`: a widget or a site, and the source that published it. */
   kind?: 'widget' | 'site';
   source?: string;
@@ -104,6 +117,8 @@ export interface Trigger {
   runTokens?: { builder: string; assistant: string };
   /** `secret-set`, `secret-delete`: the secret's name; `library-take`: the name the copy should get. */
   name?: string;
+  /** `mail-set`: the mail server's name, the additional data of the sealed user name and password. */
+  server?: string;
   /** `connect-start`, `connect-code`, `connect-cancel`: the connection. */
   connect?: string;
   /**
@@ -146,7 +161,7 @@ export interface Trigger {
   probe?: string;
   probeRedirect?: string;
   /** `board-edit`: the new pinned list, or the new theme. */
-  layout?: { pinned: { widget: string; x: number; y: number; w: number; h: number; groupTitle?: string; subMode?: 'drill' | 'tabs'; subTiles?: { widget: string; x: number; y: number; w: number; h: number }[] }[] };
+  layout?: { pinned: PinnedEntry[] };
   theme?: Record<string, unknown>;
   /** `board-edit`: the page's own arrangement, or null to drop it. */
   page?: { pinned: { widget: string; x: number; y: number; w: number; h: number }[] } | null;
@@ -293,6 +308,8 @@ export interface FakeRunnerOptions {
    * returning nothing stores it and reports the names again, as the real runner does.
    */
   onSecret?: (name: string, value: string, runner: FakeRunner) => Promise<{ ok: boolean; message?: string } | void>;
+  /** Answers `mail-test` with a connected mailbox; the default is the real runner's yes. */
+  onMailTest?: (mail: { server: string; user: string; password: string }, runner: FakeRunner) => { ok: boolean; message: string; messageSaid?: Said };
   /** Plays a widget's connect script after `connect-start` was answered; the default ends it as failed. */
   onConnect?: (connect: { id: string; widget: string }, runner: FakeRunner) => Promise<void>;
   /** What the user pasted for a connect script, decrypted; the default takes it and ends the connection well. */
@@ -509,6 +526,8 @@ export class FakeRunner {
   readonly secrets = new Map<string, { value: string; updatedAt: string }>();
   /** What the user pasted for connect scripts, as decrypted here. */
   readonly connectCodes: string[] = [];
+  /** The mailbox as opened here with the runner's key, user name and password included (the real runner keeps it in its home). */
+  mail: { server: string; user: string; password: string } | null = null;
   /** The key the page encrypts secret values for; a new runner makes a new one. */
   #secretKey: KeyObject = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey;
   readonly #connectKeys = new Map<string, KeyObject>();
@@ -923,9 +942,9 @@ export class FakeRunner {
     for (const [p, text] of Object.entries(version.files)) if (inFolder(p)) files[p] = text;
     const removed = !Object.keys(head.files).some(inFolder);
     if (removed) {
-      const board = JSON.parse(files['board.json'] ?? '{}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
+      const board = JSON.parse(files['board.json'] ?? '{}') as { pinned?: PinnedEntry[] };
       const pinned = board.pinned ?? [];
-      if (!pinned.some((t) => t.widget === name)) {
+      if (!pinned.some((t) => t.widget === name || t.subTiles?.some((s) => s.widget === name))) {
         const size = (JSON.parse(version.files[`widgets/${name}/widget.json`] ?? '{}') as { size?: { w: number; h: number } }).size ?? { w: 4, h: 3 };
         let spot = { x: 0, y: 0 };
         search: for (let y = 0; ; y++) {
@@ -1058,6 +1077,55 @@ export class FakeRunner {
     await this.commit(`Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
     return { ok: true, message: '', widget: name };
   }
+
+  /** The taken files of `widgets/<widget>/` in the working folder, and its record's source. */
+  #takenOf(widget: string): { files: { path: string; content: string }[]; entry: string | null } {
+    const prefix = `widgets/${widget}/`;
+    const files = Object.entries(this.draft)
+      .filter(([p]) => p.startsWith(prefix) && TAKE_FILE.test(p.slice(prefix.length)))
+      .map(([p, content]) => ({ path: p.slice(prefix.length), content }));
+    let entry: string | null = null;
+    try {
+      const from = (JSON.parse(files.find((f) => f.path === 'widget.json')?.content ?? '') as { from?: { entry?: unknown; hash?: unknown } }).from;
+      entry = typeof from?.entry === 'string' && typeof from.hash === 'string' ? from.entry : null;
+    } catch {
+      entry = null;
+    }
+    return { files, entry };
+  }
+
+  /** As the real runner does it: the facts of a taken tile as it is now, when its record names the trigger's source. */
+  checkUpdate(trigger: Trigger): { ok: boolean; message?: string; messageSaid?: Said; tile?: TileFacts } {
+    const widget = trigger.widget ?? '';
+    const { files, entry } = this.#takenOf(widget);
+    if (files.length === 0) return { ok: false, message: `There is no tile widgets/${widget}/ in the workspace now, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
+    if (entry !== trigger.entry) return { ok: false, message: `widgets/${widget}/ has no record of being taken from this source now, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
+    return { ok: true, tile: tileFacts(files) };
+  }
+
+  /**
+   * As the real runner does it: the tile's taken files replaced by the trigger's in one commit
+   * "Update widgets/<name>/ from the library to version <n>", only while they are those the dialog
+   * showed; every other file stays.
+   */
+  async updateEntry(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
+    const widget = trigger.widget ?? '';
+    const { files, entry } = this.#takenOf(widget);
+    if (files.length === 0) return { ok: false, message: `There is no tile widgets/${widget}/ in the workspace now, so nothing was updated.`, messageSaid: { code: 'update.no_tile', values: { name: widget } } };
+    if (entry !== trigger.entry) return { ok: false, message: `widgets/${widget}/ has no record of being taken from this source now, so nothing was updated.`, messageSaid: { code: 'update.no_source', values: { name: widget } } };
+    if (takenHash(files) !== trigger.base) return { ok: false, message: `widgets/${widget}/ changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.changed', values: { name: widget } } };
+    const incoming = Array.isArray(trigger.files) ? trigger.files : [];
+    if (incoming.length === 0 || !incoming.every((f) => TAKE_FILE.test(f.path))) return { ok: false, message: 'library-update needs only index.html, widget.json and its scripts' };
+    const next: Files = {};
+    for (const [p, content] of Object.entries(this.draft)) if (!(p.startsWith(`widgets/${widget}/`) && TAKE_FILE.test(p.slice(`widgets/${widget}/`.length)))) next[p] = content;
+    for (const f of incoming) next[`widgets/${widget}/${f.path}`] = f.content;
+    await this.commit(`Update widgets/${widget}/ from the library to version ${String(trigger.version)}`, next, new Date().toISOString(), 'runner');
+    this.updates.push({ widget, version: Number(trigger.version) });
+    return { ok: true, message: '', widget };
+  }
+
+  /** The updates this runner wrote, in order. */
+  readonly updates: { widget: string; version: number }[] = [];
 
   /**
    * The prepared copy of `offers/<widget>/` of the latest commit, as the real runner uploads
@@ -1199,9 +1267,9 @@ export class FakeRunner {
       }
     };
     const place = (next: Files, widget: string, size: { w: number; h: number }) => {
-      const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: { widget: string; x: number; y: number; w: number; h: number }[] };
+      const board = JSON.parse(next['board.json'] ?? '{"version":1}') as { pinned?: PinnedEntry[] };
       const pinned = board.pinned ?? [];
-      if (pinned.some((t) => t.widget === widget)) return;
+      if (pinned.some((t) => t.widget === widget || t.subTiles?.some((s) => s.widget === widget))) return;
       search: for (let y = 0; ; y++) {
         for (let x = 0; x + size.w <= 12; x++) {
           if (!pinned.some((t) => x < t.x + t.w && t.x < x + size.w && y < t.y + t.h && t.y < y + size.h)) {
@@ -1261,7 +1329,8 @@ export class FakeRunner {
     this.#stream = controller;
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
-        headers: { authorization: `Bearer ${this.token}` },
+        // As the real runner says it: it knows folders (runner/src/hub.ts).
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1338,14 +1407,14 @@ export class FakeRunner {
     // Answered on its own path by the test (or nowhere, a removal).
     if ((trigger.type as string) === 'project-apply' || (trigger.type as string) === 'project-remove') return;
     if (
-      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
+      ['logout', 'login-start', 'login-code', 'login-cancel', 'agent-run', 'run-cancel', 'access-set', 'pause', 'resume', 'secret-set', 'secret-delete', 'mail-set', 'mail-test', 'mail-delete', 'connect-start', 'connect-code', 'connect-cancel', 'agent-check'].includes(
         trigger.type,
       )
     ) {
       await this.#handleAgentTrigger(trigger);
       return;
     }
-    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string };
+    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts };
     try {
       if (this.#options.answerDelayMs) await new Promise((r) => setTimeout(r, this.#options.answerDelayMs));
       // The board's restore can be answered by a test; a widget's has its own option.
@@ -1363,6 +1432,10 @@ export class FakeRunner {
         result = (this.#options.onEdit ? await this.#options.onEdit(trigger, this) : undefined) ?? (await this.applyEdit(trigger));
       } else if (trigger.type === 'library-take') {
         result = (this.#options.onTake ? await this.#options.onTake(trigger, this) : undefined) ?? (await this.takeEntry(trigger));
+      } else if (trigger.type === 'library-update-check') {
+        result = this.checkUpdate(trigger);
+      } else if (trigger.type === 'library-update') {
+        result = await this.updateEntry(trigger);
       } else if (trigger.type === 'sleep') {
         // Ready to sleep (the real runner ends its schedules and uploads first), or not now.
         result = this.#options.refuseSleep ? { ok: false, message: this.#options.refuseSleep } : { ok: true };
@@ -1375,7 +1448,7 @@ export class FakeRunner {
     }
     const message = result.message ?? '';
     this.answered.push({ id: trigger.id, ok: result.ok, message });
-    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) }).catch(() => {});
+    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}) }).catch(() => {});
   }
 
   /** Answered at once, as the real runner does; the rest follows on its own. */
@@ -1472,6 +1545,33 @@ export class FakeRunner {
       case 'secret-set':
       case 'secret-delete':
         await this.#handleSecretTrigger(trigger, answer);
+        return;
+      // As the real runner (runner/src/mail.ts): opened with its key, the server's name as the additional data.
+      case 'mail-set': {
+        const server = trigger.server ?? '';
+        try {
+          const { user, password } = JSON.parse(openSealed(this.#secretKey, 'board-mail', server, trigger)) as { user: string; password: string };
+          this.mail = { server, user, password };
+        } catch {
+          await answer(false, "The mailbox's sign-in could not be decrypted with this workspace's key.", { code: 'mail.not_decrypted' });
+          return;
+        }
+        await answer(true);
+        return;
+      }
+      case 'mail-test': {
+        if (!this.mail) {
+          await answer(false, 'No mailbox is connected.', { code: 'mail.not_connected' });
+          return;
+        }
+        const server = this.mail.server;
+        const decided = this.#options.onMailTest?.(this.mail, this) ?? { ok: true, message: `${server} took the sign-in, and the inbox can be read.`, messageSaid: { code: 'mail.test_ok', values: { server } } };
+        await answer(decided.ok, decided.message, decided.messageSaid);
+        return;
+      }
+      case 'mail-delete':
+        this.mail = null;
+        await answer(true);
         return;
       case 'connect-start': {
         const connect = { id: trigger.connect ?? '', widget: trigger.widget ?? '' };

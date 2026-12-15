@@ -4,7 +4,7 @@
 // left out for it), shown on the card, hidden by the administrator with its tiles, and taken as an
 // entry with a project is (the person's yes, the project from the gallery's project and never from
 // the tile, the hub's board refused); proposing a tile that names a project of the person's workspace,
-// in the three cases of what the gallery has of it, and the download that holds both folders.
+// in the three cases of what the gallery has of it.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,6 @@ import { PROPOSAL_LIMITS } from '../src/gallery-proposals.ts';
 import { galleryId, type GallerySetting } from '../src/gallery-settings.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
 import {
-  GALLERY_CONSENT_VERSION,
   GALLERY_PROJECT_PURPOSE_MAX,
   GALLERY_PROPOSAL_CONSENT_VERSION,
   LIBRARY_CONSENT_VERSION,
@@ -327,7 +326,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const data = tileTrigger.data as { id: string; project: unknown; files: { path: string; content: string }[] };
     expect(data.project).toEqual({ name: 'example_sync', lockSha256: sha(LOCK1) });
     expect(data.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'job.py', 'refresh.py']);
-    expect(JSON.parse(data.files.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: s.id('example-sync'), version: 1, by: 'gallery.test', project: 1 });
+    expect(JSON.parse(data.files.find((f) => f.path === 'widget.json')!.content).from).toEqual({ entry: s.id('example-sync'), version: 1, by: 'gallery.test', project: 1, hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });
@@ -444,23 +443,20 @@ interface Proposing {
 
 /**
  * A hub whose product gallery (its build's copy) holds `build`, with the account at a stand-in host
- * whose main branch holds `main` (or none: a hub that shares by download), and alice with a ready
+ * whose main branch holds `main`, and alice with a ready
  * project of packages in her record and a tile offered that names it.
  */
-async function proposing(options: { build?: GalleryFolder; main?: Record<string, string>; account?: boolean; lock?: string } = {}): Promise<Proposing> {
+async function proposing(options: { build?: GalleryFolder; main?: Record<string, string>; lock?: string } = {}): Promise<Proposing> {
   const root = await tempDir('gallery-projects-propose-');
   const build = path.join(root, 'build');
   writeGallery(build, options.build ?? { tiles: {}, projects: {} });
-  let galleryAccount: { appId: string; keyFile: string; apiUrl: string; owner: string; repo: string } | undefined;
-  if (options.account !== false) {
-    const keys = testAppKeys();
-    const keyFile = path.join(root, 'gallery-app-key.pem');
-    fs.writeFileSync(keyFile, keys.privatePem, { mode: 0o600 });
-    host = await GitHubStandIn.start(keys.publicKey);
-    if (options.main) host.seed({ 'README.md': '# Ideas\n', ...options.main });
-    galleryAccount = { appId: STAND_IN_APP_ID, keyFile, apiUrl: host.url, owner: host.owner, repo: host.repo };
-  }
-  world = await createWorld({ config: { admins: ['root'], ...(galleryAccount ? { galleryAccount } : {}) }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
+  const keys = testAppKeys();
+  const keyFile = path.join(root, 'gallery-app-key.pem');
+  fs.writeFileSync(keyFile, keys.privatePem, { mode: 0o600 });
+  host = await GitHubStandIn.start(keys.publicKey);
+  if (options.main) host.seed({ 'README.md': '# Ideas\n', ...options.main });
+  const galleryAccount = { appId: STAND_IN_APP_ID, keyFile, apiUrl: host.url, owner: host.owner, repo: host.repo };
+  world = await createWorld({ config: { admins: ['root'], galleryAccount }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
   const w = world;
   for (const handle of ['alice', 'root']) w.addUser(handle);
   await w.hub.context.server!.galleries.loadBuild();
@@ -483,8 +479,7 @@ async function proposeAndSend(p: Proposing, purpose: { en: string; de?: string |
   const typed = { ...TYPED, project: p.entry.project!.digest, ...(purpose ? { purpose } : {}) };
   const made = await p.w.api<ContributionResponse>('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: typed });
   expect(made.status, made.text).toBe(201);
-  expect(made.body.kind).toBe('propose');
-  const proposed = await p.w.api('POST', `/api/library/${p.entry.id}/proposal`, { as: 'alice', body: { ...typed, hash: (made.body as { hash: string }).hash } });
+  const proposed = await p.w.api('POST', `/api/library/${p.entry.id}/proposal`, { as: 'alice', body: { ...typed, hash: made.body.hash } });
   expect(proposed.status, proposed.text).toBe(201);
   const sent = await p.w.api('POST', `/api/admin/proposals/${proposed.body.proposal.id}/send`, { as: 'root' });
   return { made: made.body, sent };
@@ -683,21 +678,6 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     const opened = await p.w.api('GET', `/api/admin/proposals/${sent.body.proposal.id}`, { as: 'root' });
     expect(opened.body.project.digest).toBe(digest);
     expect(opened.body.consent).toBe(GALLERY_PROPOSAL_CONSENT_VERSION);
-  });
-
-  it('a hub without the account: the download holds projects/<name>/ beside tiles/<name>/, with the purpose as typed', async () => {
-    const p = await proposing({ account: false });
-    const body = { ...TYPED, consent: GALLERY_CONSENT_VERSION, project: p.entry.project!.digest };
-    expect((await p.w.api('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body })).body.error.code).toBe('purpose_required');
-    const made = await p.w.api<ContributionResponse>('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: { ...body, purpose: TYPED_PURPOSE } });
-    expect(made.status, made.text).toBe(201);
-    expect(made.body.kind).toBe('zip');
-    const zip = Buffer.from((made.body as { zip: string }).zip, 'base64').toString('utf8');
-    for (const name of ['tiles/run-sync/widget.json', 'tiles/run-sync/job.py', 'projects/example_sync/project.json', 'projects/example_sync/lock.txt']) expect(zip).toContain(name);
-    expect(zip).toContain(LOCK1);
-    expect(zip).toContain(TYPED_PURPOSE.en);
-    expect(zip).toContain(TYPED_PURPOSE.de);
-    expect(zip).not.toContain(PURPOSE);
   });
 
   it('a project that goes along needs its purpose in English, judged as the gallery judges it; the proposal is of the purpose shown', async () => {

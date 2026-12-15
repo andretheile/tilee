@@ -242,6 +242,17 @@ describe('the end of the first visit', () => {
     expect((await world.api<ChatResponse>('GET', '/api/chat?conversation=builder', { as: 'olds' })).body.messages).toEqual([]);
   });
 
+  it('a person made without the builder is not greeted: its suggestions are builder requests', async () => {
+    server().accounts.setNewAccountsWithoutBuilder(true);
+    const pia = await invited('pia');
+    expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ noBuilder: true, onboarding: 'agent' });
+    const runner = await world.runner('pia');
+    await signIn(pia, 'pia', runner, 'claude', true);
+    expect((await call(pia, 'GET', '/api/onboarding')).body).toMatchObject({ state: 'done', agent: 'claude' });
+    expect((await call<ChatResponse>(pia, 'GET', '/api/chat?conversation=builder')).body.messages).toEqual([]);
+    expect((await call<ChatResponse>(pia, 'GET', '/api/chat?conversation=assistant')).body.messages).toEqual([]);
+  });
+
   it('first is true until the account’s first chat message, a command of the hub’s included', async () => {
     const pia = await invited('pia');
     const events = await stream(pia);

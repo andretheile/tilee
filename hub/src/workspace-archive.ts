@@ -10,8 +10,10 @@
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
 // tokens only in an archive that is encrypted.
 //
-// What is never in it: a workspace token, a session, a password or its hash, a reset, an invitation,
-// a run token, a mail address, a channel's pairing, a provisioner's job, anything of another account
+// What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
+// through an identity provider (account_identities), a reset, an invitation, a run token, the
+// mailbox (the workspace's export leaves its sign-in out, so the server's name alone would be
+// untrue), a mail address, a channel's pairing, a provisioner's job, anything of another account
 // (members of a list are handles, as the account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
@@ -207,6 +209,41 @@ function withoutRetiredAgents(raw: unknown): unknown {
   };
 }
 
+/** A daily schedule with the one `time` an older archive has, as the list of times it is now. */
+function withTimes(schedule: unknown): unknown {
+  if (!isRecord(schedule) || schedule.kind !== 'daily' || typeof schedule.time !== 'string') return schedule;
+  const { time, ...rest } = schedule;
+  return { ...rest, times: [time] };
+}
+
+/**
+ * An archive from before a daily routine had a list of times comes back with one: in each routine's
+ * schedule and in what it was allowed, as step 57 left the hub's own rows. Everything else is the
+ * schema's to judge.
+ */
+function withTimeLists(raw: unknown): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.routines)) return raw;
+  const text = (json: unknown, change: (value: unknown) => unknown): unknown => {
+    if (typeof json !== 'string') return json;
+    try {
+      const value = JSON.parse(json) as unknown;
+      const changed = change(value);
+      return changed === value ? json : JSON.stringify(changed);
+    } catch {
+      return json;
+    }
+  };
+  const allowed = (value: unknown) => {
+    if (!isRecord(value)) return value;
+    const schedule = withTimes(value.schedule);
+    return schedule === value.schedule ? value : { ...value, schedule };
+  };
+  return {
+    ...raw,
+    routines: raw.routines.map((r) => (isRecord(r) ? { ...r, schedule: text(r.schedule, withTimes), allowed: text(r.allowed, allowed) } : r)),
+  };
+}
+
 const hubArchiveSchema = z.strictObject({
   version: z.literal(HUB_ARCHIVE_VERSION),
   exportedAt: iso,
@@ -328,7 +365,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('hub.json must be a JSON object');
   const version = (raw as { version?: unknown }).version;
   if (version !== HUB_ARCHIVE_VERSION) throw new Error(`hub.json has the version ${JSON.stringify(version)}; this hub knows ${HUB_ARCHIVE_VERSION}`);
-  const parsed = hubArchiveSchema.safeParse(withoutRetiredAgents(raw));
+  const parsed = hubArchiveSchema.safeParse(withTimeLists(withoutRetiredAgents(raw)));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path?.length ? `${issue.path.join('.')}: ` : '';
@@ -645,8 +682,8 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
  * What of an account stays on this server and is in no archive: the
  * files and pictures its workspace gave its person, whose bytes are the hub's and whose
  * pictures the hub drew itself, and the people of its tiles with their answers and marks,
- * which name other accounts as shares do. Neither is a passkey, which no archive
- * holds either. A restore on this server finds both where they were; a move brings neither. Nor does
+ * which name other accounts as shares do. Neither is a passkey or a sign-in through
+ * an identity provider, which no archive holds either. A restore on this server finds both where they were; a move brings neither. Nor does
  * a move bring the projects the person agreed to: their record is the person's yes to a
  * stranger's code at a commit, for this workspace; a restore here keeps it, and the workspace fetches
  * each again at its commit (a project's folder is in no volume, so no archive holds its code); a move

@@ -2,7 +2,7 @@
 // the person proposes, the administrator sends, declines or merges, and the hub talks to a stand-in
 // of the host on this machine (github-stand-in.ts), which keeps every request. What lands at the host,
 // in which requests, and what each side sees; the host's failures and the hub's bounds; the token in
-// no line, answer, event or file of the hub; and a hub without the account, which shares by download.
+// no line, answer, event or file of the hub; and a hub without the account, which shares nothing with everyone.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,6 @@ import { GALLERY_API } from '../src/gallery-host.ts';
 import { PROPOSAL_LIMITS } from '../src/gallery-proposals.ts';
 import type { HubOptions } from '../src/hub.ts';
 import {
-  GALLERY_CONSENT_VERSION,
   GALLERY_PROPOSAL_CONSENT_VERSION,
   LIBRARY_CONSENT_VERSION,
   type AdminProposal,
@@ -22,6 +21,7 @@ import {
   type ContributionResponse,
   type LibraryEntry,
   type LibraryEntryFull,
+  type NoticesResponse,
   type PreparedOffer,
   type ProposalsResponse,
   type ProposalView,
@@ -132,7 +132,6 @@ async function offer(w: World, widget: string, copy = files()): Promise<LibraryE
 async function propose(w: World, entry: string, typed: Partial<typeof TYPED> = {}): Promise<{ status: number; body: any }> {
   const made = await api<ContributionResponse>(w, 'POST', `/api/library/${entry}/contribution`, { as: 'alice', body: { ...TYPED, ...typed } });
   expect(made.status, made.text).toBe(201);
-  expect(made.body.kind).toBe('propose');
   return api(w, 'POST', `/api/library/${entry}/proposal`, { as: 'alice', body: { ...TYPED, ...typed, hash: made.body.hash } });
 }
 
@@ -279,7 +278,16 @@ describe('a person proposes, the administrator sends', () => {
     const { w, host } = await setUp();
     host.seed({ 'README.md': '# Ideas\n', 'tiles/tap-tally/idea.json': '{ "version": 1 }\n', 'tiles/tap-tally/index.html': 'old', 'tiles/tap-tally/old.css': 'old', 'tiles/tap-tally/parts/a.js': 'old', 'tiles/other/idea.json': '{ "version": 4 }\n' });
     const entry = await offer(w, 'tally');
+    // A first proposal is version 1, which the gallery has: its send fails, and the person is told the version it has.
+    const first = await proposed(w, entry.id);
+    expect(first.version).toBe(1);
+    expect((await send(w, first.id)).body.failure).toMatchObject({ code: 'version', detail: '1' });
+    expect((await mine(w, entry.id)).proposal).toMatchObject({ id: first.id, state: 'waiting', galleryHas: 1 });
+    expect((await mine(w, entry.id)).proposalCard).toMatchObject({ name: 'tap-tally', nameFixed: false, version: 2 });
+    // Proposed again, as version 2 by itself: it replaces the one that waits.
+    expect((await propose(w, entry.id, { version: 1 })).body.error.code).toBe('version');
     const view = await proposed(w, entry.id, { version: 2 });
+    expect((await adminList(w)).proposals.map((p) => p.id)).toEqual([view.id]);
     const sent = await send(w, view.id);
     expect(sent.status, sent.text).toBe(200);
     expect(sent.body.proposal.replaces).toBe(1);
@@ -290,20 +298,69 @@ describe('a person proposes, the administrator sends', () => {
     expect(host.pulls[0]!.body).toContain('version 2, replacing version 1');
     expect(host.pulls[0]!.title).toBe('tiles/tap-tally: version 2');
 
-    // The gallery has version 2 now (merged); a proposal of version 2 again, and one of a lower version, are not sent.
+    // The gallery has version 2 now (merged); another entry proposed under the same name, as version 1, is not sent.
     host.mergePull(1);
-    for (const version of [2, 1]) {
-      const entry2 = await offer(w, `tally${version}`);
-      const again = await proposed(w, entry2.id, { version });
-      const before = host.writes().length;
-      const refused = await send(w, again.id);
-      expect(refused.status).toBe(409);
-      expect(refused.body.error.code).toBe('send_failed');
-      expect(refused.body.failure).toMatchObject({ code: 'version', detail: '2' });
-      expect(refused.body.proposal.state).toBe('waiting');
-      expect(host.writes().length).toBe(before);
-      expect((await adminOne(w, again.id)).failure).toMatchObject({ code: 'version', detail: '2' });
-    }
+    const entry2 = await offer(w, 'tally2');
+    const again = await proposed(w, entry2.id);
+    const before = host.writes().length;
+    const refused = await send(w, again.id);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('send_failed');
+    expect(refused.body.failure).toMatchObject({ code: 'version', detail: '2' });
+    expect(refused.body.proposal.state).toBe('waiting');
+    expect(host.writes().length).toBe(before);
+    expect((await adminOne(w, again.id)).failure).toMatchObject({ code: 'version', detail: '2' });
+    expect((await mine(w, entry2.id)).proposalCard?.version).toBe(3);
+  });
+
+  it('a new version of an idea the gallery took: the card from last time, its name kept, its version one up; one proposed while the last is sent replaces it, which is closed at the gallery at the send, without a notice; a send that fails for its version is the person\'s problem', async () => {
+    const { w, host } = await setUp();
+    host.seed({ 'README.md': '# Ideas\n' });
+    let n = 0;
+    /** alice offers the next version of her tile, as the page does after the builder made a new copy. */
+    const offerAgain = async (title: string): Promise<LibraryEntryFull> => {
+      n += 1;
+      expect((await w.api('PUT', '/api/workspace/offers/tally', { token: 'alice', body: { commit: 'abc1234', files: files(title), hash: String(n).repeat(64).slice(0, 64) } })).status).toBe(200);
+      const shown = await w.api<PreparedOffer>('GET', '/api/library/prepared/tally', { as: 'alice' });
+      const made = await w.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
+      expect(made.status, made.text).toBe(201);
+      return made.body;
+    };
+    const first = await offerAgain('Tally');
+    expect((await mine(w, first.id)).proposalCard).toBeNull();
+    const v1 = await proposed(w, first.id);
+    expect((await send(w, v1.id)).status).toBe(200);
+    expect((await api(w, 'POST', `/api/admin/proposals/${v1.id}/merge`, { as: 'root' })).status).toBe(200);
+    // Last time's card, the name the gallery took it by, and the next version.
+    const second = await offerAgain('Tally two');
+    expect((await mine(w, second.id)).proposalCard).toEqual({ name: 'tap-tally', nameFixed: true, version: 2, credit: TYPED.credit, en: TYPED.en, de: TYPED.de });
+    const renamed = await propose(w, second.id, { name: 'tap-tally-two', version: 2, entryVersion: 2 });
+    expect(renamed.status).toBe(409);
+    expect(renamed.body).toMatchObject({ error: { code: 'name_fixed' }, card: { name: 'tap-tally', version: 2 } });
+    expect((await propose(w, second.id, { version: 3, entryVersion: 2 })).body.error.code).toBe('version');
+    const v2 = await proposed(w, second.id, { version: 2, entryVersion: 2 });
+    expect((await send(w, v2.id)).status).toBe(200);
+    expect(host.pulls.map((p) => [p.number, p.state])).toEqual([[1, 'closed'], [2, 'open']]);
+    // Offered again while version 2 is open at the gallery: the new one is version 2 too, and replaces it once sent.
+    const third = await offerAgain('Tally three');
+    expect((await mine(w, third.id)).proposalCard?.version).toBe(2);
+    const v2again = await proposed(w, third.id, { version: 2, entryVersion: 3 });
+    expect((await mine(w, third.id)).proposal).toMatchObject({ id: v2again.id, state: 'waiting', entryVersion: 3 });
+    expect((await adminOne(w, v2.id)).state).toBe('sent');
+    expect((await send(w, v2again.id)).status).toBe(200);
+    expect(host.pulls.map((p) => [p.number, p.state])).toEqual([[1, 'closed'], [2, 'closed'], [3, 'open']]);
+    expect(host.refs.has(host.pulls[1]!.head)).toBe(false);
+    expect(rowsOf(w, 'SELECT id, state, replaced_by FROM gallery_proposals WHERE id = ?', v2.id)).toEqual([{ id: v2.id, state: 'closed', replaced_by: v2again.id }]);
+    const notices = async () => (await api<NoticesResponse>(w, 'GET', '/api/notices', { as: 'alice' })).body.notices;
+    expect((await notices()).filter((x) => x.kind === 'proposal').map((x) => x.key)).toEqual([`proposal:${v1.id}:merged`]);
+    // The gallery took version 2 meanwhile, at the host: the next send of a version 2 fails, and the person is told.
+    host.mergePull(3);
+    const fourth = await offerAgain('Tally four');
+    const late = await proposed(w, fourth.id, { version: 2, entryVersion: 4 });
+    expect((await send(w, late.id)).body.failure).toMatchObject({ code: 'version', detail: '2' });
+    const failed = (await notices()).filter((x) => x.kind === 'proposal-failed');
+    expect(failed).toMatchObject([{ group: 'problems', proposal: late.id, title: TYPED.en.title, has: 2, tile: null, dismissable: true }]);
+    expect((await mine(w, fourth.id)).proposalCard?.version).toBe(3);
   });
 
   it('judges the folder again at sending: one that fails the check now is refused, nothing is sent, and the person sees why', async () => {
@@ -627,14 +684,19 @@ describe('who sees what, taking back, declining', () => {
 });
 
 describe('bounds', () => {
-  it('one open proposal per entry, five waiting per account, two hundred on the hub; a project of packages not in the workspace is not proposed; files changed since they were seen are not taken', async () => {
+  it('one waiting proposal per entry (a new one replaces it, one being sent stays), five waiting per account, two hundred on the hub; a project of packages not in the workspace is not proposed; files changed since they were seen are not taken', async () => {
     const { w } = await setUp();
     const entries: LibraryEntryFull[] = [];
     for (let i = 0; i < 6; i++) entries.push(await offer(w, `tally${i}`));
-    await proposed(w, entries[0]!.id);
-    const twice = await propose(w, entries[0]!.id);
-    expect(twice.status).toBe(409);
-    expect(twice.body.error.code).toBe('proposal_open');
+    const once = await proposed(w, entries[0]!.id);
+    const twice = await proposed(w, entries[0]!.id);
+    expect((await adminList(w)).proposals.map((p) => p.id)).toEqual([twice.id]);
+    expect(w.log.filter((l) => l.startsWith('gallery.proposal-replaced'))).toEqual([`gallery.proposal-replaced ${once.id} ${twice.id}`]);
+    write(w, "UPDATE gallery_proposals SET state = 'sending', sending_at = ? WHERE id = ?", new Date().toISOString(), twice.id);
+    const whileSending = await propose(w, entries[0]!.id);
+    expect(whileSending.status).toBe(409);
+    expect(whileSending.body.error.code).toBe('proposal_sending');
+    write(w, "UPDATE gallery_proposals SET state = 'waiting', sending_at = NULL WHERE id = ?", twice.id);
     for (let i = 1; i < 5; i++) await proposed(w, entries[i]!.id, { name: `tap-tally-${i}` });
     const sixth = await propose(w, entries[5]!.id, { name: 'tap-tally-5' });
     expect(sixth.status).toBe(429);
@@ -653,8 +715,8 @@ describe('bounds', () => {
     const changed = await api(w, 'POST', `/api/library/${entries[5]!.id}/proposal`, { as: 'alice', body: { ...TYPED, name: 'tap-tally-5', hash: 'c'.repeat(64) } });
     expect(changed.status).toBe(409);
     expect(changed.body.error.code).toBe('changed');
-    // An outdated consent, the download's, is not taken.
-    const outdated = await api(w, 'POST', `/api/library/${entries[5]!.id}/proposal`, { as: 'alice', body: { ...TYPED, name: 'tap-tally-5', consent: GALLERY_CONSENT_VERSION, hash: 'c'.repeat(64) } });
+    // An outdated consent is not taken.
+    const outdated = await api(w, 'POST', `/api/library/${entries[5]!.id}/proposal`, { as: 'alice', body: { ...TYPED, name: 'tap-tally-5', consent: '5', hash: 'c'.repeat(64) } });
     expect(outdated.status).toBe(409);
     expect(outdated.body.error.code).toBe('consent_outdated');
     // A tile with a project of packages: the yes names it, and the person's workspace must have it ready.
@@ -872,17 +934,14 @@ describe('the settings and the admin tool', () => {
 });
 
 describe('a hub without the account', () => {
-  it('shares by download as it does, asks no host, and has no route of proposals', async () => {
+  it('shares nothing with everyone, asks no host, and has no route of it', async () => {
     world = await createWorld({ config: { admins: ['root'] } });
     const w = world;
     for (const handle of ['alice', 'root']) w.addUser(handle);
     const entry = await offer(w, 'tally');
     const fetches = vi.spyOn(globalThis, 'fetch');
-    const made = await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: { ...TYPED, consent: GALLERY_CONSENT_VERSION } });
-    expect(made.status, made.text).toBe(201);
-    expect(made.body).toMatchObject({ kind: 'zip', repository: 'https://github.com/andretheile/tilee-gallery' });
-    // The proposal's consent is not this hub's.
-    expect((await w.api('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED })).body.error.code).toBe('consent_outdated');
+    expect((await w.request('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED })).status).toBe(404);
+    expect((await w.request('GET', `/api/library/${entry.id}/contribution`, { as: 'alice' })).status).toBe(404);
     expect((await w.request('POST', `/api/library/${entry.id}/proposal`, { as: 'alice', body: { ...TYPED, hash: 'a'.repeat(64) } })).status).toBe(404);
     expect((await w.request('DELETE', `/api/library/${entry.id}/proposal`, { as: 'alice' })).status).toBe(404);
     for (const url of ['/api/admin/proposals', '/api/admin/proposals/gp_abcdefghijkl']) expect((await w.request('GET', url, { as: 'root' })).status).toBe(404);
@@ -897,5 +956,27 @@ describe('a hub without the account', () => {
     const { w } = await setUp();
     expect((await w.api('GET', '/api/board', { as: 'root' })).body.galleryProposals).toBe(true);
     expect((await w.api('GET', '/api/signin/options')).body.galleryProposals).toBe(true);
+  });
+});
+
+describe('the notices', () => {
+  it('the administrators are told of a waiting proposal and of an account that does not work, the person of the answer', async () => {
+    const { w, host } = await setUp();
+    const entry = await offer(w, 'tally');
+    const view = await proposed(w, entry.id);
+    const list = async (as: string) => (await w.api<NoticesResponse>('GET', '/api/notices', { as })).body.notices;
+    expect((await list('root')).filter((n) => n.group === 'admin')).toMatchObject([{ key: `admin-proposal:${view.id}`, kind: 'admin-proposal', proposal: view.id, handle: 'alice', dismissable: false }]);
+    expect((await list('alice')).some((n) => n.group === 'admin')).toBe(false);
+
+    host.appId = '9999';
+    expect((await send(w, view.id)).status).toBe(409);
+    expect((await list('root')).find((n) => n.kind === 'admin-gallery-account')).toMatchObject({ key: 'admin-gallery-account:token', group: 'admin', failure: { code: 'token', status: 401 } });
+    expect((await list('bob')).some((n) => n.kind === 'admin-gallery-account')).toBe(false);
+
+    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/decline`, { as: 'root', body: { reason: 'It is like the reading list already.' } })).status).toBe(200);
+    expect((await list('root')).some((n) => n.kind === 'admin-proposal')).toBe(false);
+    expect((await list('alice')).filter((n) => n.kind === 'proposal')).toMatchObject([
+      { key: `proposal:${view.id}:declined`, group: 'new', unread: true, dismissable: true, proposal: view.id, state: 'declined', reason: 'It is like the reading list already.' },
+    ]);
   });
 });

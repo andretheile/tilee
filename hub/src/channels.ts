@@ -545,6 +545,21 @@ export class ChannelHub {
     this.#db.prepare('DELETE FROM telegram_topic_ends WHERE user_id = ?').run(user);
   }
 
+  /** Whether the account has a chat paired with the server's bot. */
+  paired(user: string): boolean {
+    return this.#api !== null && this.#link(user, 'telegram')?.chatId != null;
+  }
+
+  /**
+   * A tile's line to the account's chat (line-tells.ts), as plain text that the hub framed: counted
+   * toward the day's 40; never told on the board when it does not go. False when it cannot go now.
+   */
+  tellLine(user: string, text: string): boolean {
+    const link = this.#link(user, 'telegram');
+    if (!this.#api || !link?.chatId || this.#options.accounts.suspended(user)) return false;
+    return this.#queueTelegram(user, link.chatId, text, false) !== null;
+  }
+
   /** Whether `bin/board tell` goes to Telegram too; false when the account has no chat. */
   setTelegram(user: string, assistant: boolean): boolean {
     const changed = this.#db.prepare("UPDATE channel_links SET assistant = ? WHERE user_id = ? AND channel = 'telegram' AND chat_id IS NOT NULL").run(assistant ? 1 : 0, user).changes;
@@ -931,8 +946,9 @@ export class ChannelHub {
     });
   }
 
-  /** Whenever a chat leaves an account, by whatever way, that account's board says so. */
+  /** Whenever a chat leaves an account, by whatever way, that account's board says so, and its tiles' lines go to the phone no more. */
   #left(user: string, how: 'replaced' | 'unpaired' | 'unpaired_by_chat'): void {
+    if (!this.paired(user)) this.#options.server().lineTells.forget(user);
     this.#options.server().chat.channelNotice(user, 'channel', 'telegram', say(`channel.telegram.${how}`));
   }
 

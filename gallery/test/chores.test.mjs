@@ -1,11 +1,13 @@
 // The chores rota starter: whose turn it is, worked out from the date alone (weeks across a year
 // end, days across the summer-time change, months from the 31st, before the start), the example
 // as it is shown, ticking with the keyboard alone, two people ticking at the same moment, a chore
-// and a person added, and a viewer.
+// and a person added, and a viewer; where it knows its people, a name tied to one of them, and
+// Today's lines for each person looking.
 
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { renderStarter, starterExample } from '../render.mjs';
+import { renderStarter, starterExample, starterWidgetJson } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -67,6 +69,46 @@ describe('the chores starter: whose turn it is', () => {
 });
 
 describe('the chores starter on a board', () => {
+  it('says in Now whose turn it is for each turn not done, until its last day, and clears it when ticked', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('chores', 'en'), data: starterExample('chores', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // This week's turns end on Sunday 29 November, the month's on the 30th; the kitchen floor and the
+      // plants are done. Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: "Bathroom: Alex's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: "Bins and recycling: Sophie's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: "Clear out the fridge: Alex's turn", from: '2026-10-31T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Ticked: its line goes at once.
+      await board.frame('w').evaluate(() => document.querySelector('#first .chore[data-id="c1"] .done').click());
+      await until(async () => (await lastSaid()).length === 2, { message: 'the ticked line gone' });
+      assert.deepEqual((await lastSaid()).map((line) => line.text), ["Bins and recycling: Sophie's turn", "Clear out the fridge: Alex's turn"]);
+      // A rota that has not started: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ people: [{ id: 'a', name: 'Alex' }], chores: [{ id: 'c', name: 'Windows', every: { n: 1, unit: 'weeks' }, start: '2026-12-07', done: [] }] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { people: [{ id: 'a', name: 'Lena' }], chores: [{ id: 'c', name: 'Bad putzen', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
+    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Bad putzen: Lena ist dran']);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('shows the German example: whose turn, until when, and the last turn', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data: starterExample('chores', 'de', { today: TODAY, now: NOW }), width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
@@ -74,7 +116,7 @@ describe('the chores starter on a board', () => {
       const view = await board.frame('w').evaluate(() => ({
         big: document.getElementById('big').textContent,
         sub: document.getElementById('sub').textContent,
-        cards: [...document.querySelectorAll('.chore')].map((c) => [c.querySelector('.name').textContent, c.querySelector('.turn').textContent, c.querySelector('.last').textContent, c.querySelector('.done').getAttribute('aria-pressed')]),
+        cards: [...document.querySelectorAll('#list .chore')].map((c) => [c.querySelector('.name').textContent, c.querySelector('.turn').textContent, c.querySelector('.last').textContent, c.querySelector('.done').getAttribute('aria-pressed')]),
       }));
       assert.equal(view.big, '3 offen');
       assert.equal(view.sub, '2 von 5 in dieser Runde erledigt');
@@ -96,7 +138,7 @@ describe('the chores starter on a board', () => {
     const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, width: 380, height: 700 } }, { locale: 'de-DE', now: new Date('2026-12-04T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
-      const who = await board.frame('w').evaluate(() => [...document.querySelectorAll('.chore .turn b')].map((b) => b.textContent));
+      const who = await board.frame('w').evaluate(() => [...document.querySelectorAll('#list .chore .turn b')].map((b) => b.textContent));
       assert.deepEqual(who, ['Jonas', 'Lena', 'Lena', 'Lena', 'Jonas']);
       assert.deepEqual(await board.writes(), []);
     } finally {
@@ -181,10 +223,113 @@ describe('the chores starter on a board', () => {
     try {
       const view = await board.frame('eve').evaluate(() => ({
         enabled: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0 && !b.disabled).map((b) => b.textContent),
-        cards: document.querySelectorAll('.chore').length,
+        cards: document.querySelectorAll('#list .chore').length,
       }));
       assert.deepEqual(view, { enabled: [], cards: 5 });
       assert.deepEqual(await board.writes(), []);
+    } finally {
+      await board.close();
+    }
+  });
+});
+
+describe('the chores starter with its people', () => {
+  // As a tile is told them: an id of that tile alone, and the name each person chose.
+  const ALEX = { id: 'pp_alexAAAAAAAAAAAAA', name: 'Alex M.', owner: true };
+  const JORDAN = { id: 'pp_jordanJJJJJJJJJJJ', name: 'Jordan' };
+  const SOPHIE = { id: 'pp_sophieSSSSSSSSSSS', name: 'Sophie' };
+  const example = () => starterExample('chores', 'en', { today: TODAY, now: NOW });
+  const said = async (board, frame) => (await board.log()).now.filter((n) => n.frame === frame).at(-1)?.lines.map((line) => line.text);
+  const ties = async (board) => Object.fromEntries((await board.stored()).people.map((p) => [p.id, p.is ?? null]));
+
+  it('says in its widget.json that it is made to know its people', () => {
+    assert.equal(starterWidgetJson('chores', 'en').people, true);
+  });
+
+  it('ties a name to one of its people and unties it, one person to one name, and says "Your turn" to them', async (t) => {
+    const board = await openBoard({ alex: { html: renderStarter('chores', 'en'), data: example(), user: { id: 'alex', name: 'Alex' }, people: { list: [ALEX, JORDAN, SOPHIE], me: ALEX.id, owner: true }, width: 380, height: 700 } });
+    if (!board) return t.skip('no Chromium');
+    const alex = board.locator('alex');
+    const tie = async (name, to) => {
+      await alex.getByRole('button', { name: 'People' }).click();
+      await alex.getByRole('combobox', { name: 'Person' }).selectOption({ label: name });
+      await alex.getByRole('combobox', { name: 'This is …' }).selectOption({ label: to });
+      await alex.getByRole('button', { name: 'Save' }).click();
+      await until(() => board.frame('alex').evaluate(() => document.getElementById('person-sheet').hidden), { message: 'the person form closed' });
+    };
+    try {
+      await until(async () => (await said(board, 'alex'))?.length === 3, { message: 'lines for Today' });
+      assert.deepEqual(await said(board, 'alex'), ["Bathroom: Alex's turn", "Bins and recycling: Sophie's turn", "Clear out the fridge: Alex's turn"]);
+      await tie('Alex', 'Alex M.');
+      assert.deepEqual(await ties(board), { alex: ALEX.id, jordan: null, sophie: null });
+      await until(async () => (await said(board, 'alex'))[0] === 'Your turn: Bathroom', { message: 'your turn' });
+      assert.deepEqual(await said(board, 'alex'), ['Your turn: Bathroom', "Bins and recycling: Sophie's turn", 'Your turn: Clear out the fridge']);
+      // The sheet shows the tie it has.
+      await alex.getByRole('button', { name: 'People' }).click();
+      await alex.getByRole('combobox', { name: 'Person' }).selectOption({ label: 'Alex' });
+      assert.equal(await alex.getByRole('combobox', { name: 'This is …' }).inputValue(), ALEX.id);
+      assert.equal(await alex.getByRole('textbox', { name: 'Name' }).isHidden(), true);
+      await alex.getByRole('button', { name: 'Cancel' }).click();
+      await tie('Sophie', 'Sophie');
+      await until(async () => (await said(board, 'alex')).length === 2, { message: "Sophie's turn not said to Alex" });
+      assert.deepEqual(await said(board, 'alex'), ['Your turn: Bathroom', 'Your turn: Clear out the fridge']);
+      // Alex M. tied to Jordan: no longer to Alex.
+      await tie('Jordan', 'Alex M.');
+      assert.deepEqual(await ties(board), { alex: null, jordan: ALEX.id, sophie: SOPHIE.id });
+      await until(async () => (await said(board, 'alex'))[0] === "Bathroom: Alex's turn", { message: 'Alex untied' });
+      await tie('Jordan', 'nobody');
+      assert.deepEqual(await ties(board), { alex: null, jordan: null, sophie: SOPHIE.id });
+      // A new name is tied as it is added.
+      await alex.getByRole('button', { name: 'People' }).click();
+      await alex.getByRole('textbox', { name: 'Name' }).fill('Dana');
+      await alex.getByRole('combobox', { name: 'This is …' }).selectOption({ label: 'Alex M.' });
+      await alex.getByRole('button', { name: 'Save' }).click();
+      await until(async () => (await board.stored()).people.length === 4, { message: 'Dana added' });
+      assert.deepEqual((await board.stored()).people.at(-1), { id: (await board.stored()).people.at(-1).id, name: 'Dana', is: ALEX.id });
+      assert.ok((await board.writes()).every((w) => w.hasBase), 'every change is a board.update');
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says to each person looking their own turns, nothing of turns tied to someone else, and the old line for an untied name, an unnamed person and where it knows no people', async (t) => {
+    const html = renderStarter('chores', 'en');
+    const data = example();
+    // Alex is tied to Alex M.; Sophie to someone no longer among its people, so to nobody.
+    data.people = data.people.map((p) => (p.id === 'alex' ? { ...p, is: ALEX.id } : p.id === 'sophie' ? { ...p, is: 'pp_goneGGGGGGGGGGGGG' } : p));
+    const list = [ALEX, JORDAN];
+    const board = await openBoard({
+      alex: { html, data, user: { id: 'alex', name: 'Alex' }, people: { list, me: ALEX.id, owner: true }, view: 'cover', width: 270, height: 254 },
+      jordan: { html, data, user: { id: 'jordan', name: 'Jordan' }, people: { list, me: JORDAN.id }, view: 'cover', width: 270, height: 254 },
+      unnamed: { html, data, user: { id: 'carol', name: 'Carol' }, people: { list, me: null }, view: 'cover', width: 270, height: 254 },
+      page: { html, data, user: { id: 'alex', name: 'Alex' }, view: 'cover', width: 270, height: 254 },
+    });
+    if (!board) return t.skip('no Chromium');
+    const old = ["Bathroom: Alex's turn", "Bins and recycling: Sophie's turn", "Clear out the fridge: Alex's turn"];
+    try {
+      for (const frame of ['alex', 'jordan', 'unnamed', 'page']) await until(async () => (await said(board, frame)) !== undefined, { message: `lines from ${frame}` });
+      assert.deepEqual(await said(board, 'alex'), ['Your turn: Bathroom', "Bins and recycling: Sophie's turn", 'Your turn: Clear out the fridge']);
+      assert.deepEqual(await said(board, 'jordan'), ["Bins and recycling: Sophie's turn"]);
+      assert.deepEqual(await said(board, 'unnamed'), old);
+      assert.deepEqual(await said(board, 'page'), old);
+      // Ticked: the line goes at once, also "Your turn".
+      await board.frame('alex').evaluate(() => document.querySelector('#first .chore[data-id="c1"] .done').click());
+      await until(async () => (await said(board, 'alex')).length === 2, { message: 'the ticked line gone' });
+      assert.deepEqual(await said(board, 'alex'), ["Bins and recycling: Sophie's turn", 'Your turn: Clear out the fridge']);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says "Your turn" in German', async (t) => {
+    const data = { people: [{ id: 'a', name: 'Lena', is: ALEX.id }], chores: [{ id: 'c', name: 'Bad putzen', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
+    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, people: { list: [ALEX], me: ALEX.id, owner: true }, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Today' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Du bist dran: Bad putzen']);
     } finally {
       await board.close();
     }

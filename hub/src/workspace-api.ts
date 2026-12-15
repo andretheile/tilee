@@ -2,6 +2,7 @@
 // refresh status and the trigger stream for the runner, plus the owner's history, restore and
 // refresh requests from the shell, and each widget's own history and its restore.
 
+import { noticesChanged, refreshProblemsChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { workspaceStatus, type HubContext, type ServerParts } from './context.ts
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHistory, isHubNativeBoard, restoreHubBoard, restoreHubWidget } from './hub-board.ts';
 import { apiError, readBody } from './http.ts';
+import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 import { SNAPSHOT_MAX_BYTES, type UploadCheck } from './snapshots.ts';
@@ -27,6 +29,7 @@ import {
   type WidgetHistoryResponse,
 } from './shared/types.ts';
 import { transferOf } from './workers.ts';
+import { factsOf } from '@tilee/rules/taken';
 import { markedTiles, refreshAtConnector } from './connectors-api.ts';
 import { own, readHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
 
@@ -98,6 +101,8 @@ export const triggerResultSchema = z.object({
   messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
   // The name a take chose; the hub reads it of a take only.
   widget: z.unknown().optional().transform((v) => (typeof v === 'string' ? v : null)),
+  // A tile's facts before an update; the hub reads them of that check only, and only facts.
+  tile: z.unknown().optional().transform((v) => factsOf(v)),
 });
 
 const restoreSchema = z.object({ sha: z.string({ error: 'sha is required' }).regex(SHA, { error: 'sha must be a commit sha' }) });
@@ -305,8 +310,12 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const atConnector = await markedTiles(server, user);
     const statuses = refreshStatuses(body.widgets, (name) => draft.has(name) && !atConnector.has(name));
     server.records.keepRefreshStatus(user, [...draft]);
+    const before = server.records.refreshStatus(user);
     const changed = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
+    forgetLinesOfFailedRefreshes(ctx, user, changed);
+    // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
+    if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     return c.json({ ok: true });
   });
 
@@ -358,7 +367,9 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
       cut: connectionOf(c),
       open: ctx.openStreams,
       subscribe: (send, close) => {
-        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close() });
+        // What the runner knows of the board's shape, in its own words: `folders`.
+        const knows = new Set((c.req.header('x-board-knows') ?? '').split(',').map((word) => word.trim()).filter((word) => /^[a-z][a-z-]{0,31}$/.test(word)).slice(0, 8));
+        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows });
         // A workspace a provisioner made is ready when its runner connects.
         server.provisioning?.runnerConnected(user);
         // The person's tables for the assistant, at every connection, the empty list too.
@@ -395,7 +406,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
     // A code goes with the message only when the message came whole.
-    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget)) {
+    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget, body.tile)) {
       return apiError(c, 404, 'unknown_trigger', 'no trigger with this id is waiting for an answer (it may have timed out)');
     }
     return c.json({ ok: true });

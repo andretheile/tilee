@@ -9,33 +9,57 @@ import type { PublishedFrom } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
-import { CheckIcon, CloseIcon, CopyIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { updateLabel } from './TileUpdate.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
- * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
- * which clips what is outside it; it closes on a scroll or a resize, which would move the button.
- */
-/**
- * `onHistory`: the widget's own history; `onPush`: its push address, which an embed has not;
- * `onSetup`: brings the tile's set-up card back, while one of its steps is open; `onHome`: what of
- * a tile runs at the person's connector, and their yes to it.
+ * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
+ * keeps only this button and full screen. The menu is drawn over the page, not inside the tile, which
+ * clips what is outside it; it closes on a scroll or a resize, which would move the button.
+ *
+ * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
+ * as a page; `onRefresh`: runs its script or routine now; `onJobs`: its list of jobs, under this
+ * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
+ * its steps is open; `onHome`: what of a tile runs at the person's connector, and their yes to it;
+ * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onHistory`: the
+ * widget's own history, where its push address is too; `phone`: the person's switch that sends the
+ * tile's lines in Today to their phone too, while Telegram is paired; `places`: where the tile stands, its folder's
+ * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
+ * arranged; `arrange`: arranging the page the tile is on, as the board's own menu has it.
  */
 export function TileMenu({
   title,
-  onPush,
-  onHistory,
-  onOffer,
+  notes = [],
+  published,
+  site,
+  onRefresh,
+  onShare,
+  phone,
+  onJobs,
+  connect,
   onSetup,
   onHome,
-  published,
+  onUpdate,
+  onHistory,
+  places = [],
+  arrange,
 }: {
   title: string;
-  onPush?: () => void;
-  onHistory?: () => void;
-  onOffer?: () => void;
+  notes?: readonly string[];
+  published?: PublishedFrom | null;
+  site?: string;
+  onRefresh?: TileRefresh;
+  onShare?: () => void;
+  phone?: TilePhone;
+  onJobs?: (button: HTMLElement) => void;
+  connect?: TileRefresh;
   onSetup?: () => void;
   onHome?: () => void;
-  published?: PublishedFrom | null;
+  /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
+  onUpdate?: { to: number | null; open: () => void };
+  onHistory?: () => void;
+  places?: readonly TileMenuEntry[];
+  arrange?: TileMenuEntry;
 }) {
   const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -46,6 +70,38 @@ export function TileMenu({
     const rect = button.current?.getBoundingClientRect();
     if (rect) setAt({ top: rect.bottom + 6, above: rect.top, right: Math.max(8, window.innerWidth - rect.right) });
   };
+  // What opens a dialog or changes the board gives the focus back to this button first: the dialog
+  // gives it back to what had it, which is this button, not the menu that is gone.
+  const back = (run: () => void) => () => (button.current?.focus(), run());
+  const entries: TileMenuEntry[] = [
+    ...(site ? [{ key: 'site', label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
+    ...(onRefresh ? [{ key: 'refresh', label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
+    ...(onShare ? [{ key: 'share', label: t('Share'), icon: <ShareIcon size={14} />, dialog: true, run: back(onShare) }] : []),
+    // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
+    ...(phone
+      ? [
+          {
+            key: 'phone',
+            label: t('Also send its Today lines to my phone'),
+            icon: <PhoneIcon size={14} />,
+            checked: phone.on,
+            title: t('Each line this tile says in Today comes to your Telegram chat when its time begins.'),
+            run: phone.toggle,
+          },
+        ]
+      : []),
+    ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, run: () => button.current && onJobs(button.current) }] : []),
+    ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
+    ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
+    ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
+    ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
+    ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, run: back(onHistory) }] : []),
+    ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
+    ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),
+  ];
+  // A day's limit held a line of it back: said under its notes.
+  const lines = phone?.on && phone.held ? [...notes, t('Phone: today’s limit is reached. Its further lines today stay on the board.')] : notes;
+  if (entries.length === 0 && lines.length === 0 && !published) return null;
   return (
     <div className="tile-menu" data-open={at ? '' : undefined}>
       <button
@@ -67,18 +123,49 @@ export function TileMenu({
             at={at}
             title={title}
             onClose={close}
-            onPush={onPush}
-            // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
-            onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
-            onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
-            onSetup={onSetup}
-            onHome={onHome && (() => (button.current?.focus(), onHome()))}
+            onEscape={() => (close(), button.current?.focus())}
+            notes={lines}
             published={published ?? null}
+            entries={entries}
           />,
-          document.body,
+          // Over the page, or, in an opened tile's sheet, in the sheet, outside which the page is inert.
+          button.current?.closest('dialog') ?? document.body,
         )}
     </div>
   );
+}
+
+/** A command of the tile's menu: its words, its sign, and what it does. */
+export interface TileMenuEntry {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  /** It opens a dialog. */
+  dialog?: boolean;
+  /** A switch: on or off. */
+  checked?: boolean;
+  /** It cannot be used now; `title` says why. */
+  disabled?: boolean;
+  title?: string;
+  /** A link, opened in a new tab. */
+  href?: string;
+  run: () => void;
+}
+
+/** The switch that sends a tile's lines in Today to the person's phone too. */
+export interface TilePhone {
+  on: boolean;
+  /** A day's limit held one of its lines back today. */
+  held: boolean;
+  toggle: () => void;
+}
+
+/** A command of the tile's own that may not be possible now: its words, and why not in `title`. */
+export interface TileRefresh {
+  label: string;
+  disabled: boolean;
+  title?: string;
+  run: () => void;
 }
 
 interface PopoverProps {
@@ -86,19 +173,18 @@ interface PopoverProps {
   at: { top: number; above: number; right: number };
   title: string;
   onClose: () => void;
-  onPush?: () => void;
-  onHistory?: () => void;
-  onOffer?: () => void;
-  onSetup?: () => void;
-  onHome?: () => void;
+  /** Escape: closed, and the focus back on the menu's button. */
+  onEscape: () => void;
+  notes: readonly string[];
   /** The source that published this widget or site, and its word. */
   published: PublishedFrom | null;
+  entries: readonly TileMenuEntry[];
 }
 
-function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, onSetup, onHome, published }: PopoverProps) {
-  useDismiss(ref, onClose, '.tile-menu-button');
+function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries }: PopoverProps) {
+  useDismiss(ref, onClose, '.tile-menu-button', onEscape);
   useOnScreen(ref, at);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), [ref]);
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
   useEffect(() => {
     window.addEventListener('scroll', onClose, true);
     window.addEventListener('resize', onClose);
@@ -109,81 +195,49 @@ function TileMenuPopover({ ref, at, title, onClose, onPush, onHistory, onOffer, 
   }, [onClose]);
   return (
     <div className="menu tile-menu-popover" role="menu" aria-label={t('More for {title}', { title })} ref={ref} style={{ top: at.top, right: at.right }}>
+      {/* Lines, not items: how current the tile is and who sees it. */}
+      {notes.map((note) => (
+        <p key={note} className="menu-note" role="none" data-testid="tile-note">
+          {note}
+        </p>
+      ))}
       {published && (
         // A line, not an item: it says where this comes from, and the history holds each publish.
         <p className="menu-note" role="none" data-testid="tile-published">
           {t('Published by {source}, {version}', { source: published.source, version: published.version })}
         </p>
       )}
-      {onSetup && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onSetup();
-          }}
-        >
-          <WrenchIcon size={14} />
-          {t('Set-up')}
-        </button>
-      )}
-      {onHome && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onHome();
-          }}
-        >
-          <PlugIcon size={14} />
-          {t('At home')}
-        </button>
-      )}
-      {onHistory && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onHistory();
-          }}
-        >
-          <HistoryIcon size={14} />
-          {t('History')}
-        </button>
-      )}
-      {onPush && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onPush();
-          }}
-        >
-          <PushIcon size={14} />
-          {t('Push address')}
-        </button>
-      )}
-      {onOffer && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onOffer();
-          }}
-        >
-          <OfferIcon size={14} />
-          {t('Offer to the gallery')}
-        </button>
+      {entries.map((entry) =>
+        entry.href ? (
+          <a key={entry.key} role="menuitem" className="menu-item" data-entry={entry.key} href={entry.href} target="_blank" rel="noopener noreferrer" title={entry.title} onClick={onClose}>
+            {entry.icon}
+            {entry.label}
+          </a>
+        ) : (
+          <button
+            key={entry.key}
+            type="button"
+            role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={entry.checked}
+            className="menu-item"
+            data-entry={entry.key}
+            aria-haspopup={entry.dialog ? 'dialog' : undefined}
+            disabled={entry.disabled}
+            title={entry.title}
+            onClick={() => {
+              onClose();
+              entry.run();
+            }}
+          >
+            {entry.icon}
+            {entry.label}
+            {entry.checked && (
+              <span className="menu-item-check">
+                <CheckIcon size={14} />
+              </span>
+            )}
+          </button>
+        ),
       )}
     </div>
   );

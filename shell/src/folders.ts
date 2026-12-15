@@ -1,0 +1,165 @@
+// What arranging does to a board with folders: a folder's tiles changed on its own grid, a tile put
+// into a folder or taken out of one, a folder made from a tile, named, given a cover tile or
+// dissolved, and a tile taken off the board, on its own or out of its folder. A folder left without a
+// tile goes; a cover tile that leaves takes the folder's `cover` with it (normalizePinnedEntry), and
+// a folder that would be left without a name keeps the one it had (withNames).
+
+import { folderByKey, folderName, folderTiles, GROUP_TITLE_MAX, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedFolder, type PinnedTile } from '@tilee/hub/shared';
+import { firstFree, place } from './layout.ts';
+
+/** A folder made from a tile stands where the tile stood, at this size. */
+export const NEW_FOLDER_SIZE = { w: 3, h: 3 };
+
+/** The board with folder `key`'s tiles replaced by `tiles` (its own grid); without a tile it goes. */
+export function withFolderTiles(layout: readonly PinnedEntry[], key: string, tiles: readonly PinnedEntry[]): PinnedEntry[] {
+  const subTiles: PinnedTile[] = tiles.filter((t): t is PinnedTile => !isFolder(t)).map(({ widget, x, y, w, h }) => ({ widget, x, y, w, h }));
+  return layout.flatMap((entry) => {
+    if (!isFolder(entry) || entry.folder !== key) return [entry];
+    return subTiles.length > 0 ? [normalizePinnedEntry({ ...entry, subTiles })] : [];
+  });
+}
+
+/** The board with a tile of `widget` put into folder `key`, at the first free spot of its grid. */
+export function addToFolder(layout: readonly PinnedEntry[], key: string, widget: string, size: { w: number; h: number }): PinnedEntry[] {
+  return layout.map((entry) => {
+    if (!isFolder(entry) || entry.folder !== key) return entry;
+    return normalizePinnedEntry({ ...entry, subTiles: [...entry.subTiles, { widget, ...firstFree(entry.subTiles, size) }] });
+  });
+}
+
+/** The board without the tile of `widget`, on its own or in a folder. */
+export function withoutTile(layout: readonly PinnedEntry[], widget: string): PinnedEntry[] {
+  return layout.flatMap((entry) => {
+    if (!isFolder(entry)) return entry.widget === widget ? [] : [entry];
+    if (!entry.subTiles.some((t) => t.widget === widget)) return [entry];
+    const subTiles = entry.subTiles.filter((t) => t.widget !== widget);
+    return subTiles.length > 0 ? [normalizePinnedEntry({ ...entry, subTiles })] : [];
+  });
+}
+
+/** The tile of `widget` where it is now, on the board or in a folder: its size is what it keeps. */
+function tileOf(layout: readonly PinnedEntry[], widget: string): PinnedTile | null {
+  for (const entry of layout) {
+    if (!isFolder(entry)) {
+      if (entry.widget === widget) return entry;
+    } else {
+      const found = entry.subTiles.find((t) => t.widget === widget);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * The board with the tile of `widget` moved into folder `key`, from the board or from another
+ * folder: at the first free spot of the folder's grid, at its own size. Null when there is no such
+ * tile or folder, or the tile is in that folder already.
+ */
+export function moveIntoFolder(layout: readonly PinnedEntry[], widget: string, key: string): PinnedEntry[] | null {
+  const tile = tileOf(layout, widget);
+  const target = folderByKey(layout, key);
+  if (!tile || !target || target.subTiles.some((t) => t.widget === widget)) return null;
+  return addToFolder(withoutTile(layout, widget), key, widget, { w: tile.w, h: tile.h });
+}
+
+/** The board with the tile of `widget` out of its folder, on the board at its first free spot, at its size; the last tile out takes the folder with it. */
+export function takeOutOfFolder(layout: readonly PinnedEntry[], widget: string): PinnedEntry[] | null {
+  const tile = tileOf(layout, widget);
+  if (!tile || !layout.some((entry) => isFolder(entry) && entry.subTiles.includes(tile))) return null;
+  const without = withoutTile(layout, widget);
+  return [...without, { widget, ...firstFree(without, { w: tile.w, h: tile.h }) }];
+}
+
+/**
+ * A folder's key made from its name: lower case, umlauts and ß written out, other accents dropped,
+ * every other run of characters a hyphen, at most 40 characters, the pattern of a tile's name. It is
+ * none of `taken` (the board's folders and every widget of the account, except `own`, the tile the
+ * folder is made with, which may give the folder its name): `-2`, `-3`, … make it so.
+ */
+export function folderKeyFor(name: string, taken: ReadonlySet<string>, own: string | null = null): string {
+  const written = name
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const base = written.slice(0, 40).replace(/-+$/, '') || 'folder';
+  const free = (key: string) => WIDGET_NAME_PATTERN.test(key) && (key === own || !taken.has(key));
+  if (free(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`;
+    const key = `${base.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+    if (free(key)) return key;
+  }
+}
+
+/** A folder's name as it is kept: trimmed; null when it is no name (empty, or longer than 60 characters). */
+export function checkFolderName(name: string): string | null {
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= GROUP_TITLE_MAX ? trimmed : null;
+}
+
+/**
+ * The board with the tile of `widget` (on the board) made into folder `key` named `name`: the folder
+ * stands where the tile stood, 3 by 3, pushing what it would cover down, and holds the tile at its
+ * size; its cover is the page's.
+ */
+export function newFolderWith(layout: readonly PinnedEntry[], widget: string, key: string, name: string): PinnedEntry[] | null {
+  const index = layout.findIndex((entry) => !isFolder(entry) && entry.widget === widget);
+  const tile = layout[index];
+  if (!tile || isFolder(tile)) return null;
+  const folder: PinnedFolder = { folder: key, groupTitle: name, x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE, subTiles: [{ widget, x: 0, y: 0, w: tile.w, h: tile.h }] };
+  const next = [...layout];
+  next[index] = folder;
+  return place(next, index, { x: tile.x, y: tile.y, ...NEW_FOLDER_SIZE });
+}
+
+/** The board with folder `key` changed by `change`; the same board when there is no such folder. */
+function withFolder(layout: readonly PinnedEntry[], key: string, change: (folder: PinnedFolder) => PinnedFolder): PinnedEntry[] {
+  return layout.map((entry) => (isFolder(entry) && entry.folder === key ? normalizePinnedEntry(change(entry)) : entry));
+}
+
+/** The folder's cover is the tile of `widget`; null: the page makes it, which needs the folder to have a name. */
+export function withCover(layout: readonly PinnedEntry[], key: string, widget: string | null): PinnedEntry[] | null {
+  const folder = folderByKey(layout, key);
+  if (!folder) return null;
+  if (widget === null) return folder.groupTitle ? withFolder(layout, key, ({ cover: _, ...rest }) => rest) : null;
+  if (!folder.subTiles.some((t) => t.widget === widget)) return null;
+  return withFolder(layout, key, (f) => ({ ...f, cover: widget }));
+}
+
+/** The folder's name is `name`; an empty one takes the name away, which needs a cover tile to stand in. */
+export function renamed(layout: readonly PinnedEntry[], key: string, name: string): PinnedEntry[] | null {
+  const folder = folderByKey(layout, key);
+  if (!folder) return null;
+  const trimmed = name.trim();
+  if (trimmed === '') return folder.cover !== undefined ? withFolder(layout, key, ({ groupTitle: _, ...rest }) => rest) : null;
+  const checked = checkFolderName(trimmed);
+  return checked === null ? null : withFolder(layout, key, (f) => ({ ...f, groupTitle: checked }));
+}
+
+/** The board without folder `key`, its tiles on the board at free spots in their order (folderTiles), each at its size. */
+export function dissolved(layout: readonly PinnedEntry[], key: string): PinnedEntry[] | null {
+  const folder = folderByKey(layout, key);
+  if (!folder) return null;
+  const next: PinnedEntry[] = layout.filter((entry) => entry !== folder);
+  for (const tile of folderTiles(folder)) next.push({ widget: tile.widget, ...firstFree(next, { w: tile.w, h: tile.h }) });
+  return next;
+}
+
+/**
+ * The board with every folder that a change left without a name and a cover named as it was before
+ * (its cover tile left, and that tile's title was its name): the board's check reads no folder without either.
+ */
+export function withNames(before: readonly PinnedEntry[], after: readonly PinnedEntry[], titleOf: (widget: string) => string | undefined): PinnedEntry[] {
+  return after.map((entry) => {
+    if (!isFolder(entry) || entry.groupTitle || entry.cover !== undefined) return entry;
+    const was = folderByKey(before, entry.folder);
+    const name = checkFolderName(was ? folderName(was, titleOf) : entry.folder) ?? entry.folder;
+    return normalizePinnedEntry({ ...entry, groupTitle: name });
+  });
+}

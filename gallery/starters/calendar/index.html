@@ -1,0 +1,451 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+    padding: var(--board-gap, 16px);
+  }
+
+  .top { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .today { flex: 1; min-width: 0; margin: 0; font-size: var(--t-l); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .manage {
+    flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid var(--board-border); border-radius: 50%; background: none; color: var(--board-muted);
+  }
+  .manage svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+  .notes { flex: none; display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--t-s); }
+  .notes li { overflow-wrap: anywhere; }
+  .notes .problem { color: var(--board-warning); }
+  .notes .example { color: var(--board-muted); }
+
+  .agenda { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  .day { margin: 0 0 10px; }
+  .day h3 { margin: 0 0 2px; }
+  .day ul { list-style: none; margin: 0; padding: 0; }
+  .event {
+    display: grid; grid-template-columns: 5.2em minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline;
+    padding: 5px 0;
+  }
+  .event.past { color: var(--board-muted); }
+  .when { min-width: 0; font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .when .until { display: block; color: var(--board-muted); }
+  .what { min-width: 0; }
+  .title { font-weight: 600; overflow-wrap: anywhere; }
+  .past .title { font-weight: 400; }
+  .place { color: var(--board-muted); font-size: var(--t-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal { color: var(--board-muted); font-size: var(--t-xs); white-space: nowrap; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+  .event.all-day .when { color: var(--board-accent); font-weight: 600; }
+  .nothing { color: var(--board-muted); font-size: var(--t-s); padding: 4px 0; }
+
+  /* The cover: the next three things from now on; opened, the whole agenda. */
+  .first { flex: none; list-style: none; margin: 0; padding: 0; }
+  .first .event { grid-template-columns: 5.2em minmax(0, 1fr); }
+  .first .until, .first .place, .first .cal { display: none; }
+  .first .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
+
+  .foot { flex: none; margin: 0; font-size: var(--t-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny { display: none; flex: none; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+
+  .empty { flex: 1; min-height: 0; overflow-y: auto; }
+  .help { margin: 6px 0 0; padding-left: 18px; font-size: var(--t-s); color: var(--board-muted); display: grid; gap: 3px; text-align: left; }
+  .help strong { color: var(--board-fg); font-weight: 600; }
+
+  .sheet {
+    position: absolute; inset: 0; z-index: 1; overflow-y: auto; margin: 0;
+    display: flex; flex-direction: column; gap: 10px; padding: var(--board-gap, 16px);
+    background: var(--board-surface);
+  }
+  .sheet h2 { margin: 0; font-size: var(--t-l); }
+  .sheet .lead { margin: 0; font-size: var(--t-s); color: var(--board-muted); }
+  .cals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .cal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .cal-row input { min-width: 0; width: 100%; }
+  .remove.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .error { color: var(--board-danger); font-size: var(--t-s); }
+
+  body.read-only .manage { display: none; }
+
+  @media (max-width: 300px) {
+    .event { grid-template-columns: 3.4em minmax(0, 1fr); }
+    .event .cal { grid-column: 2; max-width: none; }
+  }
+  @media (max-height: 170px) {
+    .notes, .foot, .help, .more { display: none; }
+  }
+  @media (max-height: 100px) {
+    body { justify-content: center; padding-top: 6px; padding-bottom: 6px; }
+    .top, .agenda, .empty, .first { display: none; }
+    .tiny { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <h2 class="today" id="today"></h2>
+  <button class="manage t-detail" id="manage" type="button" aria-label="{{t.calendars}}" title="{{t.calendars}}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11"/></svg></button>
+</div>
+<ul class="notes" id="notes"></ul>
+<ul class="first t-cover" id="first" aria-label="{{t.next}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<div class="agenda t-fade t-detail" id="agenda"></div>
+<p class="tiny" id="tiny"></p>
+<div class="empty t-empty" id="empty" hidden>
+  <strong id="empty-title">{{t.emptyTitle}}</strong>
+  <span id="empty-text">{{t.emptyText}}</span>
+  <ul class="help t-detail" id="help">
+    <li><strong>{{t.helpGoogleName}}</strong> {{t.helpGoogle}}</li>
+    <li><strong>{{t.helpOutlookName}}</strong> {{t.helpOutlook}}</li>
+    <li><strong>{{t.helpCaldavName}}</strong> {{t.helpCaldav}}</li>
+    <li><strong>{{t.helpIcloudName}}</strong> {{t.helpIcloud}}</li>
+  </ul>
+</div>
+<p class="foot t-muted t-detail" id="foot"></p>
+
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
+  <h2>{{t.calendars}}</h2>
+  <ul class="cals" id="cals"></ul>
+  <p class="lead" id="sheet-lead">{{t.addLead}}</p>
+  <ul class="help">
+    <li><strong>{{t.helpGoogleName}}</strong> {{t.helpGoogle}}</li>
+    <li><strong>{{t.helpOutlookName}}</strong> {{t.helpOutlook}}</li>
+    <li><strong>{{t.helpCaldavName}}</strong> {{t.helpCaldav}}</li>
+    <li><strong>{{t.helpIcloudName}}</strong> {{t.helpIcloud}}</li>
+  </ul>
+  <div class="error" id="sheet-error" role="status" hidden></div>
+  <div class="actions">
+    <button class="t-button t-primary" type="submit" id="save">{{t.save}}</button>
+    <button class="t-button" type="button" id="cancel">{{t.cancel}}</button>
+  </div>
+</form>
+
+<script>
+  // Data (dataVersion 1), written by the tile's scripts (refresh.mjs, connect.mjs) and, for the names, here:
+  // { "calendars": [ {
+  //     "id": "c1",                         the script's; its address is the tile's secret, never here
+  //     "name": string,                     the person's name for it, renamed and removed here
+  //     "readAt": ISO time | null,          when it was last read
+  //     "problem": null | { "code", "status"?, "since" },   why the last read failed; its events are the last read
+  //     "cut"?: number                      events left out at the bound of what one calendar keeps
+  //   } ],
+  //   "events": [ {
+  //     "calendar": "c1",
+  //     "start": "YYYY-MM-DD" (all-day) | ISO time in UTC | "YYYY-MM-DDTHH:MM:SS" (floating),
+  //     "end": the same kind; for an all-day event the day after its last,
+  //     "allDay": boolean, "floating"?: true,  a floating time is the same wall time wherever one is
+  //     "title": string, "place"?: string    text someone else may have written: shown as text only
+  //   } ],
+  //   "refreshedAt": ISO time,
+  //   "setup": { "add": true },             the set-up step "add" is done
+  //   "example"?: true                      the gallery's example, until the first calendar is added
+  // }
+  //
+  // Times show in the viewer's own time zone; a day is the viewer's local day. An event that spans
+  // days shows on each of them.
+  // Now, above the board, says "Team stand-up at 10:00" from two hours before an event begins until
+  // it begins (board.setNow), for the next three that begin at a time; not for the gallery's example.
+  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  const MAX_CALENDARS = 5;
+  // Why a calendar could not be read, by the script's code.
+  const WHY = {
+    no_address: T.whyNoAddress, not_public: T.whyNotPublic, unreachable: T.whyUnreachable, timeout: T.whyTimeout,
+    http: T.whyHttp, redirect: T.whyRedirect, too_large: T.whyTooLarge, not_calendar: T.whyNotCalendar,
+  };
+  const NAME_MAX = 40;
+  const $ = (id) => document.getElementById(id);
+  const FIRST = 3;           // things the cover shows; the opened tile shows the whole agenda
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;   // textContent, never innerHTML: a calendar's text is someone else's
+    return node;
+  };
+
+  // ------------------------------------------------------------ data
+  const asObject = (data) => (data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+  const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  function calendarsOf(data) {
+    const list = asObject(data).calendars;
+    return (Array.isArray(list) ? list : [])
+      .filter((c) => c && typeof c.id === 'string')
+      .slice(0, MAX_CALENDARS)
+      .map((c) => ({ id: c.id, name: str(c.name, NAME_MAX) || c.id, readAt: typeof c.readAt === 'string' ? c.readAt : null, problem: c.problem && typeof c.problem.code === 'string' ? c.problem : null }));
+  }
+
+  /** An event's start and end as local times (ms), and as local days for an all-day event. */
+  function spanOf(e) {
+    if (!e || typeof e.start !== 'string' || typeof e.end !== 'string') return null;
+    if (e.allDay === true) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(e.start) || !/^\d{4}-\d{2}-\d{2}$/.test(e.end)) return null;
+      return { allDay: true, first: e.start, last: addDays(e.end, -1) < e.start ? e.start : addDays(e.end, -1) };
+    }
+    // A floating time has no zone, and Date reads it as the viewer's own wall time.
+    const start = new Date(e.start).getTime();
+    const end = new Date(e.end).getTime();
+    if (Number.isNaN(start) || Number.isNaN(end)) return null;
+    return { allDay: false, start, end: Math.max(start, end) };
+  }
+
+  // ------------------------------------------------------------ days
+  const localDay = (ms) => new Date(ms).toLocaleDateString('en-CA');
+  function addDays(day, n) {
+    const d = new Date(`${day}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  const dayStart = (day) => new Date(`${day}T00:00:00`).getTime();   // local midnight
+
+  // ------------------------------------------------------------ showing it
+  const timeFmt = () => new Intl.DateTimeFormat(T.locale, { hour: '2-digit', minute: '2-digit' });
+  const dayFmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
+  const asUtcDate = (day) => new Date(`${day}T12:00:00Z`);
+
+  function dayTitle(day, today) {
+    const date = dayFmt({ weekday: 'short', day: 'numeric', month: 'short' }).format(asUtcDate(day));
+    if (day === today) return fill(T.todayOn, { date });
+    if (day === addDays(today, 1)) return fill(T.tomorrowOn, { date });
+    return dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(asUtcDate(day));
+  }
+
+  /** The rows of each day from today on: all-day events first, then by time. */
+  function agenda(events, names, now, today) {
+    const days = new Map();
+    const put = (day, row) => {
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(row);
+    };
+    const last = addDays(today, 60);
+    for (const e of events) {
+      const span = spanOf(e);
+      if (!span) continue;
+      const base = { title: str(e.title, 200) || T.noTitle, place: str(e.place, 200), cal: names.get(e.calendar) ?? '' };
+      if (span.allDay) {
+        for (let day = span.first < today ? today : span.first, i = 0; day <= span.last && day <= last && i < 62; day = addDays(day, 1), i++) {
+          const length = Math.round((dayStart(addDays(span.last, 1)) - dayStart(span.first)) / 86400000);
+          const which = length > 1 ? fill(T.dayOf, { n: Math.round((dayStart(day) - dayStart(span.first)) / 86400000) + 1, of: length }) : '';
+          put(day, { ...base, allDay: true, sort: -1, when: T.allDay, until: which, past: false });
+        }
+        continue;
+      }
+      if (span.end < dayStart(today) && span.start < dayStart(today)) continue;
+      const firstDay = localDay(span.start);
+      const lastDay = localDay(span.end > span.start ? span.end - 1 : span.end);
+      for (let day = firstDay < today ? today : firstDay, i = 0; day <= lastDay && day <= last && i < 62; day = addDays(day, 1), i++) {
+        const t = timeFmt();
+        if (firstDay === lastDay) {
+          put(day, { ...base, allDay: false, sort: span.start, when: t.format(span.start), until: span.end > span.start ? t.format(span.end) : '', past: span.end > span.start ? span.end <= now : span.start < now });
+        } else if (day === firstDay) {
+          put(day, { ...base, allDay: false, sort: span.start, when: t.format(span.start), until: '→', past: false });
+        } else if (day === lastDay) {
+          put(day, { ...base, allDay: false, sort: dayStart(day), when: '→', until: t.format(span.end), past: span.end <= now });
+        } else {
+          put(day, { ...base, allDay: true, sort: -1, when: T.allDay, until: '', past: false });
+        }
+      }
+    }
+    for (const rows of days.values()) rows.sort((a, b) => a.sort - b.sort || a.title.localeCompare(b.title));
+    return days;
+  }
+
+  function rowFor(r) {
+    const li = el('li', `event t-row${r.allDay ? ' all-day' : ''}${r.past ? ' past' : ''}`);
+    const when = el('span', 'when', r.when);
+    if (r.until) when.append(el('span', 'until', r.until));
+    const what = el('span', 'what');
+    what.append(el('div', 'title', r.title));
+    if (r.place) what.append(el('div', 'place', r.place));
+    li.append(when, what, el('span', 'cal', r.cal));
+    return li;
+  }
+
+  function sinceText(iso) {
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return '';
+    const day = localDay(ms);
+    const time = timeFmt().format(ms);
+    return day === localDay(Date.now()) ? time : `${dayFmt({ day: 'numeric', month: 'short' }).format(asUtcDate(day))} ${time}`;
+  }
+
+  function problemText(c) {
+    const reason = WHY[c.problem.code] ?? T.whyUnreachable;
+    const text = fill(reason, { status: c.problem.status ?? '' });
+    return c.readAt ? fill(T.problemKept, { name: c.name, reason: text, when: sinceText(c.readAt) }) : fill(T.problem, { name: c.name, reason: text });
+  }
+
+  let state = { calendars: [], events: [], refreshedAt: null, example: false };
+  let loaded = false;
+
+  function render() {
+    const now = Date.now();
+    const today = localDay(now);
+    document.body.classList.toggle('read-only', board.readOnly === true);
+    $('today').textContent = dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(asUtcDate(today));
+
+    const notes = [];
+    if (state.example) notes.push(el('li', 'example', T.exampleNote));
+    for (const c of state.calendars) if (c.problem) notes.push(el('li', 'problem', problemText(c)));
+    $('notes').replaceChildren(...notes);
+
+    const names = new Map(state.calendars.map((c) => [c.id, c.name]));
+    const days = agenda(state.events, names, now, today);
+    const none = loaded && state.calendars.length === 0;
+    $('empty').hidden = !none;
+    $('agenda').hidden = none;
+    $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+
+    const sections = [];
+    if (!days.has(today)) days.set(today, []);
+    for (const day of [...days.keys()].sort()) {
+      const rows = days.get(day);
+      const section = el('section', 'day');
+      const heading = el('h3', 't-label', dayTitle(day, today));
+      const id = `d-${day}`;
+      heading.id = id;
+      const list = el('ul');
+      list.setAttribute('aria-labelledby', id);
+      if (rows.length) list.append(...rows.map(rowFor));
+      else list.append(el('li', 'nothing', T.nothingToday));
+      section.append(heading, list);
+      sections.push(section);
+    }
+    if (days.size === 1 && days.get(today).length === 0 && state.calendars.length) sections.push(el('p', 'nothing', T.nothingAhead));
+    $('agenda').replaceChildren(...sections);
+
+    // The cover: the next three things from now on, with their day where it is not today.
+    const ahead = [...days.keys()].sort().flatMap((day) => days.get(day).filter((r) => !r.past).map((r) => (day === today ? r : { ...r, when: `${dayFmt({ weekday: 'short' }).format(asUtcDate(day))} ${r.when}` })));
+    $('first').replaceChildren(...(ahead.length ? ahead.slice(0, FIRST).map(rowFor) : [el('li', 'nothing', T.nothingAhead)]));
+    $('first').hidden = none;
+    $('more').hidden = ahead.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: ahead.length - FIRST });
+
+    // The next thing, for the smallest tile.
+    const next = (days.get(today) ?? []).find((r) => !r.past) ?? [...days.entries()].filter(([d]) => d > today).map(([, rows]) => rows[0])[0];
+    $('tiny').textContent = next ? `${next.when} ${next.title}` : none ? T.emptyTitle : T.nothingToday;
+
+    $('foot').textContent = state.refreshedAt ? fill(T.refreshed, { when: sinceText(state.refreshedAt) }) : '';
+    $('foot').hidden = !state.refreshedAt;
+    if (loaded) sayNow(now);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with its own window: the board shows a line while its window is open, also
+  // when nobody opens this tile. Plain text of at most 80 characters, at most 30 days ahead.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_MS = 30 * 86400000;
+  const BEFORE_MS = 2 * 3600000;   // the line stands from two hours before the event begins
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(now) {
+    const lines = (state.example ? [] : state.events)
+      .map((e) => ({ e, span: spanOf(e) }))
+      .filter(({ span }) => span && !span.allDay && span.start > now && span.start <= now + AHEAD_MS)
+      .sort((a, b) => a.span.start - b.span.start)
+      .slice(0, LINES)
+      .map(({ e, span }) => ({ text: plainLine(fill(T.nowAt, { title: str(e.title, 200) || T.noTitle, time: timeFmt().format(span.start) })), from: new Date(span.start - BEFORE_MS), until: new Date(span.start) }));
+    board.setNow(lines).catch(() => {});
+  }
+
+  // ------------------------------------------------------------ the calendars: rename and remove
+  let draft = [];   // the sheet's rows: { id, name, remove, armed }
+
+  function openSheet() {
+    if (board.readOnly) return;
+    draft = state.example ? [] : state.calendars.map((c) => ({ id: c.id, name: c.name, remove: false }));
+    $('sheet-error').hidden = true;
+    renderSheet();
+    $('sheet').hidden = false;
+    const first = $('cals').querySelector('input');
+    (first ?? $('save')).focus();
+  }
+
+  function renderSheet() {
+    const rows = draft.map((c, i) => {
+      const li = el('li', 'cal-row');
+      const input = el('input', 't-field');
+      input.value = c.name;
+      input.maxLength = NAME_MAX;
+      input.disabled = c.remove;
+      input.setAttribute('aria-label', fill(T.nameOf, { n: i + 1 }));
+      input.addEventListener('input', () => { c.name = input.value; });
+      const remove = el('button', `remove t-button${c.remove ? ' armed' : ''}`, c.remove ? T.undoRemove : T.remove);
+      remove.type = 'button';
+      remove.setAttribute('aria-label', fill(c.remove ? T.undoRemoveOf : T.removeOf, { name: c.name || fill(T.nameOf, { n: i + 1 }) }));
+      remove.addEventListener('click', () => {
+        c.remove = !c.remove;
+        renderSheet();
+        $('cals').querySelectorAll('.remove')[i].focus();
+      });
+      li.append(input, remove);
+      return li;
+    });
+    $('cals').replaceChildren(...rows);
+    $('cals').hidden = rows.length === 0;
+    $('sheet-lead').textContent = draft.length >= MAX_CALENDARS ? T.fullLead : T.addLead;
+  }
+
+  function closeSheet() {
+    $('sheet').hidden = true;
+    $('manage').focus();
+  }
+
+  $('sheet').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (draft.some((c) => !c.remove && !c.name.trim())) {
+      $('sheet-error').textContent = T.needName;
+      $('sheet-error').hidden = false;
+      return;
+    }
+    const names = new Map(draft.filter((c) => !c.remove).map((c) => [c.id, c.name.trim().slice(0, NAME_MAX)]));
+    const removed = new Set(draft.filter((c) => c.remove).map((c) => c.id));
+    const buttons = [...$('sheet').querySelectorAll('button')];
+    buttons.forEach((b) => { b.disabled = true; });
+    // A removed calendar's events go at once; its address goes at the next refresh.
+    board.update((data) => {
+      const d = asObject(data);
+      const list = Array.isArray(d.calendars) ? d.calendars : [];
+      return {
+        ...d,
+        calendars: list.filter((c) => c && !removed.has(c.id)).map((c) => (c && names.has(c.id) ? { ...c, name: names.get(c.id) } : c)),
+        events: (Array.isArray(d.events) ? d.events : []).filter((e) => !(e && removed.has(e.calendar))),
+      };
+    })
+      .then(closeSheet)
+      .catch((err) => {
+        $('sheet-error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+        $('sheet-error').hidden = false;
+      })
+      .finally(() => buttons.forEach((b) => { b.disabled = false; }));
+  });
+  $('cancel').addEventListener('click', closeSheet);
+  $('sheet').addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeSheet();
+  });
+  $('manage').addEventListener('click', openSheet);
+
+  board.onData((data) => {
+    const d = asObject(data);
+    state = {
+      calendars: calendarsOf(d),
+      events: Array.isArray(d.events) ? d.events : [],
+      refreshedAt: typeof d.refreshedAt === 'string' ? d.refreshedAt : null,
+      example: d.example === true,
+    };
+    loaded = true;
+    render();
+  });
+  // The day moves on, and what is past greys, also while nobody touches the board.
+  setInterval(render, 5 * 60 * 1000);
+</script>
+</body>
+</html>

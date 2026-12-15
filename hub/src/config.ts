@@ -6,6 +6,7 @@ import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
 import { parseMetricsSettings } from './metrics-settings.ts';
 import type { OperatorFileSetting } from './operator-texts.ts';
+import { parseOidcFile, type OidcSettings } from './oidc-settings.ts';
 import { parsePasskeySettings, type PasskeySettings } from './passkey-settings.ts';
 import { readTelegramToken, TELEGRAM_API } from './telegram.ts';
 import { GALLERY_API, readGalleryKey, type GalleryAccountSettings } from './gallery-host.ts';
@@ -219,6 +220,17 @@ export interface HubConfig {
   passkeys?: PasskeySettings | null;
   /** PASSKEY_ALGORITHMS is set while passkeys are off: not read, and said once in the log at start. */
   passkeyAlgorithmsIgnored?: boolean;
+  /**
+   * OIDC_FILE: the identity providers people may sign in with beside the password (oidc-settings.ts);
+   * null (or left out, as in a config made by hand) while it is not set. Server mode only.
+   */
+  oidc?: OidcSettings | null;
+  /**
+   * MAILBOXES=on: a person may connect a mailbox for their assistant to read in their workspace
+   * (mailboxes-api.ts). Off (or left out, as in a config made by hand) unless the administrator
+   * switches it on. Server mode only.
+   */
+  mailboxes?: boolean;
 }
 
 /** The bot's token file, and the address of Telegram's API. */
@@ -352,6 +364,10 @@ export function loadConfig(
     galleryAccount: mode === 'server' ? parseGalleryAccount(env) : null,
     // Off unless the administrator switches it on, in server mode only.
     ...passkeySettings(mode === 'server' && parseSwitch('PASSKEYS', env.PASSKEYS), env.PASSKEY_ALGORITHMS, publicOrigin),
+    // Off unless the administrator names a file of providers, in server mode only.
+    oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
+    // Off unless the administrator switches it on, in server mode only.
+    mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
     ...parseMetricsSettings(env, port, widgetPort),
   };
 }

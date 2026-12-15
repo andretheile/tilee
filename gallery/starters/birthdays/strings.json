@@ -25,7 +25,11 @@
     "deleteSure": "Delete for good?",
     "needName": "Enter a name.",
     "needDate": "Enter the birthday.",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "nowToday": "{name} turns {age} today",
+    "nowTodayNoAge": "{name}'s birthday is today",
+    "nowTomorrow": "{name} turns {age} tomorrow",
+    "nowTomorrowNoAge": "{name}'s birthday is tomorrow"
   },
   "de": {
     "locale": "de-DE",
@@ -53,6 +57,10 @@
     "deleteSure": "Wirklich löschen?",
     "needName": "Trag einen Namen ein.",
     "needDate": "Trag den Geburtstag ein.",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "nowToday": "{name} wird heute {age}",
+    "nowTodayNoAge": "{name} hat heute Geburtstag",
+    "nowTomorrow": "{name} wird morgen {age}",
+    "nowTomorrowNoAge": "{name} hat morgen Geburtstag"
   }
 }

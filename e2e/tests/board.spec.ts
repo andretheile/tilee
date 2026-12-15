@@ -4,6 +4,8 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { resolveTheme } from '../../hub/src/shared/theme.ts';
 import { validateTheme } from '../../hub/src/validate.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
+import { noticeOf, openNotices } from '../support/menu.ts';
+import { fromNow, SAYER_HTML } from '../support/sayer.ts';
 
 const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
 const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
@@ -41,7 +43,7 @@ test('a widget shows its data inside its frame', async ({ page, request }) => {
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
   // Agents, sign-in and chat exist in server mode only.
   await expect(page.getByRole('button', { name: 'Chat' })).toHaveCount(0);
-  await expect(page.locator('.expiry-banner, .chat-panel')).toHaveCount(0);
+  await expect(page.locator('.chat-panel')).toHaveCount(0);
 });
 
 test('PUT /api/data updates the tile without a reload', async ({ page, request }) => {
@@ -140,7 +142,7 @@ test('breaking and fixing a manifest while the page is open', async ({ page, hub
 
 test('a runtime error thrown by a widget shows up in GET /api/check', async ({ page, request }) => {
   await page.goto('/');
-  await expect(page.locator(`${pinned('thrower')} .tile-alert`)).toBeVisible();
+  await expect(page.locator(`${pinned('thrower')} .tile-mark`)).toBeVisible();
   await expect
     .poll(async () => (await check(request)).runtimeErrors.find((e) => e.widget === 'thrower')?.message)
     .toContain('thrower: deliberate failure');
@@ -187,44 +189,179 @@ test('pages opened on 127.0.0.1 are sent to PUBLIC_ORIGIN and widgets render the
   expect((await request.get(`${loopback}/api/health`)).status()).toBe(200);
 });
 
-test('the Now zone shows captions and hides entries past their until', async ({ page, request }) => {
+test('Today shows placed entries with who placed them, hides those past their until, and is a low bar with nothing to say', async ({ page, request }) => {
+  await page.goto('/');
+  const today = page.locator('section.today');
+  // Every board has it, as its first row; with nothing to say it is the bar alone.
+  await expect(today.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(today).toHaveAttribute('data-empty', '');
+  await expect(today).toContainText('Nothing for today');
   // A request without the page's origin is the agent in the folder: the builder.
   const until = (ms: number) => new Date(Date.now() + ms).toISOString();
   const res = await request.put('/api/now', {
-    data: { entries: [{ widget: 'echo', reason: 'Testing the Now zone', until: until(3_600_000) }, { widget: 'counter', reason: 'Ends soon', until: until(5_000) }] },
+    data: { entries: [{ widget: 'echo', reason: 'Testing Today', until: until(3_600_000) }, { widget: 'counter', reason: 'Ends soon', until: until(5_000) }] },
   });
   expect(res.status(), await res.text()).toBe(200);
-  await page.goto('/');
-  const now = page.locator('section[aria-label="Now"]');
-  await expect(now.locator('[data-widget="echo"]')).toBeVisible();
-  await expect(now.locator('.now-by')).toHaveText(['by the builder', 'by the builder']);
-  await expect(now.locator('[data-widget="counter"]')).toHaveCount(0, { timeout: 15_000 });
-  await expect(now.locator('.now-reason-text')).toHaveText(['Testing the Now zone']);
-  await expect(now.locator('.now-by')).toHaveText(['by the builder']);
+  await expect(today.locator('[data-now-line="echo"]')).toBeVisible();
+  await expect(today).not.toHaveAttribute('data-empty');
+  await expect(today.locator('.today-line-by')).toHaveText(['by the builder', 'by the builder']);
+  await expect(today.locator('[data-now-line="counter"]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(today.locator('.today-line-text')).toHaveText(['Testing Today']);
+  await expect(today.locator('.today-line-title')).toHaveText(['Echo']);
+  // It is part of the page, not a tile: no menu, and it comes before the board's tiles.
+  await expect(today.getByRole('button', { name: /More|menu/i })).toHaveCount(0);
+  const [part, first] = await Promise.all([today.boundingBox(), page.locator(pinned('echo')).boundingBox()]);
+  expect(part!.y + part!.height).toBeLessThanOrEqual(first!.y);
+  await request.put('/api/now', { data: { entries: [] } });
+  await expect(today).toHaveAttribute('data-empty', '');
 });
 
-test('a widget has its own page', async ({ page, request }) => {
+test('the tiles say what is current in Today: one line per tile at rest, soonest end first, "Show all" and "Show less", hidden until the text changes', async ({ page, request, hub }) => {
+  // Four tiles that say lines, put on the board for this test alone.
+  const boardFile = path.join(hub.workspace, 'board.json');
+  const original = await fs.readFile(boardFile, 'utf8');
+  const sayers = ['say-a', 'say-b', 'say-c', 'say-d'];
+  for (const name of sayers) {
+    await fs.mkdir(path.join(hub.workspace, 'widgets', name), { recursive: true });
+    await fs.writeFile(path.join(hub.workspace, 'widgets', name, 'index.html'), SAYER_HTML);
+    await fs.writeFile(path.join(hub.workspace, 'widgets', name, 'widget.json'), JSON.stringify({ version: 1, title: `Sayer ${name.slice(4).toUpperCase()}` }));
+  }
+  const board = JSON.parse(original) as { pinned: object[] };
+  board.pinned.push(...sayers.map((widget, i) => ({ widget, x: (i % 3) * 4, y: 8 + Math.floor(i / 3) * 2, w: 4, h: 2 })));
+  try {
+    await fs.writeFile(boardFile, JSON.stringify(board));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const hour = 3_600_000;
+    await putData(request, 'say-a', { lines: [{ text: 'Ends last', until: fromNow(4 * hour) }, { text: 'Opens in a moment', from: fromNow(10_000), until: fromNow(5 * hour) }] });
+    await putData(request, 'say-b', { lines: [{ text: 'Ends first', until: fromNow(hour) }, { text: 'Also from B', until: fromNow(1.5 * hour) }] });
+    await putData(request, 'say-c', { lines: [{ text: 'Ends second', until: fromNow(2 * hour) }] });
+    await putData(request, 'say-d', { lines: [{ text: 'Ends third', until: fromNow(3 * hour) }] });
+    const placed = await request.put('/api/now', { data: { entries: [{ widget: 'echo', reason: 'Placed by hand', until: fromNow(hour) }] } });
+    expect(placed.status(), await placed.text()).toBe(200);
+    await page.goto('/');
+    const today = page.locator('section.today');
+    const texts = today.locator('.today-line-text');
+    for (const name of sayers) await expect(frame(page, name).locator('#said')).toHaveText('said');
+    // At rest one row of four on a desk 1280 wide: the placed entry first, then one line per tile, the soonest to end first.
+    await expect(texts).toHaveText(['Placed by hand', 'Ends first', 'Ends second', 'Ends third']);
+    await expect(today.locator('[data-now-said] .today-line-title')).toHaveText(['Sayer B', 'Sayer C', 'Sayer D']);
+    const showAll = today.getByRole('button', { name: 'Show all (6)' });
+    await showAll.click();
+    await expect(texts).toHaveText(['Placed by hand', 'Ends first', 'Also from B', 'Ends second', 'Ends third', 'Ends last']);
+    // A line whose window opens later shows then, without anyone opening its tile.
+    await expect(texts).toHaveText(['Placed by hand', 'Ends first', 'Also from B', 'Ends second', 'Ends third', 'Ends last', 'Opens in a moment'], { timeout: 15_000 });
+    await today.getByRole('button', { name: 'Show less' }).click();
+    await expect(texts).toHaveText(['Placed by hand', 'Ends first', 'Ends second', 'Ends third']);
+    // Three columns below 1100 px, two below 840, three one under the other on a phone.
+    for (const [width, shown] of [[1000, 3], [800, 2], [390, 3]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(texts).toHaveCount(shown);
+      await expect(today.getByRole('button', { name: 'Show all (7)' })).toBeVisible();
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // A press on a line opens its tile.
+    await today.getByRole('button', { name: 'Open Sayer C: Ends second' }).click();
+    await expect(page).toHaveURL(/\/widget\/say-c$/);
+    await page.goBack();
+    // Hidden, it stays away while the tile says the same, and comes back with another text.
+    const line = today.locator('[data-now-said="say-c"]');
+    await line.hover();
+    await line.getByRole('button', { name: 'Hide this line of Sayer C' }).click();
+    await expect(line).toHaveCount(0);
+    await expect(texts).toHaveText(['Placed by hand', 'Ends first', 'Ends third', 'Ends last']);
+    await page.reload();
+    await expect(frame(page, 'say-c').locator('#said')).toHaveText('said');
+    await expect(today.locator('[data-now-said="say-c"]')).toHaveCount(0);
+    await putData(request, 'say-c', { lines: [{ text: 'Something else now', until: fromNow(2 * hour) }] });
+    await expect(today.locator('[data-now-said="say-c"] .today-line-text')).toHaveText('Something else now');
+    // Lines that are not lines are refused, with the reason, and change nothing.
+    await putData(request, 'say-d', { lines: [{ text: 'x'.repeat(81), until: fromNow(hour) }] });
+    await expect(frame(page, 'say-d').locator('#said')).toHaveText('refused: invalid_lines');
+    await expect(today.locator('[data-now-said="say-d"] .today-line-text')).toHaveText('Ends third');
+  } finally {
+    await fs.writeFile(boardFile, original);
+    for (const name of sayers) await fs.rm(path.join(hub.workspace, 'widgets', name), { recursive: true, force: true });
+    await request.put('/api/now', { data: { entries: [] } });
+  }
+});
+
+test("the assistant's note stands first in Today, across the row, with nothing to open; it hides, and alone it is no low bar", async ({ page, request }) => {
+  // A local board has no assistant's run to write one: the page gets it from GET /api/board, as the
+  // hub gives it in server mode (hub/test/now.test.ts), and its hiding is answered here.
+  const text = 'A calm day: one birthday, rain from 15:00';
+  let note: object | null = { text, until: fromNow(3_600_000), by: 'routine', at: new Date().toISOString() };
+  let removed = 0;
+  await page.route('**/api/board*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), nowNote: note } });
+  });
+  await page.route('**/api/now-note', async (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    removed += 1;
+    note = null;
+    await route.fulfill({ json: {} });
+  });
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    const today = page.locator('section.today');
+    const shown = today.locator('[data-now-note]');
+    // Only the note: Today says it, not "Nothing for today".
+    await expect(shown.locator('.today-line-text')).toHaveText(text);
+    await expect(shown.locator('.today-line-title')).toHaveText('From the assistant');
+    await expect(today).not.toHaveAttribute('data-empty');
+    await expect(today).not.toContainText('Nothing for today');
+    // With a placed entry: the note first, across the row, and nothing to press but its hide.
+    const placed = await request.put('/api/now', { data: { entries: [{ widget: 'echo', reason: 'Placed by hand', until: fromNow(3_600_000) }] } });
+    expect(placed.status(), await placed.text()).toBe(200);
+    await expect(today.locator('.today-line-text')).toHaveText([text, 'Placed by hand']);
+    const [noteBox, entryBox] = await Promise.all([shown.boundingBox(), today.locator('[data-now-line="echo"]').boundingBox()]);
+    expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(entryBox!.y);
+    expect(noteBox!.width).toBeGreaterThan(2 * entryBox!.width);
+    await shown.hover();
+    await expect(shown.getByRole('button')).toHaveCount(1);
+    await shown.getByRole('button', { name: "Hide the assistant's note" }).click();
+    await expect(shown).toHaveCount(0);
+    expect(removed).toBe(1);
+    await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);
+    await page.reload();
+    await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await request.put('/api/now', { data: { entries: [] } });
+  }
+});
+
+test('a tile opens as a sheet over the board, and its address opens the same sheet', async ({ page, request }) => {
   await putData(request, 'echo', { text: 'full view' });
   await page.goto('/');
-  await page.locator(pinned('echo')).hover();
-  await page.locator(`${pinned('echo')} a[aria-label="Open Echo"]`).click();
+  await page.locator(pinned('echo')).getByRole('button', { name: 'Open Echo', exact: true }).click();
   await expect(page).toHaveURL(/\/widget\/echo$/);
+  const sheet = page.getByRole('dialog', { name: 'Echo' });
   await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
-  await page.getByRole('link', { name: 'Test board' }).click();
+  await sheet.getByRole('button', { name: 'Close Echo' }).click();
   await expect(page).toHaveURL(/\/$/);
-  // Direct load of the route (the hub falls back to the shell).
+  await expect(sheet).toHaveCount(0);
+  // Direct load of the route (the hub falls back to the shell): the board, the sheet over it.
   await page.goto('/widget/echo');
   await expect(page.frameLocator('[data-zone="full"][data-widget="echo"] iframe').locator('#value')).toHaveText('full view');
+  await expect(page.locator(pinned('echo'))).toBeAttached();
 });
 
-test('the problems panel lists the workspace problems', async ({ page }) => {
+test('the notices list the problems in the tiles\' files, and the bell shows a problem', async ({ page }) => {
   await page.goto('/');
-  await page.locator('.problems-button').click();
-  const panel = page.getByRole('complementary', { name: 'Workspace problems' });
-  await expect(panel).toContainText('widgets/broken/widget.json');
-  await expect(panel).toContainText('title is required');
+  const bell = page.getByTestId('notices-button');
+  await expect(bell).toHaveAttribute('data-dot', 'problem');
+  await expect(bell).toHaveAccessibleName('Notices: a problem');
+  const panel = await openNotices(page);
+  const problem = noticeOf(panel, 'problem').filter({ hasText: 'widgets/broken/widget.json' });
+  await expect(problem.locator('.notice-title')).toHaveText('Something is wrong in widgets/broken/widget.json');
+  await expect(problem.locator('.notice-sentence')).toContainText('title is required');
+  // Without accounts the hub keeps nothing put away: the problem goes when the file is right.
+  await expect(problem.locator('.notice-dismiss')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
+  await expect(bell).toBeFocused();
 });
 
 test('theme tokens reach the shell and the widgets, in light and dark', async ({ page }) => {
@@ -285,9 +422,16 @@ test('local mode shows no account interface, and account links show the board', 
   await page.goto('/');
   await expect(page.locator('.board-title')).toHaveText('Test board');
   await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
-  await expect(page.locator('.account-button, .history-button, .ws-offline, .unpublished, .tile-refresh')).toHaveCount(0);
+  await expect(page.locator('.account-button, .history-button, .ws-offline, .tile-refresh')).toHaveCount(0);
+  // Without a person, the bar's menu behind a "…": the help only, no places of a server, no person.
+  await page.locator('.board-bar').getByRole('button', { name: 'More', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'More' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Help']);
+  await expect(menu.getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/help');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.board-bar').getByRole('button', { name: 'More', exact: true })).toBeFocused();
   // Sharing exists in server mode only.
-  await expect(page.locator('.shared-link, .share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
+  await expect(page.locator('.share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
   for (const path of ['/invite/abc', '/reset/abc', '/shared', '/lists']) {
     await page.goto(path);
     await expect(page.locator('.board-title')).toHaveText('Test board');

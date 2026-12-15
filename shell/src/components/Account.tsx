@@ -5,12 +5,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
-import { linkTo, navigate, useDismiss } from '../hooks.ts';
+import { linkTo, navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
-import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
-import { HELP_PATH, PageFoot, useServerOptions } from './Foot.tsx';
+import { BoardMark, ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
+import { MenuPopover, type MoreEntry } from './Chrome.tsx';
+import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
+import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
 import { initials } from './people.ts';
 
@@ -61,24 +63,10 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
             <div className="auth-brand">
               <BoardMark size={26} />
               <span className="auth-brand-name">{knownAppName()}</span>
-              <a className="auth-help" href={HELP_PATH} onClick={linkTo(HELP_PATH)} aria-label={t('Help')} title={t('Help')}>
-                <span aria-hidden="true">?</span>
-              </a>
+              <HelpMark />
             </div>
-            <div className="auth-about">
-              <div className="auth-specimen">
-                <p className="auth-kicker">{t('Personal living board')}</p>
-                <p className="auth-text">{t('Your agent builds small, durable instruments for your day and clears what is temporary when it passes.')}</p>
-              </div>
-              {/* role="list": Safari leaves a list without its markers out of the list semantics. */}
-              <ul className="auth-points" role="list">
-                <li>{t('Ready-made tiles work without any AI.')}</li>
-                <li>{t('Your own agent builds new tiles the way you want them.')}</li>
-                <li>{t('Tiles keep themselves current with small scripts, not with AI.')}</li>
-                <li>{t('Share a single tile instead of your whole board.')}</li>
-                <li>{t('Open source, and yours to run on your own server.')}</li>
-              </ul>
-            </div>
+            {/* What this is, in one sentence; the help says more. */}
+            <p className="auth-text">{t('A board of small pages for your day: a list, the weather, a budget.')}</p>
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
@@ -93,6 +81,8 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
         {/* Where the panel is not shown (narrow screens), its links stand under the card. */}
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
+      {/* Where the panel is not shown (narrow screens), its "?" stands at the page's corner. */}
+      <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
     </div>
@@ -131,8 +121,11 @@ export function FormError({ message }: { message: string | null }) {
   );
 }
 
-/** Runs a form submission with a busy state and an error message, in the page's language as it is now. */
-function useSubmit(action: () => Promise<void>, message: (error: unknown) => string = messageFor) {
+/**
+ * Runs a form submission with a busy state and an error message, in the page's language as it is
+ * now. An action that answers `false` went nowhere: the form is there again, without an error.
+ */
+function useSubmit(action: () => Promise<void | false>, message: (error: unknown) => string = messageFor) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
   const clear = useCallback(() => setFailed(null), []);
@@ -142,7 +135,7 @@ function useSubmit(action: () => Promise<void>, message: (error: unknown) => str
     setBusy(true);
     setFailed(null);
     try {
-      await action();
+      if ((await action()) === false) setBusy(false);
     } catch (failure) {
       setFailed({ error: failure });
       setBusy(false);
@@ -169,11 +162,18 @@ export function SignInPage({ client }: { client: BoardClient }) {
 
   // Right after this page deleted the account, the sign-in page says so, once.
   const [deleted] = useState(justDeleted);
+  // A sign-in through another service that failed there, once.
+  const [failure] = useSigninFailure();
   return (
     <AuthLayout title={t('Sign in')} lead={t('to your board')}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
+        </p>
+      )}
+      {failure && options && (
+        <p className="dialog-notice" role="alert" data-testid="signin-failure">
+          {signinFailureText(failure, options.registration)}
         </p>
       )}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
@@ -208,6 +208,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
         <SubmitButton busy={busy}>{t('Sign in')}</SubmitButton>
       </form>
       {passkeys && <PasskeySignIn client={client} disabled={busy} />}
+      <ProviderButtons client={client} providers={options?.providers} divider={!passkeys} disabled={busy} />
       {options && (
         <div className="auth-links">
           {options.codes ? (
@@ -227,7 +228,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
         </p>
       )}
       {options?.registration === 'open' && options.codes ? (
-        // How many boards are left, under "Create a board"; with none left, only that.
+        // How many boards are left, under "Create a board", when few are; with none left, only that.
         options.accountsLeft === 0 ? (
           <p className="auth-note" data-testid="accounts-left">
             {noBoardLeft()}
@@ -238,7 +239,7 @@ export function SignInPage({ client }: { client: BoardClient }) {
             <a className="auth-link" href="/signup" onClick={linkTo('/signup')}>
               {t('Create a board')}
             </a>
-            {options.accountsLeft !== null && (
+            {boardsLeft(options.accountsLeft) && (
               <span className="auth-note-line" data-testid="accounts-left">
                 {boardsLeft(options.accountsLeft)}
               </span>
@@ -306,6 +307,9 @@ export function PasswordField({ value, onChange, label = t('Password'), hint = t
 
 export function InvitePage({ code, client }: { code: string; client: BoardClient }) {
   const link = useLinkInfo(() => client.inviteInfo(code), code);
+  // Back from another service (`?with=`): the account is made with that sign-in, without a password.
+  const { identity: waiting, over } = useSignupIdentity(client);
+  const identity = waiting.kind === 'ready' ? waiting.identity : null;
   const [handle, setHandle] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -314,12 +318,14 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   const options = useServerOptions();
   const fixed = link.kind === 'ready' ? link.info.handle : null;
   const { busy, error, failure, onSubmit, clear } = useSubmit(async () => {
-    if (password.length < PASSWORD_MIN) throw new HubError(PASSWORD_TOO_SHORT, PASSWORD_TOO_SHORT, 400);
+    if (!identity && password.length < PASSWORD_MIN) throw new HubError(PASSWORD_TOO_SHORT, PASSWORD_TOO_SHORT, 400);
     if (terms && !accepted) throw termsRefused();
     const hash = terms ? await shownTerms.current() : undefined;
     try {
-      await client.acceptInvite(code, { handle: fixed ?? handle, name, password, ...(hash ? { terms: hash } : {}) });
+      await client.acceptInvite(code, { handle: fixed ?? handle, name, ...(identity ? {} : { password }), ...(hash ? { terms: hash } : {}) });
     } catch (failure) {
+      // The waiting sign-in is over: the ordinary page says to start again; what was typed stays.
+      if (over(failure)) return false;
       // The server has another text of the terms now: the page takes it, the box is to be ticked
       // again for it, and the sentence says why; everything typed stays.
       if (termsChanged(failure)) {
@@ -338,17 +344,22 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
     if (accepted) clear();
   }, [accepted, clear]);
 
-  if (link.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
+  if (link.kind === 'loading' || waiting.kind === 'loading') return <AuthLayout title={t('Checking your invitation…')}>{null}</AuthLayout>;
   if (link.kind === 'error') return <LinkUnusable title={t('Something went wrong')} text={messageFor(link.error)} />;
   if (!link.info.valid) {
     return <LinkUnusable title={t("This invitation doesn't work")} text={t('It may have been used already, withdrawn, or it ran out. Ask the person who sent it for a new one.')} />;
   }
   // While mail is set up, the address and its code come first.
-  if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} client={client} />;
+  if (link.info.address) return <InviteWithAddress code={code} fixed={fixed} client={client} identity={waiting} over={over} />;
 
-  // Without mail: the name, the handle and a password on one screen.
+  // Without mail: the name, the handle and a password (or the sign-in it is made with) on one screen.
   return (
-    <AuthLayout title={t("You're invited")} lead={t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}>
+    <AuthLayout
+      title={t("You're invited")}
+      lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
+    >
+      {waiting.kind === 'gone' && <IdentityGone message={waiting.message} />}
+      {identity && <IdentityLine identity={identity} />}
       <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
         <label className="field">
           <span className="field-label">{t('Your name')}</span>
@@ -376,11 +387,12 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
               : t("Your public name here, in the address of your page and next to everything you share. Lowercase letters, digits, - and _. It can't be changed later.")}
           </span>
         </label>
-        <PasswordField value={password} onChange={setPassword} hint={t("At least 10 characters. You'll sign in with your handle and this password.")} />
+        {!identity && <PasswordField value={password} onChange={setPassword} hint={t("At least 10 characters. You'll sign in with your handle and this password.")} />}
         {terms && <TermsBox checked={accepted} onChange={setAccepted} />}
         <FormError message={error} />
         <SubmitButton busy={busy}>{t('Create my board')}</SubmitButton>
       </form>
+      {!identity && <ProviderButtons client={client} providers={options?.providers} invite={code} />}
     </AuthLayout>
   );
 }
@@ -412,86 +424,115 @@ export function ResetPage({ code, client }: { code: string; client: BoardClient 
   );
 }
 
-// --- account menu --------------------------------------------------------------------------
+// --- the bar's menu --------------------------------------------------------------------------
 
 interface AccountMenuProps {
-  user: string;
+  /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
+  user: string | null;
   me: AccountUser | null;
   client: BoardClient;
+  /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
+  page?: readonly MoreEntry[];
+  /** The places besides the help: the gallery, Shared with me. */
+  places?: readonly MoreEntry[];
   /** Opens the settings window. */
-  onSettings: () => void;
-  /** The hint to add an e-mail address is waiting in the settings: "Settings" is marked. */
-  nudge: boolean;
+  onSettings?: () => void;
   /** Shows the First steps card on the board; only on the person's own board. */
   onFirstSteps?: () => void;
   /** While the session acts for a page account: the person signed in. */
   actor?: AccountUser | null;
 }
 
-export function AccountMenu({ user, me, client, onSettings, nudge, onFirstSteps, actor = null }: AccountMenuProps) {
+/**
+ * The bar's one menu, behind the person's initials (or, on a board without accounts, a "…"): what
+ * belongs to the page, then the places, then the person, in groups with a hairline between them.
+ * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
+ */
+export function AccountMenu({ user, me, client, page = [], places = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  const name = me?.name ?? user;
+  const closeAndReturn = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  const name = user === null ? null : (me?.name ?? user);
+  const help: MoreEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
+  const steps: MoreEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
+  const person: MoreEntry[] =
+    user === null
+      ? []
+      : [
+          ...(onSettings ? [{ key: 'settings', label: t('Settings'), icon: <SettingsIcon size={14} />, onSelect: onSettings }] : []),
+          ...(actor
+            ? [
+                {
+                  key: 'back',
+                  label: t('Back to your own board'),
+                  icon: <SwitchIcon size={14} />,
+                  disabled: busy,
+                  stays: true,
+                  onSelect: () => {
+                    setBusy(true);
+                    void client.actAs(null).catch(() => setBusy(false));
+                  },
+                },
+              ]
+            : []),
+          {
+            key: 'sign-out',
+            label: t('Sign out'),
+            icon: <SignOutIcon size={14} />,
+            disabled: busy,
+            stays: true,
+            onSelect: () => {
+              setBusy(true);
+              void client.signOut().finally(() => {
+                setBusy(false);
+                navigate('/', { replace: true });
+              });
+            },
+          },
+        ];
+  const groups = [page, [...places, help, ...steps], person].filter((group) => group.length > 0);
+  const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
   return (
     <div className="account">
       <button
+        ref={button}
         type="button"
-        className="account-button"
+        className={name === null ? 'button account-more' : 'account-button'}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name })}
-        title={name}
+        aria-label={label}
+        title={name ?? label}
         data-acting={actor ? '' : undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className={actor ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
-          {initials(name)}
-        </span>
+        {name === null ? (
+          <MoreIcon size={16} />
+        ) : (
+          <span className={actor ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
+            {initials(name)}
+          </span>
+        )}
       </button>
-      {open && (
-        <AccountPopover
-          ref={ref}
-          name={name}
-          user={user}
-          busy={busy}
-          onClose={close}
-          onSettings={onSettings}
-          nudge={nudge}
-          onFirstSteps={actor ? undefined : onFirstSteps}
-          actor={actor}
-          client={client}
-          onBack={() => {
-            setBusy(true);
-            void client.actAs(null).catch(() => setBusy(false));
-          }}
-          onSignOut={() => {
-            setBusy(true);
-            void client.signOut().finally(() => {
-              setBusy(false);
-              navigate('/', { replace: true });
-            });
-          }}
-        />
-      )}
+      {open && <AccountPopover ref={ref} name={name} user={user} actor={actor} groups={groups} onClose={close} onEscape={closeAndReturn} />}
     </div>
   );
 }
 
 interface PopoverProps {
   ref: React.RefObject<HTMLDivElement | null>;
-  name: string;
-  user: string;
-  busy: boolean;
-  onClose: () => void;
-  onSignOut: () => void;
-  onSettings: () => void;
-  nudge: boolean;
-  onFirstSteps?: () => void;
+  /** The person's name and handle, in the menu's head; null on a board without accounts. */
+  name: string | null;
+  user: string | null;
   actor: AccountUser | null;
-  onBack: () => void;
-  client: BoardClient;
+  groups: readonly (readonly MoreEntry[])[];
+  onClose: () => void;
+  onEscape: () => void;
 }
 
 /** A whole number as Math.round writes it, in the page's digits: no grouping. */
@@ -527,123 +568,47 @@ export function useStorage(client: BoardClient, active = true): StorageResponse 
   return storage;
 }
 
-/** The lines of how much the tiles' data and the workspace take, under the settings' Data. */
+/** From this share of its limit, a storage line shows in the settings' list. */
+const NEAR_LIMIT = 0.8;
+
+/**
+ * The lines of how much the tiles' data and the workspace take, under the settings' Data: each only
+ * near its limit or over it; the Database entry shows the workspace's in full.
+ */
 export function StorageNote({ storage }: { storage: StorageResponse }) {
+  const data = storage.used >= storage.limit * NEAR_LIMIT;
+  const space = storage.workspace;
+  const workspace = space !== null && (space.over || space.files + space.database >= space.limit * NEAR_LIMIT);
+  if (!data && !workspace) return null;
   return (
     <div className="settings-storage">
-      <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
-        {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
-      </p>
-      {storage.workspace && (
+      {data && (
+        <p className="menu-storage" data-testid="storage" title={t('The data your tiles keep on this server, of what it keeps for you')}>
+          {t('Tile data: {used} of {limit}', { used: megabytes(storage.used), limit: megabytes(storage.limit) })}
+        </p>
+      )}
+      {workspace && storage.workspace && (
         <p className="menu-storage" data-testid="workspace-usage" data-over={storage.workspace.over ? '' : undefined} title={t("Your workspace's files and database together, of its allowance")}>
           {storage.workspace.databasePresent === false
             ? t('Files: {used} of {limit} (no database yet)', { used: sizeText(storage.workspace.files), limit: sizeText(storage.workspace.limit) })
             : t('Files and database: {used} of {limit}', { used: sizeText(storage.workspace.files + storage.workspace.database), limit: sizeText(storage.workspace.limit) })}
-          {storage.workspace.over && <span className="menu-storage-over">{t('Over the allowance: scripts that write files and jobs wait until you make room.')}</span>}
         </p>
       )}
     </div>
   );
 }
 
-/** A mark beside an entry that asks for the person's attention, said to a screen reader. */
-export function AttentionMark({ testId }: { testId?: string }) {
+function AccountPopover({ ref, name, user, actor, groups, onClose, onEscape }: PopoverProps) {
   return (
-    <span className="attention-mark" data-testid={testId}>
-      <span className="sr-only">{t('Needs your attention')}</span>
-    </span>
-  );
-}
-
-/**
- * The account menu: the head, then "Settings", "First steps", "Help" and "Sign out". The operator's
- * texts are in the board's foot (Foot.tsx).
- * Every setting is in the settings window, which lists them all. Arrow up and down, Home and End
- * move through the entries.
- */
-function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, nudge, onFirstSteps, actor, onBack, client }: PopoverProps) {
-  // Over the workspace's allowance: "Settings" is marked, as the entry in the window is.
-  const storage = useStorage(client);
-  const attention = nudge || storage?.workspace?.over === true;
-  useDismiss(ref, onClose, '.account-button');
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const menu = ref.current;
-    if (!menu) return;
-    const shown = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
-    const current = document.activeElement instanceof HTMLElement ? shown.indexOf(document.activeElement) : -1;
-    const move = (to: number) => {
-      event.preventDefault();
-      shown[(to + shown.length) % shown.length]?.focus();
-    };
-    if (event.key === 'ArrowDown') move(current + 1);
-    else if (event.key === 'ArrowUp') move(current < 0 ? -1 : current - 1);
-    else if (event.key === 'Home') move(0);
-    else if (event.key === 'End') move(-1);
-  };
-
-  return (
-    <div className="menu account-menu" role="menu" aria-label={t('Account')} ref={ref} onKeyDown={onKeyDown}>
-      <div className="menu-head">
-        <p className="menu-name">{name}</p>
-        <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user }) : `@${user}`}</p>
-        {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
-      </div>
-      {actor && (
-        <button type="button" role="menuitem" className="menu-item" onClick={onBack} disabled={busy}>
-          <SwitchIcon size={14} />
-          {t('Back to your own board')}
-        </button>
+    <MenuPopover ref={ref} label={name === null ? t('More') : t('Account')} className="account-menu" toggle=".account > button" groups={groups} onClose={onClose} onEscape={onEscape}>
+      {name !== null && (
+        <div className="menu-head">
+          <p className="menu-name">{name}</p>
+          <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
+          {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
+        </div>
       )}
-      <button
-        type="button"
-        role="menuitem"
-        className="menu-item"
-        onClick={() => {
-          onClose();
-          onSettings();
-        }}
-      >
-        <SettingsIcon size={14} />
-        <span className="menu-item-name">{t('Settings')}</span>
-        {attention && <AttentionMark testId="settings-mark" />}
-      </button>
-      {onFirstSteps && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onFirstSteps();
-          }}
-        >
-          <PlayIcon size={14} />
-          {t('First steps')}
-        </button>
-      )}
-      <hr className="menu-divider" role="separator" />
-      {/* Opened inside the page, which keeps the account's language, as from the foot. */}
-      <a
-        role="menuitem"
-        className="menu-item"
-        href={HELP_PATH}
-        data-testid="menu-help"
-        onClick={(event) => {
-          linkTo(HELP_PATH)(event);
-          onClose();
-        }}
-      >
-        <HelpIcon size={14} />
-        {t('Help')}
-      </a>
-      <hr className="menu-divider" role="separator" />
-      <button type="button" role="menuitem" className="menu-item" onClick={onSignOut} disabled={busy}>
-        <SignOutIcon size={14} />
-        {t('Sign out')}
-      </button>
-    </div>
+    </MenuPopover>
   );
 }
 

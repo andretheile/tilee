@@ -4,9 +4,10 @@
 // with markup shown as text; every way of making an account in the page (an invitation without mail,
 // one with mail, an open sign-up) with one box, not ticked, refused without it and taken with it, in
 // English and German, its link opening apart without losing what was typed; an account that never
-// accepted them and a changed text told on the board until "Accept", never while acting for a page
-// account; and the administrators' list; a text that changed while the form was open. With SHOTS_DIR set, screenshots of the box and of the board's notice. The hub's side (the
-// setting, the refusals' order, what is kept, the start) is hub/test/terms.test.ts.
+// accepted them and a changed text waiting in the notices until "Accept", never while acting for a
+// page account; and the administrators' list and notice; a text that changed while the form was
+// open. With SHOTS_DIR set, screenshots of the box and of the notice. The hub's side (the setting,
+// the refusals' order, what is kept, the start) is hub/test/terms.test.ts.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ import { de } from '../../shell/src/i18n/de.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, PASSWORD, signIn, test, uniqueHandle } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { noticeOf, openNotices } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -120,7 +121,7 @@ test('without a file: no link, no box, and /terms says that this server has none
     const page = await context.newPage();
     for (const to of ['/', new URL(server.admin('invite')).pathname, '/imprint']) {
       await page.goto(to);
-      await expect(page.getByTestId('foot-help')).toBeVisible();
+      await expect(page.getByTestId('help-mark').filter({ visible: true }), to).toBeVisible();
       await expect(page.getByTestId('foot-terms'), to).toHaveCount(0);
     }
     await page.goto(server.admin('invite'));
@@ -265,7 +266,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
     }
   });
 
-  test('an account that never accepted the terms and a changed text are told on the board until accepted, never for a page account; the administrators\' list', async ({ browser }) => {
+  test('an account that never accepted the terms and a changed text wait in the notices until accepted, never for a page account; the administrators\' list and their notice', async ({ browser }) => {
     const { server } = hub;
     const olga = uniqueHandle('olga');
     await createAccount(server, olga, 'Olga Owner', { terms: true });
@@ -277,57 +278,70 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       await signIn(context, server, olga);
       const page = await context.newPage();
       await page.goto('/');
-      const notice = page.getByTestId('terms-notice');
-      await expect(notice).toBeVisible();
-      await expect(notice.locator('p')).toHaveText('This server has terms of use.');
-      await expect(notice.getByTestId('terms-notice-link')).toHaveAttribute('href', '/terms');
-      await expect(notice.getByTestId('terms-notice-link')).toHaveAttribute('target', '_blank');
-      // Nothing of the board waits for it.
+      // Nothing of the board waits for it; the bell says that something waits.
       await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
+      await expect(page.getByTestId('notices-button')).toHaveAccessibleName('Notices: something waits for you');
+      const panel = await openNotices(page);
+      const notice = noticeOf(panel, 'terms');
+      await expect(notice.locator('.notice-title')).toHaveText('This server has terms of use');
+      await expect(notice.locator('.notice-dismiss')).toHaveCount(0);
       await shot(page, 'board-notice-desktop');
+      // "Read the terms": the text, as written, with "Accept".
+      await notice.getByRole('button', { name: 'Read the terms' }).click();
+      const dialog = page.getByTestId('terms-dialog');
+      await expect(dialog).toBeVisible();
+      await expect(dialog.locator('.terms-dialog-text')).toContainText('Each person answers for what they do here with their agent.');
+      await expect(dialog.locator('.terms-dialog-text')).toContainText('<b>not bold</b> <script>window.termed = true</script>');
+      expect(await page.evaluate(() => (window as { termed?: boolean }).termed)).toBeUndefined();
       await page.setViewportSize({ width: 390, height: 844 });
       await fitsWidth(page);
       await shot(page, 'board-notice-phone');
       await page.setViewportSize({ width: 1280, height: 860 });
 
-      // The administrators' list names her, and not the administrator, who accepted.
+      // The administrators' list names her, and not the administrator, who accepted; the administrator's notices count her.
       const admin = await newContext(browser, server, 'en', true);
       try {
         await signIn(admin, server, 'boss');
         const boss = await admin.newPage();
         await boss.goto('/');
-        await openSetting(boss, 'Invitations');
-        const list = boss.getByRole('dialog', { name: 'Invitations' }).getByTestId('terms-missing');
+        const told = noticeOf(await openNotices(boss), 'admin-terms');
+        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
+        // Its button opens Accounts, where the list is, under every account.
+        await told.getByRole('button', { name: 'Open Accounts' }).click();
+        const list = boss.getByRole('dialog', { name: 'Accounts' }).getByTestId('terms-missing');
         await expect(list.getByRole('heading', { name: 'Terms of use' })).toBeVisible();
         await expect(list.getByText(`@${olga}`)).toBeVisible();
         await expect(list.getByText('@boss')).toHaveCount(0);
 
-        // "Accept": kept, the notice goes, and stays gone.
-        await notice.getByRole('button', { name: 'Accept' }).click();
-        await expect(notice).toHaveCount(0);
+        // "Accept": kept, the entry goes, and stays gone.
+        await dialog.getByTestId('terms-accept').click();
+        await expect(dialog).toHaveCount(0);
         await page.reload();
         await expect(page.locator('.tile[data-widget="todo"] iframe')).toBeVisible();
-        await expect(page.getByTestId('terms-notice')).toHaveCount(0);
+        await expect(noticeOf(await openNotices(page), 'terms')).toHaveCount(0);
+        await page.keyboard.press('Escape');
         // The list follows without a reload.
         await expect(list.getByText(`@${olga}`)).toHaveCount(0);
       } finally {
         await admin.close();
       }
 
-      // The operator changes the text: told again, as changed.
+      // The operator changes the text: it waits again, as changed.
       acceptance(server, olga, '0'.repeat(64));
       await page.reload();
-      await expect(page.getByTestId('terms-notice').locator('p')).toHaveText('The terms of use of this server have changed.');
+      await expect(noticeOf(await openNotices(page), 'terms').locator('.notice-title')).toHaveText('The terms of use of this server have changed');
+      await page.keyboard.press('Escape');
 
-      // Acting for a page account: no notice, the page account accepts nothing; back on her own board it is there.
+      // Acting for a page account: no entry, the page account accepts nothing; back on her own board it is there.
       expect(await apiCall(page, server, 'POST', '/api/page-accounts', { handle: `${olga}club`, name: 'Olga Club' })).toBe(201);
       expect(await apiCall(page, server, 'POST', '/api/session/act-as', { handle: `${olga}club` })).toBe(200);
       await page.reload();
       await expect(page.locator('.acting-banner')).toBeVisible();
-      await expect(page.getByTestId('terms-notice')).toHaveCount(0);
+      await expect(noticeOf(await openNotices(page), 'terms')).toHaveCount(0);
+      await page.keyboard.press('Escape');
       expect(await apiCall(page, server, 'DELETE', '/api/session/act-as')).toBe(200);
       await page.reload();
-      await expect(page.getByTestId('terms-notice')).toBeVisible();
+      await expect(noticeOf(await openNotices(page), 'terms')).toHaveCount(1);
     } finally {
       await context.close();
     }
@@ -341,11 +355,13 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       await signIn(german, server, berta);
       const page = await german.newPage();
       await page.goto('/');
-      const notice = page.getByTestId('terms-notice');
-      await expect(notice.locator('p')).toHaveText(L('de', 'This server has {terms}.', { terms: L('de', 'terms of use') }));
+      const notice = noticeOf(await openNotices(page), 'terms');
+      await expect(notice.locator('.notice-title')).toHaveText(L('de', 'This server has terms of use'));
       await shot(page, 'board-notice-de');
-      await notice.getByRole('button', { name: L('de', 'Accept') }).click();
-      await expect(notice).toHaveCount(0);
+      await notice.getByRole('button', { name: L('de', 'Read the terms') }).click();
+      await page.getByTestId('terms-accept').click();
+      await expect(page.getByTestId('terms-dialog')).toHaveCount(0);
+      await expect(noticeOf(await openNotices(page), 'terms')).toHaveCount(0, { timeout: 10_000 });
     } finally {
       await german.close();
     }

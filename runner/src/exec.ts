@@ -2,7 +2,7 @@
 //
 // In a workspace container every program the runner starts runs as a user of its own: each agent
 // CLI as that CLI's user (claude, codex, grok, agy, copilot, opencode), refresh and connect scripts as `script`, jobs
-// as `job`, git as `work`. The runner cannot switch user itself; it asks the exec service of that user
+// as `job`, git as `work`, the mail helper as `imap`. The runner cannot switch user itself; it asks the exec service of that user
 // (runner/exec/board_exec.py), through a small client that it starts with the program's standard
 // input, output and error and that passes them on over the service's socket. That client behaves
 // like the program: it exits as the program did, and the signals the runner sends to its process
@@ -25,7 +25,7 @@ import { IMAGE_HELPER, RepoFiles } from './repo-files.ts';
 type ProjectUser = `project${number}`;
 /** The image's users for the tiles a connector runs, one per tile (home1 to home4). */
 type HomeUser = `home${number}`;
-export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | ProjectUser | HomeUser;
+export type ExecUser = 'claude' | 'codex' | 'grok' | 'agy' | 'copilot' | 'opencode' | 'work' | 'quiet' | 'script' | 'job' | 'imap' | ProjectUser | HomeUser;
 /** The users whose sessions in the workspace's database end with their processes; and every project's user. */
 const DB_USERS: ReadonlySet<string> = new Set(['work', 'quiet', 'script', 'job']);
 const dbUser = (user: string) => DB_USERS.has(user) || /^project[0-9]+$/.test(user);
@@ -186,6 +186,8 @@ export interface UserIds {
   script: number;
   /** The jobs' user (left out where a test builds the ids by hand). */
   job?: number;
+  /** The mail helper's user (left out where a test builds the ids by hand). */
+  imap?: number;
   /** The projects' users, project1 first (none in an image without them, or in a test's list). */
   projects?: readonly number[];
   /** The users of the tiles a connector runs, home1 first (none in an image without them). */
@@ -219,6 +221,8 @@ export function readUserIds(passwd = '/etc/passwd', group = '/etc/group'): UserI
     script: user('script'),
     // The jobs' user: an image always has it, a test's list of users may not.
     job: ids.get('job'),
+    // The mail helper's user: an image has it, a test's list of users may not.
+    imap: ids.get('imap'),
     // The projects' users: an image without them, or a test's list, has none.
     ...(projectUids(ids).length ? { projects: projectUids(ids) } : {}),
     ...(numbered(ids, 'home').length ? { homes: numbered(ids, 'home') } : {}),

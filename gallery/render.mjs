@@ -11,10 +11,12 @@
 //   node gallery/render.mjs --check                         renders everything; exits 1 on a fault
 //
 // How a starter is kept: starter.json, index.html written once for both languages,
-// strings.json, example.en.json, example.de.json and maybe refresh.mjs. In index.html,
-// {{t.<key>}} stands for that key's string, escaped for HTML, and /*STRINGS*/{} (once, in a
-// script) for all strings of the language as an object. Rendering replaces those and nothing
-// else; everything that could leave a place unreplaced is an error that names the place.
+// strings.json, example.en.json, example.de.json and maybe a refresh script (refresh.<ext>) and a
+// connect script (connect.<ext>), the names a shared tile's scripts have. In index.html, {{t.<key>}} stands for that key's string, escaped for HTML,
+// and /*STRINGS*/{} (once, in a script) for all strings of the language as an object. In the
+// scripts, /*LANGUAGE*/'en' (at most once in each) stands for the taker's language, so that what it says
+// to the person is in the tile's language. Rendering replaces those and nothing else; everything
+// that could leave a place unreplaced is an error that names the place.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +35,13 @@ const OPEN = '{{t.';
 const MARK = '/*STRINGS*/';
 const MARK_WITH_OBJECT = '/*STRINGS*/{}';
 const EVERY = /^[1-9][0-9]*[mhd]$/;
+// A script's command: the file beside the page, named for what it does.
+const COMMAND = { refresh: /^\.\/(refresh\.[a-z0-9]{1,8})$/, connect: /^\.\/(connect\.[a-z0-9]{1,8})$/ };
+const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
+const STEP_ID = /^[a-z][a-z0-9-]{0,23}$/;
+const MAX_STEPS = 6;
+const MAX_STEP_TITLE = 80;
+const LANGUAGE_MARK = "/*LANGUAGE*/'en'";
 // Limits of the hub's manifest check (hub/src/validate.ts) and of the gallery.
 const MAX_TITLE = 80;
 const MAX_DESCRIPTION = 500;
@@ -196,7 +205,7 @@ const isInteger = (value, min, max) => Number.isInteger(value) && value >= min &
 export function checkStarterJson(raw, file = 'starter.json') {
   const bad = (message) => fail('invalid_starter', `${file}: ${message}`, file);
   if (!isObject(raw)) bad('must be an object');
-  const known = new Set(['version', 'size', 'dataVersion', 'tags', 'refresh', 'people', ...LANGUAGES]);
+  const known = new Set(['version', 'size', 'dataVersion', 'tags', 'refresh', 'connect', 'setup', 'people', ...LANGUAGES]);
   for (const key of Object.keys(raw)) if (!known.has(key)) bad(`has an unknown field "${key}"`);
   if (!isInteger(raw.version, 1, 1_000_000)) bad('"version" must be a whole number from 1');
   if (!isObject(raw.size) || !isInteger(raw.size.w, 1, MAX_COLUMNS) || !isInteger(raw.size.h, 1, MAX_ROWS) || Object.keys(raw.size).length !== 2) {
@@ -208,17 +217,47 @@ export function checkStarterJson(raw, file = 'starter.json') {
   }
   // The word that the starter is made to know its people; it switches nothing on.
   if (raw.people !== undefined && raw.people !== true) bad('"people" must be true or left out');
+  const secretsOk = (list) => list === undefined || (Array.isArray(list) && list.length >= 1 && list.length <= 10 && list.every((n) => typeof n === 'string' && SECRET_NAME.test(n)) && new Set(list).size === list.length);
   if (raw.refresh !== undefined) {
     const r = raw.refresh;
-    if (!isObject(r) || typeof r.command !== 'string' || !/^\.\/[a-z0-9][a-z0-9.-]*$/.test(r.command) || typeof r.every !== 'string' || !EVERY.test(r.every) || Object.keys(r).length !== 2) {
-      bad('"refresh" must be { "command": "./<file>", "every": "<number>m|h|d" }');
+    const keys = isObject(r) ? Object.keys(r).sort().join(',') : '';
+    if (!isObject(r) || typeof r.command !== 'string' || !COMMAND.refresh.test(r.command) || typeof r.every !== 'string' || !EVERY.test(r.every) || !secretsOk(r.secrets) || !['command,every', 'command,every,secrets'].includes(keys)) {
+      bad('"refresh" must be { "command": "./refresh.<ext>", "every": "<number>m|h|d", "secrets"?: ["NAME"] }');
+    }
+  }
+  // A connect script, which takes its secrets as the refresh does.
+  if (raw.connect !== undefined) {
+    const c = raw.connect;
+    const keys = isObject(c) ? Object.keys(c).sort().join(',') : '';
+    if (!isObject(c) || typeof c.command !== 'string' || !COMMAND.connect.test(c.command) || !secretsOk(c.secrets) || !['command', 'command,secrets'].includes(keys)) {
+      bad('"connect" must be { "command": "./connect.<ext>", "secrets"?: ["NAME"] }');
+    }
+  }
+  // The set-up steps, their titles in each language's "steps": what the hub's check of a widget.json takes.
+  const stepIds = [];
+  if (raw.setup !== undefined) {
+    if (!Array.isArray(raw.setup) || raw.setup.length < 1 || raw.setup.length > MAX_STEPS) bad(`"setup" must be 1 to ${MAX_STEPS} steps`);
+    const declared = new Set([...(raw.refresh?.secrets ?? []), ...(raw.connect?.secrets ?? [])]);
+    for (const step of raw.setup) {
+      if (!isObject(step) || Object.keys(step).sort().join(',') !== 'does,id' || typeof step.id !== 'string' || !STEP_ID.test(step.id) || stepIds.includes(step.id)) bad('each step of "setup" is { "id", "does" }, its id once');
+      const does = step.does;
+      const fine = (does === 'connect' && raw.connect !== undefined) || (typeof does === 'string' && does.startsWith('secret:') && declared.has(does.slice(7)));
+      if (!fine) bad(`setup step "${step.id}" must do "connect" (with a connect script) or "secret:<NAME>" (a declared secret)`);
+      stepIds.push(step.id);
     }
   }
   for (const lang of LANGUAGES) {
     const text = raw[lang];
-    if (!isObject(text) || Object.keys(text).some((k) => k !== 'title' && k !== 'description')) bad(`"${lang}" must be { "title", "description" }`);
+    const fields = new Set(['title', 'description', ...(raw.connect ? ['connect'] : []), ...(raw.setup ? ['steps'] : [])]);
+    if (!isObject(text) || Object.keys(text).some((k) => !fields.has(k)) || fields.size !== Object.keys(text).length) bad(`"${lang}" must be { ${[...fields].map((f) => `"${f}"`).join(', ')} }`);
     if (typeof text.title !== 'string' || !text.title.trim() || text.title.length > MAX_TITLE) bad(`"${lang}".title must be 1 to ${MAX_TITLE} characters`);
     if (typeof text.description !== 'string' || !text.description.trim() || text.description.length > MAX_DESCRIPTION) bad(`"${lang}".description must be 1 to ${MAX_DESCRIPTION} characters`);
+    if (raw.connect && (typeof text.connect !== 'string' || !text.connect.trim() || text.connect.length > MAX_STEP_TITLE)) bad(`"${lang}".connect, the connect button's title, must be 1 to ${MAX_STEP_TITLE} characters`);
+    if (raw.setup) {
+      const steps = text.steps;
+      if (!isObject(steps) || Object.keys(steps).sort().join(',') !== [...stepIds].sort().join(',')) bad(`"${lang}".steps must give a title to each step of "setup" and nothing else`);
+      for (const id of stepIds) if (typeof steps[id] !== 'string' || !steps[id].trim() || steps[id].length > MAX_STEP_TITLE) bad(`"${lang}".steps.${id} must be 1 to ${MAX_STEP_TITLE} characters`);
+    }
   }
   return raw;
 }
@@ -239,7 +278,7 @@ export function listStarters({ dir = STARTERS_DIR } = {}) {
 
 /**
  * Reads and checks one starter's files. Returns `{ name, dir, manifest, strings, html, examples:
- * { en, de }, script: { file, text } | null }`; the examples are as written, with their date
+ * { en, de }, scripts: [{ file, text }] }` (the refresh's, then the connect's); the examples are as written, with their date
  * tokens (see resolveDates).
  */
 export function loadStarter(name, { dir = STARTERS_DIR } = {}) {
@@ -262,18 +301,21 @@ export function loadStarter(name, { dir = STARTERS_DIR } = {}) {
     examples[lang] = readJson(path.join(folder, file), rel(file));
     checkTokens(examples[lang], rel(file));
   }
-  let script = null;
-  if (manifest.refresh) {
-    const file = manifest.refresh.command.slice(2);
+  const scripts = [];
+  for (const kind of ['refresh', 'connect']) {
+    if (!manifest[kind]) continue;
+    const file = COMMAND[kind].exec(manifest[kind].command)[1];
     let text;
     try {
       text = fs.readFileSync(path.join(folder, file), 'utf8');
     } catch {
-      fail('missing_file', `${rel('starter.json')} names ${manifest.refresh.command}, which is missing`, rel(file));
+      fail('missing_file', `${rel('starter.json')} names ${manifest[kind].command}, which is missing`, rel(file));
     }
-    script = { file, text };
+    const marks = text.split(LANGUAGE_MARK).length - 1;
+    if (marks > 1) fail('invalid_script', `${rel(file)}: ${LANGUAGE_MARK} may stand once; it is there ${marks} times`, rel(file));
+    scripts.push({ file, text });
   }
-  return { name, dir: folder, manifest, strings, html, examples, script };
+  return { name, dir: folder, manifest, strings, html, examples, scripts };
 }
 
 /** A starter's page for one language. */
@@ -298,10 +340,18 @@ export function starterWidgetJson(name, lang, { appName = DEFAULT_APP_NAME, ...o
     size: { ...manifest.size },
     dataVersion: manifest.dataVersion,
   };
-  if (manifest.refresh) out.refresh = { ...manifest.refresh };
+  if (manifest.refresh) out.refresh = { ...manifest.refresh, ...(manifest.refresh.secrets ? { secrets: [...manifest.refresh.secrets] } : {}) };
+  if (manifest.connect) out.connect = { command: manifest.connect.command, title: manifest[lang].connect, ...(manifest.connect.secrets ? { secrets: [...manifest.connect.secrets] } : {}) };
+  if (manifest.setup) out.setup = manifest.setup.map((step) => ({ id: step.id, title: manifest[lang].steps[step.id], does: step.does }));
   if (manifest.people === true) out.people = true;
   out.from = { entry: `st_${name}`, version: manifest.version, by: appName };
   return out;
+}
+
+/** A starter's script for a language: its /*LANGUAGE*\/'en', if it has one, says the language. */
+export function renderScript(text, lang) {
+  checkLanguage(lang);
+  return text.replace(LANGUAGE_MARK, `/*LANGUAGE*/'${lang}'`);
 }
 
 /** The example of a language as first data, its date tokens made real for `today`. */
@@ -323,7 +373,7 @@ export function takeStarter(name, lang, options = {}) {
     { path: 'index.html', content: renderStarter(name, lang, opts), executable: false },
     { path: 'widget.json', content: `${JSON.stringify(starterWidgetJson(name, lang, opts), null, 2)}\n`, executable: false },
   ];
-  if (starter.script) files.push({ path: starter.script.file, content: starter.script.text, executable: true });
+  for (const script of starter.scripts) files.push({ path: script.file, content: renderScript(script.text, lang), executable: true });
   return { files, data: starterExample(name, lang, opts) };
 }
 

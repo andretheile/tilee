@@ -3,7 +3,8 @@
 // (fixtures/fake-github.cjs). What the deployer decides is tested here: that it takes only the
 // branch's head from git and only once the workflow's deployment job for it started, the order of a
 // deployment, what it refuses, waiting while somebody is busy and giving up, going back by itself and
-// by hand, not going back across a migration, the lock, a run that was killed, and what it prints.
+// by hand, not going back across a migration, the lock, a run that was killed, what it prints, and
+// that it leaves none of its builds' images behind but the newest one's cache.
 // It needs Linux (bash 4 or later, flock, pkill).
 //
 //   node --test tools/deploy/test/
@@ -343,6 +344,68 @@ describe('a deployment', () => {
     assert.equal(tags[`board-hub:${w.commits.c}`], 'sha256:built-hub-c');
     assert.equal(tags['board-hub:previous'], 'sha256:built-hub-c');
     assert.equal(tags['board-hub:latest'], 'sha256:built-hub-d');
+  });
+
+  it('leaves none of its builds\' images behind: after deployments, a build that failed and one that went back, only the last two commits\' tags, :latest, :previous and the newest build\'s steps (its cache)', () => {
+    const w = world();
+    const base = `sha256:4d00acb4bcc4${'0'.repeat(52)}`;
+    const others = `sha256:${'e'.repeat(64)}`;
+    w.setDocker((s) => {
+      s.images[base] = {};
+      s.tags['node:24'] = base;
+      s.images[others] = {}; // somebody else's untagged image
+    });
+    w.adopt();
+    const kinds = ['hub', 'workspace', 'provisioner'];
+    /** The images no tag names, as "<kind> <step input>"; and the board- tags, as "<tag> <version>". */
+    const untagged = () => {
+      const d = w.docker();
+      const named = new Set(Object.values(d.tags));
+      return Object.entries(d.images).filter(([id]) => !named.has(id)).map(([id, i]) => (i.step ? `${i.kind} ${i.input}` : id)).sort();
+    };
+    const tagged = () => {
+      const d = w.docker();
+      return Object.entries(d.tags).filter(([t]) => t.startsWith('board-')).map(([t, id]) => `${t.replace(/:[0-9a-f]{40}$/, (m) => `:<${Object.keys(w.commits).find((v) => `:${w.commits[v]}` === m)}>`)} ${d.images[id]?.version ?? id}`).sort();
+    };
+    const expect = (latest, last, previous = last) => {
+      assert.deepEqual(tagged(), kinds.flatMap((k) => [`board-${k}:<${latest}> ${latest}`, `board-${k}:<${last}> ${last}`, `board-${k}:latest ${latest}`, `board-${k}:previous ${previous}`]).sort());
+      // Untagged: only the steps of the newest build that ended, and what is not the deployer's:
+      // somebody else's image and the ones built by hand that ran before the first deployment.
+      const byHand = ['sha256:local-hub-a', 'sha256:local-ws-a', 'sha256:local-prov-a'];
+      assert.deepEqual(untagged(), [...kinds.flatMap((k) => ['install', `src ${latest}`, `build ${latest}`, 'env', `copy ${latest}`].map((i) => `${k} ${i}`)), others, ...byHand].sort());
+    };
+    for (const v of ['b', 'c', 'd', 'e']) {
+      w.commit(v);
+      w.request(v);
+      const r = w.deploy(['run']);
+      assert.equal(r.code, 0, r.out);
+    }
+    // Without --no-prune, removing d's or c's images would have taken the steps that every version
+    // shares (install, env) with them: e's cache.
+    expect('e', 'd');
+
+    // A build that fails part-way: its images go, e's steps stay.
+    w.commit('f', { extra: { 'build-fails': 'workspace' } });
+    w.request('f');
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.match(w.log(), /the workspace image did not build/);
+    expect('e', 'd');
+
+    // A deployment that went back: its images go too; e runs again, as :latest and :previous.
+    w.commit('g', { image: { healthy: false }, remove: ['build-fails'] });
+    w.request('g');
+    assert.equal(w.deploy(['run']).code, 1);
+    assert.match(w.log(), /went back: .* runs again/);
+    expect('e', 'd', 'e');
+
+    // It removed only board- tags and, by id and one by one, images its builds made: never the base
+    // image of a FROM line, never somebody else's.
+    assert.equal(w.docker().tags['node:24'], base);
+    for (const c of w.dockerCalls().filter((c) => c.args[0] === 'image' && c.args[1] === 'rm')) {
+      const ref = c.args.at(-1);
+      assert.ok(/^board-[a-z]+:[0-9a-f]{40}$/.test(ref) || (/^[0-9a-f]{12}$/.test(ref) && c.args.includes('--no-prune')), JSON.stringify(c.args));
+      assert.ok(!base.includes(ref) && !others.includes(ref), JSON.stringify(c.args));
+    }
   });
 });
 

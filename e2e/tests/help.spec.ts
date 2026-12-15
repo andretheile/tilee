@@ -3,9 +3,8 @@
 // every part, and every part's address bringing that part into view; the parts that depend
 // on the server, on servers with and without mail, Telegram, open registration, a workspace on one's
 // own computer, passkeys, pages and a privacy notice, and on one whose answer the page could
-// not get; no request that needs a session; the account menu's entry and the link at the
-// foot of the other pages, beside the operator's (the foot on every page is checked in
-// imprint.spec.ts); the imprint and the privacy notice where help ends; and the page read and
+// not get; no request that needs a session; the account menu's entry, and the "?" of the pages
+// without that menu, on a wide screen and a phone (every page is checked in imprint.spec.ts); the imprint and the privacy notice where help ends; and the page read and
 // its list used with the keyboard alone. The German comes from the catalogs themselves, so
 // that these tests go on passing when the owner corrects the German.
 
@@ -17,7 +16,7 @@ import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-i
 import { HELP_PARTS, type HelpPartId } from '../../shell/src/help.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { startMailHub } from '../support/mail.ts';
-import { apiCall, createAccount, expect, test, uniqueHandle } from '../support/server.ts';
+import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 import { menuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
@@ -26,9 +25,11 @@ const EN: Record<HelpPartId, string> = {
   tiles: 'Tiles',
   gallery: 'The gallery',
   arranging: 'Arranging the board',
+  folders: 'Folders',
   agent: 'Your agent',
   chats: 'The two chats',
-  now: 'Now and routines',
+  now: 'Today and routines',
+  notices: 'Notices',
   sharing: 'Sharing',
   look: 'The look and the language',
   account: 'Your account',
@@ -166,16 +167,59 @@ test('signed in, in both languages and in light and dark: the same page, and sti
   // "Back" leads to the board again.
   await page.getByRole('link', { name: G('Back') }).click();
   await expect(page.locator('.account-button')).toBeVisible();
-  // The link at the foot of another page leads there too, and the page stays in the account's language.
+  // Another page has no link at its foot; its account menu leads there too, and the page stays in the account's language.
   await page.goto('/lists');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  const foot = page.locator('footer.page-foot').getByTestId('foot-help');
-  await expect(foot).toHaveText(G('Help'));
-  await foot.click();
+  await expect(page.getByTestId('foot-help')).toHaveCount(0);
+  await page.locator('.account-button').click();
+  await (await menuEntry(page, G('Help'))).click();
   await expect(page).toHaveURL(/\/help$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(G('Help'));
   await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
   await expectEveryPart(page, await germanTitles(page));
+});
+
+test('a page without the account menu leads to the help by its "?": the sign-in page wide and on a phone, a public link, a person\'s page, the first visit', async ({ world, browser, server }) => {
+  const { page: owner, handle } = await world.user('helpo');
+  expect(await apiCall(owner, server, 'PUT', '/api/me/page', { enabled: true })).toBe(200);
+  const link = await owner.request.fetch('/api/shares/echo/public-link', { method: 'POST', headers: { origin: server.url } });
+  expect(link.status()).toBe(201);
+  const publicPath = new URL(((await link.json()) as { url: string }).url).pathname;
+  for (const phone of [false, true]) {
+    const context = await browser.newContext({ baseURL: server.url, ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } }) });
+    try {
+      const page = await context.newPage();
+      for (const to of ['/', publicPath, `/${handle}`]) {
+        await page.goto(to);
+        const mark = page.getByTestId('help-mark').filter({ visible: true });
+        await expect(mark, to).toHaveCount(1);
+        await expect(mark, to).toHaveAccessibleName('Help');
+        // In view, and wholly on the screen.
+        const box = (await mark.boundingBox())!;
+        expect(box.x >= 0 && box.x + box.width <= page.viewportSize()!.width && box.y >= 0, to).toBe(true);
+        if (phone) expect(box.width, to).toBeGreaterThanOrEqual(44);
+      }
+      await page.goto('/');
+      await page.getByTestId('help-mark').filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/help$/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Help');
+    } finally {
+      await context.close();
+    }
+  }
+  // The first visit has no account menu either.
+  const newcomer = uniqueHandle('helpn');
+  await createAccount(server, newcomer, 'Nele Newcomer', { firstVisit: true });
+  const context = await browser.newContext({ baseURL: server.url });
+  try {
+    await signIn(context, server, newcomer);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/welcome$/);
+    await expect(page.getByTestId('help-mark')).toHaveAttribute('href', '/help');
+  } finally {
+    await context.close();
+  }
 });
 
 test('the page read and its list used with the keyboard alone', async ({ world }) => {
@@ -194,6 +238,8 @@ test('the page read and its list used with the keyboard alone', async ({ world }
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   // Tab goes on inside the part: its links, then the way back to the list.
+  await page.keyboard.press('Tab');
+  await expect(page.locator('section#arranging').getByRole('link', { name: EN.folders })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('section#arranging').getByRole('link', { name: EN.keyboard })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -239,12 +285,11 @@ test('the worker’s server (no mail, no Telegram, invitations, workspaces made 
   expect(seen.own).toContain('a workspace on your own computer is not offered here');
   expect(seen.own).not.toContain('Connect your own workspace');
   expect(seen.sharing).toContain('Show my page');
-  // Neither of the operator's texts: none linked where help ends, nor at the foot, which has the help's own link.
+  // Neither of the operator's texts: none linked where help ends, nor at the foot, which has the language switch alone.
   expect(seen.more).not.toMatch(/imprint|privacy/i);
   await expect(page.getByTestId('help-privacy')).toHaveCount(0);
   await expect(page.getByTestId('help-imprint')).toHaveCount(0);
-  await expect(page.getByTestId('foot-help')).toHaveAttribute('href', '/help');
-  await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Help']);
+  await expect(page.locator('footer.page-foot').getByRole('link')).toHaveCount(0);
 });
 
 test('a server open to anyone, with mail, passkeys, a privacy notice and workspaces of people’s own: the parts say so, and the notice is linked', async ({ browser }) => {
@@ -269,7 +314,7 @@ test('a server open to anyone, with mail, passkeys, a privacy notice and workspa
     await expect(page.getByTestId('help-imprint')).toHaveCount(0);
     await expect(page.getByTestId('help-privacy')).toHaveText('Privacy');
     await expect(page.getByTestId('help-privacy')).toHaveAttribute('href', '/privacy');
-    await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Help', 'Privacy']);
+    await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Privacy']);
     await page.getByTestId('help-privacy').click();
     await expect(page.getByText('We keep your e-mail address to sign you in')).toBeVisible();
   } finally {
@@ -302,7 +347,7 @@ test('a server with Telegram, workspaces on request, registration closed and an 
     expect(seen.more).toContain('Who they are is in their imprint, linked below.');
     expect(seen.more).not.toMatch(/privacy/i);
     await expect(page.getByTestId('help-privacy')).toHaveCount(0);
-    await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Help', 'Imprint']);
+    await expect(page.locator('footer.page-foot').getByRole('link')).toHaveText(['Imprint']);
     // In German, by the names the foot gives them.
     await page.getByTestId('language-link').click();
     await expect(page.getByTestId('help-imprint')).toHaveText(G('Imprint'));

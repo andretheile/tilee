@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -80,6 +81,26 @@ describe('the papers starter on a board', () => {
       ]);
       assert.equal(view.rows.length, 7);
       assert.equal(view.dots, 4, 'the papers that run out within twelve months are on the strip');
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says in Now, from the day renewing starts, which papers to renew, at most 30 days ahead', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('papers', 'en'), data: starterExample('papers', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = (await board.log()).now.at(-1).lines;
+      // The bank card runs out first (renew from 10 December); the passport is to renew now. Both end
+      // 30 days from today at the latest; the inspection starts too late to be said yet. Midnight in
+      // Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: 'Bank card (Tom): start renewing now', from: '2026-12-09T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+        { text: 'Passport (Tom): start renewing now', from: '2026-11-19T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
       assert.deepEqual(await board.problems(), []);
     } finally {
       await board.close();

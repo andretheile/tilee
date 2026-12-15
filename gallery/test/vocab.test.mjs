@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { layoutProblemsInPage } from './checks.mjs';
 import { closeBrowser, NOW, openBoard, sizesFor, TODAY, until } from './harness.mjs';
 
@@ -51,6 +52,58 @@ describe('the vocabulary starter', () => {
 });
 
 describe('the vocabulary starter on a board', () => {
+  it('says in Now how many cards are due, one line for each of the next three days, and clears today\'s once learned', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: starterExample('vocab', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // 8 cards are due today, two more tomorrow, two more the day after: each line for its own day.
+      // Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: '8 cards due today', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' },
+        { text: '10 cards due today', from: '2026-11-27T23:00:00.000Z', until: '2026-11-28T23:00:00.000Z' },
+        { text: '12 cards due today', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Nothing due in the next three days: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ cards: [{ id: 'a', front: 'der Bescheid', back: 'decision', box: 3, due: '2026-12-10' }] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      // One card due today, learned: today's line goes at once; it is due again in two days.
+      await board.frame('w').evaluate(() => board.setData({ cards: [{ id: 'a', front: 'der Bescheid', back: 'decision', box: 1, due: '2026-11-27' }] }));
+      await until(async () => (await lastSaid()).length === 3, { message: 'a line for each day' });
+      assert.equal((await lastSaid())[0].text, '1 card due today');
+      const saidBefore = (await board.log()).now.length;
+      await board.frame('w').evaluate(() => {
+        document.getElementById('start').click();
+        document.getElementById('show').click();
+        document.getElementById('yes').click();
+      });
+      await until(async () => (await lastSaid()).length === 1, { message: 'today\'s line gone' });
+      assert.deepEqual(await board.problems(), []);
+      // The answer is stored behind the screen: when the stored cards come back, the card is not moved
+      // a second time, not even for a moment (it would be due in four days, and the tile would say nothing).
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.deepEqual(await lastSaid(), [{ text: '1 card due today', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' }]);
+      assert.ok((await board.log()).now.slice(saidBefore).every((said) => said.lines.length > 0), 'it never says nothing in between');
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { cards: [{ id: 'a', front: 'notice period', back: 'die Kündigungsfrist', box: 1, due: '2026-11-27' }, { id: 'b', front: 'deposit', back: 'die Kaution', box: 1, due: '2026-11-20' }] };
+    const board = await openBoard({ w: { html: renderStarter('vocab', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Heute 2 Karten fällig', 'Heute 2 Karten fällig', 'Heute 2 Karten fällig']);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('shows how many are due and the boxes (English example)', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('vocab', 'en'), data: starterExample('vocab', 'en', { today: TODAY, now: NOW }), width: 277, height: 398 } });
     if (!board) return t.skip('no Chromium');
@@ -120,7 +173,7 @@ describe('the vocabulary starter on a board', () => {
     const long = 'die Nebenkostenabrechnung für das vergangene Kalenderjahr';
     const data = { cards: [{ id: 'a', front: long, back: 'the annual statement of service charges for last year, with what is still owed', box: 1, due: '2026-11-27' }] };
     const sizes = sizesFor({ w: 3, h: 4 });
-    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone } }, { locale: 'de-DE' });
+    const board = await openBoard({ own: { html: renderStarter('vocab', 'de'), widget: 'own', data, ...sizes.own, view: 'open' }, phone: { html: renderStarter('vocab', 'de'), widget: 'phone', data, ...sizes.phone, view: 'open' } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');
     try {
       for (const name of ['own', 'phone']) {

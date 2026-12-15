@@ -219,6 +219,11 @@ export function pageEncryptSecret(runnerPublicJwk: Jwk, name: string, value: str
   return pageSeal('board-secret', runnerPublicJwk, name, value, fixed);
 }
 
+/** What the page does with a mail connection: info "board-mail", the server's name as additional data. */
+export function pageEncryptMail(runnerPublicJwk: Jwk, server: string, user: string, password: string): Promise<{ ephemeralKey: Jwk; iv: string; ciphertext: string }> {
+  return pageSeal('board-mail', runnerPublicJwk, server, JSON.stringify({ user, password }));
+}
+
 async function pageSeal(info: string, runnerPublicJwk: Jwk, aad: string, text: string, fixed?: Fixed): Promise<{ ephemeralKey: Jwk; iv: string; ciphertext: string }> {
   const { subtle } = globalThis.crypto;
   const ecdh = { name: 'ECDH', namedCurve: 'P-256' } as const;

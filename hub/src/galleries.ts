@@ -682,18 +682,6 @@ export class GalleryStore {
       }))
       .sort((a, b) => order.indexOf(a.gallery) - order.indexOf(b.gallery) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.source < b.source ? -1 : 1));
   }
-
-  // --- a contribution's consent -----------------------------------------------------------
-
-  recordContribution(record: { user: string; entry: string; entryVersion: number; name: string; ideaVersion: number; consent: string; madeBy: string; hash: string }): void {
-    this.#db
-      .prepare('INSERT INTO gallery_contributions (user_id, entry_id, entry_version, name, idea_version, consent, made_by, made_at, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(record.user, record.entry, record.entryVersion, record.name, record.ideaVersion, record.consent, record.madeBy, this.#iso(), record.hash);
-  }
-
-  contributionsSince(user: string, sinceMs: number): number {
-    return (this.#db.prepare('SELECT COUNT(*) AS n FROM gallery_contributions WHERE user_id = ? AND made_at > ?').get(user, new Date(this.#now() - sinceMs).toISOString()) as { n: number }).n;
-  }
 }
 
 /** The bounds of a round that tests may make smaller. */

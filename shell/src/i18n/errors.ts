@@ -11,6 +11,14 @@ import { DISPLAY_NAME_MAX, NOTE_MAX, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES,
 import { t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
+/**
+ * For a person whose builder an administrator switched off: the chat's and the empty board's one
+ * sentence, and the refusal `builder_off`.
+ */
+export function noBuilderSentence(): string {
+  return t('An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.');
+}
+
 /** A sentence for each code, in the page's language when it is called. */
 export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Signing in, invitations, links.
@@ -51,6 +59,19 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   bad_passkey: () => t("That passkey didn't sign you in. Try again, or sign in with your password."),
   passkeys_off: () => t('This server offers no passkeys now. Sign in with your password.'),
   too_many_passkeys: () => t('A board has at most 10 passkeys. Remove one to add another.'),
+  // Sign-in through another service; SignIns.tsx has its own words where a place knows better.
+  oidc_off: () => t('This server offers no sign-in through another service.'),
+  unknown_provider: () => t('This server offers no sign-in through this service.'),
+  oidc_unreachable: () => t("The other service doesn't answer right now. Try again in a while."),
+  confirmation_required: () => t("Confirm that it's you first: sign in again with the service you use for this board."),
+  has_password: () => t('Your board has a password: enter it instead.'),
+  no_sign_in: () => t('Your board has no sign-in with this service.'),
+  identity_exists: () => t('Your board has a sign-in with this service already. Remove it first to add another.'),
+  last_sign_in: () => t('This is the last way into your board, so it stays. Add another sign-in first.'),
+  no_identity: () => t('The sign-in with the other service is over: it waited more than 15 minutes, or it was not started here. Start again.'),
+  identity_expired: () => t('The sign-in with the other service is over: it waited more than 15 minutes, or it was not started here. Start again.'),
+  identity_taken: () => t('Another board uses this sign-in already. Sign in with it instead.'),
+  identity_mismatch: () => t('This sign-in was started for another invitation or sign-up. Start again.'),
   // Administrators, page accounts, the first visit.
   not_admin: () => t('Only the administrators of this server may do this.'),
   invitation_ended: () => t('This invitation was used, withdrawn or ran out already.'),
@@ -154,7 +175,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   no_refresh_script: () => t('This tile has no refresh script.'),
   refresh_timeout: () => t('The workspace did not answer in time.'),
   unknown_commit: () => t('This version is not in the history.'),
-  not_in_now: () => t('This tile is not in the Now zone.'),
+  not_in_now: () => t('This tile is not in Today.'),
   no_connect_script: () => t('This tile has no connect script now. Ask your agent to add one.'),
   connect_in_progress: () => t('A connection is already running; finish or cancel it first.'),
   connect_ended: () => t('This connection has ended. Start it again.'),
@@ -186,6 +207,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_running: () => t('This job is not running.'),
   invalid_input: () => t('This answer is not one the job takes. Pick another, then start it.'),
   answered: () => t('This request was answered already.'),
+  builder_off: noBuilderSentence,
   request_expired: () => t('This request waited more than 24 hours and has ended; ask the builder again if you still want it.'),
   unknown_request: () => t('There is no such request.'),
   // The library and the gallery.
@@ -207,6 +229,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   invalid_body: () => t('The server could not take this as it is. Check what you entered and try again.'),
   invalid_json: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_layout: () => t('The server could not read what this page sent. Load the page again and try again.'),
+  board_before_folders: () => t('The board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there.'),
+  runner_before_folders: () => t('Folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
   invalid_view: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_conversation: () => t('The server could not read what this page sent. Load the page again and try again.'),
   invalid_preview: () => t('The server could not read what this page sent. Load the page again and try again.'),

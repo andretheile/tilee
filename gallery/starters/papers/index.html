@@ -20,7 +20,7 @@
   .renew .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .expired .chip { background: var(--board-danger); color: var(--board-surface); }
   /* The smallest tile: one short sentence, with a dot in the state's colour. */
-  .tiny { display: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tiny { display: none; flex: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: var(--board-success); }
   .tiny.renew::before { background: var(--board-warning); }
   .tiny.expired::before { background: var(--board-danger); }
@@ -43,6 +43,10 @@
 
   ul { list-style: none; margin: 0 -6px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li + li { border-top: 1px solid var(--board-border); }
+  /* The cover: what to do first, and the next three papers to run out, to read; opened, every paper,
+     each a button to change it, and the button to add one. */
+  #first { flex: none; overflow: visible; }
+  .more { flex: none; margin: 0; font-size: var(--t-s); }
   .row {
     display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
     width: 100%; padding: 6px; border: 0; border-radius: var(--t-radius);
@@ -84,7 +88,7 @@
   /* The strip needs room; smaller tiles drop it first, then the list, then the second line. */
   @media (max-width: 329px), (max-height: 229px) { .strip { display: none; } }
   @media (max-height: 170px) {
-    ul, .empty span { display: none; }
+    ul, .more, .empty span { display: none; }
     .empty .pill { margin-top: 2px; }
     /* Room for a few lines instead of the list: the state, then the name and the date flow on. */
     .headline { display: block; }
@@ -104,18 +108,20 @@
     <div class="headline" id="headline"></div>
     <div class="sub" id="sub"></div>
   </div>
-  <button class="add" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10"/></svg></button>
+  <button class="add t-detail" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10"/></svg></button>
 </div>
 <p class="tiny" id="tiny"></p>
 <div class="strip" id="strip" aria-hidden="true"><svg id="strip-svg"></svg></div>
-<ul class="t-fade" id="list" aria-label="{{t.papers}}"></ul>
+<ul class="t-cover" id="first" aria-label="{{t.papers}}"></ul>
+<p class="more t-cover t-muted" id="more" hidden></p>
+<ul class="t-fade t-detail" id="list" aria-label="{{t.papers}}"></ul>
 <div class="empty t-empty" id="empty" hidden>
   <strong>{{t.emptyTitle}}</strong>
   <span id="empty-text">{{t.emptyText}}</span>
-  <button class="pill t-button" id="add-empty" type="button">{{t.add}}</button>
+  <button class="pill t-button t-detail" id="add-empty" type="button">{{t.add}}</button>
 </div>
 
-<form class="sheet" id="sheet" hidden autocomplete="off" novalidate>
+<form class="sheet t-detail" id="sheet" hidden autocomplete="off" novalidate>
   <h2 id="sheet-title"></h2>
   <label class="field"><span>{{t.fieldName}}</span><input class="t-field" id="f-name" maxlength="60" required placeholder="{{t.fieldNameExample}}"></label>
   <div class="pair">
@@ -163,9 +169,12 @@
   // "expires". From (expires - renewAhead) on it is "renew now"; after "expires" it has expired.
   // A month less a month that lacks the day (31 May - 3 months) takes the earlier date, so
   // "renew now" never comes too late. The tile knows only what was typed in.
+  // Now, above the board, says "Passport (Tom): start renewing now" from the day renewing should
+  // start until the last valid day (board.setNow), for the three papers that run out first.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const KINDS = ['passport', 'id', 'car', 'health', 'card', 'other'];
   const $ = (id) => document.getElementById(id);
+  const FIRST = 3;   // papers the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -228,6 +237,30 @@
     return board.update(next);
   }
 
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days it is true on: the board shows a line while its window
+  // is open, also on days nobody opens this tile. Plain text of at most 80 characters; a window ends
+  // at most 30 days ahead, and the tile says it again, further on, the next time it is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(rows, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = rows
+      .filter((r) => r.s.state === 'renew' || r.s.state === 'fine')
+      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1) }))
+      .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
+      .filter((line) => line.from < line.until)
+      .slice(0, LINES);
+    board.setNow(lines).catch(() => {});
+  }
+
   // ------------------------------------------------------------ showing it
   const asDate = (s) => new Date(`${s}T00:00:00Z`);
   const fmt = (options) => new Intl.DateTimeFormat(T.locale, { ...options, timeZone: 'UTC' });
@@ -254,13 +287,14 @@
     other: '<path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 12h6M9 16h4"/>',
   };
 
-  function rowFor(p, s, day) {
+  /** One paper; a button that opens it in the form, but on the cover (`cover`) only to read. */
+  function rowFor(p, s, day, cover = false) {
     const li = document.createElement('li');
     li.className = s.state;
-    const row = document.createElement(board.readOnly ? 'div' : 'button');
+    const row = document.createElement(board.readOnly || cover ? 'div' : 'button');
     row.className = 'row';
     row.dataset.id = p.id;
-    if (!board.readOnly) {
+    if (row.tagName === 'BUTTON') {
       row.type = 'button';
       row.addEventListener('click', () => openSheet(p));
     }
@@ -293,7 +327,7 @@
       else state.textContent = fill(T.runsOut, { when: span(days) });
     }
     text.append(name, state);
-    row.setAttribute('aria-label', [nameWho(p), state.textContent, date.textContent].filter(Boolean).join(', '));
+    if (row.tagName === 'BUTTON') row.setAttribute('aria-label', [nameWho(p), state.textContent, date.textContent].filter(Boolean).join(', '));
     row.append(icon, text, date);
     li.append(row);
     return li;
@@ -363,6 +397,10 @@
       $('headline').textContent = T.noDate;
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+    $('first').replaceChildren(...rows.slice(0, FIRST).map((r) => rowFor(r.p, r.s, day, true)));
+    $('first').hidden = rows.length === 0;
+    $('more').hidden = rows.length <= FIRST;
+    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
     $('list').replaceChildren(...rows.map((r) => rowFor(r.p, r.s, day)));
     focusRow(focusNext ?? focused);
     $('list').hidden = rows.length === 0;
@@ -370,6 +408,7 @@
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('strip').hidden = rows.length === 0;
     if (!$('strip').hidden) drawStrip(rows, day);
+    if (loaded) sayNow(rows, day);
   }
 
   // ------------------------------------------------------------ the form

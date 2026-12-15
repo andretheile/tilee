@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DEFAULT_THEME, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
+import { DEFAULT_THEME, folderByKey, folderName, isReservedHandle, OPERATOR_TEXT_ADDRESSES, OPERATOR_TEXTS, type ThemeFile, type ThemeTokens } from '@tilee/hub/shared';
 import { BoardClient, boardWithEdits, type ClientState } from './client.ts';
 import { InvitePage, ResetPage, SignInPage } from './components/Account.tsx';
 import { ForgotPage, SignupPage } from './components/Mail.tsx';
@@ -8,28 +8,26 @@ import { SignInDialog } from './components/Agents.tsx';
 import { ConnectDialog } from './components/Connect.tsx';
 import { Backdrop, StandardBackdrop } from './components/Backdrop.tsx';
 import { Board } from './components/Board.tsx';
-import { ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
+import { boardTitle, ConnectionIndicator, PageBuildNotice, ReachBanner } from './components/Chrome.tsx';
 import { ExploreView } from './components/Explore.tsx';
-import { FullView } from './components/FullView.tsx';
 import { GalleryView } from './components/Gallery.tsx';
 import { HelpPage } from './components/Help.tsx';
 import { PageView } from './components/PageView.tsx';
 import { PublicPage } from './components/PublicPage.tsx';
-import { ListsView, SharedFullView, SharedView } from './components/Sharing.tsx';
+import { ListsView, SharedView } from './components/Sharing.tsx';
 import { WelcomePage } from './components/Welcome.tsx';
 import { navigate, useApplyTheme, usePath, useThemeTokens } from './hooks.ts';
 import { holdReload } from './page-build.ts';
+import { boardSheetOf, folderOfPath, SHARED_WIDGET_ROUTE } from './sheet.ts';
 import { t, useLanguage } from './i18n/index.ts';
 
 const client = new BoardClient();
 /** The look while a board loads: the standard look in the system's light or dark. */
 const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
-const WIDGET_ROUTE = /^\/widget\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
 const INVITE_ROUTE = /^\/invite\/([A-Za-z0-9_-]{1,100})\/?$/;
 const RESET_ROUTE = /^\/reset\/([A-Za-z0-9_-]{1,100})\/?$/;
 const PUBLIC_ROUTE = /^\/p\/([A-Za-z0-9_-]{1,100})\/?$/;
 const SHARED_ROUTE = /^\/shared\/?$/;
-const SHARED_WIDGET_ROUTE = /^\/shared\/([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})\/?$/;
 const LISTS_ROUTE = /^\/lists\/?$/;
 const EXPLORE_ROUTE = /^\/explore\/?$/;
 /** The gallery, for signed-in accounts of the server. */
@@ -87,11 +85,12 @@ function BoardApp({ path }: { path: string }) {
   const known = Boolean(state.board) || state.auth === 'signed-out';
   const tokens = useThemeTokens(state.board?.theme ?? (known ? undefined : WAITING_THEME));
   useApplyTheme(tokens, known, !state.board && state.auth === 'signed-out');
-  const route = WIDGET_ROUTE.exec(path);
-  const widgetName = route?.[1];
+  // A tile opened over the board: its sheet, at its own address.
+  const sheet = boardSheetOf(path);
   const invite = INVITE_ROUTE.exec(path)?.[1];
   const reset = RESET_ROUTE.exec(path)?.[1];
-  const sharedWidget = SHARED_WIDGET_ROUTE.exec(path);
+  // Someone else's tile opened over Shared with me.
+  const sharedWidget = sheet ? null : SHARED_WIDGET_ROUTE.exec(path);
 
   useEffect(() => {
     client.start();
@@ -112,9 +111,13 @@ function BoardApp({ path }: { path: string }) {
   }, [welcome, state.onboarding, path, invite, reset]);
   useEffect(() => {
     if (!board || sharingPage) return;
-    const widgetTitle = widgetName ? board.widgets[widgetName]?.manifest.title ?? widgetName : null;
-    document.title = [widgetTitle, board.board.title, board.appName].filter(Boolean).join(' · ');
-  }, [board, widgetName, sharingPage]);
+    const widgetTitle = sheet ? board.widgets[sheet]?.manifest.title ?? sheet : null;
+    // A folder's page, and a tile opened over it: the folder's name after the tile's.
+    const key = folderOfPath(path)?.key;
+    const folder = key ? folderByKey(board.board.pinned, key) : null;
+    const folderTitle = folder ? folderName(folder, (name) => board.widgets[name]?.manifest.title) : null;
+    document.title = [widgetTitle, folderTitle, boardTitle(board.board.title), board.appName].filter(Boolean).join(' · ');
+  }, [board, sheet, sharingPage, path]);
 
   // Invite and reset links exist in server mode only. A signed-out answer means server mode; a
   // local hub never has accounts, so there these addresses show the board.
@@ -185,7 +188,7 @@ function BoardApp({ path }: { path: string }) {
   return (
     <>
       {backdrop}
-      <Page path={path} widgetName={widgetName} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
+      <Page path={path} sharedWidget={sharedWidget} board={board} tokens={tokens} state={state} />
       {signIn}
       {connect}
     </>
@@ -194,26 +197,22 @@ function BoardApp({ path }: { path: string }) {
 
 interface PageProps {
   path: string;
-  widgetName: string | undefined;
   sharedWidget: RegExpExecArray | null;
   board: NonNullable<ClientState['board']>;
   tokens: ThemeTokens;
   state: ClientState;
 }
 
-function Page({ path, widgetName, sharedWidget, board, tokens, state }: PageProps) {
-  // Sharing exists in server mode only.
+function Page({ path, sharedWidget, board, tokens, state }: PageProps) {
+  // Sharing exists in server mode only. Shared with me stays as it is under the sheet of a tile opened from it.
   if (board.mode === 'server') {
-    if (SHARED_ROUTE.test(path)) return <SharedView board={board} tokens={tokens} state={state} client={client} />;
-    if (sharedWidget) {
-      const [, owner = '', name = ''] = sharedWidget;
-      return <SharedFullView key={`${owner}/${name}`} owner={owner} name={name} board={board} tokens={tokens} state={state} client={client} />;
+    if (SHARED_ROUTE.test(path) || sharedWidget) {
+      const [, owner = '', name = ''] = sharedWidget ?? [];
+      return <SharedView board={board} tokens={tokens} state={state} client={client} sheet={sharedWidget ? { owner, name } : null} />;
     }
     if (LISTS_ROUTE.test(path)) return <ListsView board={board} tokens={tokens} state={state} client={client} />;
     if (GALLERY_ROUTE.test(path)) return <GalleryView key="gallery" board={board} tokens={tokens} state={state} client={client} />;
   }
-  if (widgetName) {
-    return <FullView name={widgetName} board={board} tokens={tokens} client={client} state={state} />;
-  }
+  // The board, also under the sheet of a tile opened from it.
   return <Board board={board} tokens={tokens} client={client} state={state} />;
 }

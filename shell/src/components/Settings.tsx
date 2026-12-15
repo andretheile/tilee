@@ -906,7 +906,8 @@ export function AgentSettings({ state, client, focus = null }: { state: ClientSt
         ))}
       </datalist>
       <ul className="model-rows" aria-label={t('Models of {agent}', { agent: AGENT_LABELS[agent] })}>
-        {RUN_KINDS.map((kind) => (
+        {/* Without the builder (switched off by an administrator), no row for it. */}
+        {RUN_KINDS.filter((kind) => !(state.noBuilder && kind === 'builder')).map((kind) => (
           <ModelRow key={`${agent}:${kind}`} agent={agent} kind={kind} models={models} listId={listId} client={client} onTyping={onTyping} />
         ))}
       </ul>
@@ -979,10 +980,14 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
         {t('Internet')}
       </h3>
       <p className="field-hint">
-        {tx(
-          'How much of the web the assistant and routines may use. The builder always has the internet, and the commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.',
-          { web: <code>{'/web'}</code> },
-        )}
+        {state.noBuilder
+          ? tx('How much of the web the assistant and routines may use. The commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.', {
+              web: <code>{'/web'}</code>,
+            })
+          : tx(
+              'How much of the web the assistant and routines may use. The builder always has the internet, and the commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.',
+              { web: <code>{'/web'}</code> },
+            )}
       </p>
       {active && INTERNET_AGENT_NOTES[active] && (
         <p className="field-hint" data-testid="internet-agent-note">

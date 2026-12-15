@@ -286,6 +286,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.unknown_widget': (v) => t('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', v),
   'problem.not_own_on_page': (v) => t('{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there', v),
   'problem.overlaps': (v) => t('{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown', v),
+  'problem.topic_shape': (v) => t('{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there', v),
   'problem.embed_html': () => t('an embed shows its address, not a document; this file is ignored'),
   'problem.embed_no_url': () => t('an embed needs "embed": { "url": "https://..." }'),
   'problem.embed_not_read': () => t('embed is only read when "kind" is "embed"; it is ignored'),
@@ -561,6 +562,28 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'secret.not_set': (v) => t('{name} was not set.', v),
   'secret.too_many': (v) => t('This workspace keeps at most {n} secrets; delete one first. Nothing was stored.', v),
 
+  // --- Mail (runner) -----------------------------------------------------
+  'mail.server_name': () => t('The mail server is a host name, such as imap.example.org. Nothing was stored.'),
+  'mail.not_decrypted': () =>
+    t("The mailbox's sign-in could not be decrypted with this workspace's key, which changes when the workspace restarts. Reload the page and enter it again."),
+  'mail.not_a_connection': () => t('What arrived is not a user name and a password. Nothing was stored.'),
+  'mail.user_name': () => t('The user name is empty, longer than 320 characters or has a line break in it. Nothing was stored.'),
+  'mail.password': () => t('The password is empty, longer than 1 KB or has a line break in it. Nothing was stored.'),
+  'mail.not_set_up': () => t('This workspace is not set up to read mail; it needs an update by your administrator.'),
+  'mail.not_connected': () => t('No mailbox is connected.'),
+  'mail.busy': () => t('The mailbox is being read right now; try again in a moment.'),
+  'mail.test_wait': (v) => t('The mailbox was tried less than a minute ago; try again in {n} second.|The mailbox was tried less than a minute ago; try again in {n} seconds.', v),
+  'mail.test_ok': (v) => t('{server} took the sign-in, and the inbox can be read.', v),
+  'mail.failed.auth': () =>
+    t('The mail server refused the user name or password. Nothing is tried again until you enter them anew; some providers need an app password and IMAP switched on.'),
+  'mail.failed.certificate': () => t("The mail server's certificate is not valid for its name, so nothing was sent to it."),
+  'mail.failed.timeout': () => t('The mail server did not answer in time.'),
+  'mail.failed.lookup': () => t("The mail server's name could not be looked up."),
+  'mail.failed.not_public': () => t("The mail server's name leads to an address that is not public, so it is not reached."),
+  'mail.failed.unavailable': () => t('The mail server is not available right now; try again later.'),
+  'mail.failed.connect': () => t('The mail server could not be reached on port 993 with TLS.'),
+  'mail.failed.protocol': () => t('The mail server answered in a way this workspace does not read.'),
+
   // --- Restoring the board (runner) --------------------------------------
   'restore.no_commit': (v) => t('commit {sha} does not exist in the workspace repository', v),
   'restore.no_commits': () => t('the repository has no commits yet'),
@@ -776,9 +799,14 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.take.project_failed': (v) => t('The packages of the project {name} could not be installed, so nothing was taken: {why}', vals(v)),
   'library.take.project_timeout': (v) => t('The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.', v),
   'library.take.project_offline': (v) => t('Your workspace went offline once the packages of the project {name} were installed, so they are removed again and nothing was taken.', vals(v)),
+  'library.update.project_failed': (v) => t('The packages of the project {name} could not be installed, so the tile was not updated: {why}', vals(v)),
+  'library.update.project_timeout': (v) => t('The packages of the project {name} were not installed within {n} minute, so the tile was not updated.|The packages of the project {name} were not installed within {n} minutes, so the tile was not updated.', v),
+  'library.update.project_offline': (v) => t('Your workspace went offline once the packages of the project {name} were installed, so the tile was not updated.', vals(v)),
   'library.problem.control_characters.title': () => t('The title has a control character or one that changes the direction of text.'),
   'library.problem.control_characters.description': () => t('The description has a control character or one that changes the direction of text.'),
   'library.problem.too_costly': () => t('This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.'),
+  'library.warning.cover_field': (v) => t('{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.', vals(v)),
+  'library.warning.cover_size': (v) => t('The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.', vals(v)),
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': () => t("This file is not the one the gallery's index names: its hash or its size differs."),
   'gallery.problem.missing_file': () => t("The gallery's index names this file, and it could not be read."),
@@ -818,6 +846,10 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'take.no_commits': () => t('The workspace repository has no commits yet, so nothing can be added to it.'),
   'take.failed': (v) => t('The tile could not be added: {error}', vals(v)),
   'take.unplaced': (v) => t('{title} was added, but its tile could not be placed: board.json is not a board to add to.', vals(v)),
+  'update.no_tile': (v) => t('There is no tile widgets/{name}/ in the workspace now, so nothing was updated.', vals(v)),
+  'update.no_source': (v) => t('widgets/{name}/ has no record of being taken from this source now, so nothing was updated.', vals(v)),
+  'update.changed': (v) => t('widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
+  'update.failed': (v) => t('The tile could not be updated: {error}', vals(v)),
 };
 
 const PLACE = /\{[a-zA-Z][a-zA-Z0-9]*\}/;

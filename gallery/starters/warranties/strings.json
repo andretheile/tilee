@@ -41,7 +41,11 @@
     "needBought": "Enter the day you bought it.",
     "needPrice": "Enter the price as a number.",
     "needWhole": "Enter days and months as whole numbers.",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "more": "+ {n} more",
+    "next": "Coming up",
+    "nowDaysLeft": "{name}: 1 day left to send back|{name}: {n} days left to send back",
+    "nowLastDay": "{name}: last day to send back"
   },
   "de": {
     "locale": "de-DE",
@@ -85,6 +89,10 @@
     "needBought": "Trag ein, wann du es gekauft hast.",
     "needPrice": "Trag den Preis als Zahl ein.",
     "needWhole": "Trag Tage und Monate als ganze Zahlen ein.",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "more": "+ {n} weitere",
+    "next": "Als Nächstes",
+    "nowDaysLeft": "{name}: noch 1 Tag zum Zurückschicken|{name}: noch {n} Tage zum Zurückschicken",
+    "nowLastDay": "{name}: heute letzter Tag zum Zurückschicken"
   }
 }

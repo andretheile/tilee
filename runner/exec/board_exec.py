@@ -80,6 +80,8 @@ HELPER = '/opt/board/runner/exec/board-repo'
 # The writer of a file the user attached to a chat message, which the runner has work start by its
 # full path, as the repo's helper, to put the file into the file space.
 UPLOAD = '/opt/board/runner/exec/board-upload'
+# The mail helper, the one program the runner may have `imap` start, by its full path.
+MAIL = '/opt/board/runner/exec/board-mail'
 # How long ending every process of a user may take before it says what is left.
 END_ALL_SECONDS = 10
 # Codex's environment, which its bridge (board-codex-env) asks work or quiet to start: the image's
@@ -555,7 +557,8 @@ def chain_of(pid):
 def serve(service, policy, base=DIR, ready=None, listener=None):
     """
     Listens as `service`. policy: {'run': set of uids that may start programs, 'git': uids that may
-    start git only, 'helper': uids that may start the repo's helper only, 'end-all': uids that may
+    start git only, 'helper': uids that may start the repo's helper only, 'mail': uids that may start
+    the mail helper only, 'end-all': uids that may
     end every process of this user, 'roots': uids that name the processes a 'run' request must
     descend from (and with it, that the check applies), 'idle-end': True to end every process of this
     user whenever its last handler has ended}. `ready` is called once the socket listens.
@@ -761,11 +764,12 @@ def valid_request(req):
 def may_start(allowed, argv0):
     """
     Whether a caller with these rights may have the service start `argv0`: anything with "run",
-    with "git" only the image's git by its full path (not a program of that name elsewhere), and
-    with "helper" only the repo's helper by its full path, and the writer of
-    attached files.
+    with "git" only the image's git by its full path (not a program of that name elsewhere), with
+    "helper" only the repo's helper by its full path, and the writer of attached files, and with
+    "mail" only the mail helper by its full path.
     """
-    return 'run' in allowed or ('git' in allowed and argv0 == GIT) or ('helper' in allowed and argv0 in (HELPER, UPLOAD))
+    return ('run' in allowed or ('git' in allowed and argv0 == GIT) or ('helper' in allowed and argv0 in (HELPER, UPLOAD))
+            or ('mail' in allowed and argv0 == MAIL))
 
 
 def is_exec_server(argv):
@@ -792,7 +796,8 @@ def handle(service, conn, uid, allowed, early=None, roots=None, notes=None):
         problem = 'a request carries one descriptor for each number in "fds" (exactly three without it)'
     if not problem and not may_start(allowed, req['argv'][0]):
         # The runner asks work for the image's git and nothing else.
-        problem = f'uid {uid} may start only {GIT} as {service}, not {req["argv"][0][:200]} (nor anything but {HELPER}, the repo\'s helper, and {UPLOAD})'
+        problem = (f'uid {uid} may start only {MAIL} as {service}, not {req["argv"][0][:200]}' if 'mail' in allowed
+                   else f'uid {uid} may start only {GIT} as {service}, not {req["argv"][0][:200]} (nor anything but {HELPER}, the repo\'s helper, and {UPLOAD})')
     reason = None
     if not problem and 'run' in allowed and roots is not None:
         peer, pids = roots

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -98,6 +99,53 @@ describe('the contracts starter on a board', () => {
       ]);
       assert.deepEqual(view.rows.at(-1), ['quiet ending', 'Zeitung digital', 'Gekündigt · endet am Mi., 9. Dez.']);
       assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says in Now the last days to cancel, from 14 days before, the soonest first, and clears them', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('contracts', 'en'), data: starterExample('contracts', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // Car insurance and streaming are to be cancelled by Monday 30 November, the gym by 8 December:
+      // three lines, those that end first. Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: 'Car insurance: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: 'Streaming: last day to cancel is Mon 30 Nov', from: '2026-11-15T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: 'Car insurance: today is the last day to cancel', from: '2026-11-29T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Cancelled, or with the last day further off than 30 days: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ contracts: [
+        { id: 'a', name: 'Gym', end: '2026-12-31', notice: { n: 1, unit: 'months' }, renews: null, cancelled: true },
+        { id: 'b', name: 'Phone', end: '2027-03-31', notice: { n: 1, unit: 'months' }, renews: null },
+      ] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      // On its last day, only the line for the day.
+      await board.frame('w').evaluate(() => board.setData({ contracts: [{ id: 'b', name: 'Phone', end: '2026-12-27', notice: { n: 1, unit: 'months' }, renews: null }] }));
+      await until(async () => (await lastSaid()).length === 1, { message: 'the last day' });
+      assert.deepEqual(await lastSaid(), [{ text: 'Phone: today is the last day to cancel', from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' }]);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { contracts: [{ id: 'b', name: 'Handy', end: '2027-01-04', notice: { n: 4, unit: 'weeks' }, renews: null }] };
+    const board = await openBoard({ w: { html: renderStarter('contracts', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      // 4 January with four weeks: by 7 December.
+      assert.deepEqual((await board.log()).now.at(-1).lines, [
+        { text: 'Handy: letzter Tag zum Kündigen ist Mo., 7. Dez.', from: '2026-11-22T23:00:00.000Z', until: '2026-12-06T23:00:00.000Z' },
+        { text: 'Handy: heute ist der letzte Tag zum Kündigen', from: '2026-12-06T23:00:00.000Z', until: '2026-12-07T23:00:00.000Z' },
+      ]);
     } finally {
       await board.close();
     }

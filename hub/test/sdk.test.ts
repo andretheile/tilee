@@ -28,6 +28,7 @@ describe('widget SDK source', () => {
     const parent = { postMessage: (m: unknown) => posted.push(m) };
     const win: Record<string, unknown> = {
       parent,
+      location: { hash: '' },
       matchMedia: () => ({ matches: true }),
       addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
       setTimeout: () => 0,
@@ -78,7 +79,7 @@ describe('widget SDK source', () => {
       createElement: () => ({ setAttribute: () => {}, textContent: '' }),
       head: { firstChild: null, insertBefore: () => {} },
     };
-    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
+    const win: Record<string, unknown> = { parent: { postMessage: () => {} }, location: { hash: '' }, matchMedia: () => ({ matches: false }), addEventListener: () => {}, setTimeout: () => 0, clearTimeout: () => {} };
     const theme = { ...themeBase('soft'), mode: 'light' as const, fontSize: 'large' as const, background: { kind: 'gradient' as const, preset: 'dusk' as const }, tileOpacity: 0.7 };
     const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(theme) });
     new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
@@ -104,6 +105,7 @@ function fakePage() {
   let nextTimer = 1;
   const win: Record<string, unknown> = {
     parent,
+    location: { hash: '' },
     matchMedia: () => ({ matches: false }),
     addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
     // A short wait (board.update's) runs on the next turn; the 30-second answer timeouts never do.
@@ -235,5 +237,53 @@ describe('board.update, board.by and board.byMe', () => {
     await expect(early).rejects.toThrow('This widget is read-only here.');
     expect(editor.writes()).toHaveLength(1);
     await expect(editor.board.update(() => undefined)).rejects.toThrow(/not JSON-serializable/);
+  });
+});
+
+describe('board.setNow', () => {
+  const init = (page: ReturnType<typeof fakePage>) => page.deliver({ type: 'board:init', name: 'todo', theme: {}, readOnly: false, data: null, updatedAt: null, by: null, byMe: false });
+  const setNow = (page: ReturnType<typeof fakePage>, lines: unknown) => (page.board as unknown as { setNow(l: unknown): Promise<void> }).setNow(lines);
+  const said = (page: ReturnType<typeof fakePage>) => page.posted.filter((m) => m.type === 'board:now');
+
+  it('sends the lines once the board is there, with Dates as ISO times, and resolves on the answer', async () => {
+    const page = fakePage();
+    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z' }]);
+    await page.flush();
+    expect(said(page)).toEqual([]);
+    init(page);
+    await page.flush();
+    const [message] = said(page);
+    expect(message).toEqual({
+      type: 'board:now',
+      id: message!.id,
+      lines: [
+        { text: 'Maya turns 30 tomorrow', from: '2026-12-15T23:00:00.000Z', until: '2026-12-16T23:00:00.000Z' },
+        { text: 'Bin day', until: '2026-12-16T07:00:00Z' },
+      ],
+    });
+    page.deliver({ type: 'board:now-result', id: message!.id, ok: true });
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it("rejects with the board's reason and code, and at once what is not a list", async () => {
+    const page = fakePage();
+    init(page);
+    await expect(setNow(page, { text: 'one' })).rejects.toThrow(/board\.setNow expects a list/);
+    const refused = setNow(page, [{ text: 'x'.repeat(81), until: '2026-12-16T07:00:00Z' }]);
+    await page.flush();
+    const [message] = said(page);
+    page.deliver({ type: 'board:now-result', id: message!.id, ok: false, error: 'line 1: text may have at most 80 characters', code: 'invalid_lines' });
+    await expect(refused).rejects.toMatchObject({ message: 'board.setNow: line 1: text may have at most 80 characters', code: 'invalid_lines' });
+    // An answer to another call settles nothing.
+    const waiting = setNow(page, []);
+    await page.flush();
+    const second = said(page)[1]!;
+    let settled = false;
+    void waiting.then(() => (settled = true));
+    page.deliver({ type: 'board:now-result', id: second.id + 1, ok: true });
+    await page.flush();
+    expect(settled).toBe(false);
+    page.deliver({ type: 'board:now-result', id: second.id, ok: true });
+    await expect(waiting).resolves.toBeUndefined();
   });
 });

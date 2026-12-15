@@ -11,6 +11,9 @@
 import { createHash, generateKeyPairSync, randomBytes, verify, type KeyObject } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 export const STAND_IN_APP_ID = '4242';
 export const STAND_IN_APP_SLUG = 'tilee-gallery-test';
@@ -325,6 +328,14 @@ export class GitHubStandIn {
       const pull = this.pulls.find((p) => p.number === Number(match![1]));
       return pull ? json(200, this.#pullJson(pull)) : json(404, { message: 'Not Found' });
     }
+    if (method === 'PATCH' && (match = /^\/pulls\/(\d+)$/.exec(rest))) {
+      // As GitHub: only the state is changed here, and a merged one stays as it is.
+      const pull = this.pulls.find((p) => p.number === Number(match![1]));
+      if (!pull) return json(404, { message: 'Not Found' });
+      const input = body as { state?: string };
+      if (input.state === 'closed' && !pull.merged) pull.state = 'closed';
+      return json(200, this.#pullJson(pull));
+    }
     if (method === 'PUT' && (match = /^\/pulls\/(\d+)\/merge$/.exec(rest))) {
       const pull = this.pulls.find((p) => p.number === Number(match![1]));
       if (!pull) return json(404, { message: 'Not Found' });
@@ -354,4 +365,16 @@ export class GitHubStandIn {
   #pullJson(p: StandInPull): Record<string, unknown> {
     return { number: p.number, state: p.state, merged: p.merged, title: p.title, body: p.body, head: { ref: p.head }, base: { ref: p.base }, html_url: `https://github.com/${this.owner}/${this.repo}/pull/${p.number}` };
   }
+}
+
+/**
+ * A stand-in with the App's key in its file, and the hub's settings of the gallery account for it:
+ * for a test that needs a hub with the account (sharing with everyone exists only there).
+ */
+export async function standInAccount(): Promise<{ host: GitHubStandIn; galleryAccount: { appId: string; keyFile: string; apiUrl: string; owner: string; repo: string } }> {
+  const keys = testAppKeys();
+  const keyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-app-key-')), 'gallery-app-key.pem');
+  fs.writeFileSync(keyFile, keys.privatePem, { mode: 0o600 });
+  const host = await GitHubStandIn.start(keys.publicKey);
+  return { host, galleryAccount: { appId: STAND_IN_APP_ID, keyFile, apiUrl: host.url, owner: host.owner, repo: host.repo } };
 }

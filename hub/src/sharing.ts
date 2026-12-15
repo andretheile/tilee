@@ -302,52 +302,81 @@ export class SharingStore {
     instance: false | ShareAccess,
     page?: boolean,
   ): { ok: true } | { ok: false; reason: 'unknown_list' } {
-    const wanted = new Map(lists.map((l) => [l.id, l.access]));
+    return transaction(this.#db, () => this.#setAudience(owner, widget, lists, instance, page, this.#iso()));
+  }
+
+  /**
+   * Shares each of `widgets` with `lists` and, unless false, everyone on the server, in one go: what
+   * each widget is shared with besides stays, a list it has gets the access named here, and every
+   * share it gets is made at the same moment (the receiver's notices tell such shares together).
+   * Nothing changes when a list is not the owner's.
+   */
+  shareMany(owner: string, widgets: readonly string[], lists: readonly AudienceList[], instance: false | ShareAccess): { ok: true } | { ok: false; reason: 'unknown_list' } {
+    const at = this.#iso();
     return transaction(this.#db, () => {
-      const names = new Map<string, string>();
-      for (const id of wanted.keys()) {
-        const list = this.ownedList(owner, id);
-        if (!list) return { ok: false, reason: 'unknown_list' };
-        names.set(id, list.name);
-      }
-      const before = this.audience(owner, widget);
-      const had = new Map(before.lists.map((l) => [l.id, l.access]));
-      for (const list of before.lists) {
-        if (names.has(list.id)) continue;
-        this.#db.prepare('DELETE FROM audience_lists WHERE owner_id = ? AND widget = ? AND list_id = ?').run(owner, widget, list.id);
-        this.#log(owner, widget, say('share.list_stopped', { list: list.name }));
-      }
-      for (const [id, name] of names) {
-        const access = wanted.get(id) ?? 'view';
-        const previous = had.get(id);
-        if (previous === access) continue;
-        if (previous === undefined) {
-          this.#db.prepare('INSERT INTO audience_lists (owner_id, widget, list_id, access) VALUES (?, ?, ?, ?)').run(owner, widget, id, access);
-          this.#log(owner, widget, say(access === 'edit' ? 'share.list_shared_edit' : 'share.list_shared', { list: name }));
-        } else {
-          this.#db.prepare('UPDATE audience_lists SET access = ? WHERE owner_id = ? AND widget = ? AND list_id = ?').run(access, owner, widget, id);
-          this.#log(owner, widget, say(access === 'edit' ? 'share.list_now_edit' : 'share.list_now_view', { list: name }));
-        }
-      }
-      if (instance && !before.instance) {
-        this.#db.prepare('INSERT INTO instance_shares (owner_id, widget, access) VALUES (?, ?, ?)').run(owner, widget, instance);
-        this.#log(owner, widget, say(instance === 'edit' ? 'share.instance_shared_edit' : 'share.instance_shared'));
-      } else if (instance && before.instance !== instance) {
-        this.#db.prepare('UPDATE instance_shares SET access = ? WHERE owner_id = ? AND widget = ?').run(instance, owner, widget);
-        this.#log(owner, widget, say(instance === 'edit' ? 'share.instance_now_edit' : 'share.instance_now_view'));
-      } else if (!instance && before.instance) {
-        this.#db.prepare('DELETE FROM instance_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
-        this.#log(owner, widget, say('share.instance_stopped'));
-      }
-      if (page === true && !before.page) {
-        this.#db.prepare('INSERT INTO page_shares (owner_id, widget) VALUES (?, ?)').run(owner, widget);
-        this.#log(owner, widget, say('share.page_on'));
-      } else if (page === false && before.page) {
-        this.#db.prepare('DELETE FROM page_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
-        this.#log(owner, widget, say('share.page_off'));
+      if (lists.some((l) => !this.ownedList(owner, l.id))) return { ok: false, reason: 'unknown_list' };
+      for (const widget of widgets) {
+        const before = this.audience(owner, widget);
+        const kept = before.lists.filter((l) => !lists.some((c) => c.id === l.id)).map((l) => ({ id: l.id, access: l.access }));
+        this.#setAudience(owner, widget, [...kept, ...lists], instance || before.instance, undefined, at);
       }
       return { ok: true };
     });
+  }
+
+  /** setAudience's change, inside the caller's transaction, with its new shares made at `at`. */
+  #setAudience(
+    owner: string,
+    widget: string,
+    lists: readonly AudienceList[],
+    instance: false | ShareAccess,
+    page: boolean | undefined,
+    at: string,
+  ): { ok: true } | { ok: false; reason: 'unknown_list' } {
+    const wanted = new Map(lists.map((l) => [l.id, l.access]));
+    const names = new Map<string, string>();
+    for (const id of wanted.keys()) {
+      const list = this.ownedList(owner, id);
+      if (!list) return { ok: false, reason: 'unknown_list' };
+      names.set(id, list.name);
+    }
+    const before = this.audience(owner, widget);
+    const had = new Map(before.lists.map((l) => [l.id, l.access]));
+    for (const list of before.lists) {
+      if (names.has(list.id)) continue;
+      this.#db.prepare('DELETE FROM audience_lists WHERE owner_id = ? AND widget = ? AND list_id = ?').run(owner, widget, list.id);
+      this.#log(owner, widget, say('share.list_stopped', { list: list.name }));
+    }
+    for (const [id, name] of names) {
+      const access = wanted.get(id) ?? 'view';
+      const previous = had.get(id);
+      if (previous === access) continue;
+      if (previous === undefined) {
+        this.#db.prepare('INSERT INTO audience_lists (owner_id, widget, list_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(owner, widget, id, access, at);
+        this.#log(owner, widget, say(access === 'edit' ? 'share.list_shared_edit' : 'share.list_shared', { list: name }));
+      } else {
+        this.#db.prepare('UPDATE audience_lists SET access = ? WHERE owner_id = ? AND widget = ? AND list_id = ?').run(access, owner, widget, id);
+        this.#log(owner, widget, say(access === 'edit' ? 'share.list_now_edit' : 'share.list_now_view', { list: name }));
+      }
+    }
+    if (instance && !before.instance) {
+      this.#db.prepare('INSERT INTO instance_shares (owner_id, widget, access, shared_at) VALUES (?, ?, ?, ?)').run(owner, widget, instance, at);
+      this.#log(owner, widget, say(instance === 'edit' ? 'share.instance_shared_edit' : 'share.instance_shared'));
+    } else if (instance && before.instance !== instance) {
+      this.#db.prepare('UPDATE instance_shares SET access = ? WHERE owner_id = ? AND widget = ?').run(instance, owner, widget);
+      this.#log(owner, widget, say(instance === 'edit' ? 'share.instance_now_edit' : 'share.instance_now_view'));
+    } else if (!instance && before.instance) {
+      this.#db.prepare('DELETE FROM instance_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
+      this.#log(owner, widget, say('share.instance_stopped'));
+    }
+    if (page === true && !before.page) {
+      this.#db.prepare('INSERT INTO page_shares (owner_id, widget) VALUES (?, ?)').run(owner, widget);
+      this.#log(owner, widget, say('share.page_on'));
+    } else if (page === false && before.page) {
+      this.#db.prepare('DELETE FROM page_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
+      this.#log(owner, widget, say('share.page_off'));
+    }
+    return { ok: true };
   }
 
   /** A new public link for the widget, replacing an existing one. Returns it and the replaced one. */

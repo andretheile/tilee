@@ -1,11 +1,15 @@
 // Proposing a person's tile to the product's gallery through the hub's GitHub App at the gallery's
-// host (compose.gallery.yaml). Only on a hub with that App; without it a person shares
-// by a download (library-api.ts, the contribution).
+// host (compose.gallery.yaml). Only on a hub with that App; without it nothing is shared with
+// everyone.
 //
 // - A person proposes their own entry: the idea's folder exactly as they saw it is kept here, frozen,
 //   with its hash, the handle, the entry and its version, and the consent's version. Nothing leaves
-//   the hub then. They can take it back while it waits; one open proposal per entry; at most
-//   PROPOSAL_LIMITS.waitingPerAccount waiting per account and waitingOnHub on the hub.
+//   the hub then. They can take it back while it waits; at most PROPOSAL_LIMITS.waitingPerAccount
+//   waiting per account and waitingOnHub on the hub.
+// - A new proposal of an entry replaces the open one: one that waits goes, one sent and open at the
+//   gallery is closed there when the new one is sent (replaced_by), one being sent is not replaced.
+//   Its name is the one the gallery took the idea by, once it took one, and its version the one card()
+//   says (one above what the gallery took or had): a person never types the version.
 // - An administrator sends it or declines it (with a sentence for the person, or none). A send judges
 //   the folder again with the gallery's rules of now, reads what the gallery has of the name, and
 //   makes one branch, one commit and one pull request through the host's API (gallery-host.ts). The
@@ -41,6 +45,7 @@ import {
   type GalleryAccountView,
   type LibraryFile,
   type LibraryProblem,
+  type ProposalCard,
   type ProposalFailure,
   type ProposalProject,
   type ProposalState,
@@ -127,6 +132,7 @@ interface ProposalRow {
   checked_at: string | null;
   check_failed_at: string | null;
   project: string | null;
+  replaced_by: string | null;
 }
 
 function parsed<T>(text: string | null, fallback: T): T {
@@ -201,7 +207,17 @@ export class GalleryProposals {
       link: row.pull === null ? null : this.host.pullLink(row.pull),
       reason: row.reason,
       problems: parsed<LibraryProblem[]>(row.problems, []),
+      entryVersion: row.entry_version,
+      galleryHas: this.#galleryHas(row),
     };
+  }
+
+  /** The version the gallery had when the last send of a waiting proposal failed for its version; null for none. */
+  #galleryHas(row: ProposalRow): number | null {
+    if (row.state !== 'waiting') return null;
+    const failure = parsed<ProposalFailure | null>(row.failure, null);
+    const has = failure?.code === 'version' ? Number(failure.detail) : NaN;
+    return Number.isInteger(has) ? has : null;
   }
 
   #adminView(row: ProposalRow): AdminProposal {
@@ -239,9 +255,34 @@ export class GalleryProposals {
   // --- the person ------------------------------------------------------------------------------
 
   /**
-   * Keeps a proposal of the folder as the person saw it. Refused while the entry has an open one
-   * (waiting, being sent, or sent and open at the gallery), and beyond the bounds of waiting ones.
-   * Earlier ones of the entry that ended without being sent go.
+   * What a new proposal of an entry starts from (null for an entry never proposed): the card of its
+   * last proposal, the name the gallery took it by (which stays), and the version it gets: one above
+   * the highest the gallery took, or above the one the gallery had when a send failed for it; one that
+   * replaces a proposal the gallery did not take yet has that one's version.
+   */
+  card(entry: string): ProposalCard | null {
+    const rows = this.#db.prepare('SELECT * FROM gallery_proposals WHERE entry_id = ? ORDER BY made_at').all(entry) as unknown as ProposalRow[];
+    const last = rows.at(-1);
+    if (!last) return null;
+    const merged = rows.filter((r) => r.state === 'merged');
+    const has = Math.max(0, ...merged.map((r) => r.idea_version), ...rows.map((r) => this.#galleryHas(r) ?? 0));
+    const idea = parsed<{ credit?: unknown; en?: { title?: unknown; description?: unknown }; de?: { title?: unknown; description?: unknown } | null } | null>(parsed<LibraryFile[]>(last.files, []).find((f) => f.path === IDEA_JSON)?.content ?? null, null);
+    const texts = (t: { title?: unknown; description?: unknown } | null | undefined) => (t && typeof t.title === 'string' && typeof t.description === 'string' ? { title: t.title, description: t.description } : null);
+    return {
+      name: merged.at(-1)?.name ?? last.name,
+      nameFixed: merged.length > 0,
+      version: has + 1,
+      credit: typeof idea?.credit === 'string' ? idea.credit : null,
+      en: texts(idea?.en) ?? { title: last.title, description: '' },
+      de: texts(idea?.de),
+    };
+  }
+
+  /**
+   * Keeps a proposal of the folder as the person saw it, at the name and version card() says, and
+   * within the bounds of waiting ones. It replaces the entry's open one: one that waits goes, one
+   * being sent is not replaced (`sending`), and one sent and open at the gallery stays until this one
+   * is sent, which closes it there. Earlier ones of the entry that ended without being sent go.
    */
   propose(input: {
     user: string;
@@ -254,19 +295,30 @@ export class GalleryProposals {
     project: StoredProject | null;
     hash: string;
     consent: string;
-  }): { ok: true; proposal: ProposalView } | { ok: false; code: 'open' | 'account_full' | 'hub_full' } {
+  }): { ok: true; proposal: ProposalView } | { ok: false; code: 'sending' | 'account_full' | 'hub_full' } | { ok: false; code: 'name' | 'version'; card: ProposalCard | null } {
     const db = this.#db;
+    type Refusal = { ok: false; code: 'sending' | 'account_full' | 'hub_full' } | { ok: false; code: 'name' | 'version'; card: ProposalCard | null };
     let made: ProposalRow | null = null;
-    let refused: 'open' | 'account_full' | 'hub_full' | null = null;
+    let refused: Refusal | null = null;
+    let replaced: ProposalRow | null = null;
     db.exec('BEGIN IMMEDIATE');
     try {
-      const open = db.prepare("SELECT 1 FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'sending', 'sent') LIMIT 1").get(input.entry.id);
-      const mine = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE user_id = ? AND state IN ('waiting', 'sending')").get(input.user) as { n: number }).n;
-      const all = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE state IN ('waiting', 'sending')").get() as { n: number }).n;
-      if (open) refused = 'open';
-      else if (mine >= PROPOSAL_LIMITS.waitingPerAccount) refused = 'account_full';
-      else if (all >= PROPOSAL_LIMITS.waitingOnHub) refused = 'hub_full';
+      const card = this.card(input.entry.id);
+      const open = db.prepare("SELECT * FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'sending') ORDER BY made_at DESC LIMIT 1").get(input.entry.id) as ProposalRow | undefined;
+      // The one that waits is replaced, so it does not count against the bounds.
+      const waits = open?.state === 'waiting' ? 1 : 0;
+      const mine = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE user_id = ? AND state IN ('waiting', 'sending')").get(input.user) as { n: number }).n - waits;
+      const all = (db.prepare("SELECT COUNT(*) AS n FROM gallery_proposals WHERE state IN ('waiting', 'sending')").get() as { n: number }).n - waits;
+      if (open?.state === 'sending') refused = { ok: false, code: 'sending' };
+      else if (card?.nameFixed && input.name !== card.name) refused = { ok: false, code: 'name', card };
+      else if (input.version !== (card?.version ?? 1)) refused = { ok: false, code: 'version', card };
+      else if (mine >= PROPOSAL_LIMITS.waitingPerAccount) refused = { ok: false, code: 'account_full' };
+      else if (all >= PROPOSAL_LIMITS.waitingOnHub) refused = { ok: false, code: 'hub_full' };
       else {
+        if (open?.state === 'waiting') {
+          db.prepare('DELETE FROM gallery_proposals WHERE id = ?').run(open.id);
+          replaced = open;
+        }
         db.prepare("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('declined', 'refused')").run(input.entry.id);
         const id = `gp_${randomBytes(9).toString('base64url')}`;
         db.prepare(
@@ -280,7 +332,8 @@ export class GalleryProposals {
       db.exec('ROLLBACK');
       throw error;
     }
-    if (!made) return { ok: false, code: refused! };
+    if (!made) return refused!;
+    if (replaced) this.#options.log(`gallery.proposal-replaced ${replaced.id} ${made.id}`);
     this.#options.log(`gallery.proposed ${made.id} ${made.name} v${made.idea_version}`);
     this.#changed(made);
     return { ok: true, proposal: this.#view(made) };
@@ -412,6 +465,7 @@ export class GalleryProposals {
         .run(sent.replaces, sent.branch, sent.pull, this.#iso(), this.#iso(), this.#iso(), id);
       this.#options.log(`gallery.proposal-sent ${id} pull ${sent.pull}`);
       this.#accountWorks();
+      await this.#closeReplaced(row);
       this.#changed(row);
       return { ok: true, proposal: this.#adminView(this.#row(id)!) };
     } catch (error) {
@@ -421,6 +475,30 @@ export class GalleryProposals {
       const after = this.#row(id);
       this.#changed(row);
       return { ok: false, code: 'failed', failure, proposal: this.#adminView(after ?? row) };
+    }
+  }
+
+  /**
+   * The entry's proposals that were sent before `row` and are still open at the gallery: `row`
+   * replaces them, so their pull requests are closed there and their branches removed. One the
+   * gallery merged meanwhile is merged; one the host does not close stays sent, and is logged.
+   */
+  async #closeReplaced(row: ProposalRow): Promise<void> {
+    if (row.entry_id === null) return;
+    const older = this.#db.prepare("SELECT * FROM gallery_proposals WHERE entry_id = ? AND state = 'sent' AND id <> ? AND pull IS NOT NULL").all(row.entry_id, row.id) as unknown as ProposalRow[];
+    for (const old of older) {
+      try {
+        const closed = await this.host.closePull(old.pull!);
+        if (closed.state === 'open') throw new HostError('status', null, 'the pull request is still open');
+        this.#db
+          .prepare("UPDATE gallery_proposals SET state = ?, ended_at = ?, checked_at = ?, replaced_by = CASE WHEN ? = 'closed' THEN ? ELSE NULL END WHERE id = ? AND state = 'sent'")
+          .run(closed.state, this.#iso(), this.#iso(), closed.state, row.id, old.id);
+        this.#options.log(`gallery.proposal-${closed.state === 'closed' ? 'replaced-closed' : 'merged'} ${old.id}`);
+        await this.#removeBranch(old);
+      } catch (error) {
+        const code = error instanceof HostError ? `${error.code}${error.status ? ` ${error.status}` : ''}` : ((error as Error)?.name ?? 'Error');
+        this.#options.log(`gallery.proposal-not-closed ${old.id} ${code}`);
+      }
     }
   }
 
@@ -572,7 +650,7 @@ export class GalleryProposals {
   }
 
   /**
-   * Removes the branch the hub made for a merged proposal at the host, only when the row names the
+   * Removes the branch the hub made for a merged or replaced proposal at the host, only when the row names the
    * branch the hub makes for it. Whatever the host answers, the merge stands; the log names the
    * proposal and the host's status alone.
    */
@@ -725,7 +803,7 @@ class SendRefusal extends Error {
 }
 
 const PROPOSAL_COLUMNS_WITHOUT_FILES =
-  "id, user_id, handle, entry_id, entry_version, name, idea_version, title, '[]' AS files, CASE WHEN project IS NULL THEN NULL ELSE json_set(project, '$.files', json('[]')) END AS project, hash, consent, made_by, made_at, state, sending_at, reason, problems, failure, replaces, branch, pull, sent_at, ended_at, asked_at, checked_at, check_failed_at";
+  "id, user_id, handle, entry_id, entry_version, name, idea_version, title, '[]' AS files, CASE WHEN project IS NULL THEN NULL ELSE json_set(project, '$.files', json('[]')) END AS project, hash, consent, made_by, made_at, state, sending_at, reason, problems, failure, replaces, branch, pull, sent_at, ended_at, asked_at, checked_at, check_failed_at, replaced_by";
 
 /** What a send does with the project the tile names, as the gallery's main branch decides. */
 type ProjectChange =

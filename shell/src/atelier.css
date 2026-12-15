@@ -152,42 +152,6 @@
   letter-spacing: -0.005em;
 }
 
-/* atelier: the notch on Now tiles */
-:root[data-style='atelier'] .now-item > .tile {
-  border-color: color-mix(in srgb, var(--board-accent) 26%, var(--board-border));
-}
-
-:root[data-style='atelier'] .now-item > .tile::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 16px;
-  z-index: 3;
-  width: 28px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: var(--board-accent);
-  pointer-events: none;
-}
-
-:root[data-style='atelier'] .zone-label {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.11em;
-}
-
-:root[data-style='atelier'] .zone-label::before {
-  display: none;
-}
-
-:root[data-style='atelier'] .now-by {
-  border-radius: calc(min(var(--board-radius), 10px) * 0.5);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.02em;
-}
-
 /* A focused field: an ink ring, as the terracotta accent reads like an error on a field. */
 :root[data-style='atelier'] .input:focus,
 :root[data-style='atelier'] .chat-composer:focus-within {
@@ -195,14 +159,12 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--board-fg) 12%, transparent);
 }
 
-:root[data-style='atelier'] .button,
-:root[data-style='atelier'] .problems-button {
+:root[data-style='atelier'] .button {
   border-radius: calc(min(var(--board-radius), 12px) * 0.75);
 }
 
 /* Tactile press feedback across controls (a button, never a tile) */
 :root[data-style='atelier'] .button:active:not(:disabled),
-:root[data-style='atelier'] .problems-button:active:not(:disabled),
 :root[data-style='atelier'] .icon-button:active:not(:disabled) {
   transform: scale(0.975);
 }
@@ -210,25 +172,9 @@
 /* ---------------------------------------------------------------- status dots without glowing halos */
 
 :root[data-style='atelier'] .conn-dot,
-:root[data-style='atelier'] .zone-label::before,
 :root[data-style='atelier'] .chat-agent-dot[data-ok],
 :root[data-style='atelier'] .chat-tab-dot {
   box-shadow: none;
-}
-
-/*
- * Calm when healthy: a smaller dot and smaller text, never fainter text. "Live" keeps the muted
- * colour at full strength, which each style keeps at AA (contrast: AAA) on the page and on a plate;
- * hub/test/status-contrast.test.ts checks that no rule here fades it.
- */
-:root[data-style='atelier'] .conn[data-connection='live'] {
-  gap: 5px;
-  font-size: var(--fs-s);
-}
-
-:root[data-style='atelier'] .conn[data-connection='live'] .conn-dot {
-  width: 6px;
-  height: 6px;
 }
 
 /* ---------------------------------------------------------------- minimal topbar + brand monogram */
@@ -254,82 +200,6 @@
 /* De-cluttered secondary topbar actions: ghost controls instead of bordered pill chips */
 :root[data-style='atelier'] .topbar-actions {
   gap: 8px;
-}
-
-:root[data-style='atelier'] .topbar-actions .gallery-link,
-:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--board-muted);
-}
-
-:root[data-style='atelier'] .topbar-actions .gallery-link:hover,
-:root[data-style='atelier'] .topbar-actions .arrange-button:not([aria-pressed='true']):hover {
-  border-color: var(--board-border);
-  background: var(--board-surface);
-  color: var(--board-fg);
-}
-
-:root[data-style='atelier'][data-backdrop] .topbar-actions .gallery-link,
-:root[data-style='atelier'][data-backdrop] .topbar-actions .arrange-button:not([aria-pressed='true']) {
-  background: var(--tile-fill, var(--board-surface));
-  color: var(--board-fg);
-}
-
-/* ---------------------------------------------------------------- main tiles and sub-tiles */
-
-/* "Collapse all" is a quiet control of the header, as Gallery and Arrange are; pressed, it keeps dev's tint. */
-:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--board-muted);
-}
-
-:root[data-style='atelier'] .topbar-actions .collapse-all-button:not([aria-pressed='true']):hover {
-  border-color: var(--board-border);
-  background: var(--board-surface);
-  color: var(--board-fg);
-}
-
-:root[data-style='atelier'][data-backdrop] .topbar-actions .collapse-all-button:not([aria-pressed='true']) {
-  background: var(--tile-fill, var(--board-surface));
-  color: var(--board-fg);
-}
-
-/* Collapsed, the board's title stays the display serif, smaller. */
-:root[data-style='atelier'] .page[data-collapsed-all] .board-title {
-  font-size: var(--fs-4xl);
-}
-
-/* The tab strip of a main tile shown as tabs: atelier's rounded keys, the chosen one with the tile's rim. */
-:root[data-style='atelier'] .tile-bundle-tab,
-:root[data-style='atelier'] .tile-bundle-open-icon {
-  border-radius: calc(min(var(--board-radius), 12px) * 0.75);
-}
-
-:root[data-style='atelier'] .tile-bundle-tab[data-active] {
-  box-shadow: var(--tile-rim);
-}
-
-/*
- * Arrange mode's "Bundle into…" select: its hidden name for screen readers takes the select's small
- * text size, so that in a wider font (atelier's) the German "In Thema bündeln" does not reach past the
- * select's box (language.spec.ts at desktop width). Nothing that shows changes.
- */
-.arrange-bundle-select-wrap {
-  font-size: var(--fs-s);
-}
-
-/* A topic opened as a board of its own: its bar sits as a tile does, its title in the board title's serif. */
-:root[data-style='atelier'] .subboard-bar {
-  box-shadow: var(--tile-shadow);
-}
-
-:root[data-style='atelier'] .subboard-title {
-  font-family: var(--board-display);
-  font-size: var(--fs-4xl);
-  font-weight: var(--atelier-display-weight);
-  letter-spacing: -0.015em;
 }
 
 /* ---------------------------------------------------------------- parts of the page drawn in styles.css */
@@ -728,48 +598,16 @@
 }
 
 /* The way to the help, on the brand's line opposite the mark and the name. */
-.auth-help {
-  display: grid;
-  flex: none;
-  width: 28px;
-  height: 28px;
+.auth-brand .help-mark {
   margin-left: auto;
-  place-items: center;
-  border: 1px solid var(--board-border);
-  border-radius: 50%;
-  color: var(--board-muted);
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-  line-height: 1;
-  text-decoration: none;
 }
 
-.auth-help:hover {
-  border-color: color-mix(in srgb, var(--board-accent) 45%, var(--board-border));
-  color: var(--board-accent);
+/* Where the panel is not shown, its "?" stands at the page's corner. */
+.auth-help-below {
+  display: none;
 }
 
-/* The texts and the list, between the brand and the links. */
-.auth-about {
-  display: grid;
-  gap: 24px;
-}
-
-.auth-specimen {
-  display: grid;
-  gap: 12px;
-}
-
-.auth-kicker {
-  color: var(--board-accent);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-/* The panel's sentence under the kicker; a quieter one under it takes .auth-note. */
+/* The panel's one sentence, between the brand and the links. */
 .auth-text {
   color: var(--board-fg);
   font-size: var(--fs-3xl);
@@ -783,35 +621,6 @@
   margin-top: 0;
   font-size: var(--fs-l);
   line-height: 1.55;
-}
-
-/* What sets the product apart: a plain list, each line after a small square of the accent. */
-.auth-points {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--board-fg);
-  font-size: var(--fs-m);
-  line-height: 1.45;
-  text-wrap: pretty;
-}
-
-.auth-points li {
-  position: relative;
-  padding-left: 17px;
-}
-
-.auth-points li::before {
-  content: '';
-  position: absolute;
-  top: calc(0.725em - 3px);
-  left: 1px;
-  width: 6px;
-  height: 6px;
-  border-radius: 1.5px;
-  background: color-mix(in srgb, var(--board-accent) 72%, transparent);
 }
 
 /* The product's source and gallery: at the foot of the panel, and under the card where the panel is not shown. */
@@ -892,6 +701,10 @@
 
   .auth-aside {
     display: none;
+  }
+
+  .auth-help-below {
+    display: grid;
   }
 
   .auth-links-below {

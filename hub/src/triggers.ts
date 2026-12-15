@@ -6,12 +6,14 @@
 // nothing else: not the encrypted code of a sign-in, not a chat prompt, not a
 // run token. What a trigger carries is written to the runner's stream once and then
 // forgotten. The same holds for the encrypted value of a secret and the encrypted
-// code of a connection: only the secret's name and the connection's id are kept.
+// code of a connection: only the secret's name and the connection's id are kept; and of the
+// encrypted sign-in of a mailbox: only the server's name.
 
 import { randomUUID } from 'node:crypto';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
 import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile, TriggerOutcome, TriggerType, Said } from './shared/types.ts';
 import { reported, say, type Sentence } from './said.ts';
+import type { TileFacts } from '@tilee/rules/taken';
 
 export const TRIGGER_TIMEOUT_MS = 60_000;
 
@@ -95,6 +97,13 @@ type TriggerRequest =
   /** A value, encrypted for the runner's key; the hub keeps only the name. */
   | ({ type: 'secret-set'; name: string } & EncryptedCode)
   | { type: 'secret-delete'; name: string }
+  /**
+   * The mailbox: its user name and password encrypted for the runner's key with the server's name as
+   * the additional data; the hub keeps the server's name only. Tried once, and forgotten.
+   */
+  | ({ type: 'mail-set'; server: string } & EncryptedCode)
+  | { type: 'mail-test' }
+  | { type: 'mail-delete' }
   /** A widget's connect script, started by the user on the page. */
   | { type: 'connect-start'; connect: string; widget: string }
   | ({ type: 'connect-code'; connect: string } & EncryptedCode)
@@ -115,6 +124,26 @@ type TriggerRequest =
       files: { path: string; content: string }[];
       place: boolean;
       /** The project of packages the entry goes with, which the hub set up in the workspace first: the runner takes the tile only when its own record has it at this lock. */
+      project?: { name: string; lockSha256: string };
+    }
+  /**
+   * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
+   * with its facts (rules/taken.ts, tileFacts), when its record names `entry`. It writes nothing.
+   */
+  | { type: 'library-update-check'; widget: string; entry: string }
+  /**
+   * The person's yes to an update: the runner replaces the taken files of `widgets/<widget>/` with
+   * `files` in one commit, only while its record names `entry` and its taken files' hash is `base`,
+   * and leaves everything else of the folder and the board as it is.
+   */
+  | {
+      type: 'library-update';
+      widget: string;
+      entry: string;
+      version: number;
+      base: string;
+      files: { path: string; content: string }[];
+      /** As a take's: the project the runner's own record must have at this lock. */
       project?: { name: string; lockSha256: string };
     }
   /** The person asks for the checksums of the kept originals again (none named: all). */
@@ -178,11 +207,13 @@ export interface TriggerRecord {
   edit?: 'layout' | 'theme' | 'page';
   /** secret-set, secret-delete: the secret's name. */
   name?: string;
+  /** mail-set: the mail server's name. Never the encrypted user name and password. */
+  server?: string;
   /** connect-start, connect-code, connect-cancel: the connection. */
   connect?: string;
   /** agent-check: the check. Never its run tokens. */
   check?: string;
-  /** library-take: the entry or starter. Never its files. */
+  /** library-take, library-update: the entry, starter or idea. Never its files. */
   entry?: string;
 }
 
@@ -229,6 +260,9 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'secret-delete':
       record.name = trigger.name;
       break;
+    case 'mail-set':
+      record.server = trigger.server;
+      break;
     case 'connect-start':
       record.connect = trigger.connect;
       record.widget = trigger.widget;
@@ -240,8 +274,15 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'library-take':
       record.entry = trigger.entry;
       break;
+    case 'library-update-check':
+    case 'library-update':
+      record.widget = trigger.widget;
+      record.entry = trigger.entry;
+      break;
     case 'sync':
     case 'sleep':
+    case 'mail-test':
+    case 'mail-delete':
     case 'kept-verify':
     case 'tiles':
       break;
@@ -252,6 +293,8 @@ function recordOf(trigger: Trigger): TriggerRecord {
 interface Connection {
   send(trigger: Trigger): void;
   close(): void;
+  /** What the runner said it knows when it connected (`x-board-knows`), such as `folders`. */
+  knows?: ReadonlySet<string>;
 }
 
 interface Pending {
@@ -266,6 +309,8 @@ interface Pending {
 interface SettledTrigger {
   outcome: TriggerOutcome;
   timedOut: boolean;
+  /** library-update-check: the tile's facts, as the runner answered them. */
+  tile?: TileFacts;
 }
 
 interface TriggerHubOptions {
@@ -289,6 +334,11 @@ export class TriggerHub {
 
   isOnline(user: string): boolean {
     return this.#connections.has(user);
+  }
+
+  /** Whether the user's connected runner said it knows `ability`; false without a runner. */
+  knows(user: string, ability: string): boolean {
+    return this.#connections.get(user)?.knows?.has(ability) ?? false;
   }
 
   /**
@@ -353,12 +403,14 @@ export class TriggerHub {
    * The runner's answer. Only the user the trigger was sent to can answer it; anything else, and
    * an answer after the timeout, is unknown (false).
    */
-  answer(user: string, id: string, ok: boolean, message: string, messageSaid: Said | null = null, widget: string | null = null): boolean {
+  answer(user: string, id: string, ok: boolean, message: string, messageSaid: Said | null = null, widget: string | null = null, tile: TileFacts | null = null): boolean {
     const pending = this.#pending.get(id);
     if (!pending || pending.user !== user) return false;
     // The name a take chose: only for a take, and only a widget's name.
     const chosen = pending.record.type === 'library-take' && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
-    this.#settle(user, id, ok, reported(message, messageSaid), false, chosen);
+    // A tile's facts: only for the check before an update.
+    const facts = pending.record.type === 'library-update-check' && ok ? tile : null;
+    this.#settle(user, id, ok, reported(message, messageSaid), false, chosen, facts);
     return true;
   }
 
@@ -383,7 +435,7 @@ export class TriggerHub {
     this.#connections.clear();
   }
 
-  #settle(user: string, id: string, ok: boolean, message: Sentence, timedOut: boolean, chosen: string | null = null): void {
+  #settle(user: string, id: string, ok: boolean, message: Sentence, timedOut: boolean, chosen: string | null = null, tile: TileFacts | null = null): void {
     const pending = this.#pending.get(id);
     if (!pending) return;
     clearTimeout(pending.timer);
@@ -401,6 +453,6 @@ export class TriggerHub {
     if (record.entry !== undefined) outcome.entry = record.entry;
     if (chosen !== null) outcome.widget = chosen;
     this.#options.onOutcome(user, outcome, record, timedOut);
-    for (const waiter of pending.waiters) waiter({ outcome, timedOut });
+    for (const waiter of pending.waiters) waiter({ outcome, timedOut, ...(tile ? { tile } : {}) });
   }
 }

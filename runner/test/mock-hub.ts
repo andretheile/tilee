@@ -86,6 +86,9 @@
 //     409 not_approved.
 
 // Secrets, Connect, refresh, push addresses and the page arrangement, the runner-facing side:
+//   - PUT /api/workspace/mailbox (workspace token), only with the option mailboxes (MAILBOXES on the
+//     hub; 404 without it): { "mailbox": { "server", "setAt", "refused" } | null }, nothing else,
+//     kept as the user's `mailbox`; each report is counted in `mailboxReports`.
 //   - PUT /api/workspace/secrets (workspace token): { "secrets": [{ "name", "updatedAt" }],
 //     "publicKey": <P-256 JWK>, "protected": true | false (optional) }, nothing else; an entry with
 //     any other field is 400, so that a value can never be reported. It answers { "ok", "stored" }:
@@ -286,6 +289,8 @@ export interface TriggerOutcome {
   messageSaid?: unknown;
   /** The name a `library-take` gave the widget. */
   widget?: string;
+  /** The tile's facts a `library-update-check` answered. */
+  tile?: unknown;
   /** True when no answer came within the time limit. */
   timedOut?: boolean;
 }
@@ -603,7 +608,7 @@ export interface NowEntry {
   at: string;
 }
 
-export type Schedule = { kind: 'every'; minutes: number } | { kind: 'daily'; time: string; days?: string[] };
+export type Schedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: string[] };
 export interface Routine {
   id: string;
   title: string;
@@ -703,6 +708,12 @@ export interface UserState {
   chat: ChatState;
   /** The Now zone. */
   now: NowEntry[];
+  /** The lines the user's tiles said in Today from a script (bin/board now say), by widget. */
+  tileLines: Map<string, unknown[]>;
+  /** The lines of the tiles on the board as GET /api/now gives them (the hub's todayLines), as a test sets them. */
+  todayLines: unknown[];
+  /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
+  nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
@@ -722,6 +733,9 @@ export interface UserState {
   events: HubEvent[];
   /** The runner's last secrets report (only a protected one, unless the option says otherwise). */
   secrets?: SecretsReport;
+  /** The runner's last report of the mailbox it holds (option mailboxes); undefined before any. */
+  mailbox?: { server: string; setAt: string; refused: boolean } | null;
+  mailboxReports: number;
   usage?: UsageReport;
   /** The runs of jobs, by job id, and the builder's requests. */
   jobs: Map<string, JobRecord>;
@@ -804,6 +818,8 @@ export interface MockHubOptions {
    * any, for tests of a runner without separate users.
    */
   secretsNeedProtection?: boolean;
+  /** The hub's operator switched mailboxes on: PUT /api/workspace/mailbox exists. */
+  mailboxes?: boolean;
   /**
    * Link hosts the hub refuses as it refuses a link that is not https (403
    * link_not_allowed, then connect-cancel), to test the runner's side of that answer.
@@ -843,12 +859,12 @@ const newConversationState = (): ConversationState => ({ queue: [], current: nul
 function newUser(id: string): UserState {
   return {
     id, shares: {}, sharedWithMe: [], snapshots: {}, problems: { draft: [], published: [] }, data: new Map(), streams: new Set(), lastSeen: null,
-    pending: new Map(), outcomes: [], events: [], uploads: [], chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
+    pending: new Map(), outcomes: [], events: [], uploads: [], mailboxReports: 0, chatUploads: new Map(), given: new Map(), connections: 0, agentReports: 0, assumedSignedIn: new Set(), activeAgent: null, logins: new Map(), loginStarts: [],
     chat: {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
@@ -941,8 +957,8 @@ function isSchedule(value: unknown): value is Schedule {
   const s = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   if (!s) return false;
   if (s.kind === 'every') return Object.keys(s).every((k) => k === 'kind' || k === 'minutes') && Number.isInteger(s.minutes) && (s.minutes as number) >= 15 && (s.minutes as number) <= 10_080;
-  if (s.kind !== 'daily' || !Object.keys(s).every((k) => ['kind', 'time', 'days'].includes(k))) return false;
-  if (typeof s.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)) return false;
+  if (s.kind !== 'daily' || !Object.keys(s).every((k) => ['kind', 'times', 'days'].includes(k))) return false;
+  if (!Array.isArray(s.times) || s.times.length < 1 || s.times.length > 12 || !s.times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return false;
   if (s.days === undefined) return true;
   return Array.isArray(s.days) && s.days.length > 0 && s.days.every((d) => typeof d === 'string' && DAYS.includes(d)) && new Set(s.days).size === s.days.length;
 }
@@ -1011,7 +1027,7 @@ export class MockHub {
   url = '';
 
   constructor(opts: MockHubOptions = {}) {
-    this.opts = { mode: 'server', host: '127.0.0.1', port: 0, heartbeatMs: 25_000, triggerTimeoutMs: 60_000, viewers: 0, runIdleMs: 5 * 60_000, routineTickMs: 1000, dailyLimit: 48, secretsNeedProtection: true, refuseConnectHosts: [], ...opts };
+    this.opts = { mode: 'server', host: '127.0.0.1', port: 0, heartbeatMs: 25_000, triggerTimeoutMs: 60_000, viewers: 0, runIdleMs: 5 * 60_000, routineTickMs: 1000, dailyLimit: 48, secretsNeedProtection: true, refuseConnectHosts: [], mailboxes: false, ...opts };
     this.publicOrigin = opts.publicOrigin;
     this.widgetOrigin = opts.widgetOrigin;
   }
@@ -1438,7 +1454,7 @@ export class MockHub {
     const who: Who | null = this.opts.mode === 'local' ? { user: 'local', via: 'session' } : this.auth(req);
     const isWorkspacePath = path.startsWith('/api/workspace/');
     const isSuggestion = /^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(path);
-    const tokenAllowed = isWorkspacePath || path === '/api/check' || /^\/api\/data\/[^/]+$/.test(path) || /^\/api\/now(\/[^/]+)?$/.test(path) || /^\/api\/routines(\/[^/]+)?$/.test(path);
+    const tokenAllowed = isWorkspacePath || path === '/api/check' || /^\/api\/data\/[^/]+$/.test(path) || /^\/api\/now(\/[^/]+)?$/.test(path) || /^\/api\/tile-lines\/[^/]+$/.test(path) || /^\/api\/routines(\/[^/]+)?$/.test(path);
     if (!who) throw new ApiError(401, 'not_signed_in', 'Sign in first');
     if (who.via === 'token' && (!tokenAllowed || isSuggestion)) throw new ApiError(403, 'forbidden', 'A workspace token cannot use this path');
     if (who.via === 'run' && !this.runTokenAllows(method, path, who.run, this.user(who.user))) throw new ApiError(403, 'token_not_allowed', 'A run token cannot use this path');
@@ -1523,12 +1539,13 @@ export class MockHub {
       if (!pending) throw new ApiError(404, 'unknown_trigger', 'No pending trigger with this id');
       clearTimeout(pending.timer);
       user.pending.delete(id);
-      const extra = body as { messageSaid?: unknown; widget?: unknown };
+      const extra = body as { messageSaid?: unknown; widget?: unknown; tile?: unknown };
       const outcome: TriggerOutcome = {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
         // Only a library-take names the widget it made.
         ...(pending.trigger.type === 'library-take' && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);
       pending.resolve(outcome);
@@ -3044,6 +3061,7 @@ export class MockHub {
     if (path === '/api/check' || path === '/api/workspace/shares' || path === '/api/workspace/shared-with-me') return read;
     if (path === '/api/now') return read || method === 'PUT';
     if (/^\/api\/now\/[^/]+$/.test(path)) return method === 'DELETE';
+    if (path === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
     if (path === '/api/routines') return read || method === 'POST';
     if (/^\/api\/routines\/[^/]+$/.test(path)) return method === 'PATCH' || method === 'DELETE';
     const m = /^\/api\/workspace\/runs\/([^/]+)\/suggestion$/.exec(path);
@@ -3088,7 +3106,27 @@ export class MockHub {
 
     // ---- Now
     if (path === '/api/now' && method === 'GET') {
-      this.json(res, 200, { entries: this.nowOf(user) });
+      this.json(res, 200, { entries: this.nowOf(user), note: user.nowNote, lines: user.todayLines });
+      return true;
+    }
+    // ---- the assistant's note: an assistant's or routine's run writes it (runTokenAllows); the mock
+    // checks the shape only, the hub's nowNoteOf the rest.
+    if (path === '/api/now-note' && method === 'PUT') {
+      if (who.via !== 'run') throw new ApiError(403, 'assistant_only', "the note at the top of Today is the assistant's: a run of the assistant writes it (bin/board now note)");
+      const { text, until } = (await this.body(req, 4096)) as { text?: unknown; until?: unknown };
+      if (typeof text !== 'string' || !text.trim() || [...text.trim()].length > 120) throw new ApiError(400, 'invalid_note', 'text may have at most 120 characters');
+      if (typeof until !== 'string' || !(Date.parse(until) > Date.now())) throw new ApiError(400, 'invalid_note', 'until is required, a date and time such as 2026-12-24T18:00:00Z');
+      user.nowNote = { text: text.trim(), until, by: this.isRoutineRun(user, who.run) ? 'routine' : 'assistant', at: new Date().toISOString() };
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, { note: user.nowNote });
+      return true;
+    }
+    if (path === '/api/now-note' && method === 'DELETE') {
+      if (who.via !== 'run' && who.via !== 'session') throw new ApiError(403, 'assistant_only', 'the note is taken away by the person, or by a run of the assistant');
+      if (!user.nowNote) throw new ApiError(404, 'no_note', 'there is no note in Today');
+      user.nowNote = null;
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, {});
       return true;
     }
     if (path === '/api/now' && method === 'PUT') {
@@ -3112,6 +3150,24 @@ export class MockHub {
       user.now = next;
       this.pushEvent(user, 'now', {});
       this.json(res, 200, { entries: next });
+      return true;
+    }
+    // ---- a tile's lines in Today from its script or job: the workspace token (local mode: anyone);
+    // the mock checks the shape only, the hub's nowLinesOf the rest.
+    if ((m = /^\/api\/tile-lines\/([^/]+)$/.exec(path)) && method === 'PUT') {
+      if (who.via === 'session' && this.opts.mode !== 'local') throw new ApiError(403, 'script_only', "these are the lines a tile's script or job says");
+      const widget = decodeURIComponent(m[1] ?? '');
+      if (this.opts.mode !== 'local' && !(user.snapshots.draft && `widgets/${widget}/widget.json` in user.snapshots.draft.files)) {
+        throw new ApiError(404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
+      }
+      const { lines } = (await this.body(req, 4096)) as { lines?: unknown };
+      if (!Array.isArray(lines)) throw new ApiError(400, 'invalid_lines', 'lines are a list of { text, from, until }; an empty list clears them');
+      if (lines.length > 3) throw new ApiError(400, 'invalid_lines', 'a tile says at most 3 lines');
+      if (lines.some((l) => typeof (l as { text?: unknown })?.text !== 'string' || String((l as { text: string }).text).length > 80)) throw new ApiError(400, 'invalid_lines', 'line 1: text may have at most 80 characters');
+      if (lines.length > 0) user.tileLines.set(widget, lines);
+      else user.tileLines.delete(widget);
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, { lines });
       return true;
     }
     if ((m = /^\/api\/now\/([^/]+)$/.exec(path)) && method === 'DELETE') {
@@ -3404,6 +3460,16 @@ export class MockHub {
       }
       if (JSON.stringify(this.secretsState(user)) !== before) this.pushEvent(user, 'secrets', {});
       this.json(res, 200, { ok: true, stored });
+      return true;
+    }
+    if (path === '/api/workspace/mailbox' && method === 'PUT' && this.opts.mailboxes) {
+      const body = (await this.body(req, 1024)) as Record<string, unknown> | null;
+      const m = body?.mailbox as Record<string, unknown> | null | undefined;
+      const fine = body && Object.keys(body).join(',') === 'mailbox' && (m === null || (m && typeof m === 'object' && Object.keys(m).sort().join(',') === 'refused,server,setAt' && typeof m.server === 'string' && isIso(m.setAt) && typeof m.refused === 'boolean'));
+      if (!fine) throw new ApiError(400, 'invalid_body', 'expected { "mailbox": { "server", "setAt", "refused" } | null } and nothing else');
+      user.mailbox = m as UserState['mailbox'];
+      user.mailboxReports += 1;
+      this.json(res, 200, { ok: true });
       return true;
     }
     if (path === '/api/workspace/secrets' && method === 'GET') {
@@ -3794,7 +3860,7 @@ export class MockHub {
     const needsUser = (what: string) => new ApiError(403, 'approval_needs_user', `only the user ${what}, in the routines panel; a routine an agent makes or changes waits for that`);
     if (b.approved !== undefined) throw needsUser('allows a routine');
     if (!existing || b.enabled !== true) return;
-    const normal = (x: Schedule) => (x.kind === 'every' ? { kind: 'every', minutes: x.minutes } : { kind: 'daily', time: x.time, ...(x.days ? { days: DAYS.filter((d) => x.days!.includes(d)) } : {}) });
+    const normal = (x: Schedule) => (x.kind === 'every' ? { kind: 'every', minutes: x.minutes } : { kind: 'daily', times: [...new Set(x.times)].sort(), ...(x.days ? { days: DAYS.filter((d) => x.days!.includes(d)) } : {}) });
     const changesWhat = (typeof b.prompt === 'string' && b.prompt !== existing.prompt) ||
       (isSchedule(b.schedule) && JSON.stringify(normal(b.schedule)) !== JSON.stringify(existing.schedule));
     if (changesWhat || existing.approved === false) throw needsUser('switches on a routine it has not allowed yet');
@@ -3833,10 +3899,10 @@ export class MockHub {
     const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
     const title = pick('title', isText(60), '"title" is 1 to 60 characters', existing?.title).trim();
     const prompt = pick('prompt', isText(4000), '"prompt" is 1 to 4,000 characters', existing?.prompt);
-    const schedule = pick('schedule', isSchedule, '"schedule" is { "kind": "every", "minutes": 15 or more } or { "kind": "daily", "time": "HH:MM", "days": [...] }', existing?.schedule);
+    const schedule = pick('schedule', isSchedule, '"schedule" is { "kind": "every", "minutes": 15 or more } or { "kind": "daily", "times": ["HH:MM", ...], "days": [...] }', existing?.schedule);
     const enabled = pick('enabled', isBool, '"enabled" is true or false', existing?.enabled ?? true);
     const quiet = pick('quiet', isBool, '"quiet" is true or false', existing?.quiet ?? true);
-    const normal: Schedule = schedule.kind === 'every' ? { kind: 'every', minutes: schedule.minutes } : { kind: 'daily', time: schedule.time, ...(schedule.days ? { days: DAYS.filter((d) => schedule.days!.includes(d)) } : {}) };
+    const normal: Schedule = schedule.kind === 'every' ? { kind: 'every', minutes: schedule.minutes } : { kind: 'daily', times: [...new Set(schedule.times)].sort(), ...(schedule.days ? { days: DAYS.filter((d) => schedule.days!.includes(d)) } : {}) };
     const id = existing?.id ?? `rt_${randomBytes(6).toString('base64url')}`;
     const ownWidget = (v: unknown, what: string): string => {
       if (typeof v !== 'string' || !WIDGET_NAME.test(v)) throw new ApiError(400, 'invalid_routine', `${what} must be a widget name of this board`);
@@ -3888,14 +3954,21 @@ export class MockHub {
     const s = routine.schedule;
     if (s.kind === 'every') return new Date(from + s.minutes * 60_000).toISOString();
     const zone = this.zoneOf(user);
-    const [hh = 0, mm = 0] = s.time.split(':').map(Number);
-    for (let day = 0; day <= 8; day++) {
-      const local = zoneParts(from + day * 86_400_000, zone);
-      if (s.days && !s.days.includes(local.weekday)) continue;
-      const at = zonedToUtc(local.y, local.m, local.d, hh, mm, zone);
-      if (at > from) return new Date(at).toISOString();
+    // The earliest of its times still to come.
+    let next = Infinity;
+    for (const time of s.times) {
+      const [hh = 0, mm = 0] = time.split(':').map(Number);
+      for (let day = 0; day <= 8; day++) {
+        const local = zoneParts(from + day * 86_400_000, zone);
+        if (s.days && !s.days.includes(local.weekday)) continue;
+        const at = zonedToUtc(local.y, local.m, local.d, hh, mm, zone);
+        if (at > from) {
+          next = Math.min(next, at);
+          break;
+        }
+      }
     }
-    return null;
+    return Number.isFinite(next) ? new Date(next).toISOString() : null;
   }
 
   /** Starts every enabled routine that is due. The hub's own schedule; tests may call it. */

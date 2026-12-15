@@ -1,7 +1,8 @@
 // The operator's imprint in a real browser: without a
 // file no link on any page, and /imprint says that this server has none; with one the link on every
 // page a person can open, signed out and signed in, in English and German, at the foot of each page, the
-// board's included (and not in its account's menu), on a wide screen and a phone in view at the board's
+// board's included (and not in its account's menu, which has the help's; a page without that menu has
+// the help's "?" instead, and no foot has the help's link), on a wide screen and a phone in view at the board's
 // end, clear of its dock and "Back to the top", and the privacy notice's link beside it where there is a notice and
 // absent where there is none; the text as written, with markup in it shown as text and a link in it
 // opening apart from the page, at /imprint and at /impressum; and no link inside a tile's frame or a
@@ -80,13 +81,17 @@ async function open(page: Page, to: string): Promise<Has> {
 
 /**
  * The foot of a page: each link by its name in the page's language, readable without opening
- * anything, or none; and beside them, whether or not the server has a notice, the help's.
+ * anything, or none; never the help's. The way to the help is the account's menu where the page has
+ * it, else a "?" in view; the help itself has neither.
  */
 async function expectFoot(page: Page, has: Has, lang: Lang, where: string): Promise<void> {
-  const help = page.locator('footer.page-foot').getByTestId('foot-help');
-  await expect(help, where).toHaveText(L(lang, 'Help'));
-  await expect(help, where).toBeVisible();
-  await expect(help, where).toHaveAttribute('href', '/help');
+  await expect(page.getByTestId('foot-help'), where).toHaveCount(0);
+  if (!/^\/(help|hilfe)$/.test(new URL(page.url()).pathname) && (await page.locator('.account-button').count()) === 0) {
+    const mark = page.getByTestId('help-mark').filter({ visible: true });
+    await expect(mark, where).toHaveCount(1);
+    await expect(mark, where).toHaveAttribute('href', '/help');
+    await expect(mark, where).toHaveAccessibleName(L(lang, 'Help'));
+  }
   for (const [id, name] of [['imprint', 'Imprint'], ['privacy', 'Privacy']] as const) {
     const link = page.getByTestId(`foot-${id}`);
     if (has[id]) {
@@ -100,14 +105,13 @@ async function expectFoot(page: Page, has: Has, lang: Lang, where: string): Prom
   }
 }
 
-/** The board: the links in its foot as on every page, and of them only the help's in the account's menu. */
+/** The board: the links in its foot as on every page, and the help's in the account's menu, never theirs. */
 async function expectBoard(page: Page, has: Has, lang: Lang, name: string): Promise<void> {
   await expectFoot(page, has, lang, 'the board');
   await page.getByRole('button', { name: L(lang, 'Account: {name}', { name }) }).click();
   const menu = page.getByRole('menu', { name: L(lang, 'Account') });
   await expect(menu).toBeVisible();
-  await expect(menu.getByTestId('menu-help')).toHaveText(L(lang, 'Help'));
-  await expect(menu.getByTestId('menu-help')).toHaveAttribute('href', '/help');
+  await expect(menu.getByRole('menuitem', { name: L(lang, 'Help'), exact: true })).toHaveAttribute('href', '/help');
   for (const label of ['Imprint', 'Privacy', 'Terms of use']) {
     await expect(menu.getByRole('menuitem', { name: L(lang, label), exact: true })).toHaveCount(0);
   }
@@ -173,7 +177,7 @@ async function everyPage(browser: Browser, server: ServerHub, lang: Lang, has: H
     const link = await page.request.fetch('/api/shares/echo/public-link', { method: 'POST', headers: { origin: server.url } });
     expect(link.status()).toBe(201);
     publicPath = new URL(((await link.json()) as { url: string }).url).pathname;
-    for (const to of ['/lists', '/shared', '/gallery', '/widget/echo', `/${olga.handle}`, '/explore', '/imprint', '/impressum', '/privacy', '/help', '/hilfe']) {
+    for (const to of ['/lists', '/shared', '/gallery', `/${olga.handle}`, '/explore', '/imprint', '/impressum', '/privacy', '/help', '/hilfe']) {
       expect(await open(page, to), to).toMatchObject(has);
       await expectFoot(page, has, lang, `signed in, ${to}`);
     }

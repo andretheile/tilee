@@ -2,10 +2,10 @@
 //
 // - On the owner's tile, a "Jobs" button lists the widget's jobs, each with how long it may run, its
 //   last result and "Start" (or why it cannot start now).
-// - Below the tile's title, the job that is going shows its progress and note, with "Stop"; once it
-//   ended, its result with "Start again", until the user puts it away (the hub keeps that, for every
-//   page of the account) or it is old: a day for one that finished, seven for one that failed or
-//   was stopped.
+// - Below the tile's title, the job that is going shows its progress and note, with "Stop". How it
+//   ended is in the notices (NoticesPanel.tsx): one that finished is New, one that failed a problem
+//   with "Start again", until the user puts it away (the hub keeps that, for every page of the
+//   account).
 // - In the chat, a builder's request shows under the run's answer with "Start" and "Not now", like a
 //   routine's proposal. Starting is always the user's click.
 // - The list, the strip and the request show what would run (the command, the names of the secrets
@@ -19,16 +19,11 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '@tilee/hub/shared';
 import { errorSentence, HubError, notWoken, type BoardClient } from '../client.ts';
-import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
+import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
-import { AlertIcon, CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from './icons.tsx';
-import { saidText } from '../i18n/said.ts';
+import { CheckIcon, CloseIcon, JobIcon, PlayIcon, SpinnerIcon, StopIcon, WarningIcon } from './icons.tsx';
 import { useWaking, waitingWord } from './Waking.tsx';
 
-/** An ended run stays on its tile this long, unless the user puts it away: one that failed or was stopped. */
-const RESULT_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
-/** A run that finished without a fault stays a day. */
-const DONE_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 export function useJobs(client: BoardClient): JobsResponse | null {
   return useSyncExternalStore(client.subscribe, () => client.getState().jobs);
@@ -207,25 +202,6 @@ export function jobsBlocked(jobs: JobsResponse, online: boolean): string | null 
   return null;
 }
 
-/**
- * How a run ended; its message is the job's own words as they are, or the runner's or the hub's
- * sentence in the page's language by its code.
- */
-function resultText(run: JobRun, title: string): string {
-  const message = run.message ? saidText(run.message, run.messageSaid) : null;
-  switch (run.state) {
-    case 'done':
-      return message ? t('{title} finished: {message}', { title, message }) : t('{title} finished.', { title });
-    case 'failed':
-      return message ? t('{title} failed: {message}', { title, message }) : t('{title} failed.', { title });
-    case 'stopped':
-      // The hub's plain "Stopped." says nothing more than the sentence, as its code tells.
-      return message && run.messageSaid?.code !== 'jobs.stopped' ? t('{title} was stopped: {message}', { title, message }) : t('{title} was stopped.', { title });
-    default:
-      return title;
-  }
-}
-
 /** "Last finished 2 hours ago": how a job's last run ended, and when. */
 function lastText(run: JobRun, now: number): string {
   const when = relativeTime(run.endedAt ?? run.startedAt, now);
@@ -241,42 +217,25 @@ function lastText(run: JobRun, now: number): string {
   }
 }
 
-/** The tile's "Jobs" button and its list. */
-export function JobsButton({ widget, title, client, online }: { widget: string; title: string; client: BoardClient; online: boolean }) {
+/** Whether the person's tile has jobs, for its menu's "Jobs". */
+export function useHasJobs(client: BoardClient, widget: string): boolean {
   const jobs = useJobs(client);
-  const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  return jobs?.jobs.some((j) => j.widget === widget) ?? false;
+}
+
+/** The tile's list of jobs, from its menu: under the menu's button, and back to it on Escape. */
+export function JobsWindow({ anchor, widget, title, client, online, onClose }: { anchor: HTMLElement; widget: string; title: string; client: BoardClient; online: boolean; onClose: () => void }) {
+  const jobs = useJobs(client);
   const ref = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setAt(null), []);
-  const mine = jobs?.jobs.filter((j) => j.widget === widget) ?? [];
-  if (!jobs || mine.length === 0) return null;
-  const running = mine.some((j) => j.run?.state === 'running');
-  const toggle = () => {
-    if (at) return close();
-    const rect = button.current?.getBoundingClientRect();
-    if (!rect) return;
+  const [at] = useState(() => {
+    const rect = anchor.getBoundingClientRect();
     // Under the button, and never past either edge of a narrow screen (the list is up to 340 px wide).
     const width = Math.min(340, window.innerWidth - 16);
-    setAt({ top: rect.bottom + 6, above: rect.top, right: Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - 8 - width)) });
-  };
-  return (
-    <div className="tile-menu" data-open={at ? '' : undefined}>
-      <button
-        ref={button}
-        type="button"
-        className="tile-action tile-jobs-button"
-        aria-haspopup="dialog"
-        aria-expanded={at !== null}
-        aria-label={t('Jobs of {title}', { title })}
-        title={running ? t('A job is running') : t('Jobs')}
-        data-running={running ? '' : undefined}
-        onClick={toggle}
-      >
-        {running ? <SpinnerIcon size={13} /> : <JobIcon size={14} />}
-      </button>
-      {at && createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={close} />, document.body)}
-    </div>
-  );
+    return { top: rect.bottom + 6, above: rect.top, right: Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - 8 - width)) };
+  });
+  const back = useCallback(() => (onClose(), anchor.focus()), [onClose, anchor]);
+  if (!jobs || !jobs.jobs.some((j) => j.widget === widget)) return null;
+  return createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={onClose} onEscape={back} />, anchor.closest('dialog') ?? document.body);
 }
 
 interface PopoverProps {
@@ -288,16 +247,18 @@ interface PopoverProps {
   client: BoardClient;
   online: boolean;
   onClose: () => void;
+  /** Escape: closed, and the focus back on the menu's button. */
+  onEscape: () => void;
 }
 
-function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose }: PopoverProps) {
+function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, onEscape }: PopoverProps) {
   const now = useNow(30_000);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A start on its way while the workspace wakes is shown as started, and waiting for it.
   const waking = useWaking(client);
   const waiting = busy !== null && waking;
-  useDismiss(ref, onClose, '.tile-jobs-button');
+  useDismiss(ref, onClose, undefined, onEscape);
   useOnScreen(ref, at);
   useEffect(() => {
     window.addEventListener('resize', onClose);
@@ -397,108 +358,54 @@ function JobsItem({ job: j, now, busy, waiting, blocked, title, onStart }: JobsI
   );
 }
 
-/** The job of a widget that is going, or its last result, under the tile's title. */
-export function JobStrip({ widget, client, online }: { widget: string; client: BoardClient; online: boolean }) {
+/**
+ * The job of a tile while it runs, under the tile's title, with "Stop". How a run ended is in the
+ * notices (NoticesPanel.tsx).
+ */
+export function JobStrip({ widget, client }: { widget: string; client: BoardClient }) {
   const jobs = useJobs(client);
-  const now = useNow(60_000);
-  // The run whose result was put away here, until the hub says so too (or refuses).
-  const [hidden, setHidden] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const waking = useWaking(client);
-  const mine = (jobs?.jobs ?? []).filter((j) => j.widget === widget && j.run);
-  // The one going, else the most recent result.
-  const shown = mine.find((j) => j.run?.state === 'running') ?? [...mine].sort((a, b) => Date.parse(b.run!.startedAt) - Date.parse(a.run!.startedAt))[0];
+  const shown = (jobs?.jobs ?? []).find((j) => j.widget === widget && j.run?.state === 'running');
   const run = shown?.run ?? null;
-  // "Start again" asks again, with the answer of the run before picked.
-  const answer = useJobAnswer(shown?.ask, run?.input ?? null);
-  if (!jobs || !shown || !run) return null;
-  if (run.state !== 'running' && (run.putAway || hidden === run.id || now - Date.parse(run.endedAt ?? run.startedAt) > (run.state === 'done' ? DONE_SHOWN_MS : RESULT_SHOWN_MS))) return null;
-  // Gone at once; when the hub refuses or cannot be reached, the result comes back with why.
-  const putAway = async (id: string) => {
-    setHidden(id);
-    setError(null);
-    try {
-      await client.putAwayJob(id);
-    } catch (failure) {
-      setHidden(null);
-      setError(jobErrorText(failure));
-    }
-  };
-  const act = async (action: () => Promise<void>) => {
+  if (!shown || !run) return null;
+  const stop = async () => {
     setBusy(true);
     setError(null);
     try {
-      await action();
+      await client.stopJob(run.id);
     } catch (failure) {
       setError(jobErrorText(failure));
     } finally {
       setBusy(false);
     }
   };
-  if (run.state === 'running') {
-    const percent = run.progress === null ? null : Math.round(run.progress * 100);
-    return (
-      <div className="tile-job" data-state="running" data-testid="tile-job" role="status">
-        <div className="tile-job-line">
-          <p className="tile-job-text">
-            <span className="tile-job-title">{titleWith(shown.title, shown.ask, run)}</span>
-            {percent !== null && <span className="tile-job-percent">{formatNumber(percent / 100, { style: 'percent' })}</span>}
-            {/* The job's own note, as it wrote it. */}
-            {run.note && <span className="tile-job-note">{run.note}</span>}
-          </p>
-          <button type="button" className="button button-small tile-job-stop" disabled={busy || run.stopping} onClick={() => void act(() => client.stopJob(run.id))}>
-            {run.stopping || busy ? <SpinnerIcon size={11} /> : <StopIcon size={10} />}
-            {run.stopping ? t('Stopping…') : t('Stop')}
-          </button>
-        </div>
-        <div
-          className="tile-job-bar"
-          role="progressbar"
-          aria-label={t('{title}: progress', { title: titleWith(shown.title, shown.ask, run) })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? undefined}
-          data-indeterminate={percent === null ? '' : undefined}
-        >
-          <span style={percent === null ? undefined : { width: `${percent}%` }} />
-        </div>
-        {error && <p className="tile-job-error">{error}</p>}
-      </div>
-    );
-  }
-  const why = jobsBlocked(jobs, online);
-  // The workspace did not start it: the job there is not the one shown.
-  const changed = run.state === 'failed' && run.code === 'job_changed';
+  const percent = run.progress === null ? null : Math.round(run.progress * 100);
   return (
-    <div className="tile-job" data-state={run.state} data-code={run.code ?? undefined} data-testid="tile-job" role="status" title={run.endedAt ? fullTime(run.endedAt) : undefined}>
+    <div className="tile-job" data-state="running" data-testid="tile-job" role="status">
       <div className="tile-job-line">
         <p className="tile-job-text">
-          {run.state === 'done' ? <CheckIcon size={11} /> : run.state === 'failed' ? <AlertIcon size={11} /> : <StopIcon size={9} />}
-          <span className="tile-job-result">
-            {changed ? t('{title} did not start: it was changed after it was shown. This is what it runs now:', { title: shown.title }) : resultText(run, titleWith(shown.title, shown.ask, run))}{' '}
-            <span className="tile-job-when">{relativeTime(run.endedAt ?? run.startedAt, now)}</span>
-          </span>
+          <span className="tile-job-title">{titleWith(shown.title, shown.ask, run)}</span>
+          {percent !== null && <span className="tile-job-percent">{formatNumber(percent / 100, { style: 'percent' })}</span>}
+          {/* The job's own note, as it wrote it. */}
+          {run.note && <span className="tile-job-note">{run.note}</span>}
         </p>
-        {run.state !== 'done' && (
-          <button
-            type="button"
-            className="button button-small"
-            disabled={busy || Boolean(why) || Boolean(jobs.running) || !answer.ready}
-            title={why ?? (jobs.running ? t('Another job is running') : undefined)}
-            data-waiting={busy && waking ? '' : undefined}
-            onClick={() => void act(() => client.startJob(widget, shown.job, shown.digest, answer.input))}
-          >
-            {busy ? <SpinnerIcon size={11} /> : <PlayIcon size={10} />}
-            {busy && waking ? waitingWord() : t('Start again')}
-          </button>
-        )}
-        <button type="button" className="icon-button" aria-label={t('Put this result away')} onClick={() => void putAway(run.id)}>
-          <CloseIcon size={11} />
+        <button type="button" className="button button-small tile-job-stop" disabled={busy || run.stopping} onClick={() => void stop()}>
+          {run.stopping || busy ? <SpinnerIcon size={11} /> : <StopIcon size={10} />}
+          {run.stopping ? t('Stopping…') : t('Stop')}
         </button>
       </div>
-      {changed && <JobDefinitionView definition={{ command: shown.command, secrets: shown.secrets, limit: shown.limit }} />}
-      {run.state !== 'done' && <JobAskField answer={answer} disabled={busy} />}
+      <div
+        className="tile-job-bar"
+        role="progressbar"
+        aria-label={t('{title}: progress', { title: titleWith(shown.title, shown.ask, run) })}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent ?? undefined}
+        data-indeterminate={percent === null ? '' : undefined}
+      >
+        <span style={percent === null ? undefined : { width: `${percent}%` }} />
+      </div>
       {error && <p className="tile-job-error">{error}</p>}
     </div>
   );

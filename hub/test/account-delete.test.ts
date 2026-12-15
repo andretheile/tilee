@@ -16,7 +16,7 @@ import { DELETION_STEPS, DELETION_TIMES, RETIRED_FILE, type DeletionTimes } from
 import type { HubOptions } from '../src/hub.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
-import { LIBRARY_CONSENT_VERSION, type InvitationsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
+import { LIBRARY_CONSENT_VERSION, type AdminAccountsResponse, type NewAccountsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
 import { boardFiles, freePort, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { runnerKey } from './runner-key.ts';
@@ -45,6 +45,7 @@ export const NAMES_NO_ACCOUNT: Record<string, string> = {
   gallery_account: 'the hub\'s own account at the gallery\'s host: its login there and when it was last asked',
   library_starters: 'the build\'s starters, and whether an administrator hid one',
   passkey_server: 'the server\'s own values for passkeys',
+  hub_settings: 'the one row of what administrators set for the server in the page; it names nobody',
   telegram_offset: 'where the bot\'s updates go on',
   provisioners: 'the provisioners\' machines and tokens; the inventory is the provisioner\'s own report of its machine, which names a removed workspace while its volumes wait for their day, replaced by its next report every 5 minutes',
   open_signups: 'HMACs of a client and an address, kept 24 hours to count sign-ups; they name nobody',
@@ -426,6 +427,8 @@ describe('nothing is left', () => {
     const db = server.db;
     const { tap } = await fixture(w);
     const filled = fillEveryTable(db, 'quentin', new Set(Object.keys(NAMES_NO_ACCOUNT)));
+    // The sign-ins through identity providers are among them, and go with the account (ON DELETE CASCADE).
+    expect(filled.map((f) => f.table)).toContain('account_identities');
     // Every table that can name an account names quentin now (or was filled), so the scan below sees it go.
     const named = new Set(scanDatabase(db, 'quentin').map((hit) => hit.split('.')[0]!));
     for (const { table } of filled) named.add(table);
@@ -855,15 +858,16 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect(told[0]!.text).toContain('On the server: scripts/remove-workspace pia --delete-volumes --no-dump');
     expect(told[0]!.text).toContain(`by ${until}`);
     expect(w.log.some((line) => line.startsWith('account.workspace-waits @pia invalid_job: remove it by hand by '))).toBe(true);
-    // The administrators' list: the entry, the one place the handle stays readable; the invitation, its account deleted.
-    const list = (await w.api<InvitationsResponse>('GET', '/api/admin/invitations', { as: 'root' })).body;
+    // The administrators' Accounts: the entry, the one place the handle stays readable; New accounts: the invitation, its account deleted.
+    const list = (await w.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body;
     expect(list.removals).toEqual([{ handle: 'pia', deletedAt: expect.any(String), since: expect.any(String), until: expect.stringMatching(new RegExp(`^${until}`)), reason: 'invalid_job', command: 'scripts/remove-workspace pia --delete-volumes --no-dump' }]);
-    expect(list.invitations.filter((i) => i.state === 'used' && i.account === null)).toHaveLength(1);
+    const invitations = (await w.api<NewAccountsResponse>('GET', '/api/admin/new-accounts', { as: 'root' })).body.invitations;
+    expect(invitations.filter((i) => i.state === 'used' && i.account === null)).toHaveLength(1);
     expect(scanDatabase(server.db, 'pia')).toEqual(['workspace_removals.handle']);
     // Only an administrator says it is removed.
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'nobody' })).status).toBe(401);
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { token: 'root' })).status).toBe(403);
-    const removed = await w.api<InvitationsResponse>('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    const removed = await w.api<AdminAccountsResponse>('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
     expect(removed.status).toBe(200);
     expect(removed.body.removals).toEqual([]);
     expect(w.log).toContain('account.workspace-removed @pia by root');
@@ -1151,7 +1155,7 @@ describe('the terms of use and an account that is deleted', () => {
     expect(server.accounts.termsAccepted('quentin')).toEqual({ hash, at: expect.any(String) });
     // quentin alone accepted: the hash is in his row and nowhere else; the administrators' list names root alone.
     expect(scanDatabase(server.db, hash)).toEqual(['users.terms_hash']);
-    const list = async () => (await w.api('GET', '/api/admin/invitations', { as: 'root' })).body.terms;
+    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
     expect(await list()).toEqual({ count: 1, people: [{ id: 'root', name: 'Root' }] });
 
     const deleted = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } });
@@ -1180,7 +1184,7 @@ describe('the terms of use and an account that is deleted', () => {
       await w.person(handle);
       w.session(handle);
     }
-    const list = async () => (await w.api('GET', '/api/admin/invitations', { as: 'root' })).body.terms;
+    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
     const [root, cleo, dora] = [
       { id: 'root', name: 'Root' },
       { id: 'cleo', name: 'Cleo' },

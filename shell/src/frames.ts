@@ -32,6 +32,8 @@ function parse(data: unknown): WidgetToShellMessage | null {
     case 'board:open-link':
       if (typeof message.url !== 'string' || message.url.length > 8192) return null;
       return { type: 'board:open-link', url: message.url };
+    case 'board:open':
+      return { type: 'board:open' };
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;
       // here only what cannot be one is turned away, and answered so (params: null).
@@ -60,6 +62,10 @@ function parse(data: unknown): WidgetToShellMessage | null {
       if (message.clear !== undefined) return null;
       return { type: 'board:mark', id: message.id, key: message.key, value: message.value === undefined ? true : message.value };
     }
+    // The tile's lines for Now, checked where they are taken (nowLinesOf).
+    case 'board:now':
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      return { type: 'board:now', id: message.id, lines: message.lines };
     default:
       return null;
   }

@@ -160,14 +160,14 @@ export const NOTICE_MAILS = {
       subject: 'A passkey was added to your {app} board',
       lines: [
         'A passkey was added to the {app} board @{handle} just now. It signs in to the board without a password, on the device that holds it.',
-        'If that wasn\'t you, someone knows your password: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey of the board. Or ask the person who runs {app} for help.',
+        'If that wasn\'t you, someone knows your password: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
       ],
     },
     de: {
       subject: 'Zu deinem Board bei {app} wurde ein Passkey hinzugefügt',
       lines: [
         'Zum Board @{handle} bei {app} wurde gerade ein Passkey hinzugefügt. Mit ihm meldet man sich ohne Passwort beim Board an, auf dem Gerät, auf dem er liegt.',
-        'Warst du das nicht, dann kennt jemand dein Passwort: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys des Boards. Oder bitte die Person, die {app} betreibt, um Hilfe.',
+        'Warst du das nicht, dann kennt jemand dein Passwort: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
       ],
     },
   },
@@ -177,14 +177,14 @@ export const NOTICE_MAILS = {
       subject: 'A passkey was removed from your {app} board',
       lines: [
         'A passkey was removed from the {app} board @{handle} just now. You sign in with your password, or with another passkey.',
-        'If that wasn\'t you, someone is signed in to your board: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey of the board. Or ask the person who runs {app} for help.',
+        'If that wasn\'t you, someone is signed in to your board: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
       ],
     },
     de: {
       subject: 'Von deinem Board bei {app} wurde ein Passkey entfernt',
       lines: [
         'Vom Board @{handle} bei {app} wurde gerade ein Passkey entfernt. Du meldest dich mit deinem Passwort an, oder mit einem anderen Passkey.',
-        'Warst du das nicht, dann ist jemand bei deinem Board angemeldet: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys des Boards. Oder bitte die Person, die {app} betreibt, um Hilfe.',
+        'Warst du das nicht, dann ist jemand bei deinem Board angemeldet: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
       ],
     },
   },
@@ -202,6 +202,111 @@ export const NOTICE_MAILS = {
       lines: [
         'Die Person, die {app} betreibt, hat gerade die Passkeys des Boards @{handle} entfernt. Du meldest dich mit deinem Passwort an; füge unter Einstellungen, Passkeys, wieder einen hinzu, wenn du einen möchtest.',
         'Hast du nicht darum gebeten, dann frag die Person, die {app} betreibt, warum.',
+      ],
+    },
+  },
+  /** After a new password was set with a code, when it removed sign-ins through other services. */
+  'password-changed-identities': {
+    en: {
+      subject: 'Your {app} password was changed',
+      lines: [
+        "The password of the {app} board @{handle} was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs {app} for help at once.",
+        'Its sign-ins with other services were removed with it, as with every new password. Add them again in Settings if you want them.',
+      ],
+    },
+    de: {
+      subject: 'Dein Passwort für {app} wurde geändert',
+      lines: [
+        'Das Passwort des Boards @{handle} bei {app} wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.',
+        'Seine Anmeldungen über andere Dienste wurden dabei entfernt, wie bei jedem neuen Passwort. Füge sie unter Einstellungen wieder hinzu, wenn du sie möchtest.',
+      ],
+    },
+  },
+  /** After a new password was set with a code, when it removed passkeys and sign-ins through other services. */
+  'password-changed-passkeys-identities': {
+    en: {
+      subject: 'Your {app} password was changed',
+      lines: [
+        "The password of the {app} board @{handle} was changed just now, with a code sent to this address. If that wasn't you, ask the person who runs {app} for help at once.",
+        'Its passkeys and its sign-ins with other services were removed with it, as with every new password. Add them again in Settings if you want them.',
+      ],
+    },
+    de: {
+      subject: 'Dein Passwort für {app} wurde geändert',
+      lines: [
+        'Das Passwort des Boards @{handle} bei {app} wurde gerade geändert, mit einem Code an diese Adresse. Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.',
+        'Seine Passkeys und seine Anmeldungen über andere Dienste wurden dabei entfernt, wie bei jedem neuen Passwort. Füge sie unter Einstellungen wieder hinzu, wenn du sie möchtest.',
+      ],
+    },
+  },
+  /** After a new password was set with the administrator's link, when it removed sign-ins through other services. */
+  'identities-ended': {
+    en: {
+      subject: 'Your {app} password was set anew',
+      lines: [
+        'The password of the {app} board @{handle} was set anew just now, with a link from the person who runs {app}. Its sign-ins with other services were removed with it, as with every new password: add them again in Settings if you want them.',
+        "If that wasn't you, ask the person who runs {app} for help at once.",
+      ],
+    },
+    de: {
+      subject: 'Dein Passwort für {app} wurde neu festgelegt',
+      lines: [
+        'Das Passwort des Boards @{handle} bei {app} wurde gerade neu festgelegt, mit einem Link von der Person, die {app} betreibt. Seine Anmeldungen über andere Dienste wurden dabei entfernt, wie bei jedem neuen Passwort: Füge sie unter Einstellungen wieder hinzu, wenn du sie möchtest.',
+        'Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.',
+      ],
+    },
+  },
+  /** After a new password was set with the administrator's link, when it removed passkeys and sign-ins through other services. */
+  'passkeys-identities-ended': {
+    en: {
+      subject: 'Your {app} password was set anew',
+      lines: [
+        'The password of the {app} board @{handle} was set anew just now, with a link from the person who runs {app}. Its passkeys and its sign-ins with other services were removed with it, as with every new password: add them again in Settings if you want them.',
+        "If that wasn't you, ask the person who runs {app} for help at once.",
+      ],
+    },
+    de: {
+      subject: 'Dein Passwort für {app} wurde neu festgelegt',
+      lines: [
+        'Das Passwort des Boards @{handle} bei {app} wurde gerade neu festgelegt, mit einem Link von der Person, die {app} betreibt. Seine Passkeys und seine Anmeldungen über andere Dienste wurden dabei entfernt, wie bei jedem neuen Passwort: Füge sie unter Einstellungen wieder hinzu, wenn du sie möchtest.',
+        'Warst du das nicht, dann bitte sofort die Person, die {app} betreibt, um Hilfe.',
+      ],
+    },
+  },
+  /**
+   * A sign-in through an identity provider was added. {provider} is the provider's name as the
+   * operator's OIDC_FILE writes it; nothing the person or the provider sent is in it.
+   */
+  'identity-added': {
+    en: {
+      subject: 'Sign-in with {provider} was added to your {app} board',
+      lines: [
+        'Sign-in with {provider} was added to the {app} board @{handle} just now. Whoever signs in to that {provider} account can sign in to the board without a password.',
+        'If that wasn\'t you, someone knows your password: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
+      ],
+    },
+    de: {
+      subject: 'Zu deinem Board bei {app} wurde die Anmeldung mit {provider} hinzugefügt',
+      lines: [
+        'Zum Board @{handle} bei {app} wurde gerade die Anmeldung mit {provider} hinzugefügt. Wer bei diesem Konto von {provider} angemeldet ist, kann sich ohne Passwort beim Board anmelden.',
+        'Warst du das nicht, dann kennt jemand dein Passwort: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
+      ],
+    },
+  },
+  /** A sign-in through an identity provider was removed. */
+  'identity-removed': {
+    en: {
+      subject: 'Sign-in with {provider} was removed from your {app} board',
+      lines: [
+        'Sign-in with {provider} was removed from the {app} board @{handle} just now. You sign in with your password, or another way you added.',
+        'If that wasn\'t you, someone is signed in to your board: choose "Forgot your password?" on the sign-in page at once. A new password signs out every session and removes every passkey and every sign-in with another service from the board. Or ask the person who runs {app} for help.',
+      ],
+    },
+    de: {
+      subject: 'Von deinem Board bei {app} wurde die Anmeldung mit {provider} entfernt',
+      lines: [
+        'Vom Board @{handle} bei {app} wurde gerade die Anmeldung mit {provider} entfernt. Du meldest dich mit deinem Passwort an, oder auf einem anderen Weg, den du hinzugefügt hast.',
+        'Warst du das nicht, dann ist jemand bei deinem Board angemeldet: Wähle sofort auf der Anmeldeseite „Passwort vergessen?“. Ein neues Passwort meldet alle Sitzungen ab und entfernt alle Passkeys und alle Anmeldungen über andere Dienste vom Board. Oder bitte die Person, die {app} betreibt, um Hilfe.',
       ],
     },
   },
@@ -231,11 +336,23 @@ export const NOTICE_MAILS = {
 
 export type NoticeKind = keyof typeof NOTICE_MAILS;
 
+/**
+ * The notice after a new password, which removes the account's passkeys and identities: `code` when
+ * it was set with a code sent to the account's address (always told), `link` when with the
+ * administrator's link (told only when it removed something).
+ */
+export function passwordNotice(by: 'code' | 'link', removed: { passkeys: number; identities: number }): NoticeKind | null {
+  const passkeys = removed.passkeys > 0;
+  const identities = removed.identities > 0;
+  if (by === 'code') return passkeys && identities ? 'password-changed-passkeys-identities' : passkeys ? 'password-changed-passkeys' : identities ? 'password-changed-identities' : 'password-changed';
+  return passkeys && identities ? 'passkeys-identities-ended' : passkeys ? 'passkeys-ended' : identities ? 'identities-ended' : null;
+}
+
 /** English only: to ADMIN_MAIL and from `mail-test`. */
 export const ADMIN_MAILS = {
   'workspace-failed': {
     subject: '{app}: the workspace of @{handle} could not be made',
-    lines: ['{jobCode}', '{jobMessage}', 'Try again in Settings, Invitations, or on the server with provision {handle}.'],
+    lines: ['{jobCode}', '{jobMessage}', 'Try again in Settings, Accounts, or on the server with provision {handle}.'],
   },
   'workspace-wake-failed': {
     subject: '{app}: the workspace of @{handle} could not be woken',
@@ -255,7 +372,7 @@ export const ADMIN_MAILS = {
     lines: [
       'The account @{handle} was deleted. The provisioner did not remove its workspace ({reason}), so it waits for you: its person was told that its files are removed within 7 days, by {until}.',
       'On the server: {command}',
-      'Then choose "Removed" under "Workspaces to remove" in Settings, Invitations.',
+      'Then choose "Removed" under "Workspaces to remove" in Settings, Accounts.',
     ],
   },
   test: {

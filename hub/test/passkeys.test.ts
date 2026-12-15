@@ -909,7 +909,7 @@ describe('the administrator lists and removes an account\'s passkeys', () => {
     expect(mails.map((m) => m.subject).slice(-2)).toEqual(['A passkey was removed from your Example board', 'The passkeys of your Example board were removed']);
     expect(err.filter((line) => line.startsWith('Told'))).toEqual(['Told a•••@example.org by mail.', 'Told a•••@example.org by mail.']);
     // The administrator is told that the sessions stay, and what ends both.
-    expect(err.filter((line) => line.startsWith("The account's sessions stay"))).toEqual(Array(2).fill("The account's sessions stay as they are. To end them too, give the person a link from reset-password anna: a new password ends every session and removes every passkey."));
+    expect(err.filter((line) => line.startsWith("The account's sessions stay"))).toEqual(Array(2).fill("The account's sessions stay as they are. To end them too, give the person a link from reset-password anna: a new password ends every session and removes every passkey and every sign-in with another service."));
     expect((await browser.api('GET', '/api/me')).status).toBe(200);
     expect(await runRemovePasskeys(['anna', 'nonsense'], w().hub.config, io)).toBe(2);
     expect(await runRemovePasskeys(['nobody'], w().hub.config, io)).toBe(1);

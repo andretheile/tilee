@@ -1,0 +1,74 @@
+# A tile at rest and opened
+
+At rest the board shows each tile as its cover. The tile's title, or a press on a free spot of its cover (every tile at rest, marked or not), opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
+
+- `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
+- `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.
+- What has neither class shows in both. Without `data-view` (a preview, the library) both marked parts show, so the page must still make sense with both.
+- `data-view` does not change while the page runs. Style by it in CSS, e.g. `:root[data-view='cover'] .count { font-size: var(--t-l) }`; a script may read it once.
+
+## The cover
+
+One lead figure or line, at most three items, at most one kind of action (tick an item, mark today's habit). Everything else goes in `t-detail`. Where a list is cut, a `t-cover` line says how many more there are. A tile whose point is a picture, such as a temperature curve, keeps the picture on the cover. On the cover a row is something to read or tick, not a button that opens a form: the form is in the opened tile.
+
+A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
+
+## Sizes
+
+`size` in `widget.json` is the tile's default: 3x2 for a figure, 3x3 for a short list, a chart what it needs and no more than 6x4. The library's check of an offer warns about a default size over 4x4 that is not a chart's 6x4 at most, and about an `input` (other than a checkbox or a radio button), a `select`, a `textarea` or a `form` outside `.t-detail`.
+
+## One line
+
+A frame at most 100 px high shows one line: the lead figure and what it is about, ending in an ellipsis, with nothing to press. Every page needs this form:
+
+```css
+.line { display: none; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* flex: none, or the body's padding squeezes it */
+@media (max-height: 100px) {
+  body { justify-content: center; }
+  .list, .more { display: none; }
+  .line { display: block; }
+}
+```
+
+Keep the forms between, too: drop secondary parts at about 170 and 120 px.
+
+## Today: what is current
+
+Today, the board's first row, shows short lines that the tiles on a person's board say themselves, each under its tile's name (a shared tile's with its owner's); a press on a line opens the tile. A tile shared with others says its lines on each person's board, for that person alone. A tile with dates says what matters and when: a birthday tomorrow, a paper to renew, a last day to cancel. A list without dates says nothing.
+
+```js
+const day = (y, m, d) => new Date(y, m - 1, d);   // the viewer's local midnight
+board.setNow([
+  { text: 'Maya turns 30 tomorrow', from: day(2026, 12, 16), until: day(2026, 12, 17) },
+  { text: 'Maya turns 30 today', from: day(2026, 12, 17), until: day(2026, 12, 18) },
+]).catch((error) => console.error(error.message));
+```
+
+- At most 3 lines, each one line of plain text of at most 80 characters (no markup, no link); `from` and `until` are a `Date` or an ISO time, `from` left out is "from now on", and `until` is at most 30 days ahead. Cut a long name to fit.
+- The board shows a line while its window is open, also on days nobody opens the tile. So give each line the window in which its text is true: "tomorrow" on the day before, "today" on the day. A line from outside data (a forecast, a price) gets a short window, to the end of the day at most: if the next refresh fails, the line is not left standing.
+- Call it where the cover is drawn, once the data is known, with all of the tile's lines: a call replaces the earlier ones, and `[]` clears them. The board sends only what changed.
+- It rejects lines that break these rules, with the reason. Where the board takes no lines (a page, a public link) it resolves and nothing happens.
+- The person can hide a line; it stays away until the tile says a line with another text.
+- At rest Today shows one line per tile, the one that ends soonest; the others show on a press.
+- The person can have a tile's lines sent to their phone as well, each when its window begins, also with the board closed.
+- So a line meant to be useful on a phone keeps a fixed text with its time ("Fold at 15:49", not a countdown such as "in 12 minutes") and a `from` at the moment it should arrive.
+- No web or mail address in a line: the phone gets no line that has one.
+
+### From a script
+
+A tile whose data comes from its refresh or connect script or its job says its lines there, once the data is stored: they are in Today when the board opens, also on days nobody opens the tile, and also when it sits in a folder whose cover is shown (its page runs only when the folder is opened). Prefer this to `board.setNow` whenever the script knows what is current, as Weather's says "Rain from 15:00".
+
+```js
+// In refresh.mjs, after bin/board data set: all of the tile's lines, [] when there is nothing to say.
+const lines = rain ? [{ text: `Rain from ${rain.from}`, until: rain.end }] : [];
+execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: JSON.stringify(lines) });
+```
+
+- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
+- A script says only its own tile's lines, and the whole workspace at most 30 times a minute: once a run is plenty. A run of the assistant or the builder cannot; to try it, `bin/board refresh <widget>`.
+- These lines are the tile's: its owner and everyone it is shared with see them. Say nothing in them that is one person's. The page's lines and the script's are kept apart, each call replaces only its own, and a text both say shows once.
+- Outside data gets the short window, to the end of the day at most. When the refresh fails, the board takes the script's lines away by itself.
+
+## Closing
+
+The board closes the sheet with its close button, Escape and the browser's Back. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.
