@@ -6,7 +6,7 @@
 // is skipped, not queued, and `lastRun` says why.
 //
 // Daily times are wall-clock times in the user's time zone (timezones.ts), UTC until the user sets
-// one. `every` schedules count real minutes from when the routine was created or last changed.
+// one; a daily routine has one or more of them, each a run of its own. `every` schedules count real minutes from when the routine was created or last changed.
 // Missed runs (the hub was down) are not made up for: the next run is the next one in the future.
 //
 // A routine that a workspace token or a run token makes, or whose prompt or schedule one changes,
@@ -59,7 +59,7 @@ import {
   type RoutinesResponse,
   type Weekday,
 } from './shared/types.ts';
-import { localDate, nextDaily } from './timezones.ts';
+import { localDate, nextDaily, TIME_PATTERN } from './timezones.ts';
 import type { TriggerHub } from './triggers.ts';
 
 export const ROUTINES_MAX = 20;
@@ -290,20 +290,24 @@ interface RoutineHubOptions {
   sleeping?: (user: string) => boolean;
 }
 
-/** A schedule as stored and answered: days without repeats, Monday first. */
+/** A schedule as stored and answered: times and days without repeats, times in order, days Monday first. */
 export function normalizeSchedule(schedule: RoutineSchedule): RoutineSchedule {
   if (schedule.kind === 'every') return { kind: 'every', minutes: schedule.minutes };
-  if (!schedule.days) return { kind: 'daily', time: schedule.time };
-  return { kind: 'daily', time: schedule.time, days: WEEK_ORDER.filter((day) => schedule.days?.includes(day)) };
+  // HH:MM sorts as text.
+  const times = [...new Set(schedule.times)].sort();
+  if (!schedule.days) return { kind: 'daily', times };
+  return { kind: 'daily', times, days: WEEK_ORDER.filter((day) => schedule.days?.includes(day)) };
 }
 
 function parseSchedule(raw: string): RoutineSchedule | null {
   try {
     const value = JSON.parse(raw) as RoutineSchedule;
     if (value.kind === 'every' && Number.isInteger(value.minutes)) return value;
-    if (value.kind === 'daily' && typeof value.time === 'string') {
+    if (value.kind === 'daily' && Array.isArray(value.times)) {
+      const times = value.times.filter((time) => typeof time === 'string' && TIME_PATTERN.test(time));
+      if (times.length === 0) return null;
       const days = Array.isArray(value.days) ? value.days.filter((d): d is Weekday => (WEEKDAYS as readonly string[]).includes(d)) : undefined;
-      return days ? { kind: 'daily', time: value.time, days } : { kind: 'daily', time: value.time };
+      return days ? { kind: 'daily', times, days } : { kind: 'daily', times };
     }
   } catch {
     // Damaged row; it shows as disabled until it is changed.
@@ -370,7 +374,7 @@ export class RoutineHub {
   }
 
   #toRoutine(row: RoutineRow): Routine {
-    const schedule = parseSchedule(row.schedule) ?? { kind: 'daily', time: '07:00' };
+    const schedule = parseSchedule(row.schedule) ?? { kind: 'daily', times: ['07:00'] };
     return {
       id: row.id,
       title: row.title,
@@ -472,9 +476,12 @@ export class RoutineHub {
 
   // --- writing -----------------------------------------------------------------------------
 
-  /** When a routine runs next, after `after`. An `every` schedule keeps its rhythm from `from`. */
+  /**
+   * When a routine runs next, after `after`: a daily one at the earliest of its times still to come.
+   * An `every` schedule keeps its rhythm from `from`.
+   */
   #next(schedule: RoutineSchedule, timezone: string, after: number, from = after): number {
-    if (schedule.kind === 'daily') return nextDaily(after, schedule.time, schedule.days, timezone);
+    if (schedule.kind === 'daily') return Math.min(...schedule.times.map((time) => nextDaily(after, time, schedule.days, timezone)));
     const step = schedule.minutes * 60_000;
     let next = from + step;
     if (next <= after) next += Math.ceil((after - next + 1) / step) * step;

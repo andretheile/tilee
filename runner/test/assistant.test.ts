@@ -355,7 +355,7 @@ describe('trigger checks', () => {
 describe('routine runs', () => {
   it('a routine\'s run is stopped by the trigger that stops a chat run (run-cancel)', async () => {
     const s = await setup();
-    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Long', prompt: 'Wait [fake:mark routine-going] [fake:wait-for never]', schedule: { kind: 'daily', time: '07:00' } });
+    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Long', prompt: 'Wait [fake:mark routine-going] [fake:wait-for never]', schedule: { kind: 'daily', times: ['07:00'] } });
     const started = await call(s.hub, s.cookie, 'POST', `/api/routines/${created.json.id}/run`);
     const run = s.user.chat.runs.get(started.json.run.id)!;
     await marked(s, 'routine-going');
@@ -370,7 +370,7 @@ describe('routine runs', () => {
     const s = await setup();
     const chat = await send(s, 'My name is Ann');
     await ended(s, chat);
-    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: 'Look at the weather.', schedule: { kind: 'daily', time: '07:00' } });
+    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: 'Look at the weather.', schedule: { kind: 'daily', times: ['07:00'] } });
     expect(created.status).toBe(201);
     const started = await call(s.hub, s.cookie, 'POST', `/api/routines/${created.json.id}/run`);
     expect(started.status).toBe(202);

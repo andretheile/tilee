@@ -95,7 +95,7 @@ describe('the list', () => {
   it('routines: a proposal and a question for more wait, a run that failed is a problem; each goes with its record', async () => {
     const insert = (id: string, approved: number, extra = '') =>
       run(
-        `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, wants_writes, last_run) VALUES (?, 'bob', ?, 'p', '{"kind":"daily","time":"07:00"}', 1, 0, ?, ?, ?, ?)`,
+        `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, wants_writes, last_run) VALUES (?, 'bob', ?, 'p', '{"kind":"daily","times":["07:00"]}', 1, 0, ?, ?, ?, ?)`,
         id,
         `Routine ${id}`,
         iso(),

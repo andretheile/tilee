@@ -20,7 +20,7 @@ async function openRoutines(page: Page) {
 test('a routine an agent renamed after the user allowed it shows as waiting, with what changed, until the user allows it again', async ({ world, server }) => {
   const { runner, page } = await world.user('rtn', { name: 'Ada Example' });
   const made = (await (
-    await page.request.post('/api/routines', { headers: { origin: server.url }, data: { title: 'Morning', prompt: 'Look at the weather.', schedule: { kind: 'daily', time: '07:00' } } })
+    await page.request.post('/api/routines', { headers: { origin: server.url }, data: { title: 'Morning', prompt: 'Look at the weather.', schedule: { kind: 'daily', times: ['07:00'] } } })
   ).json()) as { id: string; approved: boolean };
   expect(made.approved).toBe(true);
   // An agent, with the workspace's token, gives it a title that reads like an instruction.

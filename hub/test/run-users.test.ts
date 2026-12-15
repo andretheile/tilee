@@ -147,7 +147,7 @@ describe("what a builder's run token may not do (refusals first)", () => {
 
   it('cannot allow a routine, give it writes, or switch on one that waits; what it makes or changes is a proposal', async () => {
     const { run, token } = await running('builder');
-    const made = await withRun<Routine>(token, 'POST', '/api/routines', { title: 'Weather', prompt: 'Put the weather into Now.', schedule: { kind: 'daily', time: '07:00' } });
+    const made = await withRun<Routine>(token, 'POST', '/api/routines', { title: 'Weather', prompt: 'Put the weather into Now.', schedule: { kind: 'daily', times: ['07:00'] } });
     expect(made.status).toBe(201);
     expect(made.body).toMatchObject({ approved: false, proposedRun: run, writes: [], nextRun: null });
     for (const body of [{ approved: true }, { writes: ['notes'] }, { enabled: true }]) {
@@ -433,7 +433,7 @@ describe('one builder run and one assistant-or-routine run at a time', () => {
   });
 
   it('a routine run waits behind an assistant chat run, a chat run behind a routine run, and the builder goes alongside', async () => {
-    const own = (await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look at my calendar.', schedule: { kind: 'daily', time: '07:00' } } })).body;
+    const own = (await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look at my calendar.', schedule: { kind: 'daily', times: ['07:00'] } } })).body;
     const builder = await running('builder');
     const asked = await running('assistant');
     // The routine waits behind the chat's run.

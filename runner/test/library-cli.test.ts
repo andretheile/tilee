@@ -255,7 +255,7 @@ describe('the library is nobody\'s but the builder\'s', () => {
     write(s.ws.dir, 'offers/clock/index.html', '<p>x</p>');
     const before = s.hub.seen.length;
     const steps = asks(s, 'routine', [...BUILDERS, ...PERSONS]);
-    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: `Look [fake:run ${steps}]`, schedule: { kind: 'daily', time: '07:00' } });
+    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: `Look [fake:run ${steps}]`, schedule: { kind: 'daily', times: ['07:00'] } });
     expect(created.status).toBe(201);
     const started = await call(s.hub, s.cookie, 'POST', `/api/routines/${created.json.id}/run`);
     expect(started.status).toBe(202);

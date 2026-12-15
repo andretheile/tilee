@@ -43,6 +43,7 @@ import {
   EVENT_RUNS_MAX,
   eventKeyUnshown,
   INTERNET_LEVELS,
+  ROUTINE_TIMES_MAX,
   WEEKDAYS,
   WIDGET_NAME_PATTERN,
   type ChannelName,
@@ -82,7 +83,10 @@ const schedule = z.discriminatedUnion(
     }),
     z.object({
       kind: z.literal('daily'),
-      time: z.string({ error: 'time is required' }).regex(TIME_PATTERN, { error: 'time is HH:MM, from 00:00 to 23:59' }),
+      times: z
+        .array(z.string({ error: 'a time is HH:MM' }).regex(TIME_PATTERN, { error: 'a time is HH:MM, from 00:00 to 23:59' }), { error: 'times must be a list of HH:MM' })
+        .min(1, { error: 'times must name at least one time' })
+        .max(ROUTINE_TIMES_MAX, { error: `times may name at most ${ROUTINE_TIMES_MAX} times` }),
       days: z
         .array(z.enum(WEEKDAYS, { error: `days are ${WEEKDAYS.join(', ')}` }), { error: 'days must be a list' })
         .min(1, { error: 'days must name at least one day; leave it out for every day' })
@@ -90,7 +94,7 @@ const schedule = z.discriminatedUnion(
         .optional(),
     }),
   ],
-  { error: 'schedule is { "kind": "every", "minutes" } or { "kind": "daily", "time": "HH:MM", "days" }' },
+  { error: 'schedule is { "kind": "every", "minutes" } or { "kind": "daily", "times": ["HH:MM", ...], "days" }' },
 );
 
 const widgetName = z.string({ error: 'a widget name' }).regex(WIDGET_NAME_PATTERN, { error: 'must be a widget name of yours' });

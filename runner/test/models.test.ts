@@ -71,7 +71,7 @@ describe('model and thinking level', () => {
     expect(s.user.chat.messages.at(-1)).toMatchObject({ role: 'agent', model: 'claude-opus-fake' });
 
     // A routine run gets the routine default.
-    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', time: '07:00' } });
+    const created = await call(s.hub, s.cookie, 'POST', '/api/routines', { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } });
     const started = await call(s.hub, s.cookie, 'POST', `/api/routines/${created.json.id}/run`);
     const routine = s.user.chat.runs.get(started.json.run.id)!;
     await ended(s, routine);

@@ -1423,6 +1423,15 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   INSERT INTO board_folders_due (user_id) SELECT id FROM users WHERE workspace_mode = 'hub';
   `,
+  // 56: a daily routine's schedule has a list of times (routines.ts): its one `time` becomes `times`
+  // with that one time, in the schedule and in what the user allowed (`allowed`, JSON with a
+  // schedule). Every other value stays as it was.
+  `
+  UPDATE routines SET schedule = json_remove(json_set(schedule, '$.times', json_array(schedule ->> '$.time')), '$.time')
+    WHERE json_valid(schedule) AND schedule ->> '$.kind' = 'daily' AND json_type(schedule, '$.time') = 'text';
+  UPDATE routines SET allowed = json_remove(json_set(allowed, '$.schedule.times', json_array(allowed ->> '$.schedule.time')), '$.schedule.time')
+    WHERE json_valid(allowed) AND allowed ->> '$.schedule.kind' = 'daily' AND json_type(allowed, '$.schedule.time') = 'text';
+  `,
 ];
 
 /** The schema version this code works with. */

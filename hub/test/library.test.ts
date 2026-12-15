@@ -73,7 +73,7 @@ async function runTokens(): Promise<{ runner: EventStream; token: (conversation:
       return { token: trigger.runToken as string, run: sent.body.run.id as string };
     },
     async routine() {
-      const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', time: '07:00' } } });
+      const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
       const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
       const trigger = await triggerOf(started.body.run.id);
       expect(trigger).toMatchObject({ origin: 'routine' });

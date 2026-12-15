@@ -157,7 +157,7 @@ describe('routines that an agent makes or changes', () => {
   });
 
   it('a routine run that waits in the queue does not start once its routine waits for the user again', async () => {
-    const own = (await asUser('POST', '/api/routines', { title: 'Morning', prompt: 'Look at my calendar.', schedule: { kind: 'daily', time: '07:00' }, quiet: false })).body;
+    const own = (await asUser('POST', '/api/routines', { title: 'Morning', prompt: 'Look at my calendar.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false })).body;
     // A chat run is going, so the routine's run waits behind it.
     const chat = await chatRun('assistant');
     expect((await asUser('POST', `/api/routines/${own.id}/run`)).status).toBe(202);
@@ -170,7 +170,7 @@ describe('routines that an agent makes or changes', () => {
   });
 
   it('a quiet routine run that proposes a routine and says nothing still leaves a place for the card', async () => {
-    const own = (await asUser('POST', '/api/routines', { title: 'Morning', prompt: 'Look at my mail.', schedule: { kind: 'daily', time: '07:00' }, quiet: true })).body;
+    const own = (await asUser('POST', '/api/routines', { title: 'Morning', prompt: 'Look at my mail.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: true })).body;
     const run = await asUser('POST', `/api/routines/${own.id}/run`);
     const trigger = (await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === (run.body as any).run.id)).data as { id: string; run: string; runToken: string };
     await world.answer('alice', trigger.id, true);

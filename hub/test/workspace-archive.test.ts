@@ -70,7 +70,7 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
       `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned, approved, allowed, internet,
          on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell)
        VALUES ('r_alice', 'alice', 'Morning briefing', 'Summarize my tasks', ?, 1, 0, '2026-12-04T08:00:00.000Z', NULL, '2026-12-01T08:00:00.000Z', 'tasks', '["tasks"]', '[]', 0, 1, '{"title":"Morning briefing"}', 'open', 1, 0, 6, '[]', '["telegram"]', '[]')`,
-    ).run(JSON.stringify({ kind: 'daily', time: '09:00', days: ['mon', 'fri'] }));
+    ).run(JSON.stringify({ kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] }));
     db.prepare(
       `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('m1', 'alice', 'user', 'Build a tasks widget', '2026-12-01T11:00:00.000Z', 'builder'),
          ('m2', 'alice', 'agent', 'Built it', '2026-12-01T11:01:00.000Z', 'builder'), ('m3', 'bob', 'user', 'Bob private', '2026-12-01T11:02:00.000Z', 'builder')`,

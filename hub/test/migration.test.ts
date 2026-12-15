@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 55', async () => {
-    expect(SCHEMA_VERSION).toBe(55);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 56', async () => {
+    expect(SCHEMA_VERSION).toBe(56);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -476,7 +476,7 @@ describe('step 55: the boards on the hub get folders', () => {
     for (const [id, mode] of [['alice', 'hub'], ['bob', 'own'], ['carol', 'hub']] as const) db.prepare("INSERT INTO users (id, name, password, created_at, workspace_mode) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z', ?)").run(id, `${id} Example`, mode);
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(55);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows<{ user_id: string }>(dataDir, 'SELECT user_id FROM board_folders_due ORDER BY user_id').map((r) => r.user_id)).toEqual(['alice', 'carol']);
     const after = openHubDb(dataDir);
     after.prepare("DELETE FROM users WHERE id = 'carol'").run();
@@ -487,5 +487,44 @@ describe('step 55: the boards on the hub get folders', () => {
     expect(rows(fresh, 'SELECT * FROM board_folders_due')).toEqual([]);
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step: a daily routine has a list of times', () => {
+  it('a daily routine\'s one time becomes a list of that time, in its schedule and in what was allowed; every other value stays', async () => {
+    // Found by what it does, so that it holds wherever the step stands among the others.
+    const step = MIGRATIONS.findIndex((sql) => sql.includes("'$.times'"));
+    expect(step).toBeGreaterThan(0);
+    const dataDir = await tempDir('hub-step-times-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, step));
+    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    const insert = db.prepare(
+      "INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, allowed) VALUES (?, 'alice', 'T', 'p', ?, 1, 1, '2026-12-01T00:00:00Z', ?)",
+    );
+    const allowed = (schedule: unknown) => JSON.stringify({ title: 'T', prompt: 'p', schedule, quiet: true, widget: null, internet: null });
+    insert.run('r_daily', JSON.stringify({ kind: 'daily', time: '07:00' }), allowed({ kind: 'daily', time: '06:30' }));
+    insert.run('r_days', JSON.stringify({ kind: 'daily', time: '19:15', days: ['mon', 'fri'] }), allowed({ kind: 'daily', time: '19:15', days: ['mon', 'fri'] }));
+    insert.run('r_every', JSON.stringify({ kind: 'every', minutes: 60 }), allowed({ kind: 'every', minutes: 60 }));
+    insert.run('r_none', JSON.stringify({ kind: 'daily', time: '08:00' }), null);
+    insert.run('r_broken', 'not json', 'not json either');
+    db.close();
+    openHubDb(dataDir).close();
+    const after = rows<{ id: string; schedule: string; allowed: string | null }>(dataDir, 'SELECT id, schedule, allowed FROM routines ORDER BY id');
+    const parsed = (text: string | null) => {
+      try {
+        return text === null ? null : (JSON.parse(text) as unknown);
+      } catch {
+        return text;
+      }
+    };
+    expect(after.map((r) => ({ id: r.id, schedule: parsed(r.schedule), allowed: parsed(r.allowed) }))).toEqual([
+      { id: 'r_broken', schedule: 'not json', allowed: 'not json either' },
+      { id: 'r_daily', schedule: { kind: 'daily', times: ['07:00'] }, allowed: { title: 'T', prompt: 'p', schedule: { kind: 'daily', times: ['06:30'] }, quiet: true, widget: null, internet: null } },
+      { id: 'r_days', schedule: { kind: 'daily', times: ['19:15'], days: ['mon', 'fri'] }, allowed: { title: 'T', prompt: 'p', schedule: { kind: 'daily', times: ['19:15'], days: ['mon', 'fri'] }, quiet: true, widget: null, internet: null } },
+      { id: 'r_every', schedule: { kind: 'every', minutes: 60 }, allowed: { title: 'T', prompt: 'p', schedule: { kind: 'every', minutes: 60 }, quiet: true, widget: null, internet: null } },
+      { id: 'r_none', schedule: { kind: 'daily', times: ['08:00'] }, allowed: null },
+    ]);
   });
 });

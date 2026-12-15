@@ -3359,8 +3359,14 @@ export type ChatEvent =
 export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-/** `every`: every `minutes` (at least 15). `daily`: at `time` (HH:MM, the user's time zone), on `days` or every day. */
-export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; time: string; days?: Weekday[] };
+/**
+ * `every`: every `minutes` (at least 15). `daily`: at each of `times` (HH:MM, the user's time zone;
+ * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day.
+ */
+export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] };
+
+/** The most times a day one daily routine has: a quarter of the account's daily limit of routine runs (48). */
+export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';

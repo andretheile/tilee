@@ -325,6 +325,39 @@ test('a routine made in the panel runs now, and its answer appears in the assist
   await expect(panel.locator('.chat-msg[data-role="user"]')).toHaveCount(0);
 });
 
+test('a routine of several times a day: the panel adds, changes and removes its times, and says them in order', async ({ world }) => {
+  const { page } = await ready(world, 'tim', async () => {});
+  const dialog = await openRoutines(page);
+  await dialog.getByRole('button', { name: 'Add a routine' }).click();
+  await dialog.getByLabel('Title').fill('Today');
+  await dialog.getByLabel('Time of day', { exact: true }).fill('07:00');
+  // One time cannot be removed: at least one stays.
+  await expect(dialog.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Add a time' }).click();
+  // Each new time is the next free hour after the last.
+  for (const [n, time] of [[1, '07:00'], [2, '08:00'], [3, '09:00'], [4, '10:00']] as const) await expect(dialog.getByLabel(`Time of day ${n}`, { exact: true })).toHaveValue(time);
+  await dialog.getByLabel('Time of day 4', { exact: true }).fill('19:00');
+  await dialog.getByLabel('Time of day 2', { exact: true }).fill('15:00');
+  await dialog.getByLabel('Time of day 3', { exact: true }).fill('11:00');
+  await dialog.getByLabel('What the assistant does').fill('Sum up today on the board.');
+  await dialog.getByRole('button', { name: 'Add routine' }).click();
+
+  const row = dialog.locator('.routine-row');
+  await expect(row.locator('.routine-schedule')).toContainText('Every day at 07:00, 11:00, 15:00 and 19:00');
+  const stored = async () => (await (await page.request.get('/api/routines')).json()).routines[0].schedule;
+  expect(await stored()).toEqual({ kind: 'daily', times: ['07:00', '11:00', '15:00', '19:00'] });
+
+  // Editing: remove one, on weekdays only.
+  await row.getByRole('button', { name: 'Edit Today' }).click();
+  await expect(dialog.getByLabel('Time of day 2', { exact: true })).toHaveValue('11:00');
+  await dialog.getByRole('button', { name: 'Remove 11:00' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(3);
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) await dialog.getByLabel(day, { exact: true }).check({ force: true });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(row.locator('.routine-schedule')).toContainText('Weekdays at 07:00, 15:00 and 19:00');
+  expect(await stored()).toEqual({ kind: 'daily', times: ['07:00', '15:00', '19:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] });
+});
+
 test('a quiet routine that answers NOTHING leaves no message', async ({ world }) => {
   const { runner, page } = await ready(world, 'qui', async (run, r) => {
     await end(r, run.run, 'NOTHING');
@@ -385,4 +418,18 @@ test('at phone width the chat has both tabs, and the routines panel fits', async
   await expect(dialog.getByLabel('Sunday')).toBeAttached();
   expect((await dialog.boundingBox())?.width).toBe(phone.width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  // Four times a day fit, and each can be removed.
+  for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Add a time' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(4);
+  for (const n of [1, 2, 3, 4]) {
+    const box = await dialog.getByLabel(`Time of day ${n}`, { exact: true }).boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(phone.width);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
+  await dialog.getByRole('button', { name: 'Remove 08:00' }).click();
+  await expect(dialog.getByLabel(/^Time of day \d$/)).toHaveCount(3);
+  await dialog.getByLabel('Title').fill('Today');
+  await dialog.getByLabel('What the assistant does').fill('Sum up today.');
+  await dialog.getByRole('button', { name: 'Add routine' }).click();
+  await expect(dialog.locator('.routine-row .routine-schedule')).toContainText('Every day at 07:00, 09:00 and 10:00');
 });

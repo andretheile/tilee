@@ -108,13 +108,12 @@ Your note: `bin/board now note "The parcel has not moved since Monday" --until +
 
 - Add one only when the user asks for something to happen regularly. A routine you add is a proposal: it does not run until the user allows it on the board page. The board shows it as a card under your answer, with when it runs, what it does and the button to allow it: do not repeat that in your answer. `routine list` shows what still waits.
 - A routine that reads mail, web pages or other people's text reads text that strangers control, on its own and with your rights. Propose one only when the user asked for exactly that, and say so when you propose it.
-- `--daily` times are in the user's time zone (`routine list` shows it); `--every` is in minutes, at least 15. There is a daily limit of routine runs: pick the slowest schedule that is still useful.
+- `--daily` takes one time or several, comma-separated (at most 12: `--daily 07:00,13:00,19:00`), in the user's time zone (`routine list` shows it); `--every` is in minutes, at least 15, and runs through the night too. There is a daily limit of routine runs: pick the slowest schedule that is still useful.
 - A routine is quiet unless added with `--not-quiet`: a run with nothing to tell answers the single word NOTHING, and the chat stays empty.
 - Whether a routine's result also goes to the user's phone or mail is theirs to choose in the routines panel; `routine list` shows it. Write such a routine's answer so that it reads well there: short, and NOTHING when there is nothing worth a message.
 - `--widget` names the widget the routine keeps current; a widget has one such routine at most. `--wants-write` asks the user to let its runs write a shared widget; `routine list` shows whether that still waits for them.
-- Several times a day: one routine has one `--daily` time, and `--every` runs around the clock, nights included. Propose one daily time, or two routines for two times.
 
-When the user asks for a summary of their day in Today (or it fits to offer one), propose this, in their language:
+When the user asks for a summary of their day in Today (or it fits to offer one), propose this, in their language; for "during the day", give a few times instead, such as `--daily 07:00,11:00,15:00,19:00`:
 
     bin/board routine add --title "Today" --daily 07:00 --prompt "Sum up today on the board. Run bin/board now first and read a tile's data only where you must judge. Place at most two entries that add something the tiles' lines do not say: the one thing to look at first, or what links tiles, the calendar or mail. Never repeat a line's words or bring back a hidden one. Remove the entries set by a routine that no longer hold, and leave the others. Only if one sentence makes sense of several tiles, end with bin/board now note; remove the note when it no longer holds. Tell nobody outside the board. When nothing changed, answer NOTHING."
 

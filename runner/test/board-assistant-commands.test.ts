@@ -305,20 +305,25 @@ describe('bin/board routine', () => {
     const daily = await board(['routine', 'add', '--title', 'Morning', '--daily', '07:00', '--days', 'fri,mon,tue,wed,thu', '--prompt', "Look at today's calendar and put what matters into Now."]);
     expect(daily.status, daily.stderr).toBe(0);
     // A routine an agent adds waits for the user, so it has no next run yet.
-    expect(daily.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily 07:00 on mon,tue,wed,thu,fri\.$/m);
+    expect(daily.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily at 07:00 on mon,tue,wed,thu,fri\.$/m);
     expect(daily.stdout).toContain('It is a proposal');
     expect(daily.stdout).toContain('Quiet:');
+    // Several times a day: each once, in order.
+    const often = await board(['routine', 'add', '--title', 'Today', '--daily', '19:00,07:00, 15:00,11:00,07:00', '--prompt', 'Sum up today.']);
+    expect(often.status, often.stderr).toBe(0);
+    expect(often.stdout).toMatch(/^Added routine rt_\S+ "Today": daily at 07:00, 11:00, 15:00 and 19:00\.$/m);
+    expect(user().routines.pop()!.schedule).toEqual({ kind: 'daily', times: ['07:00', '11:00', '15:00', '19:00'] });
     const every = await board(['routine', 'add', '--title', 'Parcel', '--every', '60', '--prompt', '-', '--not-quiet'], { BOARD_TOKEN: token }, 'Check the parcel.\n');
     expect(every.status, every.stderr).toBe(0);
     expect(user().routines.map((r) => ({ title: r.title, schedule: r.schedule, quiet: r.quiet, enabled: r.enabled, prompt: r.prompt }))).toEqual([
-      { title: 'Morning', schedule: { kind: 'daily', time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }, quiet: true, enabled: true, prompt: "Look at today's calendar and put what matters into Now." },
+      { title: 'Morning', schedule: { kind: 'daily', times: ['07:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] }, quiet: true, enabled: true, prompt: "Look at today's calendar and put what matters into Now." },
       { title: 'Parcel', schedule: { kind: 'every', minutes: 60 }, quiet: false, enabled: true, prompt: 'Check the parcel.' },
     ]);
 
     const list = await board(['routine', 'list']);
     expect(list.stdout).toContain('Routines (0 of 48 routine runs today; times in UTC):');
     const [morning, parcel] = user().routines.map((r) => r.id);
-    expect(list.stdout).toContain(`${morning}  "Morning"  daily 07:00 on mon,tue,wed,thu,fri  WAITING for the user to allow it, enabled, quiet`);
+    expect(list.stdout).toContain(`${morning}  "Morning"  daily at 07:00 on mon,tue,wed,thu,fri  WAITING for the user to allow it, enabled, quiet`);
     expect(list.stdout).toContain(`${parcel}  "Parcel"  every 60 min  WAITING for the user to allow it, enabled, always answers`);
     expect(list.stdout).toContain('never run');
     // The user allows both on the board page.
@@ -326,7 +331,7 @@ describe('bin/board routine', () => {
       const allowed = await fetch(`${hub.url}/api/routines/${id}`, { method: 'PATCH', headers: { cookie: hub.createSession('ann'), 'content-type': 'application/json' }, body: JSON.stringify({ approved: true }) });
       expect(allowed.status).toBe(200);
     }
-    expect((await board(['routine', 'list'])).stdout).toContain(`${morning}  "Morning"  daily 07:00 on mon,tue,wed,thu,fri  enabled, quiet`);
+    expect((await board(['routine', 'list'])).stdout).toContain(`${morning}  "Morning"  daily at 07:00 on mon,tue,wed,thu,fri  enabled, quiet`);
 
     expect((await board(['routine', 'disable', morning!])).stdout).toContain(`Routine ${morning} is disabled.`);
     expect(user().routines[0]).toMatchObject({ enabled: false, nextRun: null });
@@ -364,10 +369,13 @@ describe('bin/board routine', () => {
   it('refuses bad schedules before asking the hub', async () => {
     const base = ['routine', 'add', '--title', 'X', '--prompt', 'Do it'];
     const cases: Array<[string[], string]> = [
-      [[...base], 'needs either --daily HH:MM or --every <minutes>'],
-      [[...base, '--daily', '07:00', '--every', '60'], 'needs either --daily HH:MM or --every <minutes>'],
+      [[...base], 'needs either --daily HH:MM[,HH:MM...] or --every <minutes>'],
+      [[...base, '--daily', '07:00', '--every', '60'], 'needs either --daily HH:MM[,HH:MM...] or --every <minutes>'],
       [[...base, '--every', '10'], 'at least 15'],
-      [[...base, '--daily', '7:00'], '--daily needs a time as HH:MM'],
+      [[...base, '--daily', '7:00'], '--daily needs times as HH:MM'],
+      [[...base, '--daily', '07:00,19:60'], 'Got "19:60"'],
+      [[...base, '--daily', '07:00,'], 'Got ""'],
+      [[...base, '--daily', Array.from({ length: 13 }, (_, i) => `${String(i + 6).padStart(2, '0')}:00`).join(',')], 'has 13 times; at most 12'],
       [[...base, '--daily', '07:00', '--days', 'mon,someday'], 'not "someday"'],
       [[...base, '--every', '60', '--days', 'mon'], '--days goes with --daily'],
       [['routine', 'add', '--daily', '07:00', '--prompt', 'x'], 'routine add needs --title'],

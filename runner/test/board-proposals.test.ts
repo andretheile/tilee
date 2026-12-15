@@ -41,14 +41,14 @@ describe('bin/board routine, with a hub that asks the user to allow routines', (
     const { board, asUser, user } = await hubWith();
     const add = await board(ADD);
     expect(add.status).toBe(0);
-    expect(add.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily 07:00\.$/m); // no next run: it waits
+    expect(add.stdout).toMatch(/^Added routine rt_\S+ "Morning": daily at 07:00\.$/m); // no next run: it waits
     expect(add.stdout).toContain('It is a proposal: it does not run until the user allows it on the board page');
     expect(add.stdout).toContain('The board shows it as a card under your answer');
     const id = user().routines[0]!.id;
     expect(user().routines[0]!.approved).toBe(false);
 
     let list = await board(['routine', 'list']);
-    expect(list.stdout).toContain(`${id}  "Morning"  daily 07:00  WAITING for the user to allow it, enabled, quiet`);
+    expect(list.stdout).toContain(`${id}  "Morning"  daily at 07:00  WAITING for the user to allow it, enabled, quiet`);
     expect(list.stdout).toContain('next once the user allows it; never run');
     expect(list.stdout).toContain('1 routine waits for the user');
 
@@ -62,7 +62,7 @@ describe('bin/board routine, with a hub that asks the user to allow routines', (
 
     // Once the user allows it, nothing waits; a routine the user made needs no allowing.
     expect((await asUser('PATCH', `/api/routines/${id}`, { approved: true })).status).toBe(200);
-    expect((await asUser('POST', '/api/routines', { title: 'Evening', prompt: 'x', schedule: { kind: 'daily', time: '19:00' } })).status).toBe(201);
+    expect((await asUser('POST', '/api/routines', { title: 'Evening', prompt: 'x', schedule: { kind: 'daily', times: ['19:00'] } })).status).toBe(201);
     list = await board(['routine', 'list']);
     expect(list.stdout).not.toContain('WAITING');
     expect(list.stdout).not.toContain('waits for the user');
@@ -126,7 +126,7 @@ describe('the mock hub: a routine an agent adds or changes waits for the user', 
 
   it('allows a routine the user makes from the start', async () => {
     const { asUser, user } = await hubWith();
-    expect((await asUser('POST', '/api/routines', { title: 'Mine', prompt: 'x', schedule: { kind: 'daily', time: '07:00' } })).status).toBe(201);
+    expect((await asUser('POST', '/api/routines', { title: 'Mine', prompt: 'x', schedule: { kind: 'daily', times: ['07:00'] } })).status).toBe(201);
     expect(user().routines[0]).toMatchObject({ approved: true, proposedRun: null });
     expect(user().routines[0]!.nextRun).not.toBeNull();
   });

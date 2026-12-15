@@ -376,7 +376,7 @@ test('at phone width the internet settings and a routine\'s level fit, and nothi
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   expect(
-    await apiCall(page, server, 'POST', '/api/routines', { title: 'Morning papers', prompt: 'Read the papers.', schedule: { kind: 'daily', time: '07:00' }, quiet: true, internet: 'open' }),
+    await apiCall(page, server, 'POST', '/api/routines', { title: 'Morning papers', prompt: 'Read the papers.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: true, internet: 'open' }),
   ).toBe(201);
   const routines = await openRoutines(page);
   await expect(routines.locator('.routine-internet')).toHaveText('Any page');
@@ -445,13 +445,13 @@ test('an agent that cannot be as strict as asked: its runs will not start, the p
 
   // A routine at the user's level for routines ("off", the default) shows that it will not start,
   // before its time; one with its own "search" does not.
-  expect(await apiCall(page, server, 'POST', '/api/routines', { title: 'Morning news', prompt: 'Read the news.', schedule: { kind: 'daily', time: '07:00' }, quiet: true })).toBe(201);
-  expect(await apiCall(page, server, 'POST', '/api/routines', { title: 'Weather', prompt: 'Look up the weather.', schedule: { kind: 'daily', time: '06:30' }, quiet: true, internet: 'search' })).toBe(201);
+  expect(await apiCall(page, server, 'POST', '/api/routines', { title: 'Morning news', prompt: 'Read the news.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: true })).toBe(201);
+  expect(await apiCall(page, server, 'POST', '/api/routines', { title: 'Weather', prompt: 'Look up the weather.', schedule: { kind: 'daily', times: ['06:30'] }, quiet: true, internet: 'search' })).toBe(201);
   // One an agent proposes: its card says it too.
   const proposed = await fetch(`${runner.hubUrl}/api/routines`, {
     method: 'POST',
     headers: { authorization: `Bearer ${runner.token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Proposed digest', prompt: 'Sum up the day.', schedule: { kind: 'daily', time: '20:00' } }),
+    body: JSON.stringify({ title: 'Proposed digest', prompt: 'Sum up the day.', schedule: { kind: 'daily', times: ['20:00'] } }),
   });
   expect(proposed.status).toBe(201);
   const routines = await openRoutines(page);

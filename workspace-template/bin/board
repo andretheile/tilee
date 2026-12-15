@@ -24,6 +24,7 @@ const MAX_REASON = 80;
 const MAX_NOTE = 120;
 const MAX_ROUTINE_TITLE = 60;
 const MAX_ROUTINE_PROMPT = 4000;
+const MAX_ROUTINE_TIMES = 12;
 const MAX_SUGGESTION = 2000;
 const MAX_SEARCH = 500;
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -60,7 +61,7 @@ const USAGE = `Usage: bin/board <command>
                                Today, a JSON list of up to 3 { "text", "from", "until" } from a file
                                or stdin, replacing the ones it said before; [] clears them
   routine list                 List the routines (hosted boards)
-  routine add --title "<title>" --daily HH:MM [--days mon,tue,...] --prompt "<text>" [--not-quiet]
+  routine add --title "<title>" --daily HH:MM[,HH:MM...] [--days mon,tue,...] --prompt "<text>" [--not-quiet]
   routine add --title "<title>" --every <minutes> --prompt "<text>" [--not-quiet]
               [--widget <widget>] [--wants-write <widget>[,<widget>]] [--on-event] [--tell telegram,mail]
                                Propose a routine: once the user allows it on the board page,
@@ -1930,7 +1931,10 @@ const LOCAL_ROUTINES = 'This board is local: routines need a hosted board, where
 function describeSchedule(s) {
   if (!isObj(s)) return 'unknown schedule';
   if (s.kind === 'every') return `every ${s.minutes} min`;
-  if (s.kind === 'daily') return `daily ${s.time}${Array.isArray(s.days) && s.days.length && s.days.length < 7 ? ` on ${s.days.join(',')}` : ''}`;
+  if (s.kind === 'daily' && Array.isArray(s.times)) {
+    const times = s.times.length > 1 ? `${s.times.slice(0, -1).join(', ')} and ${s.times.at(-1)}` : s.times.join('');
+    return `daily at ${times}${Array.isArray(s.days) && s.days.length && s.days.length < 7 ? ` on ${s.days.join(',')}` : ''}`;
+  }
   return 'unknown schedule';
 }
 
@@ -2115,12 +2119,15 @@ async function routine(args) {
     const prompt = (await readStdinIfDash(options.prompt, 'routine add --prompt')).trim();
     if (!prompt) throw usageError('--prompt is empty.');
     if (prompt.length > MAX_ROUTINE_PROMPT) throw new CliError(`--prompt is ${prompt.length} characters; at most ${MAX_ROUTINE_PROMPT}.`, 2);
-    if ((options.daily === undefined) === (options.every === undefined)) throw usageError('routine add needs either --daily HH:MM or --every <minutes>.');
+    if ((options.daily === undefined) === (options.every === undefined)) throw usageError('routine add needs either --daily HH:MM[,HH:MM...] or --every <minutes>.');
     let schedule;
     if (options.daily !== undefined) {
-      const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(options.daily);
-      if (!m) throw new CliError(`--daily needs a time as HH:MM, 00:00 to 23:59, in the user's time zone. Got "${options.daily}".`, 2);
-      schedule = { kind: 'daily', time: options.daily };
+      const times = options.daily.split(',').map((t) => t.trim());
+      const wrong = times.find((t) => !/^([01]\d|2[0-3]):([0-5]\d)$/.test(t));
+      if (wrong !== undefined) throw new CliError(`--daily needs times as HH:MM, 00:00 to 23:59, comma-separated, in the user's time zone. Got "${wrong}".`, 2);
+      const unique = [...new Set(times)].sort();
+      if (unique.length > MAX_ROUTINE_TIMES) throw new CliError(`--daily has ${unique.length} times; at most ${MAX_ROUTINE_TIMES}.`, 2);
+      schedule = { kind: 'daily', times: unique };
       if (options.days !== undefined) {
         const days = options.days.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
         const wrong = days.filter((d) => !DAYS.includes(d));
