@@ -717,6 +717,7 @@ export class AccountDeletions {
       // Columns without a foreign key that name a person who acted for a page account that stays: the
       // page account itself is named instead (its entry, its proposal, its tile).
       db.prepare('UPDATE library_versions SET offered_by = (SELECT e.user_id FROM library_entries e WHERE e.id = library_versions.entry_id) WHERE offered_by = ?').run(user);
+      db.prepare('UPDATE gallery_contributions SET made_by = user_id WHERE made_by = ?').run(user);
       db.prepare("UPDATE gallery_proposals SET made_by = COALESCE(user_id, '') WHERE made_by = ?").run(user);
       // Its proposals to the gallery that were never sent go; one that was sent stays as the record of
       // what the gallery got (the idea's name, version, title and hash, the branch, the pull request and

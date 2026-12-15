@@ -589,7 +589,7 @@ describe('step 58: accounts without the builder', () => {
 });
 
 describe('step 59: sharing with everyone only by a proposal', () => {
-  it('a database at 58 loses the record of downloads\' consents and keeps its proposals, none replaced; as a new one is made', async () => {
+  it('a database at 58 keeps the record of downloads\' consents and its proposals, none replaced; as a new one is made', async () => {
     const dataDir = await tempDir('hub-step-59-');
     const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
     db.exec('PRAGMA foreign_keys = ON;');
@@ -603,7 +603,7 @@ describe('step 59: sharing with everyone only by a proposal', () => {
     db.close();
     openHubDb(dataDir).close();
     expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(59);
-    expect(rows(dataDir, "SELECT name FROM sqlite_schema WHERE name LIKE 'gallery_contributions%'")).toEqual([]);
+    expect(rows(dataDir, 'SELECT user_id, name, consent FROM gallery_contributions')).toEqual([{ user_id: 'alice', name: 'tally', consent: '5' }]);
     expect(rows(dataDir, 'SELECT id, state, replaced_by FROM gallery_proposals')).toEqual([{ id: 'gp_abcdefghijkl', state: 'waiting', replaced_by: null }]);
     const fresh = await tempDir('hub-step-59-new-');
     openHubDb(fresh).close();

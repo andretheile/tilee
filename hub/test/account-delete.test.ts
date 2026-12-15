@@ -45,6 +45,7 @@ export const NAMES_NO_ACCOUNT: Record<string, string> = {
   gallery_account: 'the hub\'s own account at the gallery\'s host: its login there and when it was last asked',
   library_starters: 'the build\'s starters, and whether an administrator hid one',
   passkey_server: 'the server\'s own values for passkeys',
+  hub_settings: 'the one row of what administrators set for the server in the page; it names nobody',
   telegram_offset: 'where the bot\'s updates go on',
   provisioners: 'the provisioners\' machines and tokens; the inventory is the provisioner\'s own report of its machine, which names a removed workspace while its volumes wait for their day, replaced by its next report every 5 minutes',
   open_signups: 'HMACs of a client and an address, kept 24 hours to count sign-ups; they name nobody',

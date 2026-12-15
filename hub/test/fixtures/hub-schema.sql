@@ -24,6 +24,9 @@ CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
 -- index chat_uploads_by_user on chat_uploads
 CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
 
+-- index gallery_contributions_by_user on gallery_contributions
+CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
+
 -- index gallery_proposals_by_entry on gallery_proposals
 CREATE INDEX gallery_proposals_by_entry ON gallery_proposals (entry_id);
 
@@ -616,6 +619,19 @@ CREATE TABLE gallery_account (
     asked_at   TEXT,
     checked_at TEXT,
     failure    TEXT
+  ) STRICT;
+
+-- table gallery_contributions on gallery_contributions
+CREATE TABLE gallery_contributions (
+    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    entry_id      TEXT NOT NULL,
+    entry_version INTEGER NOT NULL,
+    name          TEXT NOT NULL,
+    idea_version  INTEGER NOT NULL,
+    consent       TEXT NOT NULL,
+    made_by       TEXT NOT NULL,
+    made_at       TEXT NOT NULL,
+    hash          TEXT NOT NULL
   ) STRICT;
 
 -- table gallery_ideas on gallery_ideas
