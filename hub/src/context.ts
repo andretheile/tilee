@@ -17,7 +17,7 @@ import type { TileChatStore } from './tile-chats.ts';
 import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
 import type { ModelSettings } from './models.ts';
-import type { NowZone } from './now.ts';
+import type { NowLines, NowZone } from './now.ts';
 import type { InvitationHub } from './invitations.ts';
 import type { OnboardingHub } from './onboarding.ts';
 import type { OperatorTexts } from './operator-texts.ts';
@@ -242,6 +242,8 @@ export interface HubContext {
   boards: BoardSource;
   /** The Now zone, as data in both modes. */
   nowZone: NowZone;
+  /** The lines the person's own tiles say for Now. */
+  nowLines: NowLines;
   /** Null in local mode. */
   server: ServerParts | null;
   /** The worker threads of the hub's heavy work beside its main loop. */

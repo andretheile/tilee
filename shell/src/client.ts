@@ -23,6 +23,7 @@ import {
   type ChatCommandResponse,
   type AudienceUpdate,
   type BoardResponse,
+  type NowLineInput,
   type BoardView,
   type AddressStarted,
   type CodeCurrent,
@@ -715,6 +716,11 @@ export interface DataSource {
   subscribePeople?(key: string, listener: (change: PeopleChange) => void): () => void;
   /** Sets or clears a mark for the person looking; the key's marks after it, or a HubError. */
   mark?(key: string, change: MarkChange): Promise<MarkAnswer>;
+  /**
+   * Takes a tile's lines for Now (checked by nowLinesOf). Only the board client has it, and it takes
+   * the lines of the tiles on the person's board alone, their own and those shared with them.
+   */
+  setNowLines?(key: string, lines: readonly NowLineInput[]): void;
 }
 
 /** Asks a widget's query at `url`; the hub's answer, or a HubError with its code. */
@@ -737,6 +743,10 @@ function dataPath(key: string): string {
 }
 
 const EMPTY: DataEntry = { data: null, updatedAt: null, by: null };
+/** A tile's lines for Now go to the hub at most this often. */
+const NOW_LINES_GAP_MS = 2000;
+/** A tile's lines as text to compare, without whether the person dismissed one. */
+const linesJson = (lines: readonly NowLineInput[]) => JSON.stringify(lines.map(({ text, from, until }) => (from === undefined ? { text, until } : { text, from, until })));
 /** Marks within this long of each other are told in one notice. */
 const MARK_NOTICE_GATHER_MS = 10_000;
 const ERROR_REPORTS_PER_WINDOW = 5;
@@ -3042,6 +3052,58 @@ export class BoardClient implements DataSource {
     if (board) this.#set({ board: { ...board, board: { ...board.board, now: board.board.now.filter((e) => e.widget !== widget) } } });
     try {
       await this.#call('DELETE', `/api/now/${encodeURIComponent(widget)}`);
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
+  // --- the tiles' own lines in Now ---------------------------------------------------------
+
+  /** Per tile: the lines last sent (as JSON), when, and what waits to be sent after them. */
+  readonly #nowLines = new Map<string, { sent: string | null; at: number; waiting: readonly NowLineInput[] | null; timer: number | undefined }>();
+
+  /**
+   * A tile's lines for Now, from its frame: of a tile on the person's board, their own or one someone
+   * shares with them (kept for the person alone); lines the hub has already are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
+   * latest wins), so that a tile that says something new at every turn costs the hub little.
+   */
+  setNowLines(key: string, lines: readonly NowLineInput[]): void {
+    const board = this.#state.board;
+    if (!board || !Object.hasOwn(board.widgets, key)) return;
+    let entry = this.#nowLines.get(key);
+    if (!entry) {
+      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key)), at: 0, waiting: null, timer: undefined };
+      this.#nowLines.set(key, entry);
+    }
+    if (entry.timer === undefined && linesJson(lines) === entry.sent) return;
+    entry.waiting = lines;
+    if (entry.timer !== undefined) return;
+    const one = entry;
+    one.timer = window.setTimeout(() => {
+      one.timer = undefined;
+      const next = one.waiting;
+      one.waiting = null;
+      if (!next) return;
+      const json = linesJson(next);
+      if (json === one.sent) return;
+      one.sent = json;
+      one.at = Date.now();
+      void this.#call('PUT', '/api/now-lines', { widget: key, lines: next }).catch(() => {
+        // Not taken (the hub cannot be reached): said again at the tile's next turn.
+        one.sent = null;
+      });
+    }, Math.max(0, one.at + NOW_LINES_GAP_MS - Date.now()));
+  }
+
+  /** Takes a tile's line out of Now until the tile says a line with another text; the board shows it at once. */
+  async dismissNowLine(widget: string, text: string): Promise<void> {
+    const board = this.#state.board;
+    if (board) {
+      const nowLines = board.nowLines.map((line) => (line.widget === widget && line.text === text ? { ...line, dismissed: true as const } : line));
+      this.#set({ board: { ...board, nowLines } });
+    }
+    try {
+      await this.#call('POST', '/api/now-lines/dismiss', { widget, text });
     } finally {
       void this.refreshBoard();
     }

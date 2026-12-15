@@ -30,6 +30,24 @@ A frame at most 100 px high shows one line: the lead figure and what it is about
 
 Keep the forms between, too: drop secondary parts at about 170 and 120 px.
 
+## Now: what is current
+
+Now, above the board, shows short lines that the tiles on a person's board say themselves, each under its tile's name (a shared tile's with its owner's); a press on a line opens the tile. A tile shared with others says its lines on each person's board, for that person alone. A tile with dates says what matters and when: a birthday tomorrow, a paper to renew, a last day to cancel. A list without dates says nothing.
+
+```js
+const day = (y, m, d) => new Date(y, m - 1, d);   // the viewer's local midnight
+board.setNow([
+  { text: 'Maya turns 30 tomorrow', from: day(2026, 12, 16), until: day(2026, 12, 17) },
+  { text: 'Maya turns 30 today', from: day(2026, 12, 17), until: day(2026, 12, 18) },
+]).catch((error) => console.error(error.message));
+```
+
+- At most 3 lines, each one line of plain text of at most 80 characters (no markup, no link); `from` and `until` are a `Date` or an ISO time, `from` left out is "from now on", and `until` is at most 30 days ahead. Cut a long name to fit.
+- The board shows a line while its window is open, also on days nobody opens the tile. So give each line the window in which its text is true: "tomorrow" on the day before, "today" on the day.
+- Call it where the cover is drawn, once the data is known, with all of the tile's lines: a call replaces the earlier ones, and `[]` clears them. The board sends only what changed.
+- It rejects lines that break these rules, with the reason. Where the board takes no lines (a page, a public link) it resolves and nothing happens.
+- The person can dismiss a line; it stays away until the tile says a line with another text.
+
 ## Closing
 
 The board closes the sheet with its close button, Escape and the browser's Back. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.

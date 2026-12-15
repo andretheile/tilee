@@ -6,7 +6,7 @@
 // one entry and writes it back does not take credit for the others.
 
 import type { HubContext } from './context.ts';
-import { NOW_BY, type NowBy, type NowEntry, type NowItem } from './shared/types.ts';
+import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, nowLinesOf, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type PinnedEntry } from './shared/types.ts';
 import type { DataStore } from './store.ts';
 
 interface NowInput {
@@ -99,4 +99,111 @@ export class NowZone {
 export function boardNow(ctx: HubContext, user: string): NowEntry[] {
   const entries = ctx.nowZone.list(user);
   return entries.map(({ widget, reason, until, by }) => (reason ? { widget, reason, until, by } : { widget, until, by }));
+}
+
+/** A tile's line as stored: what it said, and whether the person dismissed it. */
+type StoredLine = NowLineInput & { dismissed?: true };
+
+function isStoredLine(value: unknown): value is StoredLine {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.text === 'string' &&
+    typeof v.until === 'string' &&
+    Number.isFinite(Date.parse(v.until)) &&
+    (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
+    (v.dismissed === undefined || v.dismissed === true)
+  );
+}
+
+const sameLine = (a: NowLineInput, b: NowLineInput) => a.text === b.text && a.from === b.from && a.until === b.until;
+
+/**
+ * The lines the tiles on a person's board say for Now (`board.setNow`), their own and those shared
+ * with them (`@owner/name`), kept in the person's data.sqlite beside the Now zone, per tile: what a
+ * shared tile says on Bob's board is Bob's, and its owner never sees it. A line whose time is over is
+ * dropped when the lines are read; an own tile's lines go with the tile (DataStore.keepOnly), a shared
+ * one's when the share ends or it leaves the board (list); either shows only while it is on the board.
+ */
+export class NowLines {
+  readonly #store: DataStore;
+  readonly #now: () => number;
+
+  constructor(store: DataStore, now: () => number = Date.now) {
+    this.#store = store;
+    this.#now = now;
+  }
+
+  #parse(raw: string): StoredLine[] {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.filter(isStoredLine).slice(0, NOW_LINES_MAX) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * The lines of the tiles named, those whose time is not over, in the tiles' order and each tile's
+   * own. Lines that are over are dropped for good; with `dropOthers`, so are those of other people's
+   * tiles (`@owner/name`) that are not named: the share ended, or the tile left the board.
+   */
+  list(user: string, widgets: readonly string[], dropOthers: boolean): NowLine[] {
+    const stored = this.#store.getNowLines(user);
+    if (stored.size === 0) return [];
+    const now = this.#now();
+    const named = new Set(widgets);
+    for (const [widget, raw] of stored) {
+      if (dropOthers && widget.startsWith('@') && !named.has(widget)) {
+        this.#store.setNowLines(user, widget, null);
+        continue;
+      }
+      const lines = this.#parse(raw);
+      const live = lines.filter((line) => Date.parse(line.until) > now);
+      if (live.length !== lines.length) this.#store.setNowLines(user, widget, live.length > 0 ? JSON.stringify(live) : null);
+    }
+    const out: NowLine[] = [];
+    for (const widget of widgets) {
+      const raw = stored.get(widget);
+      if (raw === undefined) continue;
+      for (const line of this.#parse(raw)) if (Date.parse(line.until) > now) out.push({ widget, ...line });
+    }
+    return out;
+  }
+
+  /**
+   * Replaces a tile's lines with those it says now, once they pass nowLinesOf (a browser's clock may
+   * run up to `graceMs` ahead). A line with a text the person dismissed stays dismissed; one with
+   * another text shows. Returns the lines as kept and whether anything changed, or why they are refused.
+   */
+  set(user: string, widget: string, said: unknown, graceMs: number): { lines: NowLineInput[]; changed: boolean } | { error: string } {
+    const checked = nowLinesOf(said, this.#now(), graceMs);
+    if ('error' in checked) return checked;
+    const raw = this.#store.getNowLines(user).get(widget);
+    const before = raw === undefined ? [] : this.#parse(raw);
+    const dismissed = new Set(before.filter((line) => line.dismissed).map((line) => line.text));
+    const next: StoredLine[] = checked.lines.map((line) => (dismissed.has(line.text) ? { ...line, dismissed: true } : { ...line }));
+    const same = next.length === before.length && next.every((line, i) => sameLine(line, before[i]!) && line.dismissed === before[i]!.dismissed);
+    if (!same) this.#store.setNowLines(user, widget, next.length > 0 ? JSON.stringify(next) : null);
+    return { lines: checked.lines, changed: !same };
+  }
+
+  /** The person dismissed a tile's line with this text. Returns whether there was one to dismiss. */
+  dismiss(user: string, widget: string, text: string): boolean {
+    const raw = this.#store.getNowLines(user).get(widget);
+    if (raw === undefined) return false;
+    const lines = this.#parse(raw);
+    if (!lines.some((line) => line.text === text && !line.dismissed)) return false;
+    this.#store.setNowLines(user, widget, JSON.stringify(lines.map((line) => (line.text === text ? { ...line, dismissed: true as const } : line))));
+    return true;
+  }
+}
+
+/**
+ * The lines of the tiles on the user's board that it shows (`shown`: its own widgets and the shared
+ * ones it may see), as `nowLines` of the board's answer. Read from the working board (`draft`), it
+ * also forgets the lines of shared tiles that are no longer there.
+ */
+export function boardNowLines(ctx: HubContext, user: string, pinned: readonly PinnedEntry[], shown: Readonly<Record<string, unknown>>, draft: boolean): NowLine[] {
+  return ctx.nowLines.list(user, allPinnedWidgets(pinned).filter((widget) => Object.hasOwn(shown, widget)), draft);
 }

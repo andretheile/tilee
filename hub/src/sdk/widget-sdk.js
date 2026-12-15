@@ -661,6 +661,61 @@
     return typeof url === 'string' ? url : null;
   }
 
+  // ------------------------------------------------------------ Now
+  // board.setNow: the tile says what is current, in up to three short lines with a time window, and
+  // the board shows those whose window is open in Now, under the tile's name, for the person looking.
+  // A call replaces the tile's lines; an empty list clears them. The board checks them (count,
+  // length, times) and refuses lines that are not lines; where it takes none (a page, a public link,
+  // a preview) the call resolves all the same.
+  /** @type {Map<number, { resolve: () => void, reject: (error: Error) => void, timer: number }>} */
+  var saying = new Map();
+
+  /** @param {unknown} time */
+  function timeText(time) {
+    return time instanceof Date ? (Number.isNaN(time.getTime()) ? 'Invalid Date' : time.toISOString()) : time;
+  }
+
+  /**
+   * @param {ReadonlyArray<BoardNowLine>} lines
+   * @returns {Promise<void>}
+   */
+  function setNow(lines) {
+    if (!Array.isArray(lines)) return Promise.reject(new TypeError('board.setNow expects a list of { text, from, until }; an empty list clears the lines'));
+    /** @type {Array<Record<string, unknown>>} */
+    var sent = lines.map(function (line) {
+      if (!line || typeof line !== 'object') return /** @type {Record<string, unknown>} */ ({ text: line });
+      /** @type {Record<string, unknown>} */
+      var copy = { text: line.text, until: timeText(line.until) };
+      if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
+      return copy;
+    });
+    return whenInitialized().then(function () {
+      return new Promise(function (resolve, reject) {
+        var id = nextId++;
+        var timer = window.setTimeout(function () {
+          saying.delete(id);
+          reject(new Error('board.setNow: the board did not answer'));
+        }, SET_DATA_TIMEOUT_MS);
+        saying.set(id, { resolve: function () { resolve(); }, reject: reject, timer: timer });
+        post({ type: 'board:now', id: id, lines: sent });
+      });
+    });
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== shell || event.origin !== shellOrigin) return;
+    var message = event.data;
+    if (!message || typeof message !== 'object' || message.type !== 'board:now-result') return;
+    var asked = saying.get(message.id);
+    if (!asked) return;
+    saying.delete(message.id);
+    window.clearTimeout(asked.timer);
+    if (message.ok) return asked.resolve();
+    var refused = /** @type {Error & { code?: string }} */ (new Error('board.setNow: ' + (message.error ? String(message.error) : 'the lines were not taken')));
+    refused.code = typeof message.code === 'string' ? message.code : 'now_failed';
+    asked.reject(refused);
+  });
+
   /** @type {BoardSdk} */
   var board = Object.freeze({
     get name() {
@@ -735,6 +790,7 @@
     clearMarks: function (key) {
       return mark('board.clearMarks', key, { clear: 'all' });
     },
+    setNow: setNow,
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
       if (typeof fn !== 'function') throw new TypeError('board.onTheme expects a function');

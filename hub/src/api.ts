@@ -27,7 +27,7 @@ import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './conte
 import { shellHostGuard } from './hosts.ts';
 import { ownerFull, writeData } from './data-write.ts';
 import { apiError, baseParam } from './http.ts';
-import { boardNow } from './now.ts';
+import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
 import { registerPageRoutes } from './pages-api.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
@@ -267,6 +267,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
+      nowLines: boardNowLines(ctx, user, board.pinned, widgets, view === 'draft'),
       problems: [
         ...snapshot.problems,
         ...references.problems,

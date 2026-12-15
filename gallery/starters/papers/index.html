@@ -169,6 +169,8 @@
   // "expires". From (expires - renewAhead) on it is "renew now"; after "expires" it has expired.
   // A month less a month that lacks the day (31 May - 3 months) takes the earlier date, so
   // "renew now" never comes too late. The tile knows only what was typed in.
+  // Now, above the board, says "Passport (Tom): start renewing now" from the day renewing should
+  // start until the last valid day (board.setNow), for the three papers that run out first.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const KINDS = ['passport', 'id', 'car', 'health', 'card', 'other'];
   const $ = (id) => document.getElementById(id);
@@ -233,6 +235,30 @@
   function save(change) {
     const next = (data) => ({ ...asObject(data), items: change(itemsOf(data)) });
     return board.update(next);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days it is true on: the board shows a line while its window
+  // is open, also on days nobody opens this tile. Plain text of at most 80 characters; a window ends
+  // at most 30 days ahead, and the tile says it again, further on, the next time it is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(rows, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = rows
+      .filter((r) => r.s.state === 'renew' || r.s.state === 'fine')
+      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1) }))
+      .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
+      .filter((line) => line.from < line.until)
+      .slice(0, LINES);
+    board.setNow(lines).catch(() => {});
   }
 
   // ------------------------------------------------------------ showing it
@@ -382,6 +408,7 @@
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
     $('strip').hidden = rows.length === 0;
     if (!$('strip').hidden) drawStrip(rows, day);
+    if (loaded) sayNow(rows, day);
   }
 
   // ------------------------------------------------------------ the form

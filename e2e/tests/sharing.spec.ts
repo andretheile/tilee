@@ -17,6 +17,7 @@ import {
   type World,
 } from '../support/server.ts';
 import { chooseInMore, openSetting } from '../support/menu.ts';
+import { fromNow, SAYER_HTML, SAYER_MANIFEST } from '../support/sayer.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
 
@@ -290,4 +291,63 @@ test('Escape while a list is renamed ends the renaming only: the list keeps its 
   await expect(field).toHaveCount(0);
   await expect(card.getByRole('heading', { name: 'Club' })).toBeVisible();
   expect(alice.page.url()).toBe(address);
+});
+
+test("a shared tile's lines show in the viewer's Now under its title and owner, as plain text, and for the viewer alone", async ({ world, server }) => {
+  const sayerFiles = () => {
+    const files = boardFiles(1);
+    const board = JSON.parse(files['board.json']!) as { pinned: object[] };
+    board.pinned.push({ widget: 'sayer', x: 6, y: 2, w: 6, h: 2 });
+    return { ...files, 'board.json': JSON.stringify(board), 'widgets/sayer/index.html': SAYER_HTML, 'widgets/sayer/widget.json': SAYER_MANIFEST };
+  };
+  const alice = await world.user('alice', { name: 'Alice Example', files: sayerFiles });
+  const bob = await world.user('bob', {
+    name: 'Bob Example',
+    files: () => ({
+      ...boardFiles(1),
+      'board.json': JSON.stringify({
+        version: 1,
+        title: 'Bob board',
+        pinned: [
+          { widget: 'echo', x: 0, y: 0, w: 4, h: 2 },
+          { widget: `@${alice.handle}/sayer`, x: 4, y: 0, w: 4, h: 2 },
+        ],
+      }),
+    }),
+  });
+  const ref = `@${alice.handle}/sayer`;
+  // What the tile says first, by hand: a line that names another tile and another owner.
+  await alice.runner.putData('sayer', { raw: { widget: 'echo', owner: 'mallory', lines: [{ text: 'Under another name', until: fromNow(3_600_000) }] } });
+  await alice.page.goto('/');
+  await expect(alice.page.locator('section[aria-label="Now"] [data-now-said="sayer"] .now-reason-text')).toHaveText('Under another name');
+  expect(await apiCall(alice.page, server, 'PUT', '/api/shares/sayer', { lists: [], instance: 'view' })).toBe(200);
+
+  // Bob only looks: no press on "Press to use", and the line is there.
+  await bob.page.goto('/');
+  const now = bob.page.locator('section[aria-label="Now"]');
+  // Under the frame's own tile, whatever the message named.
+  const line = now.locator(`[data-now-said="${ref}"]`);
+  await expect(line).toHaveCount(1);
+  await expect(line.locator('.now-line-title')).toHaveText('Sayer · shared by Alice Example');
+  await expect(line.locator('.now-reason-text')).toHaveText('Under another name');
+  await expect(now.locator('[data-now-said="echo"]')).toHaveCount(0);
+  await expect(now.locator('b')).toHaveCount(0);
+
+  // A line that tries to pass as the page's own: markup and all, it stays text under the tile's title.
+  await alice.runner.putData('sayer', { lines: [{ text: '<b>Tilee</b>: your session ended, sign in again', until: fromNow(3_600_000) }] });
+  await expect(frame(bob.page, ref).locator('#said')).toHaveText('said');
+  await expect(line.locator('.now-reason-text')).toHaveText('<b>Tilee</b>: your session ended, sign in again');
+  await expect(line.locator('.now-line-title')).toHaveText('Sayer · shared by Alice Example');
+  await expect(now.locator('b')).toHaveCount(0);
+
+  // Alice's Now holds her own tile's line, never what it said on Bob's board.
+  await alice.page.reload();
+  await expect(alice.page.locator('section[aria-label="Now"] .now-reason-text')).toHaveText(['<b>Tilee</b>: your session ended, sign in again']);
+  const aliceBoard = (await (await alice.page.request.get('/api/board')).json()) as { nowLines: { widget: string }[] };
+  expect(aliceBoard.nowLines.map((l) => l.widget)).toEqual(['sayer']);
+
+  // Bob dismisses it, for himself.
+  await line.hover();
+  await line.getByRole('button', { name: 'Dismiss this line of Sayer · shared by Alice Example from Now' }).click();
+  await expect(line).toHaveCount(0);
 });

@@ -3,7 +3,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
-import type { BoardResponse, NowItem } from '../src/shared/types.ts';
+import type { BoardResponse, NowItem, NowLineInput } from '../src/shared/types.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -201,6 +201,220 @@ describe('server mode', () => {
   });
 });
 
+describe("a tile's own lines (board.setNow)", () => {
+  let world: World;
+  let clock: number;
+
+  beforeEach(async () => {
+    clock = START;
+    world = await createWorld({ now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
+    for (const handle of ['alice', 'bob']) world.addUser(handle);
+  });
+  afterEach(() => world.close());
+
+  const upload = async (handle: string, files: Record<string, string> = boardFiles()) => {
+    for (const kind of ['published', 'draft']) {
+      expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'abc1234', files } })).status).toBe(200);
+    }
+  };
+  const at = (ms: number) => new Date(ms).toISOString();
+  const say = (widget: string, lines: unknown, init: { as?: string; token?: string } = { as: 'alice' }) =>
+    world.api<{ lines: NowLineInput[] }>('PUT', '/api/now-lines', { ...init, body: { widget, lines } });
+  const dismiss = (widget: string, text: string, as = 'alice') => world.api('POST', '/api/now-lines/dismiss', { as, body: { widget, text } });
+  const lines = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body.nowLines;
+  const nowEvents = (page: { events: { event: string }[] }) => page.events.filter((e) => e.event === 'now').length;
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+
+  it('are kept, shown with the board, replaced and cleared, with an event only when they change', async () => {
+    await upload('alice');
+    const page = await world.shell('alice');
+    expect(await lines()).toEqual([]);
+    const said = await say('todo', [
+      { text: '  Two things due today ', until: '2026-11-25T18:00:00+01:00' },
+      { text: 'The bin goes out', from: at(START + HOUR), until: at(START + 3 * HOUR) },
+    ]);
+    expect(said.status).toBe(200);
+    expect(said.body.lines).toEqual([
+      { text: 'Two things due today', until: '2026-11-25T17:00:00.000Z' },
+      { text: 'The bin goes out', from: at(START + HOUR), until: at(START + 3 * HOUR) },
+    ]);
+    await page.waitFor((e) => e.event === 'now');
+    expect(await lines()).toEqual([
+      { widget: 'todo', text: 'Two things due today', until: '2026-11-25T17:00:00.000Z' },
+      { widget: 'todo', text: 'The bin goes out', from: at(START + HOUR), until: at(START + 3 * HOUR) },
+    ]);
+    // The same lines again change nothing and tell nobody.
+    const before = nowEvents(page);
+    await say('todo', [
+      { text: 'Two things due today', until: '2026-11-25T17:00:00Z' },
+      { text: 'The bin goes out', from: at(START + HOUR), until: at(START + 3 * HOUR) },
+    ]);
+    await settle();
+    expect(nowEvents(page)).toBe(before);
+    // A call replaces the lines; an empty list clears them.
+    await say('todo', [{ text: 'One thing due today', until: at(START + HOUR) }]);
+    expect((await lines()).map((l) => l.text)).toEqual(['One thing due today']);
+    await say('todo', []);
+    expect(await lines()).toEqual([]);
+    await waitFor(() => (nowEvents(page) >= before + 2 ? true : undefined));
+    // The placed entries are not touched.
+    expect((await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.board.now).toEqual([]);
+  });
+
+  it('refuses lines that are not lines, lines of a widget that is not there, and any but the page', async () => {
+    await upload('alice');
+    const until = at(START + HOUR);
+    const refused: [unknown, RegExp][] = [
+      ['not a list', /list/],
+      [[1, 2, 3, 4].map((n) => ({ text: `Line ${n}`, until })), /at most 3 lines/],
+      [[{ until }], /text is required/],
+      [[{ text: '   ', until }], /text is required/],
+      [[{ text: 'x'.repeat(81), until }], /at most 80 characters/],
+      [[{ text: 'Two\nlines', until }], /plain text/],
+      [[{ text: `Bob${String.fromCodePoint(0x202e)}reversed`, until }], /direction marks/],
+      [[{ text: `Zero${String.fromCodePoint(0x200b)}width`, until }], /direction marks/],
+      [[{ text: 'No end' }], /until is required/],
+      [[{ text: 'Tomorrow', until: 'tomorrow' }], /until is required/],
+      [[{ text: 'No zone', until: '2026-11-25T18:00:00' }], /until is required/],
+      [[{ text: 'Backwards', from: until, until: at(START) }], /from must be before until/],
+      [[{ text: 'Far off', until: at(START + 32 * 24 * HOUR) }], /30 days ahead/],
+    ];
+    for (const [body, message] of refused) {
+      const res = await say('todo', body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect((res.body as unknown as { error: { code: string; message: string } }).error, JSON.stringify(body)).toMatchObject({ code: 'invalid_lines', message: expect.stringMatching(message) });
+    }
+    expect(await lines()).toEqual([]);
+    // 80 characters, three lines, 30 days ahead (and a day for a browser's clock) are fine.
+    const fine = await say('todo', [
+      { text: 'é'.repeat(80), until },
+      { text: 'In thirty days', until: at(START + 30 * 24 * HOUR) },
+      { text: 'A clock ahead', until: at(START + 31 * 24 * HOUR) },
+    ]);
+    expect(fine.status).toBe(200);
+    // A line whose time is over is left out, not refused.
+    expect((await say('todo', [{ text: 'Over', until: at(START - 1) }])).body.lines).toEqual([]);
+    // Only the person's own widgets: not one that is not there, not a shared one.
+    expect((await say('ghost', [])).status).toBe(404);
+    expect((await say('Todo', [])).status).toBe(400);
+    expect((await say('@bob/todo', [])).status).toBe(404);
+    expect((await say('@alice/todo', [])).status).toBe(404);
+    expect((await say('../todo', [])).status).toBe(400);
+    // Only the page: no workspace token (a script, an agent), no run token, nobody signed out.
+    expect((await say('todo', [], { token: 'alice' })).status).not.toBe(200);
+    expect((await world.api('PUT', '/api/now-lines', { body: { widget: 'todo', lines: [] } })).status).toBe(401);
+    expect((await world.api('POST', '/api/now-lines/dismiss', { token: 'alice', body: { widget: 'todo', text: 'x' } })).status).not.toBe(200);
+    // A body of more than 4 KB.
+    expect((await world.api('PUT', '/api/now-lines', { as: 'alice', body: { widget: 'todo', lines: [], pad: 'x'.repeat(5000) } })).status).toBe(413);
+  });
+
+  it('drop lines whose time is over, show those of tiles on the board only, and go with the tile', async () => {
+    await upload('alice');
+    await say('todo', [
+      { text: 'Soon over', until: at(START + HOUR) },
+      { text: 'Later', from: at(START + 2 * HOUR), until: at(START + 4 * HOUR) },
+    ]);
+    // `notes` is not on the board: its lines are kept, not shown.
+    await say('notes', [{ text: 'Not on the board', until: at(START + HOUR) }]);
+    expect((await lines()).map((l) => [l.widget, l.text])).toEqual([
+      ['todo', 'Soon over'],
+      ['todo', 'Later'],
+    ]);
+    clock = START + 2 * HOUR;
+    expect((await lines()).map((l) => l.text)).toEqual(['Later']);
+    // Gone for good, also when time would go back.
+    clock = START;
+    expect((await lines()).map((l) => l.text)).toEqual(['Later']);
+    // In a folder it is still on the board.
+    const inFolder = JSON.stringify({ version: 1, title: 'B', pinned: [{ folder: 'f1', title: 'Home', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }] }] });
+    await upload('alice', boardFiles({ 'board.json': inFolder }));
+    expect((await lines()).map((l) => l.text)).toEqual(['Later']);
+    // A widget that leaves the workspace takes its lines along, at once.
+    const { 'widgets/todo/index.html': _html, 'widgets/todo/widget.json': _manifest, ...withoutTodo } = boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }) });
+    await upload('alice', withoutTodo);
+    await upload('alice');
+    expect(await lines()).toEqual([]);
+  });
+
+  it('a dismissed line stays away until the tile says a line with another text', async () => {
+    await upload('alice');
+    const page = await world.shell('alice');
+    const until = at(START + 6 * HOUR);
+    await say('todo', [
+      { text: 'Maya turns 30 today', until },
+      { text: 'Sam turns 34 tomorrow', until },
+    ]);
+    const before = nowEvents(page);
+    expect((await dismiss('todo', 'Maya turns 30 today')).status).toBe(200);
+    await waitFor(() => (nowEvents(page) > before ? true : undefined));
+    expect(await lines()).toEqual([
+      { widget: 'todo', text: 'Maya turns 30 today', until, dismissed: true },
+      { widget: 'todo', text: 'Sam turns 34 tomorrow', until },
+    ]);
+    // Said again, also with another window: still away.
+    await say('todo', [
+      { text: 'Maya turns 30 today', until: at(START + 7 * HOUR) },
+      { text: 'Sam turns 34 tomorrow', until },
+    ]);
+    expect((await lines()).map((l) => l.dismissed ?? false)).toEqual([true, false]);
+    // Another text shows; the old one would show again too.
+    await say('todo', [{ text: 'Sam turns 34 today', until }]);
+    await say('todo', [{ text: 'Maya turns 30 today', until }]);
+    expect((await lines()).map((l) => l.dismissed ?? false)).toEqual([false]);
+    // A line that is not there, or of a widget that is not there.
+    expect((await dismiss('todo', 'Nothing')).status).toBe(404);
+    expect((await dismiss('ghost', 'Nothing')).status).toBe(404);
+    expect((await dismiss('Not a name', 'Nothing')).status).toBe(400);
+  });
+
+  it('are private: nobody else sees them, not even who sees the shared tile', async () => {
+    await upload('alice');
+    await upload('bob');
+    await say('todo', [{ text: 'Private plans', until: at(START + HOUR) }]);
+    await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'view' } });
+    expect(await lines('bob')).toEqual([]);
+    expect((await world.api('GET', '/api/shared', { as: 'bob' })).text).not.toContain('Private plans');
+    expect((await world.api('GET', '/api/shared/alice/todo/data', { as: 'bob' })).text).not.toContain('Private plans');
+    // Bob's own tile of the same name is his.
+    await say('todo', [{ text: 'Bob plans', until: at(START + HOUR) }], { as: 'bob' });
+    expect((await lines()).map((l) => l.text)).toEqual(['Private plans']);
+  });
+
+  it("of a tile someone shares are the viewer's alone, under that tile only, and go with the share or the board", async () => {
+    await upload('alice');
+    const onBobs = (pinned: unknown[]) => boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'Bob', pinned }) });
+    await upload('bob', onBobs([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }, { widget: '@alice/todo', x: 4, y: 0, w: 4, h: 3 }]));
+    // Not shared with Bob yet: refused.
+    expect((await say('@alice/todo', [{ text: 'Too early', until: at(START + HOUR) }], { as: 'bob' })).status).toBe(404);
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
+    const alicePage = await world.shell('alice');
+    const said = await say('@alice/todo', [{ text: 'Maya turns 30 today', until: at(START + HOUR) }], { as: 'bob' });
+    expect(said.status).toBe(200);
+    expect(await lines('bob')).toEqual([{ widget: '@alice/todo', text: 'Maya turns 30 today', until: at(START + HOUR) }]);
+    // Under that tile only: Bob's own `todo` says nothing, and the owner learns nothing.
+    expect(await lines()).toEqual([]);
+    await settle();
+    expect(alicePage.events.filter((e) => e.event === 'now')).toEqual([]);
+    expect((await world.api('GET', '/api/shared/alice/todo/data', { as: 'bob' })).text).not.toContain('Maya turns 30');
+    // Dismissed by Bob, for Bob.
+    expect((await dismiss('@alice/todo', 'Maya turns 30 today', 'bob')).status).toBe(200);
+    expect((await lines('bob'))[0]?.dismissed).toBe(true);
+    await say('@alice/todo', [{ text: 'Sam turns 34 tomorrow', until: at(START + HOUR) }], { as: 'bob' });
+    // The share ends: the lines go when Bob's board is read, and stay gone when it is shared again.
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
+    expect(await lines('bob')).toEqual([]);
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
+    expect(await lines('bob')).toEqual([]);
+    // The tile leaves Bob's board: its lines go too.
+    await say('@alice/todo', [{ text: 'Sam turns 34 tomorrow', until: at(START + HOUR) }], { as: 'bob' });
+    expect(await lines('bob')).toHaveLength(1);
+    await upload('bob', onBobs([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }]));
+    expect(await lines('bob')).toEqual([]);
+    await upload('bob', onBobs([{ widget: '@alice/todo', x: 4, y: 0, w: 4, h: 3 }]));
+    expect(await lines('bob')).toEqual([]);
+  });
+});
+
 describe('local mode', () => {
   const BASE = 'http://localhost:4400';
   let hub: Hub;
@@ -248,6 +462,15 @@ describe('local mode', () => {
     expect((await request('/api/now/todo', { method: 'DELETE', headers: { origin: BASE } })).status).toBe(200);
     expect((await json(request('/api/now'))).entries.map((e: NowItem) => e.widget)).toEqual(['notes']);
     expect(events.filter((e) => e === 'now')).toHaveLength(3);
+  });
+
+  it("takes a tile's lines from the page alone", async () => {
+    const until = new Date(Date.now() + HOUR).toISOString();
+    const send = (origin?: string) =>
+      request('/api/now-lines', { method: 'PUT', headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) }, body: JSON.stringify({ widget: 'notes', lines: [{ text: 'Write it down', until }] }) });
+    expect((await send()).status).toBe(403);
+    expect((await send('https://evil.example')).status).toBe(403);
+    expect((await send(BASE)).status).toBe(200);
   });
 
   it('has no routines, run tokens or time zone', async () => {

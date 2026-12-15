@@ -70,7 +70,7 @@ Before you build a new widget, and only then (not for a change to a widget, a qu
 { "version": 1, "title": "My widget", "description": "What it shows", "size": { "w": 3, "h": 3 }, "dataVersion": 1 }
 ```
 
-`title` is required. `size` is the default tile size in grid units and is used in the Now zone. When you change the data shape, raise `dataVersion` and rewrite the stored data in the same step. Add `refresh` only with a refresh script (below).
+`title` is required. `size` is the default tile size in grid units. When you change the data shape, raise `dataVersion` and rewrite the stored data in the same step. Add `refresh` only with a refresh script (below).
 
 ## Check your work, and commit
 
@@ -206,7 +206,8 @@ A whole web app of static files, such as a project's build, can be a site: `site
 A short row above the board for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`: it changes without a commit, and the assistant and routines keep it current too.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
-- A widget can be only in the Now zone, only pinned, or both; a Now tile has the `size` from `widget.json`. Change entries others set only when the user asks.
+- A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.
+- A widget with dates says what is current itself, with `board.setNow`: read `manual/cover.md` first.
 
 ## Sharing
 

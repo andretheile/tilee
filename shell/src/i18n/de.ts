@@ -499,6 +499,7 @@ export const de = {
   // --- A tile (Tile) -------------------------------------------------------------------------------
   'Dismiss from Now': 'Aus „Jetzt“ nehmen',
   'Dismiss {title} from Now': '{title} aus „Jetzt“ nehmen',
+  'Dismiss this line of {title} from Now': 'Diese Zeile von {title} aus „Jetzt“ nehmen',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',
   "This tile can't be shown": 'Diese Kachel kann nicht angezeigt werden',
   'There is no tile called "{name}" in the workspace.': 'Im Arbeitsbereich gibt es keine Kachel namens „{name}“.',

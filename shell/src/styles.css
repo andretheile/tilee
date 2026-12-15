@@ -774,6 +774,12 @@ a {
   display: grid;
 }
 
+/* The tiles' lines past the first three. */
+.now-more {
+  margin-top: 8px;
+  font-size: var(--fs-s);
+}
+
 @media (hover: none) {
   .now-line-dismiss {
     display: grid;

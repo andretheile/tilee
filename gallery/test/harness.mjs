@@ -4,7 +4,8 @@
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
-// write, every error a frame reports and every request that tried to leave. It does not check for
+// write, every error a frame reports, the lines each frame says for Now and every request that
+// tried to leave. It does not check for
 // a gesture before a write, as the shell does for someone else's widget: Playwright's
 // own calls into a page count as one. The tests check something stronger: a starter that is only
 // shown writes nothing at all.
@@ -77,7 +78,7 @@ window.fakeShell = (() => {
   const frames = new Map();    // name -> { el, cfg, answered }
   const widgets = new Map();   // widget -> { data, updatedAt, by, version }
   // unanswered: writes taken in whose answer is not posted yet (held ones are not taken in).
-  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [] };
+  const log = { writes: [], errors: [], links: [], refused: 0, stored: 0, unanswered: 0, marks: [], now: [] };
   let hold = false;
   const queue = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -201,6 +202,11 @@ window.fakeShell = (() => {
         break;
       case 'board:open-link':
         log.links.push({ frame: f.cfg.name, url: m.url });
+        break;
+      // The tile's lines for Now, as it sent them (the tests check them as the page does).
+      case 'board:now':
+        log.now.push({ frame: f.cfg.name, lines: clone(m.lines) });
+        later(() => post(f, { type: 'board:now-result', id: m.id, ok: true }));
         break;
     }
   });

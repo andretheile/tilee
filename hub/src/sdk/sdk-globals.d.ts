@@ -55,6 +55,15 @@ interface BoardSdk {
   setMark(key: string, value?: unknown): Promise<readonly BoardMark[]>;
   clearMark(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
   clearMarks(key: string | string[]): Promise<readonly BoardMark[] | Readonly<Record<string, readonly BoardMark[]>>>;
+  /** The tile's lines for Now: at most 3, each shown while its window is open. Replaces the earlier ones. */
+  setNow(lines: readonly BoardNowLine[]): Promise<void>;
+}
+
+/** One line for Now: plain text of at most 80 characters; `from` left out is "from now on". */
+interface BoardNowLine {
+  text: string;
+  from?: string | Date;
+  until: string | Date;
 }
 
 /** What board.query resolves with. */

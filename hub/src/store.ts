@@ -45,7 +45,7 @@ import { secureDelete } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { Database } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
-import { WIDGET_NAME_PATTERN } from './shared/types.ts';
+import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
 
 export interface StoredData {
   /** JSON text as stored. */
@@ -175,6 +175,14 @@ const SCHEMA = `
     entries    TEXT NOT NULL,
     updated_at TEXT NOT NULL
   ) STRICT;
+
+  -- Now: the lines each tile on the user's board said (board.setNow), as JSON, by its name or @owner/name.
+  -- A tile without lines has no row.
+  CREATE TABLE IF NOT EXISTS now_lines (
+    widget     TEXT PRIMARY KEY,
+    lines      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
 `;
 
 /** The columns of each table of SCHEMA. */
@@ -182,6 +190,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   widget_data: ['widget', 'json', 'updated_at', 'by_id', 'size', 'gone_since'],
   query_answers: ['widget', 'query', 'asker', 'key', 'sql_hash', 'answer', 'as_of', 'size'],
   now_zone: ['id', 'entries', 'updated_at'],
+  now_lines: ['widget', 'lines', 'updated_at'],
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -353,6 +362,9 @@ export class DataStore {
       db.prepare('UPDATE widget_data SET gone_since = NULL WHERE widget IN (SELECT value FROM json_each(?)) AND gone_since IS NOT NULL').run(names);
       const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
+      // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
+      // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
+      db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
       db.exec('COMMIT');
       const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
       if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
@@ -471,6 +483,26 @@ export class DataStore {
          ON CONFLICT (id) DO UPDATE SET entries = excluded.entries, updated_at = excluded.updated_at`,
       )
       .run(entries, now);
+  }
+
+  /** Every tile's lines in Now as stored (JSON text), by widget. */
+  getNowLines(user: string): Map<string, string> {
+    const rows = this.#db(user).prepare('SELECT widget, lines FROM now_lines').all() as { widget: string; lines: string }[];
+    return new Map(rows.map((row) => [row.widget, row.lines]));
+  }
+
+  /** Replaces a tile's lines in Now; null takes them away. */
+  setNowLines(user: string, widget: string, lines: string | null): void {
+    if (!WIDGET_REF_PATTERN.test(widget)) assertWidget(widget);
+    const db = this.#db(user);
+    if (lines === null) {
+      db.prepare('DELETE FROM now_lines WHERE widget = ?').run(widget);
+      return;
+    }
+    db.prepare(
+      `INSERT INTO now_lines (widget, lines, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
+    ).run(widget, lines, new Date(this.#now()).toISOString());
   }
 
   /** Whether the user has any stored widget data or Now zone entries. */

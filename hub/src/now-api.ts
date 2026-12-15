@@ -9,14 +9,20 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { apiError, readBody } from './http.ts';
+import { sharedWidget } from './shares.ts';
 import {
+  NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
   NOW_REASON_MAX,
+  parseWidgetRef,
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
   type NowBy,
   type NowResponse,
 } from './shared/types.ts';
+
+/** A browser's clock may run this far ahead of the hub's when a tile counts its 30 days. */
+const LINES_CLOCK_GRACE_MS = 24 * 3600_000;
 
 const nowSchema = z.object({
   entries: z
@@ -77,7 +83,7 @@ function actorOf(c: Context<Env>, ctx: HubContext): NowBy {
 }
 
 export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
-  const { nowZone, bus } = ctx;
+  const { nowZone, nowLines, bus } = ctx;
   const changed = (user: string) => bus.publish(user, { event: 'now', data: {} });
   app.get('/api/now', (c) => c.json({ entries: nowZone.list(c.get('user')) } satisfies NowResponse));
 
@@ -102,6 +108,58 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
       return c.json({ entries: result } satisfies NowResponse);
     },
   );
+
+  // A tile's own lines (board.setNow), passed on by the page that shows the tile: from the person's
+  // own tiles and from those other people share with them, kept for the person alone (the owner of a
+  // shared tile learns nothing of them); only from the page (a session, or the page's origin in local
+  // mode). Nothing changes, and nobody is told, when the lines are the ones the hub has.
+  const notFromPage = (c: Context<Env>): Response | null => {
+    const auth = c.get('auth');
+    if (auth === 'session' || (!ctx.server && c.req.header('origin') === ctx.config.publicOrigin)) return null;
+    return apiError(c, 403, 'page_only', "a tile's lines in Now come from the tile itself, through board.setNow in the page");
+  };
+  const lineWidget = async (c: Context<Env>, widget: string): Promise<string | Response> => {
+    const refused = notFromPage(c);
+    if (refused) return refused;
+    const user = c.get('user');
+    const ref = parseWidgetRef(widget);
+    if (ref) {
+      const shared = ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null;
+      return shared ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
+    }
+    if (!WIDGET_NAME_PATTERN.test(widget)) return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
+    if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
+    return widget;
+  };
+  const small = bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') });
+  const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
+
+  app.put('/api/now-lines', small, async (c) => {
+    const body = await readBody(c, z.object({ widget: widgetField, lines: z.unknown() }));
+    if (body instanceof Response) return body;
+    const widget = await lineWidget(c, body.widget);
+    if (widget instanceof Response) return widget;
+    const user = c.get('user');
+    const result = nowLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
+    if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
+    if (result.changed) changed(user);
+    return c.json({ lines: result.lines });
+  });
+
+  app.post('/api/now-lines/dismiss', small, async (c) => {
+    const refused = notFromPage(c);
+    if (refused) return refused;
+    const body = await readBody(c, z.object({ widget: widgetField, text: z.string({ error: 'text is the line to dismiss' }).max(NOW_LINE_TEXT_MAX * 4) }));
+    if (body instanceof Response) return body;
+    const user = c.get('user');
+    // A line of a tile no longer shared can be dismissed too: the person's own record.
+    if (!WIDGET_NAME_PATTERN.test(body.widget) && !WIDGET_REF_PATTERN.test(body.widget)) {
+      return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
+    }
+    if (!nowLines.dismiss(user, body.widget, body.text)) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
+    changed(user);
+    return c.json({});
+  });
 
   // `:widget` is a name or a reference `@owner/name`, which has a slash, sent as it is or encoded.
   app.delete('/api/now/*', async (c) => {

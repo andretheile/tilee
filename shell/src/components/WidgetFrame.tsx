@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type WidgetDataState } from '@tilee/hub/shared';
+import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type WidgetDataState } from '@tilee/hub/shared';
 import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
@@ -477,6 +477,20 @@ function WidgetDocument({
               });
             },
           );
+          break;
+        }
+        case 'board:now': {
+          // The tile's lines for Now: checked here, taken only where the source takes them (a tile on
+          // the person's board), and answered alike everywhere else. Under this frame's own widget,
+          // whatever the message says. Someone else's tile needs no press for it, unlike a write: the
+          // lines stay with the person looking, so they tell its owner nothing of who looks.
+          const checked = nowLinesOf(message.lines, Date.now());
+          if ('error' in checked) {
+            post({ type: 'board:now-result', id: message.id, ok: false, error: checked.error, code: 'invalid_lines' });
+            break;
+          }
+          source.setNowLines?.(dataKey, checked.lines);
+          post({ type: 'board:now-result', id: message.id, ok: true });
           break;
         }
         case 'board:error':

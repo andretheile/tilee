@@ -500,7 +500,13 @@ export function Board({ board, tokens, client, state }: BoardProps) {
         ) : (
           <>
             {!arrangingPage && (
-              <NowZone entries={now} board={board} state={state} onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})} />
+              <NowZone
+                entries={now}
+                board={board}
+                state={state}
+                onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})}
+                onDismissLine={(widget, text) => void client.dismissNowLine(widget, text).catch(() => {})}
+              />
             )}
             {(layout.length > 0 || arranging) && (
               <PinnedGrid
@@ -670,17 +676,43 @@ function byLabel(by: Exclude<NowBy, 'user'>): string {
   }
 }
 
+/** Of the tiles' own lines, Now shows this many before "Show {n} more". */
+const NOW_TILE_LINES_SHOWN = 3;
+
 /**
  * Now: one line per entry, the tile's name and why it is there ("Countdown · Check the passports"),
- * and who put it there when it was not the person.
- * The line opens the tile's sheet, over its folder for a tile in one; its dismiss shows on hover and
+ * and who put it there when it was not the person; after them the lines the tiles on the board say
+ * (`board.setNow`; someone else's named with its owner) whose window is open, the soonest to end first, three of them and the rest after
+ * "Show {n} more". A tile's line is plain text under the tile's name, never markup or a link.
+ * A line opens the tile's sheet, over its folder for a tile in one; its dismiss shows on hover and
  * on focus, and always on a screen without hover.
  */
-function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEntry[]; board: BoardResponse; state: ClientState; onDismiss: (widget: string) => void }) {
-  const deadlines = entries.map((e) => (e.until ? Date.parse(e.until) : NaN)).filter(Number.isFinite);
+function NowZone({
+  entries,
+  board,
+  state,
+  onDismiss,
+  onDismissLine,
+}: {
+  entries: readonly NowEntry[];
+  board: BoardResponse;
+  state: ClientState;
+  onDismiss: (widget: string) => void;
+  onDismissLine: (widget: string, text: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const said = board.nowLines.filter((line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget));
+  const deadlines = [
+    ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
+    ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
+  ].filter(Number.isFinite);
   const now = useNowUntil(deadlines);
   const visible = entries.filter((e) => !e.until || !(Date.parse(e.until) <= now));
-  if (visible.length === 0) return null;
+  const open = said
+    .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
+    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  if (visible.length === 0 && open.length === 0) return null;
+  const shown = all ? open : open.slice(0, NOW_TILE_LINES_SHOWN);
   // A tile in a folder is named with its folder: "Family · Shopping".
   const titleOf = (name: string) => tileNameOutside(board, name, board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name);
 
@@ -705,7 +737,28 @@ function NowZone({ entries, board, state, onDismiss }: { entries: readonly NowEn
             </li>
           );
         })}
+        {shown.map((line) => {
+          // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
+          const owner = board.widgets[line.widget]?.shared?.owner;
+          const title = owner ? tileNameOutside(board, line.widget, t('{title} · shared by {name}', { title: board.widgets[line.widget]!.manifest.title, name: owner.name })) : titleOf(line.widget);
+          return (
+            <li key={`said:${line.widget}:${line.text}`} className="now-line" data-now-said={line.widget}>
+              <button type="button" className="now-line-open" aria-label={t('Open {title}: {reason}', { title, reason: line.text })} onClick={() => openOnBoard(board.board.pinned, line.widget)}>
+                <strong className="now-line-title">{title}</strong>
+                <span className="now-reason-text">{line.text}</span>
+              </button>
+              <button type="button" className="now-line-dismiss" aria-label={t('Dismiss this line of {title} from Now', { title })} title={t('Dismiss from Now')} onClick={() => onDismissLine(line.widget, line.text)}>
+                <CloseIcon size={12} />
+              </button>
+            </li>
+          );
+        })}
       </ul>
+      {shown.length < open.length && (
+        <button type="button" className="link-button now-more" onClick={() => setAll(true)}>
+          {t('Show {n} more', { n: open.length - shown.length })}
+        </button>
+      )}
     </section>
   );
 }

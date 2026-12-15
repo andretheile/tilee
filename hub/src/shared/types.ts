@@ -174,6 +174,73 @@ export interface NowResponse {
   entries: NowItem[];
 }
 
+/**
+ * A tile's own lines in Now (`board.setNow` in the tile base): what is current, in a short line
+ * with a time window. At most NOW_LINES_MAX per tile, each of at most NOW_LINE_TEXT_MAX characters
+ * of plain text, and neither end more than NOW_LINE_AHEAD_DAYS days ahead. A tile's next call
+ * replaces its lines.
+ */
+export const NOW_LINES_MAX = 3;
+export const NOW_LINE_TEXT_MAX = 80;
+export const NOW_LINE_AHEAD_DAYS = 30;
+const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
+
+/** One line as a tile says it: `from` left out is "from now on". */
+export interface NowLineInput {
+  text: string;
+  from?: string;
+  until: string;
+}
+
+/**
+ * A line of a tile on the person's board, their own or one someone shares with them (`@owner/name`),
+ * in `GET /api/board` as `nowLines`. Kept for the person alone: a shared tile's owner never sees it.
+ */
+export interface NowLine extends NowLineInput {
+  widget: string;
+  /** The person dismissed it; it stays away until the tile says a line with another text. */
+  dismissed?: true;
+}
+
+/**
+ * Characters a line may not hold: control characters, and those that turn the direction of the
+ * text or break it into lines, with which a line could seem to stand under another name.
+ */
+const NOW_LINE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A tile's lines checked and in one form (trimmed text, times as `toISOString`), with the lines
+ * whose time is over left out; or why they are refused, for the tile's author, in English. `now`
+ * is the clock the 30 days count from; `graceMs` allows for a browser's clock that runs ahead.
+ * The page and the hub both check with this.
+ */
+export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: NowLineInput[] } | { error: string } {
+  if (!Array.isArray(value)) return { error: 'lines are a list of { text, from, until }; an empty list clears them' };
+  if (value.length > NOW_LINES_MAX) return { error: `a tile says at most ${NOW_LINES_MAX} lines` };
+  const latest = now + NOW_LINE_AHEAD_MS + graceMs;
+  const lines: NowLineInput[] = [];
+  for (const [index, line] of value.entries()) {
+    const which = `line ${index + 1}`;
+    if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
+    const { text, from, until } = line as Record<string, unknown>;
+    if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
+    const trimmed = text.trim();
+    if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
+    if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: `${which}: text is one line of plain text, without control characters or direction marks` };
+    const time = (raw: unknown): number | null => (typeof raw === 'string' && ISO_TIME.test(raw) && Number.isFinite(Date.parse(raw)) ? Date.parse(raw) : null);
+    const end = time(until);
+    if (end === null) return { error: `${which}: until is required, a date and time such as 2026-12-24T00:00:00Z` };
+    const start = from === undefined ? null : time(from);
+    if (from !== undefined && start === null) return { error: `${which}: from must be a date and time such as 2026-12-23T00:00:00Z, or left out for "from now on"` };
+    if (start !== null && start >= end) return { error: `${which}: from must be before until` };
+    if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
+    if (end <= now) continue;
+    lines.push(start === null ? { text: trimmed, until: new Date(end).toISOString() } : { text: trimmed, from: new Date(start).toISOString(), until: new Date(end).toISOString() });
+  }
+  return { lines };
+}
+
 /** The longest name of a folder (`groupTitle`). */
 export const GROUP_TITLE_MAX = 60;
 
@@ -1177,6 +1244,11 @@ export interface BoardResponse {
   /** Only widgets whose manifest and index.html are valid. Broken widgets appear in `problems`. */
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];
+  /**
+   * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
+   * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
+   */
+  nowLines: NowLine[];
   /** Server mode: the snapshot this answer was built from. */
   view?: BoardView;
   /** Server mode: the draft and the published snapshot differ. */
@@ -3777,7 +3849,9 @@ export type WidgetToShellMessage =
    * `all`, every mark of the key (its owner only). `keys` clears several at once, as one change. Taken
    * only shortly after the person's own press or key while this frame has the keyboard.
    */
-  | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' };
+  | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' }
+  /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
+  | { type: 'board:now'; id: number | string; lines: unknown };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -3825,7 +3899,13 @@ export type ShellToWidgetMessage =
    * `keys` holds each one's; `code` says why not (`no_press`, `too_fast`, `unnamed`, …).
    */
   | { type: 'board:mark-result'; id: number | string; ok: true; marks: TileMark[]; keys?: Record<string, TileMark[]> }
-  | { type: 'board:mark-result'; id: number | string; ok: false; error: string; code: string };
+  | { type: 'board:mark-result'; id: number | string; ok: false; error: string; code: string }
+  /**
+   * The answer to board:now: taken, or left where the board takes no lines (a page, a public link,
+   * a preview); refused only when they are not lines (`invalid_lines`).
+   */
+  | { type: 'board:now-result'; id: number | string; ok: true }
+  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string };
 
 // --- The widget library and the gallery -------------------------------------------------------
 

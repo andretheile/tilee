@@ -5,6 +5,7 @@ import { resolveTheme } from '../../hub/src/shared/theme.ts';
 import { validateTheme } from '../../hub/src/validate.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
 import { noticeOf, openNotices } from '../support/menu.ts';
+import { fromNow, SAYER_HTML } from '../support/sayer.ts';
 
 const pinned = (name: string) => `[data-zone="pinned"][data-widget="${name}"]`;
 const frame = (page: Page, name: string) => page.frameLocator(`${pinned(name)} iframe`);
@@ -202,6 +203,62 @@ test('the Now zone shows captions and hides entries past their until', async ({ 
   await expect(now.locator('[data-now-line="counter"]')).toHaveCount(0, { timeout: 15_000 });
   await expect(now.locator('.now-reason-text')).toHaveText(['Testing the Now zone']);
   await expect(now.locator('.now-by')).toHaveText(['by the builder']);
+});
+
+test('the tiles say what is current in Now: after the placed entries, soonest end first, three before "Show 1 more", dismissed until the text changes', async ({ page, request, hub }) => {
+  // Four tiles that say lines, put on the board for this test alone.
+  const boardFile = path.join(hub.workspace, 'board.json');
+  const original = await fs.readFile(boardFile, 'utf8');
+  const sayers = ['say-a', 'say-b', 'say-c', 'say-d'];
+  for (const name of sayers) {
+    await fs.mkdir(path.join(hub.workspace, 'widgets', name), { recursive: true });
+    await fs.writeFile(path.join(hub.workspace, 'widgets', name, 'index.html'), SAYER_HTML);
+    await fs.writeFile(path.join(hub.workspace, 'widgets', name, 'widget.json'), JSON.stringify({ version: 1, title: `Sayer ${name.slice(4).toUpperCase()}` }));
+  }
+  const board = JSON.parse(original) as { pinned: object[] };
+  board.pinned.push(...sayers.map((widget, i) => ({ widget, x: (i % 3) * 4, y: 8 + Math.floor(i / 3) * 2, w: 4, h: 2 })));
+  try {
+    await fs.writeFile(boardFile, JSON.stringify(board));
+    const hour = 3_600_000;
+    await putData(request, 'say-a', { lines: [{ text: 'Ends last', until: fromNow(4 * hour) }] });
+    await putData(request, 'say-b', { lines: [{ text: 'Ends first', until: fromNow(hour) }, { text: 'Opens in a moment', from: fromNow(10_000), until: fromNow(5 * hour) }] });
+    await putData(request, 'say-c', { lines: [{ text: 'Ends second', until: fromNow(2 * hour) }] });
+    await putData(request, 'say-d', { lines: [{ text: 'Ends third', until: fromNow(3 * hour) }] });
+    const placed = await request.put('/api/now', { data: { entries: [{ widget: 'echo', reason: 'Placed by hand', until: fromNow(hour) }] } });
+    expect(placed.status(), await placed.text()).toBe(200);
+    await page.goto('/');
+    const now = page.locator('section[aria-label="Now"]');
+    for (const name of sayers) await expect(frame(page, name).locator('#said')).toHaveText('said');
+    // The placed entry first, then three of the tiles' lines, the soonest to end first.
+    await expect(now.locator('.now-reason-text')).toHaveText(['Placed by hand', 'Ends first', 'Ends second', 'Ends third']);
+    await expect(now.locator('[data-now-said] .now-line-title')).toHaveText(['Sayer B', 'Sayer C', 'Sayer D']);
+    await now.getByRole('button', { name: 'Show 1 more' }).click();
+    await expect(now.locator('.now-reason-text')).toHaveText(['Placed by hand', 'Ends first', 'Ends second', 'Ends third', 'Ends last']);
+    // A line whose window opens later shows then, without anyone opening its tile.
+    await expect(now.locator('.now-reason-text')).toHaveText(['Placed by hand', 'Ends first', 'Ends second', 'Ends third', 'Ends last', 'Opens in a moment'], { timeout: 15_000 });
+    // A press on a line opens its tile.
+    await now.getByRole('button', { name: 'Open Sayer C: Ends second' }).click();
+    await expect(page).toHaveURL(/\/widget\/say-c$/);
+    await page.goBack();
+    // Dismissed, it stays away while the tile says the same, and comes back with another text.
+    const line = now.locator('[data-now-said="say-c"]');
+    await line.hover();
+    await line.getByRole('button', { name: 'Dismiss this line of Sayer C from Now' }).click();
+    await expect(line).toHaveCount(0);
+    await page.reload();
+    await expect(frame(page, 'say-c').locator('#said')).toHaveText('said');
+    await expect(now.locator('[data-now-said="say-c"]')).toHaveCount(0);
+    await putData(request, 'say-c', { lines: [{ text: 'Something else now', until: fromNow(2 * hour) }] });
+    await expect(now.locator('[data-now-said="say-c"] .now-reason-text')).toHaveText('Something else now');
+    // Lines that are not lines are refused, with the reason, and change nothing.
+    await putData(request, 'say-d', { lines: [{ text: 'x'.repeat(81), until: fromNow(hour) }] });
+    await expect(frame(page, 'say-d').locator('#said')).toHaveText('refused: invalid_lines');
+    await expect(now.locator('[data-now-said="say-d"] .now-reason-text')).toHaveText('Ends third');
+  } finally {
+    await fs.writeFile(boardFile, original);
+    for (const name of sayers) await fs.rm(path.join(hub.workspace, 'widgets', name), { recursive: true, force: true });
+    await request.put('/api/now', { data: { entries: [] } });
+  }
 });
 
 test('a tile opens as a sheet over the board, and its address opens the same sheet', async ({ page, request }) => {

@@ -60,6 +60,10 @@ function parse(data: unknown): WidgetToShellMessage | null {
       if (message.clear !== undefined) return null;
       return { type: 'board:mark', id: message.id, key: message.key, value: message.value === undefined ? true : message.value };
     }
+    // The tile's lines for Now, checked where they are taken (nowLinesOf).
+    case 'board:now':
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      return { type: 'board:now', id: message.id, lines: message.lines };
     default:
       return null;
   }
