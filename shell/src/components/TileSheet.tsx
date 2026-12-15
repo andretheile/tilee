@@ -50,7 +50,9 @@ export function TileSheet({
     return () => {
       // The page under the sheet takes the focus only once the sheet has left the top layer.
       if (dialog?.open) dialog.close();
-      const back = opener?.isConnected ? opener : titleOf(name);
+      // Opened by a press in the tile's frame, the frame had the keyboard: it goes to the tile's title,
+      // never back into a frame by itself (the board would stop the tile for it, focus-guard.ts).
+      const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) ? opener : titleOf(name);
       back?.focus();
     };
   }, [name]);

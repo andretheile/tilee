@@ -608,6 +608,10 @@ test("a press on a free spot of a cover opens the tile at its normal size, also 
   await expect(page).toHaveURL(/\/widget\/plain$/);
   await sheet(page, 'Plain').getByRole('button', { name: 'Close Plain' }).click();
   await expect(sheet(page, 'Plain')).toHaveCount(0);
+  // Closed, the keyboard is at the tile's title, not in its frame, which the board would stop for it.
+  await expect(titleButton(page, 'plain', 'Plain')).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(page.locator(pinned('plain')).getByTestId('frame-stopped')).toHaveCount(0);
   // The pointer says that the free parts open it.
   await expect(cover(page).locator('#view')).toHaveCSS('cursor', 'pointer');
   await expect(cover(page).locator('#quick')).toHaveCSS('cursor', 'auto');
@@ -617,6 +621,13 @@ test("a press on a free spot of a cover opens the tile at its normal size, also 
   await expect(page).toHaveURL(/\/widget\/note$/);
   await expect(sheet(page)).not.toHaveAttribute('data-full');
   await expect(opened(page).locator('#view')).toHaveText('open');
+  // Escape, the pointer elsewhere: the same.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(titleButton(page)).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(page.locator(pinned('note')).getByTestId('frame-stopped')).toHaveCount(0);
 });
 
 test('a tile cannot open itself: its own message counts only right after a press in its frame while the pointer is on it', async ({ world }) => {
