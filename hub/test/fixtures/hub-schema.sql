@@ -1,4 +1,4 @@
--- user_version 55
+-- user_version 56
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -301,6 +301,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
 
+-- index sqlite_autoindex_tile_phone_1 on tile_phone
+
 -- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
 
 -- index sqlite_autoindex_tile_runs_1 on tile_runs
@@ -341,6 +343,12 @@ CREATE INDEX tile_library_names_by_time ON tile_library_names (view, named_at);
 
 -- index tile_library_parts_by_path on tile_library_parts
 CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
+
+-- index tile_phone_by_widget on tile_phone
+CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
+
+-- index tile_phone_due on tile_phone
+CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
 
 -- index widget_origins_by_author on widget_origins
 CREATE INDEX widget_origins_by_author ON widget_origins (author_id);
@@ -1370,6 +1378,19 @@ CREATE TABLE tile_library_views (
     view    TEXT NOT NULL CHECK (view IN ('draft', 'published')),
     digest  TEXT NOT NULL,
     PRIMARY KEY (user_id, view)
+  ) STRICT;
+
+-- table tile_phone on tile_phone
+CREATE TABLE tile_phone (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget  TEXT NOT NULL,
+    since   TEXT NOT NULL,
+    next_at INTEGER,
+    seen    TEXT NOT NULL DEFAULT '[]',
+    day     TEXT NOT NULL DEFAULT '',
+    sent    INTEGER NOT NULL DEFAULT 0,
+    held    TEXT,
+    PRIMARY KEY (user_id, widget)
   ) STRICT;
 
 -- table tile_run_approvals on tile_run_approvals

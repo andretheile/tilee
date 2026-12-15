@@ -496,6 +496,13 @@ export const ShrinkIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** A tile's lines on the phone: a phone. */
+export const PhoneIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5.25 1.75h5.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-5.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1ZM7 12h2" />
+  </Svg>
+);
+
 /** The notices: a bell. */
 export const BellIcon = (p: IconProps) => (
   <Svg {...p}>

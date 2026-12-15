@@ -10,7 +10,8 @@ import path from 'node:path';
 import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { apiCall, expect, test as base } from '../support/server.ts';
+import { tileMenu } from '../support/menu.ts';
+import { apiCall, boardFiles, expect, test as base } from '../support/server.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -86,4 +87,49 @@ test('pairing in Settings, a message from Telegram answered there and shown on t
   await expect(again).toHaveAttribute('data-state', 'unpaired');
   telegram.text(chat, 'Still there?');
   await expect.poll(() => telegram.to(chat).at(-1)?.text ?? '').toContain('this bot answers only people who paired it');
+});
+
+test('a tile’s lines to the phone: the switch in its menu, offered once Telegram is paired, on and off', async ({ world, server, telegram }) => {
+  const files = boardFiles(1);
+  const { page } = await world.user('ph', {
+    name: 'Pia Example',
+    // The calm look, with a tile as a person would have it.
+    files: () => ({ ...files, 'theme.json': JSON.stringify({ version: 1, mode: 'light', style: 'calm' }), 'widgets/echo/widget.json': JSON.stringify({ version: 1, title: 'Sourdough', size: { w: 4, h: 2 } }) }),
+  });
+  await page.goto('/');
+  const tile = page.locator('.tile[data-widget="echo"]');
+  await expect(tile).toBeVisible();
+  // Not paired: no switch.
+  await expect((await tileMenu(tile)).getByRole('menuitemcheckbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  const res = await page.request.post(`${server.url}/api/channels/telegram/pairing`, { headers: { origin: server.url } });
+  expect(res.status()).toBe(201);
+  const chat = 424_242_002;
+  telegram.text(chat, ((await res.json()) as { code: string }).code);
+  await expect.poll(() => telegram.to(chat).map((m) => m.text).join('\n')).toContain('paired with @');
+
+  // Paired: the switch is there, off, right after Share; on, it shows a check, also after a reload.
+  const entry = async () => (await tileMenu(tile)).getByRole('menuitemcheckbox', { name: 'Also send its Today lines to my phone' });
+  await expect(await entry()).toHaveAttribute('aria-checked', 'false');
+  const order = await page.locator('.tile-menu-popover [data-entry]').evaluateAll((els) => els.map((el) => el.getAttribute('data-entry')));
+  expect(order.indexOf('phone')).toBe(order.indexOf('share') + 1);
+  await (await entry()).click();
+  await expect.poll(async () => ((await (await page.request.get(`${server.url}/api/board`)).json()) as { phone?: { on: string[] } }).phone?.on).toEqual(['echo']);
+  await page.reload();
+  await expect(tile).toBeVisible();
+  const on = await entry();
+  await expect(on).toHaveAttribute('aria-checked', 'true');
+  await expect(on.locator('.menu-item-check')).toBeVisible();
+  // A picture for a person to look at, only when PHONE_PICTURE names a file.
+  const picture = process.env.PHONE_PICTURE;
+  if (picture) {
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await entry();
+    await page.screenshot({ path: picture, animations: 'disabled' });
+  }
+  await (await entry()).click();
+  await expect.poll(async () => ((await (await page.request.get(`${server.url}/api/board`)).json()) as { phone?: { on: string[] } }).phone?.on).toEqual([]);
+  expect(await apiCall(page, server, 'PUT', '/api/tile-phone/nothing')).toBe(404);
 });

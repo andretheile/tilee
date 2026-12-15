@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 55', async () => {
-    expect(SCHEMA_VERSION).toBe(55);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 56', async () => {
+    expect(SCHEMA_VERSION).toBe(56);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -476,7 +476,7 @@ describe('step 55: the boards on the hub get folders', () => {
     for (const [id, mode] of [['alice', 'hub'], ['bob', 'own'], ['carol', 'hub']] as const) db.prepare("INSERT INTO users (id, name, password, created_at, workspace_mode) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z', ?)").run(id, `${id} Example`, mode);
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(55);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows<{ user_id: string }>(dataDir, 'SELECT user_id FROM board_folders_due ORDER BY user_id').map((r) => r.user_id)).toEqual(['alice', 'carol']);
     const after = openHubDb(dataDir);
     after.prepare("DELETE FROM users WHERE id = 'carol'").run();
@@ -485,6 +485,36 @@ describe('step 55: the boards on the hub get folders', () => {
     const fresh = await tempDir('hub-step-55-new-');
     openHubDb(fresh).close();
     expect(rows(fresh, 'SELECT * FROM board_folders_due')).toEqual([]);
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 56: a tile\'s lines on the phone', () => {
+  it('a database at 55 with an account comes to 56 with no switch, keeps one per account and tile, and loses them with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-56-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 8));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 55 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(56);
+    expect(rows(dataDir, 'SELECT * FROM tile_phone')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const insert = after.prepare("INSERT INTO tile_phone (user_id, widget, since, next_at) VALUES (?, ?, '2026-12-15T10:00:00Z', ?)");
+    insert.run('alice', 'sourdough', 1);
+    insert.run('bob', '@alice/sourdough', null);
+    expect(() => insert.run('alice', 'sourdough', 2)).toThrow(/UNIQUE|PRIMARY/);
+    expect(after.prepare("SELECT seen, day, sent, held FROM tile_phone WHERE user_id = 'alice'").get()).toEqual({ seen: '[]', day: '', sent: 0, held: null });
+    // The look for what is due uses its index.
+    expect(JSON.stringify(after.prepare('EXPLAIN QUERY PLAN SELECT * FROM tile_phone WHERE next_at IS NOT NULL AND next_at <= 5 ORDER BY next_at').all())).toContain('tile_phone_due');
+    after.prepare("DELETE FROM users WHERE id = 'bob'").run();
+    expect(after.prepare('SELECT user_id FROM tile_phone').all().map((r) => r.user_id)).toEqual(['alice']);
+    after.close();
+    const fresh = await tempDir('hub-step-56-new-');
+    openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
   });

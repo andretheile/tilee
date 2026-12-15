@@ -1311,6 +1311,15 @@ export interface BoardResponse {
   pages?: boolean;
   /** Server mode: there, and true, where the server proposes tiles to the gallery through its account there (compose.gallery.yaml). */
   galleryProposals?: true;
+  /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone (line-tells.ts). */
+  phone?: PhoneState;
+}
+
+/** A tile's lines on the phone: the tiles the person switched on, own (`name`) and shared (`@owner/name`). */
+export interface PhoneState {
+  on: string[];
+  /** Those of which a day's limit held a line back today. */
+  held: string[];
 }
 
 export interface AccountUser {

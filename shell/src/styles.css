@@ -1402,6 +1402,16 @@ a.menu-item {
   outline: none;
 }
 
+/* A switch in a menu: a check at the end while it is on. */
+.menu-item-check {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.menu-item .menu-item-check svg {
+  color: var(--board-fg);
+}
+
 /* What cannot be done now stays in its place, faint; its tooltip says why. */
 .menu-item:disabled {
   cursor: default;

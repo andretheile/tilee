@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, GalleryIcon, HistoryIcon, JobIcon, MoreIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, GalleryIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -22,7 +22,8 @@ import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, GalleryIcon
  * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
  * its steps is open; `onHome`: what of a tile runs at the person's connector, and their yes to it;
  * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onHistory`: the
- * widget's own history, where its push address is too; `places`: where the tile stands, its folder's
+ * widget's own history, where its push address is too; `phone`: the person's switch that sends the
+ * tile's lines in Today to their phone too, while Telegram is paired; `places`: where the tile stands, its folder's
  * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
  * arranged; `arrange`: arranging the page the tile is on, as the board's own menu has it.
  */
@@ -33,6 +34,7 @@ export function TileMenu({
   site,
   onRefresh,
   onShare,
+  phone,
   onJobs,
   connect,
   onSetup,
@@ -49,6 +51,7 @@ export function TileMenu({
   site?: string;
   onRefresh?: TileRefresh;
   onShare?: () => void;
+  phone?: TilePhone;
   onJobs?: (button: HTMLElement) => void;
   connect?: TileRefresh;
   onSetup?: () => void;
@@ -76,6 +79,19 @@ export function TileMenu({
     ...(site ? [{ key: 'site', label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
     ...(onRefresh ? [{ key: 'refresh', label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
     ...(onShare ? [{ key: 'share', label: t('Share'), icon: <ShareIcon size={14} />, dialog: true, run: back(onShare) }] : []),
+    // Beside Share: who else gets what the tile says. A switch, which the menu shows on or off.
+    ...(phone
+      ? [
+          {
+            key: 'phone',
+            label: t('Also send its Today lines to my phone'),
+            icon: <PhoneIcon size={14} />,
+            checked: phone.on,
+            title: t('Each line this tile says in Today comes to your Telegram chat when its time begins.'),
+            run: phone.toggle,
+          },
+        ]
+      : []),
     ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, run: () => button.current && onJobs(button.current) }] : []),
     ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
     ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
@@ -86,7 +102,9 @@ export function TileMenu({
     ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
     ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),
   ];
-  if (entries.length === 0 && notes.length === 0 && !published) return null;
+  // A day's limit held a line of it back: said under its notes.
+  const lines = phone?.on && phone.held ? [...notes, t('Phone: today’s limit is reached. Its further lines today stay on the board.')] : notes;
+  if (entries.length === 0 && lines.length === 0 && !published) return null;
   return (
     <div className="tile-menu" data-open={at ? '' : undefined}>
       <button
@@ -109,7 +127,7 @@ export function TileMenu({
             title={title}
             onClose={close}
             onEscape={() => (close(), button.current?.focus())}
-            notes={notes}
+            notes={lines}
             published={published ?? null}
             entries={entries}
           />,
@@ -127,12 +145,22 @@ export interface TileMenuEntry {
   icon: React.ReactNode;
   /** It opens a dialog. */
   dialog?: boolean;
+  /** A switch: on or off. */
+  checked?: boolean;
   /** It cannot be used now; `title` says why. */
   disabled?: boolean;
   title?: string;
   /** A link, opened in a new tab. */
   href?: string;
   run: () => void;
+}
+
+/** The switch that sends a tile's lines in Today to the person's phone too. */
+export interface TilePhone {
+  on: boolean;
+  /** A day's limit held one of its lines back today. */
+  held: boolean;
+  toggle: () => void;
 }
 
 /** A command of the tile's own that may not be possible now: its words, and why not in `title`. */
@@ -159,7 +187,7 @@ interface PopoverProps {
 function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button', onEscape);
   useOnScreen(ref, at);
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
+  useEffect(() => ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus(), [ref]);
   useEffect(() => {
     window.addEventListener('scroll', onClose, true);
     window.addEventListener('resize', onClose);
@@ -192,7 +220,8 @@ function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, 
           <button
             key={entry.key}
             type="button"
-            role="menuitem"
+            role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={entry.checked}
             className="menu-item"
             data-entry={entry.key}
             aria-haspopup={entry.dialog ? 'dialog' : undefined}
@@ -205,6 +234,11 @@ function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, 
           >
             {entry.icon}
             {entry.label}
+            {entry.checked && (
+              <span className="menu-item-check">
+                <CheckIcon size={14} />
+              </span>
+            )}
           </button>
         ),
       )}

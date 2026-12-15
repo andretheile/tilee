@@ -50,6 +50,7 @@ import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
 import { ModelSettings } from './models.ts';
+import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
 import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
 import { addressKey } from './addresses.ts';
@@ -144,6 +145,8 @@ export interface HubOptions {
   now?: () => number;
   /** How often the hub looks for routines that are due; 0 starts no timer (tests call tick()). */
   routineTickMs?: number;
+  /** How often the hub looks for a tile's lines due on the phone; 0 starts no timer (tests call tick()). */
+  lineTellTickMs?: number;
   /** How long the hub waits for a whole request with a body of JSON (tests shorten it). */
   bodyTimeoutMs?: number;
   /** How long it waits for a whole request that takes a file (tests shorten it). */
@@ -540,6 +543,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
     }),
+    // Made with the context, below.
+    lineTells: null as unknown as LineTells,
     checks: new CheckHub({
       db,
       triggers,
@@ -719,7 +724,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       telegram: config.telegram ?? null,
       mail,
       server: () => parts,
-      publish: (user) => bus.publish(user, { event: 'channels', data: {} }),
+      publish: (user) => {
+        bus.publish(user, { event: 'channels', data: {} });
+        // A tile's menu offers its lines to the phone while Telegram is paired.
+        bus.publish(user, { event: 'board', data: {} });
+      },
       log,
       now: options.now,
       times: options.telegramTimes,
@@ -978,6 +987,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   server?.hubBoards.whenBoardComesToHub((user, move) => boardCameToHub(context, user, move));
   // Accounts being deleted. A hub that stopped in the middle of one goes on from
   // where it was, and an account a restored backup brought back is deleted again.
+  // A tile's lines on the phone, one timer for all accounts.
+  if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
   const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};
@@ -1182,6 +1193,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.connects.close();
       context.server?.chat.close();
       context.server?.routines.close();
+      context.server?.lineTells.close();
       context.server?.queries.close();
       context.server?.jobs.close();
       context.server?.uploads.close();

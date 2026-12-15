@@ -27,6 +27,7 @@ import { errorScope, widgetUrl, workspaceStatus, type HubContext } from './conte
 import { shellHostGuard } from './hosts.ts';
 import { ownerFull, writeData } from './data-write.ts';
 import { apiError, baseParam } from './http.ts';
+import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { boardNow, boardNowLines } from './now.ts';
 import { registerNowRoutes } from './now-api.ts';
 import { registerPageRoutes } from './pages-api.ts';
@@ -53,6 +54,7 @@ import { sessionStream } from './session-streams.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { isPageRoute, serveShell } from './static.ts';
 import {
+  allPinnedWidgets,
   BOARD_VIEWS,
   WIDGET_NAME_PATTERN,
   type BoardResponse,
@@ -284,6 +286,12 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.frameHosts = await boardFrameHosts(ctx, user);
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
+      if (ctx.server.channels.paired(user)) {
+        // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
+        const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
+        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
+        body.phone = ctx.server.lineTells.state(user);
+      }
     }
     return c.json(body);
   });

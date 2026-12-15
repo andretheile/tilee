@@ -1423,6 +1423,27 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   INSERT INTO board_folders_due (user_id) SELECT id FROM users WHERE workspace_mode = 'hub';
   `,
+  // 56: a tile's lines on the phone (line-tells.ts). tile_phone: one row per person and tile they
+  // switched on (`widget` is a name of their own or `@owner/name`), since when; when the hub looks
+  // at the tile's lines next (`next_at`, ms, NULL while nothing is ahead), the lines it handled while
+  // they live (`seen`, a JSON list of { text, from, until }, sent or not), how many it sent on the
+  // person's day `day`, and the day a cap held a line back (`held`). The hub keeps no line here: it
+  // reads them when they are due. It goes with the account (ON DELETE CASCADE).
+  `
+  CREATE TABLE tile_phone (
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget  TEXT NOT NULL,
+    since   TEXT NOT NULL,
+    next_at INTEGER,
+    seen    TEXT NOT NULL DEFAULT '[]',
+    day     TEXT NOT NULL DEFAULT '',
+    sent    INTEGER NOT NULL DEFAULT 0,
+    held    TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
+  CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
+  `,
 ];
 
 /** The schema version this code works with. */

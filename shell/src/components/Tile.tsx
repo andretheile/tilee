@@ -38,7 +38,7 @@ import {
 import { JobStrip, JobsWindow, useHasJobs } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu, type TileMenuEntry } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from './PushAddress.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
@@ -176,10 +176,23 @@ export function Tile(props: TileProps) {
       myName={client.getState().me?.name ?? null}
       folderCover={folderCover}
       places={places}
+      phone={phoneSwitch(board, name, client, info.embed !== undefined || info.site !== undefined)}
       onFull={fuller}
       full={full}
     />
   );
+}
+
+/**
+ * The switch that sends a tile's lines in Today to the person's phone too: on their own board, while
+ * Telegram is paired (the board says which tiles are on), for a tile that can say lines (not an embed
+ * or a site).
+ */
+function phoneSwitch(board: BoardResponse, key: string, client: BoardClient, noLines: boolean): TilePhone | undefined {
+  const phone = board.phone;
+  if (!phone || noLines || (board.view ?? 'draft') !== 'draft') return undefined;
+  const on = phone.on.includes(key);
+  return { on, held: phone.held.includes(key), toggle: () => void client.setPhone(key, !on).catch(() => {}) };
 }
 
 function OwnTile({
@@ -368,6 +381,7 @@ function OwnTile({
                     : undefined
               }
               onShare={onShare ? () => onShare(name) : undefined}
+              phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
               connect={connect ? { label: connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
@@ -580,6 +594,8 @@ interface SharedTileProps {
   folderCover?: FolderCoverOf;
   /** Where it stands on the person's board, in its menu. */
   places?: readonly TileMenuEntry[];
+  /** The person's switch that sends its lines in Today to their phone too. */
+  phone?: TilePhone;
   /** At rest: opens it as large as the window. */
   onFull?: () => void;
   /** In its sheet: its size, as large as the window or not. */
@@ -614,6 +630,7 @@ export function SharedTile({
   viewer = null,
   folderCover,
   places = [],
+  phone,
   onFull,
   full,
   people,
@@ -655,7 +672,7 @@ export function SharedTile({
         folder={folderCover !== undefined}
         onFull={onFull}
         full={full}
-        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} places={places} />}
+        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} phone={phone} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
+import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
@@ -38,6 +39,8 @@ export const TILE_LINES_PER_MINUTE = 30;
 
 /** A tile's own lines (a script's) changed: its owner and everyone it is shared with hear `now`. */
 export function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
+  // Who has it switched on for the phone looks at its lines again.
+  ctx.server?.lineTells.tileSaid(owner, widget);
   ctx.bus.publish(owner, { event: 'now', data: {} });
   for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'now', data: {} });
 }
@@ -111,28 +114,43 @@ function actorOf(c: Context<Env>, ctx: HubContext): NowBy {
   }
 }
 
+/** A tile in Today: its title, and for a shared tile its owner's name. */
+export interface TodayTile {
+  title: string;
+  owner?: string;
+}
+
 /**
  * The lines of the tiles on the user's working board as the user sees them in Today, the hidden ones
  * marked (boardNowLines): their own tiles' and those of the shared tiles the hub shows them, with the
- * owner's name, and nothing else. What a run reads with `bin/board now`; it forgets nothing but
- * lines whose time is over.
+ * owner's name, and nothing else; the tiles on that board, own and shared, by widget; and whether
+ * the board is known (`known`: a snapshot is there). What a run
+ * reads with `bin/board now`, and what the hub sends to the phone (line-tells.ts); it forgets nothing
+ * but lines whose time is over.
  */
-async function todayLines(ctx: HubContext, user: string): Promise<NowRead['lines']> {
-  const { board, widgets } = await ctx.boards.load(user, 'draft');
+export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: NowRead['lines']; tiles: Map<string, TodayTile>; known: boolean }> {
+  const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
   const shown: Record<string, unknown> = { ...widgets };
-  const owners = new Map<string, string>();
+  const tiles = new Map<string, TodayTile>();
   for (const widget of allPinnedWidgets(board.pinned)) {
     const ref = parseWidgetRef(widget);
-    if (!ref || ref.owner === user) continue;
+    if (!ref) {
+      const own = widgets[widget];
+      if (own) tiles.set(widget, { title: own.manifest.title });
+      continue;
+    }
+    if (ref.owner === user) continue;
     const target = await sharedWidget(ctx, user, ref.owner, ref.name);
     if (!target) continue;
     shown[widget] = target;
-    owners.set(widget, target.owner.name);
+    tiles.set(widget, { title: target.manifest.title, owner: target.owner.name });
   }
-  return boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
-    const owner = owners.get(line.widget);
+  const lines = boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
+    const owner = tiles.get(line.widget)?.owner;
     return owner === undefined ? line : { ...line, owner };
   });
+  // Without a snapshot yet the board is empty for now, not without tiles.
+  return { lines, tiles, known: !problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE) };
 }
 
 export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
@@ -140,7 +158,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const changed = (user: string) => bus.publish(user, { event: 'now', data: {} });
   app.get('/api/now', async (c) => {
     const user = c.get('user');
-    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: await todayLines(ctx, user) } satisfies NowRead);
+    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: (await todayOf(ctx, user)).lines } satisfies NowRead);
   });
 
   // The assistant's note at the top of Today (bin/board now note, now remove-note): written by a run
@@ -230,7 +248,10 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const result = nowLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
     if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
-    if (result.changed) changed(user);
+    if (result.changed) {
+      ctx.server?.lineTells.said(user, widget);
+      changed(user);
+    }
     return c.json({ lines: result.lines });
   });
 
@@ -284,6 +305,37 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
     if (result.changed) tileLinesChanged(ctx, user, widget);
     return c.json({ lines: result.lines });
+  });
+
+  // A tile's lines also on the phone (line-tells.ts): the person's own switch, per tile of their board,
+  // own or shared with them; a session's alone (auth.ts: no token or run reaches it), while Telegram
+  // is paired. `:widget` is a name or `@owner/name`, sent as it is or encoded.
+  const phoneWidget = (c: Context<Env>): string | Response => {
+    if (!ctx.server || c.get('auth') !== 'session') return apiError(c, 403, 'session_only', "only the person switches a tile's lines to the phone, on their board");
+    let widget: string;
+    try {
+      widget = decodeURIComponent(c.req.path.slice('/api/tile-phone/'.length));
+    } catch {
+      widget = '';
+    }
+    if (!WIDGET_NAME_PATTERN.test(widget) && !WIDGET_REF_PATTERN.test(widget)) {
+      return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
+    }
+    return widget;
+  };
+  app.put('/api/tile-phone/*', async (c) => {
+    const widget = phoneWidget(c);
+    if (widget instanceof Response) return widget;
+    const outcome = await ctx.server!.lineTells.on(c.get('user'), widget);
+    if (outcome === 'not_paired') return apiError(c, 409, 'not_paired', 'pair a chat with the bot first, in Settings, Messages outside the board');
+    if (outcome === 'not_on_board') return apiError(c, 404, 'unknown_widget', `"${widget}" is not on your board`);
+    return c.json({ on: true });
+  });
+  app.delete('/api/tile-phone/*', (c) => {
+    const widget = phoneWidget(c);
+    if (widget instanceof Response) return widget;
+    ctx.server!.lineTells.off(c.get('user'), widget);
+    return c.json({ on: false });
   });
 
   // `:widget` is a name or a reference `@owner/name`, which has a slash, sent as it is or encoded.

@@ -50,6 +50,9 @@ board.setNow([
 - It rejects lines that break these rules, with the reason. Where the board takes no lines (a page, a public link) it resolves and nothing happens.
 - The person can hide a line; it stays away until the tile says a line with another text.
 - At rest Today shows one line per tile, the one that ends soonest; the others show on a press.
+- The person can have a tile's lines sent to their phone as well, each when its window begins, also with the board closed.
+- So a line meant to be useful on a phone keeps a fixed text with its time ("Fold at 15:49", not a countdown such as "in 12 minutes") and a `from` at the moment it should arrive.
+- No web or mail address in a line: the phone gets no line that has one.
 
 ### From a script
 

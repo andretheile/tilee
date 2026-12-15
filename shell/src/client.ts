@@ -3125,6 +3125,20 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /** A tile's lines in Today also to the person's phone (Telegram), or not; the board shows the switch at once. */
+  async setPhone(widget: string, on: boolean): Promise<void> {
+    const board = this.#state.board;
+    if (board?.phone) {
+      const others = board.phone.on.filter((w) => w !== widget);
+      this.#set({ board: { ...board, phone: { ...board.phone, on: on ? [...others, widget] : others } } });
+    }
+    try {
+      await this.#call(on ? 'PUT' : 'DELETE', `/api/tile-phone/${encodeURIComponent(widget)}`);
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
   // --- routines (server mode) ------------------------------------------------------------
 
   async loadRoutines(): Promise<void> {

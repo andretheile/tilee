@@ -30,6 +30,7 @@ import type { UploadStore } from './uploads.ts';
 import type { TablesAndKeptHub } from './tables-and-kept.ts';
 import type { QueryHub } from './queries.ts';
 import type { UsageStore } from './usage.ts';
+import type { LineTells } from './line-tells.ts';
 import type { RoutineHub } from './routines.ts';
 import { USER_ID_PATTERN, type HubConfig } from './config.ts';
 import type { EmbedIndex } from './embed.ts';
@@ -127,6 +128,8 @@ export interface ServerParts {
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
+  /** A tile's lines on the phone: the switches, and the timer that sends them. */
+  lineTells: LineTells;
   /** The users' background pictures. */
   assets: AssetStore;
   /** Files and pictures handed from a workspace to its person. */
