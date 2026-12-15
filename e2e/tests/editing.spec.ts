@@ -20,9 +20,12 @@ const TODO_HTML = fs.readFileSync(path.join(TEMPLATE_WORKSPACE, 'widgets', 'todo
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:13px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
-/** A counter that changes its data with board.update, and shows who changed it last. */
+/**
+ * A counter that changes its data with board.update, and shows who changed it last. Its readout keeps
+ * a press for itself (data-no-open): the tests press there to act in the tile without opening it.
+ */
 const COUNTER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
-<p>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
+<p data-no-open>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
 <button id="inc" type="button">Add one</button>
 <p id="result">idle</p>
 <script>

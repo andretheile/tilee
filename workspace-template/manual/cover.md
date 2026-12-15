@@ -1,6 +1,6 @@
 # A tile at rest and opened
 
-At rest the board shows each tile as its cover. The tile's title, or a press on a free spot of its cover, opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
+At rest the board shows each tile as its cover. The tile's title, or a press on a free spot of its cover (every tile at rest, marked or not), opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
 
 - `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
 - `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.

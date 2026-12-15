@@ -4,8 +4,8 @@
 // (t-cover, t-detail); a tile without marks shows the same in both. On a phone the sheet is the whole
 // screen, with a back arrow, and the tile's page ends above the dock. With the chat open, the sheet
 // stands left of it from a window of 840 pixels; below that the chat lies over it and its own close
-// button gives the tile back. A press on a free spot of a cover opens the tile too, one on its button
-// or field does not, and only a person's press under the pointer does.
+// button gives the tile back. A press on a free spot of a cover opens the tile too, marked or not, one
+// on its button or field does not, and only a person's press under the pointer does.
 
 import type { Page } from '@playwright/test';
 import { tileMenuEntry } from '../support/menu.ts';
@@ -26,7 +26,7 @@ const MARKED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STY
 </script>
 </body></html>`;
 
-const PLAIN = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p id="all">all of it</p></body></html>`;
+const PLAIN = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body><p id="all">all of it</p><button id="press" type="button">Press</button></body></html>`;
 
 function files(): Record<string, string> {
   return {
@@ -591,16 +591,22 @@ test("every window of the sheet's More menu opens alone over the sheet, and clos
   await openDialogs(page, 1);
 });
 
-test("a press on a free spot of a cover opens the tile at its normal size; one on the cover's button or field, or on a tile without a cover, does not", async ({ world }) => {
+test("a press on a free spot of a cover opens the tile at its normal size, also of a tile without marks; one on the cover's button or field does not", async ({ world }) => {
   const { page } = await board(world, 'sheetpress');
   // The cover's button and field are the tile's own.
   await cover(page).locator('#tick').click();
   await cover(page).locator('#quick').click();
   await page.waitForTimeout(300);
   await expect(sheet(page)).toHaveCount(0);
-  // A tile written without t-cover and t-detail is used in place: its title opens it.
-  await cover(page, 'plain').locator('#all').click();
+  // A tile without t-cover and t-detail, whose cover is the whole tile: its button is its own, a free spot opens it.
+  await cover(page, 'plain').locator('#press').click();
   await page.waitForTimeout(300);
+  await expect(sheet(page, 'Plain')).toHaveCount(0);
+  await expect(cover(page, 'plain').locator('#all')).toHaveCSS('cursor', 'pointer');
+  await cover(page, 'plain').locator('#all').click();
+  await expect(sheet(page, 'Plain')).toBeVisible();
+  await expect(page).toHaveURL(/\/widget\/plain$/);
+  await sheet(page, 'Plain').getByRole('button', { name: 'Close Plain' }).click();
   await expect(sheet(page, 'Plain')).toHaveCount(0);
   // The pointer says that the free parts open it.
   await expect(cover(page).locator('#view')).toHaveCSS('cursor', 'pointer');

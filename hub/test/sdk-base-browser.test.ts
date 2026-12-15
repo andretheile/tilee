@@ -145,11 +145,12 @@ describe('a press on a cover', () => {
     await frame.page().close();
   });
 
-  it('asks nothing of a page without a cover, of an opened tile, or for a press with a modifier or one the page took', async (ctx) => {
+  it('asks it of a page without t-cover or t-detail alike, and nothing of an opened tile or for a press with a modifier or one the page took', async (ctx) => {
     if (!browser) return ctx.skip();
+    // A tile with nothing to hide is a tile at rest all the same.
     const plain = await tile(cover.replace(' class="t-cover"', ''), 'cover');
-    expect(await opened(plain, ['free'])).toEqual([]);
-    expect(await plain.evaluate('document.documentElement.hasAttribute("data-opens")')).toBe(false);
+    expect(await opened(plain, ['free', 'button'])).toEqual(['free']);
+    expect(await computed(plain, [['#free', 'cursor']])).toEqual(['pointer']);
     await plain.page().close();
     // Opened, the cover's own line is not shown: a press on another free spot.
     const open = await tile(cover, 'open');

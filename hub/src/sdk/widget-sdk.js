@@ -114,9 +114,9 @@
   /* The view the board shows the tile in: at rest its cover leaves out what is only for the opened
      tile (t-detail); opened, the tile leaves out what only the cover says (t-cover). */
   :root[data-view='cover'] .t-detail, :root[data-view='open'] .t-cover { display: none !important; }
-  /* A cover that a press opens: the pointer says so over its free parts. */
-  :root[data-opens] body { cursor: pointer; }
-  :root[data-opens] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
+  /* A press on a free spot of the cover opens the tile: the pointer says so there. */
+  :root[data-view='cover'] body { cursor: pointer; }
+  :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
 }`;
 
   /**
@@ -893,7 +893,8 @@
   window.addEventListener('click', onLinkClick, true);
   window.addEventListener('auxclick', onLinkClick, true);
 
-  // A press on a free spot of a cover asks the board to open the tile. A spot is free when it is
+  // A press on a free spot of the tile at rest (its cover view, whether or not the page marks
+  // t-cover or t-detail) asks the board to open the tile. A spot is free when it is
   // nothing to use: no control, nothing marked `data-no-open`, and no element the page's scripts
   // listen to for presses. Those listeners are told by the one place they all go through,
   // addEventListener, which the base sees before the page's scripts run; a listener on the
@@ -916,10 +917,6 @@
           return '[role="' + role + '"]';
         })
         .join(', ');
-    /** Whether the document is written with a cover: one that is not is used in place. */
-    var hasCover = function () {
-      return document.querySelector('.t-cover, .t-detail') !== null;
-    };
     /** @param {Element} element */
     var toUse = function (element) {
       if (element.closest(TO_USE)) return true;
@@ -933,17 +930,12 @@
       if (!event.isTrusted || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       var target = event.target instanceof Element ? event.target : null;
       var selection = window.getSelection();
-      if (!target || toUse(target) || (selection && !selection.isCollapsed) || !hasCover()) return;
+      if (!target || toUse(target) || (selection && !selection.isCollapsed)) return;
       // After the page's own listeners, which may take the press for themselves.
       setTimeout(function () {
         if (!event.defaultPrevented) post({ type: 'board:open' });
       }, 0);
     });
-    var markOpens = function () {
-      if (hasCover()) root.setAttribute('data-opens', '');
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markOpens, { once: true });
-    else markOpens();
   }
 
   // The widget tried to load or contact something the sandbox forbids (for example fetch).
