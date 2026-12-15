@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -60,6 +61,46 @@ describe('the countdown starter', () => {
 });
 
 describe('the countdown starter on a board', () => {
+  it('says in Now a milestone due today and one overdue until it is ticked, and clears them', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('countdown', 'en'), data: starterExample('countdown', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // The passports were due on 24 November: overdue from the day after, for 30 days from today at
+      // most. Travel insurance is due on 11 December. Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: 'Overdue: Check passports are still valid', from: '2026-11-24T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+        { text: 'Due today: Travel insurance', from: '2026-12-10T23:00:00.000Z', until: '2026-12-11T23:00:00.000Z' },
+        { text: 'Overdue: Travel insurance', from: '2026-12-11T23:00:00.000Z', until: '2026-12-26T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Ticked: its line goes at once.
+      await board.frame('w').evaluate(() => document.querySelector('#first .check[data-id="m3"]').click());
+      await until(async () => (await lastSaid()).length === 2, { message: 'the ticked line gone' });
+      assert.deepEqual((await lastSaid()).map((line) => line.text), ['Due today: Travel insurance', 'Overdue: Travel insurance']);
+      // Nothing within 30 days, and nothing without a date: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ title: 'Trip', date: '2027-03-01', milestones: [{ id: 'a', text: 'Visa', date: '2027-01-15', done: false }, { id: 'b', text: 'Pack', done: false }] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { title: 'Umzug', date: '2027-01-30', milestones: [{ id: 'a', text: 'Kartons besorgen', date: '2026-11-27', done: false }] };
+    const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Heute fällig: Kartons besorgen', 'Überfällig: Kartons besorgen']);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('shows days to go, the progress, and the next and overdue milestones (German example)', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('countdown', 'de'), data: starterExample('countdown', 'de', { today: TODAY, now: NOW }), width: 600, height: 460 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');

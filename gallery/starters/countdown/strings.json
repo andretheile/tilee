@@ -39,7 +39,9 @@
     "needDate": "Pick the date.",
     "needMilestone": "Write what needs doing.",
     "couldNotSave": "Could not save: {reason}",
-    "more": "+ {n} more"
+    "more": "+ {n} more",
+    "nowDue": "Due today: {text}",
+    "nowOverdue": "Overdue: {text}"
   },
   "de": {
     "locale": "de-DE",
@@ -81,6 +83,8 @@
     "needDate": "Such das Datum aus.",
     "needMilestone": "Schreib, was zu tun ist.",
     "couldNotSave": "Nicht gespeichert: {reason}",
-    "more": "+ {n} weitere"
+    "more": "+ {n} weitere",
+    "nowDue": "Heute fällig: {text}",
+    "nowOverdue": "Überfällig: {text}"
   }
 }

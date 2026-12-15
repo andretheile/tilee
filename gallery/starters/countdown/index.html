@@ -138,6 +138,8 @@
   // Days to go are calendar days from the viewer's today to "date" (so the night the clocks change
   // counts as one day). Milestones are shown by date, those without one last; the first one not
   // done is the next, and one not done whose date has passed is overdue.
+  // Now, above the board, says "Due today: Travel insurance" on a milestone's day and "Overdue: …"
+  // from the day after, until it is ticked (board.setNow), for the first three not done.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const $ = (id) => document.getElementById(id);
   const FIRST = 3;   // open milestones the cover shows; the opened tile shows them all
@@ -279,6 +281,7 @@
     $('edit').textContent = s.date && daysLeft(s.date, day) >= 0 ? T.change : T.setDate;
     $('add').hidden = !s.date;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (loaded) sayNow(s.date ? s.milestones : [], day);
     if (!s.date) {
       $('list').replaceChildren();
       $('first').replaceChildren();
@@ -323,6 +326,30 @@
     $('more').textContent = fill(T.more, { n: open.length - FIRST });
     $('list').replaceChildren(...list.map((m) => rowFor(m, day, next)));
     if (focusedId) $(focusedIn).querySelector(`.check[data-id="${CSS.escape(focusedId)}"]`)?.focus();
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days it is true on: the board shows a line while its window
+  // is open, also on days nobody opens this tile. Plain text of at most 80 characters, at most 30 days
+  // ahead; an overdue milestone is said again, further on, the next time the tile is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(milestones, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = [];
+    for (const m of ordered(milestones)) {
+      if (m.done || !isDate(m.date)) continue;
+      if (m.date >= day) lines.push({ text: plainLine(fill(T.nowDue, { text: m.text })), from: localDay(m.date), until: localDay(m.date, 1) });
+      lines.push({ text: plainLine(fill(T.nowOverdue, { text: m.text })), from: localDay(m.date, 1), until: latest });
+    }
+    board.setNow(lines.filter((line) => line.from < line.until && line.until <= latest).slice(0, LINES)).catch(() => {});
   }
 
   // ------------------------------------------------------------ the forms
