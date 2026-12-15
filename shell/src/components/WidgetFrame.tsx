@@ -58,16 +58,6 @@ interface FrameProps {
    */
   foreign?: boolean;
   /**
-   * One's own tile on the board: on a touch screen it rests until a tap on it, letting every swipe
-   * and pinch through to the board; the tap makes it the active one, and only then does the frame
-   * take touches (it scrolls, zooms, pans inside). A press elsewhere, or the tile leaving the screen,
-   * puts it back at rest. With a mouse, the keyboard or a screen reader nothing changes (styles.css
-   * shows the layer that takes the touches only where the pointer is coarse and cannot hover; it is
-   * hidden from screen readers and takes no focus). An opened tile does not rest. Fixed for the
-   * frame's life.
-   */
-  restsOnTouch?: boolean;
-  /**
    * A cover that a press on a free spot opens (the tile base's `board:open`): the tile's own opener,
    * the same its title has. Taken only from this frame in its cover view, right after a press in it
    * while the pointer is on it (or a tap just was), and for another account's frame only while it is
@@ -210,31 +200,6 @@ export function useInUse(foreign: boolean, title: string, box: RefObject<HTMLEle
 }
 
 /**
- * Whether one's own resting frame is the active one (see `restsOnTouch`): a tap on its box makes it
- * so; a press anywhere outside the box, or the box leaving the screen, ends it.
- */
-function useTouchActive(rests: boolean, box: RefObject<HTMLElement | null>) {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    const el = box.current;
-    if (!rests || !active || !el) return;
-    const elsewhere = (event: Event) => {
-      if (!(event.target instanceof Node && el.contains(event.target))) setActive(false);
-    };
-    document.addEventListener('pointerdown', elsewhere, true);
-    const seen = new IntersectionObserver(([entry]) => {
-      if (entry && !entry.isIntersecting) setActive(false);
-    });
-    seen.observe(el);
-    return () => {
-      document.removeEventListener('pointerdown', elsewhere, true);
-      seen.disconnect();
-    };
-  }, [rests, active, box]);
-  return { active, activate: () => setActive(true) };
-}
-
-/**
  * One sandboxed widget document. Talks to it only through postMessage, and only with the window
  * of the frame created here. Remounted (with a fresh frame) whenever the widget's revision changes.
  */
@@ -253,7 +218,6 @@ function WidgetDocument({
   onRuntimeError,
   foreign = false,
   people = false,
-  restsOnTouch = false,
   onOpen,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
@@ -261,8 +225,6 @@ function WidgetDocument({
   const box = useRef<HTMLDivElement>(null);
   const [isForeign] = useState(foreign);
   const use = useInUse(isForeign, title, box, ref);
-  const [rests] = useState(restsOnTouch && !foreign);
-  const touch = useTouchActive(rests, box);
   const decideRef = useRef(use.decide);
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
@@ -582,16 +544,6 @@ function WidgetDocument({
       }}
     />
   );
-  if (rests) {
-    // At rest on a touch screen a clear layer lies over the frame (styles.css shows it there only): a
-    // swipe on it moves the board, and a tap on it makes the tile active, which takes the layer away.
-    return (
-      <div ref={box} className="frame-box" data-touch-rest="" data-active={touch.active ? '' : undefined}>
-        {!touch.active && <div className="frame-rest" aria-hidden="true" onClick={touch.activate} />}
-        {frameElement}
-      </div>
-    );
-  }
   if (!isForeign) return frameElement;
   return (
     <div ref={box} className="frame-box" data-in-use={use.open ? '' : undefined}>

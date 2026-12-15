@@ -117,6 +117,11 @@
   /* A press on a free spot of the cover opens the tile: the pointer says so there. */
   :root[data-view='cover'] body { cursor: pointer; }
   :root[data-view='cover'] :is(input, textarea, select, [contenteditable]:not([contenteditable='false']), [data-no-open]) { cursor: auto; }
+  /* The cover does not scroll in its frame, also where its page is longer than the tile: the browser
+     passes a swipe that nothing in the frame can take on to the board, so a finger that starts on a
+     tile scrolls the board. Nothing on the cover keeps a swipe from going on to the board either. */
+  :root[data-view='cover'], :root[data-view='cover'] body { overflow: hidden !important; }
+  :root[data-view='cover'], :root[data-view='cover'] * { overscroll-behavior: auto !important; }
 }`;
 
   /**
