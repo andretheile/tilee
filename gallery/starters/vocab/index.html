@@ -129,6 +129,8 @@
   // today or earlier (or missing). "Knew it" moves it up one box, at most to 5, and makes it due
   // again after that box's interval: 1, 2, 4, 8 or 16 days. "Not yet" puts it back into box 1,
   // due today, so it comes again in the same session after the others.
+  // Now, above the board, says "12 cards due today" on each of the next three days that has cards
+  // due (board.setNow), counted as if nothing were learned before.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const INTERVALS = [1, 2, 4, 8, 16];   // days until a card in box 1 … 5 is due again
   const $ = (id) => document.getElementById(id);
@@ -258,6 +260,21 @@
   $('stop').addEventListener('click', stop);
   $('done').addEventListener('click', stop);
 
+  // ------------------------------------------------------------ Now
+  // Lines for Now, one for each local day, as the count changes each day: the board shows a line
+  // while its window is open, also on days nobody opens this tile. At most three lines.
+  const LINES = 3;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+
+  function sayNow(list, day) {
+    const lines = [];
+    for (let k = 0; k < LINES; k++) {
+      const n = list.filter((c) => isDue(c, addDays(day, k))).length;
+      if (n) lines.push({ text: plural(T.nowDue, n), from: localDay(day, k), until: localDay(day, k + 1) });
+    }
+    board.setNow(lines).catch(() => {});
+  }
+
   // ------------------------------------------------------------ showing it
   function render() {
     const day = today();
@@ -274,6 +291,7 @@
     $('session').hidden = !current;
     $('finished').hidden = !(session && session.finished);
     const due = list.filter((c) => isDue(c, day));
+    if (loaded) sayNow(list, day);
 
     // At rest.
     $('due').textContent = loaded ? String(due.length) : '';

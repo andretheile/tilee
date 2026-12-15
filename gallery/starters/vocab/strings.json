@@ -32,7 +32,8 @@
     "delete": "Delete",
     "deleteSure": "Delete for good?",
     "needBoth": "Fill in both sides.",
-    "couldNotSave": "Could not save: {reason}"
+    "couldNotSave": "Could not save: {reason}",
+    "nowDue": "1 card due today|{n} cards due today"
   },
   "de": {
     "locale": "de-DE",
@@ -67,6 +68,7 @@
     "delete": "Löschen",
     "deleteSure": "Wirklich löschen?",
     "needBoth": "Füll beide Seiten aus.",
-    "couldNotSave": "Nicht gespeichert: {reason}"
+    "couldNotSave": "Nicht gespeichert: {reason}",
+    "nowDue": "Heute 1 Karte fällig|Heute {n} Karten fällig"
   }
 }
