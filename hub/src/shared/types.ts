@@ -169,7 +169,7 @@ export interface NowItem {
   at: string;
 }
 
-/** `GET /api/now`, and the answer to `PUT /api/now` and `DELETE /api/now/:widget`. */
+/** The answer to `PUT /api/now` and `DELETE /api/now/:widget`; `GET /api/now` adds the lines (NowRead). */
 export interface NowResponse {
   entries: NowItem[];
 }
@@ -204,6 +204,14 @@ export interface NowLine extends NowLineInput {
   dismissed?: true;
   /** Said by the tile's script or job, not by its page. */
   script?: true;
+}
+
+/** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
+export interface NowRead extends NowResponse {
+  /** The assistant's note at the top, or null. */
+  note: NowNote | null;
+  /** A shared tile's line carries its owner's name. */
+  lines: Array<NowLine & { owner?: string }>;
 }
 
 /**
@@ -243,6 +251,38 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     lines.push(start === null ? { text: trimmed, until: new Date(end).toISOString() } : { text: trimmed, from: new Date(start).toISOString(), until: new Date(end).toISOString() });
   }
   return { lines };
+}
+
+/**
+ * The assistant's own note at the top of Today: one line of plain text that belongs to no tile, at
+ * most NOW_NOTE_MAX characters (a sentence across a few tiles, in German too, in two lines of a
+ * phone), with an end at most NOW_LINE_AHEAD_DAYS days ahead. One at a time: a new one replaces it.
+ * Only a run of the assistant (a chat's or a routine's) writes it; the person removes it.
+ */
+export const NOW_NOTE_MAX = 120;
+export const NOW_NOTE_BY = ['assistant', 'routine'] as const;
+
+export interface NowNote {
+  text: string;
+  until: string;
+  by: (typeof NOW_NOTE_BY)[number];
+  /** When it was written. */
+  at: string;
+}
+
+/** A note as the assistant writes it, checked and in one form; or why it is refused, in English. */
+export function nowNoteOf(value: unknown, now: number): { text: string; until: string } | { error: string } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { error: 'the note is { text, until }' };
+  const { text, until } = value as Record<string, unknown>;
+  if (typeof text !== 'string' || text.trim() === '') return { error: 'text is required' };
+  const trimmed = text.trim();
+  if (Array.from(trimmed).length > NOW_NOTE_MAX) return { error: `text may have at most ${NOW_NOTE_MAX} characters` };
+  if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: 'text is one line of plain text, without control characters or direction marks' };
+  const end = typeof until === 'string' && ISO_TIME.test(until) && Number.isFinite(Date.parse(until)) ? Date.parse(until) : null;
+  if (end === null) return { error: 'until is required, a date and time such as 2026-12-24T18:00:00Z' };
+  if (end <= now) return { error: 'until has passed already' };
+  if (end > now + NOW_LINE_AHEAD_MS) return { error: `until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead` };
+  return { text: trimmed, until: new Date(end).toISOString() };
 }
 
 /** The longest name of a folder (`groupTitle`). */
@@ -1253,6 +1293,8 @@ export interface BoardResponse {
    * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
    */
   nowLines: NowLine[];
+  /** The assistant's note at the top of Today, until its end, or null. */
+  nowNote: NowNote | null;
   /** Server mode: the snapshot this answer was built from. */
   view?: BoardView;
   /** Server mode: the draft and the published snapshot differ. */

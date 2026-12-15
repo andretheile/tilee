@@ -1,12 +1,13 @@
 // The Now zone as data, in both modes: at most 4 entries per user, each with
-// an end, kept in the user's data.sqlite next to the widget data, so a change needs no commit.
+// an end, kept in the user's data.sqlite next to the widget data, so a change needs no commit; and
+// the assistant's note at the top of Today, kept in the same list as an item of its own shape.
 //
 // `by` and `at` are set here from who made the request, never taken from it. Replacing the list
 // keeps `by` and `at` of every entry that stays as it was, so an agent that reads the list, adds
 // one entry and writes it back does not take credit for the others.
 
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, nowLinesOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type PinnedEntry } from './shared/types.ts';
+import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry } from './shared/types.ts';
 import type { DataStore } from './store.ts';
 
 interface NowInput {
@@ -28,6 +29,25 @@ function isItem(value: unknown): value is NowItem {
   );
 }
 
+/** The note as stored among the entries: `note` for its text, so that it is no entry (isItem). */
+interface StoredNote {
+  note: string;
+  until: string;
+  by: NowNote['by'];
+  at: string;
+}
+
+function isStoredNote(value: unknown): value is StoredNote {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.note === 'string' && typeof v.until === 'string' && Number.isFinite(Date.parse(v.until)) && typeof v.at === 'string' && (NOW_NOTE_BY as readonly unknown[]).includes(v.by);
+}
+
+interface Stored {
+  entries: NowItem[];
+  note: StoredNote | null;
+}
+
 export class NowZone {
   readonly #store: DataStore;
   readonly #now: () => number;
@@ -41,20 +61,27 @@ export class NowZone {
     return new Date(this.#now() + offsetMs).toISOString();
   }
 
-  /** The stored entries, or null when the user never had Now data. */
-  #read(user: string): NowItem[] | null {
+  /** The stored entries and note, or null when the user never had Now data. */
+  #read(user: string): Stored | null {
     const raw = this.#store.getNow(user);
     if (raw === null) return null;
     try {
       const parsed = JSON.parse(raw) as unknown;
-      return Array.isArray(parsed) ? parsed.filter(isItem) : [];
+      return Array.isArray(parsed) ? { entries: parsed.filter(isItem), note: parsed.find(isStoredNote) ?? null } : { entries: [], note: null };
     } catch {
-      return [];
+      return { entries: [], note: null };
     }
   }
 
-  #write(user: string, entries: readonly NowItem[]): void {
-    this.#store.setNow(user, JSON.stringify(entries));
+  #write(user: string, entries: readonly NowItem[], note: StoredNote | null): void {
+    this.#store.setNow(user, JSON.stringify(note ? [...entries, note] : entries));
+  }
+
+  /** The stored note while its end has not come; one whose end passed is dropped for good. */
+  #liveNote(user: string, stored: Stored): StoredNote | null {
+    if (!stored.note || Date.parse(stored.note.until) > this.#now()) return stored.note;
+    this.#write(user, stored.entries, null);
+    return null;
   }
 
   #live(entries: readonly NowItem[]): NowItem[] {
@@ -66,14 +93,15 @@ export class NowZone {
   list(user: string): NowItem[] {
     const stored = this.#read(user);
     if (stored === null) return [];
-    const live = this.#live(stored);
-    if (live.length !== stored.length) this.#write(user, live);
+    const live = this.#live(stored.entries);
+    if (live.length !== stored.entries.length) this.#write(user, live, stored.note);
     return live;
   }
 
   /** Replaces the list. Entries that stay exactly as they were keep who set them, and when. */
   replace(user: string, entries: readonly NowInput[], by: NowBy): NowItem[] {
-    const before = this.#read(user) ?? [];
+    const stored = this.#read(user);
+    const before = stored?.entries ?? [];
     const at = this.#iso();
     const next = this.#live(
       entries.map((entry) => {
@@ -82,16 +110,42 @@ export class NowZone {
         return same ?? { widget: entry.widget, reason: entry.reason, until, by, at };
       }),
     );
-    this.#write(user, next);
+    this.#write(user, next, stored?.note ?? null);
     return next;
   }
 
   /** Removes the entry of one widget. */
   remove(user: string, widget: string): { entries: NowItem[]; removed: boolean } {
-    const before = this.#live(this.#read(user) ?? []);
+    const stored = this.#read(user);
+    const before = this.#live(stored?.entries ?? []);
     const entries = before.filter((e) => e.widget !== widget);
-    this.#write(user, entries);
+    this.#write(user, entries, stored?.note ?? null);
     return { entries, removed: entries.length !== before.length };
+  }
+
+  /** The assistant's note while its end has not come, or null. */
+  note(user: string): NowNote | null {
+    const stored = this.#read(user);
+    const note = stored && this.#liveNote(user, stored);
+    return note ? { text: note.note, until: note.until, by: note.by, at: note.at } : null;
+  }
+
+  /** Writes the note in place of the one before, once it passes nowNoteOf; or says why not. */
+  setNote(user: string, value: unknown, by: NowNote['by']): NowNote | { error: string } {
+    const note = nowNoteOf(value, this.#now());
+    if ('error' in note) return note;
+    const stored = this.#read(user);
+    const at = this.#iso();
+    this.#write(user, stored?.entries ?? [], { note: note.text, until: note.until, by, at });
+    return { ...note, by, at };
+  }
+
+  /** Takes the note away. Returns whether there was one. */
+  removeNote(user: string): boolean {
+    const stored = this.#read(user);
+    if (!stored || !this.#liveNote(user, stored)) return false;
+    this.#write(user, stored.entries, null);
+    return true;
   }
 }
 

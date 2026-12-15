@@ -502,6 +502,8 @@ export const de = {
   // --- A tile (Tile) -------------------------------------------------------------------------------
   'Hide {title} from Today': '{title} aus „Heute“ ausblenden',
   'Hide this line of {title}': 'Diese Zeile von {title} ausblenden',
+  'From the assistant': 'Vom Assistenten',
+  "Hide the assistant's note": 'Notiz des Assistenten ausblenden',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',
   "This tile can't be shown": 'Diese Kachel kann nicht angezeigt werden',
   'There is no tile called "{name}" in the workspace.': 'Im Arbeitsbereich gibt es keine Kachel namens „{name}“.',

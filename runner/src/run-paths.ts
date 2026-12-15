@@ -16,6 +16,7 @@
  *   GET, HEAD, POST /api/routines
  *   PATCH, DELETE   /api/routines/:id
  * An assistant or routine run only:
+ *   PUT, DELETE     /api/now-note                         (bin/board now note, now remove-note)
  *   POST            /api/workspace/runs/:run/suggestion
  *   POST            /api/workspace/runs/:run/tell        (bin/board tell)
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       (bin/board data get/set @owner/name; a chat's only, the hub decides)
@@ -36,6 +37,7 @@ export function runMayAsk(mode: 'builder' | 'assistant', method: string, pathnam
   if (pathname === '/api/db/assistant-grants') return read || (mode === 'builder' && method === 'POST');
   if (pathname === '/api/now') return read || method === 'PUT';
   if (pathname.startsWith('/api/now/')) return method === 'DELETE';
+  if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';

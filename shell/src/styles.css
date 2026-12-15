@@ -757,6 +757,19 @@ a {
   background: var(--hover);
 }
 
+/* The assistant's note: across the row, first, and plain text. */
+.today-note {
+  grid-column: 1 / -1;
+}
+
+.today-note .today-line-open {
+  cursor: default;
+}
+
+.today-note .today-line-open:hover {
+  background: transparent;
+}
+
 .today-line-name {
   overflow: hidden;
   color: var(--board-muted);

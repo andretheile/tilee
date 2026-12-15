@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTokenMay } from '../src/auth.ts';
 import { createHub, type Hub } from '../src/hub.ts';
 import { TILE_LINES_PER_MINUTE } from '../src/now-api.ts';
-import type { BoardResponse, NowItem, NowLineInput } from '../src/shared/types.ts';
+import type { BoardResponse, NowItem, NowLineInput, NowRead } from '../src/shared/types.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -200,6 +200,114 @@ describe('server mode', () => {
     // Bob's own changes are his.
     await putNow([{ widget: 'notes', until: at(START + HOUR) }], { as: 'bob' });
     expect((await getNow()).map((e) => e.widget)).toEqual(['todo']);
+  });
+});
+
+describe("the assistant's note at the top of Today", () => {
+  let world: World;
+  let clock: number;
+
+  beforeEach(async () => {
+    clock = START;
+    world = await createWorld({ now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
+    for (const handle of ['alice', 'bob']) world.addUser(handle);
+    for (const kind of ['published', 'draft']) await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'abc1234', files: boardFiles() } });
+  });
+  afterEach(() => world.close());
+
+  const at = (ms: number) => new Date(ms).toISOString();
+  type Init = { as?: string; token?: string; headers?: Record<string, string> };
+  const write = (init: Init, body: unknown) => world.api('PUT', '/api/now-note', { ...init, body });
+  const remove = (init: Init) => world.api('DELETE', '/api/now-note', init);
+  const shown = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body.nowNote;
+  /** A run of Alice's, by the trigger the runner gets: the assistant's in a chat, or the builder's. */
+  const runOf = async (conversation?: 'builder') => {
+    await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT });
+    await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } });
+    const runner = await world.runner('alice');
+    await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Sum up my day', ...(conversation ? { conversation } : {}) } });
+    const trigger = await runner.waitFor((e) => e.event === 'trigger' && (e.data as any).mode === (conversation ?? 'assistant'));
+    return { headers: { authorization: `Bearer ${(trigger.data as any).runToken as string}` } };
+  };
+
+  it("is written by a run of the assistant alone, replaced by the next, shown with the board and in the read, and ends", async () => {
+    const run = await runOf();
+    const page = await world.shell('alice');
+    expect(await shown()).toBeNull();
+    const first = await write(run, { text: '  A calm day: one birthday, rain from 15:00 ', until: '2026-11-25T20:00:00+01:00' });
+    expect(first.status).toBe(200);
+    const note = { text: 'A calm day: one birthday, rain from 15:00', until: '2026-11-25T19:00:00.000Z', by: 'assistant', at: at(START) };
+    expect(first.body).toEqual({ note });
+    await page.waitFor((e) => e.event === 'now');
+    expect(await shown()).toEqual(note);
+    expect((await world.api<NowRead>('GET', '/api/now', run)).body.note).toEqual(note);
+    // Beside the placed entries: neither takes the other away.
+    expect((await world.api('PUT', '/api/now', { as: 'alice', body: { entries: [{ widget: 'todo', reason: 'Due', until: at(START + HOUR) }] } })).status).toBe(200);
+    expect(await shown()).toEqual(note);
+    clock += 1000;
+    const next = { text: 'The parcel has not moved since Monday', until: at(START + 2 * HOUR) };
+    expect((await write(run, next)).status).toBe(200);
+    expect(await shown()).toEqual({ ...next, by: 'assistant', at: at(START + 1000) });
+    expect((await world.api<NowRead>('GET', '/api/now', { as: 'alice' })).body.entries.map((e) => e.widget)).toEqual(['todo']);
+    // Its end comes: gone, the entry stays.
+    clock = START + 2 * HOUR;
+    expect(await shown()).toBeNull();
+    expect((await world.api<NowRead>('GET', '/api/now', { as: 'alice' })).body).toMatchObject({ note: null });
+    // The run takes its own away.
+    expect((await write(run, { text: 'Again', until: at(START + 3 * HOUR) })).status).toBe(200);
+    expect((await remove(run)).status).toBe(200);
+    expect(await shown()).toBeNull();
+    expect((await remove(run)).body).toMatchObject({ error: { code: 'no_note' } });
+  });
+
+  it('refuses a note that is not one line of plain text of at most 120 characters with an end within 30 days', async () => {
+    const run = await runOf();
+    const until = at(START + HOUR);
+    const refused: [unknown, RegExp][] = [
+      [{ until }, /text is required/],
+      [{ text: '   ', until }, /text is required/],
+      [{ text: 'x'.repeat(121), until }, /at most 120 characters/],
+      [{ text: 'Calm day\nRain at 15:00', until }, /plain text/],
+      [{ text: `Calm${String.fromCodePoint(0x202e)}yad`, until }, /direction marks/],
+      [{ text: `Calm${String.fromCodePoint(0x200b)}day`, until }, /direction marks/],
+      [{ text: 'No end' }, /until is required/],
+      [{ text: 'Local time', until: '2026-11-25T18:00:00' }, /until is required/],
+      [{ text: 'Over', until: at(START - 1000) }, /passed already/],
+      [{ text: 'Far off', until: at(START + 31 * 24 * HOUR) }, /30 days ahead/],
+      [['A calm day'], /\{ text, until \}/],
+    ];
+    for (const [body, message] of refused) {
+      const res = await write(run, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.body.error, JSON.stringify(body)).toMatchObject({ code: 'invalid_note', message: expect.stringMatching(message) });
+    }
+    expect((await write(run, { text: 'x'.repeat(120), until: at(START + 30 * 24 * HOUR) })).status).toBe(200);
+    expect((await world.api('PUT', '/api/now-note', { ...run, body: { text: 'x', until, pad: 'x'.repeat(5000) } })).status).toBe(413);
+  });
+
+  it("is not written by the builder, a script or job, the page or another person; the person hides it", async () => {
+    const until = at(START + HOUR);
+    const builder = await runOf('builder');
+    expect((await write(builder, { text: 'From the builder', until })).body).toMatchObject({ error: { code: 'token_not_allowed' } });
+    // The workspace token: a refresh or connect script or a job (and the runner).
+    expect((await write({ token: 'alice' }, { text: 'From a script', until })).body).toMatchObject({ error: { code: 'assistant_only' } });
+    expect((await remove({ token: 'alice' })).body).toMatchObject({ error: { code: 'assistant_only' } });
+    // The page: the person does not write one, and a tile's page speaks with the person's session.
+    expect((await write({ as: 'alice' }, { text: 'From the page', until })).body).toMatchObject({ error: { code: 'assistant_only' } });
+    expect((await write({}, { text: 'Signed out', until })).status).toBe(401);
+    for (const kind of ['builder', 'assistant', 'routine'] as const) expect(runTokenMay(kind, 'PUT', '/api/now-note'), kind).toBe(kind !== 'builder');
+    expect(await shown()).toBeNull();
+
+    const run = await runOf();
+    expect((await write(run, { text: "Alice's day", until })).status).toBe(200);
+    // Bob sees nothing of it, and his session neither writes nor removes Alice's.
+    expect(await shown('bob')).toBeNull();
+    expect((await world.api<NowRead>('GET', '/api/now', { as: 'bob' })).body.note).toBeNull();
+    expect((await remove({ as: 'bob' })).body).toMatchObject({ error: { code: 'no_note' } });
+    expect(await shown()).toMatchObject({ text: "Alice's day" });
+    // Alice hides it on the page.
+    expect((await remove({ as: 'alice' })).status).toBe(200);
+    expect(await shown()).toBeNull();
   });
 });
 
@@ -572,6 +680,63 @@ describe("a tile's lines from its script or job (bin/board now say)", () => {
     expect((await lines()).map((l) => l.text)).toEqual(['Rain until 18:00']);
   });
 
+  it("are read by a run as the person sees them in Today (GET /api/now, bin/board now), and a run says or hides none", async () => {
+    await upload('alice');
+    const tile = (widget: string, x: number) => ({ widget, x, y: 0, w: 4, h: 3 });
+    await upload('bob', onBobs([tile('todo', 0), tile('@alice/todo', 4), tile('@alice/notes', 8)]));
+    const read = async (init: { as?: string; headers?: Record<string, string> }) => (await world.api<NowRead>('GET', '/api/now', init)).body;
+    // An empty board says nothing.
+    expect(await read({ as: 'bob' })).toEqual({ entries: [], note: null, lines: [] });
+    const rain = { text: 'Rain from 15:00', until: at(START + 5 * HOUR) };
+    const dentist = { text: 'Dentist tomorrow 10:00', from: at(START + 21 * HOUR), until: at(START + 23 * HOUR) };
+    await scriptSays('todo', [rain, dentist]);
+    // Alice's page line of her todo is hers alone; her notes is not shared, and not on her board.
+    await pageSays('todo', [{ text: 'Two things due today', until: at(START + 6 * HOUR) }]);
+    await scriptSays('notes', [{ text: 'For Alice', until: at(START + HOUR) }]);
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
+    // Bob's own todo says a line he hid; his notes, not on his board, says one too.
+    await scriptSays('todo', [{ text: 'Bob waters the plants', until: at(START + HOUR) }], 'bob');
+    await scriptSays('notes', [{ text: 'Not on the board', until: at(START + HOUR) }], 'bob');
+    expect((await dismiss('todo', 'Bob waters the plants', 'bob')).status).toBe(200);
+    expect((await world.api('PUT', '/api/now', { as: 'bob', body: { entries: [{ widget: '@alice/todo', reason: 'Take the umbrella', until: at(START + 3 * HOUR) }] } })).status).toBe(200);
+
+    // An assistant's run of Bob's.
+    await world.api('PUT', '/api/workspace/agents', { token: 'bob', body: REPORT });
+    await world.api('PUT', '/api/agents/active', { as: 'bob', body: { agent: 'claude' } });
+    const runner = await world.runner('bob');
+    await world.api('POST', '/api/chat/messages', { as: 'bob', body: { text: 'Sum up my day' } });
+    const trigger = await runner.waitFor((e) => e.event === 'trigger' && (e.data as any).mode === 'assistant');
+    const run = { headers: { authorization: `Bearer ${(trigger.data as any).runToken as string}` } };
+    const owner = 'Alice Example';
+    const seen = [
+      { widget: 'todo', text: 'Bob waters the plants', until: at(START + HOUR), dismissed: true, script: true },
+      { widget: '@alice/todo', ...rain, script: true, owner },
+      { widget: '@alice/todo', ...dentist, script: true, owner },
+    ];
+    const today = await read(run);
+    expect(today.entries.map((e) => [e.widget, e.reason, e.by])).toEqual([['@alice/todo', 'Take the umbrella', 'user']]);
+    expect(today.lines).toEqual(seen);
+    // Exactly what his board shows him, with the owner's name.
+    expect((await lines('bob')).map((l) => ({ ...l, ...(l.widget.startsWith('@') ? { owner } : {}) }))).toEqual(seen);
+    // Alice reads her own: her page's line beside the script's, nothing of Bob's.
+    expect((await read({ as: 'alice' })).lines.map((l) => [l.widget, l.text, l.owner])).toEqual([
+      ['todo', 'Two things due today', undefined],
+      ['todo', 'Rain from 15:00', undefined],
+      ['todo', 'Dentist tomorrow 10:00', undefined],
+    ]);
+
+    // A run says no tile's lines, and hides none: not the page's, not a script's.
+    const body = { widget: 'todo', lines: [] };
+    expect((await world.api('PUT', '/api/now-lines', { ...run, body })).status).toBe(403);
+    expect((await world.api('POST', '/api/now-lines/dismiss', { ...run, body: { widget: '@alice/todo', text: rain.text } })).status).toBe(403);
+    expect((await world.api('PUT', '/api/tile-lines/todo', { ...run, body: { lines: [] } })).body).toMatchObject({ error: { code: 'token_not_allowed' } });
+    expect((await read(run)).lines).toEqual(seen);
+
+    // The share ends: Alice's lines are gone from what Bob's run reads.
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
+    expect((await read(run)).lines).toEqual([seen[0]]);
+  });
+
   it('go with the tile, and when its refresh fails', async () => {
     await upload('alice');
     const page = await world.shell('alice');
@@ -663,6 +828,10 @@ describe('local mode', () => {
       request('/api/tile-lines/notes', { method: 'PUT', headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) }, body: JSON.stringify({ lines: [{ text: 'Write it down', until }] }) });
     expect((await send('https://evil.example')).status).toBe(403);
     expect((await send()).status).toBe(200);
+    // The agent in the folder reads them as the page shows them.
+    const today = (await json(request('/api/now'))).lines;
+    expect(today).toEqual(((await json(request('/api/board'))) as BoardResponse).nowLines);
+    expect(today.map((l: NowRead['lines'][number]) => l.text)).toEqual(['Write it down']);
     expect((await json(request('/api/tile-lines/ghost', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines: [] }) }))).error.code).toBe('unknown_widget');
   });
 

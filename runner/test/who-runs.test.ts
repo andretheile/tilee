@@ -91,6 +91,8 @@ describe('who is asking', () => {
     expect(scriptMay('weather', 'PUT', '/api/data/todo')).toBe(false);
     expect(scriptMay('weather', 'DELETE', '/api/data/weather')).toBe(false);
     expect(scriptMay('weather', 'PUT', '/api/now')).toBe(false);
+    // Nor what the other tiles say in Today, which GET /api/now gives a run.
+    expect(scriptMay('weather', 'GET', '/api/now')).toBe(false);
     expect(scriptMay('weather', 'GET', '/api/workspace/secrets')).toBe(false);
     expect(scriptMay('weather', 'GET', '/api/data/weather/x')).toBe(false);
     // Its own tile's lines, and only by replacing them: not another tile's, not the page's, not the placed zone.

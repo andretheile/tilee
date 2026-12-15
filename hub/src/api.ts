@@ -268,6 +268,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       theme: snapshot.theme,
       widgets,
       nowLines: boardNowLines(ctx, user, board.pinned, widgets, view === 'draft'),
+      nowNote: ctx.nowZone.note(user),
       problems: [
         ...snapshot.problems,
         ...references.problems,

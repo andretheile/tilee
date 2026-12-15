@@ -3061,6 +3061,17 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /** Takes the assistant's note out of Today; the board shows it at once, and the hub confirms. */
+  async removeNowNote(): Promise<void> {
+    const board = this.#state.board;
+    if (board) this.#set({ board: { ...board, nowNote: null } });
+    try {
+      await this.#call('DELETE', '/api/now-note');
+    } finally {
+      void this.refreshBoard();
+    }
+  }
+
   // --- the tiles' own lines in Now ---------------------------------------------------------
 
   /** Per tile: the lines last sent (as JSON), when, and what waits to be sent after them. */

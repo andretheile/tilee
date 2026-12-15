@@ -11,8 +11,10 @@ import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
 import { apiError, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
+import { boardNowLines } from './now.ts';
 import { audienceViewers, sharedWidget } from './shares.ts';
 import {
+  allPinnedWidgets,
   NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
   NOW_REASON_MAX,
@@ -21,6 +23,8 @@ import {
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
   type NowBy,
+  type NowNote,
+  type NowRead,
   type NowResponse,
 } from './shared/types.ts';
 
@@ -107,10 +111,69 @@ function actorOf(c: Context<Env>, ctx: HubContext): NowBy {
   }
 }
 
+/**
+ * The lines of the tiles on the user's working board as the user sees them in Today, the hidden ones
+ * marked (boardNowLines): their own tiles' and those of the shared tiles the hub shows them, with the
+ * owner's name, and nothing else. What a run reads with `bin/board now`; it forgets nothing but
+ * lines whose time is over.
+ */
+async function todayLines(ctx: HubContext, user: string): Promise<NowRead['lines']> {
+  const { board, widgets } = await ctx.boards.load(user, 'draft');
+  const shown: Record<string, unknown> = { ...widgets };
+  const owners = new Map<string, string>();
+  for (const widget of allPinnedWidgets(board.pinned)) {
+    const ref = parseWidgetRef(widget);
+    if (!ref || ref.owner === user) continue;
+    const target = await sharedWidget(ctx, user, ref.owner, ref.name);
+    if (!target) continue;
+    shown[widget] = target;
+    owners.set(widget, target.owner.name);
+  }
+  return boardNowLines(ctx, user, board.pinned, shown, false).map((line) => {
+    const owner = owners.get(line.widget);
+    return owner === undefined ? line : { ...line, owner };
+  });
+}
+
 export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { nowZone, nowLines, bus } = ctx;
   const changed = (user: string) => bus.publish(user, { event: 'now', data: {} });
-  app.get('/api/now', (c) => c.json({ entries: nowZone.list(c.get('user')) } satisfies NowResponse));
+  app.get('/api/now', async (c) => {
+    const user = c.get('user');
+    return c.json({ entries: nowZone.list(user), note: nowZone.note(user), lines: await todayLines(ctx, user) } satisfies NowRead);
+  });
+
+  // The assistant's note at the top of Today (bin/board now note, now remove-note): written by a run
+  // of the assistant alone, a chat's or a routine's; taken away by that run or by the person.
+  const assistantRun = (c: Context<Env>): NowNote['by'] | null => {
+    const run = c.get('run');
+    if (c.get('auth') !== 'run' || !run || run.mode === 'builder') return null;
+    return run.origin === 'routine' ? 'routine' : 'assistant';
+  };
+  app.put(
+    '/api/now-note',
+    bodyLimit({ maxSize: 4 * 1024, onError: (c) => apiError(c, 413, 'payload_too_large', 'the body may have at most 4 KB') }),
+    async (c) => {
+      const by = assistantRun(c);
+      if (!by) return apiError(c, 403, 'assistant_only', "the note at the top of Today is the assistant's: a run of the assistant writes it (bin/board now note)");
+      const body = await readBody(c, z.unknown());
+      if (body instanceof Response) return body;
+      const user = c.get('user');
+      const note = nowZone.setNote(user, body, by);
+      if ('error' in note) return apiError(c, 400, 'invalid_note', note.error);
+      changed(user);
+      return c.json({ note });
+    },
+  );
+  app.delete('/api/now-note', (c) => {
+    const auth = c.get('auth');
+    const person = auth === 'session' || (!ctx.server && c.req.header('origin') === ctx.config.publicOrigin);
+    if (!person && !assistantRun(c)) return apiError(c, 403, 'assistant_only', 'the note is taken away by the person, or by a run of the assistant');
+    const user = c.get('user');
+    if (!nowZone.removeNote(user)) return apiError(c, 404, 'no_note', 'there is no note in Today');
+    changed(user);
+    return c.json({});
+  });
 
   app.put(
     '/api/now',

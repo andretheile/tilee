@@ -521,6 +521,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 state={state}
                 onDismiss={(widget) => void client.dismissNow(widget).catch(() => {})}
                 onDismissLine={(widget, text) => void client.dismissNowLine(widget, text).catch(() => {})}
+                onDismissNote={() => void client.removeNowNote().catch(() => {})}
               />
             )}
             {(layout.length > 0 || arranging) && (
@@ -726,6 +727,26 @@ interface TodayLine {
 }
 
 /**
+ * The assistant's note at the top of Today: one line of its own that belongs to no tile, across the
+ * row, named as the assistant's; plain text, nothing to open. Hidden, it is gone (the hub's DELETE).
+ */
+function TodayNote({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+  return (
+    <li className="today-line today-note" data-now-note="">
+      <div className="today-line-open">
+        <span className="today-line-name">
+          <span className="today-line-title">{t('From the assistant')}</span>
+        </span>
+        <span className="today-line-text">{text}</span>
+      </div>
+      <button type="button" className="today-line-dismiss" aria-label={t("Hide the assistant's note")} title={t('Hide')} onClick={onDismiss}>
+        <CloseIcon size={12} />
+      </button>
+    </li>
+  );
+}
+
+/**
  * Today: the board's first row, a part that looks like a tile and is no tile (not in `pinned`, no
  * menu, nothing to move). It holds the entries placed in Now first, then the lines the tiles on the
  * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
@@ -733,7 +754,8 @@ interface TodayLine {
  * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
  * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
  * where it is, over its folder for a tile in one; its dismiss shows under the pointer or the
- * keyboard's focus, and always on a screen without hover.
+ * keyboard's focus, and always on a screen without hover. Above them all, the assistant's note when
+ * it wrote one (TodayNote), outside the count of one row.
  */
 function TodayPart({
   entries,
@@ -741,18 +763,21 @@ function TodayPart({
   state,
   onDismiss,
   onDismissLine,
+  onDismissNote,
 }: {
   entries: readonly NowEntry[];
   board: BoardResponse;
   state: ClientState;
   onDismiss: (widget: string) => void;
   onDismissLine: (widget: string, text: string) => void;
+  onDismissNote: () => void;
 }) {
   const [all, setAll] = useState(false);
   const room = useTodayRoom();
   const heading = useId();
   const said = board.nowLines.filter((line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget));
   const deadlines = [
+    board.nowNote ? Date.parse(board.nowNote.until) : NaN,
     ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
     ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
   ].filter(Number.isFinite);
@@ -764,6 +789,7 @@ function TodayPart({
     .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
     .sort((a, b) => Date.parse(a.until) - Date.parse(b.until))
     .map((line): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false }));
+  const note = board.nowNote && Date.parse(board.nowNote.until) > now ? board.nowNote : null;
   const every = [...placed, ...open];
   // At rest, one line per tile of what the tiles say, as many as one row holds.
   const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
@@ -780,15 +806,16 @@ function TodayPart({
   };
 
   return (
-    <section className="tile today" aria-labelledby={heading} data-empty={every.length === 0 ? '' : undefined}>
+    <section className="tile today" aria-labelledby={heading} data-empty={every.length === 0 && !note ? '' : undefined}>
       <div className="tile-bar today-bar">
         <h2 id={heading} className="tile-title today-title">
           {t('Today')}
         </h2>
-        {every.length === 0 && <span className="today-quiet">{t('Nothing for today')}</span>}
+        {every.length === 0 && !note && <span className="today-quiet">{t('Nothing for today')}</span>}
       </div>
-      {shown.length > 0 && (
+      {(shown.length > 0 || note) && (
         <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
+          {note && <TodayNote text={note.text} onDismiss={onDismissNote} />}
           {shown.map((line) => {
             const name = nameOf(line.widget);
             const why = [line.text, line.by].filter(Boolean).join(', ');

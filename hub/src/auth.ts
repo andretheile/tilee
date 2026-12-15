@@ -148,6 +148,8 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/library' || pathname.startsWith('/api/library/')) return 'session-or-token';
   // The Now zone and routines; running a routine now is the user's.
   if (pathname === '/api/now' || pathname.startsWith('/api/now/')) return 'session-or-token';
+  // The assistant's note: an assistant's run token writes it; the route refuses every other token.
+  if (pathname === '/api/now-note') return 'session-or-token';
   // A tile's lines from its script or job: the workspace token or a connector; the route refuses a session.
   if (pathname.startsWith('/api/tile-lines/')) return 'session-or-token';
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
@@ -267,6 +269,7 @@ export function sourceTokenGuard(refuse: (c: Context, message: string) => Respon
  *   GET, HEAD, POST /api/routines               what a token creates is a proposal
  *   PATCH, DELETE   /api/routines/:id
  * An assistant or routine run only:
+ *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels
  * An assistant's run in a chat only (no routine's):
@@ -295,6 +298,7 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
   if (pathname === '/api/db/assistant-grants') return read || (mode === 'builder' && method === 'POST');
   if (pathname === '/api/now') return read || method === 'PUT';
   if (pathname.startsWith('/api/now/')) return method === 'DELETE';
+  if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';

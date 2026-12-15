@@ -285,6 +285,53 @@ test('the tiles say what is current in Today: one line per tile at rest, soonest
   }
 });
 
+test("the assistant's note stands first in Today, across the row, with nothing to open; it hides, and alone it is no low bar", async ({ page, request }) => {
+  // A local board has no assistant's run to write one: the page gets it from GET /api/board, as the
+  // hub gives it in server mode (hub/test/now.test.ts), and its hiding is answered here.
+  const text = 'A calm day: one birthday, rain from 15:00';
+  let note: object | null = { text, until: fromNow(3_600_000), by: 'routine', at: new Date().toISOString() };
+  let removed = 0;
+  await page.route('**/api/board*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as object), nowNote: note } });
+  });
+  await page.route('**/api/now-note', async (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    removed += 1;
+    note = null;
+    await route.fulfill({ json: {} });
+  });
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    const today = page.locator('section.today');
+    const shown = today.locator('[data-now-note]');
+    // Only the note: Today says it, not "Nothing for today".
+    await expect(shown.locator('.today-line-text')).toHaveText(text);
+    await expect(shown.locator('.today-line-title')).toHaveText('From the assistant');
+    await expect(today).not.toHaveAttribute('data-empty');
+    await expect(today).not.toContainText('Nothing for today');
+    // With a placed entry: the note first, across the row, and nothing to press but its hide.
+    const placed = await request.put('/api/now', { data: { entries: [{ widget: 'echo', reason: 'Placed by hand', until: fromNow(3_600_000) }] } });
+    expect(placed.status(), await placed.text()).toBe(200);
+    await expect(today.locator('.today-line-text')).toHaveText([text, 'Placed by hand']);
+    const [noteBox, entryBox] = await Promise.all([shown.boundingBox(), today.locator('[data-now-line="echo"]').boundingBox()]);
+    expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(entryBox!.y);
+    expect(noteBox!.width).toBeGreaterThan(2 * entryBox!.width);
+    await shown.hover();
+    await expect(shown.getByRole('button')).toHaveCount(1);
+    await shown.getByRole('button', { name: "Hide the assistant's note" }).click();
+    await expect(shown).toHaveCount(0);
+    expect(removed).toBe(1);
+    await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);
+    await page.reload();
+    await expect(today.locator('.today-line-text')).toHaveText(['Placed by hand']);
+  } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await request.put('/api/now', { data: { entries: [] } });
+  }
+});
+
 test('a tile opens as a sheet over the board, and its address opens the same sheet', async ({ page, request }) => {
   await putData(request, 'echo', { text: 'full view' });
   await page.goto('/');

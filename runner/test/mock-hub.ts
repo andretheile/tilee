@@ -710,6 +710,10 @@ export interface UserState {
   now: NowEntry[];
   /** The lines the user's tiles said in Today from a script (bin/board now say), by widget. */
   tileLines: Map<string, unknown[]>;
+  /** The lines of the tiles on the board as GET /api/now gives them (the hub's todayLines), as a test sets them. */
+  todayLines: unknown[];
+  /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
+  nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
@@ -860,7 +864,7 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], tileLines: new Map(), routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
@@ -3057,6 +3061,7 @@ export class MockHub {
     if (path === '/api/check' || path === '/api/workspace/shares' || path === '/api/workspace/shared-with-me') return read;
     if (path === '/api/now') return read || method === 'PUT';
     if (/^\/api\/now\/[^/]+$/.test(path)) return method === 'DELETE';
+    if (path === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
     if (path === '/api/routines') return read || method === 'POST';
     if (/^\/api\/routines\/[^/]+$/.test(path)) return method === 'PATCH' || method === 'DELETE';
     const m = /^\/api\/workspace\/runs\/([^/]+)\/suggestion$/.exec(path);
@@ -3101,7 +3106,27 @@ export class MockHub {
 
     // ---- Now
     if (path === '/api/now' && method === 'GET') {
-      this.json(res, 200, { entries: this.nowOf(user) });
+      this.json(res, 200, { entries: this.nowOf(user), note: user.nowNote, lines: user.todayLines });
+      return true;
+    }
+    // ---- the assistant's note: an assistant's or routine's run writes it (runTokenAllows); the mock
+    // checks the shape only, the hub's nowNoteOf the rest.
+    if (path === '/api/now-note' && method === 'PUT') {
+      if (who.via !== 'run') throw new ApiError(403, 'assistant_only', "the note at the top of Today is the assistant's: a run of the assistant writes it (bin/board now note)");
+      const { text, until } = (await this.body(req, 4096)) as { text?: unknown; until?: unknown };
+      if (typeof text !== 'string' || !text.trim() || [...text.trim()].length > 120) throw new ApiError(400, 'invalid_note', 'text may have at most 120 characters');
+      if (typeof until !== 'string' || !(Date.parse(until) > Date.now())) throw new ApiError(400, 'invalid_note', 'until is required, a date and time such as 2026-12-24T18:00:00Z');
+      user.nowNote = { text: text.trim(), until, by: this.isRoutineRun(user, who.run) ? 'routine' : 'assistant', at: new Date().toISOString() };
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, { note: user.nowNote });
+      return true;
+    }
+    if (path === '/api/now-note' && method === 'DELETE') {
+      if (who.via !== 'run' && who.via !== 'session') throw new ApiError(403, 'assistant_only', 'the note is taken away by the person, or by a run of the assistant');
+      if (!user.nowNote) throw new ApiError(404, 'no_note', 'there is no note in Today');
+      user.nowNote = null;
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, {});
       return true;
     }
     if (path === '/api/now' && method === 'PUT') {
