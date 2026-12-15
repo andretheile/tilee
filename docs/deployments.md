@@ -148,7 +148,7 @@ A file of `NAME=value` lines; `~/` at the start of a value is the account's home
 | `DEPLOY_KEEP_BACKUPS` | 10 | How many of the backups it made itself it keeps (1 or more) |
 | `DEPLOY_MIN_FREE_GB` | 20 | Free room needed on the file systems of the state, the backups and Docker's data before it builds |
 | `DEPLOY_MAX_FAILURES` | 5 | Failures that may pass by themselves (a fetch, a build, the backup) before it gives up on a commit |
-| `DEPLOY_KEEP_FILES` | `.env smtp-password telegram-token gallery-app-key.pem metrics-token privacy.md imprint.md terms.md workspace-token` | Files of the installation that a commit must never bring |
+| `DEPLOY_KEEP_FILES` | `.env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token privacy.md imprint.md terms.md workspace-token` | Files of the installation that a commit must never bring |
 | `DEPLOY_STATE_DIR` | `~/.local/state/tilee-deploy/<stage>` | Its state, its log and its lock; outside the installation folder, as the backup folder |
 | `DEPLOY_COMPOSE_PROJECT`, `DEPLOY_HUB_CONTAINER`, `DEPLOY_PROVISIONER_CONTAINER`, `DEPLOY_HUB_VOLUME`, `DEPLOY_PROVISIONER_VOLUME` | `board`, `board-hub`, `board-provisioner`, `board-hub-data`, `board-provisioner-state` | The installation's Compose project and Docker objects; only names `board-…` are accepted |
 | `DEPLOY_GIT_URL`, `DEPLOY_API_URL` | `https://github.com/<repository>.git`, `https://api.github.com` | For the tests' stand-ins only |
