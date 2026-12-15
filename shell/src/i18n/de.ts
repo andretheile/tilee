@@ -878,6 +878,8 @@ export const de = {
   'Unpack it at the top of a checkout of the gallery’s repository, where it adds tiles/{name}/, and propose that as a change with your own account there: one tile per proposal, nothing outside its folder. Its check runs on it, and a maintainer reads it before it is taken.': 'Pack es oben in einem Checkout des Repositorys der Galerie aus, wo es tiles/{name}/ hinzufügt, und schlag das als Änderung mit deinem eigenen Konto dort vor: eine Kachel je Vorschlag, nichts außerhalb ihres Ordners. Ihre Prüfung läuft darüber, und jemand, der die Galerie pflegt, liest sie, bevor sie aufgenommen wird.',
   'The gallery’s repository has no public address yet. Keep the download until it has one.': 'Das Repository der Galerie hat noch keine öffentliche Adresse. Heb den Download auf, bis es eine hat.',
   'Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.': 'Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.',
+  'What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.':
+    'Was ein Board alles zeigen kann: Kacheln, die Leute hier anbieten, Starter, die du so übernehmen kannst, und Kacheln, die Leute allen geschenkt haben. Jede Kachel zeigt ausgedachte Daten, nie die von jemandem.',
   'What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.': 'Was ein Board alles zeigen kann: Kacheln, die Leute hier anbieten, Starter, die du so übernehmen kannst, Kacheln, die Leute allen geschenkt haben, und Ideen, um die du den Builder bitten kannst. Jede Kachel zeigt ausgedachte Daten, nie die von jemandem.',
   'From galleries': 'Aus Galerien',
   'Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.': 'Kacheln, die Leute allen geschenkt haben, aus den Galerien, denen dieser Server folgt. Jede Karte sagt, aus welcher Galerie sie kommt; ihre Seite hat jemand außerhalb dieses Servers geschrieben.',
@@ -1021,6 +1023,8 @@ export const de = {
   'Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.':
     'Zum Beispiel „Was steht heute auf meiner Liste?“ oder „Zeig das Wetter bis heute Abend unter Heute“. Der Assistent liest und ändert deine Daten und was unter „Heute“ steht. Deine Kacheln ändert er nie, und er schlägt dem Builder etwas vor, wenn sich dort etwas ändern sollte.',
   'Ask the builder for something': 'Bitte den Builder um etwas',
+  'An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.':
+    'Ein Admin dieses Servers hat den Builder für dein Konto ausgeschaltet. Der Assistent liest und ändert deine Daten und Heute, und in der Galerie gibt es Kacheln zum Übernehmen.',
   "Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.":
     'Zum Beispiel „Füg eine Kachel mit dem Wetter von morgen hinzu“ oder „Schieb die To-do-Liste nach oben“. Er arbeitet in deinem Arbeitsbereich, und das Board ändert sich, sobald er speichert.',
   // The same, for a board without a workspace.
@@ -1487,6 +1491,8 @@ export const de = {
     'Nutzt den Standard: das eigene Modell und die eigene Denkstufe von {agent}.',
 
   // --- Settings: Agent, internet ---------------------------------------------
+  'How much of the web the assistant and routines may use. The commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.':
+    'Wie viel vom Web der Assistent und die Routinen nutzen dürfen. Die Befehle eines Assistenten- oder Routinen-Laufs haben auf keiner Stufe Netzwerk. Im Chat des Assistenten ändert {web} seine Stufe.',
   'How much of the web the assistant and routines may use. The builder always has the internet, and the commands of an assistant or routine run have no network at any level. In the assistant’s chat, {web} changes its level.':
     'Wie viel vom Web der Assistent und die Routinen nutzen dürfen. Der Builder hat immer Internet, und die Befehle eines Assistenten- oder Routinen-Laufs haben auf keiner Stufe Netzwerk. Im Chat des Assistenten ändert {web} seine Stufe.',
   'GitHub Copilot CLI searches with GitHub’s own search, which GitHub offers it only while it is signed in with a GitHub account.':
@@ -1821,6 +1827,8 @@ export const de = {
     'Noch keine Datenbank: Dein Board liegt auf diesem Server und hat keinen Arbeitsbereich, und dort wird eine Datenbank angelegt.',
   'Files {size}': 'Dateien {size}',
   'Files: {used} of {limit} (no database yet)': 'Dateien: {used} von {limit} (noch keine Datenbank)',
+  'Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again.':
+    'Dein Arbeitsbereich ist über seinem Kontingent. Skripte, die Dateien schreiben, und Jobs warten, bis wieder Platz ist.',
   'Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again; ask the builder what can go.':
     'Dein Arbeitsbereich ist über seinem Kontingent. Skripte, die Dateien schreiben, und Jobs warten, bis wieder Platz ist; frag den Builder, was weg kann.',
   'Asked often just now. Try again in a minute.': 'Gerade wurde oft gefragt. Versuch es in einer Minute nochmal.',
@@ -1831,6 +1839,7 @@ export const de = {
   Refresh: 'Aktualisieren',
   'No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.':
     'Noch keine Datenbank. Sie wird angelegt, sobald der Builder oder ein Skript einer Kachel sie zum ersten Mal nutzt; bis dahin ist nichts darin gespeichert.',
+  'No tables yet. The scripts of tiles make them.': 'Noch keine Tabellen. Die Skripte von Kacheln legen sie an.',
   'Ask the builder for what you want to keep over time, such as every run with its records; its scripts make the tables.':
     'Bitte den Builder um das, was du über die Zeit sammeln willst, etwa jedes Training mit seinen Werten; seine Skripte legen die Tabellen an.',
   Tables: 'Tabellen',
@@ -2436,6 +2445,9 @@ export const de = {
   'The builder builds what you describe in your own words and puts it on your board.':
     'Der Builder baut, was du in deinen eigenen Worten beschreibst, und legt es auf dein Board.',
   'Write to the builder': 'Dem Builder schreiben',
+  'Write to the assistant': 'Dem Assistenten schreiben',
+  'The assistant answers about your data and your day, and can change your data and what is in Today.':
+    'Der Assistent beantwortet Fragen zu deinen Daten und deinem Tag und kann deine Daten und das, was unter „Heute“ steht, ändern.',
   Examples: 'Beispiele',
   'How it works': 'So funktioniert es',
 
@@ -4002,6 +4014,7 @@ export const de = {
   'A project is a program your workspace runs, from a repository or as packages from PyPI, such as your own sync or someone’s open-source tool, wrapped in tiles. Each runs as a user of its own and reaches only the hosts listed here. Nothing is added or changed without your yes here; at most {n} projects.':
     'Ein Projekt ist ein Programm, das dein Arbeitsbereich ausführt, aus einem Repository oder als Pakete von PyPI, etwa deine eigene Synchronisierung oder das Open-Source-Werkzeug von jemandem, eingebunden in Kacheln. Jedes läuft als eigener Benutzer und erreicht nur die hier genannten Hosts. Ohne dein Ja hier wird nichts hinzugefügt oder geändert; höchstens {n} Projekte.',
   'Waiting for your answer': 'Wartet auf deine Antwort',
+  'No project yet. The builder adds projects, and it is switched off for your account.': 'Noch kein Projekt. Projekte fügt der Builder hinzu, und der ist für dein Konto ausgeschaltet.',
   'No project yet. Ask the builder in the chat, naming the repository’s address or the package’s page on PyPI.':
     'Noch kein Projekt. Bitte den Builder im Chat darum und nenne die Adresse des Repositorys oder die Seite des Pakets auf PyPI.',
   'Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.':

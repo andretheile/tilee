@@ -11,6 +11,14 @@ import { DISPLAY_NAME_MAX, NOTE_MAX, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES,
 import { t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
+/**
+ * For a person whose builder an administrator switched off: the chat's and the empty board's one
+ * sentence, and the refusal `builder_off`.
+ */
+export function noBuilderSentence(): string {
+  return t('An admin of this server has switched the builder off for your account. The assistant reads and changes your data and Today, and the gallery has tiles to take.');
+}
+
 /** A sentence for each code, in the page's language when it is called. */
 export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Signing in, invitations, links.
@@ -199,6 +207,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_running: () => t('This job is not running.'),
   invalid_input: () => t('This answer is not one the job takes. Pick another, then start it.'),
   answered: () => t('This request was answered already.'),
+  builder_off: noBuilderSentence,
   request_expired: () => t('This request waited more than 24 hours and has ended; ask the builder again if you still want it.'),
   unknown_request: () => t('There is no such request.'),
   // The library and the gallery.

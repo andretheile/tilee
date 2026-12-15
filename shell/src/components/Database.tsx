@@ -28,7 +28,7 @@ function rowsText(rows: number): string {
 }
 
 /** The share of the allowance the files and the database take, as a meter with both parts. */
-function Allowance({ usage }: { usage: WorkspaceUsage }) {
+function Allowance({ usage, noBuilder }: { usage: WorkspaceUsage; noBuilder: boolean }) {
   const dbPresent = usage.databasePresent !== false;
   const dbBytes = dbPresent ? usage.database : 0;
   const used = usage.files + dbBytes;
@@ -51,7 +51,11 @@ function Allowance({ usage }: { usage: WorkspaceUsage }) {
       {usage.over && (
         <p className="allowance-over" role="status">
           <WarningIcon size={13} />
-          <span>{t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}</span>
+          <span>
+            {noBuilder
+              ? t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again.')
+              : t('Your workspace is over its allowance. Scripts that write files and jobs wait until there is room again; ask the builder what can go.')}
+          </span>
         </p>
       )}
     </section>
@@ -88,7 +92,7 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
   const usage = info?.usage ?? state.storage?.workspace ?? null;
   return (
     <div className="settings-body database-settings" data-testid="database">
-      {usage && <Allowance usage={usage} />}
+      {usage && <Allowance usage={usage} noBuilder={state.noBuilder} />}
       {!info && !error && (busy && waking ? <WaitingForWorkspace /> : <p className="share-hint">{busy ? t('Asking the workspace…') : t('Loading…')}</p>)}
       {error && (
         <p className="form-error" role="alert">
@@ -130,7 +134,9 @@ export function DatabaseSettings({ state, client }: { state: ClientState; client
               <p>
                 {info.present === false
                   ? t('No database yet. It is made the first time the builder or a script of a tile uses it; until then nothing is stored in it.')
-                  : t('Ask the builder for what you want to keep over time, such as every run with its records; its scripts make the tables.')}
+                  : state.noBuilder
+                    ? t('No tables yet. The scripts of tiles make them.')
+                    : t('Ask the builder for what you want to keep over time, such as every run with its records; its scripts make the tables.')}
               </p>
             </div>
           ) : (

@@ -250,7 +250,9 @@ export function ProjectsSettings({ state, client }: { state: ClientState; client
       <section className="settings-section">
         <h3 className="settings-heading">{t('Projects')}</h3>
         {projects.length === 0 ? (
-          <p className="field-hint">{t('No project yet. Ask the builder in the chat, naming the repository’s address or the package’s page on PyPI.')}</p>
+          <p className="field-hint">
+            {state.noBuilder ? t('No project yet. The builder adds projects, and it is switched off for your account.') : t('No project yet. Ask the builder in the chat, naming the repository’s address or the package’s page on PyPI.')}
+          </p>
         ) : (
           <ul className="project-list">
             {projects.map((p) => (

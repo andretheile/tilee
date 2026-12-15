@@ -8,8 +8,8 @@
 // It shows by itself while the account is not past the first steps and the person has not hidden it;
 // "Hide" is kept in this browser for the account (first-steps.ts), and the account menu's "First steps"
 // shows it again. An account is past them once its board has a tile, its workspace is ready and the
-// person has written to the builder, whether or not an AI is connected now (the chat says what to do
-// about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
+// person has written to the builder (to the assistant, where an administrator switched the builder
+// off), whether or not an AI is connected now (the chat says what to do about a sign-in that ended). The browser keeps that too, so that the page asks nothing more for it.
 //
 // The page is read by people without technical knowledge: plain sentences, with the server's own
 // name (APP_NAME) in place of "Tilee", and "tile" for what the code calls a widget.
@@ -100,6 +100,11 @@ export function workspaceBeingMade(board: BoardResponse, state: ClientState): bo
   return beingMade(workspaceStep(board, state));
 }
 
+/** The conversation the fourth step writes to. */
+function firstConversation(state: ClientState): 'builder' | 'assistant' {
+  return state.noBuilder ? 'assistant' : 'builder';
+}
+
 /** The state of every step, from what the page knows of the account. */
 function firstSteps(board: BoardResponse, state: ClientState): Steps {
   const tile = board.board.now.length + board.board.pinned.length > 0;
@@ -108,7 +113,8 @@ function firstSteps(board: BoardResponse, state: ClientState): Steps {
   const agents = state.agents;
   const signedIn = agents ? AGENT_NAMES.filter((name) => agents.agents[name]?.installed === true && agents.agents[name]?.signedIn === true) : [];
   const agent = !ready ? null : !agents ? undefined : ((agents.active && signedIn.includes(agents.active) ? agents.active : signedIn[0]) ?? null);
-  const builder = state.chats.builder;
+  // Without the builder (switched off by an administrator) the fourth step is a message to the assistant.
+  const builder = state.chats[firstConversation(state)];
   // Known once the workspace is ready, whether or not an AI is connected now.
   const asked = !ready ? false : builder ? builder.messages.some((message) => message.role === 'user') : undefined;
   const past = tile && ready && asked === true;
@@ -166,11 +172,12 @@ export function useFirstSteps({ board, state, client, eligible, onAsked }: UseFi
   useEffect(() => {
     if (needsPairing) void client.loadWorkspacePairing().catch(() => {});
   }, [client, needsPairing]);
-  // What the fourth step needs: the builder's conversation, once the workspace is ready.
-  const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats.builder === null;
+  // What the fourth step needs: the builder's conversation (the assistant's without the builder), once the workspace is ready.
+  const conversation = firstConversation(state);
+  const needsChat = wanted && steps.workspace.kind === 'ready' && state.chats[conversation] == null;
   useEffect(() => {
-    if (needsChat) void client.loadChat('builder');
-  }, [client, needsChat]);
+    if (needsChat) void client.loadChat(conversation);
+  }, [client, needsChat, conversation]);
 
   // Asked for (the account menu, a sentence for an account without a workspace): shown again, and no
   // longer hidden on later loads.
@@ -205,7 +212,7 @@ interface FirstStepsProps {
   card: FirstStepsCard;
   onAgents: () => void;
   onWorkspaceSettings: () => void;
-  /** Opens the chat on the builder. */
+  /** Opens the chat on the builder (on the assistant without the builder). */
   onBuilder: () => void;
 }
 
@@ -364,16 +371,26 @@ export function FirstSteps({ board, state, client, card, onAgents, onWorkspaceSe
             )}
 
             {current === 3 && (
-              <Step n={4} state={states[3]!} next={next === 3} title={t('Ask for your first tile')} reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}>
-                <p>{t('The builder builds what you describe in your own words and puts it on your board.')}</p>
+              <Step
+                n={4}
+                state={states[3]!}
+                next={next === 3}
+                title={state.noBuilder ? t('Write to the assistant') : t('Ask for your first tile')}
+                reason={states[3] === 'blocked' ? t('Possible once your AI is connected.') : null}
+              >
+                <p>
+                  {state.noBuilder
+                    ? t('The assistant answers about your data and your day, and can change your data and what is in Today.')
+                    : t('The builder builds what you describe in your own words and puts it on your board.')}
+                </p>
                 {states[3] !== 'blocked' && (
                   <div className="first-step-actions">
                     <button type="button" className={button(3)} onClick={onBuilder}>
-                      {t('Write to the builder')}
+                      {state.noBuilder ? t('Write to the assistant') : t('Write to the builder')}
                     </button>
                   </div>
                 )}
-                {states[3] === 'open' && (
+                {states[3] === 'open' && !state.noBuilder && (
                   <div className="first-step-examples" role="group" aria-label={t('Examples')}>
                     {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((text) => (
                       // Into the builder's input; nothing is sent.

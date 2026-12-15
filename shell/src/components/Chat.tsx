@@ -41,6 +41,7 @@ import { atText, availability, canRun, deadlines, untilText } from '../availabil
 import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
 import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
 import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
+import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
@@ -466,6 +467,8 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
     if (focus) tabRefs.current[next]?.focus();
   };
+  // Without the builder (an administrator switched it off) the assistant's tab is the only one.
+  const conversations: readonly ChatMode[] = state.noBuilder ? CONVERSATIONS.filter((c) => c !== 'builder') : CONVERSATIONS;
   // A tab's marks stand for all of its conversations.
   const ofMode = (m: ChatMode): Conversation[] => (m === 'assistant' ? ['assistant', ...tileChats.map((c) => c.conversation)] : ['builder']);
 
@@ -508,17 +511,17 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         onKeyDown={(event) => {
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') return;
           event.preventDefault();
-          const index = CONVERSATIONS.indexOf(mode);
+          const index = conversations.indexOf(mode);
           const next =
             event.key === 'Home'
-              ? CONVERSATIONS[0]
+              ? conversations[0]
               : event.key === 'End'
-                ? CONVERSATIONS[CONVERSATIONS.length - 1]
-                : CONVERSATIONS[(index + (event.key === 'ArrowRight' ? 1 : CONVERSATIONS.length - 1)) % CONVERSATIONS.length];
+                ? conversations[conversations.length - 1]
+                : conversations[(index + (event.key === 'ArrowRight' ? 1 : conversations.length - 1)) % conversations.length];
           if (next) choose(next, true);
         }}
       >
-        {CONVERSATIONS.map((conversation) => {
+        {conversations.map((conversation) => {
           const { label, icon: Icon } = TABS[conversation];
           const selected = conversation === mode;
           const running = ofMode(conversation).some((c) => Boolean(state.chats[c]?.run));
@@ -1063,6 +1066,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   <p className="chat-empty-title">{t('What the assistant does')}</p>
                   <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
                 </>
+              ) : state.noBuilder ? (
+                <>
+                  <p className="chat-empty-title">{t('Ask about your day')}</p>
+                  <p data-testid="no-builder">{noBuilderSentence()}</p>
+                </>
               ) : (
                 <>
                   <p className="chat-empty-title">{t('Ask about your day')}</p>
@@ -1119,7 +1127,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
                   takeoverActions={message.id === lastTakeover ? takeoverActions : null}
                   passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
-                  onPassOn={message.suggestion && mode === 'assistant' ? () => void passOn(message.suggestion!.request) : undefined}
+                  onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                 />
                 {proposed && (
                   <div className="chat-proposals" data-run={message.run}>
@@ -1135,7 +1143,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     ))}
                   </div>
                 )}
-                {message.offers && message.offers.length > 0 && message.role === 'agent' && (
+                {message.offers && message.offers.length > 0 && message.role === 'agent' && !state.noBuilder && (
                   <OfferCards
                     run={message.run ?? message.id}
                     offers={message.offers}

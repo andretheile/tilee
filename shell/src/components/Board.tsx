@@ -26,6 +26,7 @@ import { canReach, editWaits, type BoardClient, type ClientState, type TriggerSt
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, isFullSearch, openFolder, openOnBoard, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
 import { tileNameOutside } from '../tile-names.ts';
+import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { PageFoot } from './Foot.tsx';
 import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, type ArrangeTarget } from './Arrange.tsx';
@@ -493,7 +494,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             onAgents={openAgents}
             onWorkspaceSettings={() => openSettings('workspace')}
             onBuilder={() => {
-              client.setChatTab('builder');
+              client.setChatTab(state.noBuilder ? 'assistant' : 'builder');
               showChat();
             }}
           />
@@ -542,7 +543,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               />
             )}
             {/* On an empty board the First steps card stands in place of the text. */}
-            {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} onFirstSteps={showFirstSteps} />}
+            {empty && !arranging && !firstSteps.shown && <EmptyBoard server={server} noWorkspace={noWorkspace} noBuilder={state.noBuilder} onFirstSteps={showFirstSteps} />}
           </>
         )}
       </main>
@@ -1007,9 +1008,20 @@ function WorkspaceWait({ message }: { message: { text: string; said?: Said | nul
   );
 }
 
-function EmptyBoard({ server, noWorkspace, onFirstSteps }: { server: boolean; noWorkspace: boolean; onFirstSteps: () => void }) {
+function EmptyBoard({ server, noWorkspace, noBuilder, onFirstSteps }: { server: boolean; noWorkspace: boolean; noBuilder: boolean; onFirstSteps: () => void }) {
   // An empty board points to the builder and to the gallery; without a workspace there is no
-  // builder yet, and the First steps card shows the way to one.
+  // builder yet, and the First steps card shows the way to one. Without the builder (switched off
+  // by an administrator): the one sentence that says so.
+  if (server && noBuilder) {
+    return (
+      <div className="empty">
+        <p className="empty-title">{t('Nothing here yet.')}</p>
+        <p className="empty-text" data-testid="no-builder">
+          {noBuilderSentence()}
+        </p>
+      </div>
+    );
+  }
   if (server && noWorkspace) {
     return (
       <div className="empty">

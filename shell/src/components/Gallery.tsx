@@ -136,10 +136,15 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const order = useMemo(() => (q ? entries : [...people, ...starters, ...shared]).map((e) => e.id), [q, entries, people, starters, shared]);
   const live = useLivePreviews(order);
 
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true };
+  // Without the builder (switched off by an administrator): no ideas, which are requests to it, and no "Start from this".
+  const noBuilder = state.noBuilder;
+  useEffect(() => {
+    if (noBuilder && filter === 'ideas') setFilter('all');
+  }, [noBuilder, filter]);
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true, noBuilder };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
-  const ideaFilter = filter === 'all' || filter === 'ideas';
+  const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
 
   return (
     <div className="page page-sub gallery-page" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
@@ -150,11 +155,13 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         <div className="sub-intro">
           <h1 className="sub-title">{t('Gallery')}</h1>
           <p className="sub-lead">
-            {t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
+            {noBuilder
+              ? t('What a board can hold: tiles people here offered, starters to take as they are, and tiles people gave to everyone. Each tile shows made-up data, never anybody’s own.')
+              : t('What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.')}
           </p>
         </div>
         <div className="gallery-tools">
-          <GalleryFilters filter={filter} onFilter={setFilter} />
+          <GalleryFilters filter={filter} ideas={!noBuilder} onFilter={setFilter} />
           <label className="gallery-search">
             <span className="sr-only">{t('Search the gallery')}</span>
             <SearchIcon size={14} />
@@ -264,7 +271,7 @@ function searchErrorText(error: unknown): string {
   return errorSentence(error);
 }
 
-function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter: (filter: GalleryFilter) => void }) {
+function GalleryFilters({ filter, ideas, onFilter }: { filter: GalleryFilter; ideas: boolean; onFilter: (filter: GalleryFilter) => void }) {
   const name = useId();
   // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
   const row = useRef<HTMLDivElement>(null);
@@ -286,7 +293,7 @@ function GalleryFilters({ filter, onFilter }: { filter: GalleryFilter; onFilter:
   };
   return (
     <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
-      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).map((value) => (
+      {(['all', 'starters', 'people', 'galleries', 'ideas'] as const).filter((value) => ideas || value !== 'ideas').map((value) => (
         <label key={value}>
           <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
           <span>{labels[value]()}</span>
@@ -422,6 +429,8 @@ interface CardProps {
   appName: string;
   /** The hub proposes to the gallery through its App. */
   proposals: boolean;
+  /** The person has no builder: no "Start from this". */
+  noBuilder: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -430,7 +439,7 @@ function byline(entry: LibraryEntry, appName: string): string {
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, proposals }: CardProps) {
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, proposals, noBuilder }: CardProps) {
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -595,7 +604,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
         ) : (
           <>
             <TakeButton action="add" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} primary />
-            <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />
+            {!noBuilder && <TakeButton action="start" describedBy={titleId} state={state} waiting={take.waiting} wakes={take.wakes} onStart={take.start} />}
           </>
         )}
       </div>
