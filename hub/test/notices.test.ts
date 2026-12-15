@@ -172,7 +172,7 @@ describe('the list', () => {
     const status = (ok: boolean, missing: string[] = []) => JSON.stringify({ ok, lastRun: '2026-12-01T07:00:00.000Z', lastSuccess: null, nextRun: null, message: '', ...(missing.length ? { missingSecrets: missing } : {}) });
     run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'todo', ?)", status(true, ['WEATHER_KEY']));
     run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'gone', ?)", status(false));
-    expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo:2026-12-01T07:00:00.000Z', group: 'problems', dismissable: true, tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
+    expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo:secrets:WEATHER_KEY', group: 'problems', dismissable: true, tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
     run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status(true));
     expect(await byKind('refresh-failed')).toEqual([]);
   });
@@ -315,7 +315,7 @@ describe('seen and dismissed', () => {
     expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob'").all().map((r) => r.key)).toEqual([]);
   });
 
-  it('a problem put away stays away until it happens again: a new failed run, a new time offline, a new failed refresh, over the allowance again', async () => {
+  it('a problem put away stays away until it happens again: a new failed run, a new time offline, a refresh that fails again after it worked, over the allowance again', async () => {
     await upload('bob');
     const dismiss = async (key: string) => {
       const res = await world.api<NoticesResponse>('POST', '/api/notices/dismiss', { as: 'bob', body: { key } });
@@ -324,22 +324,25 @@ describe('seen and dismissed', () => {
     };
     const failed = (at: string) => JSON.stringify({ at, ok: false, run: 'run_1', message: 'It broke.' });
     run("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, last_run) VALUES ('rt_failed0000000', 'bob', 'R', 'p', '{}', 1, 0, ?, 1, ?)", iso(), failed('2026-12-01T07:00:00.000Z'));
-    const status = (lastRun: string) => JSON.stringify({ ok: false, lastRun, lastSuccess: null, nextRun: null, message: 'boom' });
+    const status = (lastRun: string, lastSuccess: string | null = null) => JSON.stringify({ ok: false, lastRun, lastSuccess, nextRun: null, message: 'boom' });
     run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'todo', ?)", status('2026-12-01T07:00:00.000Z'));
     run("INSERT INTO workspace_state (user_id, last_seen_at) VALUES ('bob', '2026-12-01T07:00:00.000Z') ON CONFLICT (user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at");
     const usage = (over: boolean) => world.api('PUT', '/api/workspace/usage', { token: 'bob', body: { files: over ? 2 : 0, database: 0, limit: 1, over } });
     expect((await usage(true)).status).toBe(200);
     const problems = (await notices()).filter((n) => n.group === 'problems');
-    expect(problems.map((n) => n.key).sort()).toEqual(['refresh:todo:2026-12-01T07:00:00.000Z', 'routine-failed:rt_failed0000000:2026-12-01T07:00:00.000Z', 'storage-over', 'workspace-offline:2026-12-01T07:00:00.000Z']);
+    expect(problems.map((n) => n.key).sort()).toEqual(['refresh:todo:since:', 'routine-failed:rt_failed0000000:2026-12-01T07:00:00.000Z', 'storage-over', 'workspace-offline:2026-12-01T07:00:00.000Z']);
     expect(problems.every((n) => n.dismissable)).toBe(true);
     for (const { key } of problems) await dismiss(key);
     expect(await notices()).toEqual([]);
 
-    // Each happens again: each shows again.
+    // A refresh that fails run after run is the same problem: it stays away.
+    run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status('2026-12-01T07:15:00.000Z'));
+    expect(await notices()).toEqual([]);
+    // Each happens again: each shows again (the refresh worked once in between).
     run("UPDATE routines SET last_run = ? WHERE id = 'rt_failed0000000'", failed('2026-12-02T07:00:00.000Z'));
-    run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status('2026-12-02T07:00:00.000Z'));
+    run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status('2026-12-02T07:00:00.000Z', '2026-12-01T19:00:00.000Z'));
     run("UPDATE workspace_state SET last_seen_at = '2026-12-02T07:00:00.000Z' WHERE user_id = 'bob'");
-    expect((await notices()).map((n) => n.key).sort()).toEqual(['refresh:todo:2026-12-02T07:00:00.000Z', 'routine-failed:rt_failed0000000:2026-12-02T07:00:00.000Z', 'workspace-offline:2026-12-02T07:00:00.000Z']);
+    expect((await notices()).map((n) => n.key).sort()).toEqual(['refresh:todo:since:2026-12-01T19:00:00.000Z', 'routine-failed:rt_failed0000000:2026-12-02T07:00:00.000Z', 'workspace-offline:2026-12-02T07:00:00.000Z']);
     // Over the allowance has no time of its own: its dismissal ends when it ends, and being over again shows it.
     expect((await usage(false)).status).toBe(200);
     expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob' AND key = 'storage-over'").all()).toEqual([]);

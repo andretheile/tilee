@@ -359,8 +359,10 @@ export class NoticeStore {
     }
     for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
       if (!draft[widget]?.manifest.refresh || !refreshProblem(status)) continue;
-      // The run names the occurrence: a run that fails again shows again.
-      add('problems', `refresh:${widget}:${status.lastRun ?? ''}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
+      // What names the occurrence: the failing that began after the last run that succeeded (a script that fails
+      // run after run is one problem, and one that failed again after working shows again), or which secrets are missing.
+      const occurrence = status.ok === false ? `since:${status.lastSuccess ?? ''}` : `secrets:${[...(status.missingSecrets ?? [])].sort().join(',')}`;
+      add('problems', `refresh:${widget}:${occurrence}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
     }
     // A newer version of a tile taken from the library or a gallery, as the board says it.
     if (!this.#sources.hubNative(server, account)) {
