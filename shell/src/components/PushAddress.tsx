@@ -7,64 +7,86 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { createPortal } from 'react-dom';
 import type { PublishedFrom } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
-import { fullTime, relativeTime, useDismiss, useNoHover, useNow, useOnScreen } from '../hooks.ts';
+import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExpandIcon, HistoryIcon, MoreIcon, OfferIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, GalleryIcon, HistoryIcon, JobIcon, MoreIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
- * The "…" button of a tile and its menu. The menu is drawn over the page, not inside the tile,
- * which clips what is outside it; it closes on a scroll or a resize, which would move the button.
- */
-/**
- * `notes`: what the tile's bar shows only on hover or focus (how current it is, who sees it), as lines;
- * `onRefresh` and `onShare`: the bar's own actions, here only on a screen without hover,
- * where the bar shows this menu alone; `onHistory`: the widget's own history, where its push address
- * is too;
- * `onSetup`: brings the tile's set-up card back, while one of its steps is open; `onHome`: what of
- * a tile runs at the person's connector, and their yes to it; `onUpdate`: the update of a taken tile
- * whose source has a newer version, only then; `places`: where the tile stands, its folder's commands
- * ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be arranged.
+ * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
+ * keeps only this button and full screen. The menu is drawn over the page, not inside the tile, which
+ * clips what is outside it; it closes on a scroll or a resize, which would move the button.
+ *
+ * `notes`: how current the tile is and who sees it, as lines; `site`: a site's public address, opened
+ * as a page; `onRefresh`: runs its script or routine now; `onJobs`: its list of jobs, under this
+ * button; `connect`: its connect script; `onSetup`: brings the tile's set-up card back, while one of
+ * its steps is open; `onHome`: what of a tile runs at the person's connector, and their yes to it;
+ * `onUpdate`: the update of a taken tile whose source has a newer version, only then; `onHistory`: the
+ * widget's own history, where its push address is too; `places`: where the tile stands, its folder's
+ * commands ("Put into folder…", "Take out of …", "Show on the cover"), wherever the board can be
+ * arranged; `arrange`: arranging the page the tile is on, as the board's own menu has it.
  */
 export function TileMenu({
   title,
-  places = [],
   notes = [],
-  onFull,
+  published,
+  site,
   onRefresh,
   onShare,
-  onHistory,
-  onOffer,
+  onJobs,
+  connect,
   onSetup,
   onHome,
   onUpdate,
-  published,
+  onHistory,
+  onOffer,
+  places = [],
+  arrange,
 }: {
   title: string;
-  places?: readonly TileMenuEntry[];
   notes?: readonly string[];
-  /** Opens the tile as large as the window: here only on a screen without hover, as the bar's other actions. */
-  onFull?: () => void;
+  published?: PublishedFrom | null;
+  site?: string;
   onRefresh?: TileRefresh;
   onShare?: () => void;
-  onHistory?: () => void;
-  onOffer?: () => void;
+  onJobs?: (button: HTMLElement) => void;
+  connect?: TileRefresh;
   onSetup?: () => void;
   onHome?: () => void;
   /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
   onUpdate?: { to: number | null; open: () => void };
-  published?: PublishedFrom | null;
+  onHistory?: () => void;
+  onOffer?: () => void;
+  places?: readonly TileMenuEntry[];
+  arrange?: TileMenuEntry;
 }) {
   const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setAt(null), []);
-  const noHover = useNoHover();
   const toggle = () => {
     if (at) return close();
     const rect = button.current?.getBoundingClientRect();
     if (rect) setAt({ top: rect.bottom + 6, above: rect.top, right: Math.max(8, window.innerWidth - rect.right) });
   };
+  // What opens a dialog or changes the board gives the focus back to this button first: the dialog
+  // gives it back to what had it, which is this button, not the menu that is gone.
+  const back = (run: () => void) => () => (button.current?.focus(), run());
+  const entries: TileMenuEntry[] = [
+    ...(site ? [{ key: 'site', label: t('Open as a page'), icon: <ExternalIcon size={14} />, href: site, title: site.replace(/^https?:\/\//, ''), run: () => {} }] : []),
+    ...(onRefresh ? [{ key: 'refresh', label: onRefresh.label, icon: <RefreshIcon size={14} />, disabled: onRefresh.disabled, title: onRefresh.title, run: onRefresh.run }] : []),
+    ...(onShare ? [{ key: 'share', label: t('Share'), icon: <ShareIcon size={14} />, dialog: true, run: back(onShare) }] : []),
+    ...(onJobs ? [{ key: 'jobs', label: t('Jobs'), icon: <JobIcon size={14} />, dialog: true, run: () => button.current && onJobs(button.current) }] : []),
+    ...(connect ? [{ key: 'connect', label: connect.label, icon: <PlugIcon size={14} />, dialog: true, disabled: connect.disabled, title: connect.title, run: back(connect.run) }] : []),
+    ...(onSetup ? [{ key: 'setup', label: t('Set-up'), icon: <WrenchIcon size={14} />, run: onSetup }] : []),
+    ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
+    ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
+    ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, run: back(onHistory) }] : []),
+    ...(onOffer ? [{ key: 'offer', label: t('Offer to the gallery'), icon: <GalleryIcon size={14} />, dialog: true, run: back(onOffer) }] : []),
+    ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
+    ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),
+  ];
+  if (entries.length === 0 && notes.length === 0 && !published) return null;
   return (
     <div className="tile-menu" data-open={at ? '' : undefined}>
       <button
@@ -88,19 +110,8 @@ export function TileMenu({
             onClose={close}
             onEscape={() => (close(), button.current?.focus())}
             notes={notes}
-            // Each opens a dialog or changes the board: the focus goes back to this button first.
-            places={places.map((entry) => ({ ...entry, run: () => (button.current?.focus(), entry.run()) }))}
-            onFull={noHover ? onFull : undefined}
-            onRefresh={noHover ? onRefresh : undefined}
-            // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
-            onShare={noHover && onShare ? () => (button.current?.focus(), onShare()) : undefined}
-            // The dialog it opens gives the focus back to what had it: this button, not the menu that is gone.
-            onHistory={onHistory && (() => (button.current?.focus(), onHistory()))}
-            onOffer={onOffer && (() => (button.current?.focus(), onOffer()))}
-            onSetup={onSetup}
-            onHome={onHome && (() => (button.current?.focus(), onHome()))}
-            onUpdate={onUpdate && { to: onUpdate.to, open: () => (button.current?.focus(), onUpdate.open()) }}
             published={published ?? null}
+            entries={entries}
           />,
           // Over the page, or, in an opened tile's sheet, in the sheet, outside which the page is inert.
           button.current?.closest('dialog') ?? document.body,
@@ -109,20 +120,26 @@ export function TileMenu({
   );
 }
 
-/** A command of the tile's menu about where it stands: its words, its sign, and what it does. */
+/** A command of the tile's menu: its words, its sign, and what it does. */
 export interface TileMenuEntry {
   key: string;
   label: string;
   icon: React.ReactNode;
   /** It opens a dialog. */
   dialog?: boolean;
+  /** It cannot be used now; `title` says why. */
+  disabled?: boolean;
+  title?: string;
+  /** A link, opened in a new tab. */
+  href?: string;
   run: () => void;
 }
 
-/** Runs the tile's script or routine now, from its menu. */
+/** A command of the tile's own that may not be possible now: its words, and why not in `title`. */
 export interface TileRefresh {
   label: string;
   disabled: boolean;
+  title?: string;
   run: () => void;
 }
 
@@ -134,20 +151,12 @@ interface PopoverProps {
   /** Escape: closed, and the focus back on the menu's button. */
   onEscape: () => void;
   notes: readonly string[];
-  places: readonly TileMenuEntry[];
-  onFull?: () => void;
-  onRefresh?: TileRefresh;
-  onShare?: () => void;
-  onHistory?: () => void;
-  onOffer?: () => void;
-  onSetup?: () => void;
-  onHome?: () => void;
-  onUpdate?: { to: number | null; open: () => void };
   /** The source that published this widget or site, and its word. */
   published: PublishedFrom | null;
+  entries: readonly TileMenuEntry[];
 }
 
-function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, places, onFull, onRefresh, onShare, onHistory, onOffer, onSetup, onHome, onUpdate, published }: PopoverProps) {
+function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, published, entries }: PopoverProps) {
   useDismiss(ref, onClose, '.tile-menu-button', onEscape);
   useOnScreen(ref, at);
   useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
@@ -173,137 +182,31 @@ function TileMenuPopover({ ref, at, title, onClose, onEscape, notes, places, onF
           {t('Published by {source}, {version}', { source: published.source, version: published.version })}
         </p>
       )}
-      {places.map((entry) => (
-        <button
-          key={entry.key}
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          data-place={entry.key}
-          aria-haspopup={entry.dialog ? 'dialog' : undefined}
-          onClick={() => {
-            onClose();
-            entry.run();
-          }}
-        >
-          {entry.icon}
-          {entry.label}
-        </button>
-      ))}
-      {onFull && (
-        // On a phone an opened tile is the whole screen anyway: there this entry does not show (styles.css).
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item menu-item-full"
-          onClick={() => {
-            onClose();
-            onFull();
-          }}
-        >
-          <ExpandIcon size={14} />
-          {t('Open in full screen')}
-        </button>
-      )}
-      {onRefresh && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          disabled={onRefresh.disabled}
-          onClick={() => {
-            onClose();
-            onRefresh.run();
-          }}
-        >
-          <RefreshIcon size={14} />
-          {onRefresh.label}
-        </button>
-      )}
-      {onShare && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onShare();
-          }}
-        >
-          <ShareIcon size={14} />
-          {t('Share')}
-        </button>
-      )}
-      {onSetup && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onSetup();
-          }}
-        >
-          <WrenchIcon size={14} />
-          {t('Set-up')}
-        </button>
-      )}
-      {onHome && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onHome();
-          }}
-        >
-          <PlugIcon size={14} />
-          {t('At home')}
-        </button>
-      )}
-      {onUpdate && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          data-testid="tile-update-item"
-          onClick={() => {
-            onClose();
-            onUpdate.open();
-          }}
-        >
-          <DownloadIcon size={14} />
-          {updateLabel(onUpdate.to)}
-        </button>
-      )}
-      {onHistory && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onHistory();
-          }}
-        >
-          <HistoryIcon size={14} />
-          {t('History')}
-        </button>
-      )}
-      {onOffer && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onOffer();
-          }}
-        >
-          <OfferIcon size={14} />
-          {t('Offer to the gallery')}
-        </button>
+      {entries.map((entry) =>
+        entry.href ? (
+          <a key={entry.key} role="menuitem" className="menu-item" data-entry={entry.key} href={entry.href} target="_blank" rel="noopener noreferrer" title={entry.title} onClick={onClose}>
+            {entry.icon}
+            {entry.label}
+          </a>
+        ) : (
+          <button
+            key={entry.key}
+            type="button"
+            role="menuitem"
+            className="menu-item"
+            data-entry={entry.key}
+            aria-haspopup={entry.dialog ? 'dialog' : undefined}
+            disabled={entry.disabled}
+            title={entry.title}
+            onClick={() => {
+              onClose();
+              entry.run();
+            }}
+          >
+            {entry.icon}
+            {entry.label}
+          </button>
+        ),
       )}
     </div>
   );

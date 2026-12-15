@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeDatabase, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { noticeOf, openNotices, openSetting, openSettings, settingsList, workspaceOffline } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting, openSettings, settingsList, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -506,8 +506,7 @@ test('the settings show the tables with their columns and sizes, and the allowan
 test('a job on the tile: start, progress with the note, stop; how it ended is in the notices, a failed one with "Start again"; put away there, it stays away after a reload and on another device', async ({ world }) => {
   const { page, runner, handle } = await ready(world, 'job');
   const tile = page.locator(pinned('weekly'));
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Weekly distance' });
   await expect(list.locator('.jobs-item-title')).toHaveText(['Import everything since 2020', 'Sync the last month']);
   await expect(list.locator('[data-job="backfill"] .jobs-item-meta')).toHaveText('Not run yet · may run 6 h');
@@ -531,8 +530,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
   await expect(strip).toHaveCount(0);
 
   // Started again from the list: this time it finishes, and the notices say so, with its words.
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="backfill"]').getByRole('button', { name: 'Start again' }).click();
   const second = await runner.waitForTrigger('job-start', (t) => t.id !== started.id);
   await runner.jobEvent(second.id, { done: true, ok: true, message: 'Imported 812 runs.' });
@@ -543,8 +541,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
   await page.keyboard.press('Escape');
 
   // The month's sync fails: a problem in the notices, and it can be started again from there.
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   await page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]').getByRole('button', { name: 'Start' }).click();
   const third = await runner.waitForTrigger('job-start', (t) => t.job === 'sync');
   await runner.jobEvent(third.id, { done: true, ok: false, message: 'Garmin answered 429: too many requests.' });
@@ -576,8 +573,7 @@ test('a job on the tile: start, progress with the note, stop; how it ended is in
   await page.reload();
   await expect(noticeOf(await openNotices(page), 'job-failed')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   await expect(page.getByRole('dialog', { name: 'Jobs of Weekly distance' }).locator('[data-job="sync"]')).toHaveAttribute('data-state', 'failed');
   const later = await world.page(handle);
   await later.goto('/');
@@ -594,8 +590,7 @@ test('the list and a builder\'s request show what a job runs; a job changed afte
     },
   });
   const tile = page.locator(pinned('weekly'));
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Weekly distance' });
   // From the manifest: the command, the secrets it gets, how long it may run.
   const backfill = list.locator('[data-job="backfill"]').getByTestId('job-definition');
@@ -615,8 +610,9 @@ test('the list and a builder\'s request show what a job runs; a job changed afte
   await expect(refused.getByRole('button', { name: 'Start again' })).toHaveCount(0);
   await inBoth(page, 'job-changed', page.getByTestId('notices-panel'));
   await refused.getByRole('button', { name: 'Look at it' }).click();
-  await expect(tile.getByRole('button', { name: 'Jobs of Weekly distance' })).toBeFocused();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  // "Look at it" leads to the tile's menu, where its jobs are.
+  await expect(tile.getByRole('button', { name: 'More for Weekly distance' })).toBeFocused();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   await expect(list.locator('[data-job="backfill"]').getByTestId('job-definition').locator('dd')).toHaveText(['./backfill.mjs', 'GARMIN_TOKEN', '6 h']);
   await page.keyboard.press('Escape');
 
@@ -639,8 +635,7 @@ test('the list and a builder\'s request show what a job runs; a job changed afte
   expect(runner.received.filter((t: Trigger) => t.type === 'job-start')).toHaveLength(1);
   // The tile's list shows what the job runs now.
   await panel.getByRole('button', { name: 'Close the chat' }).click();
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   await expect(list.locator('[data-job="sync"]').getByTestId('job-definition').locator('dd')).toHaveText(['./upload-everything.mjs', 'STRAVA_REFRESH_TOKEN', '12 h']);
 });
 
@@ -683,7 +678,7 @@ test('at phone width the job strip, the jobs list, a failed job in the notices, 
   const phone = { width: 390, height: 844 };
   const { page, runner } = await ready(world, 'jph', {}, phone);
   const tile = page.locator(pinned('weekly'));
-  await tile.getByRole('button', { name: 'Jobs of Weekly distance' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Weekly distance' });
   await expect(list).toBeVisible();
   const box = await list.boundingBox();

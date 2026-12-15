@@ -197,14 +197,14 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
       className="dialog"
       aria-labelledby="share-title"
       onClose={() => {
-        // The browser gives the focus back to what opened the window. A share set or taken away
-        // there swaps the tile's Share button for its badge or back, and then the focus is lost:
-        // it goes to the tile's badge, or into the opened tile's sheet it was opened from.
+        // The browser gives the focus back to what opened the window, the tile's menu button. Where
+        // that is gone meanwhile, the focus goes to the tile's menu button, or into the opened tile's
+        // sheet it was opened from.
         const lost = !document.activeElement || document.activeElement === document.body;
         if (lost) {
           const tile = `.tile[data-widget="${CSS.escape(name)}"]`;
           const sheet = document.querySelector<HTMLElement>('dialog.tile-sheet[open]');
-          const back = sheet ? (sheet.querySelector<HTMLElement>(`${tile} .share-badge`) ?? sheet) : document.querySelector<HTMLElement>(`${tile} .share-badge`);
+          const back = sheet ? (sheet.querySelector<HTMLElement>(`${tile} .tile-menu-button`) ?? sheet) : document.querySelector<HTMLElement>(`${tile} .tile-menu-button`);
           back?.focus();
         }
         onClose();

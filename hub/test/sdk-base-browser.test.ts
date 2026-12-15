@@ -113,3 +113,58 @@ describe('the view a tile is shown in', () => {
     }
   });
 });
+
+describe('a press on a cover', () => {
+  // A cover with a free spot, a button, a field, an element the page listens to, one marked, and a row
+  // that a listener on the body handles.
+  const cover =
+    '<!doctype html><html><head><meta charset="utf-8"><style>body { margin: 0; } div, p { height: 30px; margin: 0; }</style></head><body>' +
+    '<p id="free" class="t-cover">12 words to learn</p><button id="button">Start</button><input id="field">' +
+    '<div id="listened"><span id="inside">card</span></div><div id="marked" data-no-open><span id="deep">chart</span></div><p id="ready"></p>' +
+    '<script>document.getElementById("listened").addEventListener("click", function () {}); document.body.addEventListener("click", function () {});</script></body></html>';
+
+  /** The messages the frame sends the board, as the board's page receives them. */
+  async function opened(frame: Frame, ids: string[]): Promise<string[]> {
+    const page = frame.page();
+    await page.evaluate('window.said = []; window.addEventListener("message", (event) => window.said.push(event.data && event.data.type))');
+    const pressed: string[] = [];
+    for (const id of ids) {
+      await page.evaluate('window.said = []');
+      await frame.click(`#${id}`);
+      await page.waitForTimeout(80);
+      if (((await page.evaluate('window.said')) as string[]).includes('board:open')) pressed.push(id);
+    }
+    return pressed;
+  }
+
+  it('asks the board to open the tile on a free spot only, and shows the pointer there', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(cover, 'cover');
+    expect(await opened(frame, ['free', 'button', 'field', 'listened', 'inside', 'marked', 'deep', 'ready'])).toEqual(['free', 'ready']);
+    expect(await computed(frame, [['#free', 'cursor'], ['#field', 'cursor'], ['#deep', 'cursor']])).toEqual(['pointer', 'auto', 'auto']);
+    await frame.page().close();
+  });
+
+  it('asks it of a page without t-cover or t-detail alike, and nothing of an opened tile or for a press with a modifier or one the page took', async (ctx) => {
+    if (!browser) return ctx.skip();
+    // A tile with nothing to hide is a tile at rest all the same.
+    const plain = await tile(cover.replace(' class="t-cover"', ''), 'cover');
+    expect(await opened(plain, ['free', 'button'])).toEqual(['free']);
+    expect(await computed(plain, [['#free', 'cursor']])).toEqual(['pointer']);
+    await plain.page().close();
+    // Opened, the cover's own line is not shown: a press on another free spot.
+    const open = await tile(cover, 'open');
+    expect(await opened(open, ['ready'])).toEqual([]);
+    await open.page().close();
+    const taken = await tile(cover.replace('function () {});</script>', 'function (event) { event.preventDefault(); });</script>'), 'cover');
+    expect(await opened(taken, ['free'])).toEqual([]);
+    await taken.page().close();
+    const frame = await tile(cover, 'cover');
+    const page = frame.page();
+    await page.evaluate('window.said = []; window.addEventListener("message", (event) => window.said.push(event.data && event.data.type))');
+    await frame.click('#free', { modifiers: ['Shift'] });
+    await page.waitForTimeout(80);
+    expect(await page.evaluate('window.said')).not.toContain('board:open');
+    await page.close();
+  });
+});

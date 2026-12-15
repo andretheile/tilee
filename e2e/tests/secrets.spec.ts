@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, tileMenuEntry } from '../support/menu.ts';
 
 const WEATHER = JSON.stringify({ version: 1, title: 'Weather', size: { w: 4, h: 2 }, refresh: { command: './refresh.mjs', every: '15m', secrets: ['WEATHER_API_KEY'] } });
 const STRAVA_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><p>Strava</p></body></html>';
@@ -168,7 +168,7 @@ test.describe('secrets', () => {
     expect(runner.received.filter((t) => t.type === 'secret-set')).toEqual([]);
     // Connect is not offered either.
     await dialog.getByRole('button', { name: 'Done' }).click();
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const connect = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(connect.getByRole('alert')).toContainText('needs an update before a tile can connect a service');
     expect(runner.received.filter((t) => t.type === 'connect-start')).toEqual([]);
@@ -221,7 +221,7 @@ test.describe('connecting a service', () => {
       if (request.method() === 'POST' && /\/api\/connects\/[^/]+\/code$/.test(request.url())) sent.push(request.postData() ?? '');
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: 'Connect Strava: Strava' }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByTestId('connect-host')).toHaveText('www.strava.com');
     await expect(dialog.getByTestId('connect-host')).toHaveCSS('font-size', '22px');
@@ -262,7 +262,7 @@ test.describe('connecting a service', () => {
       },
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByText('The connection did not finish')).toBeVisible();
     await expect(dialog).toContainText('not a plain https address');
@@ -277,7 +277,7 @@ test.describe('connecting a service', () => {
       },
     });
     await page.goto('/');
-    await page.locator(pinned('strava')).getByRole('button', { name: /^Connect Strava/ }).click();
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
     const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
     await expect(dialog.getByTestId('connect-host')).toHaveText('www.strava.com');
     await dialog.locator('.dialog-foot').getByRole('button', { name: 'Cancel' }).click();

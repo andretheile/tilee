@@ -48,7 +48,7 @@ import { build, buildTestImage, containerLog, docker, hubInContainer, must, newM
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
 import { createAccount, frame, pinned, signIn } from '../support/server.ts';
-import { agentChecks, noticeOf, openNotices, openSetting, openSettings, workspaceOffline } from '../support/menu.ts';
+import { agentChecks, noticeOf, openNotices, openSetting, openSettings, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test.skip(process.env.E2E_CONTAINERS !== '1', 'set E2E_CONTAINERS=1 to run the real hub and a real workspace container together');
 
@@ -310,12 +310,17 @@ async function signInClaude(page: Page, agents: Locator, c: string, hours: strin
   await expect(agents.locator('[data-agent="claude"]')).toHaveAttribute('data-signed-in', 'true', { timeout: 60_000 });
 }
 
-async function refreshTile(page: Page, name: string, title: string): Promise<void> {
+/** Runs a tile's refresh script now, from its menu, once the menu lets it. */
+async function refreshTile(page: Page, name: string): Promise<void> {
   const tile = page.locator(pinned(name));
-  await tile.hover();
-  const button = tile.getByRole('button', { name: `Refresh ${title}` });
-  await expect(button).toBeEnabled({ timeout: 30_000 });
-  await button.click();
+  await expect(async () => {
+    const entry = await tileMenuEntry(tile, 'Run the refresh script now');
+    if (await entry.isDisabled()) {
+      await page.keyboard.press('Escape');
+      throw new Error('the refresh cannot run yet');
+    }
+  }).toPass({ timeout: 30_000 });
+  await (await tileMenuEntry(tile, 'Run the refresh script now')).click();
 }
 
 /** Attaches a log, and keeps it whole in the test's output folder. */
@@ -533,7 +538,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(must(['exec', '--user', 'runner', W.container, 'stat', '-c', '%U %a', '/home/runner/.board/secrets.json']).trim()).toBe('runner 600');
 
       // The script gets exactly the value that was typed, and nothing of the other secret.
-      await refreshTile(page, 'vault', 'Vault');
+      await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText(sha(values.first).slice(0, 12), { timeout: 60_000 });
       const data = (await apiJson<{ data: { fingerprint: string; names: string[]; values: string[]; user: string } }>(page, '/api/data/vault')).data;
       expect(data).toMatchObject({ fingerprint: sha(values.first), user: 'script' });
@@ -553,7 +558,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(row.getByRole('button', { name: 'Replace' })).toBeVisible({ timeout: 30_000 });
       await expect(row.getByLabel('Value of VAULT_KEY')).toHaveCount(0);
       await secrets.getByRole('button', { name: 'Done' }).click();
-      await refreshTile(page, 'vault', 'Vault');
+      await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText(sha(values.second).slice(0, 12), { timeout: 60_000 });
 
       // An agent's commands, and its own file tool, cannot read the store, in either kind of run.
@@ -577,7 +582,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(set).toHaveCount(0, { timeout: 30_000 });
       await expect(secrets.locator('[data-state="wanted"][data-name="VAULT_KEY"]')).toBeVisible();
       await secrets.getByRole('button', { name: 'Done' }).click();
-      await refreshTile(page, 'vault', 'Vault');
+      await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
       await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('The last run had no VAULT_KEY');
 
@@ -611,8 +616,7 @@ test('the real hub and a real workspace container, started as on the server, dri
 
     await test.step('4. Connect: the dialog shows the link\'s host, the pasted value reaches the script, which stores a secret that the next refresh uses; a link that is not https ends it', async () => {
       const tile = page.locator(pinned('linkup'));
-      await tile.hover();
-      await tile.getByRole('button', { name: 'Connect Linkup: Linkup' }).click();
+      await (await tileMenuEntry(tile, 'Connect Linkup')).click();
       const dialog = page.getByRole('dialog', { name: 'Connect Linkup' });
       await expect(dialog.getByTestId('connect-host')).toHaveText('auth.linkup.example', { timeout: 60_000 });
       await expect(dialog.locator('.connect-origin')).toHaveText(/This link comes from your own tile “Linkup”, not from the board\./);
@@ -634,7 +638,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       const secrets = await openSecrets(page);
       await expect(secrets.locator('[data-state="set"][data-name="LINKUP_TOKEN"]')).toContainText('used by Linkup');
       await secrets.getByRole('button', { name: 'Done' }).click();
-      await refreshTile(page, 'linkup', 'Linkup');
+      await refreshTile(page, 'linkup');
       await expect(frame(page, 'linkup').locator('#fingerprint')).toHaveText(sha(`exchanged:${values.pasted}`).slice(0, 12), { timeout: 60_000 });
       expect((await apiJson<{ data: { fingerprint: string } }>(page, '/api/data/linkup')).data.fingerprint).toBe(sha(`exchanged:${values.pasted}`));
       for (const value of [values.pasted, `exchanged:${values.pasted}`]) {
@@ -646,8 +650,7 @@ test('the real hub and a real workspace container, started as on the server, dri
 
       // A link that is not https is never shown, the connection ends with a message, and the script is stopped.
       const bad = page.locator(pinned('badlink'));
-      await bad.hover();
-      await bad.getByRole('button', { name: 'Connect Badlink: Badlink' }).click();
+      await (await tileMenuEntry(bad, 'Connect Badlink')).click();
       const refused = page.getByRole('dialog', { name: 'Connect Badlink' });
       await expect(refused.getByText('The connection did not finish')).toBeVisible({ timeout: 60_000 });
       await expect(refused.locator('.signin-outcome-text')).toHaveText('The connect script showed a link that is not an https address, so it is not shown.');
@@ -897,7 +900,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       // person presses it, runs it.
       const stored = (await apiJson<{ data: { at: string } | null }>(page, '/api/data/linkup')).data;
       expect(stored && Date.parse(stored.at) < restarted, 'Linkup did not run at the start').toBe(true);
-      await refreshTile(page, 'linkup', 'Linkup');
+      await refreshTile(page, 'linkup');
       await until('Linkup\'s refresh after the restart', async () => {
         const data = (await apiJson<{ data: { fingerprint: string; at: string } | null }>(page, '/api/data/linkup')).data;
         return data && Date.parse(data.at) > restarted ? data : null;
@@ -942,8 +945,7 @@ async function showsFresh(f: FrameLocator, c: string, what: string, timeout = 60
 
 async function openJobs(page: Page, name: string, title: string): Promise<Locator> {
   const tile = page.locator(pinned(name));
-  await tile.hover();
-  await tile.getByRole('button', { name: `Jobs of ${title}` }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: `Jobs of ${title}` });
   await expect(list).toBeVisible();
   return list;
@@ -1076,7 +1078,7 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       // week and touches the data, and the widget, asking again, gets the new row.
       await weekly.getByRole('button', { name: 'Again' }).click({ timeout: PRESS_MS });
       await expect(weekly.locator('#state')).toHaveText('Fresh · 4 weeks');
-      await refreshTile(page, 'weekly', 'Weekly distance');
+      await refreshTile(page, 'weekly');
       await expect(weekly.locator('#state')).toHaveText('Fresh · 5 weeks', { timeout: 30_000 });
       await expect(weekly.locator('#rows tr').last()).toHaveText('2026-12-0745 km');
       expect(weeksIn(W.container)).toBe(5);
@@ -1338,10 +1340,10 @@ test('11. A database, a file space and jobs: a workspace made by scripts/add-wor
       expect(await apiCall(page, 'POST', '/api/widgets/weekly/jobs/count/start')).toEqual({ status: 409, code: 'over_allowance' });
 
       // A refresh that writes files is not started, and its tile says why; one that writes none runs, and is told.
-      await refreshTile(page, 'filer', 'Filer');
+      await refreshTile(page, 'filer');
       await expect(page.locator(pinned('filer')).locator('.tile-refresh-error')).toContainText('Not started: The workspace is over its allowance', { timeout: 60_000 });
       expect((await apiJson<{ data: { ran?: string } | null }>(page, '/api/data/filer')).data?.ran).toBe(filerBefore);
-      await refreshTile(page, 'plain', 'Plain');
+      await refreshTile(page, 'plain');
       await expect(frame(page, 'plain').locator('#value')).toHaveText(/^ran at .+, over the allowance$/, { timeout: 60_000 });
       await expect(page.locator(pinned('plain')).locator('.tile-refresh-error')).toHaveCount(0);
     });

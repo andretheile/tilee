@@ -841,21 +841,6 @@ a {
   color: var(--board-danger);
 }
 
-/* One of the person's own tiles has something wrong: its one mark, which opens the notices. */
-button.tile-mark {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-m);
-  background: transparent;
-  cursor: pointer;
-}
-
-button.tile-mark:hover {
-  background: var(--hover);
-}
-
 .tile-action {
   display: grid;
   place-items: center;
@@ -886,17 +871,10 @@ button.tile-action {
   color: var(--board-fg);
 }
 
-/*
- * Without hover the buttons are always there, fully visible; their size is the touch rule's (44 pixels).
- * Those the tile's menu holds there too (refresh, share, open) leave the bar to it.
- */
+/* Without hover the buttons are always there, fully visible; their size is the touch rule's (44 pixels). */
 @media (hover: none) {
   .tile-action {
     opacity: 1;
-  }
-
-  .tile-action-more {
-    display: none;
   }
 }
 
@@ -1147,8 +1125,7 @@ button.tile-action {
 
 @media (max-width: 720px) {
   .tile-full-open,
-  .tile-sheet-full,
-  .menu .menu-item-full {
+  .tile-sheet-full {
     display: none;
   }
 }
@@ -1384,6 +1361,16 @@ a.menu-item {
 .menu-item:focus-visible {
   background: var(--hover);
   outline: none;
+}
+
+/* What cannot be done now stays in its place, faint; its tooltip says why. */
+.menu-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.menu-item:disabled:hover {
+  background: transparent;
 }
 
 /* Where a published widget or site comes from, on its tile's menu. */
@@ -1748,15 +1735,6 @@ a.menu-item {
 .tile-refresh[data-state='failing'] {
   color: var(--board-danger);
   font-weight: var(--fw-strong);
-}
-
-.tile-refresh-button:disabled {
-  cursor: default;
-  opacity: 0 !important;
-}
-
-.tile:hover .tile-refresh-button:disabled {
-  opacity: 0.4 !important;
 }
 
 .tile-needs-workspace {
@@ -2264,16 +2242,6 @@ a.menu-item {
   background: transparent;
   color: var(--board-muted);
   font: inherit;
-}
-
-button.share-badge {
-  cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-button.share-badge:hover {
-  background: var(--hover);
-  color: var(--board-fg);
 }
 
 /* Anyone with a link or the page can see it: the glyph says so in the warning's colour. */
@@ -9232,53 +9200,6 @@ pre.routine-change-before {
 
 /* ---------------------------------------------------------------- connect */
 
-/* Always shown, unlike the other tile actions: it is how a widget gets going. */
-.tile-action.tile-connect {
-  display: inline-flex;
-  flex: 0 1 auto;
-  gap: 5px;
-  width: auto;
-  min-width: 26px;
-  padding: 0 8px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
-  border-radius: var(--radius-pill);
-  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
-  font-size: var(--fs-s);
-  font-weight: var(--fw-strong);
-  white-space: nowrap;
-  opacity: 1;
-}
-
-.tile-action.tile-connect svg {
-  flex: none;
-}
-
-.tile-action.tile-connect:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.tile-connect-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* In a narrow tile the button is its plug alone (its name stays for a screen reader and under the
-   pointer), so that the tile's title keeps its room. */
-@container (max-width: 400px) {
-  .tile-action.tile-connect {
-    flex: none;
-    justify-content: center;
-    width: 30px;
-    padding: 0;
-  }
-
-  .tile-connect-label {
-    display: none;
-  }
-}
-
 /* The host first and large: the one thing to check before opening a link a script showed. */
 .connect-link {
   display: grid;
@@ -9478,10 +9399,6 @@ pre.routine-change-before {
 .tile-job-error {
   margin: 0;
   color: var(--board-danger);
-}
-
-.tile-jobs-button[data-running] {
-  color: var(--board-accent);
 }
 
 /* The tile's list of jobs. */
@@ -10012,42 +9929,10 @@ pre.routine-change-before {
     }
   }
 
-  /* The connect button is a pill with words: it keeps its look, and its tap is as tall as the bar. */
-  .tile-action.tile-connect {
-    position: relative;
-    height: 32px;
-    margin-right: 6px;
-    overflow: visible;
-  }
-
-  .tile-action.tile-connect::after {
-    content: '';
-    position: absolute;
-    inset: -7px 0;
-  }
-
-  /* Its plug alone in a narrow tile: the tap is 44 pixels wide too. */
-  @container (max-width: 400px) {
-    .tile-action.tile-connect::after {
-      inset: -7px;
-    }
-  }
-
   .tile-bar > .tile-refresh,
   .tile-bar > .tile-owner,
   .tile-bar > .tile-embed-note {
     margin-right: 6px;
-  }
-
-  /* Without hover, a button that cannot run now is invisible: it gives its room to the title. */
-  .tile-refresh-button:disabled {
-    display: none;
-  }
-
-  button.share-badge {
-    position: relative;
-    width: 44px;
-    height: 44px;
   }
 
   .chat-agent {

@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { FakeConnector, sendTileFiles } from '../support/fake-connector.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
-import { openSetting } from '../support/menu.ts';
+import { openSetting, tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, expect, PASSWORD, pinned, test, type World } from '../support/server.ts';
 
 const PLUG = {
@@ -137,12 +137,14 @@ test('the yes card: its files to read, the place’s field, an address outside t
   // The yes: the card goes, and the tile says that the connector is not connected.
   await expect(card(page)).toHaveCount(0);
   await expect(line(page)).toHaveText('Your connector “home” is not connected, so this tile’s script does not run. The tile shows what it last had.');
-  await expect(tile(page).getByRole('button', { name: 'Refresh Smart plug' })).toBeDisabled();
+  await expect(await tileMenuEntry(tile(page), 'Run the refresh script now')).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   // The connector connects: the line goes, and the refresh may run.
   await connector.connect();
   await expect(line(page)).toHaveCount(0);
-  await expect(tile(page).getByRole('button', { name: 'Refresh Smart plug' })).toBeEnabled();
+  await expect(await tileMenuEntry(tile(page), 'Run the refresh script now')).toBeEnabled();
+  await page.keyboard.press('Escape');
 
   // The tile's menu shows what runs, with the address of the yes; the yes can be taken back.
   await tile(page).getByRole('button', { name: 'More for Smart plug' }).click();

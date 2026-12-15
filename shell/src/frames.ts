@@ -32,6 +32,8 @@ function parse(data: unknown): WidgetToShellMessage | null {
     case 'board:open-link':
       if (typeof message.url !== 'string' || message.url.length > 8192) return null;
       return { type: 'board:open-link', url: message.url };
+    case 'board:open':
+      return { type: 'board:open' };
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;
       // here only what cannot be one is turned away, and answered so (params: null).

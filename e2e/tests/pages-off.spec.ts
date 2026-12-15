@@ -6,7 +6,7 @@ import { expect, test } from '../support/browser.ts';
 import { FakeRunner } from '../support/fake-runner.ts';
 import { startServerHub } from '../support/hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from '../support/server.ts';
-import { chooseInMore, openSetting, settingsEntry } from '../support/menu.ts';
+import { chooseInMore, openSetting, settingsEntry, tileMenuEntry } from '../support/menu.ts';
 
 test('with pages off, nothing offers a page, and every page address has none', async ({ browser }) => {
   const { hub, stop } = await startServerHub({ PAGES: 'off' });
@@ -31,8 +31,7 @@ test('with pages off, nothing offers a page, and every page address has none', a
 
     // The share dialog has people and the public link, and no page.
     const echo = page.locator('[data-zone="pinned"][data-widget="echo"]');
-    await echo.hover();
-    await echo.getByRole('button', { name: 'Share Echo' }).click();
+    await (await tileMenuEntry(echo, 'Share')).click();
     const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
     await expect(dialog.getByRole('checkbox', { name: 'Everyone on this server' })).toBeVisible();
     await expect(dialog.getByText('Your page')).toHaveCount(0);

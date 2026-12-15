@@ -3,7 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, chooseInMenu, chooseInMore, moreEntry, noticeOf, openNotices, workspaceOffline } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, chooseInMore, moreEntry, noticeOf, openNotices, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
   const handle = uniqueHandle('ann');
@@ -145,10 +145,13 @@ test('a tile shows its refresh status, and the owner can refresh it', async ({ w
   // Tiles without a refresh script show nothing of this.
   await expect(page.locator(`${pinned('echo')} .tile-refresh`)).toHaveCount(0);
 
-  const button = tile.getByRole('button', { name: 'Refresh Weather' });
+  // Run now, from the tile's menu: not while the workspace is away.
+  const button = await tileMenuEntry(tile, 'Run the refresh script now');
   await expect(button).toBeDisabled();
+  await expect(button).toHaveAttribute('title', 'Your workspace is offline');
+  await page.keyboard.press('Escape');
   await runner.connect();
-  await expect(button).toBeEnabled();
+  await expect(await tileMenuEntry(tile, 'Run the refresh script now')).toBeEnabled();
   await button.click();
   await expect(tile.locator('.tile-refresh')).toHaveText('Refreshing…');
   await expect(tile.locator('.tile-refresh')).toHaveText('Updated just now');

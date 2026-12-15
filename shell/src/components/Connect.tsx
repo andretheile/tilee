@@ -1,4 +1,4 @@
-// Server mode: "Connect" on a tile whose widget has a connect script, and its dialog. It follows the
+// Server mode: "Connect" in the menu of a tile whose widget has a connect script, and its dialog. It follows the
 // sign-in dialog (Agents.tsx), with one difference that the page
 // must say plainly: the link comes from a script of the user's own widget, which an agent wrote, and
 // not from the board or a vendor the board knows. So the dialog shows the link's host in large type
@@ -23,23 +23,6 @@ function connectHost(url: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-/** The tile's button. */
-export function ConnectButton({ name, title, widgetTitle, online, client }: { name: string; title: string; widgetTitle: string; online: boolean; client: BoardClient }) {
-  return (
-    <button
-      type="button"
-      className="tile-action tile-connect"
-      aria-label={`${title}: ${widgetTitle}`}
-      title={online ? t("{title}: runs the tile's connect script", { title }) : t('Your workspace is offline')}
-      disabled={!online}
-      onClick={() => void client.startConnect(name)}
-    >
-      <PlugIcon size={13} />
-      <span className="tile-connect-label">{t('Connect')}</span>
-    </button>
-  );
 }
 
 export function ConnectDialog({ connect, client }: { connect: ConnectView; client: BoardClient }) {

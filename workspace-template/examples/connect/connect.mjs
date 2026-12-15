@@ -3,7 +3,7 @@
 // the browser (OAuth). Example Fitness is made up; copy this folder to widgets/<name>/ and change
 // the settings below for a real service.
 //
-// The runner starts it only when the user presses "Connect" on the tile, never on a schedule. It
+// The runner starts it only when the user picks it in the tile's menu, never on a schedule. It
 // talks to the runner in lines of JSON on standard output, and nothing else may go there:
 //   { "step": "link", "url": "https://...", "note": "..." }   the page opens this address in a new tab
 //   { "step": "need-code", "label": "..." }                   the next line on stdin is what the user pasted

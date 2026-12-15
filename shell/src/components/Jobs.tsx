@@ -217,42 +217,25 @@ function lastText(run: JobRun, now: number): string {
   }
 }
 
-/** The tile's "Jobs" button and its list. */
-export function JobsButton({ widget, title, client, online }: { widget: string; title: string; client: BoardClient; online: boolean }) {
+/** Whether the person's tile has jobs, for its menu's "Jobs". */
+export function useHasJobs(client: BoardClient, widget: string): boolean {
   const jobs = useJobs(client);
-  const [at, setAt] = useState<{ top: number; above: number; right: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  return jobs?.jobs.some((j) => j.widget === widget) ?? false;
+}
+
+/** The tile's list of jobs, from its menu: under the menu's button, and back to it on Escape. */
+export function JobsWindow({ anchor, widget, title, client, online, onClose }: { anchor: HTMLElement; widget: string; title: string; client: BoardClient; online: boolean; onClose: () => void }) {
+  const jobs = useJobs(client);
   const ref = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setAt(null), []);
-  const mine = jobs?.jobs.filter((j) => j.widget === widget) ?? [];
-  if (!jobs || mine.length === 0) return null;
-  const running = mine.some((j) => j.run?.state === 'running');
-  const toggle = () => {
-    if (at) return close();
-    const rect = button.current?.getBoundingClientRect();
-    if (!rect) return;
+  const [at] = useState(() => {
+    const rect = anchor.getBoundingClientRect();
     // Under the button, and never past either edge of a narrow screen (the list is up to 340 px wide).
     const width = Math.min(340, window.innerWidth - 16);
-    setAt({ top: rect.bottom + 6, above: rect.top, right: Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - 8 - width)) });
-  };
-  return (
-    <div className="tile-menu" data-open={at ? '' : undefined}>
-      <button
-        ref={button}
-        type="button"
-        className="tile-action tile-jobs-button"
-        aria-haspopup="dialog"
-        aria-expanded={at !== null}
-        aria-label={t('Jobs of {title}', { title })}
-        title={running ? t('A job is running') : t('Jobs')}
-        data-running={running ? '' : undefined}
-        onClick={toggle}
-      >
-        {running ? <SpinnerIcon size={13} /> : <JobIcon size={14} />}
-      </button>
-      {at && createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={close} />, button.current?.closest('dialog') ?? document.body)}
-    </div>
-  );
+    return { top: rect.bottom + 6, above: rect.top, right: Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - 8 - width)) };
+  });
+  const back = useCallback(() => (onClose(), anchor.focus()), [onClose, anchor]);
+  if (!jobs || !jobs.jobs.some((j) => j.widget === widget)) return null;
+  return createPortal(<JobsPopover ref={ref} at={at} title={title} widget={widget} jobs={jobs} client={client} online={online} onClose={onClose} onEscape={back} />, anchor.closest('dialog') ?? document.body);
 }
 
 interface PopoverProps {
@@ -264,16 +247,18 @@ interface PopoverProps {
   client: BoardClient;
   online: boolean;
   onClose: () => void;
+  /** Escape: closed, and the focus back on the menu's button. */
+  onEscape: () => void;
 }
 
-function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose }: PopoverProps) {
+function JobsPopover({ ref, at, title, widget, jobs, client, online, onClose, onEscape }: PopoverProps) {
   const now = useNow(30_000);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A start on its way while the workspace wakes is shown as started, and waiting for it.
   const waking = useWaking(client);
   const waiting = busy !== null && waking;
-  useDismiss(ref, onClose, '.tile-jobs-button');
+  useDismiss(ref, onClose, undefined, onEscape);
   useOnScreen(ref, at);
   useEffect(() => {
     window.addEventListener('resize', onClose);

@@ -441,14 +441,6 @@ export const SearchIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Offering a widget to the gallery: a tile going out. */
-export const OfferIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M8 10.5V2.75M5 5.5l3-3 3 3" />
-    <path d="M3 9.5v2.75c0 .55.45 1 1 1h8c.55 0 1-.45 1-1V9.5" />
-  </Svg>
-);
-
 /** A keyboard: the keyboard a frame took by itself. */
 export const KeyboardIcon = (p: IconProps) => (
   <Svg {...p}>

@@ -514,12 +514,12 @@ export const de = {
   'This site is not shown here now.': 'Diese Website wird hier gerade nicht gezeigt.',
   'Open {title} as a page': '{title} als eigene Webseite öffnen',
   'Open as a page: {address}': 'Als eigene Webseite öffnen: {address}',
+  'Open as a page': 'Als eigene Webseite öffnen',
   'A site is shown to others only on your page. While it is there, it has an address of its own that anyone can open and pass on, as your agent last committed it.':
     'Eine Website sehen andere nur auf deiner Seite. Solange sie dort ist, hat sie eine eigene Adresse, die jeder öffnen und weitergeben kann, so wie dein Agent sie zuletzt committet hat.',
   'Its address: {address}': 'Ihre Adresse: {address}',
   'This server has no pages, so a site cannot be shown to others here.': 'Dieser Server hat keine Seiten, deshalb lässt sich hier keine Website anderen zeigen.',
   Share: 'Teilen',
-  'Share {title}': '{title} teilen',
   Open: 'Öffnen',
   'Open {title}': '{title} öffnen',
   'Open {title}: {reason}': '{title} öffnen: {reason}',
@@ -549,8 +549,6 @@ export const de = {
   'Shared with {list}.': 'Geteilt mit {list}.',
   '{who} can edit.': 'Bearbeiten können: {who}.',
   '{items} and {last}': '{items} und {last}',
-  '{sentence} Change who sees it.': '{sentence} Ändern, wer es sieht.',
-  '{sentence} Change who sees {title}': '{sentence} Ändern, wer {title} sieht',
 
   // --- A tile's refresh script and routine (Tile) --------------------------------------------------
   'Refreshing…': 'Wird aktualisiert …',
@@ -563,7 +561,6 @@ export const de = {
   'Last success {time}': 'Zuletzt erfolgreich: {time}',
   'Next run {when}': 'Nächster Lauf {when}',
   'Your workspace is offline, so the script cannot run now.': 'Dein Arbeitsbereich ist offline, deshalb kann das Skript jetzt nicht laufen.',
-  'Refresh {title}': '{title} aktualisieren',
   'Run the refresh script now': 'Aktualisierungsskript jetzt ausführen',
   'Running…': 'Läuft …',
   'Kept current by {name}': 'Aktuell gehalten von {name}',
@@ -572,7 +569,6 @@ export const de = {
   'It is off: it runs only when you run it.': 'Sie ist aus: Sie läuft nur, wenn du sie startest.',
   'Your workspace is offline, so the routine cannot run now.': 'Dein Arbeitsbereich ist offline, deshalb kann die Routine jetzt nicht laufen.',
   'A routine is running already. Try again when it is done.': 'Es läuft schon eine Routine. Versuch es nochmal, wenn sie fertig ist.',
-  'Run {name} for {title} now': '{name} jetzt für {title} ausführen',
   'Allow the routine in the routines panel first': 'Erlaube die Routine zuerst bei den Routinen',
   'Run the routine “{name}” now': 'Routine „{name}“ jetzt ausführen',
   'The refresh did not run.': 'Die Aktualisierung ist nicht gelaufen.',
@@ -735,7 +731,6 @@ export const de = {
   'Last stopped {when}': 'Zuletzt gestoppt {when}',
   'Running since {when}': 'Läuft, gestartet {when}',
   'Jobs of {title}': 'Jobs von {title}',
-  'A job is running': 'Ein Job läuft',
   Jobs: 'Jobs',
   'may run {limit}': 'darf {limit} laufen',
   'Another job is running; one runs at a time': 'Ein anderer Job läuft; es läuft immer nur einer',
@@ -1263,7 +1258,6 @@ export const de = {
   'Sign in again': 'Neu anmelden',
 
   // --- Connect: a widget's connect script ----------------------------------------------------------
-  "{title}: runs the tile's connect script": '{title}: startet das Verbindungsskript der Kachel',
   'Your tile “{title}” brings a script that connects it to a service. It runs in your workspace, and what it stores stays there.':
     'Deine Kachel „{title}“ bringt ein Skript mit, das sie mit einem Dienst verbindet. Es läuft in deinem Arbeitsbereich, und was es speichert, bleibt dort.',
   'Cancel connection': 'Verbindung abbrechen',
@@ -3746,7 +3740,6 @@ export const de = {
   'Full screen': 'Vollbild',
   'Leave full screen': 'Vollbild verlassen',
   'Open {title} in full screen': '{title} im Vollbild öffnen',
-  'Open in full screen': 'Im Vollbild öffnen',
   // A workspace of one's own.
   'This server makes and runs the workspaces itself: there is nothing to set up here.':
     'Dieser Server macht und betreibt die Arbeitsbereiche selbst: hier gibt es nichts einzurichten.',
@@ -4527,7 +4520,7 @@ export const de = {
   'Something is wrong in {file}': 'Etwas stimmt nicht in {file}',
   '{tile} stopped': '{tile} ist stehen geblieben',
   '{tile} ran into an error': 'In {tile} ist ein Fehler aufgetreten',
-  'Something is wrong with {title}. Open the notices': 'Mit {title} stimmt etwas nicht. Mitteilungen öffnen',
-  'Something is wrong. Open the notices': 'Etwas stimmt nicht. Mitteilungen öffnen',
+  'Something is wrong with {title}. The notices say what.': 'Mit {title} stimmt etwas nicht. Die Mitteilungen sagen, was.',
+  'Something is wrong. The notices say what.': 'Etwas stimmt nicht. Die Mitteilungen sagen, was.',
   'The refresh of {tile} did not run': 'Die Aktualisierung von {tile} ist nicht gelaufen',
 } as const satisfies Record<string, string>;

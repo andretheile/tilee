@@ -360,6 +360,22 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     return entries;
   };
 
+  // Arranging, in the board's own menu and in every tile's: the page the tile is on, the board or its folder.
+  const arrangeEntry: TileMenuEntry | null =
+    canArrange && !arranging
+      ? {
+          key: 'arrange',
+          label: t('Arrange'),
+          icon: <ArrangeIcon size={14} />,
+          disabled: !online,
+          title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'),
+          run: () => setArranging(true),
+        }
+      : null;
+  const arrangeEntries = arrangeEntry ? [arrangeEntry] : [];
+  /** A tile's board commands: where it stands, then arranging its page. */
+  const menuOf = (widget: string, folderKey: string | null): TileMenuEntry[] => [...placesOf(widget, folderKey), ...arrangeEntries];
+
   const bar = useRef<HTMLElement>(null);
   const sheetTitleId = useId();
 
@@ -409,7 +425,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
               ]
             : []),
-          ...(canArrange && !arranging ? [{ key: 'arrange', label: t('Arrange'), icon: <ArrangeIcon size={14} />, disabled: !online, title: online ? t('Move, resize, remove and put back tiles') : t('Your workspace is offline, so the board cannot be rearranged now'), onSelect: () => setArranging(true) }] : []),
+          ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
         ]}
         moreAfter={[
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
@@ -495,7 +511,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             folder={openedFolder.folder}
             arranging={arranging}
             onArrange={(next, said) => arrange(withFolderTiles(layout, openedFolder.folder, next), said)}
-            placesOf={placesOf}
+            placesOf={menuOf}
           />
         ) : (
           <>
@@ -516,7 +532,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 folder={null}
                 arranging={arranging}
                 onArrange={arrange}
-                placesOf={placesOf}
+                placesOf={menuOf}
                 onInto={(index, key) => {
                   const entry = layout[index];
                   if (!entry) return;
@@ -603,6 +619,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             onHub={zone.onHub}
             onClose={closeTile}
             titleId={sheetTitleId}
+            // Arranging from an opened tile arranges the page behind it, with the tile closed.
+            places={arrangeEntries.map((entry) => ({ ...entry, run: () => (closeTile(), entry.run()) }))}
           />
           {chat.dock}
           {chat.panel}
@@ -800,7 +818,8 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
               data-drop={arrange.dropOn(order)}
             >
               {isFolder(entry) ? (
-                <FolderCover folder={entry} name={nameOf(entry)} zone={zone} />
+                // Its cover tile's menu: that tile is in the folder, so of the board's commands only arranging.
+                <FolderCover folder={entry} name={nameOf(entry)} zone={zone} places={entry.cover ? placesOf(entry.cover, folder) : []} />
               ) : (
                 <Tile
                   name={entry.widget}
@@ -834,7 +853,7 @@ function PinnedGrid({ entries, board, tokens, client, triggers, trouble, tilePro
  * as many as fit and at most four, and the rest named in one line. A press on the lines opens the
  * folder; the tiles in them take no pointer and no keyboard.
  */
-function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'> }) {
+function FolderCover({ folder, name, zone, places }: { folder: PinnedFolder; name: string; zone: Omit<ZoneProps<never>, 'entries'>; places: readonly TileMenuEntry[] }) {
   const { board, tokens, client, titleOf } = zone;
   const tiles = folderTiles(folder);
   const open = () => openFolder(folder.folder);
@@ -864,6 +883,7 @@ function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: strin
         onProjects={zone.onProjects}
         onHub={zone.onHub}
         folderCover={{ name, open, foot, wrong }}
+        places={places}
       />
     );
   }
@@ -878,15 +898,9 @@ function FolderCover({ folder, name, zone }: { folder: PinnedFolder; name: strin
           {name}
         </button>
         {wrong && (
-          <button
-            type="button"
-            className="tile-alert tile-mark"
-            aria-label={t('Something is wrong with {title}. Open the notices', { title: name })}
-            title={t('Something is wrong. Open the notices')}
-            onClick={() => client.openNotices()}
-          >
+          <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title: name })} title={t('Something is wrong. The notices say what.')}>
             <AlertIcon size={14} />
-          </button>
+          </span>
         )}
       </header>
       <div className="folder-lines" onClick={open}>

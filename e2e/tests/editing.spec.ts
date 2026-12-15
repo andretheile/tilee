@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 
 const manifest = (title: string, size = { w: 4, h: 3 }) => JSON.stringify({ version: 1, title, size });
@@ -19,9 +20,12 @@ const TODO_HTML = fs.readFileSync(path.join(TEMPLATE_WORKSPACE, 'widgets', 'todo
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:13px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
-/** A counter that changes its data with board.update, and shows who changed it last. */
+/**
+ * A counter that changes its data with board.update, and shows who changed it last. Its readout keeps
+ * a press for itself (data-no-open): the tests press there to act in the tile without opening it.
+ */
 const COUNTER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
-<p>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
+<p data-no-open>n: <span id="n">none</span> · by: <span id="by">nobody</span> · mine: <span id="mine">no</span> · read-only: <span id="ro">unknown</span></p>
 <button id="inc" type="button">Add one</button>
 <p id="result">idle</p>
 <script>
@@ -152,11 +156,7 @@ async function sharedWorld(world: World, server: ServerHub) {
 }
 
 async function openShareDialog(page: Page, widget: string, title: string): Promise<Locator> {
-  const tile = page.locator(pinned(widget));
-  await tile.hover();
-  const badge = tile.locator('.share-badge');
-  if (await badge.count()) await badge.click();
-  else await tile.getByRole('button', { name: `Share ${title}` }).click();
+  await (await tileMenuEntry(page.locator(pinned(widget)), 'Share')).click();
   const dialog = page.getByRole('dialog', { name: `Share “${title}”` });
   await expect(dialog).toBeVisible();
   return dialog;
