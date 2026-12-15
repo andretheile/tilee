@@ -4,12 +4,18 @@
 // workspace, and nothing walks the accounts. What is stored is only what the account saw in the open
 // panel and what it dismissed (notice_seen), by the entry's key.
 //
-// - Waiting and Problems are computed from their records and stay until the thing is resolved: they
-//   are neither read nor unread, and only the mail-address nudge among them can be dismissed.
+// - Waiting and Problems are computed from their records and are neither read nor unread. What waits
+//   for the person's answer stays until it is answered; only the mail-address nudge among it can be
+//   dismissed. A problem can be dismissed: "I have seen it", not "it is solved".
 // - New entries are unread until the panel was open with them in view (POST /api/notices/seen), are
 //   listed for NOTICE_NEW_DAYS after their time, and each can be dismissed.
 // - A key is stable per thing and version (`share:<owner>/<tile>`, `update:<tile>:<source>:v<n>`): a
-//   dismissed entry stays away, and a newer version of the same thing is another entry.
+//   dismissed entry stays away, and a newer version of the same thing is another entry. A problem's key
+//   names its occurrence (a run, a time), so that a dismissed problem shows again when it happens
+//   again; being over the allowance has no time of its own, and its dismissal goes when it ends (forget).
+// - The page's own problems (`page:` keys, NoticesPanel.tsx) are dismissed here too, so that it holds on
+//   every device; the hub does not list them, so it keeps any `page:` key it is given, NOTICE_PAGE_KEEP
+//   of them per account at most, and sends them back (`pageDismissed`).
 // - The rows of entries that are listed no more go NOTICE_NEW_DAYS after they were written, when the
 //   account next marks something (markSeen, dismiss); those of a deleted account go with it.
 // - The panel sends nothing: mail, Telegram and what a routine tells go out as they do without it.
@@ -33,6 +39,7 @@ import {
   AGENT_NAMES,
   NOTICE_GROUPS,
   NOTICE_NEW_DAYS,
+  NOTICE_PAGE_KEEP,
   NOTICE_SIGNIN_DAYS,
   type AgentName,
   type Notice,
@@ -76,6 +83,9 @@ export interface NoticeAsker {
 
 /** What marking answers: `unknown` for a key that is not one of the account's entries, `fixed` for one that cannot be dismissed. */
 export type DismissResult = 'ok' | 'unknown' | 'fixed';
+
+/** The prefix of the keys of the problems only the page knows. */
+const PAGE_PREFIX = 'page:';
 
 /** An entry before what the account saw and dismissed is applied to it. */
 export type NoticeEntry = NoticeFacts & { key: string; group: NoticeGroup; at: string | null };
@@ -156,23 +166,70 @@ export class NoticeStore {
     return marked;
   }
 
-  /** Dismisses one entry: a New one, or the mail-address nudge. */
+  /** Dismisses one entry: a New one, a problem, the mail-address nudge, or one of the page's own problems. */
   dismiss(account: string, entries: readonly Entry[], key: string): DismissResult {
-    const entry = entries.find((e) => e.key === key);
-    if (!entry) return 'unknown';
-    if (!dismissable(entry)) return 'fixed';
+    if (!key.startsWith(PAGE_PREFIX)) {
+      const entry = entries.find((e) => e.key === key);
+      if (!entry) return 'unknown';
+      if (!dismissable(entry)) return 'fixed';
+    }
     transaction(this.#db, () => {
       this.#prune(account, entries);
-      this.#db
-        .prepare('INSERT INTO notice_seen (user_id, key, dismissed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET dismissed_at = COALESCE(dismissed_at, excluded.dismissed_at)')
-        .run(account, key, this.#iso());
+      this.#dismissed(account, key);
+      this.#capPage(account);
     });
     return 'ok';
   }
 
-  /** The entries without what was dismissed, in the panel's order, with `unread` on the New ones. */
-  shown(account: string, entries: readonly Entry[]): Notice[] {
-    const rows = new Map((this.#db.prepare('SELECT key, seen_at, dismissed_at FROM notice_seen WHERE user_id = ?').all(account) as unknown as SeenRow[]).map((r) => [r.key, r]));
+  /**
+   * Dismisses those of `keys` that can go (Clear all): the account's entries that are dismissable, and
+   * the page's own problems; the others are left out. Only the keys the panel showed are given, so that
+   * an entry that came meanwhile is not cleared unseen. Returns how many it dismissed.
+   */
+  clear(account: string, entries: readonly Entry[], keys: readonly string[]): number {
+    const canGo = new Set(entries.filter(dismissable).map((e) => e.key));
+    let cleared = 0;
+    transaction(this.#db, () => {
+      this.#prune(account, entries);
+      for (const key of new Set(keys)) {
+        if (!key.startsWith(PAGE_PREFIX) && !canGo.has(key)) continue;
+        this.#dismissed(account, key);
+        cleared += 1;
+      }
+      this.#capPage(account);
+    });
+    return cleared;
+  }
+
+  /** Being dismissed ends with what it was about: the row of `key` goes, so that the next time it happens shows (`storage-over`). */
+  forget(account: string, key: string): void {
+    this.#db.prepare('DELETE FROM notice_seen WHERE user_id = ? AND key = ?').run(account, key);
+  }
+
+  #dismissed(account: string, key: string): void {
+    this.#db
+      .prepare('INSERT INTO notice_seen (user_id, key, dismissed_at) VALUES (?, ?, ?) ON CONFLICT (user_id, key) DO UPDATE SET dismissed_at = COALESCE(dismissed_at, excluded.dismissed_at)')
+      .run(account, key, this.#iso());
+  }
+
+  /** The page's own dismissed problems beyond NOTICE_PAGE_KEEP, the oldest first, go. */
+  #capPage(account: string): void {
+    this.#db
+      .prepare(
+        `DELETE FROM notice_seen WHERE user_id = ? AND key IN (
+           SELECT key FROM notice_seen WHERE user_id = ? AND substr(key, 1, ${PAGE_PREFIX.length}) = '${PAGE_PREFIX}'
+           ORDER BY dismissed_at DESC, key LIMIT -1 OFFSET ?)`,
+      )
+      .run(account, account, NOTICE_PAGE_KEEP);
+  }
+
+  /**
+   * The entries without what was dismissed, in the panel's order, with `unread` on the New ones, and
+   * the page's own problems that were dismissed.
+   */
+  shown(account: string, entries: readonly Entry[]): { notices: Notice[]; pageDismissed: string[] } {
+    const all = this.#db.prepare('SELECT key, seen_at, dismissed_at FROM notice_seen WHERE user_id = ?').all(account) as unknown as SeenRow[];
+    const rows = new Map(all.map((r) => [r.key, r]));
     const out: Notice[] = [];
     for (const entry of entries) {
       const row = rows.get(entry.key);
@@ -181,19 +238,23 @@ export class NoticeStore {
       out.push({ ...entry, ...(entry.group === 'new' ? { unread: !row?.seen_at } : {}), dismissable: canGo } as Notice);
     }
     const order = (group: NoticeGroup) => NOTICE_GROUPS.indexOf(group);
-    return out.sort((a, b) => order(a.group) - order(b.group) || (b.at ?? '').localeCompare(a.at ?? '') || a.key.localeCompare(b.key));
+    out.sort((a, b) => order(a.group) - order(b.group) || (b.at ?? '').localeCompare(a.at ?? '') || a.key.localeCompare(b.key));
+    const pageDismissed = all.filter((r) => r.key.startsWith(PAGE_PREFIX) && r.dismissed_at).map((r) => r.key).sort();
+    return { notices: out, pageDismissed };
   }
 
   /**
    * The rows of entries that are listed no more, written more than NOTICE_NEW_DAYS ago. A row of an
-   * entry still listed stays, so that a dismissed entry without a time of its own stays away.
+   * entry still listed stays, so that a dismissed entry without a time of its own stays away. The
+   * page's own (`page:`) are not listed by the hub: they go by NOTICE_PAGE_KEEP alone (#capPage),
+   * so that a problem of a tile's file that lasts stays away.
    */
   #prune(account: string, entries: readonly Entry[]): void {
     const listed = new Set(entries.map((e) => e.key));
     const old = this.#db
       .prepare("SELECT key FROM notice_seen WHERE user_id = ? AND max(COALESCE(seen_at, ''), COALESCE(dismissed_at, '')) < ?")
       .all(account, this.#iso(-NEW_MS)) as { key: string }[];
-    for (const { key } of old) if (!listed.has(key)) this.#db.prepare('DELETE FROM notice_seen WHERE user_id = ? AND key = ?').run(account, key);
+    for (const { key } of old) if (!listed.has(key) && !key.startsWith(PAGE_PREFIX)) this.#db.prepare('DELETE FROM notice_seen WHERE user_id = ? AND key = ?').run(account, key);
   }
 
   /** Every entry of the account now, dismissed ones included, unordered. */
@@ -298,7 +359,8 @@ export class NoticeStore {
     }
     for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
       if (!draft[widget]?.manifest.refresh || !refreshProblem(status)) continue;
-      add('problems', `refresh:${widget}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
+      // The run names the occurrence: a run that fails again shows again.
+      add('problems', `refresh:${widget}:${status.lastRun ?? ''}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
     }
     // A newer version of a tile taken from the library or a gallery, as the board says it.
     if (!this.#sources.hubNative(server, account)) {
@@ -311,12 +373,13 @@ export class NoticeStore {
 
     // --- the workspace.
     if (user.workspaceMode !== 'hub') {
-      if (server.onboarding.workspace(account).state === 'failed') add('problems', 'workspace-failed', null, { kind: 'workspace-failed' });
+      const setup = server.onboarding.workspace(account);
+      if (setup.state === 'failed') add('problems', `workspace-failed:${setup.since ?? ''}`, null, { kind: 'workspace-failed' });
       const sleep = server.sleep.status(account);
       if (sleep?.failed) add('problems', `wake-failed:${sleep.since}`, sleep.since, { kind: 'wake-failed', reason: sleep.failed });
       const resting = sleep !== undefined && sleep.state !== 'awake';
       const lastSeen = server.triggers.isOnline(account) ? null : server.records.lastSeen(account);
-      if (lastSeen !== null && !resting) add('problems', 'workspace-offline', lastSeen, { kind: 'workspace-offline', lastSeen, mode: user.workspaceMode });
+      if (lastSeen !== null && !resting) add('problems', `workspace-offline:${lastSeen}`, lastSeen, { kind: 'workspace-offline', lastSeen, mode: user.workspaceMode });
       if (server.usage.get(account)?.over) add('problems', 'storage-over', null, { kind: 'storage-over' });
     }
 
@@ -452,7 +515,7 @@ interface RoutineRow {
   last_run: string | null;
 }
 
-/** New entries and the mail-address nudge can be dismissed; nothing else. */
+/** New entries, problems and the mail-address nudge can be dismissed; what waits for an answer and the administrator's entries cannot. */
 function dismissable(entry: Pick<Entry, 'group' | 'kind'>): boolean {
-  return entry.group === 'new' || entry.kind === 'address';
+  return entry.group === 'new' || entry.group === 'problems' || entry.kind === 'address';
 }

@@ -4452,6 +4452,7 @@ export const de = {
   'For the administrator': 'Für die Admins',
   'Look at it': 'Ansehen',
   'Dismiss “{title}”': '„{title}“ ausblenden',
+  'Clear all': 'Alle ausblenden',
   '{routine} waits for your yes': '{routine} wartet auf dein Ja',
   'A routine the assistant proposed for the tile “{tile}”.': 'Eine Routine, die der Assistent für die Kachel „{tile}“ vorgeschlagen hat.',
   'A routine the assistant proposed.': 'Eine Routine, die der Assistent vorgeschlagen hat.',

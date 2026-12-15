@@ -5,6 +5,11 @@
 // language, and adds the problems only it knows: problems in the tiles' files, a tile that stopped
 // or ran into an error, a refresh that did not run. Titles from tiles, people and the gallery, and a
 // routine's words, are strangers' text: they are shown as text, never as markup.
+//
+// Every New entry and every problem can be put away, one by one or all at once ("Clear all"): a
+// problem stays away until it happens again (its key names the occurrence), and its tile's own mark
+// stays. What waits for an answer and the administrator's entries stay until they are answered. The
+// hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
@@ -348,9 +353,23 @@ function widgetOfFile(file: string): string | null {
   return match ? match[1]! : null;
 }
 
-/** The problems only the page knows: in the tiles' files, a tile that stopped or ran into an error, a refresh that did not run. */
+/** A short mark of a text (FNV-1a), so that a key names a problem's words without carrying them. */
+function markOf(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * The problems only the page knows: in the tiles' files, a tile that stopped or ran into an error, a
+ * refresh that did not run. Each key names the occurrence (the file and its problem's words, the
+ * tile and its error's words, the refresh's run), so that one put away shows again when it is
+ * another. With accounts the hub keeps what was put away; without, nothing can be put away.
+ */
 function pageProblems(ctx: Context): Entry[] {
-  const { board, state } = ctx;
+  const { board, state, client } = ctx;
+  const server = board.mode === 'server';
+  const away = new Set(state.noticesPageDismissed);
   const entry = (key: string, title: string, sentence: string | null, widget: string | null): Entry => ({
     key,
     kind: key.split(':')[1]!,
@@ -360,14 +379,14 @@ function pageProblems(ctx: Context): Entry[] {
     title,
     sentence,
     action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
-    dismiss: null,
+    dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
   const titleOf = (widget: string) => tileNameOutside(board, widget, board.widgets[widget]?.manifest.title ?? widget);
-  const out: Entry[] = board.problems.map((problem, index) => {
+  const out: Entry[] = board.problems.map((problem) => {
     const widget = widgetOfFile(problem.file);
     const shown = widget && board.widgets[widget] ? widget : null;
     return entry(
-      `page:problem:${index}:${problem.file}`,
+      `page:problem:${markOf(`${problem.file}\n${problem.message}`)}`,
       shown ? t('Something is wrong in “{tile}”', { tile: titleOf(shown) }) : t('Something is wrong in {file}', { file: problem.file }),
       // The hub's or the runner's sentence in the page's language.
       saidText(problem.message, problem.messageSaid),
@@ -377,8 +396,8 @@ function pageProblems(ctx: Context): Entry[] {
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
     out.push(
       trouble.stopped
-        ? entry(`page:stopped:${widget}`, t('{tile} stopped', { tile: titleOf(widget) }), trouble.message, widget)
-        : entry(`page:error:${widget}`, t('{tile} ran into an error', { tile: titleOf(widget) }), trouble.message, widget),
+        ? entry(`page:stopped:${markOf(`${widget}\n${trouble.message}`)}`, t('{tile} stopped', { tile: titleOf(widget) }), trouble.message, widget)
+        : entry(`page:error:${markOf(`${widget}\n${trouble.message}`)}`, t('{tile} ran into an error', { tile: titleOf(widget) }), trouble.message, widget),
     );
   }
   for (const trigger of state.triggers) {
@@ -393,7 +412,7 @@ function pageProblems(ctx: Context): Entry[] {
       ),
     );
   }
-  return out;
+  return out.filter((e) => !away.has(e.key));
 }
 
 /** Every entry the panel shows, by group in the panel's order. */
@@ -510,6 +529,21 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const seen = useSeen(ref, client);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+  // Clear all puts away what the panel shows that can go: an entry that came meanwhile is not cleared unseen.
+  const canGo = entries.filter((e) => e.dismiss !== null).map((e) => e.key);
+  const clearAll = async () => {
+    setClearing(true);
+    setClearError(null);
+    try {
+      await client.clearNotices(canGo);
+    } catch (failure) {
+      setClearError(errorSentence(failure));
+    } finally {
+      setClearing(false);
+    }
+  };
   useEffect(() => {
     ref.current?.focus();
     const onKey = (event: KeyboardEvent) => {
@@ -537,7 +571,18 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
           <BackIcon size={18} />
         </button>
         <h2 id={titleId}>{t('Notices')}</h2>
+        {canGo.length > 0 && (
+          <button type="button" className="notices-clear" disabled={clearing} onClick={() => void clearAll()} data-testid="notices-clear">
+            {clearing && <SpinnerIcon size={12} />}
+            {t('Clear all')}
+          </button>
+        )}
       </header>
+      {clearError && (
+        <p className="form-error notices-clear-error" role="alert">
+          {clearError}
+        </p>
+      )}
       {!loaded && entries.length === 0 ? (
         <p className="notices-empty" role="status">
           <SpinnerIcon size={13} /> {t('Loading…')}

@@ -310,7 +310,7 @@ test('the notices list the problems in the tiles\' files, and the bell shows a p
   const problem = noticeOf(panel, 'problem').filter({ hasText: 'widgets/broken/widget.json' });
   await expect(problem.locator('.notice-title')).toHaveText('Something is wrong in widgets/broken/widget.json');
   await expect(problem.locator('.notice-sentence')).toContainText('title is required');
-  // A problem cannot be dismissed: it goes when the file is right.
+  // Without accounts the hub keeps nothing put away: the problem goes when the file is right.
   await expect(problem.locator('.notice-dismiss')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

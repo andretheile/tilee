@@ -148,7 +148,7 @@ export const helpEn: HelpWriter = (f) => {
             `${b(t('New'))}: a tile someone shares with you, a list someone put you on, an answer to your proposal, a newer version of a tile you took, what a routine tells you, a job that finished.`,
             `${b(t('For the administrator'))}: only for the server’s administrators.`,
           ),
-          `Each entry has at most one button: it does the thing, or opens the place where it is done. What waits and what is broken stays until it is done. A new entry counts as seen once it was in view in the panel; × takes it away, and after 30 days it goes by itself. A tile with something wrong shows one small mark in its title bar, which opens ${b(t('Notices'))}.`,
+          `Each entry has at most one button: it does the thing, or opens the place where it is done. A new entry counts as seen once it was in view in the panel, and after 30 days it goes by itself. × takes a new entry or a problem away, and ${b(t('Clear all'))} takes away all of them at once: a problem you took away comes back when it happens again, and a tile keeps its own mark until the problem is solved. What waits for your answer and the administrator’s entries stay until they are answered. A tile with something wrong shows one small mark in its title bar, which opens ${b(t('Notices'))}.`,
         ),
         see: ['now', 'sharing'],
       },

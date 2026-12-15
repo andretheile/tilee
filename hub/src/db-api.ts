@@ -345,8 +345,11 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = server.usage.get(user);
     const beforePresent = before?.databasePresent;
     if (server.usage.set(user, body)) {
-      // Over the allowance is a notice while it lasts.
-      if ((before?.over ?? false) !== body.over) noticesChanged(ctx.bus, user);
+      // Over the allowance is a notice while it lasts; one put away shows again when it is over again.
+      if ((before?.over ?? false) !== body.over) {
+        if (!body.over) server.notices.forget(user, 'storage-over');
+        noticesChanged(ctx.bus, user);
+      }
       // Once the database appears (or is dropped), drop any cached empty query answers.
       if (beforePresent !== (body.databasePresent !== false)) server.queries.forget(user);
       ctx.bus.publish(user, { event: 'storage', data: {} });

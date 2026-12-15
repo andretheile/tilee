@@ -516,6 +516,39 @@ a {
   font-weight: var(--fw-strong);
 }
 
+/* Clear all: quiet, at the head's end, a text and no accent. */
+.notices-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px -6px -6px auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-s);
+  cursor: pointer;
+}
+
+.notices-clear:hover:not(:disabled) {
+  color: var(--board-fg);
+}
+
+.notices-clear:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 0;
+}
+
+.notices-clear:disabled {
+  cursor: default;
+}
+
+.notices-clear-error {
+  padding: 8px 16px 0;
+}
+
 /* The way back, on a phone only. */
 .notices-back {
   display: none;
@@ -7823,6 +7856,12 @@ pre.routine-change-before {
 
   .notices-head h2 {
     font-size: var(--fs-xl);
+  }
+
+  .notices-clear {
+    min-height: 44px;
+    margin: -10px -6px -10px auto;
+    font-size: var(--fs-m);
   }
 
   .notice {

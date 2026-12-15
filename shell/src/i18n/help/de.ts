@@ -150,7 +150,7 @@ export const helpDe: HelpWriter = (f) => {
             `${b(t('New'))}: eine Kachel, die jemand mit dir teilt, eine Liste, auf die dich jemand gesetzt hat, eine Antwort auf deinen Vorschlag, eine neuere Version einer Kachel, die du übernommen hast, was dir eine Routine sagt, ein Job, der fertig ist.`,
             `${b(t('For the administrator'))}: nur für die Admins des Servers.`,
           ),
-          `Jeder Eintrag hat höchstens einen Knopf: Er erledigt die Sache oder öffnet den Ort, an dem sie erledigt wird. Was wartet und was kaputt ist, bleibt, bis es erledigt ist. Ein neuer Eintrag gilt als gesehen, sobald er in der Liste zu sehen war; × nimmt ihn weg, und nach 30 Tagen geht er von selbst. Eine Kachel, an der etwas nicht stimmt, zeigt eine kleine Markierung in ihrer Titelleiste, die die ${b(t('Notices'))} öffnet.`,
+          `Jeder Eintrag hat höchstens einen Knopf: Er erledigt die Sache oder öffnet den Ort, an dem sie erledigt wird. Ein neuer Eintrag gilt als gesehen, sobald er in der Liste zu sehen war, und nach 30 Tagen geht er von selbst. × nimmt einen neuen Eintrag oder ein Problem weg, und ${b(t('Clear all'))} nimmt alle auf einmal weg: Ein Problem, das du weggenommen hast, kommt wieder, wenn es wieder passiert, und eine Kachel behält ihre eigene Markierung, bis das Problem gelöst ist. Was auf deine Antwort wartet und die Einträge für die Admins bleiben, bis sie beantwortet sind. Eine Kachel, an der etwas nicht stimmt, zeigt eine kleine Markierung in ihrer Titelleiste, die die ${b(t('Notices'))} öffnet.`,
         ),
         see: ['now', 'sharing'],
       },

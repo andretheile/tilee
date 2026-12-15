@@ -1,5 +1,6 @@
 // The notices panel, the hub's part: the list computed from the records (each kind appears with its
-// record and goes with it), what an account saw and dismissed, the 30 days of New entries, the
+// record and goes with it), what an account saw and dismissed (a problem until it happens again, the
+// page's own problems kept and capped, Clear all), the 30 days of New entries, the
 // administrator's group for administrators alone, the keys of another account refused, the session
 // alone, the terms and the mail address as the person's own and never while acting for a page
 // account, and the `notices` event where a record changes. A newer version of a tile is tested in
@@ -10,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
-import type { Notice, NoticesResponse } from '../src/shared/types.ts';
+import { NOTICE_PAGE_KEEP, type Notice, type NoticesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createMailWorld } from './mail-world.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -171,7 +172,7 @@ describe('the list', () => {
     const status = (ok: boolean, missing: string[] = []) => JSON.stringify({ ok, lastRun: '2026-12-01T07:00:00.000Z', lastSuccess: null, nextRun: null, message: '', ...(missing.length ? { missingSecrets: missing } : {}) });
     run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'todo', ?)", status(true, ['WEATHER_KEY']));
     run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'gone', ?)", status(false));
-    expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo', group: 'problems', tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
+    expect(await byKind('refresh-failed')).toMatchObject([{ key: 'refresh:todo:2026-12-01T07:00:00.000Z', group: 'problems', dismissable: true, tile: { widget: 'todo', title: 'Todo' }, failed: false, missingSecrets: ['WEATHER_KEY'] }]);
     run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status(true));
     expect(await byKind('refresh-failed')).toEqual([]);
   });
@@ -264,7 +265,7 @@ describe('the cost', () => {
 });
 
 describe('seen and dismissed', () => {
-  it('seen keys are read, dismissed ones stay away, Waiting and Problems cannot be dismissed, and another account\'s keys are refused', async () => {
+  it('seen keys are read, dismissed ones stay away, Waiting cannot be dismissed, and another account\'s keys are refused', async () => {
     await shareNotes();
     run("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved) VALUES ('rt_proposed00000', 'bob', 'Weather keeper', 'p', '{}', 1, 0, ?, 0)", iso());
     const seen = await world.api<NoticesResponse>('POST', '/api/notices/seen', { as: 'bob', body: { keys: ['share:alice/notes', 'routine:rt_proposed00000', 'share:alice/elsewhere'] } });
@@ -294,6 +295,10 @@ describe('seen and dismissed', () => {
       expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body })).status).toBe(400);
     }
     expect((await world.api('POST', '/api/notices/dismiss', { as: 'bob', body: { keys: ['x'] } })).status).toBe(400);
+    for (const body of [{}, { key: 'x' }, { keys: ['x'.repeat(201)] }, { keys: Array.from({ length: 201 }, (_, i) => `k${i}`) }]) {
+      expect((await world.api('POST', '/api/notices/clear', { as: 'bob', body })).status).toBe(400);
+    }
+    expect((await world.api('POST', '/api/notices/clear', { token: 'bob', body: { keys: [] } })).status).toBe(403);
     expect((await world.api('POST', '/api/notices/seen', { token: 'bob', body: { keys: [] } })).status).toBe(403);
   });
 
@@ -308,6 +313,76 @@ describe('seen and dismissed', () => {
     run("INSERT INTO notice_seen (user_id, key, dismissed_at) VALUES ('bob', 'update:todo:en_x:v2', ?)", iso(-40 * DAY));
     expect((await world.api('POST', '/api/notices/seen', { as: 'bob', body: { keys: [] } })).status).toBe(200);
     expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob'").all().map((r) => r.key)).toEqual([]);
+  });
+
+  it('a problem put away stays away until it happens again: a new failed run, a new time offline, a new failed refresh, over the allowance again', async () => {
+    await upload('bob');
+    const dismiss = async (key: string) => {
+      const res = await world.api<NoticesResponse>('POST', '/api/notices/dismiss', { as: 'bob', body: { key } });
+      expect(res.status, res.text).toBe(200);
+      return res.body.notices;
+    };
+    const failed = (at: string) => JSON.stringify({ at, ok: false, run: 'run_1', message: 'It broke.' });
+    run("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, last_run) VALUES ('rt_failed0000000', 'bob', 'R', 'p', '{}', 1, 0, ?, 1, ?)", iso(), failed('2026-12-01T07:00:00.000Z'));
+    const status = (lastRun: string) => JSON.stringify({ ok: false, lastRun, lastSuccess: null, nextRun: null, message: 'boom' });
+    run("INSERT INTO refresh_status (user_id, widget, status) VALUES ('bob', 'todo', ?)", status('2026-12-01T07:00:00.000Z'));
+    run("INSERT INTO workspace_state (user_id, last_seen_at) VALUES ('bob', '2026-12-01T07:00:00.000Z') ON CONFLICT (user_id) DO UPDATE SET last_seen_at = excluded.last_seen_at");
+    const usage = (over: boolean) => world.api('PUT', '/api/workspace/usage', { token: 'bob', body: { files: over ? 2 : 0, database: 0, limit: 1, over } });
+    expect((await usage(true)).status).toBe(200);
+    const problems = (await notices()).filter((n) => n.group === 'problems');
+    expect(problems.map((n) => n.key).sort()).toEqual(['refresh:todo:2026-12-01T07:00:00.000Z', 'routine-failed:rt_failed0000000:2026-12-01T07:00:00.000Z', 'storage-over', 'workspace-offline:2026-12-01T07:00:00.000Z']);
+    expect(problems.every((n) => n.dismissable)).toBe(true);
+    for (const { key } of problems) await dismiss(key);
+    expect(await notices()).toEqual([]);
+
+    // Each happens again: each shows again.
+    run("UPDATE routines SET last_run = ? WHERE id = 'rt_failed0000000'", failed('2026-12-02T07:00:00.000Z'));
+    run("UPDATE refresh_status SET status = ? WHERE widget = 'todo'", status('2026-12-02T07:00:00.000Z'));
+    run("UPDATE workspace_state SET last_seen_at = '2026-12-02T07:00:00.000Z' WHERE user_id = 'bob'");
+    expect((await notices()).map((n) => n.key).sort()).toEqual(['refresh:todo:2026-12-02T07:00:00.000Z', 'routine-failed:rt_failed0000000:2026-12-02T07:00:00.000Z', 'workspace-offline:2026-12-02T07:00:00.000Z']);
+    // Over the allowance has no time of its own: its dismissal ends when it ends, and being over again shows it.
+    expect((await usage(false)).status).toBe(200);
+    expect(db().prepare("SELECT key FROM notice_seen WHERE user_id = 'bob' AND key = 'storage-over'").all()).toEqual([]);
+    expect((await usage(true)).status).toBe(200);
+    expect((await byKind('storage-over')).map((n) => n.key)).toEqual(['storage-over']);
+  });
+
+  it('Clear all puts away the New entries and the problems among the keys it is given, and the page\'s own; what waits, the administrator\'s and what it was not given stay', async () => {
+    await shareNotes();
+    run("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved) VALUES ('rt_proposed00000', 'bob', 'Weather keeper', 'p', '{}', 1, 0, ?, 0)", iso());
+    run("INSERT INTO jobs (id, user_id, widget, job, state, message, started_at, ended_at, limit_ms) VALUES ('b', 'bob', 'todo', 'sync', 'failed', 'No.', ?, ?, 60000)", iso(-60_000), iso(-60_000));
+    world.hub.context.server!.accounts.addWorkspaceRemoval({ handle: 'gone', deletedAt: iso(-DAY), until: iso(DAY), reason: 'r' });
+    const before = await notices();
+    expect(before.map((n) => n.key).sort()).toEqual(['job-failed:b', expect.stringMatching(/^list:/), 'routine:rt_proposed00000', 'share:alice/notes']);
+    // The list came while the panel showed the rest: it is not among the keys, and stays.
+    const keys = ['share:alice/notes', 'job-failed:b', 'routine:rt_proposed00000', 'share:alice/elsewhere', 'page:problem:abc', 'page:error:def'];
+    const res = await world.api<NoticesResponse>('POST', '/api/notices/clear', { as: 'bob', body: { keys } });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.notices.map((n) => n.kind).sort()).toEqual(['list', 'routine-proposed']);
+    expect(res.body.pageDismissed).toEqual(['page:error:def', 'page:problem:abc']);
+    // The job's result stays on its tile: putting the entry away is not putting the result away.
+    expect(db().prepare("SELECT put_away_at FROM jobs WHERE id = 'b'").get()).toEqual({ put_away_at: null });
+    // The administrator keeps their entries: Clear all does not touch them.
+    const admin = await world.api<NoticesResponse>('POST', '/api/notices/clear', { as: 'alice', body: { keys: ['admin-removal:gone'] } });
+    expect(admin.body.notices.filter((n) => n.group === 'admin').map((n) => n.key)).toEqual(['admin-removal:gone']);
+    // Nothing to clear: an answer all the same.
+    expect((await world.api('POST', '/api/notices/clear', { as: 'bob', body: { keys: [] } })).status).toBe(200);
+  });
+
+  it('the page\'s own problems are kept for the account, on every device and for no one else, the newest NOTICE_PAGE_KEEP, and not by the 30 days', async () => {
+    const res = await world.api<NoticesResponse>('POST', '/api/notices/dismiss', { as: 'bob', body: { key: 'page:refresh:tr_1' } });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.pageDismissed).toEqual(['page:refresh:tr_1']);
+    expect((await world.api<NoticesResponse>('GET', '/api/notices', { as: 'bob' })).body.pageDismissed).toEqual(['page:refresh:tr_1']);
+    expect((await world.api<NoticesResponse>('GET', '/api/notices', { as: 'carol' })).body.pageDismissed).toEqual([]);
+    // Old, it stays: a problem of a tile's file that lasts stays away.
+    run("UPDATE notice_seen SET dismissed_at = ? WHERE user_id = 'bob'", iso(-40 * DAY));
+    // Beyond the cap, the oldest go.
+    const keys = Array.from({ length: NOTICE_PAGE_KEEP }, (_, i) => `page:error:${String(i).padStart(3, '0')}`);
+    const cleared = await world.api<NoticesResponse>('POST', '/api/notices/clear', { as: 'bob', body: { keys } });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.pageDismissed).toEqual([...keys].sort());
+    expect(db().prepare("SELECT COUNT(*) AS n FROM notice_seen WHERE user_id = 'bob'").get()).toEqual({ n: NOTICE_PAGE_KEEP });
   });
 
   it('the rows go with the account, and others\' rows of its shares with it', async () => {

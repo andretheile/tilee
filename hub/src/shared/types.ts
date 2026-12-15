@@ -3683,9 +3683,15 @@ export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
 export const NOTICE_NEW_DAYS = 30;
 /** The reminder that an agent's sign-in ends starts this long before it ends. */
 export const NOTICE_SIGNIN_DAYS = 3;
-/** `POST /api/notices/seen` takes at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
+/** `POST /api/notices/seen` and `/clear` take at most this many keys, and a key has at most NOTICE_KEY_MAX characters. */
 export const NOTICE_SEEN_MAX = 200;
 export const NOTICE_KEY_MAX = 200;
+/**
+ * The page's own problems (`page:` keys) that an account put away are kept by the hub, this many at
+ * most: the oldest go first beyond it. A `page:` key names the problem's occurrence, so that a new one
+ * shows again.
+ */
+export const NOTICE_PAGE_KEEP = 100;
 
 /** A tile as an entry names it: its name, and its title while the hub has the board (null otherwise). */
 export interface NoticeTile {
@@ -3737,8 +3743,9 @@ export type NoticeKind = NoticeFacts['kind'];
 
 /**
  * One entry of the notices panel. `key` is stable per thing and version (a newer version of the same
- * thing is another key). `at` is the entry's time, null where the record keeps none. `unread` is only
- * on New entries; `dismissable` is true for New entries and the mail-address nudge.
+ * thing is another key; a problem's key names its occurrence, so that one that happens again is another
+ * key). `at` is the entry's time, null where the record keeps none. `unread` is only on New entries;
+ * `dismissable` is true for New entries, Problems and the mail-address nudge.
  */
 export type Notice = NoticeFacts & {
   key: string;
@@ -3748,9 +3755,13 @@ export type Notice = NoticeFacts & {
   dismissable: boolean;
 };
 
-/** `GET /api/notices`, and the answer of marking: the account's entries, by group in the panel's order, newest first within one. */
+/**
+ * `GET /api/notices`, and the answer of marking: the account's entries, by group in the panel's order,
+ * newest first within one, and the keys of the page's own problems (`page:`) the account put away.
+ */
 export interface NoticesResponse {
   notices: Notice[];
+  pageDismissed: string[];
 }
 
 /** Events on `GET /api/public/:token/events`. */

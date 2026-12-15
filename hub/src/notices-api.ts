@@ -5,9 +5,15 @@
 //   POST /api/notices/seen         { "keys": [...] }: the New entries the open panel had in view are
 //                                  seen; keys that are not among the account's New entries now are
 //                                  left out. { notices }; 400 invalid_body
-//   POST /api/notices/dismiss      { "key" }: a New entry, or the mail-address nudge, stays away.
+//   POST /api/notices/dismiss      { "key" }: a New entry, a problem, or the mail-address nudge stays
+//                                  away; so does one of the page's own problems (a `page:` key, which
+//                                  the hub keeps without listing it, NOTICE_PAGE_KEEP at most).
 //                                  { notices }; 404 unknown_notice (not one of the account's entries
 //                                  now, also any key of another account's), 409 not_dismissable
+//   POST /api/notices/clear        { "keys": [...] }: Clear all. Those of the keys the panel showed
+//                                  that can go stay away; the others are left out. { notices }
+//
+// Every answer is { notices, pageDismissed } (NoticesResponse).
 //
 // While a session acts for a page account, the entries are the page account's and so is what is
 // marked; the administrator's group is the person's (notices.ts).
@@ -46,7 +52,7 @@ export function registerNoticeRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/notices', async (c) => {
     const asker = askerOf(c);
     const entries = await server.notices.entries(ctx, asker);
-    return c.json({ notices: server.notices.shown(asker.account, entries) } satisfies NoticesResponse);
+    return c.json(server.notices.shown(asker.account, entries) satisfies NoticesResponse);
   });
 
   app.post('/api/notices/seen', limit, async (c) => {
@@ -56,7 +62,7 @@ export function registerNoticeRoutes(app: Hono<Env>, ctx: HubContext): void {
     const entries = await server.notices.entries(ctx, asker);
     // The account's other pages take the dot away too.
     if (server.notices.markSeen(asker.account, entries, body.keys) > 0) noticesChanged(ctx.bus, asker.account);
-    return c.json({ notices: server.notices.shown(asker.account, entries) } satisfies NoticesResponse);
+    return c.json(server.notices.shown(asker.account, entries) satisfies NoticesResponse);
   });
 
   app.post('/api/notices/dismiss', limit, async (c) => {
@@ -71,6 +77,15 @@ export function registerNoticeRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'not_dismissable', 'this notice stays until what it is about is done');
     }
     noticesChanged(ctx.bus, asker.account);
-    return c.json({ notices: server.notices.shown(asker.account, entries) } satisfies NoticesResponse);
+    return c.json(server.notices.shown(asker.account, entries) satisfies NoticesResponse);
+  });
+
+  app.post('/api/notices/clear', limit, async (c) => {
+    const body = await readBody(c, seenSchema);
+    if (body instanceof Response) return body;
+    const asker = askerOf(c);
+    const entries = await server.notices.entries(ctx, asker);
+    if (server.notices.clear(asker.account, entries, body.keys) > 0) noticesChanged(ctx.bus, asker.account);
+    return c.json(server.notices.shown(asker.account, entries) satisfies NoticesResponse);
   });
 }

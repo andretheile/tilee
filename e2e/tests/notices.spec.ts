@@ -1,7 +1,7 @@
 // The notices, the page's side: the bell as the bar's second button, its dot and its name in their
 // three states, the panel's four groups in their order and an entry's parts, the empty panel, New
 // entries seen after a moment in view (in another tab too, and across a reload), a dismissed entry,
-// a button of each sort (one that leads elsewhere and closes the panel, one that acts in place, one
+// a problem put away until it happens again (the page's own too, on every device), Clear all, a button of each sort (one that leads elsewhere and closes the panel, one that acts in place, one
 // that opens a dialog), the keyboard, the whole screen on a phone, and German. The hub's side is
 // hub/test/notices.test.ts.
 
@@ -84,6 +84,7 @@ test('an account with nothing going on: the panel says so in one sentence', asyn
   await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Notices');
   await expect(panel.getByTestId('notices-empty')).toHaveText('Nothing new. Nothing waits for you.');
   await expect(panel.locator('section.notices-group')).toHaveCount(0);
+  await expect(panel.getByTestId('notices-clear')).toHaveCount(0);
 });
 
 test('New entries are read after a moment in view: the dot goes when the panel closes, in another tab too, and they stay read across a reload; one dismissed stays away', async ({ world, server }) => {
@@ -122,6 +123,54 @@ test('New entries are read after a moment in view: the dot goes when the panel c
   await expect(noticeOf(await openNotices(page), 'share')).toHaveCount(0);
 });
 
+test('every New entry and every problem can be put away, one by one or with Clear all; a problem shows again when it happens again, the page\'s own stay away on another device too; what waits stays', async ({ world, server }) => {
+  const withBroken = (): Files => ({ ...files(), 'widgets/broken/widget.json': JSON.stringify({ version: 1, size: { w: 2, h: 2 } }), 'widgets/broken/index.html': '<p>broken</p>' });
+  const { page, runner, handle } = await world.user('clr', { name: 'Ada Example', files: withBroken });
+  await runner.connect();
+  await runner.reportAgents({ claude: { ...CLAUDE, expiresAt: new Date(Date.now() + 2 * DAY).toISOString() } });
+  await page.goto('/');
+  await shareFromTheo(world, server);
+  await runner.reportUsage(OVER);
+  await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
+  let panel = await openNotices(page);
+  await expect.poll(() => groupsOf(panel), { timeout: 10_000 }).toEqual(['waiting', 'problems', 'new']);
+  // What waits has no ×; every problem and every New entry has one.
+  await expect(noticeOf(panel, 'signin').locator('.notice-dismiss')).toHaveCount(0);
+  for (const entry of await panel.locator('section[data-group="problems"] .notice, section[data-group="new"] .notice').all()) await expect(entry.locator('.notice-dismiss')).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: 'Clear all' })).toBeVisible();
+
+  // One problem of the hub's, put away: gone; it is "seen", not solved.
+  await noticeOf(panel, 'storage-over').getByRole('button', { name: 'Dismiss “Your workspace is over its allowance”' }).click();
+  await expect(noticeOf(panel, 'storage-over')).toHaveCount(0);
+  // One of the page's own, put away: gone here, and on another device of the account.
+  const own = noticeOf(panel, 'problem').first();
+  const key = await own.getAttribute('data-key');
+  expect(key).toMatch(/^page:problem:/);
+  await own.locator('.notice-dismiss').click();
+  await expect(panel.locator(`.notice[data-key="${key}"]`)).toHaveCount(0);
+  const other = await world.page(handle);
+  await other.goto('/');
+  const otherPanel = await openNotices(other);
+  await expect(noticeOf(otherPanel, 'signin')).toHaveCount(1);
+  await expect(otherPanel.locator(`.notice[data-key="${key}"]`)).toHaveCount(0);
+  await expect(noticeOf(otherPanel, 'storage-over')).toHaveCount(0);
+  await other.close();
+
+  // Over the allowance again: it shows again.
+  await runner.reportUsage({ ...OVER, files: 0, over: false });
+  await runner.reportUsage(OVER);
+  await expect(noticeOf(panel, 'storage-over')).toHaveCount(1, { timeout: 10_000 });
+
+  // Clear all: what can go goes in one press; what waits stays, and the dot says so.
+  await panel.getByRole('button', { name: 'Clear all' }).click();
+  await expect.poll(() => groupsOf(panel), { timeout: 10_000 }).toEqual(['waiting']);
+  await expect(panel.getByTestId('notices-clear')).toHaveCount(0);
+  await expect(bell(page)).toHaveAttribute('data-dot', 'waits');
+  await page.reload();
+  panel = await openNotices(page);
+  await expect.poll(() => groupsOf(panel), { timeout: 10_000 }).toEqual(['waiting']);
+});
+
 test('a button that leads elsewhere closes the panel and shows the place; one that acts stays, and so does the panel', async ({ world, server }) => {
   const { page, runner } = await claudeReady(world, 'btn', { files });
   // Leads elsewhere: over the allowance, "Open Database".
@@ -129,7 +178,6 @@ test('a button that leads elsewhere closes the panel and shows the place; one th
   await expect(bell(page)).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
   let panel = await openNotices(page);
   const over = noticeOf(panel, 'storage-over');
-  await expect(over.locator('.notice-dismiss')).toHaveCount(0);
   await over.getByRole('button', { name: 'Open Database' }).click();
   await expect(panel).toHaveCount(0);
   await expect(settingsWindow(page)).toHaveAccessibleName('Database');
@@ -176,13 +224,13 @@ test('the keyboard: Enter opens the panel with the focus in it, Tab reaches ever
   await expect(panel.getByRole('region', { name: 'Waiting for you' })).toBeVisible();
   await expect(panel.getByRole('region', { name: 'New' })).toBeVisible();
   await expect(panel.getByRole('listitem', { name: 'Your sign-in to Claude Code ends soon' })).toBeVisible();
-  // Tab: the sign-in's button, then the share's "Show" and its dismiss.
+  // Tab: Clear all at the head, the sign-in's button, then the share's "Show" and its dismiss.
   const reached: string[] = [];
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await page.keyboard.press('Tab');
     reached.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || ''));
   }
-  expect(reached).toEqual(['Sign in again', 'Show', 'Dismiss “Theo Example shares “Echo” with you”']);
+  expect(reached).toEqual(['Clear all', 'Sign in again', 'Show', 'Dismiss “Theo Example shares “Echo” with you”']);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect(bell(page)).toBeFocused();
@@ -362,7 +410,9 @@ test.describe('with terms of use and an administrator', () => {
       const over = noticeOf(panel, 'storage-over');
       await expect(over.locator('.notice-title')).toHaveText(G('Your workspace is over its allowance'));
       await expect(over.locator('.notice-sentence')).toHaveText(G('Scripts that write files and jobs wait until you make room.'));
-      await expect(over.getByRole('button')).toHaveText(G('Open Database'));
+      await expect(over.getByRole('button', { name: G('Open Database') })).toBeVisible();
+      await expect(over.locator('.notice-dismiss')).toHaveAccessibleName(G('Dismiss “{title}”', { title: G('Your workspace is over its allowance') }));
+      await expect(panel.getByTestId('notices-clear')).toHaveText(G('Clear all'));
     } finally {
       await page.context().close();
       await runner.disconnect();

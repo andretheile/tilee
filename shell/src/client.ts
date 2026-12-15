@@ -78,6 +78,7 @@ import {
   type MeResponse,
   type Notice,
   type NoticesResponse,
+  NOTICE_SEEN_MAX,
   type TermsToAccept,
   type ModelsResponse,
   type OwnedList,
@@ -447,6 +448,8 @@ export interface ClientState {
   taking: string | null;
   /** Server mode: the account's notices as the hub lists them, once loaded (NoticesPanel.tsx). */
   notices: Notice[] | null;
+  /** Server mode: the keys of the page's own problems the account put away, as the hub keeps them. */
+  noticesPageDismissed: readonly string[];
   /** Counts the asks of a part of the page (a tile's mark) to open the notices. */
   noticesAsked: number;
   /** The tiles of this page that stopped or ran into an error, with why: the notices list them among the problems. */
@@ -1130,6 +1133,7 @@ function firstState(): ClientState {
     firstStepsAsked: null,
     taking: null,
     notices: null,
+    noticesPageDismissed: [],
     noticesAsked: 0,
     tileTrouble: {},
   };
@@ -3218,7 +3222,7 @@ export class BoardClient implements DataSource {
       do {
         this.#noticesAgain = false;
         try {
-          this.#set({ notices: (await this.#call<NoticesResponse>('GET', '/api/notices')).notices });
+          this.#setNotices(await this.#call<NoticesResponse>('GET', '/api/notices'));
         } catch {
           // The bell keeps what it showed; the next ask tries again.
         }
@@ -3240,12 +3244,22 @@ export class BoardClient implements DataSource {
   /** New entries the person had in view in the panel are seen; the hub answers the list. */
   async markNoticesSeen(keys: readonly string[]): Promise<void> {
     if (keys.length === 0) return;
-    this.#set({ notices: (await this.#call<NoticesResponse>('POST', '/api/notices/seen', { keys })).notices });
+    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/seen', { keys }));
   }
 
-  /** Puts one entry away for good: a New entry, or the nudge to add an address. */
+  /** Puts one entry away: a New entry, a problem (until it happens again), one of the page's own problems, or the nudge to add an address. */
   async dismissNotice(key: string): Promise<void> {
-    this.#set({ notices: (await this.#call<NoticesResponse>('POST', '/api/notices/dismiss', { key })).notices });
+    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/dismiss', { key }));
+  }
+
+  /** Clear all: puts away those of the keys the panel shows that can go; the hub leaves out the others. */
+  async clearNotices(keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return;
+    this.#setNotices(await this.#call<NoticesResponse>('POST', '/api/notices/clear', { keys: keys.slice(0, NOTICE_SEEN_MAX) }));
+  }
+
+  #setNotices(response: NoticesResponse): void {
+    this.#set({ notices: response.notices, noticesPageDismissed: response.pageDismissed ?? [] });
   }
 
   /** A part of the page asks for the notices to open (a tile's mark). */
