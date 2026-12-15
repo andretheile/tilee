@@ -152,6 +152,8 @@
   // warranty runs until the day with the same number, warrantyMonths later; a month without that
   // day takes its last day (31 Jan + 1 month: 28 or 29 Feb). Both count from the date typed in; a
   // period may also start at delivery, and the tile says so.
+  // Now, above the board, says "Headphones: 4 days left to send back" on each of the last 5 days to
+  // return it, "… last day" on the last (board.setNow), for the returns that close first.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const SOON_DAYS = 30;      // a warranty that ends within this many days is marked
   const URGENT_DAYS = 3;     // a return window that closes within this many days is marked strongly
@@ -327,6 +329,35 @@
     focusRow(focusNext ?? focused);
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (loaded) sayNow(returns, day);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, one for each local day, as the number of days left changes each day: the board
+  // shows a line while its window is open, also on days nobody opens this tile. Plain text of at most
+  // 80 characters, at most 30 days ahead.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const LAST_DAYS = 5;   // the line stands on the last this many days to send it back
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(returns, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = [];
+    for (const { item, s } of returns) {
+      for (let n = Math.min(LAST_DAYS - 1, toDays(s.returnBy) - toDays(day)); n >= 0; n--) {
+        const [one, other = one] = T.nowDaysLeft.split('|');
+        const text = n === 0 ? T.nowLastDay : new Intl.PluralRules(T.locale).select(n) === 'one' ? one : other;
+        const on = addDays(s.returnBy, -n);
+        lines.push({ text: plainLine(fill(text, { name: item.name, n })), from: localDay(on), until: localDay(on, 1) });
+      }
+    }
+    board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});
   }
 
   // ------------------------------------------------------------ the form
