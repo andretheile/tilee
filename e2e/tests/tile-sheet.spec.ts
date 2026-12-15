@@ -4,9 +4,11 @@
 // (t-cover, t-detail); a tile without marks shows the same in both. On a phone the sheet is the whole
 // screen, with a back arrow, and the tile's page ends above the dock. With the chat open, the sheet
 // stands left of it from a window of 840 pixels; below that the chat lies over it and its own close
-// button gives the tile back.
+// button gives the tile back. A press on a free spot of a cover opens the tile too, one on its button
+// or field does not, and only a person's press under the pointer does.
 
 import type { Page } from '@playwright/test';
+import { tileMenuEntry } from '../support/menu.ts';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
@@ -14,6 +16,7 @@ const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--bo
 // A tile with marks: its cover shows the stored text, its detail a field that stores it.
 const MARKED = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
 <p class="t-cover">stored: <span id="stored">none</span></p>
+<div class="t-cover"><button id="tick" type="button">Tick</button> <input id="quick" aria-label="Quick"></div>
 <div class="t-detail"><input id="field" aria-label="Text"> <button id="save" type="button">Save</button></div>
 <p id="view"></p>
 <script>
@@ -496,10 +499,6 @@ test("a folder's tile and a tile shared with me open as large as the window at t
 test('on a phone the opened tile is the whole screen already: no full-screen button or icon, and the ?full address shows the same', async ({ world }) => {
   const { page } = await board(world, 'sheetfullphone', true);
   await expect(page.locator(pinned('note')).getByRole('button', { name: 'Open Note in full screen' })).toBeHidden();
-  // Nor does the tile's menu, where the bar's actions are without hover, have it.
-  await page.locator(pinned('note')).getByRole('button', { name: 'More for Note' }).tap();
-  await expect(page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem', { name: 'Open in full screen' })).toBeHidden();
-  await page.keyboard.press('Escape');
   await titleButton(page).tap();
   await expect(sheet(page)).toBeVisible();
   await expect(fullButton(page)).toBeHidden();
@@ -518,7 +517,7 @@ test('Share pressed in the sheet opens one share window over it, loads the lists
   });
   const everyone = (share: ReturnType<typeof sheet>) => share.getByRole('checkbox', { name: 'Everyone on this server' });
   // On the board first, for the number of requests the same steps make there.
-  await page.locator(pinned('note')).getByRole('button', { name: 'Share Note' }).click();
+  await (await tileMenuEntry(page.locator(pinned('note')), 'Share')).click();
   await everyone(page.getByRole('dialog', { name: 'Share “Note”' })).check();
   await expect(page.locator(`${pinned('note')} .share-badge`)).toHaveCount(1);
   await everyone(page.getByRole('dialog', { name: 'Share “Note”' })).uncheck();
@@ -530,7 +529,7 @@ test('Share pressed in the sheet opens one share window over it, loads the lists
 
   await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
-  await sheet(page).getByRole('button', { name: 'Share Note' }).click();
+  await (await tileMenuEntry(sheet(page), 'Share')).click();
   const share = page.getByRole('dialog', { name: 'Share “Note”' });
   await expect(share).toBeVisible();
   await openDialogs(page, 2);
@@ -551,24 +550,24 @@ test('Share pressed in the sheet opens one share window over it, loads the lists
   await openDialogs(page, 1);
   expect(await focusInSheet(page)).toBe(true);
   // Its Done button too.
-  await sheet(page).getByRole('button', { name: 'Share Note' }).click();
+  await (await tileMenuEntry(sheet(page), 'Share')).click();
   await share.getByRole('button', { name: 'Done' }).click();
   await openDialogs(page, 1);
   expect(await focusInSheet(page)).toBe(true);
 });
 
-test("every action of the sheet's head and its More menu opens at most one window over the sheet, and closing it gives the sheet back", async ({ world }) => {
+test("every window of the sheet's More menu opens alone over the sheet, and closing it gives the sheet back", async ({ world }) => {
   const { page } = await board(world, 'sheetwalk');
   await titleButton(page).click();
   await expect(sheet(page)).toBeVisible();
   await openDialogs(page, 1);
   const more = sheet(page).getByRole('button', { name: 'More for Note' });
   await more.click();
-  const entries = await page.getByRole('menu', { name: 'More for Note' }).getByRole('menuitem').allTextContents();
+  // Its head holds the menu, full screen and close; Share is in the menu with the other windows.
+  const entries = await page.getByRole('menu', { name: 'More for Note' }).locator('[role="menuitem"][aria-haspopup="dialog"]').allTextContents();
   await more.click();
-  expect(entries.length).toBeGreaterThan(0);
+  expect(entries).toContain('Share');
   const actions: { name: string; open: () => Promise<void> }[] = [
-    { name: 'Share', open: () => sheet(page).getByRole('button', { name: 'Share Note' }).click() },
     ...entries.map((entry) => ({
       name: entry,
       open: async () => {
@@ -590,4 +589,63 @@ test("every action of the sheet's head and its More menu opens at most one windo
   await sheet(page).getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(chatPanel(page)).toBeVisible();
   await openDialogs(page, 1);
+});
+
+test("a press on a free spot of a cover opens the tile at its normal size; one on the cover's button or field, or on a tile without a cover, does not", async ({ world }) => {
+  const { page } = await board(world, 'sheetpress');
+  // The cover's button and field are the tile's own.
+  await cover(page).locator('#tick').click();
+  await cover(page).locator('#quick').click();
+  await page.waitForTimeout(300);
+  await expect(sheet(page)).toHaveCount(0);
+  // A tile written without t-cover and t-detail is used in place: its title opens it.
+  await cover(page, 'plain').locator('#all').click();
+  await page.waitForTimeout(300);
+  await expect(sheet(page, 'Plain')).toHaveCount(0);
+  // The pointer says that the free parts open it.
+  await expect(cover(page).locator('#view')).toHaveCSS('cursor', 'pointer');
+  await expect(cover(page).locator('#quick')).toHaveCSS('cursor', 'auto');
+  // A free spot: the sheet at the tile's address, at its normal size.
+  await cover(page).locator('#view').click();
+  await expect(sheet(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/widget\/note$/);
+  await expect(sheet(page)).not.toHaveAttribute('data-full');
+  await expect(opened(page).locator('#view')).toHaveText('open');
+});
+
+test('a tile cannot open itself: its own message counts only right after a press in its frame while the pointer is on it', async ({ world }) => {
+  const { page } = await board(world, 'sheetself');
+  // A press in the frame on its button, which keeps the press; then the pointer leaves the frame.
+  await cover(page).locator('#tick').click();
+  await page.mouse.move(1200, 800);
+  const say = () => cover(page).locator('body').evaluate(() => window.parent.postMessage({ type: 'board:open' }, '*'));
+  await say();
+  await page.waitForTimeout(300);
+  await expect(sheet(page)).toHaveCount(0);
+  // Back over its frame, within the press's time, the same message opens it: the pointer decided.
+  await page.locator(`${pinned('note')} iframe`).hover();
+  await say();
+  await expect(sheet(page)).toBeVisible();
+});
+
+test("a press on a free spot of a folder's cover tile opens the folder", async ({ world }) => {
+  const user = await world.user('sheetfolder', {
+    files: () => ({
+      ...files(),
+      'board.json': JSON.stringify({
+        version: 1,
+        title: 'Sheet board',
+        pinned: [{ folder: 'shelf', groupTitle: 'Shelf', cover: 'note', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'note', x: 0, y: 0, w: 4, h: 2 }, { widget: 'plain', x: 4, y: 0, w: 4, h: 2 }] }],
+      }),
+    }),
+    viewport: { width: 1280, height: 860 },
+  });
+  await user.runner.connect();
+  const { page } = user;
+  await page.goto('/');
+  const folderCover = page.frameLocator('.cell[data-folder="shelf"] iframe');
+  await expect(folderCover.locator('#view')).toHaveText('cover');
+  await folderCover.locator('#view').click();
+  await expect(page.locator('h1.board-title')).toHaveText('Shelf');
+  await expect(sheet(page)).toHaveCount(0);
 });

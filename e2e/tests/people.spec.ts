@@ -11,6 +11,7 @@
 // before.
 
 import type { Locator, Page } from '@playwright/test';
+import { tileMenuEntry } from '../support/menu.ts';
 import { putToUse } from '../support/press.ts';
 import { apiCall, expect, pinned, test, type World } from '../support/server.ts';
 
@@ -137,11 +138,11 @@ test('the switch is in the share dialog of a tile made for it, shared with a lis
   const ref = `@${alice.handle}/chores`;
 
   await alice.page.goto('/');
-  await alice.page.locator(pinned('plain')).getByRole('button', { name: /Change who sees Plain/ }).click();
+  await (await tileMenuEntry(alice.page.locator(pinned('plain')), 'Share')).click();
   await expect(alice.page.getByRole('dialog')).toBeVisible();
   await expect(alice.page.getByTestId('people-switch')).toHaveCount(0);
   await alice.page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  await alice.page.locator(pinned('chores')).getByRole('button', { name: /Change who sees Chores/ }).click();
+  await (await tileMenuEntry(alice.page.locator(pinned('chores')), 'Share')).click();
   const toggle = alice.page.getByRole('checkbox', { name: /Let this tile know the people it is shared with/ });
   await expect(toggle).not.toBeChecked();
   await bob.page.goto('/shared');

@@ -14,7 +14,7 @@ import {
   type WidgetRoutine,
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
-import { fullTime, relativeTime, useNoHover, useNow } from '../hooks.ts';
+import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
@@ -28,19 +28,16 @@ import {
   LinkIcon,
   LockIcon,
   PageIcon,
-  RefreshIcon,
   ReloadIcon,
   ExpandIcon,
   SearchIcon,
-  ShareIcon,
   ShrinkIcon,
   SpinnerIcon,
   UsersIcon,
 } from './icons.tsx';
-import { ConnectButton } from './Connect.tsx';
-import { JobsButton, JobStrip } from './Jobs.tsx';
+import { JobStrip, JobsWindow, useHasJobs } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
-import { SiteBody, SiteOpenLink, siteProblems } from './Site.tsx';
+import { SiteBody, siteProblems } from './Site.tsx';
 import { PushAddressDialog, TileMenu, type TileMenuEntry } from './PushAddress.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
@@ -86,7 +83,10 @@ interface TileProps {
   folderCover?: FolderCoverOf;
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
-  /** Where it stands, in its menu: into a folder, out of one, its folder's cover (wherever the board can be arranged). */
+  /**
+   * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover),
+   * and arranging the page it is on, wherever the board can be arranged.
+   */
   places?: readonly TileMenuEntry[];
   /** In its sheet: its size, as large as the window or not. */
   full?: SheetFull;
@@ -176,7 +176,6 @@ export function Tile(props: TileProps) {
       myName={client.getState().me?.name ?? null}
       folderCover={folderCover}
       places={places}
-      onMark={() => client.openNotices()}
       onFull={fuller}
       full={full}
     />
@@ -219,6 +218,9 @@ function OwnTile({
   // yes from the tile's menu.
   const [notNow, setNotNow] = useState(false);
   const [homeOpen, setHomeOpen] = useState(false);
+  // Its list of jobs, from its menu, under the menu's button.
+  const [jobsFrom, setJobsFrom] = useState<HTMLElement | null>(null);
+  const hasJobs = useHasJobs(client, name);
   const refreshRun = useRefreshRun(name, client);
   const routineRun = useRoutineRun(client, setRoutineError);
   const now = useNow();
@@ -241,7 +243,8 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
-  // At rest its title opens it, over the board or its folder; a folder's cover opens the folder.
+  // At rest its title opens it, over the board or its folder, and so does a press on a free spot of
+  // its cover; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   // At rest it opens as large as the window too; a folder's cover opens the folder only.
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
@@ -254,7 +257,7 @@ function OwnTile({
       <article className="tile" data-widget={name} data-zone={zone} data-state="error" data-missing={missing ? '' : undefined} aria-label={t('{name}: cannot be shown', { name })}>
         <TileBar
           title={folderCover?.name ?? name}
-          mark={missing && !folderCover?.wrong ? undefined : () => (onClose?.(), client.openNotices())}
+          mark={!missing || folderCover?.wrong === true}
           onOpen={opener}
           onClose={onClose}
           titleId={titleId}
@@ -304,13 +307,13 @@ function OwnTile({
   const acting = client.getState().actor !== null;
   const runLine = runsAt ? tileRunLine(runsAt) : null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
-  // Out of the bar at rest, in the title's tooltip and the tile's menu: how current it is, and who sees it.
+  // In the title's tooltip and the tile's menu: how current it is, and who sees it.
   const routineShown = info.routine ? routineView(info.routine, routineRun.sending, waking, now) : null;
   const refreshShown = !info.routine && info.refresh ? refreshView(info.refresh, refreshTrigger, refreshRun.sending, runsAt ? false : waking, now) : null;
   const notes = [routineShown?.label ?? refreshShown?.label, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
-  // Something of it is wrong: one mark in its bar, which opens the notices, where it is said.
+  // Something of it is wrong: one mark in its bar; the notices say what.
   const wrong =
     currentFault !== null ||
     currentError !== null ||
@@ -332,67 +335,58 @@ function OwnTile({
       <TileBar
         title={displayTitle}
         hint={notes.join('\n')}
-        // The notices open from the board's bar, so the sheet makes way for them.
-        mark={wrong ? () => (onClose?.(), client.openNotices()) : undefined}
+        mark={wrong}
         onOpen={opener}
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
         onFull={fuller}
         full={full}
-      >
-        {embed && <EmbedNote embed={embed} />}
-        {site && <SiteOpenLink site={site} title={title} />}
-        {shared && <AudienceBadge audience={shared} title={title} onClick={onShare ? () => onShare(name) : undefined} />}
-        {info.routine && routineShown ? (
-          // The routine keeps it current, and refreshing runs the routine.
-          <RoutineControls title={title} routine={info.routine} view={routineShown} online={reachable} run={() => void routineRun.run(info.routine!.id)} />
-        ) : (
-          refreshShown && (
-            <RefreshControls
-              title={title}
-              view={refreshShown}
-              online={refreshOnline}
-              offlineTitle={runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : undefined}
-              run={() => void refreshRun.run()}
+        menu={
+          server && (
+            <TileMenu
+              title={displayTitle}
+              notes={notes}
+              // A widget or site a source published from outside.
+              published={info.manifest.published ?? site?.from ?? null}
+              site={site?.public ?? undefined}
+              onRefresh={
+                routineShown && info.routine
+                  ? {
+                      label: t('Run the routine “{name}” now', { name: info.routine.title }),
+                      disabled: routineShown.running || routineShown.waiting || !reachable,
+                      title: routineShown.waiting ? t('Allow the routine in the routines panel first') : reachable ? undefined : t('Your workspace is offline'),
+                      run: () => void routineRun.run(info.routine!.id),
+                    }
+                  : refreshShown
+                    ? {
+                        label: t('Run the refresh script now'),
+                        disabled: refreshShown.busy || !refreshOnline,
+                        title: refreshOnline ? undefined : runsAt ? t('It runs at your connector “{name}”, which does not run it now', { name: runsAt.connector }) : t('Your workspace is offline'),
+                        run: () => void refreshRun.run(),
+                      }
+                    : undefined
+              }
+              onShare={onShare ? () => onShare(name) : undefined}
+              onJobs={jobs && hasJobs ? setJobsFrom : undefined}
+              connect={connect ? { label: connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
+              // While a step is open, the set-up card can be brought back.
+              onSetup={setup?.open ? setup.showCard : undefined}
+              // What runs at the connector, and the yes to it.
+              onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
+              // Only when what it was taken from has a newer version.
+              onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
+              onHistory={() => setHistoryOpen(true)}
+              // An embed and a site have no page of their own to show or take.
+              onOffer={embed || site ? undefined : () => setOfferOpen(true)}
+              places={places}
             />
           )
-        )}
-        {connect && <ConnectButton name={name} title={connect.title} widgetTitle={title} online={reachable} client={client} />}
-        {jobs && <JobsButton widget={name} title={title} client={client} online={reachable} />}
-        {onShare && !shared && (
-          <button type="button" className="tile-action tile-action-more" aria-label={t('Share {title}', { title })} title={t('Share')} onClick={() => onShare(name)}>
-            <ShareIcon size={14} />
-          </button>
-        )}
-        {server && (
-          <TileMenu
-            title={displayTitle}
-            places={places}
-            notes={notes}
-            onFull={fuller}
-            // Without hover, the bar's other actions are here.
-            onRefresh={
-              routineShown && info.routine
-                ? { label: t('Run the routine “{name}” now', { name: info.routine.title }), disabled: routineShown.running || routineShown.waiting || !reachable, run: () => void routineRun.run(info.routine!.id) }
-                : refreshShown
-                  ? { label: t('Run the refresh script now'), disabled: refreshShown.busy || !refreshOnline, run: () => void refreshRun.run() }
-                  : undefined
-            }
-            onShare={onShare ? () => onShare(name) : undefined}
-            onHistory={() => setHistoryOpen(true)}
-            // While a step is open, the set-up card can be brought back.
-            onSetup={setup?.open ? setup.showCard : undefined}
-            // What runs at the connector, and the yes to it.
-            onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
-            // An embed and a site have no page of their own to show or take.
-            onOffer={embed || site ? undefined : () => setOfferOpen(true)}
-            // Only when what it was taken from has a newer version.
-            onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
-            // A widget or site a source published from outside.
-            published={info.manifest.published ?? site?.from ?? null}
-          />
-        )}
+        }
+      >
+        {embed && <EmbedNote embed={embed} />}
+        {shared && <AudienceBadge audience={shared} />}
+        {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
       {!info.routine && info.refresh && <RefreshProblem status={info.refresh} trigger={refreshTrigger} client={client} />}
       {!info.routine && info.refresh?.missingSecrets && info.refresh.missingSecrets.length > 0 && (
@@ -465,6 +459,7 @@ function OwnTile({
               writesNeedGesture={false}
               // On a touch screen it rests until tapped, on the board; opened, it is active from the start.
               restsOnTouch={zone !== 'full'}
+              onOpen={opener}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);
@@ -482,6 +477,7 @@ function OwnTile({
       {historyOpen && (
         <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
       )}
+      {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
@@ -584,8 +580,6 @@ interface SharedTileProps {
   folderCover?: FolderCoverOf;
   /** Where it stands on the person's board, in its menu. */
   places?: readonly TileMenuEntry[];
-  /** The board's notices, which the mark of a folder's cover opens. */
-  onMark?: () => void;
   /** At rest: opens it as large as the window. */
   onFull?: () => void;
   /** In its sheet: its size, as large as the window or not. */
@@ -620,7 +614,6 @@ export function SharedTile({
   viewer = null,
   folderCover,
   places = [],
-  onMark,
   onFull,
   full,
   people,
@@ -629,8 +622,6 @@ export function SharedTile({
   peopleTitle,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
-  // Without hover, opening it as large as the window is in its menu.
-  const noHover = useNoHover();
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -655,7 +646,7 @@ export function SharedTile({
         title={folderCover?.name ?? title}
         hint={ownerSentence(owner, editable)}
         error={currentError}
-        mark={folderCover?.wrong && onMark ? onMark : undefined}
+        mark={folderCover?.wrong === true}
         owner={owner}
         editable={editable}
         onOpen={onOpen}
@@ -664,11 +655,10 @@ export function SharedTile({
         folder={folderCover !== undefined}
         onFull={onFull}
         full={full}
+        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
-        {site && <SiteOpenLink site={site} title={title} />}
         {place}
-        {(places.length > 0 || (onFull && noHover)) && <TileMenu title={folderCover?.name ?? title} places={places} onFull={onFull} />}
       </TileBar>
       <div className="tile-body">
           {embed ? (
@@ -705,6 +695,7 @@ export function SharedTile({
               people={people !== undefined && onPeopleAnswer !== undefined}
               // Someone else's widget that the person may edit.
               writesNeedGesture
+              onOpen={onOpen}
               onFault={(message) => setFault({ revision, message })}
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
@@ -741,9 +732,14 @@ function NotSharedTile({
       data-state="not-shared"
       aria-label={t('{reference}: not shared with you', { reference })}
     >
-      <TileBar title={folderCover?.name ?? reference} onOpen={onOpen} onClose={onClose} titleId={titleId} folder={folderCover !== undefined}>
-        {places.length > 0 && <TileMenu title={folderCover?.name ?? reference} places={places} />}
-      </TileBar>
+      <TileBar
+        title={folderCover?.name ?? reference}
+        onOpen={onOpen}
+        onClose={onClose}
+        titleId={titleId}
+        folder={folderCover !== undefined}
+        menu={<TileMenu title={folderCover?.name ?? reference} places={places} />}
+      />
       <div className="tile-body">
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
@@ -773,6 +769,7 @@ function TileBar({
   folder = false,
   onFull,
   full,
+  menu,
   children,
 }: {
   title: string;
@@ -780,8 +777,8 @@ function TileBar({
   hint?: string;
   /** Someone else's tile: the error its script ran into, as its mark's tooltip. */
   error?: string | null;
-  /** One of the person's own tiles that has something wrong: its one mark, which opens the notices. */
-  mark?: () => void;
+  /** One of the person's own tiles, or a folder's tile, has something wrong: its one mark; the notices say what. */
+  mark?: boolean;
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
   editable?: boolean;
@@ -793,10 +790,13 @@ function TileBar({
   titleId?: string;
   /** The cover of a folder: the title is the folder's name, after the folder's sign. */
   folder?: boolean;
-  /** At rest: opens the tile as large as the window, among the actions that show on hover and focus. */
+  /** At rest: opens the tile as large as the window, beside its menu, on hover and focus. */
   onFull?: () => void;
   /** In the sheet: whether it is as large as the window, and the button that changes that, before the close button. */
   full?: SheetFull;
+  /** The tile's three dots and their menu, after full screen. */
+  menu?: React.ReactNode;
+  /** Its marks: what it shows, who sees it, how current it is. */
   children?: React.ReactNode;
 }) {
   return (
@@ -826,17 +826,18 @@ function TileBar({
         </span>
       )}
       {mark && (
-        <button type="button" className="tile-alert tile-mark" aria-label={t('Something is wrong with {title}. Open the notices', { title })} title={t('Something is wrong. Open the notices')} onClick={mark}>
+        <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
           <AlertIcon size={14} />
-        </button>
+        </span>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
+      {children}
       {onFull && (
-        <button type="button" className="tile-action tile-action-more tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
+        <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
           <ExpandIcon size={14} />
         </button>
       )}
-      {children}
+      {menu}
       {full && (
         <button
           type="button"
@@ -958,29 +959,15 @@ function audienceTitle(audience: Audience): string {
 /**
  * One of the user's own tiles is shared: one small glyph in its bar, the widest audience deciding
  * which (a link anyone can pass on, the page, everyone here, lists). Who sees it is in its name and
- * tooltip, and in the tile's menu; pressed, it opens the share dialog.
+ * tooltip, and in the tile's menu, where Share changes it.
  */
-function AudienceBadge({ audience, title, onClick }: { audience: Audience; title: string; onClick?: () => void }) {
+function AudienceBadge({ audience }: { audience: Audience }) {
   const Icon = audience.public ? LinkIcon : audience.page ? PageIcon : audience.instance ? GlobeIcon : UsersIcon;
   const sentence = audienceTitle(audience);
-  if (!onClick) {
-    return (
-      <span className="share-badge" role="img" data-public={audience.public || audience.page ? '' : undefined} aria-label={sentence} title={sentence}>
-        <Icon size={13} />
-      </span>
-    );
-  }
   return (
-    <button
-      type="button"
-      className="share-badge"
-      data-public={audience.public || audience.page ? '' : undefined}
-      title={t('{sentence} Change who sees it.', { sentence })}
-      aria-label={t('{sentence} Change who sees {title}', { sentence, title })}
-      onClick={onClick}
-    >
+    <span className="share-badge" role="img" data-public={audience.public || audience.page ? '' : undefined} aria-label={sentence} title={sentence}>
       <Icon size={13} />
-    </button>
+    </span>
   );
 }
 
@@ -994,7 +981,7 @@ function refreshState(status: RefreshStatus, trigger: TriggerState | undefined):
   return status.ok === true ? 'ok' : 'never';
 }
 
-/** A refresh the person starts, from the tile's bar or its menu. */
+/** A refresh the person starts, from the tile's menu. */
 function useRefreshRun(name: string, client: BoardClient) {
   const [sending, setSending] = useState(false);
   const run = async () => {
@@ -1043,32 +1030,20 @@ function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, s
 }
 
 /**
- * "Updated 5 minutes ago" or "Refresh failed", and a button that runs the script now. The words show
- * on hover and on focus within the tile; at rest only a refresh that runs shows, as its spinner
- * (styles.css). A failure is the tile's one mark.
+ * "Updated 5 minutes ago" or "Refresh failed": the words show on hover and on focus within the tile;
+ * at rest only a refresh that runs shows, as its spinner (styles.css). A failure is the tile's one mark;
+ * running it now is in the tile's menu.
  */
-function RefreshControls({ title, view, online, offlineTitle, run }: { title: string; view: RefreshView; online: boolean; offlineTitle?: string; run: () => void }) {
+function RefreshStatus({ view }: { view: RefreshView }) {
   return (
-    <>
-      <span className="tile-refresh" data-state={view.busy ? 'pending' : view.state} data-waiting={view.waiting ? '' : undefined} title={view.details.join('\n') || undefined}>
-        {view.busy && <SpinnerIcon size={12} />}
-        <span className="tile-refresh-label">{view.label}</span>
-      </span>
-      <button
-        type="button"
-        className="tile-action tile-action-more tile-refresh-button"
-        aria-label={t('Refresh {title}', { title })}
-        title={online ? t('Run the refresh script now') : (offlineTitle ?? t('Your workspace is offline'))}
-        disabled={view.busy || !online}
-        onClick={run}
-      >
-        <RefreshIcon size={14} />
-      </button>
-    </>
+    <span className="tile-refresh" data-state={view.busy ? 'pending' : view.state} data-waiting={view.waiting ? '' : undefined} title={view.details.join('\n') || undefined}>
+      {view.busy && <SpinnerIcon size={12} />}
+      <span className="tile-refresh-label">{view.label}</span>
+    </span>
   );
 }
 
-/** A run of a tile's routine the person starts, from the tile's bar or its menu. */
+/** A run of a tile's routine the person starts, from the tile's menu. */
 function useRoutineRun(client: BoardClient, onError: (message: string | null) => void) {
   const [sending, setSending] = useState(false);
   const run = async (id: string) => {
@@ -1137,38 +1112,22 @@ function routineView(routine: WidgetRoutine, sending: boolean, waking: boolean, 
 }
 
 /**
- * "Kept current by Morning, 5 minutes ago", and a button that runs that routine now. The words show
- * on hover and on focus within the tile; at rest only a run that goes shows, as its spinner
- * (styles.css). A run that failed is the tile's one mark; a routine that waits for the person's yes
- * is in the notices.
+ * "Kept current by Morning, 5 minutes ago": the words show on hover and on focus within the tile; at
+ * rest only a run that goes shows, as its spinner (styles.css). A run that failed is the tile's one
+ * mark; running it now is in the tile's menu. A routine that waits for the person's yes keeps nothing
+ * current yet and shows nothing: the notices say it waits.
  */
-function RoutineControls({ title, routine, view, online, run }: { title: string; routine: WidgetRoutine; view: RoutineView; online: boolean; run: () => void }) {
-  const name = routine.title;
-  // A routine that waits for the person's yes keeps nothing current yet: the notices say it waits.
+function RoutineStatus({ view }: { view: RoutineView }) {
   return (
-    <>
-      {!view.waiting && (
-        <span
-          className="tile-refresh tile-routine"
-          data-state={view.running || view.turn ? 'pending' : view.failed ? 'failing' : 'ok'}
-          data-waiting={view.wakes ? '' : undefined}
-          title={view.details.join('\n')}
-        >
-          {view.running ? <SpinnerIcon size={12} /> : <ClockIcon size={11} />}
-          <span className="tile-refresh-label">{view.label}</span>
-        </span>
-      )}
-      <button
-        type="button"
-        className="tile-action tile-action-more tile-refresh-button"
-        aria-label={t('Run {name} for {title} now', { name, title })}
-        title={view.waiting ? t('Allow the routine in the routines panel first') : online ? t('Run the routine “{name}” now', { name }) : t('Your workspace is offline')}
-        disabled={view.running || view.waiting || !online}
-        onClick={run}
-      >
-        <RefreshIcon size={14} />
-      </button>
-    </>
+    <span
+      className="tile-refresh tile-routine"
+      data-state={view.running || view.turn ? 'pending' : view.failed ? 'failing' : 'ok'}
+      data-waiting={view.wakes ? '' : undefined}
+      title={view.details.join('\n')}
+    >
+      {view.running ? <SpinnerIcon size={12} /> : <ClockIcon size={11} />}
+      <span className="tile-refresh-label">{view.label}</span>
+    </span>
   );
 }
 

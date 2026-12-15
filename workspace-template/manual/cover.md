@@ -1,6 +1,6 @@
 # A tile at rest and opened
 
-At rest the board shows each tile as its cover. The tile's title opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
+At rest the board shows each tile as its cover. The tile's title, or a press on a free spot of its cover, opens it as a sheet over the board (on a phone, the whole screen), at the address `/widget/<name>`, in a larger frame. Both are the same `index.html`: the base sets `data-view` on `<html>` to `cover` or `open` and hides what is marked for the other view.
 
 - `t-cover`: shown only at rest, such as the first three items and a "+ 4 more" line.
 - `t-detail`: shown only when opened: add fields and forms, the full list, legends, settings, explanations, second-rank buttons.
@@ -10,6 +10,8 @@ At rest the board shows each tile as its cover. The tile's title opens it as a s
 ## The cover
 
 One lead figure or line, at most three items, at most one kind of action (tick an item, mark today's habit). Everything else goes in `t-detail`. Where a list is cut, a `t-cover` line says how many more there are. A tile whose point is a picture, such as a temperature curve, keeps the picture on the cover. On the cover a row is something to read or tick, not a button that opens a form: the form is in the opened tile.
+
+A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 
 ## Sizes
 

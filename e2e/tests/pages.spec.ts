@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 import { de } from '../../shell/src/i18n/de.ts';
 import { apiCall, boardFiles, expect, isSamePage, markPage, pinned, test, type World } from '../support/server.ts';
-import { chooseInMore, openSetting } from '../support/menu.ts';
+import { chooseInMore, openSetting, tileMenuEntry } from '../support/menu.ts';
 
 /** The step before another account's widget goes on the board, as the page says it. */
 const PAGE_SENTENCE = '{name} wrote this tile’s page, and a tile’s page can pass on what you put into it.';
@@ -100,8 +100,7 @@ test('"on my page" switched on and off reaches an open page at once, and so does
   // Alice ticks "On my page" in the share dialog.
   await alice.page.goto('/');
   const echo = alice.page.locator(pinned('echo'));
-  await echo.hover();
-  await echo.getByRole('button', { name: 'Share Echo' }).click();
+  await (await tileMenuEntry(echo, 'Share')).click();
   const dialog = alice.page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(dialog.getByText(`Anyone who opens localhost:${new URL(server.url).port}/${alice.handle}, signed in or not`)).toBeVisible();
   await dialog.getByRole('checkbox', { name: /On my page/ }).check();

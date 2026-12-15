@@ -226,7 +226,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: !job
           ? null
           : changed
-            ? { label: t('Look at it'), run: () => goTo(boardPathOf(board.board.pinned, notice.tile.widget), `article.tile[data-widget="${CSS.escape(notice.tile.widget)}"] .tile-jobs-button`) }
+            ? { label: t('Look at it'), run: () => goTo(boardPathOf(board.board.pinned, notice.tile.widget), `article.tile[data-widget="${CSS.escape(notice.tile.widget)}"] .tile-menu-button`) }
             : { label: t('Start again'), stays: true, run: () => client.startJob(notice.tile.widget, notice.job, job.digest, input) },
         dismiss: {
           label: t('Put this result away'),

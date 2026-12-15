@@ -513,7 +513,7 @@ async function tiles(world: World, viewport: { width: number; height: number }, 
   return user;
 }
 
-test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; its actions show on hover and on keyboard focus, and how current it is and who sees it are in its tooltip and menu', async ({ world }) => {
+test('at rest a tile\'s bar is its title and its marks, one of them for something wrong; under the pointer and on keyboard focus it holds full screen and the three dots, whose menu has everything else and how current it is and who sees it', async ({ world }) => {
   const { page, runner } = await tiles(world, { width: 1440, height: 900 }, false);
   const origin = new URL(page.url()).origin;
   expect((await page.request.fetch('/api/shares/weather', { method: 'PUT', headers: { origin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
@@ -522,41 +522,43 @@ test('at rest a tile\'s bar is its title and its marks, one of them for somethin
   await page.reload();
   const tile = page.locator(pinned('weather'));
   await page.mouse.move(1, 1);
-  // At rest: the title and the glyph of who sees it; no words of how current it is, no actions.
+  // At rest: the title and the glyph of who sees it, a mark and no button; no words of how current it is, no actions.
   const badge = tile.locator('.share-badge');
   await expect(badge).toBeVisible();
   await expect(badge).toHaveText('');
-  await expect(badge).toHaveAccessibleName('Shared with everyone on this server. Change who sees Weather');
+  await expect(badge).toHaveAccessibleName('Shared with everyone on this server.');
   await expect(tile.locator('.tile-refresh')).toBeHidden();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '0');
   await expect(tile.locator('.tile-title')).toHaveAttribute('title', 'Updated 12 minutes ago\nShared with everyone on this server.');
-  // On hover: the words and the actions.
+  // On hover: the words, and the bar's only two buttons besides the title, full screen and the three dots.
   await tile.locator('.tile-title').hover();
   await expect(tile.locator('.tile-refresh')).toHaveText('Updated 12 minutes ago');
-  await expect(tile.getByRole('button', { name: 'Refresh Weather' })).toHaveCSS('opacity', '1');
+  await expect(tile.locator('.tile-bar button')).toHaveText(['Weather', '', '']);
+  await expect(tile.locator('.tile-action')).toHaveCount(2);
+  for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
   await page.mouse.move(1, 1);
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  // With the keyboard: from the glyph on, every action shows while the focus is in the tile.
-  await badge.focus();
+  // With the keyboard: from the title on, full screen and the dots show while the focus is in the tile.
+  await tile.getByRole('button', { name: 'Open Weather', exact: true }).focus();
   await page.keyboard.press('Tab');
-  await expect(tile.getByRole('button', { name: 'Refresh Weather' })).toBeFocused();
+  await expect(tile.getByRole('button', { name: 'Open Weather in full screen' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tile.getByRole('button', { name: 'More for Weather' })).toBeFocused();
   for (const action of await tile.locator('.tile-action').all()) await expect(action).toHaveCSS('opacity', '1');
-  // The menu says how current it is and who sees it.
-  await tile.getByRole('button', { name: 'More for Weather' }).click();
+  // The menu says how current it is and who sees it, and holds what the bar had.
+  await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 12 minutes ago', 'Shared with everyone on this server.']);
-  // A menu on a wide screen holds no second way to the bar's actions.
-  await expect(menu.getByRole('menuitem', { name: 'Share' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Offer to the gallery', 'Put into folder…', 'Arrange']);
+  await expect(menu.getByRole('menuitem', { name: 'Run the refresh script now' })).toBeFocused();
   await page.keyboard.press('Escape');
-  // A refresh that failed shows at rest as the tile's one mark, which opens the notices.
+  // A refresh that failed shows at rest as the tile's one mark; the notices say what.
   await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'The service answered 503.' } });
   await page.mouse.move(1, 1);
   await page.locator('.board-title').focus();
   await expect(tile.locator('.tile-refresh')).toBeHidden();
-  const mark = tile.getByRole('button', { name: 'Something is wrong with Weather. Open the notices' });
-  await expect(mark).toBeVisible();
-  await mark.click();
-  await expect(noticeOf(page.getByTestId('notices-panel'), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
+  await expect(tile.getByRole('img', { name: 'Something is wrong with Weather. The notices say what.' })).toBeVisible();
+  await expect(noticeOf(await openNotices(page), 'refresh-failed').locator('.notice-title')).toHaveText('Weather could not refresh', { timeout: 10_000 });
 });
 
 test('on a phone a tile\'s bar holds its title, which opens it, and its menu, which has refresh and share', async ({ world }) => {
@@ -571,8 +573,8 @@ test('on a phone a tile\'s bar holds its title, which opens it, and its menu, wh
   await tile.getByRole('button', { name: 'More for Weather' }).tap();
   const menu = page.getByRole('menu', { name: 'More for Weather' });
   await expect(menu.getByTestId('tile-note')).toHaveText(['Updated 5 minutes ago']);
-  // "Put into folder…" first; the phone's opened tile is the whole screen, so "Open in full screen" is not there.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Put into folder…', 'Run the refresh script now', 'Share', 'History', 'Offer to the gallery']);
+  // No Arrange on a phone, where nothing is dragged.
+  await expect(menu.getByRole('menuitem')).toHaveText(['Run the refresh script now', 'Share', 'History', 'Offer to the gallery', 'Put into folder…']);
   await menu.getByRole('menuitem', { name: 'Run the refresh script now' }).tap();
   await runner.waitForTrigger('refresh');
   await tile.getByRole('button', { name: 'More for Weather' }).tap();

@@ -28,19 +28,6 @@ export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
   return useMemo(() => resolveTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
 }
 
-const noHoverQuery = '(hover: none)';
-
-function subscribeNoHover(callback: () => void): () => void {
-  const media = window.matchMedia(noHoverQuery);
-  media.addEventListener('change', callback);
-  return () => media.removeEventListener('change', callback);
-}
-
-/** A screen without hover (a touch screen): what shows on hover elsewhere is in a menu there. */
-export function useNoHover(): boolean {
-  return useSyncExternalStore(subscribeNoHover, () => window.matchMedia(noHoverQuery).matches);
-}
-
 /**
  * The next change of the look is one the person makes on this page (the Look settings: a style, a
  * plate, light or dark): only that one may play the reveal. The first

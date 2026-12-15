@@ -98,7 +98,7 @@ export function SiteBody({
   );
 }
 
-/** "Open as a page", in a site's tile bar, where the site has a public address. */
+/** "Open as a page", in the bar of a site's tile on a published page, where the site has a public address; on the board it is in the tile's menu. */
 export function SiteOpenLink({ site, title }: { site: SiteInfo; title: string }) {
   if (!site.public) return null;
   return (

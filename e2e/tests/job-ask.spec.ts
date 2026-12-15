@@ -12,7 +12,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, boardFiles, claudeReady, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { noticeOf, openNotices } from '../support/menu.ts';
+import { noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -63,9 +63,9 @@ async function ready(world: World, prefix: string, options: UserOptions = {}) {
 const tile = (page: Page) => page.locator(pinned('sync'));
 const starts = (runner: FakeRunner) => runner.received.filter((t: Trigger) => t.type === 'job-start');
 
-async function openJobs(page: Page, name = 'Jobs of Example Sync') {
-  await tile(page).hover();
-  await tile(page).getByRole('button', { name }).click();
+/** The tile's list of jobs, from its menu's entry `entry`; `name` is the list's. */
+async function openJobs(page: Page, name = 'Jobs of Example Sync', entry = 'Jobs') {
+  await (await tileMenuEntry(tile(page), entry)).click();
   return page.getByRole('dialog', { name });
 }
 
@@ -193,7 +193,7 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
   const { page, runner } = await ready(world, 'ade');
   expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }));
+  const list = await openJobs(page, G('Jobs of {title}', { title: 'Example Sync' }), G('Jobs'));
   const item = list.locator('[data-job="since"]');
   await item.getByLabel('From which day').fill('2024-03-15');
   await item.getByRole('button', { name: G('Start') }).click();
@@ -207,7 +207,7 @@ test('in German: the page\'s words in German, the tile author\'s as they are, an
 test('at phone width the question fits in the list, a failed job in the notices, and nothing scrolls sideways', async ({ world }) => {
   const phone = { width: 390, height: 844 };
   const { page, runner } = await ready(world, 'aph', { viewport: phone });
-  await tile(page).getByRole('button', { name: 'Jobs of Example Sync' }).click();
+  await (await tileMenuEntry(tile(page), 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Example Sync' });
   const group = list.locator('[data-job="import"]').getByRole('group', { name: 'How far back' });
   await expect(group).toBeVisible();

@@ -10,6 +10,7 @@ import path from 'node:path';
 import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
 import { TEMPLATE_WORKSPACE, type ServerHub } from '../support/hub.ts';
 import { putToUse } from '../support/press.ts';
+import { tileMenuEntry } from '../support/menu.ts';
 import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
 
 const manifest = (title: string, size = { w: 4, h: 3 }) => JSON.stringify({ version: 1, title, size });
@@ -152,11 +153,7 @@ async function sharedWorld(world: World, server: ServerHub) {
 }
 
 async function openShareDialog(page: Page, widget: string, title: string): Promise<Locator> {
-  const tile = page.locator(pinned(widget));
-  await tile.hover();
-  const badge = tile.locator('.share-badge');
-  if (await badge.count()) await badge.click();
-  else await tile.getByRole('button', { name: `Share ${title}` }).click();
+  await (await tileMenuEntry(page.locator(pinned(widget)), 'Share')).click();
   const dialog = page.getByRole('dialog', { name: `Share “${title}”` });
   await expect(dialog).toBeVisible();
   return dialog;

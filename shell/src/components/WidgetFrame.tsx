@@ -67,6 +67,13 @@ interface FrameProps {
    * frame's life.
    */
   restsOnTouch?: boolean;
+  /**
+   * A cover that a press on a free spot opens (the tile base's `board:open`): the tile's own opener,
+   * the same its title has. Taken only from this frame in its cover view, right after a press in it
+   * while the pointer is on it (or a tap just was), and for another account's frame only while it is
+   * in use: a tile cannot open itself.
+   */
+  onOpen?: () => void;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -247,6 +254,7 @@ function WidgetDocument({
   foreign = false,
   people = false,
   restsOnTouch = false,
+  onOpen,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -259,8 +267,9 @@ function WidgetDocument({
   // The address is fixed for this frame's life. In server mode the board is fetched again for fresh
   // signed URLs; a new src would reload the widget (and count as navigating away).
   const [src] = useState(`${url}#view=${view}`);
+  const [coverView] = useState(view === 'cover');
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer });
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -275,7 +284,7 @@ function WidgetDocument({
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -485,6 +494,14 @@ function WidgetDocument({
         case 'board:open-link':
           openWidgetLink(message.url, ref.current);
           break;
+        case 'board:open': {
+          // A press of the person's in this very frame, under their pointer (`:hover` holds for a
+          // mouse and after a tap alike, as focus-guard.ts judges it); another account's only in use.
+          const frameElement = ref.current;
+          const { onOpen: open, inUse } = callbacks.current;
+          if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
+          break;
+        }
       }
     });
     const unsubscribe = source.subscribeData(dataKey, (entry) => {

@@ -16,7 +16,7 @@ import {
   WRITER_HTML,
   type World,
 } from '../support/server.ts';
-import { chooseInMore, openSetting } from '../support/menu.ts';
+import { chooseInMore, openSetting, tileMenuEntry } from '../support/menu.ts';
 
 const manifest = (title: string) => JSON.stringify({ version: 1, title, size: { w: 4, h: 2 } });
 
@@ -46,11 +46,7 @@ function viewerFiles(owner: string): Record<string, string> {
 }
 
 async function openShareDialog(page: Page, widget: string, title: string): Promise<Locator> {
-  const tile = page.locator(pinned(widget));
-  await tile.hover();
-  const badge = tile.locator('.share-badge');
-  if (await badge.count()) await badge.click();
-  else await tile.getByRole('button', { name: `Share ${title}` }).click();
+  await (await tileMenuEntry(page.locator(pinned(widget)), 'Share')).click();
   const dialog = page.getByRole('dialog', { name: `Share “${title}”` });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -136,7 +132,9 @@ test('a widget shared with a list appears live for the member, read-only, and di
   await expect(writer.locator('#sdk')).toHaveText('refused: board.setData: this widget is read-only here');
   await expect(writer.locator('#raw')).toHaveText('refused: This widget is read-only here.');
   expect(await (await alice.page.request.get('/api/data/writer')).json()).toEqual({ data: null, updatedAt: null, by: null });
-  expect(await bob.page.locator(`${pinned(writerRef)} .tile-action[aria-label^="Share"], ${pinned(writerRef)} .share-badge`).count()).toBe(0);
+  expect(await bob.page.locator(`${pinned(writerRef)} .share-badge`).count()).toBe(0);
+  await expect(await tileMenuEntry(bob.page.locator(pinned(writerRef)), 'Share')).toHaveCount(0);
+  await bob.page.keyboard.press('Escape');
   // Alice's own writer still writes.
   await frame(alice.page, 'writer').locator('#write').click();
   await expect(frame(alice.page, 'writer').locator('#sdk')).toHaveText('written');

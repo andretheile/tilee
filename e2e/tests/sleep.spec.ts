@@ -27,7 +27,7 @@ import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from 
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { boardHistory, noticeOf, openNotices, openSetting, settingsWindow } from '../support/menu.ts';
+import { boardHistory, noticeOf, openNotices, openSetting, settingsWindow, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
@@ -270,8 +270,7 @@ test('a message and a job started while the workspace wakes say beside themselve
 
   // The job's button: started, and waiting.
   const tile = page.locator(pinned('sync'));
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Jobs of Sync' }).click();
+  await (await tileMenuEntry(tile, 'Jobs')).click();
   const list = page.getByRole('dialog', { name: 'Jobs of Sync' });
   const month = list.locator('[data-job="month"]').getByRole('button');
   await expect(month).toHaveText('Start');
@@ -489,8 +488,12 @@ test('a restore, a secret and a connection started while the workspace wakes say
   await expect(settings).toHaveCount(0);
 
   // The connection, with the keyboard: its dialog says that it waits.
-  const connectButton = page.locator(pinned('strava')).getByRole('button', { name: 'Connect Strava: Strava' });
-  await tabTo(page, connectButton);
+  // Tab to the tile's three dots, Enter, then Tab to its Connect entry.
+  await tabTo(page, page.locator(pinned('strava')).getByRole('button', { name: 'More for Strava' }));
+  await page.keyboard.press('Enter');
+  const connect = page.getByRole('menuitem', { name: 'Connect Strava' });
+  for (let i = 0; i < 12 && !(await connect.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(connect).toBeFocused();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
   await expect(dialog.locator('.signin-waiting')).toHaveText('Waiting for your workspace…');
@@ -529,8 +532,7 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
 
   // The tile's refresh: its words say that it waits.
   const weather = page.locator(pinned('weather'));
-  await weather.hover();
-  await weather.getByRole('button', { name: 'Weather aktualisieren' }).click();
+  await (await tileMenuEntry(weather, 'Aktualisierungsskript jetzt ausführen')).click();
   await expect(weather.locator('.tile-refresh-label')).toHaveText('Warte auf deinen Arbeitsbereich …');
   await expect(weather.locator('.tile-refresh')).toHaveAttribute('data-waiting', '');
 
@@ -600,34 +602,32 @@ test('sharing a widget that asks the database says, in English and German, that 
   });
   const page = await ada.context.newPage();
   await page.goto('/');
-  const share = async (widget: string, button: string, title: string) => {
-    const tile = page.locator(pinned(widget));
-    await tile.hover();
-    await tile.getByRole('button', { name: button }).click();
+  const share = async (widget: string, title: string, entry = 'Share') => {
+    await (await tileMenuEntry(page.locator(pinned(widget)), entry)).click();
     const dialog = page.getByRole('dialog', { name: title });
     await expect(dialog).toBeVisible();
     return dialog;
   };
-  let dialog = await share('numbers', 'Share Numbers', 'Share “Numbers”');
+  let dialog = await share('numbers', 'Share “Numbers”');
   await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your workspace’s database, so people who see it can roughly tell when your workspace was last awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  dialog = await share('lookup', 'Share Lookup', 'Share “Lookup”');
+  dialog = await share('lookup', 'Share “Lookup”');
   await expect(dialog.getByTestId('share-awake-hint')).toHaveText('This tile asks your workspace’s database with values that people who see it can choose, so they can tell when your workspace is awake.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  dialog = await share('echo', 'Share Echo', 'Share “Echo”');
+  dialog = await share('echo', 'Share “Echo”');
   await expect(dialog.getByRole('heading', { name: 'Public link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  dialog = await share('numbers', 'Numbers teilen', '„Numbers“ teilen');
+  dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
   await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt die Datenbank deines Arbeitsbereichs ab, darum können alle, die sie sehen, ungefähr erkennen, wann dein Arbeitsbereich zuletzt wach war.');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  dialog = await share('lookup', 'Lookup teilen', '„Lookup“ teilen');
+  dialog = await share('lookup', '„Lookup“ teilen', 'Teilen');
   await expect(dialog.getByTestId('share-awake-hint')).toHaveText('Diese Kachel fragt die Datenbank deines Arbeitsbereichs mit Werten ab, die alle wählen können, die sie sehen, darum können sie erkennen, wann dein Arbeitsbereich wach ist.');
   await page.keyboard.press('Escape');
 
@@ -635,7 +635,7 @@ test('sharing a widget that asks the database says, in English and German, that 
   workspaces.get(ada.handle)!.sleep = false;
   await inventory();
   await page.reload();
-  dialog = await share('numbers', 'Numbers teilen', '„Numbers“ teilen');
+  dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
   await expect(dialog.getByRole('heading', { name: 'Öffentlicher Link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
 });

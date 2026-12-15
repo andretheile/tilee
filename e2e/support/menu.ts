@@ -138,3 +138,26 @@ export async function workspaceOffline(page: Page, offline: boolean, timeout = 1
   };
   await expect.poll(listed, { timeout }).toBe(offline);
 }
+
+/**
+ * The open menu of a tile, its three dots pressed first when it is closed. `tile` is the tile's
+ * element, or an opened tile's sheet. Its bar holds only full screen and these dots: everything else
+ * there is to do with a tile is an entry here.
+ */
+export async function tileMenu(tile: Locator): Promise<Locator> {
+  const button = tile.locator('.tile-menu-button').first();
+  if ((await button.getAttribute('aria-expanded')) !== 'true') {
+    // On the screen first: the menu closes on a scroll, and a scroll for the press may come after it.
+    await button.scrollIntoViewIfNeeded();
+    await tile.page().waitForTimeout(100);
+    await button.click();
+  }
+  const menu = tile.page().locator('.tile-menu-popover[role="menu"]');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** An entry of a tile's menu, `name` as `getByRole` takes it, the menu opened first. */
+export async function tileMenuEntry(tile: Locator, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
+  return (await tileMenu(tile)).getByRole('menuitem', { name, exact: options.exact });
+}

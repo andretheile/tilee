@@ -3770,6 +3770,8 @@ export type WidgetToShellMessage =
   | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
   | { type: 'board:error'; message: string; stack?: string }
   | { type: 'board:open-link'; url: string }
+  /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
+  | { type: 'board:open' }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**

@@ -4,7 +4,7 @@
 
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { apiCall, expect, frame, pinned, test } from '../support/server.ts';
-import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
+import { noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -41,7 +41,10 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
 
   // An agent's routine is a proposal: it waits in the notices; the tile cannot run it and says nothing of it.
   const tile = page.locator(pinned('echo'));
-  await expect(tile.getByRole('button', { name: 'Run Echo keeper for Echo now' })).toBeDisabled();
+  const run = await tileMenuEntry(tile, 'Run the routine “Echo keeper” now');
+  await expect(run).toBeDisabled();
+  await expect(run).toHaveAttribute('title', 'Allow the routine in the routines panel first');
+  await page.keyboard.press('Escape');
   await expect(tile.locator('.tile-routine')).toHaveCount(0);
   const waits = noticeOf(await openNotices(page), 'routine-proposed');
   await expect(waits.locator('.notice-title')).toHaveText('Echo keeper waits for your yes');
@@ -61,8 +64,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
 
   // The tile says which routine keeps it current; its refresh action runs the routine.
   await expect(tile.locator('.tile-routine .tile-refresh-label')).toHaveText('Kept current by Echo keeper');
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Run Echo keeper for Echo now' }).click();
+  await (await tileMenuEntry(tile, 'Run the routine “Echo keeper” now')).click();
   await expect.poll(() => writes).toEqual([403]);
 
   // The routines panel asks the user, naming the widget and who sees it.
@@ -77,8 +79,7 @@ test('a routine asks to write a shared widget, the user agrees, and its write th
 
   // Now the routine's run may write it, and the widget shows it.
   await expect(tile.locator('.tile-refresh-label')).toHaveText(/^Kept current by Echo keeper, /);
-  await tile.hover();
-  await tile.getByRole('button', { name: 'Run Echo keeper for Echo now' }).click();
+  await (await tileMenuEntry(tile, 'Run the routine “Echo keeper” now')).click();
   await expect.poll(() => writes).toEqual([403, 200]);
   await expect(frame(page, 'echo').locator('#value')).toHaveText('kept current 2');
 
