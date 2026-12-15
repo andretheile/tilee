@@ -194,12 +194,16 @@ export interface NowLineInput {
 
 /**
  * A line of a tile on the person's board, their own or one someone shares with them (`@owner/name`),
- * in `GET /api/board` as `nowLines`. Kept for the person alone: a shared tile's owner never sees it.
+ * in `GET /api/board` as `nowLines`. What the tile's page says (board.setNow) is kept for the person
+ * alone: a shared tile's owner never sees it. What its script or job says (bin/board now say) is the
+ * tile's: its owner and everyone it is shared with see it. A text both say shows once, as the page's.
  */
 export interface NowLine extends NowLineInput {
   widget: string;
   /** The person dismissed it; it stays away until the tile says a line with another text. */
   dismissed?: true;
+  /** Said by the tile's script or job, not by its page. */
+  script?: true;
 }
 
 /**

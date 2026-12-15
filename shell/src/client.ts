@@ -3068,7 +3068,8 @@ export class BoardClient implements DataSource {
 
   /**
    * A tile's lines for Now, from its frame: of a tile on the person's board, their own or one someone
-   * shares with them (kept for the person alone); lines the hub has already are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
+   * shares with them (kept for the person alone); lines the hub has already from the page (not those
+   * its script said) are not sent again, and a tile's lines go at most once every NOW_LINES_GAP_MS (the
    * latest wins), so that a tile that says something new at every turn costs the hub little.
    */
   setNowLines(key: string, lines: readonly NowLineInput[]): void {
@@ -3076,7 +3077,7 @@ export class BoardClient implements DataSource {
     if (!board || !Object.hasOwn(board.widgets, key)) return;
     let entry = this.#nowLines.get(key);
     if (!entry) {
-      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key)), at: 0, waiting: null, timer: undefined };
+      entry = { sent: linesJson(board.nowLines.filter((line) => line.widget === key && !line.script)), at: 0, waiting: null, timer: undefined };
       this.#nowLines.set(key, entry);
     }
     if (entry.timer === undefined && linesJson(lines) === entry.sent) return;

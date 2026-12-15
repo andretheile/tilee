@@ -11,6 +11,7 @@ import { workspaceStatus, type HubContext, type ServerParts } from './context.ts
 import { answerHub, tooManyHubEdits } from './edit-api.ts';
 import { HANDOVER_PENDING, handoverOf, storeUpload, hubBoardHistory, hubWidgetHistory, isHubNativeBoard, restoreHubBoard, restoreHubWidget } from './hub-board.ts';
 import { apiError, readBody } from './http.ts';
+import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 import { SNAPSHOT_MAX_BYTES, type UploadCheck } from './snapshots.ts';
@@ -312,6 +313,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = server.records.refreshStatus(user);
     const changed = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(changed).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: changed } });
+    forgetLinesOfFailedRefreshes(ctx, user, changed);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices; not every run.
     if (refreshProblemsChanged(before, changed)) noticesChanged(bus, user);
     return c.json({ ok: true });

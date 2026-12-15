@@ -201,6 +201,9 @@ describe('a connector and its token', () => {
     expect(connectorMay('GET', '/api/connector/tiles')).toBe(true);
     expect(connectorMay('GET', '/api/data/plug')).toBe(true);
     expect(connectorMay('DELETE', '/api/data/plug')).toBe(false);
+    expect(connectorMay('PUT', '/api/tile-lines/plug')).toBe(true);
+    expect(connectorMay('GET', '/api/tile-lines/plug')).toBe(false);
+    expect(connectorMay('PUT', '/api/now-lines')).toBe(false);
     expect(connectorMay('GET', '/api/files/x')).toBe(false);
     // The workspace's token and a session do not reach the connector's routes.
     expect((await world.api('GET', '/api/connector/tiles', { token: 'alice' })).status).toBe(403);
@@ -328,6 +331,11 @@ describe('a tile that runs at a connector', () => {
     expect((await asConnector(token, 'GET', '/api/data/plug')).status).toBe(200);
     expect((await asConnector(token, 'PUT', '/api/data/notes', { on: true })).status).toBe(403);
     expect((await asConnector(token, 'GET', '/api/data/notes')).status).toBe(403);
+    // Its tile's lines in Today (bin/board now say at the connector), and no other tile's.
+    const lines = [{ text: 'The plug is off', until: new Date(Date.now() + 3600_000).toISOString() }];
+    expect((await asConnector(token, 'PUT', '/api/tile-lines/plug', { lines })).status).toBe(200);
+    expect((await asConnector(token, 'PUT', '/api/tile-lines/notes', { lines })).status).toBe(403);
+    expect((await world.api<{ nowLines: unknown[] }>('GET', '/api/board', { as: 'alice' })).body.nowLines).toEqual([{ widget: 'plug', ...lines[0], until: lines[0]!.until, script: true }]);
     stream.close();
   });
 

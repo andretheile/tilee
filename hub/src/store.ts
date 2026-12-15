@@ -183,6 +183,15 @@ const SCHEMA = `
     lines      TEXT NOT NULL,
     updated_at TEXT NOT NULL
   ) STRICT;
+
+  -- Now: the lines the user's own tiles say from a script or a job (bin/board now say), as JSON, by
+  -- the tile's name: the tile's, shown to its owner and to everyone it is shared with. A tile without
+  -- such lines has no row.
+  CREATE TABLE IF NOT EXISTS tile_lines (
+    widget     TEXT PRIMARY KEY,
+    lines      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  ) STRICT;
 `;
 
 /** The columns of each table of SCHEMA. */
@@ -191,6 +200,7 @@ const COLUMNS: Record<string, readonly string[]> = {
   query_answers: ['widget', 'query', 'asker', 'key', 'sql_hash', 'answer', 'as_of', 'size'],
   now_zone: ['id', 'entries', 'updated_at'],
   now_lines: ['widget', 'lines', 'updated_at'],
+  tile_lines: ['widget', 'lines', 'updated_at'],
 };
 
 /** What a file's tables lack of SCHEMA's columns, such as "widget_data without by_id, size"; null when nothing. */
@@ -365,6 +375,7 @@ export class DataStore {
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
       db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
+      db.prepare('DELETE FROM tile_lines WHERE widget NOT IN (SELECT value FROM json_each(?))').run(names);
       db.exec('COMMIT');
       const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
       if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
@@ -501,6 +512,26 @@ export class DataStore {
     }
     db.prepare(
       `INSERT INTO now_lines (widget, lines, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
+    ).run(widget, lines, new Date(this.#now()).toISOString());
+  }
+
+  /** The lines the user's own tiles say from a script (JSON text), by widget. */
+  getTileLines(user: string): Map<string, string> {
+    const rows = this.#db(user).prepare('SELECT widget, lines FROM tile_lines').all() as { widget: string; lines: string }[];
+    return new Map(rows.map((row) => [row.widget, row.lines]));
+  }
+
+  /** Replaces the lines a tile of the user says from a script; null takes them away. */
+  setTileLines(user: string, widget: string, lines: string | null): void {
+    assertWidget(widget);
+    const db = this.#db(user);
+    if (lines === null) {
+      db.prepare('DELETE FROM tile_lines WHERE widget = ?').run(widget);
+      return;
+    }
+    db.prepare(
+      `INSERT INTO tile_lines (widget, lines, updated_at) VALUES (?, ?, ?)
        ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
     ).run(widget, lines, new Date(this.#now()).toISOString());
   }

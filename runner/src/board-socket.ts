@@ -8,7 +8,7 @@
 //     routine run) once they run an agent's commands: that run's token, for the paths its kind of
 //     run may use (run-paths.ts) and nothing else;
 //   - a process in the session that the script service started for a script, or the job service for
-//     a job: the workspace token, for that widget's own data and nothing else;
+//     a job: the workspace token, for that widget's own data and its lines in Today, nothing else;
 //   - anything else is refused.
 //
 // One path the runner answers itself, for every caller it can place: GET /runner/usage, the
@@ -131,9 +131,13 @@ export function place(peer: Peer, runs: readonly RunPlace[], scripts: readonly S
   return { kind: 'refused', reason: 'this process does not belong to a run or a script that is going' };
 }
 
-/** The one thing a script may do through the socket. */
+/**
+ * What a script (refresh or connect) or a job may do through the socket, for its own widget alone,
+ * which its placement names: read and write its data, and say its lines in Today (bin/board now say).
+ */
 export function scriptMay(widget: string, method: string, pathname: string): boolean {
-  return pathname === `/api/data/${widget}` && (method === 'GET' || method === 'HEAD' || method === 'PUT');
+  if (pathname === `/api/data/${widget}`) return method === 'GET' || method === 'HEAD' || method === 'PUT';
+  return pathname === `/api/tile-lines/${widget}` && method === 'PUT';
 }
 
 /** The runner's own path for `bin/board routine run`. */
@@ -529,7 +533,7 @@ export class BoardSocket {
         return reply(
           403,
           'not_at_connector',
-          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
+          `At the connector a tile's script reads and writes its own tile's data (bin/board data get ${own}, bin/board data set ${own}), says its lines in Today (bin/board now say ${own}) and updates its declared secrets (bin/board secret update); nothing else of bin/board works here.`,
         );
       }
     }
@@ -661,7 +665,7 @@ export class BoardSocket {
     if (placement.kind === 'script') {
       if (!scriptMay(placement.script.widget, method, url.pathname)) {
         this.opts.log.warn('socket.refused', { uid: peer.uid, pid: peer.pid, method, path: url.pathname.slice(0, 120), reason: `a script of ${placement.script.widget}` });
-        return reply(403, 'not_for_scripts', `A refresh or connect script or a job may read and write the data of its own widget (${placement.script.widget}) and nothing else.`);
+        return reply(403, 'not_for_scripts', `A refresh or connect script or a job may read and write the data of its own widget (${placement.script.widget}) and say its lines in Today (bin/board now say ${placement.script.widget}), and nothing else.`);
       }
       token = this.opts.workspaceToken;
     } else {

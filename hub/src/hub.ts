@@ -50,7 +50,7 @@ import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
 import { ModelSettings } from './models.ts';
-import { NowLines, NowZone } from './now.ts';
+import { NowLines, NowZone, TileLines } from './now.ts';
 import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
 import { addressKey } from './addresses.ts';
 import { CodeHub } from './codes.ts';
@@ -962,6 +962,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     store,
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
+    tileLines: new TileLines(store, options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
     openStreams: new Set(),
