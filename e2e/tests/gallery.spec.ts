@@ -579,11 +579,20 @@ for (const lang of ['en', 'de'] as const) {
     await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
     await expect.poll(async () => ((await api(page, owner.origin, 'GET', '/api/notices')).body.notices as { kind: string }[]).filter((n) => n.kind === 'copy-ready')).toEqual([]);
 
-    // A newer copy: the dialog says it makes a new version.
+    // A newer copy: one step, with what changed since version 1, the consent again and one button.
     expect(await owner.runner.prepareOffer('echo', { 'index.html': good.replace('Made up', 'Made up again'), 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
     dialog = await open();
-    await expect(stage(dialog, 'server')).toHaveAttribute('data-state', 'open');
-    await expect(stage(dialog, 'server').getByRole('note')).toHaveText(say(lang, 'You offered this tile before. This copy becomes version {version} of it; copies others took keep the version they have.', { version: 2 }));
+    const update = dialog.getByTestId('copy-update');
+    await expect(stage(update, 'copy')).toContainText(say(lang, 'A new copy, version {version}', { version: 2 }));
+    await expect(update.getByTestId('copy-changes').locator('li')).toHaveText([say(lang, 'Its page changes.'), say(lang, 'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.')]);
+    await expect(stage(update, 'server')).toContainText(say(lang, 'Copies people took keep their version until they say yes to this one.'));
+    // A server without the gallery's App: no third stage, and the button offers only.
+    await expect(stage(update, 'everyone')).toHaveCount(0);
+    const offerNext = update.getByRole('button', { name: say(lang, 'Offer version {version}', { version: 2 }) });
+    await expect(offerNext).toBeDisabled();
+    await update.getByTestId('server-consent').getByRole('checkbox').check();
+    await offerNext.click();
+    await expect(stage(dialog, 'server')).toContainText(say(lang, 'Version {version}. People here can take it.', { version: 2 }));
   });
 }
 

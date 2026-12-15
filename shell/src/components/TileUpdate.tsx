@@ -60,7 +60,7 @@ function updateErrorText(error: unknown): string {
 }
 
 /** One script that comes, changes or goes, in words. */
-function scriptLine(script: TileUpdateScript): string {
+export function scriptLine(script: TileUpdateScript): string {
   const file = script.path;
   switch (`${script.kind}:${script.change}`) {
     case 'refresh:added':

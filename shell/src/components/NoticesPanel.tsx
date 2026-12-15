@@ -23,7 +23,7 @@ import { showWhenThere } from '../show-place.ts';
 import { tileNameOutside } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { jobErrorText } from './Jobs.tsx';
-import { failureText } from './Proposals.tsx';
+import { askProposal, failureText } from './Proposals.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
@@ -287,6 +287,22 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: notice.reason ? t('The administrator wrote: “{reason}”', { reason: notice.reason }) : null,
         action: { label: t('Show'), run: () => goTo('/gallery', `[data-proposal="${CSS.escape(notice.proposal)}"]`) },
       };
+    case 'proposal-failed': {
+      const tile = notice.tile;
+      return {
+        title: t('“{title}” could not go to the gallery for everyone', { title: notice.title }),
+        sentence: t('The gallery has version {version} of it already. Propose it again as the next version.', { version: formatNumber(notice.has) }),
+        action: {
+          label: t('Look at it'),
+          run: () => {
+            if (!tile) return goTo('/gallery', `[data-proposal="${CSS.escape(notice.proposal)}"]`);
+            // The tile's Share dialog at its copies for others, where it is proposed again.
+            if (window.location.pathname !== '/gallery') navigate('/');
+            client.askShare(tile.widget);
+          },
+        },
+      };
+    }
     case 'update': {
       const title = tileTitle(board, notice.tile);
       return {
@@ -333,7 +349,13 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       return {
         title: t('“{title}” is proposed for everyone', { title: notice.title }),
         sentence: t('By @{handle}.', { handle: notice.handle }),
-        action: { label: t('Open Proposals'), run: () => openSettings('proposals') },
+        action: {
+          label: t('Open Proposals'),
+          run: () => {
+            openSettings('proposals');
+            askProposal(notice.proposal);
+          },
+        },
       };
     case 'admin-workspace-failed':
       return {

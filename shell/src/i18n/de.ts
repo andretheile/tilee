@@ -980,11 +980,35 @@ export const de = {
   'Withdraw it from this server’s gallery? Copies others took stay with them.':
     'Aus der Galerie dieses Servers zurückziehen? Kopien, die andere genommen haben, bleiben bei ihnen.',
   'Show its card': 'Ihre Karte zeigen',
-  'You offered this tile before. This copy becomes version {version} of it; copies others took keep the version they have.':
-    'Du hast diese Kachel schon angeboten. Diese Kopie wird ihre Version {version}; Kopien, die andere genommen haben, behalten ihre Version.',
   'Offer it here': 'Hier anbieten',
-  'This tile has a proposal that has not ended yet. Take it back, or wait until it ends.':
-    'Für diese Kachel gibt es einen Vorschlag, der noch nicht zu Ende ist. Nimm ihn zurück oder warte, bis er zu Ende ist.',
+  'This tile’s proposal is being sent right now. Try again in a moment.': 'Der Vorschlag dieser Kachel wird gerade gesendet. Versuch es gleich noch einmal.',
+  'The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.':
+    'Bei der Galerie hat sich diese Idee inzwischen geändert. Die Karte zeigt, wie es jetzt ist: Versuch es noch einmal.',
+  'It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.':
+    'Er konnte nicht gesendet werden: Die Galerie hat schon ihre Version {version}. Schlag sie noch einmal als nächste Version vor.',
+  'The gallery has the idea under this name, so it stays.': 'Die Galerie hat die Idee unter diesem Namen, deshalb bleibt er.',
+  // A new version of a tile offered before, as one step.
+  'Your tile changed since you offered version {version}.': 'Deine Kachel hat sich geändert, seit du Version {version} angeboten hast.',
+  'Your tile changed since this copy was made.': 'Deine Kachel hat sich geändert, seit diese Kopie gemacht wurde.',
+  'Make a new copy': 'Eine neue Kopie machen',
+  'A new copy, version {version}': 'Eine neue Kopie, Version {version}',
+  'What changed since version {version}:': 'Was sich seit Version {version} geändert hat:',
+  'Its title or description changes.': 'Ihr Titel oder ihre Beschreibung ändert sich.',
+  'Its made-up example data changes.': 'Ihre ausgedachten Beispieldaten ändern sich.',
+  'It keeps its data in a newer form (version {version}, before {before}).': 'Sie speichert ihre Daten in einer neueren Form (Version {version}, vorher {before}).',
+  'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.':
+    'Ihre Skripte, die Secrets, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
+  'Only its settings change.': 'Nur ihre Einstellungen ändern sich.',
+  'Look at every file': 'Jede Datei ansehen',
+  'Version {version} in this server’s gallery': 'Version {version} in der Galerie dieses Servers',
+  'Copies people took keep their version until they say yes to this one.': 'Kopien, die Leute genommen haben, behalten ihre Version, bis sie zu dieser Ja sagen.',
+  'Version {version} for everyone too': 'Version {version} auch für alle',
+  'With last time’s card: “{title}”, credited to {name}.': 'Mit der Karte vom letzten Mal: „{title}“, genannt wird {name}.',
+  'With last time’s card: “{title}”, credited to nobody.': 'Mit der Karte vom letzten Mal: „{title}“, ohne Namen.',
+  'Change the card': 'Die Karte ändern',
+  'It takes the place of your proposal that has not ended yet.': 'Er tritt an die Stelle deines Vorschlags, der noch nicht zu Ende ist.',
+  'Offer version {version} and propose it': 'Version {version} anbieten und vorschlagen',
+  'Offer version {version}': 'Version {version} anbieten',
   'In the gallery for everyone': 'In der Galerie für alle',
   'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Möglich, sobald sie in der Galerie dieses Servers ist.',
   'The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.':
@@ -4534,6 +4558,8 @@ export const de = {
   'From a routine you chose to be told about.': 'Von einer Routine, über die du Bescheid bekommen willst.',
   '{job} is done': '{job} ist fertig',
   '“{title}” is proposed for everyone': '„{title}“ ist für alle vorgeschlagen',
+  '“{title}” could not go to the gallery for everyone': '„{title}“ konnte nicht in die Galerie für alle',
+  'The gallery has version {version} of it already. Propose it again as the next version.': 'Die Galerie hat schon ihre Version {version}. Schlag sie noch einmal als nächste Version vor.',
   'By @{handle}.': 'Von @{handle}.',
   'Open Proposals': 'Vorschläge öffnen',
   'The workspace of @{handle} could not be made': 'Der Arbeitsbereich von @{handle} konnte nicht eingerichtet werden',

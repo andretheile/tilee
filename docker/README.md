@@ -576,9 +576,9 @@ It is mounted read-only into the hub at `/run/secrets/gallery-app-key.pem` (`GAL
 
 **The repository.** The product's gallery, unless `GALLERY_PROPOSE_REPOSITORY` in `.env` names another as `<owner>/<name>`, for a server that keeps a gallery of its own.
 
-**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub node hub/dist/admin.js galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Proposed for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.account-failed <kind> <status>`, never a key or token.
+**Switching it on.** Set `GALLERY_APP_ID` in `.env`, add `compose.gallery.yaml` to `COMPOSE_FILE` and run `scripts/up --no-build`. `docker exec board-hub node hub/dist/admin.js galleries` then says the repository, the App's id, the name it acts under once GitHub said it, whether it works, and the proposals by state; the list in Settings, Proposed for everyone says it too. The log has `gallery.proposed`, `gallery.proposal-sent <id> pull <n>`, `gallery.proposal-not-sent <id> <kind> <status>`, `gallery.proposal-replaced <old> <new>` (a new version took the place of a proposal that had not ended), `gallery.proposal-replaced-closed <id>` or `gallery.proposal-not-closed <id> <kind>` (its pull request closed at the gallery after the new one was sent, or not), `gallery.account-failed <kind> <status>`, never a key or token.
 
-**Switching it off.** Take `compose.gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: people get the download again, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
+**Switching it off.** Take `compose.gallery.yaml` out of `COMPOSE_FILE` and run `scripts/up --no-build`: the Share dialog then ends at this server's gallery, and the proposals stay stored until the file is back. Uninstall the App on GitHub, or delete its key there, when you no longer use it.
 
 ## Workspaces
 

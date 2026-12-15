@@ -428,7 +428,7 @@ export class NoticeStore {
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {
       const answered = this.#db
-        .prepare("SELECT id, title, idea_version, state, reason, ended_at FROM gallery_proposals WHERE user_id = ? AND state IN ('merged', 'closed', 'declined', 'refused') AND ended_at >= ? ORDER BY ended_at DESC LIMIT ?")
+        .prepare("SELECT id, title, idea_version, state, reason, ended_at FROM gallery_proposals WHERE user_id = ? AND state IN ('merged', 'closed', 'declined', 'refused') AND replaced_by IS NULL AND ended_at >= ? ORDER BY ended_at DESC LIMIT ?")
         .all(account, newSince, PER_KIND) as { id: string; title: string; idea_version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null; ended_at: string }[];
       for (const row of answered) {
         add('new', `proposal:${row.id}:${row.state}`, row.ended_at, {
@@ -439,6 +439,25 @@ export class NoticeStore {
           state: row.state,
           reason: row.reason,
         });
+      }
+      // A send that failed because the gallery has that version already: the person proposes it again,
+      // as the next version, which only they can do. Each failure is its own problem (its time).
+      const failed = this.#db
+        .prepare(
+          `SELECT p.id, p.title, p.failure, e.widget FROM gallery_proposals p LEFT JOIN library_entries e ON e.id = p.entry_id
+           WHERE p.user_id = ? AND p.state = 'waiting' AND p.failure IS NOT NULL ORDER BY p.made_at DESC LIMIT ?`,
+        )
+        .all(account, PER_KIND) as { id: string; title: string; failure: string; widget: string | null }[];
+      for (const row of failed) {
+        let failure: { code?: unknown; detail?: unknown; at?: unknown } = {};
+        try {
+          failure = JSON.parse(row.failure) as typeof failure;
+        } catch {
+          continue;
+        }
+        const has = Number(failure.detail);
+        if (failure.code !== 'version' || !Number.isInteger(has) || typeof failure.at !== 'string') continue;
+        add('problems', `proposal-failed:${row.id}:${failure.at}`, failure.at, { kind: 'proposal-failed', proposal: row.id, title: row.title, has, tile: row.widget && draft[row.widget] ? tile(row.widget) : null });
       }
     }
 

@@ -1,4 +1,4 @@
--- user_version 58
+-- user_version 59
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -23,9 +23,6 @@ CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
 
 -- index chat_uploads_by_user on chat_uploads
 CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
-
--- index gallery_contributions_by_user on gallery_contributions
-CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
 
 -- index gallery_proposals_by_entry on gallery_proposals
 CREATE INDEX gallery_proposals_by_entry ON gallery_proposals (entry_id);
@@ -621,19 +618,6 @@ CREATE TABLE gallery_account (
     failure    TEXT
   ) STRICT;
 
--- table gallery_contributions on gallery_contributions
-CREATE TABLE gallery_contributions (
-    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    entry_id      TEXT NOT NULL,
-    entry_version INTEGER NOT NULL,
-    name          TEXT NOT NULL,
-    idea_version  INTEGER NOT NULL,
-    consent       TEXT NOT NULL,
-    made_by       TEXT NOT NULL,
-    made_at       TEXT NOT NULL,
-    hash          TEXT NOT NULL
-  ) STRICT;
-
 -- table gallery_ideas on gallery_ideas
 CREATE TABLE gallery_ideas (
     gallery       TEXT NOT NULL,
@@ -731,7 +715,7 @@ CREATE TABLE gallery_proposals (
     asked_at        TEXT,
     checked_at      TEXT,
     check_failed_at TEXT
-  , project TEXT) STRICT;
+  , project TEXT, replaced_by TEXT) STRICT;
 
 -- table gallery_refusals on gallery_refusals
 CREATE TABLE gallery_refusals (

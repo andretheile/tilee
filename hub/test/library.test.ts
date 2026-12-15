@@ -322,14 +322,32 @@ describe('offering', () => {
     const shown = await prepared('alice', 'tally');
     expect(shown.body.entry).toMatchObject({ id: made.id, version: 1, same: false, removed: false });
     expect(Date.parse(shown.body.preparedAt)).toBeGreaterThan(Date.now() - 60_000);
+    // What it changes against version 1, in facts: the refresh script and its secret go, the example changes.
+    expect(shown.body.changes).toEqual({
+      since: 1,
+      page: false,
+      scripts: [{ path: 'refresh.mjs', kind: 'refresh', change: 'removed' }],
+      secretsAdded: [],
+      secretsRemoved: ['TALLY_KEY'],
+      hostsAdded: [],
+      dataVersion: null,
+      card: false,
+      example: true,
+    });
+    // Without a history the tile's last change is not known; with one, it is its newest commit's time.
+    expect(shown.body.tileChangedAt).toBeNull();
+    const at = '2026-12-15T10:00:00.000Z';
+    const history = { head: 'abc1234', commits: [{ sha: 'abc1234', message: 'Tally', at, author: 'agent', widgets: ['tally'] }], widgets: { tally: [{ sha: 'abc1234', message: 'Tally', at, author: 'agent' }] } };
+    expect((await world.api('PUT', '/api/workspace/history', { token: 'alice', body: history })).status).toBe(200);
+    expect((await prepared('alice', 'tally')).body.tileChangedAt).toBe(at);
     const next = await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
     expect(next.body).toMatchObject({ id: made.id, version: 2, hasScript: false, example: { count: 4 } });
-    expect((await prepared('alice', 'tally')).body.entry).toMatchObject({ id: made.id, version: 2, same: true });
+    expect((await prepared('alice', 'tally')).body).toMatchObject({ entry: { id: made.id, version: 2, same: true }, changes: null });
     // Nothing prepared any more: the 404 still names the entry, for the Share dialog.
     expect((await world.api('DELETE', '/api/workspace/offers/tally', { token: 'alice' })).status).toBe(200);
     const none = await world.api<{ error: { code: string }; entry: unknown }>('GET', '/api/library/prepared/tally', { as: 'alice' });
     expect(none.status).toBe(404);
-    expect(none.body).toMatchObject({ error: { code: 'not_prepared' }, entry: { id: made.id, version: 2, same: false, removed: false } });
+    expect(none.body).toMatchObject({ error: { code: 'not_prepared' }, entry: { id: made.id, version: 2, same: false, removed: false }, tileChangedAt: at });
     // The version before keeps its record, without its files.
     expect(rows('SELECT version, files FROM library_versions ORDER BY version')).toEqual([
       { version: 1, files: '[]' },

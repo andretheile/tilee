@@ -9,14 +9,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { seedHubBoard } from '../src/hub-board.ts';
 import { readCopy } from '../src/library-check.ts';
-import { GALLERY_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
+import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
 afterEach(async () => {
   await world?.close();
+  await host?.close();
+  host = null;
 });
 afterAll(removeTempDirs);
 
@@ -43,8 +46,13 @@ function files(manifest: Record<string, unknown> = MANIFEST, extra: Record<strin
   return Object.entries(out).map(([p, content]) => ({ path: p, content }));
 }
 
-async function setUp(): Promise<World> {
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0 });
+let host: GitHubStandIn | null = null;
+
+/** alice and bob; with `account`, on a hub with an account at the gallery's host (a stand-in), where a tile is shared with everyone. */
+async function setUp(options: { account?: boolean } = {}): Promise<World> {
+  const account = options.account ? await standInAccount() : null;
+  host = account?.host ?? null;
+  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, ...(account ? { config: { galleryAccount: account.galleryAccount } } : {}) });
   for (const handle of ['alice', 'bob']) world.addUser(handle);
   return world;
 }
@@ -209,13 +217,13 @@ describe('offering a tile that runs a project', () => {
   });
 
   it('the gallery shared with everyone takes it with the project made from the record, which it lacks, and the purpose typed for it', async () => {
-    await setUp();
+    await setUp({ account: true });
     const runner = await world.runner('alice');
     await project('alice', runner);
     const made = await offer('alice');
     const shared = await world.api('POST', `/api/library/${made.id}/contribution`, {
       as: 'alice',
-      body: { consent: GALLERY_CONSENT_VERSION, project: made.project!.digest, name: 'runs', credit: null, version: 1, entryVersion: made.version, en: { title: 'Runs', description: 'Your runs' }, purpose: { en: 'Syncs the watch', de: 'Gleicht die Uhr ab' } },
+      body: { consent: GALLERY_PROPOSAL_CONSENT_VERSION, project: made.project!.digest, name: 'runs', credit: null, version: 1, entryVersion: made.version, en: { title: 'Runs', description: 'Your runs' }, purpose: { en: 'Syncs the watch', de: 'Gleicht die Uhr ab' } },
     });
     expect(shared.status, shared.text).toBe(201);
     expect(shared.body.project).toMatchObject({ kind: 'new', name: 'garmin_sync', package: 'garmin-sync', version: '1.0.0', packages: 3, hosts: ['connect.garmin.com'], from: null, to: 1 });

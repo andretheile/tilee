@@ -1,7 +1,7 @@
-// Sharing one's own entry with everyone: the folder of an offered tile as a gallery holds it, after
-// a consent of its own; that it is what a gallery takes
-// (fetched from a stand-in, it is listed with the same files), that it passes the repository's check,
-// that the download holds nothing but what was shown, and that no request leaves the hub for it.
+// Sharing one's own entry with everyone, on a hub with an account at the gallery's host: the folder
+// of an offered tile as a gallery holds it, after a consent of its own; that it is what a gallery
+// takes (fetched from a stand-in, it is listed with the same files), that it passes the repository's
+// check, and that no request leaves the hub for it.
 // And the repository's check and the hub on the same set of good and bad ideas, and the renewal of
 // the copy from a stand-in checkout of the gallery's repository.
 
@@ -12,28 +12,28 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import tls from 'node:tls';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { checkFolder, pull, readSource, writeIndex } from '../../gallery/shared.mjs';
 import { checkGalleryFolder } from '../src/gallery-idea.ts';
 import type { GallerySetting } from '../src/gallery-settings.ts';
-import { GALLERY_CONSENT_TEXT, GALLERY_CONSENT_VERSION, GALLERY_REPOSITORY_URL, LIBRARY_CONSENT_VERSION, type ContributionResponse, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { readStoredZip } from '../src/zip.ts';
+import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION, GALLERY_REPOSITORY_URL, LIBRARY_CONSENT_VERSION, type ContributionResponse, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
+import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
-type ZipResponse = Extract<ContributionResponse, { kind: 'zip' }>;
-
 let world: World | null = null;
 let standIn: GalleryStandIn | null = null;
+let host: GitHubStandIn | null = null;
 afterEach(async () => {
   vi.restoreAllMocks();
   await world?.close();
   world = null;
   await standIn?.close();
   standIn = null;
+  await host?.close();
+  host = null;
 });
 afterAll(removeTempDirs);
 
@@ -59,7 +59,7 @@ async function offer(w: World, widget: string, copy = files()): Promise<LibraryE
 }
 
 const TYPED = {
-  consent: GALLERY_CONSENT_VERSION,
+  consent: GALLERY_PROPOSAL_CONSENT_VERSION,
   name: 'tap-tally',
   credit: 'Alice M.',
   version: 1,
@@ -89,22 +89,23 @@ function watchRequests(): () => string[] {
 }
 
 async function setUp(): Promise<World> {
-  world = await createWorld({});
+  const account = await standInAccount();
+  host = account.host;
+  world = await createWorld({ config: { galleryAccount: account.galleryAccount } });
   for (const handle of ['alice', 'bob']) world.addUser(handle);
   return world;
 }
 
 describe('sharing one’s own entry with everyone', () => {
-  it('makes the idea’s folder from the entry as the library holds it, after the consent; the download holds what was shown and nothing else; no request leaves the hub', async () => {
+  it('makes the idea’s folder from the entry as the library holds it, after the consent; no request leaves the hub', async () => {
     const w = await setUp();
     const entry = await offer(w, 'tally');
     const sent = watchRequests();
-    const made = await w.api<ZipResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED });
+    const made = await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED });
     expect(sent(), 'a request left the hub').toEqual([]);
-    expect(made.body.kind).toBe('zip');
     expect(made.status, made.text).toBe(201);
     expect(made.body.name).toBe('tap-tally');
-    expect(made.body.repository).toBe('https://github.com/andretheile/tilee-gallery');
+    expect(made.body.hash).toMatch(/^[0-9a-f]{64}$/);
     expect(made.body.files.map((f) => f.path)).toEqual(['idea.json', 'index.html', 'widget.json', 'example.json']);
     // The entry's files exactly as the library holds them.
     for (const file of files()) expect(made.body.files.find((f) => f.path === file.path)!.content).toBe(file.content);
@@ -113,26 +114,17 @@ describe('sharing one’s own entry with everyone', () => {
     // Nothing of the hub, the account or its handle is in it.
     const everything = made.body.files.map((f) => f.content).join('\n');
     for (const mark of ['alice', 'Alice Example', 'localhost', 'le_', entry.id]) expect(everything).not.toContain(mark);
-    // The download: tiles/<name>/<file> for each file shown, byte for byte, and nothing else, so that it unpacks at the top of a checkout.
-    const zip = readStoredZip(new Uint8Array(Buffer.from(made.body.zip, 'base64')));
-    expect(zip.map((f) => [f.path, new TextDecoder().decode(f.bytes)])).toEqual(made.body.files.map((f) => [`tiles/tap-tally/${f.path}`, f.content]));
-    // The consent, recorded as an offer's is.
-    const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
-    expect(db.prepare('SELECT user_id, entry_id, entry_version, name, idea_version, consent, made_by, hash FROM gallery_contributions').all()).toEqual([
-      { user_id: 'alice', entry_id: entry.id, entry_version: 1, name: 'tap-tally', idea_version: 1, consent: GALLERY_CONSENT_VERSION, made_by: 'alice', hash: made.body.hash },
-    ]);
-    db.close();
   });
 
   it('is the folder a gallery takes: it passes the repository’s check, and a hub that fetches it lists it with the same files', async () => {
     const w = await setUp();
     const entry = await offer(w, 'tally');
-    const made = (await w.api<ZipResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED })).body;
-    // Into a checkout of the gallery's repository, as the person puts it there.
+    const made = (await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED })).body;
+    // Into a checkout of the gallery's repository, at tiles/<name>/, as a proposal's commit puts it there.
     const checkout = await tempDir('contribution-checkout-');
-    for (const file of readStoredZip(new Uint8Array(Buffer.from(made.zip, 'base64')))) {
-      fs.mkdirSync(path.join(checkout, path.dirname(file.path)), { recursive: true });
-      fs.writeFileSync(path.join(checkout, file.path), file.bytes);
+    for (const file of made.files) {
+      fs.mkdirSync(path.join(checkout, 'tiles', made.name), { recursive: true });
+      fs.writeFileSync(path.join(checkout, 'tiles', made.name, file.path), file.content);
     }
     expect(checkFolder(checkout, 'checkout').faults).toEqual([]);
     // Published, and fetched by another hub.
@@ -162,7 +154,7 @@ describe('sharing one’s own entry with everyone', () => {
     const post = (body: unknown, init: { as?: string; token?: string } = { as: 'alice' }) => w.api('POST', `/api/library/${entry.id}/contribution`, { ...init, body });
     const old = await post({ ...TYPED, consent: '0' });
     expect(old.status).toBe(409);
-    expect(old.body).toMatchObject({ error: { code: 'consent_outdated' }, consent: { version: GALLERY_CONSENT_VERSION, text: GALLERY_CONSENT_TEXT } });
+    expect(old.body).toMatchObject({ error: { code: 'consent_outdated' }, consent: { version: GALLERY_PROPOSAL_CONSENT_VERSION, text: GALLERY_PROPOSAL_CONSENT_TEXT } });
     for (const credit of ['alice@example.org', '@alice', 'https://alice.example.org', 'alice.example.org', `A${'n'.repeat(70)}`, 'Ann‮redit']) {
       const res = await post({ ...TYPED, credit });
       expect(res.status, credit).toBe(400);
@@ -177,10 +169,7 @@ describe('sharing one’s own entry with everyone', () => {
     expect(typedAddress.status).toBe(422);
     expect(typedAddress.body.error.code).toBe('not_shareable');
     expect(typedAddress.body.problems).toEqual([expect.objectContaining({ file: 'idea.json', reason: 'email' })]);
-    expect(typedAddress.body.zip).toBeUndefined();
-    const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
-    expect((db.prepare('SELECT COUNT(*) AS n FROM gallery_contributions').get() as { n: number }).n).toBe(1);
-    db.close();
+    expect(typedAddress.body.hash).toBeUndefined();
   });
 
   it('an entry whose page fails the page check, or that says where it was taken from, is shown with why it cannot be shared', async () => {

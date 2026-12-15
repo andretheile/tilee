@@ -1467,6 +1467,14 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   INSERT INTO hub_settings (id) VALUES (1);
   `,
+  // 59: a tile is shared with everyone only by a proposal through the hub's account at the gallery's
+  // host. gallery_contributions, the record of a download's consent, goes with that download.
+  // gallery_proposals.replaced_by: the proposal that replaced a sent one, whose pull request the hub
+  // closed when it sent the new one (NULL for every other, every one until now).
+  `
+  DROP TABLE gallery_contributions;
+  ALTER TABLE gallery_proposals ADD COLUMN replaced_by TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

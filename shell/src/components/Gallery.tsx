@@ -19,7 +19,7 @@ import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
-import { problemPlace } from './ShareCopies.tsx';
+import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { joinAnd } from './Tile.tsx';
@@ -611,7 +611,10 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
           </>
         )}
       </div>
-      {entry.mine && entry.proposal && <ProposalState proposal={entry.proposal} />}
+      {entry.mine && entry.proposal && (
+        // Without the Share dialog (the tile is not on the board, or the builder is off), a waiting proposal is taken back here.
+        <ProposalState proposal={entry.proposal} entry={entry.id} client={client} takeBack={!onBoard(entry.widget) || noBuilder} titleId={titleId} />
+      )}
       {state.phase === 'failed' && (
         <p className="form-error" role="alert">
           {state.error}
@@ -674,12 +677,28 @@ function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryE
 
 /**
  * Where the person's proposal for everyone stands, on their own card; the page loads again with the
- * library event. Taking it back is in the tile's Share dialog, which the card's button opens.
+ * library event. Taking back one that waits is in the tile's Share dialog, which the card's button
+ * opens; where that cannot open (`takeBack`: the tile is not on the board, or the person has no
+ * builder), it is here.
  */
-function ProposalState({ proposal }: { proposal: ProposalView }) {
+function ProposalState({ proposal, entry, client, takeBack, titleId }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const withdraw = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await client.withdrawProposal(entry);
+    } catch (failure) {
+      setError(takeBackError(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state)}</p>
+      {proposal.galleryHas !== null && <p className="gallery-proposal-reason">{t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}</p>}
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && (
         <ul className="offer-problem-list">
@@ -695,6 +714,16 @@ function ProposalState({ proposal }: { proposal: ProposalView }) {
         <a className="gallery-proposal-link" href={proposal.link} target="_blank" rel="noopener noreferrer">
           {t('Open the proposal at the gallery')}
         </a>
+      )}
+      {takeBack && proposal.state === 'waiting' && (
+        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy} onClick={() => void withdraw()}>
+          {busy && <SpinnerIcon size={12} />} {t('Take it back')}
+        </button>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
       )}
     </div>
   );

@@ -3805,6 +3805,8 @@ export type NoticeFacts =
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
   | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
+  /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
+  | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
   | { kind: 'update'; tile: NoticeTile; to: number | null }
   // The builder prepared a copy of the person's tile for others, which is not offered yet.
   | { kind: 'copy-ready'; tile: NoticeTile }
@@ -4120,6 +4122,8 @@ export interface LibraryEntry {
    * proposal to the product's gallery, null for none.
    */
   proposal?: ProposalView | null;
+  /** With `proposal`: what a new proposal of it starts from; null before its first. */
+  proposalCard?: ProposalCard | null;
   /**
    * The project of packages an entry of this server goes with: the hub's copy of its owner's record
    * at the moment of the offer, and what the hub read from its lock. Only such an entry has it.
@@ -4267,14 +4271,39 @@ export interface PreparedOffer {
   preparedAt: string;
   /** The owner's entry of this widget, which an offer gives its next version; null for a first offer. */
   entry: OwnEntryState | null;
+  /** What this copy changes against the entry's version now, in facts; null for a first offer or the same copy. */
+  changes: CopyChanges | null;
+  /**
+   * When the tile itself (widgets/<name>/) last changed, by the workspace's history; null when that
+   * is not known. Later than `preparedAt`: the copy is older than the tile.
+   */
+  tileChangedAt: string | null;
   /** The project of packages that goes with it, from the owner's record now; null for none. */
   project: EntryProjectView | null;
+}
+
+/** What a new copy of a tile changes against the version offered last, as the Share dialog says it. */
+export interface CopyChanges {
+  /** The version it is compared with. */
+  since: number;
+  page: boolean;
+  scripts: TileUpdateScript[];
+  secretsAdded: string[];
+  secretsRemoved: string[];
+  hostsAdded: string[];
+  /** It keeps its data in another form: from which version to which. */
+  dataVersion: { from: number; to: number } | null;
+  /** Its title or description. */
+  card: boolean;
+  /** Its example data. */
+  example: boolean;
 }
 
 /**
  * The owner's entry of a widget, as the tile's Share dialog needs it: its version and when it was
  * offered, whether it is exactly the prepared copy (`same`), and whether an administrator removed it.
- * Also in the 404 `not_prepared` of `GET /api/library/prepared/:widget`, there with `same` false.
+ * Also in the 404 `not_prepared` of `GET /api/library/prepared/:widget`, there with `same` false
+ * and beside the tile's `tileChangedAt` (PreparedOffer).
  */
 export interface OwnEntryState {
   id: string;
@@ -4384,14 +4413,6 @@ export interface TileUpdateRequest {
 }
 
 /**
- * The consent before a person's own entry is made into an idea
- * of the product's gallery, and its version, which the page sends and the hub records with the
- * contribution, as an offer's consent is recorded. A change of the text is a new version.
- */
-export const GALLERY_CONSENT_VERSION = '5';
-export const GALLERY_CONSENT_TEXT =
-  "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.";
-/**
  * The address of the product's gallery repository, where a contribution is proposed as a change.
  * Empty would mean that it has no public address, which the page
  * then says in words.
@@ -4442,9 +4463,9 @@ export interface ContributionStanding {
 
 /**
  * The consent before a person's own entry is proposed to the product's gallery through this
- * server's account there, and its version: besides what the consent above says, that the server's
- * administrator looks at it first, that it is proposed publicly, and that the person's handle is
- * named with it. A change of the text is a new version.
+ * server's account there, and its version: the licence, that the server's administrator looks at it
+ * first, that it is proposed publicly, and that the person's handle is named with it. A change of the
+ * text is a new version.
  */
 export const GALLERY_PROPOSAL_CONSENT_VERSION = '6';
 export const GALLERY_PROPOSAL_CONSENT_TEXT =
@@ -4491,34 +4512,16 @@ export interface ContributionProject {
 
 /**
  * 201 of `POST /api/library/:id/contribution`: the idea's folder as a gallery holds it, file by
- * file. On a server without an account at the gallery's host (`zip`) also as one download, which
- * the person takes to the gallery's repository; on one with it (`propose`) the person proposes it
- * next, with the hash of what they saw (`POST /api/library/:id/proposal`).
+ * file, which the person proposes next with the hash of what was made (`POST /api/library/:id/proposal`).
  */
-export type ContributionResponse =
-  | {
-      kind: 'zip';
-      name: string;
-      /** Every file of the folder `tiles/<name>/`, as it is in the download. */
-      files: LibraryFile[];
-      /** The project of packages the tile names, null for none; its files go into the download as `projects/<name>/<file>`. */
-      project: ContributionProject | null;
-      /** A stored (uncompressed) zip of `tiles/<name>/<file>` for each file above, and of the project's files, base64. */
-      zip: string;
-      /** SHA-256 of the zip, hex. */
-      hash: string;
-      /** Where it goes: GALLERY_REPOSITORY_URL, empty while it has none. */
-      repository: string;
-    }
-  | {
-      kind: 'propose';
-      name: string;
-      files: LibraryFile[];
-      /** The project of packages the tile names, null for none. */
-      project: ContributionProject | null;
-      /** The hash of the files and the project's files (proposalHash), which the proposal names. */
-      hash: string;
-    };
+export interface ContributionResponse {
+  name: string;
+  files: LibraryFile[];
+  /** The project of packages the tile names, null for none. */
+  project: ContributionProject | null;
+  /** The hash of the files and the project's files (proposalHash), which the proposal names. */
+  hash: string;
+}
 
 /** `POST /api/library/:id/proposal`: what the person typed, as for the contribution, and the hash of the files they saw. */
 export interface ProposalRequest extends ContributionRequest {
@@ -4563,6 +4566,27 @@ export interface ProposalView {
   reason: string | null;
   /** Why it failed the check when it was to be sent. */
   problems: LibraryProblem[];
+  /** The version of the entry it was made of. */
+  entryVersion: number;
+  /** While it waits after a send failed because the gallery has this version of the idea already (or a higher one): that version; else null. */
+  galleryHas: number | null;
+}
+
+/**
+ * What a new proposal of one's own entry starts from (`proposalCard` of the entry; null before its
+ * first): the last proposal's card, the idea's name, and the version the hub takes for it now (one
+ * above the highest the gallery took or had, or that of a proposal the gallery did not take yet). A
+ * proposal with another version is 409 `version`; once the gallery took the idea, one with another
+ * name is 409 `name_fixed`.
+ */
+export interface ProposalCard {
+  name: string;
+  /** The gallery took the idea under `name`: it keeps it. */
+  nameFixed: boolean;
+  version: number;
+  credit: string | null;
+  en: { title: string; description: string };
+  de: { title: string; description: string } | null;
 }
 
 /** A proposal as the administrators' list shows it. */

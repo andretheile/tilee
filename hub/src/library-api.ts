@@ -39,7 +39,8 @@ import { entryProjectView, projectYes } from './projects.ts';
 import { say } from './said.ts';
 import { takeFilesProblem, takeHasScript } from '@tilee/rules/board-rules';
 import { orderedProblems, readCopy, runnerProblemsOf, scanKey, type JudgedCopy, type ProjectLookup, type ReadCopy } from './library-check.ts';
-import { BusyError, type HubWorkers } from './workers.ts';
+import { BusyError, transferOf, type HubWorkers } from './workers.ts';
+import type { HistoryAnswer } from './history.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   entryFull,
@@ -66,20 +67,16 @@ import { projectFolderFiles, projectPath, purposeProblem } from './gallery-proje
 import { PROPOSAL_LIMITS, projectInputOf, proposalHash, type StoredProject } from './gallery-proposals.ts';
 import { lockSha256 } from './projects.ts';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
-import { storedZip } from './zip.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { noteTake } from './people.ts';
 import { dataChanged } from './shares.ts';
 import {
   ENTRY_FILE_PATTERN,
   ENTRY_ID_PATTERN,
-  GALLERY_CONSENT_TEXT,
-  GALLERY_CONSENT_VERSION,
   GALLERY_IDEA_ID_PATTERN,
   GALLERY_PROJECT_PURPOSE_MAX,
   GALLERY_PROPOSAL_CONSENT_TEXT,
   GALLERY_PROPOSAL_CONSENT_VERSION,
-  GALLERY_REPOSITORY_URL,
   galleryConsentFor,
   PRODUCT_GALLERY,
   isLibraryId,
@@ -91,6 +88,7 @@ import {
   type ContributionProject,
   type ContributionResponse,
   type ContributionStanding,
+  type CopyChanges,
   type EntryProjectPart,
   type LibraryEntry,
   type LibraryEntryFull,
@@ -570,8 +568,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
    */
   const withProposals = <T extends LibraryEntry>(user: string, entries: T[]): T[] => {
     if (!server.proposals || !entries.some((e) => e.mine)) return entries;
-    const theirs = server.proposals.forUser(user);
-    return entries.map((e) => (e.mine && !e.starter && !e.gallery ? { ...e, proposal: theirs.get(e.id) ?? null } : e));
+    const proposals = server.proposals;
+    const theirs = proposals.forUser(user);
+    return entries.map((e) => (e.mine && !e.starter && !e.gallery ? { ...e, proposal: theirs.get(e.id) ?? null, proposalCard: proposals.card(e.id) } : e));
   };
 
   /**
@@ -640,7 +639,27 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   /** What the copy is told about its cover: warnings, which stop no offer. */
   const warningsOf = (copy: JudgedCopy) => coverWarnings(copy.files.find((f) => f.path === 'index.html')?.content ?? null, copy.manifest?.size);
 
-  const preparedView = (c: Context<Env>, widget: string, copy: JudgedCopy, commit: string, at: string): PreparedOffer => {
+  /** When the tile's own folder last changed, by the history the runner reported (read in a worker); null when it is not known. */
+  const tileChangedAt = async (user: string, widget: string): Promise<string | null> => {
+    const bytes = server.records.historyBytes(user);
+    if (!bytes) return null;
+    const answer = await ctx.workers.run<HistoryAnswer>('history', { read: bytes, question: { part: 'widget', widget } }, transferOf(bytes));
+    return answer.part === 'widget' ? (answer.commits?.[0]?.at ?? null) : null;
+  };
+
+  /** What a copy changes against the entry's version now, as facts; null for none or the same copy. */
+  const copyChanges = (entry: EntryRecord | null, copy: JudgedCopy): CopyChanges | null => {
+    if (!entry || entry.shown === copy.shown) return null;
+    const { touched: _touched, ...changes } = changesOf(tileFacts(entry.files), tileFacts(copy.files));
+    return {
+      since: entry.version,
+      ...changes,
+      card: entry.title !== copy.title || entry.description !== copy.description,
+      example: entry.exampleText !== (copy.files.find((f) => f.path === 'example.json')?.content ?? ''),
+    };
+  };
+
+  const preparedView = async (c: Context<Env>, widget: string, copy: JudgedCopy, commit: string, at: string): Promise<PreparedOffer> => {
     const user = c.get('user');
     return {
       widget,
@@ -658,6 +677,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       preview: previewUrl(server, ctx.config.widgetOrigin, user, sessionOf(c) ?? '', 'p', widget, copy.shown, langOf(c, server)),
       preparedAt: at,
       entry: ownEntry(user, widget, copy.shown),
+      changes: copyChanges(library.entryOf(user, widget), copy),
+      tileChangedAt: await tileChangedAt(user, widget),
       project: copy.project ? entryProjectView(copy.project) : null,
     };
   };
@@ -703,11 +724,11 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const found = readPrepared(c.get('user'), widget);
     if (!found) {
       // What the dialog shows beside "nothing prepared": the entry of this widget, if there is one.
-      return c.json({ error: { code: 'not_prepared', message: `nothing is prepared for "${widget}": the builder makes offers/${widget}/ with bin/board library prepare` }, entry: ownEntry(c.get('user'), widget, null) }, 404);
+      return c.json({ error: { code: 'not_prepared', message: `nothing is prepared for "${widget}": the builder makes offers/${widget}/ with bin/board library prepare` }, entry: ownEntry(c.get('user'), widget, null), tileChangedAt: await tileChangedAt(c.get('user'), widget) }, 404);
     }
     const copy = await judged(c.get('user'), widget, found.read);
     if (!copy) return tooManyJudgments(c);
-    return c.json(preparedView(c, widget, copy, found.commit, found.at));
+    return c.json(await preparedView(c, widget, copy, found.commit, found.at));
   });
 
   app.get('/api/library/:id', async (c) => {
@@ -765,7 +786,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (after) return after;
     if (copy.shown !== body.shown) {
       // The copy changed after the dialog showed it: the dialog shows the new one.
-      return c.json({ error: { code: 'changed', message: 'the prepared copy changed since it was shown; look at it again' }, prepared: preparedView(c, body.widget, copy, found.commit, found.at) }, 409);
+      return c.json({ error: { code: 'changed', message: 'the prepared copy changed since it was shown; look at it again' }, prepared: await preparedView(c, body.widget, copy, found.commit, found.at) }, 409);
     }
     if (copy.problems.length > 0) {
       return c.json({ error: { code: 'not_offerable', message: 'the copy has faults; the builder changes the copy, nobody can wave a fault through' }, problems: copy.problems }, 422);
@@ -1314,8 +1335,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   const contributionLimiter = new RateLimiter(CONTRIBUTIONS_PER_HOUR, 60 * 60_000, Date.now, 100_000);
   const proposals = server.proposals;
-  /** The consent a person gives here: to propose through the hub's account, or to take a download to the gallery. */
-  const consent = proposals ? { version: GALLERY_PROPOSAL_CONSENT_VERSION, text: GALLERY_PROPOSAL_CONSENT_TEXT } : { version: GALLERY_CONSENT_VERSION, text: GALLERY_CONSENT_TEXT };
+  /** The consent a person gives here: to propose through the hub's account at the gallery's host. */
+  const consent = { version: GALLERY_PROPOSAL_CONSENT_VERSION, text: GALLERY_PROPOSAL_CONSENT_TEXT };
 
   /**
    * The idea's folder of the person's own entry, from what they typed, judged as a gallery's idea in
@@ -1443,41 +1464,32 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   const hashedProject = (project: ContributionProject | null) => (project && project.files.length > 0 ? { name: project.name, files: project.files } : null);
 
-  // Before the folder is made: whether the tile's project goes with it, and the gallery's purpose of it.
-  app.get('/api/library/:id/contribution', (c) => {
-    if (c.get('auth') !== 'session') return tokenNotAllowed(c, "sharing an entry with everyone is its owner's, on the page");
-    const user = c.get('user');
-    const id = c.req.param('id');
-    const entry = ENTRY_ID_PATTERN.test(id) ? library.entry(id) : null;
-    if (!entry || entry.user !== user) return unknownEntry(c);
-    const standing = projectStanding(user, entry);
-    if (standing && 'refused' in standing) return apiError(c, 409, 'not_shareable', standing.refused);
-    const answer: ContributionStanding = {
-      project: standing ? { kind: standing.kind, name: standing.part.name, gallery: standing.there ? { en: standing.there.card.purpose.en, de: standing.there.card.purpose.de } : null } : null,
-    };
-    return c.json(answer);
-  });
-
-  app.post('/api/library/:id/contribution', limit(16 * 1024), async (c) => {
-    const made = await makeFolder(c, contributionSchema);
-    if (made instanceof Response) return made;
-    const { entry, body, files, project, user } = made;
-    // With the hub's account at the gallery's host, the person proposes it next: nothing is recorded or made to download.
-    if (proposals) return c.json({ kind: 'propose', name: body.name, files, project, hash: proposalHash(files, hashedProject(project)) } satisfies ContributionResponse, 201);
-    const zip = storedZip([
-      ...files.map((f) => ({ path: ideaPath(body.name, f.path), bytes: new TextEncoder().encode(f.content) })),
-      ...(project?.files ?? []).map((f) => ({ path: projectPath(project!.name, f.path), bytes: new TextEncoder().encode(f.content) })),
-    ]);
-    const hash = createHash('sha256').update(zip).digest('hex');
-    // The consent is recorded as an offer's is: who, when, which version of its text, and what it was for.
-    galleries.store.recordContribution({ user, entry: entry.id, entryVersion: entry.version, name: body.name, ideaVersion: body.version, consent: body.consent, madeBy: c.get('actor') || user, hash });
-    const answer: ContributionResponse = { kind: 'zip', name: body.name, files, project, zip: Buffer.from(zip).toString('base64'), hash, repository: GALLERY_REPOSITORY_URL };
-    return c.json(answer, 201);
-  });
-
   // --- proposing one's own entry to the gallery, on a hub with an account at its host -----------
 
   if (proposals) {
+    // Before the folder is made: whether the tile's project goes with it, and the gallery's purpose of it.
+    app.get('/api/library/:id/contribution', (c) => {
+      if (c.get('auth') !== 'session') return tokenNotAllowed(c, "sharing an entry with everyone is its owner's, on the page");
+      const user = c.get('user');
+      const id = c.req.param('id');
+      const entry = ENTRY_ID_PATTERN.test(id) ? library.entry(id) : null;
+      if (!entry || entry.user !== user) return unknownEntry(c);
+      const standing = projectStanding(user, entry);
+      if (standing && 'refused' in standing) return apiError(c, 409, 'not_shareable', standing.refused);
+      const answer: ContributionStanding = {
+        project: standing ? { kind: standing.kind, name: standing.part.name, gallery: standing.there ? { en: standing.there.card.purpose.en, de: standing.there.card.purpose.de } : null } : null,
+      };
+      return c.json(answer);
+    });
+
+    app.post('/api/library/:id/contribution', limit(16 * 1024), async (c) => {
+      const made = await makeFolder(c, contributionSchema);
+      if (made instanceof Response) return made;
+      const { body, files, project } = made;
+      // The person proposes it next, naming what was made by its hash: nothing is recorded yet.
+      return c.json({ name: body.name, files, project, hash: proposalHash(files, hashedProject(project)) } satisfies ContributionResponse, 201);
+    });
+
     app.post('/api/library/:id/proposal', limit(16 * 1024), async (c) => {
       const made = await makeFolder(c, proposalSchema);
       if (made instanceof Response) return made;
@@ -1488,7 +1500,9 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       const title = JSON.parse(files.find((f) => f.path === 'idea.json')?.content ?? '{}')?.en?.title ?? body.en.title;
       const result = proposals.propose({ user, actor: c.get('actor') || user, entry: { id: entry.id, version: entry.version }, name: body.name, version: body.version, title: String(title), files, project: storedProject(project, entry.project ? projectYes(entry.project) : ''), hash, consent: body.consent });
       if (!result.ok) {
-        if (result.code === 'open') return apiError(c, 409, 'proposal_open', 'this entry has a proposal that is not ended; take it back, or wait until it ends');
+        if (result.code === 'sending') return apiError(c, 409, 'proposal_sending', 'the administrator is sending this entry\'s proposal right now; propose again once it is sent');
+        if (result.code === 'name') return c.json({ error: { code: 'name_fixed', message: `the gallery took this entry as ${result.card!.name}; a new version keeps that name` }, card: result.card }, 409);
+        if (result.code === 'version') return c.json({ error: { code: 'version', message: `a proposal of this entry is version ${result.card?.version ?? 1} of its idea now` }, card: result.card }, 409);
         if (result.code === 'account_full') return apiError(c, 429, 'too_many_proposals', `at most ${PROPOSAL_LIMITS.waitingPerAccount} proposals of an account wait at once; take one back, or wait until the administrator answers`);
         return apiError(c, 429, 'proposals_full', `at most ${PROPOSAL_LIMITS.waitingOnHub} proposals wait on this server at once; try again later`);
       }

@@ -11928,6 +11928,28 @@ button.ws-offline:hover {
   font-size: var(--fs-m);
 }
 
+/* A tile changed since its copy: a sentence and the button for a new copy. */
+.copy-outdated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  font-size: var(--fs-m);
+}
+
+/* A new version as one step: the stages, then "Not now" and the one button. */
+.copy-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 /* A phone: the stages stack, and so do the copy and its facts, and the card's fields. */
 @media (max-width: 560px) {
   .copy-stage {
@@ -11941,8 +11963,14 @@ button.ws-offline:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The copy's preview keeps to a glance; "Try it" shows the whole tile. */
   .copy-card .tile.offer-preview {
-    height: 180px;
+    height: 120px;
+  }
+
+  .copy-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
   }
 
   .copy-stage-mark {

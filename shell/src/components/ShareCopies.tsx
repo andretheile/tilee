@@ -14,19 +14,28 @@
 //
 // A stage that is done says so in one line; the next one is open. The two consents stay two ticks,
 // each for its own step; the administrator's Send and Merge stay the administrator's.
+//
+// A new version of a tile offered before is one step: the new copy told as what changed since the
+// version offered last, both consents ticked again, and one button that offers it here and, when the
+// idea went to the gallery for everyone before, proposes it there too with last time's card (the
+// version rises by itself). When the tile changed after its copy, the dialog says so and the builder
+// makes a new copy on one button.
 
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  type CopyChanges,
   GALLERY_PROJECT_PURPOSE_MAX,
   GALLERY_PROPOSAL_CONSENT_VERSION,
   LIBRARY_CONSENT_VERSION,
   type ContributionProject,
+  type ContributionRequest,
   type ContributionStanding,
   type LibraryEntryFull,
   type LibraryFile,
   type LibraryProblem,
   type OwnEntryState,
   type PreparedOffer,
+  type ProposalCard,
   type ProposalView,
   type ThemeTokens,
 } from '@tilee/hub/shared';
@@ -42,10 +51,11 @@ import { PreviewFrame } from './Preview.tsx';
 import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
 import { ShownText } from './Take.tsx';
 import { joinAnd } from './Tile.tsx';
+import { scriptLine } from './TileUpdate.tsx';
 
 type Copy =
   | { kind: 'loading' }
-  | { kind: 'none'; entry: OwnEntryState | null }
+  | { kind: 'none'; entry: OwnEntryState | null; tileChangedAt: string | null }
   | { kind: 'error'; message: string }
   | { kind: 'prepared'; offer: PreparedOffer };
 
@@ -94,7 +104,11 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
       },
       (failure: unknown) => {
         if (!current) return;
-        if (failure instanceof HubError && failure.code === 'not_prepared') setCopy({ kind: 'none', entry: (failure.details.entry as OwnEntryState | null | undefined) ?? null });
+        if (failure instanceof HubError && failure.code === 'not_prepared') setCopy({
+            kind: 'none',
+            entry: (failure.details.entry as OwnEntryState | null | undefined) ?? null,
+            tileChangedAt: typeof failure.details.tileChangedAt === 'string' ? failure.details.tileChangedAt : null,
+          });
         else setCopy({ kind: 'error', message: judgedErrorText(failure) });
       },
     );
@@ -117,10 +131,38 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
 
   const prepared = copy.kind === 'prepared' ? copy.offer : null;
   const entry = copy.kind === 'prepared' ? copy.offer.entry : copy.kind === 'none' ? copy.entry : null;
+  const live = entry !== null && !entry.removed ? entry : null;
   /** In this server's gallery, as the copy is now (or, with no copy, as it was offered). */
-  const offered = entry !== null && !entry.removed && (prepared === null || entry.same);
+  const offered = live !== null && (prepared === null || live.same);
+  /** A new version of an entry offered before: the one-step path. */
+  const update = live !== null && prepared !== null && !live.same;
   const copyState: StageState = prepared ? 'done' : working ? 'waits' : 'open';
   const serverState: StageState = offered ? 'done' : prepared ? 'open' : 'later';
+  const tileChangedAt = prepared ? prepared.tileChangedAt : copy.kind === 'none' ? copy.tileChangedAt : null;
+  /** The tile changed after its copy was made (or, with no copy, after it was offered). */
+  const since = prepared?.preparedAt ?? live?.offeredAt ?? null;
+  const outdated = tileChangedAt !== null && since !== null && Date.parse(tileChangedAt) > Date.parse(since);
+
+  // The entry with its latest proposal and what a new one starts from, again with every `library` event.
+  const [full, setFull] = useState<LibraryEntryFull | null>(null);
+  const [fullError, setFullError] = useState<string | null>(null);
+  const [fullReloads, setFullReloads] = useState(0);
+  const fullId = proposals && live ? live.id : null;
+  const fullVersion = live?.version ?? 0;
+  useEffect(() => {
+    if (fullId === null) return;
+    let current = true;
+    client.libraryEntry(fullId, language()).then(
+      (loaded) => current && (setFull(loaded), setFullError(null)),
+      (failure: unknown) => current && setFullError(errorSentence(failure)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, fullId, fullVersion, state.libraryStamp, fullReloads]);
+  const shown = full !== null && live !== null && full.id === live.id && full.version === live.version ? full : null;
+  /** Why the proposal of a new version did not go, after its offer did: said at stage 3. */
+  const [carried, setCarried] = useState<string | null>(null);
 
   return (
     <section className="share-section share-copies" aria-labelledby="share-copies" data-testid="share-copies">
@@ -138,7 +180,47 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
           </button>
         </div>
       )}
-      {(copy.kind === 'none' || copy.kind === 'prepared') && (
+      {outdated && (copy.kind === 'none' || copy.kind === 'prepared') && (
+        <div className="copy-outdated" data-testid="copy-outdated">
+          <p>{offered && live ? t('Your tile changed since you offered version {version}.', { version: live.version }) : t('Your tile changed since this copy was made.')}</p>
+          {working ? (
+            <p className="copy-working" role="status">
+              <SpinnerIcon size={12} /> {t('The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.')}
+            </p>
+          ) : (
+            <button type="button" className="button button-primary" disabled={asking} onClick={() => void request(prepareRequest(name))}>
+              <WrenchIcon size={13} />
+              {t('Make a new copy')}
+            </button>
+          )}
+        </div>
+      )}
+      {update && prepared && live && (
+        <UpdatePath
+          name={name}
+          title={title}
+          client={client}
+          tokens={tokens}
+          prepared={prepared}
+          entry={live}
+          full={shown}
+          loading={proposals && shown === null && fullError === null}
+          changed={changed}
+          working={working}
+          now={now}
+          onFix={() => void request(fixRequest(name))}
+          onDone={(proposeError) => {
+            setCarried(proposeError);
+            reload();
+          }}
+          onChanged={(next) => {
+            shownHash.current = next.shown;
+            setCopy({ kind: 'prepared', offer: next });
+            setChanged((n) => n + 1);
+          }}
+        />
+      )}
+      {!update && (copy.kind === 'none' || copy.kind === 'prepared') && (
         <ol className="copy-stages">
           <Stage n={1} stage="copy" state={copyState} title={t('A copy with made-up data')} at={prepared ? relativeTime(prepared.preparedAt, now) : null}>
             {prepared === null ? (
@@ -185,12 +267,21 @@ export function ShareCopies({ name, title, client, state, tokens, proposals }: P
             <EveryoneStage
               client={client}
               state={state}
-              entry={offered ? entry : null}
+              entry={offered ? live : null}
+              shown={offered ? shown : null}
+              loadError={fullError}
+              carried={carried}
               working={working}
               onPin={() => void request(pinRequest(name))}
+              onStale={() => setFullReloads((n) => n + 1)}
             />
           )}
         </ol>
+      )}
+      {update && askError && (
+        <p className="form-error" role="alert">
+          {askError}
+        </p>
       )}
     </section>
   );
@@ -216,7 +307,7 @@ function Stage({ n, stage, state, title, at, children }: { n: number; stage: str
 }
 
 /** The copy as it would be offered: live with its example, its facts and what goes with it, its files folded, and what has to change first. */
-function CopyView({ offer, title, tokens, changed, working, onFix }: { offer: PreparedOffer; title: string; tokens: ThemeTokens; changed: boolean; working: boolean; onFix: () => void }) {
+function CopyView({ offer, title, tokens, changed, working, onFix, changes }: { offer: PreparedOffer; title: string; tokens: ThemeTokens; changed: boolean; working: boolean; onFix: () => void; changes?: CopyChanges }) {
   /** Where the preview puts "Try it": below it, but before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
   const problems = offer.problems;
@@ -229,28 +320,39 @@ function CopyView({ offer, title, tokens, changed, working, onFix }: { offer: Pr
           <span>{t('The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.')}</span>
         </p>
       )}
-      <div className="copy-card">
-        <div className="tile offer-preview">
-          <PreviewFrame key={offer.shown} url={offer.preview} name={offer.widget} example={offer.example} title={offer.title || title} tokens={tokens} tryIn={trySlot} />
-        </div>
-        <div className="offer-facts">
-          <p className="gallery-card-title">{offer.title || title}</p>
-          {offer.description && <p className="offer-description">{offer.description}</p>}
-          <ul className="gallery-facts">
-            {offer.hasScript && offer.contacts.length > 0 && (
-              <li>
-                <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(offer.contacts) })}
-              </li>
-            )}
-            {offer.wantsSecrets.map((secret) => (
-              <li key={secret}>
-                <KeyIcon size={11} /> {t('Needs {name}', { name: secret })}
-              </li>
+      {changes ? (
+        <>
+          <p className="copy-subhead">{t('What changed since version {version}:', { version: changes.since })}</p>
+          <ul className="script-notes" data-testid="copy-changes">
+            {changeLines(changes).map((line) => (
+              <li key={line}>{line}</li>
             ))}
           </ul>
-          <div className="preview-try-slot offer-try" ref={setTrySlot} />
+        </>
+      ) : (
+        <div className="copy-card">
+          <div className="tile offer-preview">
+            <PreviewFrame key={offer.shown} url={offer.preview} name={offer.widget} example={offer.example} title={offer.title || title} tokens={tokens} tryIn={trySlot} />
+          </div>
+          <div className="offer-facts">
+            <p className="gallery-card-title">{offer.title || title}</p>
+            {offer.description && <p className="offer-description">{offer.description}</p>}
+            <ul className="gallery-facts">
+              {offer.hasScript && offer.contacts.length > 0 && (
+                <li>
+                  <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(offer.contacts) })}
+                </li>
+              )}
+              {offer.wantsSecrets.map((secret) => (
+                <li key={secret}>
+                  <KeyIcon size={11} /> {t('Needs {name}', { name: secret })}
+                </li>
+              ))}
+            </ul>
+            <div className="preview-try-slot offer-try" ref={setTrySlot} />
+          </div>
         </div>
-      </div>
+      )}
       {offer.project && (
         <div className="offer-project" data-testid="offer-project">
           <p className="field-hint">
@@ -288,13 +390,31 @@ function CopyView({ offer, title, tokens, changed, working, onFix }: { offer: Pr
         </div>
       )}
       <details className="copy-files" data-testid="copy-files">
-        <summary>{t('Every file of the copy')}</summary>
+        <summary>{changes ? t('Look at every file') : t('Every file of the copy')}</summary>
         {offer.files.map((file) => (
           <OfferFile key={file.path} path={file.path} content={file.content} problems={problems.filter((p) => p.file === file.path)} />
         ))}
       </details>
     </div>
   );
+}
+
+/** What a new copy changes against the version offered last, in words, as the take dialog tells an update. */
+function changeLines(changes: CopyChanges): string[] {
+  const lines: string[] = [];
+  if (changes.page) lines.push(t('Its page changes.'));
+  if (changes.card) lines.push(t('Its title or description changes.'));
+  if (changes.example) lines.push(t('Its made-up example data changes.'));
+  for (const script of changes.scripts) lines.push(scriptLine(script));
+  if (changes.secretsAdded.length > 0) lines.push(t('It newly asks for {names}.', { names: joinAnd(changes.secretsAdded) }));
+  if (changes.secretsRemoved.length > 0) lines.push(t('It no longer asks for {names}.', { names: joinAnd(changes.secretsRemoved) }));
+  if (changes.hostsAdded.length > 0) lines.push(t('Its scripts newly contact {hosts}.', { hosts: joinAnd(changes.hostsAdded) }));
+  if (changes.dataVersion) lines.push(t('It keeps its data in a newer form (version {version}, before {before}).', { version: changes.dataVersion.to, before: changes.dataVersion.from }));
+  if (changes.scripts.length === 0 && changes.secretsAdded.length === 0 && changes.secretsRemoved.length === 0 && changes.hostsAdded.length === 0) {
+    lines.push(t('Its scripts, the secrets it asks for and the addresses it contacts stay as they are.'));
+  }
+  if (lines.length === 1 && !changes.page && !changes.card && !changes.example && !changes.dataVersion) lines.unshift(t('Only its settings change.'));
+  return lines;
 }
 
 function ProblemList({ problems }: { problems: readonly (Pick<LibraryProblem, 'file' | 'line' | 'message' | 'messageSaid'> & { reason: string })[] }) {
@@ -334,43 +454,16 @@ function ServerStage({
   onDone: () => void;
   onChanged: (next: PreparedOffer) => void;
 }) {
-  const consentId = useId();
-  const [agreed, setAgreed] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** The consent the hub asks for when its text changed after this page was made (409 consent_outdated). */
-  const [consent, setConsent] = useState<{ version: string; text: string } | null>(null);
+  const server = useOffer(name, client, changed, onChanged, onDone);
+  const { error, setError } = server;
   const [withdrawing, setWithdrawing] = useState<'asking' | 'busy' | null>(null);
   const problems = prepared?.problems ?? [];
-  useEffect(() => setAgreed(false), [changed]);
 
+  const [sending, setSending] = useState(false);
   const offer = async (copy: PreparedOffer) => {
     setSending(true);
-    setError(null);
-    try {
-      await client.offerWidget(name, copy.shown, consent?.version ?? LIBRARY_CONSENT_VERSION);
-      setAgreed(false);
-      onDone();
-    } catch (failure) {
-      const details = failure instanceof HubError ? failure.details : {};
-      const code = failure instanceof HubError ? failure.code : '';
-      if (code === 'changed' && details.prepared) {
-        // The copy is another one by now; this is it.
-        onChanged(details.prepared as PreparedOffer);
-      } else if (code === 'not_offerable' && Array.isArray(details.problems)) {
-        onChanged({ ...copy, problems: details.problems as LibraryProblem[] });
-      } else if (code === 'consent_outdated' && details.consent && typeof details.consent === 'object') {
-        const asked = details.consent as { version?: unknown; text?: unknown };
-        if (typeof asked.version === 'string' && typeof asked.text === 'string') setConsent({ version: asked.version, text: asked.text });
-        setAgreed(false);
-      } else if (code === 'not_prepared' || code === 'entry_removed') {
-        onDone();
-      } else {
-        setError(offerErrorText(failure));
-      }
-    } finally {
-      setSending(false);
-    }
+    if (await server.offer(copy)) onDone();
+    setSending(false);
   };
 
   const withdraw = async (id: string) => {
@@ -437,11 +530,6 @@ function ServerStage({
   const removed = entry?.removed === true;
   return (
     <Stage n={2} stage="server" state="open" title={title}>
-      {entry && !removed && (
-        <p className="share-hint" role="note">
-          {t('You offered this tile before. This copy becomes version {version} of it; copies others took keep the version they have.', { version: entry.version + 1 })}
-        </p>
-      )}
       {removed && entry && (
         <div className="panel-notice" data-tone="danger" role="alert">
           <AlertIcon size={14} />
@@ -451,20 +539,11 @@ function ServerStage({
           </button>
         </div>
       )}
-      {consent && <p className="dialog-notice">{t('The text of the consent changed on the server. Read it again before you offer:')}</p>}
-      <label className="offer-consent-choice" data-testid="server-consent">
-        <input type="checkbox" checked={agreed} disabled={problems.length > 0 || removed} aria-describedby={consentId} onChange={(event) => setAgreed(event.target.checked)} />
-        <span>{consent ? consent.text : consentText()}</span>
-      </label>
-      <p id={consentId} className="share-hint">
-        {problems.length > 0
-          ? t('It can be offered once nothing has to change any more.')
-          : t('Consent text, version {version}. It is kept with your offer.', { version: consent?.version ?? LIBRARY_CONSENT_VERSION })}
-      </p>
+      <ServerConsent offer={server} blocked={problems.length > 0 || removed} problems={problems.length > 0} />
       <button
         type="button"
         className="button button-primary copy-commit"
-        disabled={!prepared || !agreed || sending || problems.length > 0 || removed}
+        disabled={!prepared || !server.agreed || sending || problems.length > 0 || removed}
         onClick={() => prepared && void offer(prepared)}
       >
         {sending && <SpinnerIcon size={13} />}
@@ -476,6 +555,213 @@ function ServerStage({
         </p>
       )}
     </Stage>
+  );
+}
+
+/**
+ * A new version of an entry offered before, as one step: the new copy told as what changed, this
+ * server's gallery with its consent ticked again, and, when the idea went to the gallery for everyone
+ * before (taken there, or a proposal not ended), the gallery for everyone with last time's card and
+ * the proposal's consent. One button offers it and proposes it; the version of the idea rises by
+ * itself, and a proposal that has not ended is replaced by this one. A proposal that does not go after
+ * the offer went is said at stage 3 (`onDone`).
+ */
+function UpdatePath({
+  name,
+  title,
+  client,
+  tokens,
+  prepared,
+  entry,
+  full,
+  loading,
+  changed,
+  working,
+  now,
+  onFix,
+  onDone,
+  onChanged,
+}: {
+  name: string;
+  title: string;
+  client: BoardClient;
+  tokens: ThemeTokens;
+  prepared: PreparedOffer;
+  entry: OwnEntryState;
+  /** The entry with its proposal and card; null without proposals, or while it loads (`loading`). */
+  full: LibraryEntryFull | null;
+  loading: boolean;
+  changed: number;
+  working: boolean;
+  now: number;
+  onFix: () => void;
+  onDone: (proposeError: string | null) => void;
+  onChanged: (next: PreparedOffer) => void;
+}) {
+  const next = entry.version + 1;
+  const server = useOffer(name, client, changed, onChanged, () => onDone(null));
+  const proposal = full?.proposal ?? null;
+  const card = full?.proposalCard ?? null;
+  const again = card !== null && proposal !== null && (proposal.state === 'merged' || proposal.state === 'waiting' || proposal.state === 'sent');
+  const everyoneId = useId();
+  const [everyone, setEveryone] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState<CardText | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setEveryone(false), [changed]);
+  const problems = prepared.problems;
+  const ready = server.agreed && problems.length === 0 && !loading && (!again || everyone);
+
+  const go = async () => {
+    setBusy(true);
+    const made = await server.offer(prepared);
+    if (!made) {
+      setBusy(false);
+      return;
+    }
+    let failed: string | null = null;
+    if (again && card) {
+      try {
+        const body = proposalBody(text ?? cardText(card), card.version, made);
+        // A project whose folder goes along needs what it is for: the gallery's sentence of it, else the record's.
+        if (made.project) {
+          const standing = (await client.contributionStanding(made.id)).project;
+          const purpose = standing?.gallery ?? (made.project.purpose ? { en: made.project.purpose, de: null } : null);
+          if (standing && standing.kind !== 'there' && purpose) body.purpose = purpose;
+        }
+        const folder = await client.contribute(made.id, body);
+        await client.propose(made.id, { ...body, hash: folder.hash });
+      } catch (failure) {
+        failed = proposalError(failure);
+      }
+    }
+    setBusy(false);
+    onDone(failed);
+  };
+
+  return (
+    <div className="copy-update" data-testid="copy-update">
+      <ol className="copy-stages">
+        <Stage n={1} stage="copy" state="done" title={t('A new copy, version {version}', { version: next })} at={relativeTime(prepared.preparedAt, now)}>
+          <CopyView offer={prepared} title={title} tokens={tokens} changed={changed > 0} working={working} onFix={onFix} changes={prepared.changes ?? undefined} />
+        </Stage>
+        <Stage n={2} stage="server" state="open" title={t('Version {version} in this server’s gallery', { version: next })}>
+          <p className="share-hint">{t('Copies people took keep their version until they say yes to this one.')}</p>
+          <ServerConsent offer={server} blocked={problems.length > 0} problems={problems.length > 0} />
+        </Stage>
+        {again && card && (
+          <Stage n={3} stage="everyone" state="open" title={t('Version {version} for everyone too', { version: next })}>
+            <p className="share-hint" data-testid="last-card">
+              {card.credit
+                ? t('With last time’s card: “{title}”, credited to {name}.', { title: card.en.title, name: card.credit })
+                : t('With last time’s card: “{title}”, credited to nobody.', { title: card.en.title })}{' '}
+              {!editing && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setText(text ?? cardText(card));
+                    setEditing(true);
+                  }}
+                >
+                  {t('Change the card')}
+                </button>
+              )}
+            </p>
+            {proposal && proposal.state !== 'merged' && <p className="share-hint">{t('It takes the place of your proposal that has not ended yet.')}</p>}
+            {editing && text && <CardFields value={text} onChange={setText} nameFixed={card.nameFixed} />}
+            <label className="offer-consent-choice" data-testid="everyone-consent">
+              <input type="checkbox" checked={everyone} disabled={problems.length > 0} aria-describedby={everyoneId} onChange={(event) => setEveryone(event.target.checked)} />
+              <span>
+                {galleryProposalConsentText()}
+                {prepared.project && <span data-testid="consent-project"> {galleryProjectConsentText(prepared.project)}</span>}
+              </span>
+            </label>
+            <p id={everyoneId} className="share-hint">
+              {t('Consent text, version {version}. It is kept with the proposal.', { version: GALLERY_PROPOSAL_CONSENT_VERSION })}
+            </p>
+          </Stage>
+        )}
+      </ol>
+      <div className="copy-foot">
+        <button
+          type="button"
+          className="button"
+          onClick={(event) => {
+            event.currentTarget.closest('dialog')?.close();
+          }}
+        >
+          {t('Not now')}
+        </button>
+        <button type="button" className="button button-primary copy-commit" disabled={!ready || busy} onClick={() => void go()}>
+          {busy && <SpinnerIcon size={13} />}
+          {again ? t('Offer version {version} and propose it', { version: next }) : t('Offer version {version}', { version: next })}
+        </button>
+      </div>
+      {server.error && (
+        <p className="form-error" role="alert">
+          {server.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Offering a copy to this server's gallery, with its consent: the tick (unticked each time the copy
+ * changed while shown), the text the hub asks for when it changed after this page was made (409
+ * consent_outdated), and what the hub said otherwise. `offer` answers the new version of the entry, or
+ * null when it did not go (a copy that changed meanwhile is shown again by `onChanged`).
+ */
+function useOffer(name: string, client: BoardClient, changed: number, onChanged: (next: PreparedOffer) => void, onGone: () => void) {
+  const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [consent, setConsent] = useState<{ version: string; text: string } | null>(null);
+  useEffect(() => setAgreed(false), [changed]);
+  const offer = async (copy: PreparedOffer): Promise<LibraryEntryFull | null> => {
+    setError(null);
+    try {
+      const made = await client.offerWidget(name, copy.shown, consent?.version ?? LIBRARY_CONSENT_VERSION);
+      setAgreed(false);
+      return made;
+    } catch (failure) {
+      const details = failure instanceof HubError ? failure.details : {};
+      const code = failure instanceof HubError ? failure.code : '';
+      if (code === 'changed' && details.prepared) {
+        // The copy is another one by now; this is it.
+        onChanged(details.prepared as PreparedOffer);
+      } else if (code === 'not_offerable' && Array.isArray(details.problems)) {
+        onChanged({ ...copy, problems: details.problems as LibraryProblem[] });
+      } else if (code === 'consent_outdated' && details.consent && typeof details.consent === 'object') {
+        const asked = details.consent as { version?: unknown; text?: unknown };
+        if (typeof asked.version === 'string' && typeof asked.text === 'string') setConsent({ version: asked.version, text: asked.text });
+        setAgreed(false);
+      } else if (code === 'not_prepared' || code === 'entry_removed') {
+        onGone();
+      } else {
+        setError(offerErrorText(failure));
+      }
+      return null;
+    }
+  };
+  return { agreed, setAgreed, error, setError, consent, offer };
+}
+
+/** The consent to this server's gallery: its full text, its version, and its tick. */
+function ServerConsent({ offer, blocked, problems }: { offer: ReturnType<typeof useOffer>; blocked: boolean; problems: boolean }) {
+  const consentId = useId();
+  const { consent, agreed, setAgreed } = offer;
+  return (
+    <>
+      {consent && <p className="dialog-notice">{t('The text of the consent changed on the server. Read it again before you offer:')}</p>}
+      <label className="offer-consent-choice" data-testid="server-consent">
+        <input type="checkbox" checked={agreed} disabled={blocked} aria-describedby={consentId} onChange={(event) => setAgreed(event.target.checked)} />
+        <span>{consent ? consent.text : consentText()}</span>
+      </label>
+      <p id={consentId} className="share-hint">
+        {problems ? t('It can be offered once nothing has to change any more.') : t('Consent text, version {version}. It is kept with your offer.', { version: consent?.version ?? LIBRARY_CONSENT_VERSION })}
+      </p>
+    </>
   );
 }
 
@@ -508,7 +794,8 @@ function proposalError(error: unknown): string {
     if (error.code === 'rate_limited') return t('That was many tries in a short time. Wait a while, then try again.');
     if (error.code === 'entry_removed') return t('An administrator removed this entry from the gallery here, so it cannot be shared with everyone.');
     if (error.code === 'changed') return t('You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.');
-    if (error.code === 'proposal_open') return t('This tile has a proposal that has not ended yet. Take it back, or wait until it ends.');
+    if (error.code === 'proposal_sending') return t('This tile’s proposal is being sent right now. Try again in a moment.');
+    if (error.code === 'name_fixed' || error.code === 'version') return t('The gallery’s side of this idea changed meanwhile. The card says how it is now: try again.');
     if (error.code === 'too_many_proposals') return t('Five of your proposals wait for the administrator already. Take one back, or wait until they are answered.');
     if (error.code === 'proposals_full') return t('Many proposals wait on this server already. Try again later.');
     if (error.code === 'consent_outdated') return t('The consent text has changed. Close this and open it again to read the current one.');
@@ -518,28 +805,36 @@ function proposalError(error: unknown): string {
 
 /**
  * Stage 3: the entry in this server's gallery proposed for the gallery for everyone, or where its
- * proposal stands. `entry` is null until stage 2 is done.
+ * proposal stands. `entry` is null until stage 2 is done; `shown` is it with its proposal and card,
+ * null while it loads. A proposal whose send failed because the gallery has the version already waits
+ * with that said, and is proposed again here as the next version (it replaces the waiting one).
  */
-function EveryoneStage({ client, state, entry, working, onPin }: { client: BoardClient; state: ClientState; entry: OwnEntryState | null; working: boolean; onPin: () => void }) {
-  const [full, setFull] = useState<LibraryEntryFull | null>(null);
+function EveryoneStage({
+  client,
+  state,
+  entry,
+  shown,
+  loadError,
+  carried,
+  working,
+  onPin,
+  onStale,
+}: {
+  client: BoardClient;
+  state: ClientState;
+  entry: OwnEntryState | null;
+  shown: LibraryEntryFull | null;
+  loadError: string | null;
+  /** Why the proposal of the version just offered did not go. */
+  carried: string | null;
+  working: boolean;
+  onPin: () => void;
+  /** The gallery's side changed: the entry is loaded again. */
+  onStale: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = t('In the gallery for everyone');
-  const id = entry?.id ?? null;
-  const version = entry?.version ?? 0;
-
-  // The entry with its latest proposal, again with every `library` event (a proposal's state changes with one).
-  useEffect(() => {
-    if (id === null) return;
-    let current = true;
-    client.libraryEntry(id, language()).then(
-      (loaded) => current && setFull(loaded),
-      (failure: unknown) => current && setError(errorSentence(failure)),
-    );
-    return () => {
-      current = false;
-    };
-  }, [client, id, version, state.libraryStamp]);
 
   if (!entry) {
     return (
@@ -548,13 +843,12 @@ function EveryoneStage({ client, state, entry, working, onPin }: { client: Board
       </Stage>
     );
   }
-  const shown = full !== null && full.id === entry.id && full.version === entry.version ? full : null;
   if (!shown) {
     return (
       <Stage n={3} stage="everyone" state="open" title={title}>
-        {error ? (
+        {loadError ? (
           <p className="form-error" role="alert">
-            {error}
+            {loadError}
           </p>
         ) : (
           <p className="share-hint">{t('Loading…')}</p>
@@ -569,29 +863,39 @@ function EveryoneStage({ client, state, entry, working, onPin }: { client: Board
     try {
       await client.withdrawProposal(shown.id);
     } catch (failure) {
-      setError(failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure));
+      setError(takeBackError(failure));
     } finally {
       setBusy(false);
     }
   };
+  const errors = (
+    <>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+  const form = (
+    <EveryoneForm key={`${shown.id}@${shown.version}`} client={client} state={state} entry={shown} card={shown.proposalCard ?? null} carried={carried} working={working} onPin={onPin} onStale={onStale} />
+  );
   if (proposal && proposalOpen(proposal)) {
+    const again = proposal.state === 'waiting' && proposal.galleryHas !== null;
     return (
-      <Stage n={3} stage="everyone" state="waits" title={title}>
+      <Stage n={3} stage="everyone" state={again ? 'open' : 'waits'} title={title}>
         <ProposalLine proposal={proposal} />
         {proposal.state === 'waiting' && (
           <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
             {busy && <SpinnerIcon size={12} />} {t('Take it back')}
           </button>
         )}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {errors}
+        {again && form}
       </Stage>
     );
   }
-  if (proposal?.state === 'merged') {
+  if (proposal?.state === 'merged' && proposal.entryVersion === shown.version) {
     return (
       <Stage n={3} stage="everyone" state="done" title={title}>
         <ProposalLine proposal={proposal} />
@@ -601,9 +905,14 @@ function EveryoneStage({ client, state, entry, working, onPin }: { client: Board
   return (
     <Stage n={3} stage="everyone" state="open" title={title}>
       {proposal && <ProposalLine proposal={proposal} />}
-      <EveryoneForm key={`${shown.id}@${shown.version}`} client={client} state={state} entry={shown} last={proposal} working={working} onPin={onPin} />
+      {form}
     </Stage>
   );
+}
+
+/** Why a proposal could not be taken back. */
+export function takeBackError(failure: unknown): string {
+  return failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure);
 }
 
 /** Where the proposal stands, with the administrator's sentence or the check's faults, and its link at the gallery. */
@@ -611,6 +920,11 @@ function ProposalLine({ proposal }: { proposal: ProposalView }) {
   return (
     <div className="copy-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state)}</p>
+      {proposal.galleryHas !== null && (
+        <p className="gallery-proposal-reason" data-testid="gallery-has">
+          {t('It could not be sent: the gallery has version {version} of it already. Propose it again as the next version.', { version: proposal.galleryHas })}
+        </p>
+      )}
       {proposal.state === 'declined' && proposal.reason && <p className="gallery-proposal-reason">{t('The administrator wrote: “{reason}”', { reason: proposal.reason })}</p>}
       {proposal.state === 'refused' && proposal.problems.length > 0 && <ProblemList problems={proposal.problems.slice(0, 5)} />}
       {proposal.link && (
@@ -622,22 +936,122 @@ function ProposalLine({ proposal }: { proposal: ProposalView }) {
   );
 }
 
+/** The card of an idea as the dialog's fields hold it. */
+interface CardText {
+  name: string;
+  credit: string;
+  enTitle: string;
+  enDescription: string;
+  deTitle: string;
+  deDescription: string;
+}
+
+/** Last time's card, in the fields. */
+function cardText(card: ProposalCard): CardText {
+  return {
+    name: card.name,
+    credit: card.credit ?? '',
+    enTitle: card.en.title,
+    enDescription: card.en.description,
+    deTitle: card.de?.title ?? '',
+    deDescription: card.de?.description ?? '',
+  };
+}
+
+function cardReady(text: CardText): boolean {
+  const german = text.deTitle.trim() !== '' || text.deDescription.trim() !== '';
+  return NAME.test(text.name) && text.enTitle.trim() !== '' && text.enDescription.trim() !== '' && (!german || (text.deTitle.trim() !== '' && text.deDescription.trim() !== ''));
+}
+
+/** What the person proposes: the card, the idea's version (never typed), the entry's version, its tags and the project the consent named. */
+function proposalBody(text: CardText, version: number, entry: LibraryEntryFull): ContributionRequest {
+  const german = text.deTitle.trim() !== '' || text.deDescription.trim() !== '';
+  return {
+    consent: GALLERY_PROPOSAL_CONSENT_VERSION,
+    name: text.name,
+    credit: text.credit.trim() || null,
+    version,
+    entryVersion: entry.version,
+    en: { title: text.enTitle.trim(), description: text.enDescription.trim() },
+    de: german ? { title: text.deTitle.trim(), description: text.deDescription.trim() } : null,
+    tags: entry.tags,
+    ...(entry.project ? { project: entry.project.digest } : {}),
+  };
+}
+
+/** The card's fields: the idea's name (fixed once the gallery took it), the credit, and the texts in English and German. */
+function CardFields({ value, onChange, nameFixed }: { value: CardText; onChange: (next: CardText) => void; nameFixed: boolean }) {
+  const set = (field: keyof CardText) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...value, [field]: event.target.value });
+  return (
+    <>
+      <div className="copy-fields">
+        <label className="field">
+          <span className="field-label">{t('Name of the idea')}</span>
+          <input className="input" value={value.name} maxLength={40} spellCheck={false} readOnly={nameFixed} onChange={set('name')} aria-invalid={!NAME.test(value.name)} />
+          <small className="field-hint">{nameFixed ? t('The gallery has the idea under this name, so it stays.') : t('Its folder in the gallery: lowercase letters, digits and hyphens.')}</small>
+        </label>
+        <label className="field">
+          <span className="field-label">{t('Credit me as (optional)')}</span>
+          <input className="input" value={value.credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={set('credit')} />
+          <small className="field-hint">{t('Exactly as you type it, or no name at all. Nothing else of you goes with the idea: not your handle, your address or this server’s.')}</small>
+        </label>
+        <label className="field">
+          <span className="field-label">{t('Title')}</span>
+          <input className="input" value={value.enTitle} maxLength={TITLE_MAX} onChange={set('enTitle')} />
+        </label>
+        <label className="field">
+          <span className="field-label">{t('Title in German (optional)')}</span>
+          <input className="input" value={value.deTitle} maxLength={TITLE_MAX} onChange={set('deTitle')} />
+        </label>
+        {/* A text area's name is its label alone, not its text as well. */}
+        <label className="field">
+          <span className="field-label">{t('Description')}</span>
+          <textarea className="input" aria-label={t('Description')} value={value.enDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={set('enDescription')} />
+        </label>
+        <label className="field">
+          <span className="field-label">{t('Description in German (optional)')}</span>
+          <textarea className="input" aria-label={t('Description in German (optional)')} value={value.deDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={set('deDescription')} />
+        </label>
+      </div>
+      <small className="field-hint" data-testid="contribute-english-hint">
+        {t('The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.')}
+      </small>
+    </>
+  );
+}
+
 /**
- * The card of the idea, filled in: the name of the last proposal, else the entry's; the title and
- * text of the tile; the person's name to be credited by. The version follows the last proposal: the
- * next one after an idea the gallery took, else the same. The project's purpose for a tile whose
- * project goes with it. Then the proposal's consent, and one button that makes the folder and
- * proposes exactly it.
+ * The card of the idea, filled in: last time's card when there was a proposal, else the tile's title
+ * and text and the person's name to be credited by. The idea's version is the hub's (`card`), never
+ * typed; its name stays once the gallery took it. The project's purpose for a tile whose project goes
+ * with it. Then the proposal's consent, and one button that makes the folder and proposes exactly it.
  */
-function EveryoneForm({ client, state, entry, last, working, onPin }: { client: BoardClient; state: ClientState; entry: LibraryEntryFull; last: ProposalView | null; working: boolean; onPin: () => void }) {
+function EveryoneForm({
+  client,
+  state,
+  entry,
+  card,
+  carried,
+  working,
+  onPin,
+  onStale,
+}: {
+  client: BoardClient;
+  state: ClientState;
+  entry: LibraryEntryFull;
+  card: ProposalCard | null;
+  carried: string | null;
+  working: boolean;
+  onPin: () => void;
+  onStale: () => void;
+}) {
   const consentId = useId();
-  const [name, setName] = useState(last?.name ?? entry.widget);
-  const [credit, setCredit] = useState(state.me?.name ?? '');
-  const [enTitle, setEnTitle] = useState(entry.title);
-  const [enDescription, setEnDescription] = useState(entry.description);
-  const [deTitle, setDeTitle] = useState('');
-  const [deDescription, setDeDescription] = useState('');
-  const version = last ? (last.state === 'merged' ? last.version + 1 : last.version) : 1;
+  const [text, setText] = useState<CardText>(() =>
+    card
+      ? cardText(card)
+      : { name: entry.widget, credit: state.me?.name ?? '', enTitle: entry.title, enDescription: entry.description, deTitle: '', deDescription: '' },
+  );
+  const version = card?.version ?? 1;
   // The project's purpose, for a tile whose project goes with it.
   const [standing, setStanding] = useState<ContributionStanding['project'] | 'loading' | 'unknown'>(entry.project ? 'loading' : null);
   const [purposeEn, setPurposeEn] = useState(entry.project?.purpose ?? '');
@@ -647,7 +1061,7 @@ function EveryoneForm({ client, state, entry, last, working, onPin }: { client: 
   const [purposeFault, setPurposeFault] = useState<{ field: 'en' | 'de'; text: string } | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(carried);
   /** What the gallery would not take, with the files at fault. */
   const [refused, setRefused] = useState<{ problems: LibraryProblem[]; files: LibraryFile[] } | null>(null);
 
@@ -673,27 +1087,10 @@ function EveryoneForm({ client, state, entry, last, working, onPin }: { client: 
   }, [client, entry.id, entry.project]);
 
   const purposeShown = entry.project !== undefined && standing !== 'loading' && (purposeAsked || standing === 'unknown' || (standing !== null && standing.kind !== 'there'));
-  const german = deTitle.trim() !== '' || deDescription.trim() !== '';
-  const ready =
-    NAME.test(name) &&
-    enTitle.trim() !== '' &&
-    enDescription.trim() !== '' &&
-    (!german || (deTitle.trim() !== '' && deDescription.trim() !== '')) &&
-    standing !== 'loading' &&
-    (!purposeShown || purposeEn.trim() !== '') &&
-    agreed;
+  const ready = cardReady(text) && standing !== 'loading' && (!purposeShown || purposeEn.trim() !== '') && agreed;
 
-  const typed = () => ({
-    consent: GALLERY_PROPOSAL_CONSENT_VERSION,
-    name,
-    credit: credit.trim() || null,
-    version,
-    entryVersion: entry.version,
-    en: { title: enTitle.trim(), description: enDescription.trim() },
-    de: german ? { title: deTitle.trim(), description: deDescription.trim() } : null,
-    tags: entry.tags,
-    // The yes names the project the consent named.
-    ...(entry.project ? { project: entry.project.digest } : {}),
+  const typed = (): ContributionRequest => ({
+    ...proposalBody(text, version, entry),
     ...(purposeShown ? { purpose: { en: purposeEn.trim(), de: purposeDe.trim() || null } } : {}),
   });
 
@@ -705,7 +1102,7 @@ function EveryoneForm({ client, state, entry, last, working, onPin }: { client: 
     setPurposeFault(null);
     try {
       const made = await client.contribute(entry.id, typed());
-      if (made.kind === 'propose') await client.propose(entry.id, { ...typed(), hash: made.hash });
+      await client.propose(entry.id, { ...typed(), hash: made.hash });
       // The library event brings the proposal into the stage.
     } catch (failure) {
       // What the project is for, said at its field.
@@ -722,7 +1119,10 @@ function EveryoneForm({ client, state, entry, last, working, onPin }: { client: 
         // The project's folder with the tile's, by its path in the gallery, as its problems name it.
         const projectFiles = project && Array.isArray(project.files) ? project.files.map((f) => ({ path: `projects/${project.name}/${f.path}`, content: f.content })) : [];
         setRefused({ problems: failure.details.problems as LibraryProblem[], files: [...files, ...projectFiles] });
-      } else setError(proposalError(failure));
+      } else {
+        setError(proposalError(failure));
+        if (failure instanceof HubError && (failure.code === 'version' || failure.code === 'name_fixed')) onStale();
+      }
     } finally {
       setSending(false);
     }
@@ -731,38 +1131,7 @@ function EveryoneForm({ client, state, entry, last, working, onPin }: { client: 
   return (
     <div className="copy-everyone">
       <p className="share-hint">{t('The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.')}</p>
-      <div className="copy-fields">
-        <label className="field">
-          <span className="field-label">{t('Name of the idea')}</span>
-          <input className="input" value={name} maxLength={40} spellCheck={false} onChange={(event) => setName(event.target.value)} aria-invalid={!NAME.test(name)} />
-          <small className="field-hint">{t('Its folder in the gallery: lowercase letters, digits and hyphens.')}</small>
-        </label>
-        <label className="field">
-          <span className="field-label">{t('Credit me as (optional)')}</span>
-          <input className="input" value={credit} maxLength={CREDIT_MAX} placeholder={t('Your name, or leave it empty')} onChange={(event) => setCredit(event.target.value)} />
-          <small className="field-hint">{t('Exactly as you type it, or no name at all. Nothing else of you goes with the idea: not your handle, your address or this server’s.')}</small>
-        </label>
-        <label className="field">
-          <span className="field-label">{t('Title')}</span>
-          <input className="input" value={enTitle} maxLength={TITLE_MAX} onChange={(event) => setEnTitle(event.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-label">{t('Title in German (optional)')}</span>
-          <input className="input" value={deTitle} maxLength={TITLE_MAX} onChange={(event) => setDeTitle(event.target.value)} />
-        </label>
-        {/* A text area's name is its label alone, not its text as well. */}
-        <label className="field">
-          <span className="field-label">{t('Description')}</span>
-          <textarea className="input" aria-label={t('Description')} value={enDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={(event) => setEnDescription(event.target.value)} />
-        </label>
-        <label className="field">
-          <span className="field-label">{t('Description in German (optional)')}</span>
-          <textarea className="input" aria-label={t('Description in German (optional)')} value={deDescription} maxLength={DESCRIPTION_MAX} rows={3} onChange={(event) => setDeDescription(event.target.value)} />
-        </label>
-      </div>
-      <small className="field-hint" data-testid="contribute-english-hint">
-        {t('The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.')}
-      </small>
+      <CardFields value={text} onChange={setText} nameFixed={card?.nameFixed ?? false} />
       {purposeShown && entry.project && (
         <div className="copy-fields" data-testid="contribute-purpose">
           <label className="field">

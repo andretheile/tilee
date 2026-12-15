@@ -4031,7 +4031,7 @@ export class BoardClient implements DataSource {
 
   /**
    * Makes the folder of an idea for the product's gallery from one's own entry, after the consent of
-   * `body.consent`'s version; the hub answers the files and a zip of them, and sends nothing
+   * `body.consent`'s version; the hub answers its files and their hash, and sends nothing
    * anywhere. 422 `not_shareable` carries `problems` and `files`.
    */
   contribute(id: string, body: ContributionRequest): Promise<ContributionResponse> {
