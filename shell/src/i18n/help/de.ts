@@ -31,7 +31,7 @@ export const helpDe: HelpWriter = (f) => {
       tiles: {
         title: 'Kacheln',
         body: p(
-          'Dein Board besteht aus Kacheln. Eine Kachel ist eine kleine eigene Seite auf dem Board: eine Liste, ein Kalender, das Wetter, was du eben brauchst. Ihre Daten liegen auf dem Server, darum ist sie auf jedem Gerät da, auf dem du dich anmeldest.',
+          'Dein Board besteht aus Kacheln. Eine Kachel ist eine kleine eigene App auf dem Board: eine Liste, ein Kalender, das Wetter, was du eben brauchst. Ihre Daten liegen auf dem Server, darum ist sie auf jedem Gerät da, auf dem du dich anmeldest.',
           'Eine Kachel kommt auf einem dieser Wege auf dein Board:',
           list(
             `Du bittest den Builder im ${b(t('Chat'))} darum.`,

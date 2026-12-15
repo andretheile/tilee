@@ -29,7 +29,7 @@ export const helpEn: HelpWriter = (f) => {
       tiles: {
         title: 'Tiles',
         body: p(
-          'Your board is made of tiles. A tile is a small page of its own on the board: a list, a calendar, the weather, whatever you need. It keeps its data on the server, so it is there on every device you sign in on.',
+          'Your board is made of tiles. A tile is a small app of its own on the board: a list, a calendar, the weather, whatever you need. It keeps its data on the server, so it is there on every device you sign in on.',
           'A tile comes onto your board in one of these ways:',
           list(
             `you ask the builder for it in the ${b(t('Chat'))};`,
