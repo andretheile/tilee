@@ -209,6 +209,41 @@ function withoutRetiredAgents(raw: unknown): unknown {
   };
 }
 
+/** A daily schedule with the one `time` an older archive has, as the list of times it is now. */
+function withTimes(schedule: unknown): unknown {
+  if (!isRecord(schedule) || schedule.kind !== 'daily' || typeof schedule.time !== 'string') return schedule;
+  const { time, ...rest } = schedule;
+  return { ...rest, times: [time] };
+}
+
+/**
+ * An archive from before a daily routine had a list of times comes back with one: in each routine's
+ * schedule and in what it was allowed, as step 57 left the hub's own rows. Everything else is the
+ * schema's to judge.
+ */
+function withTimeLists(raw: unknown): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.routines)) return raw;
+  const text = (json: unknown, change: (value: unknown) => unknown): unknown => {
+    if (typeof json !== 'string') return json;
+    try {
+      const value = JSON.parse(json) as unknown;
+      const changed = change(value);
+      return changed === value ? json : JSON.stringify(changed);
+    } catch {
+      return json;
+    }
+  };
+  const allowed = (value: unknown) => {
+    if (!isRecord(value)) return value;
+    const schedule = withTimes(value.schedule);
+    return schedule === value.schedule ? value : { ...value, schedule };
+  };
+  return {
+    ...raw,
+    routines: raw.routines.map((r) => (isRecord(r) ? { ...r, schedule: text(r.schedule, withTimes), allowed: text(r.allowed, allowed) } : r)),
+  };
+}
+
 const hubArchiveSchema = z.strictObject({
   version: z.literal(HUB_ARCHIVE_VERSION),
   exportedAt: iso,
@@ -330,7 +365,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('hub.json must be a JSON object');
   const version = (raw as { version?: unknown }).version;
   if (version !== HUB_ARCHIVE_VERSION) throw new Error(`hub.json has the version ${JSON.stringify(version)}; this hub knows ${HUB_ARCHIVE_VERSION}`);
-  const parsed = hubArchiveSchema.safeParse(withoutRetiredAgents(raw));
+  const parsed = hubArchiveSchema.safeParse(withTimeLists(withoutRetiredAgents(raw)));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path?.length ? `${issue.path.join('.')}: ` : '';

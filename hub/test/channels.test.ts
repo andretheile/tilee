@@ -532,9 +532,9 @@ describe('limits', () => {
 describe('a routine’s result', () => {
   it('a routine with tell reaches the channel, one without does not; only the person sets it, a builder asks and the person agrees', async () => {
     await paired(78001);
-    const telling = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Brief me.', schedule: { kind: 'daily', time: '07:00' }, tell: ['telegram'] } });
+    const telling = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Brief me.', schedule: { kind: 'daily', times: ['07:00'] }, tell: ['telegram'] } });
     expect(telling.body).toMatchObject({ tell: ['telegram'], wantsTell: [] });
-    const silent = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Quiet one', prompt: 'Check.', schedule: { kind: 'daily', time: '08:00' } } });
+    const silent = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Quiet one', prompt: 'Check.', schedule: { kind: 'daily', times: ['08:00'] } } });
     for (const [routine, answer] of [[silent.body.id, 'Nothing for the phone'], [telling.body.id, 'Rain at noon.']] as const) {
       const started = await world.api('POST', `/api/routines/${routine}/run`, { as: 'alice' });
       expect(started.status).toBe(202);
@@ -544,7 +544,7 @@ describe('a routine’s result', () => {
     expect(lastTo(78001)).toBe('Morning\n\nRain at noon.');
     expect(telegram.sent.some((m) => m.text.includes('Nothing for the phone'))).toBe(false);
     // A token: may not set it, a builder's may ask, an assistant's may not; the person answers.
-    expect((await world.api('POST', '/api/routines', { token: 'alice', body: { title: 'T', prompt: 'p', schedule: { kind: 'daily', time: '09:00' }, tell: ['telegram'] } })).body.error.code).toBe('tell_needs_user');
+    expect((await world.api('POST', '/api/routines', { token: 'alice', body: { title: 'T', prompt: 'p', schedule: { kind: 'daily', times: ['09:00'] }, tell: ['telegram'] } })).body.error.code).toBe('tell_needs_user');
     const builder = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'build', conversation: 'builder' } });
     const bt = await triggerOf(builder.body.run.id);
     await world.answer('alice', bt.id, true);
@@ -608,7 +608,7 @@ describe('mail as a channel', () => {
     await mail.api('PUT', '/api/workspace/agents', { token: 'ann', body: REPORT });
     await mail.api('PUT', '/api/agents/active', { as: 'ann', body: { agent: 'claude' } });
     const annRunner = await mail.runner('ann');
-    const routine = await mail.api('POST', '/api/routines', { as: 'ann', body: { title: 'Weekly money', prompt: 'Sum it up.', schedule: { kind: 'daily', time: '07:00' }, tell: ['mail'] } });
+    const routine = await mail.api('POST', '/api/routines', { as: 'ann', body: { title: 'Weekly money', prompt: 'Sum it up.', schedule: { kind: 'daily', times: ['07:00'] }, tell: ['mail'] } });
     const started = await mail.api('POST', `/api/routines/${routine.body.id}/run`, { as: 'ann' });
     const trigger = (await annRunner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === started.body.run.id)).data as Record<string, any>;
     await mail.answer('ann', trigger.id, true);

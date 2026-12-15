@@ -70,7 +70,7 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
       `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned, approved, allowed, internet,
          on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell)
        VALUES ('r_alice', 'alice', 'Morning briefing', 'Summarize my tasks', ?, 1, 0, '2026-12-04T08:00:00.000Z', NULL, '2026-12-01T08:00:00.000Z', 'tasks', '["tasks"]', '[]', 0, 1, '{"title":"Morning briefing"}', 'open', 1, 0, 6, '[]', '["telegram"]', '[]')`,
-    ).run(JSON.stringify({ kind: 'daily', time: '09:00', days: ['mon', 'fri'] }));
+    ).run(JSON.stringify({ kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] }));
     db.prepare(
       `INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('m1', 'alice', 'user', 'Build a tasks widget', '2026-12-01T11:00:00.000Z', 'builder'),
          ('m2', 'alice', 'agent', 'Built it', '2026-12-01T11:01:00.000Z', 'builder'), ('m3', 'bob', 'user', 'Bob private', '2026-12-01T11:02:00.000Z', 'builder')`,
@@ -328,6 +328,18 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
       expect(r.err).toMatch(/routines\.0\.schedule.*minutes must be at least 15/);
     }
     expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], internet: 'everything' }] })).toThrow(/internet/);
+  });
+
+  it('an archive from before a daily routine had a list of times comes back with one, in its schedule and in what it was allowed', async () => {
+    const { dir } = await aliceOnA();
+    const archive = JSON.parse(admin(dir, ['export-account', 'alice']).out) as HubAccountArchive & { routines: Record<string, unknown>[] };
+    const old = { kind: 'daily', time: '09:00', days: ['mon', 'fri'] };
+    const routine = { ...archive.routines[0], schedule: JSON.stringify(old), allowed: JSON.stringify({ title: 'Morning briefing', schedule: old }) };
+    const read = validateAccountArchive({ ...archive, routines: [routine] }).routines[0]!;
+    expect(read.schedule).toEqual({ kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] });
+    expect(JSON.parse(read.allowed!)).toEqual({ title: 'Morning briefing', schedule: { kind: 'daily', days: ['mon', 'fri'], times: ['09:00'] } });
+    // A schedule that is neither shape is still refused.
+    expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], schedule: JSON.stringify({ kind: 'daily' }) }] })).toThrow(/schedule/);
   });
 
   it('hostile hub.json: unknown fields, versions, duplicates, a list member that is no handle, a token without the archive saying so', async () => {

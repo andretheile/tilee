@@ -39,7 +39,7 @@ const tick = () => server().routines.tick();
 const list = async (as = 'alice') => (await world.api<RoutinesResponse>('GET', '/api/routines', { as })).body;
 const create = (body: Record<string, unknown>, init: { as?: string; token?: string } = { as: 'alice' }) =>
   world.api<Routine>('POST', '/api/routines', { ...init, body });
-const morning = { title: 'Morning', prompt: 'Look at my calendar and put what matters into Now.', schedule: { kind: 'daily', time: '07:00' }, quiet: false };
+const morning = { title: 'Morning', prompt: 'Look at my calendar and put what matters into Now.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false };
 const setZone = (timezone: string, as = 'alice') => world.api<MeResponse>('PUT', '/api/me', { as, body: { timezone } });
 const chat = async (as = 'alice') => (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as })).body;
 const runs = (stream: EventStream) =>
@@ -58,13 +58,13 @@ describe('the API', () => {
   it('creates, lists, changes and deletes routines', async () => {
     const page = await world.shell('alice');
     expect(await list()).toEqual({ routines: [], runsToday: 0, dailyLimit: DAILY_LIMIT, timezone: 'UTC' });
-    const res = await create({ ...morning, schedule: { kind: 'daily', time: '07:00', days: ['fri', 'mon', 'mon', 'wed'] }, quiet: true });
+    const res = await create({ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: ['fri', 'mon', 'mon', 'wed'] }, quiet: true });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       id: expect.stringMatching(/^r_[A-Za-z0-9_-]+$/),
       title: 'Morning',
       prompt: morning.prompt,
-      schedule: { kind: 'daily', time: '07:00', days: ['mon', 'wed', 'fri'] },
+      schedule: { kind: 'daily', times: ['07:00'], days: ['mon', 'wed', 'fri'] },
       enabled: true,
       quiet: true,
       // UTC until the user sets a time zone: today at 07:00 UTC, a Wednesday.
@@ -125,10 +125,15 @@ describe('the API', () => {
       [{ ...morning, prompt: 'x'.repeat(4001) }, /at most 4,000/],
       [{ ...morning, schedule: { kind: 'every', minutes: 14 } }, /at least 15/],
       [{ ...morning, schedule: { kind: 'every', minutes: 30.5 } }, /whole number/],
-      [{ ...morning, schedule: { kind: 'daily', time: '7:00' } }, /HH:MM/],
-      [{ ...morning, schedule: { kind: 'daily', time: '24:00' } }, /HH:MM/],
-      [{ ...morning, schedule: { kind: 'daily', time: '07:00', days: [] } }, /at least one day/],
-      [{ ...morning, schedule: { kind: 'daily', time: '07:00', days: ['monday'] } }, /days are/],
+      [{ ...morning, schedule: { kind: 'daily', times: ['7:00'] } }, /HH:MM/],
+      [{ ...morning, schedule: { kind: 'daily', times: ['24:00'] } }, /HH:MM/],
+      [{ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: [] } }, /at least one day/],
+      [{ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: ['monday'] } }, /days are/],
+      [{ ...morning, schedule: { kind: 'daily', times: [] } }, /at least one time/],
+      [{ ...morning, schedule: { kind: 'daily', times: Array.from({ length: 13 }, (_, i) => `${String(i + 6).padStart(2, '0')}:00`) } }, /at most 12 times/],
+      [{ ...morning, schedule: { kind: 'daily', times: '07:00' } }, /list of HH:MM/],
+      // The shape from before one routine had several times is no schedule.
+      [{ ...morning, schedule: { kind: 'daily', time: '07:00' } }, /times must be a list/],
       [{ ...morning, schedule: { kind: 'hourly' } }, /schedule is/],
       [{ ...morning, quiet: 'yes' }, /quiet must be true or false/],
       [{ title: 'No prompt', schedule: morning.schedule }, /prompt is required/],
@@ -155,7 +160,7 @@ describe('the API', () => {
       expect((await world.api(method, path, { as: 'bob', body: method === 'PATCH' ? { title: 'Stolen' } : undefined })).status).toBe(404);
     }
     // The workspace token manages routines (bin/board routine), as proposals ...
-    const fromAgent = await create({ title: 'Evening', prompt: 'Sum up the day.', schedule: { kind: 'daily', time: '20:00' } }, { token: 'alice' });
+    const fromAgent = await create({ title: 'Evening', prompt: 'Sum up the day.', schedule: { kind: 'daily', times: ['20:00'] } }, { token: 'alice' });
     expect(fromAgent.status).toBe(201);
     expect(fromAgent.body).toMatchObject({ approved: false, nextRun: null });
     expect((await world.api('PATCH', `/api/routines/${fromAgent.body.id}`, { token: 'alice', body: { quiet: true } })).status).toBe(200);
@@ -203,7 +208,7 @@ describe('the scheduler', () => {
 
   it('starts an assistant run when a routine is due, with the routine’s prompt', async () => {
     const stream = await online();
-    const routine = (await create({ ...morning, schedule: { kind: 'daily', time: '07:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'] } })).body;
+    const routine = (await create({ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] } })).body;
     clock = Date.parse('2026-11-25T05:59:59Z');
     tick();
     expect(runs(stream)).toHaveLength(0);
@@ -264,18 +269,18 @@ describe('the scheduler', () => {
   it('keeps the wall-clock time across changes of daylight-saving time', async () => {
     await online();
     const seven = (await create(morning)).body;
-    const night = (await create({ ...morning, title: 'Night', schedule: { kind: 'daily', time: '02:30' } })).body;
+    const night = (await create({ ...morning, title: 'Night', schedule: { kind: 'daily', times: ['02:30'] } })).body;
     const next = async (id: string) => (await list()).routines.find((r) => r.id === id)!.nextRun;
     // Saturday 27 March 2027, before the clocks go forward on Sunday.
     clock = Date.parse('2027-03-27T12:00:00Z');
     await world.api('PATCH', `/api/routines/${seven.id}`, { as: 'alice', body: { schedule: morning.schedule } });
-    await world.api('PATCH', `/api/routines/${night.id}`, { as: 'alice', body: { schedule: { kind: 'daily', time: '02:30' } } });
+    await world.api('PATCH', `/api/routines/${night.id}`, { as: 'alice', body: { schedule: { kind: 'daily', times: ['02:30'] } } });
     expect(await next(seven.id)).toBe('2027-03-28T05:00:00.000Z'); // 07:00 CEST
     expect(await next(night.id)).toBe('2027-03-28T01:30:00.000Z'); // 02:30 does not exist: 03:30 CEST
     // Through the autumn night when 02:30 comes twice: it runs once.
     clock = Date.parse('2027-10-30T12:00:00Z');
     await world.api('PATCH', `/api/routines/${seven.id}`, { as: 'alice', body: { enabled: false } });
-    await world.api('PATCH', `/api/routines/${night.id}`, { as: 'alice', body: { schedule: { kind: 'daily', time: '02:30' } } });
+    await world.api('PATCH', `/api/routines/${night.id}`, { as: 'alice', body: { schedule: { kind: 'daily', times: ['02:30'] } } });
     expect(await next(night.id)).toBe('2027-10-31T00:30:00.000Z');
     const stream = runner!;
     const nightRuns = () => runs(stream).filter((r) => r.prompt.includes('"Night"'));
@@ -288,6 +293,50 @@ describe('the scheduler', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(nightRuns()).toHaveLength(1);
     expect(await next(night.id)).toBe('2027-11-01T01:30:00.000Z');
+  });
+
+  it('runs a routine of several times at each of them, every day or on its days, and says the times in order', async () => {
+    const stream = await online();
+    const made = await create({ ...morning, title: 'Today', schedule: { kind: 'daily', times: ['19:00', '07:00', '15:00', '11:00', '07:00'], days: ['wed', 'thu'] } });
+    expect(made.status).toBe(201);
+    const routine = made.body;
+    // Each time once, in order.
+    expect(routine.schedule).toEqual({ kind: 'daily', times: ['07:00', '11:00', '15:00', '19:00'], days: ['wed', 'thu'] });
+    // Wednesday 06:00 in Berlin: 07:00 is next.
+    expect(routine.nextRun).toBe('2026-11-25T06:00:00.000Z');
+    const expected = ['2026-11-25T10:00:00.000Z', '2026-11-25T14:00:00.000Z', '2026-11-25T18:00:00.000Z', '2026-11-26T06:00:00.000Z'];
+    for (const [i, next] of expected.entries()) {
+      clock = Date.parse((i === 0 ? routine.nextRun : expected[i - 1])!) + 5000;
+      tick();
+      await waitFor(() => (runs(stream).length === i + 1 ? true : undefined));
+      expect((await list()).routines[0]?.nextRun).toBe(next);
+      await end(runs(stream)[i]!.run, 'NOTHING');
+    }
+    // Each time is a run of its own, counted toward the daily limit.
+    expect((await list()).runsToday).toBe(4);
+    // After Thursday's last time, the next Wednesday's first.
+    clock = Date.parse('2026-11-26T18:00:05Z');
+    await world.api('PATCH', `/api/routines/${routine.id}`, { as: 'alice', body: { schedule: routine.schedule } });
+    expect((await list()).routines[0]?.nextRun).toBe('2026-12-02T06:00:00.000Z');
+  });
+
+  it('skips a time that comes while the routine\'s own run from the time before is still going, and runs at the next one', async () => {
+    const stream = await online();
+    const routine = (await create({ ...morning, schedule: { kind: 'daily', times: ['07:00', '07:15'] } })).body;
+    clock = Date.parse('2026-11-25T06:00:05Z');
+    tick();
+    await waitFor(() => (runs(stream).length === 1 ? true : undefined));
+    // 07:15 comes while the 07:00 run is still going: skipped as busy at once, not queued.
+    clock = Date.parse('2026-11-25T06:15:05Z');
+    tick();
+    const state = (await list()).routines[0]!;
+    expect(state.lastRun).toMatchObject({ ok: false, run: null, skipped: 'busy' });
+    expect(state.waitingSince).toBeNull();
+    expect(state.nextRun).toBe('2026-11-26T06:00:00.000Z');
+    await end(runs(stream)[0]!.run, 'NOTHING');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(runs(stream)).toHaveLength(1);
+    expect(state.id).toBe(routine.id);
   });
 
   it('runs every n minutes, keeping its rhythm', async () => {
@@ -309,7 +358,7 @@ describe('the scheduler', () => {
   it('skips, not queues, when the workspace is offline or no agent can run it; one that finds a routine run going waits for its turn', async () => {
     const page = await world.shell('alice');
     const a = (await create({ ...morning, title: 'A' })).body;
-    const b = (await create({ ...morning, title: 'B', schedule: { kind: 'daily', time: '07:00' } })).body;
+    const b = (await create({ ...morning, title: 'B', schedule: { kind: 'daily', times: ['07:00'] } })).body;
     clock = Date.parse('2026-11-25T06:00:01Z');
     tick();
     let state = (await list()).routines;

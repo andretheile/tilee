@@ -171,7 +171,7 @@ test('while paused, routines are skipped and the panel says why; "Sign out now" 
   expect(await apiCall(page, server, 'PUT', '/api/agents/active', { agent: 'claude' })).toBe(200);
   const created = await page.request.post('/api/routines', {
     headers: { origin: server.url },
-    data: { title: 'Morning', prompt: 'Look at the weather', schedule: { kind: 'daily', time: '07:00' } },
+    data: { title: 'Morning', prompt: 'Look at the weather', schedule: { kind: 'daily', times: ['07:00'] } },
   });
   const routine = (await created.json()) as { id: string };
   expect(await apiCall(page, server, 'POST', '/api/agents/claude/pause', { hours: null })).toBe(200);

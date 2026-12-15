@@ -1,6 +1,6 @@
 # A routine that its widget starts (hosted boards)
 
-A routine that keeps a widget current (`--widget`) runs by its schedule. It can also run when that widget's refresh script or job notices something the user wants to hear about: a run was recorded, a parcel arrived, a meter passed a mark. Use it only for what needs the assistant (judgement, a message to the user); what a script can work out by itself, it stores with `bin/board data set`, which costs no model usage.
+A routine that keeps a widget current (`--widget`) runs by its schedule (its `--daily` times, one or several, or `--every`). It can also run when that widget's refresh script or job notices something the user wants to hear about: a run was recorded, a parcel arrived, a meter passed a mark. Use it only for what needs the assistant (judgement, a message to the user); what a script can work out by itself, it stores with `bin/board data set`, which costs no model usage.
 
 ## Setting it up
 

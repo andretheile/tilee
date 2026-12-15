@@ -129,7 +129,7 @@ describe('the person’s language', () => {
     expect((await world.api('PUT', '/api/me', { as: 'alice', body: { language: 'de' } })).status).toBe(200);
     const ask = (await send('Was steht heute an?', 'assistant')).body;
     expect(await runTrigger(ask.run.id)).toMatchObject({ mode: 'assistant', language: 'de' });
-    const created = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morgens', prompt: 'Schau nach.', schedule: { kind: 'daily', time: '07:00' } } });
+    const created = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morgens', prompt: 'Schau nach.', schedule: { kind: 'daily', times: ['07:00'] } } });
     const started = await world.api('POST', `/api/routines/${created.body.id}/run`, { as: 'alice' });
     expect(started.status, JSON.stringify(started.body)).toBe(202);
     expect(await runTrigger(started.body.run.id)).toMatchObject({ origin: 'routine', language: 'de' });

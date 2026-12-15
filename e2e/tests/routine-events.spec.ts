@@ -21,7 +21,7 @@ test('a widget’s script starts its routine once the person agreed, and the rou
       if (run.mode === 'builder') {
         // The builder proposes the routine and asks that its widget may start it: `bin/board routine
         // add --widget echo --on-event`, with the builder run's own token.
-        const routine = { title: 'Echo keeper', prompt: 'Tell me what is new in the echo.', schedule: { kind: 'daily', time: '07:00' }, widget: 'echo', wantsOnEvent: true };
+        const routine = { title: 'Echo keeper', prompt: 'Tell me what is new in the echo.', schedule: { kind: 'daily', times: ['07:00'] }, widget: 'echo', wantsOnEvent: true };
         made = (await r.asAgent(run, 'POST', '/api/routines', routine)).status;
         await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'Echo keeper waits for you.', error: null, commit: null }]);
         return;

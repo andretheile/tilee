@@ -608,7 +608,7 @@ export interface NowEntry {
   at: string;
 }
 
-export type Schedule = { kind: 'every'; minutes: number } | { kind: 'daily'; time: string; days?: string[] };
+export type Schedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: string[] };
 export interface Routine {
   id: string;
   title: string;
@@ -957,8 +957,8 @@ function isSchedule(value: unknown): value is Schedule {
   const s = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
   if (!s) return false;
   if (s.kind === 'every') return Object.keys(s).every((k) => k === 'kind' || k === 'minutes') && Number.isInteger(s.minutes) && (s.minutes as number) >= 15 && (s.minutes as number) <= 10_080;
-  if (s.kind !== 'daily' || !Object.keys(s).every((k) => ['kind', 'time', 'days'].includes(k))) return false;
-  if (typeof s.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time)) return false;
+  if (s.kind !== 'daily' || !Object.keys(s).every((k) => ['kind', 'times', 'days'].includes(k))) return false;
+  if (!Array.isArray(s.times) || s.times.length < 1 || s.times.length > 12 || !s.times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return false;
   if (s.days === undefined) return true;
   return Array.isArray(s.days) && s.days.length > 0 && s.days.every((d) => typeof d === 'string' && DAYS.includes(d)) && new Set(s.days).size === s.days.length;
 }
@@ -3860,7 +3860,7 @@ export class MockHub {
     const needsUser = (what: string) => new ApiError(403, 'approval_needs_user', `only the user ${what}, in the routines panel; a routine an agent makes or changes waits for that`);
     if (b.approved !== undefined) throw needsUser('allows a routine');
     if (!existing || b.enabled !== true) return;
-    const normal = (x: Schedule) => (x.kind === 'every' ? { kind: 'every', minutes: x.minutes } : { kind: 'daily', time: x.time, ...(x.days ? { days: DAYS.filter((d) => x.days!.includes(d)) } : {}) });
+    const normal = (x: Schedule) => (x.kind === 'every' ? { kind: 'every', minutes: x.minutes } : { kind: 'daily', times: [...new Set(x.times)].sort(), ...(x.days ? { days: DAYS.filter((d) => x.days!.includes(d)) } : {}) });
     const changesWhat = (typeof b.prompt === 'string' && b.prompt !== existing.prompt) ||
       (isSchedule(b.schedule) && JSON.stringify(normal(b.schedule)) !== JSON.stringify(existing.schedule));
     if (changesWhat || existing.approved === false) throw needsUser('switches on a routine it has not allowed yet');
@@ -3899,10 +3899,10 @@ export class MockHub {
     const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
     const title = pick('title', isText(60), '"title" is 1 to 60 characters', existing?.title).trim();
     const prompt = pick('prompt', isText(4000), '"prompt" is 1 to 4,000 characters', existing?.prompt);
-    const schedule = pick('schedule', isSchedule, '"schedule" is { "kind": "every", "minutes": 15 or more } or { "kind": "daily", "time": "HH:MM", "days": [...] }', existing?.schedule);
+    const schedule = pick('schedule', isSchedule, '"schedule" is { "kind": "every", "minutes": 15 or more } or { "kind": "daily", "times": ["HH:MM", ...], "days": [...] }', existing?.schedule);
     const enabled = pick('enabled', isBool, '"enabled" is true or false', existing?.enabled ?? true);
     const quiet = pick('quiet', isBool, '"quiet" is true or false', existing?.quiet ?? true);
-    const normal: Schedule = schedule.kind === 'every' ? { kind: 'every', minutes: schedule.minutes } : { kind: 'daily', time: schedule.time, ...(schedule.days ? { days: DAYS.filter((d) => schedule.days!.includes(d)) } : {}) };
+    const normal: Schedule = schedule.kind === 'every' ? { kind: 'every', minutes: schedule.minutes } : { kind: 'daily', times: [...new Set(schedule.times)].sort(), ...(schedule.days ? { days: DAYS.filter((d) => schedule.days!.includes(d)) } : {}) };
     const id = existing?.id ?? `rt_${randomBytes(6).toString('base64url')}`;
     const ownWidget = (v: unknown, what: string): string => {
       if (typeof v !== 'string' || !WIDGET_NAME.test(v)) throw new ApiError(400, 'invalid_routine', `${what} must be a widget name of this board`);
@@ -3954,14 +3954,21 @@ export class MockHub {
     const s = routine.schedule;
     if (s.kind === 'every') return new Date(from + s.minutes * 60_000).toISOString();
     const zone = this.zoneOf(user);
-    const [hh = 0, mm = 0] = s.time.split(':').map(Number);
-    for (let day = 0; day <= 8; day++) {
-      const local = zoneParts(from + day * 86_400_000, zone);
-      if (s.days && !s.days.includes(local.weekday)) continue;
-      const at = zonedToUtc(local.y, local.m, local.d, hh, mm, zone);
-      if (at > from) return new Date(at).toISOString();
+    // The earliest of its times still to come.
+    let next = Infinity;
+    for (const time of s.times) {
+      const [hh = 0, mm = 0] = time.split(':').map(Number);
+      for (let day = 0; day <= 8; day++) {
+        const local = zoneParts(from + day * 86_400_000, zone);
+        if (s.days && !s.days.includes(local.weekday)) continue;
+        const at = zonedToUtc(local.y, local.m, local.d, hh, mm, zone);
+        if (at > from) {
+          next = Math.min(next, at);
+          break;
+        }
+      }
     }
-    return null;
+    return Number.isFinite(next) ? new Date(next).toISOString() : null;
   }
 
   /** Starts every enabled routine that is due. The hub's own schedule; tests may call it. */

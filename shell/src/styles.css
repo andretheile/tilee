@@ -5924,6 +5924,20 @@ a.menu-item {
   font-variant-numeric: tabular-nums;
 }
 
+.routine-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.routine-time-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .routine-minutes {
   width: 90px;
 }

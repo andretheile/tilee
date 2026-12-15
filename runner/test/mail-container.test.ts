@@ -170,7 +170,7 @@ describe.skipIf(!ON)('mail in real containers: the helper as imap, behind its pa
       'node bin/board mail read 4711-13 2>&1 | grep -c SECRET-ATTACHMENT-CONTENT | sed "s/^/attachment=/"',
       '',
     ].join('\n'));
-    const routine = await hub('POST', '/api/routines', { title: 'Mail', prompt: 'Look at the mail [fake:run mail.sh]', schedule: { kind: 'daily', time: '07:00' } }, cookie);
+    const routine = await hub('POST', '/api/routines', { title: 'Mail', prompt: 'Look at the mail [fake:run mail.sh]', schedule: { kind: 'daily', times: ['07:00'] } }, cookie);
     const started = await hub('POST', `/api/routines/${routine.id}/run`, undefined, cookie);
     const text = await runEnd(started.run.id);
     expect(text).toContain('This run may read it');

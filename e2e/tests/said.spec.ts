@@ -247,7 +247,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
         id: 'r_skipped1',
         title: 'Morgens',
         prompt: 'Schau nach dem Wetter.',
-        schedule: { kind: 'daily', time: '07:00' },
+        schedule: { kind: 'daily', times: ['07:00'] },
         enabled: true,
         quiet: false,
         nextRun: new Date(Date.now() + 3_600_000).toISOString(),

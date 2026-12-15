@@ -343,7 +343,7 @@ describe('without topics', () => {
     await paired(92001);
     await open('todo', '*Shop*_list');
     expect((await world.api('PATCH', '/api/channels/telegram', { as: 'alice', body: { assistant: true } })).status).toBe(200);
-    const routine = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Check the list.', schedule: { kind: 'daily', time: '07:00' }, tell: ['telegram'], widget: 'todo' } });
+    const routine = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Check the list.', schedule: { kind: 'daily', times: ['07:00'] }, tell: ['telegram'], widget: 'todo' } });
     expect(routine.status).toBe(201);
     const started = await world.api<{ run: { id: string; conversation: string } }>('POST', `/api/routines/${routine.body.id}/run`, { as: 'alice' });
     expect(started.body.run.conversation).toBe('assistant:todo');
