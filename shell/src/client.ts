@@ -420,6 +420,11 @@ export interface ClientState {
   /** Server mode: the person who signed in has no password and confirms through a sign-in instead (`noPassword` of /api/me). */
   noPassword: boolean;
   /**
+   * Server mode: an administrator switched the builder off for the person who signed in (`noBuilder`
+   * of /api/me): no Builder tab, and nothing that only leads to the builder. Follows the `builder` event.
+   */
+  noBuilder: boolean;
+  /**
    * After a sign-in with the password, the person's passkeys that no longer sign in here, for the
    * notice that says why; null when there are none, or once it is closed.
    */
@@ -1128,6 +1133,7 @@ function firstState(): ClientState {
     passkeys: null,
     identities: null,
     noPassword: false,
+    noBuilder: false,
     passkeyNotice: null,
     libraryStamp: 0,
     offersStamp: null,
@@ -1421,6 +1427,8 @@ export class BoardClient implements DataSource {
     // The first visit and the workspace; for administrators, new accounts and the accounts.
     on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
     on('invitations', () => this.#reloadAdmin());
+    // An administrator switched the builder of the person signed in off or on.
+    on('builder', () => void this.#builderChanged());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
     on('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
@@ -1534,8 +1542,9 @@ export class BoardClient implements DataSource {
 
   async #loadMe(): Promise<void> {
     try {
-      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms, noPassword } = await send<MeResponse>('GET', '/api/me');
+      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms, noPassword, noBuilder } = await send<MeResponse>('GET', '/api/me');
       this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
+      this.#setNoBuilder(noBuilder === true);
       // Whether mail is set up, for the account menu's address; the sign-ins through other services
       // where the server offers them, or where the account has nothing else to confirm with.
       void this.signinOptions().then(
@@ -1554,6 +1563,27 @@ export class BoardClient implements DataSource {
       if (timezone === null && guess) void this.setTimezone(guess).catch(() => {});
     } catch {
       // The menu shows the handle until this works.
+    }
+  }
+
+  /**
+   * Whether the person has the builder, as /api/me says now. Off: the chat shows the assistant. On
+   * again: the builder's conversation, where the panel had loaded the chats, is read again.
+   */
+  #setNoBuilder(noBuilder: boolean): void {
+    const was = this.#state.noBuilder;
+    if (was === noBuilder) return;
+    this.#set({ noBuilder, ...(noBuilder && this.#state.chatTab === 'builder' ? { chatTab: DEFAULT_CONVERSATION } : {}) });
+    if (!noBuilder && this.#state.chats.assistant) void this.loadChat('builder');
+  }
+
+  /** The `builder` event: an administrator switched the person's builder off or on. */
+  async #builderChanged(): Promise<void> {
+    try {
+      const { noBuilder } = await send<MeResponse>('GET', '/api/me');
+      this.#setNoBuilder(noBuilder === true);
+    } catch {
+      // The next load of the page says it.
     }
   }
 
@@ -1608,7 +1638,7 @@ export class BoardClient implements DataSource {
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, noBuilder: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
     await this.refreshBoard();
     void this.#loadMe();
   }
@@ -2704,7 +2734,7 @@ export class BoardClient implements DataSource {
    * the tiles; the browser keeps a hash of the account's id for it.
    */
   takeFirstChat(narrow = false): boolean {
-    if (this.#firstChatTaken || !this.#state.onboarding?.first) return false;
+    if (this.#firstChatTaken || !this.#state.onboarding?.first || this.#state.noBuilder) return false;
     const mark = accountMark(this.#state.board?.user ?? this.#state.me?.id ?? '');
     if (narrow && firstChatMarks().includes(mark)) return false;
     this.#firstChatTaken = true;
@@ -2733,6 +2763,11 @@ export class BoardClient implements DataSource {
     return made;
   }
 
+  /** Whether persons who join from now on start with the builder. */
+  async setNewAccountsBuilder(builder: boolean): Promise<void> {
+    this.#set({ newAccounts: await this.#call<NewAccountsResponse>('PUT', '/api/admin/new-accounts', { builder }) });
+  }
+
   async withdrawInvitation(id: string): Promise<void> {
     await this.#call('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`);
     await this.loadNewAccounts();
@@ -2750,6 +2785,11 @@ export class BoardClient implements DataSource {
   async retryWorkspace(handle: string): Promise<void> {
     await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
     if (this.#state.adminAccounts) await this.loadAdminAccounts();
+  }
+
+  /** Switches a person's builder on or off; the answer is the list again. */
+  async setAccountBuilder(handle: string, on: boolean): Promise<void> {
+    this.#set({ adminAccounts: await this.#call<AdminAccountsResponse>('PUT', `/api/admin/accounts/${encodeURIComponent(handle)}/builder`, { on }) });
   }
 
   /** An administrator removed the workspace of a deleted account on the server. */

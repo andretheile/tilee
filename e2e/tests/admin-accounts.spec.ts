@@ -1,7 +1,8 @@
 // Settings, Accounts, end to end: an administrator finds the entry by the settings' search, sees every
 // account with its e-mail address, filters a long list, and deletes a person with the page account
 // only that person managed, as the admin command does, after its refusal without the page account;
-// the administrator's own row and another person's settings have no such thing. And the entry on a
+// the administrator's own row and another person's settings have no such thing; the switch "Builder"
+// in a person's row, off and on again. And the entry on a
 // phone, where nothing sticks out of the window.
 
 import path from 'node:path';
@@ -58,6 +59,17 @@ function setAddress(hub: ServerHub, handle: string, address: string): void {
   }
 }
 
+/** Whether the hub has switched the person's builder off. */
+function builderOff(hub: ServerHub, handle: string): boolean {
+  const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    return (db.prepare('SELECT builder_off_at FROM users WHERE id = ?').get(handle) as { builder_off_at: string | null }).builder_off_at !== null;
+  } finally {
+    db.close();
+  }
+}
+
 async function openAccounts(page: Page) {
   await page.goto('/');
   await openSetting(page, 'Accounts', { exact: true });
@@ -95,6 +107,18 @@ test('an administrator finds every account with its address, filters them, and d
     const own = list.locator('.account-row[data-handle="chief"]');
     await expect(own.locator('.account-chips .inv-chip')).toHaveText(['You', 'Administrator']);
     await expect(own.getByRole('button')).toHaveCount(0);
+
+    // The switch "Builder": in every person's row, the administrator's own too; a page account has none.
+    await expect(dialog.getByText('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')).toBeVisible();
+    await expect(own.getByRole('switch', { name: 'Builder for @chief' })).toBeChecked();
+    await expect(list.locator('.account-row[data-handle="annaclub"]').getByRole('switch')).toHaveCount(0);
+    const benSwitch = list.locator('.account-row[data-handle="ben"]').getByRole('switch', { name: 'Builder for @ben' });
+    await benSwitch.click();
+    await expect(benSwitch).not.toBeChecked();
+    expect(builderOff(world.hub, 'ben')).toBe(true);
+    await benSwitch.click();
+    await expect(benSwitch).toBeChecked();
+    expect(builderOff(world.hub, 'ben')).toBe(false);
 
     // The filter: by a part of a handle, a name or an address.
     const filter = dialog.getByLabel('Find an account');
@@ -140,6 +164,11 @@ test('the Accounts entry on a phone: every row and the deletion fit the window',
   try {
     const dialog = await openAccounts(page);
     const anna = dialog.locator('.account-row[data-handle="anna"]');
+    // The switch "Builder" sits in the folded row, and works with a tap.
+    const builder = anna.getByRole('switch', { name: 'Builder for @anna' });
+    await expect(builder).toBeVisible();
+    await anna.locator('.account-builder').tap();
+    await expect(builder).not.toBeChecked();
     await anna.getByRole('button', { name: 'Delete the account @anna' }).click();
     await expect(anna.getByTestId('account-delete-pages')).toBeVisible();
     const fits = await page.evaluate(() => {

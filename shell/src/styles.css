@@ -11223,6 +11223,16 @@ button.ws-offline:hover {
   display: none;
 }
 
+/* A person's switch "Builder", in the folded row. */
+.account-builder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+  font-size: var(--fs-s);
+}
+
 /* Where making the workspace stands, and "Try again" beside it once it failed. */
 .account-setup {
   display: flex;

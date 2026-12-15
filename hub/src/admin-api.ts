@@ -4,7 +4,8 @@
 // by hand ("Removed") and, where the server has terms of use, who has not accepted them; trying again
 // to make a workspace, and deleting an account as the admin command `delete-account` does. And, on a
 // server with an account at the gallery's host, the tiles proposed for everyone: each one opened,
-// sent, declined and merged.
+// sent, declined and merged. And accounts without the builder: the switch per person, and whether new
+// persons start with it.
 //
 // Every path needs a session (auth.ts: a token gets 403 `token_not_allowed`, as on every session
 // path), and a session whose person is one of ADMINS (invitations.ts), also while it acts for a page
@@ -19,6 +20,7 @@ import { normalizeHandle, type InvitationRecord } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { checkActorPassword } from './account-api.ts';
+import { setBuilder } from './builder-switch.ts';
 import { effectiveMaxAccounts } from './config.ts';
 import { adminDeletionCheck, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, removeCommand } from './deletions.ts';
 import { apiError, readCapped } from './http.ts';
@@ -41,6 +43,19 @@ import { parsedExample } from './library.ts';
 import { PROPOSAL_LIMITS, type ProposalOutcome } from './gallery-proposals.ts';
 
 const NOTE_BODY_MAX = 4096;
+
+/** A body `{ [key]: boolean }` and nothing else: the boolean, or the refusal (400). */
+async function switchBody(c: Context<Env>, key: string): Promise<boolean | Response> {
+  const text = (await readCapped(c.req.raw, NOTE_BODY_MAX)) ?? '';
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return apiError(c, 400, 'invalid_json', 'the body must be JSON');
+  }
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 1 || typeof raw[key] !== 'boolean') return apiError(c, 400, 'invalid_body', `the body is { "${key}": true or false }`);
+  return raw[key];
+}
 
 /** An invitation as the administrators' list shows it. */
 function invitationView(record: InvitationRecord): Invitation {
@@ -70,12 +85,27 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     return next();
   });
 
-  app.get('/api/admin/new-accounts', (c) =>
-    c.json({
-      places: server.accounts.places(config.maxWorkspaces),
-      registration: config.registration,
-      invitations: server.accounts.invitations().map(invitationView),
-    } satisfies NewAccountsResponse),
+  const newAccountsAnswer = (): NewAccountsResponse => ({
+    places: server.accounts.places(config.maxWorkspaces),
+    registration: config.registration,
+    invitations: server.accounts.invitations().map(invitationView),
+    builder: !server.accounts.newAccountsWithoutBuilder(),
+  });
+
+  app.get('/api/admin/new-accounts', (c) => c.json(newAccountsAnswer()));
+
+  // `{ "builder": boolean }`: whether persons who join from now on start with the builder. Existing
+  // accounts keep what they have.
+  app.put(
+    '/api/admin/new-accounts',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      const raw = await switchBody(c, 'builder');
+      if (raw instanceof Response) return raw;
+      server.accounts.setNewAccountsWithoutBuilder(!raw);
+      server.invitations.changed();
+      return c.json(newAccountsAnswer());
+    },
   );
 
   app.post(
@@ -213,6 +243,24 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   app.get('/api/admin/accounts', (c) => c.json(accountsAnswer()));
+
+  // `{ "on": boolean }`: switches a person's builder on or off (builder-switch.ts); no password, it
+  // can be undone. A page account has no switch of its own (409 `not_a_person`).
+  app.put(
+    '/api/admin/accounts/:handle/builder',
+    bodyLimit({ maxSize: NOTE_BODY_MAX, onError: (c) => apiError(c, 413, 'payload_too_large', `the body may have at most ${NOTE_BODY_MAX} bytes`) }),
+    async (c) => {
+      const on = await switchBody(c, 'on');
+      if (on instanceof Response) return on;
+      const handle = normalizeHandle(c.req.param('handle') ?? '');
+      const result = setBuilder(server, ctx.bus, handle, on);
+      if (!result.ok) {
+        if (result.reason === 'not_found') return apiError(c, 404, 'unknown_account', `there is no account "${handle.slice(0, 40)}"`);
+        return apiError(c, 409, 'not_a_person', 'a page account has no builder of its own: what counts is the person who acts for it');
+      }
+      return c.json(accountsAnswer());
+    },
+  );
 
   // An administrator removed the workspace of a deleted account on the server.
   app.delete('/api/admin/workspace-removals/:handle', (c) => {

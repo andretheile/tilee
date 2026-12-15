@@ -212,6 +212,7 @@ interface AdminAccountRow {
   person_seen: string | null;
   page_seen: string | null;
   deleting: number;
+  builder_off_at: string | null;
 }
 
 interface UserListing extends UserRecord {
@@ -758,7 +759,7 @@ export class AccountStore {
   adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (handle: string) => WorkspaceSetup; agentConnected: (handle: string) => boolean }): AdminAccount[] {
     const rows = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at,
+        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, u.builder_off_at,
                 a.display AS address, a.verified_at,
                 inv.n AS invited, inv.made_by, o.user_id IS NOT NULL AS onboarded,
                 pm.managers, ws.last_seen_at AS runner_seen, sl.state AS sleep,
@@ -800,6 +801,7 @@ export class AccountStore {
         lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
         state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
         admin: kind === 'person' && options.admins.includes(r.id),
+        ...(kind === 'person' ? { builder: r.builder_off_at === null } : {}),
       };
     });
   }

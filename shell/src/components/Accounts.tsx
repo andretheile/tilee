@@ -1,7 +1,8 @@
 // Server mode, administrators only, from their own board: the settings' entry "Accounts", under
 // Admin. Every account on the hub, newest first: its name and handle, its e-mail address, person or
 // page account with its managers, how it came, when, its workspace and where making it stands, when
-// it was last seen, and whether it is suspended or being deleted. A filter by text above a long list,
+// it was last seen, whether it is suspended or being deleted, and for a person the switch "Builder"
+// (off: they work with the assistant only; no confirmation, it can be undone). A filter by text above a long list,
 // and the list shown 50 at a time. A workspace that could not be made has "Try again" in its row.
 // "Delete" on a row asks the hub what goes with the account (its page accounts, its workspace, its
 // shared tiles), then the administrator's password and the handle typed again; the hub deletes it as
@@ -157,6 +158,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   const [open, setOpen] = useState<string | null>(() => confirmationFor<DeletionKept>('accounts')?.remember.account ?? null);
   const [done, setDone] = useState<string | null>(null);
   const filterId = useId();
+  const builderHint = useId();
   const now = useNow(60_000);
 
   const load = async () => {
@@ -186,6 +188,9 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
           {t('Accounts')} <span className="settings-value">{t('{n} of {max}', { n: data.accounts.length, max: data.maxAccounts })}</span>
         </h3>
         <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) })}</p>
+        <p className="field-hint" id={builderHint}>
+          {t('With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.')}
+        </p>
         {data.accounts.length > FILTER_FROM && (
           <div className="field">
             <label className="field-label" htmlFor={filterId}>
@@ -228,6 +233,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
                 now={now}
                 open={open === account.handle}
                 client={client}
+                builderHint={builderHint}
                 onRetry={() => client.retryWorkspace(account.handle)}
                 onOpen={() => {
                   setDone(null);
@@ -376,6 +382,7 @@ function AccountRow({
   now,
   open,
   client,
+  builderHint,
   onRetry,
   onOpen,
   onClose,
@@ -386,6 +393,7 @@ function AccountRow({
   now: number;
   open: boolean;
   client: BoardClient;
+  builderHint: string;
   onRetry: () => Promise<void>;
   onOpen: () => void;
   onClose: () => void;
@@ -396,14 +404,26 @@ function AccountRow({
   const chip = setupChip(account);
   const failed = account.workspace.setup?.state === 'failed' && account.state !== 'deleting';
   const [retrying, setRetrying] = useState(false);
-  const [retryError, setRetryError] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const switchBuilder = async (on: boolean) => {
+    setSwitching(true);
+    setRowError(null);
+    try {
+      await client.setAccountBuilder(account.handle, on);
+    } catch (failure) {
+      setRowError(errorSentence(failure));
+    } finally {
+      setSwitching(false);
+    }
+  };
   const retry = async () => {
     setRetrying(true);
-    setRetryError(null);
+    setRowError(null);
     try {
       await onRetry();
     } catch (failure) {
-      setRetryError(actionText(failure));
+      setRowError(actionText(failure));
     } finally {
       setRetrying(false);
     }
@@ -447,6 +467,26 @@ function AccountRow({
           {account.state === 'suspended' && <span className="inv-chip" data-tone="bad">{t('Suspended')}</span>}
           {account.state === 'deleting' && <span className="inv-chip" data-tone="bad">{t('Being deleted')}</span>}
         </span>
+        {account.builder !== undefined && (
+          <label className="account-builder">
+            <span className="switch">
+              {/* Not disabled while it saves, which would take the focus from a keyboard. */}
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label={t('Builder for {handle}', { handle: `@${account.handle}` })}
+                aria-describedby={builderHint}
+                aria-busy={switching || undefined}
+                checked={account.builder}
+                onChange={(event) => {
+                  if (!switching) void switchBuilder(event.target.checked);
+                }}
+              />
+              <span />
+            </span>
+            <span>{t('Builder')}</span>
+          </label>
+        )}
         {chip && (
           <span className="account-setup">
             <span className="inv-chip" data-tone={chip.tone} data-testid="workspace-chip">
@@ -460,9 +500,9 @@ function AccountRow({
             )}
           </span>
         )}
-        {retryError && (
+        {rowError && (
           <span className="form-error" role="alert">
-            {retryError}
+            {rowError}
           </span>
         )}
         {open && <DeletePanel account={account} client={client} onCancel={onClose} onDeleted={onDeleted} />}

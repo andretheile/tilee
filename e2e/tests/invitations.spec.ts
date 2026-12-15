@@ -77,6 +77,9 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
     await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
     await expect(dialog.getByRole('heading', { name: /^Places/ }).locator('.settings-value')).toHaveText('2 of 3 left');
     await expect(dialog.getByText('Only you see this note. It helps you remember whom you sent the link to.')).toBeVisible();
+    // Whether new accounts get the builder: on, until an administrator says otherwise (no-builder.spec.ts switches it).
+    await expect(dialog.getByRole('switch', { name: 'New accounts get the builder' })).toBeChecked();
+    await expect(dialog.getByTestId('new-builder')).toContainText('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.');
 
     // A link for Anna: shown once, with Copy.
     await dialog.getByLabel('Who is it for?').fill('Anna, climbing club');

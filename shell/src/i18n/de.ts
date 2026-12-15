@@ -2287,6 +2287,12 @@ export const de = {
   'Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.':
     'Nur Admins sehen diese Liste und ihre E-Mail-Adressen. Einladungen und ihre Notizen findest du unter {place}.',
   'Find an account': 'Konto suchen',
+  'With the builder off, a person works with the assistant only: nobody makes or changes tiles for them. Their tiles, data and the builder’s conversation stay.':
+    'Ist der Builder aus, arbeitet die Person nur mit dem Assistenten: Niemand baut oder ändert Kacheln für sie. Ihre Kacheln, Daten und die Unterhaltung mit dem Builder bleiben.',
+  'Builder for {handle}': 'Builder für {handle}',
+  'New accounts get the builder': 'Neue Konten bekommen den Builder',
+  'Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.':
+    'Aus: Wer ab jetzt dazukommt, beginnt nur mit dem Assistenten. Bestehende Konten behalten, was sie haben.',
   'Handle, name or e-mail address': 'Benutzername, Name oder E-Mail-Adresse',
   '{handle} is being deleted. The server carries it out now.': '{handle} wird gelöscht. Der Server erledigt das jetzt.',
   'No account matches.': 'Kein Konto passt.',

@@ -1521,6 +1521,8 @@ export interface NewAccountsResponse {
   registration: Registration;
   /** Every open invitation, oldest first, then at most 50 ended ones, newest first. */
   invitations: Invitation[];
+  /** Whether new persons start with the builder (`PUT /api/admin/new-accounts` `{ "builder" }`); existing accounts keep theirs. */
+  builder: boolean;
 }
 
 /** The administrators' list names at most this many persons who have not accepted the terms. */
@@ -1562,6 +1564,11 @@ export interface AdminAccount {
   state: 'active' | 'suspended' | 'deleting';
   /** Named in ADMINS. */
   admin: boolean;
+  /**
+   * A person only: whether the hub starts builder runs for them (false: an administrator switched the
+   * builder off, `PUT /api/admin/accounts/:handle/builder`). A page account has no switch of its own.
+   */
+  builder?: boolean;
 }
 
 /** `GET /api/admin/accounts`: every account on the hub, newest first, and what waits about accounts. */

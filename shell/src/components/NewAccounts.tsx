@@ -1,6 +1,6 @@
 // Server mode, administrators only: the settings' entry New accounts, under Admin. How new accounts
 // come (registration, read only: the server's environment sets it), the places of the server as a
-// bar and one sentence, a new invitation with a note only the administrators see, the link of the
+// bar and one sentence, whether new accounts get the builder (a switch), a new invitation with a note only the administrators see, the link of the
 // invitation just made (shown here once: the hub keeps only a hash of it), the waiting invitations
 // with "Withdraw", the used ones with the account they made, and the ones that ended, folded away.
 // Nothing about the accounts that exist: that is Accounts.tsx. The list follows the `invitations`
@@ -68,6 +68,7 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [builderError, setBuilderError] = useState<string | null>(null);
   const [made, setMade] = useState<NewInvitationResponse | null>(null);
   const noteId = useId();
   const now = useNow(60_000);
@@ -125,6 +126,43 @@ export function NewAccountsSettings({ state, client }: { state: ClientState; cli
         <p className="field-hint" data-testid="places-text">
           {placesText(places)}
         </p>
+      </section>
+
+      <section className="settings-section" data-testid="new-builder">
+        <label className="page-switch">
+          <span className="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t('New accounts get the builder')}
+              aria-describedby={`${noteId}-builder`}
+              aria-busy={busy === 'builder' || undefined}
+              checked={data.builder}
+              onChange={(event) => {
+                const on = event.target.checked;
+                if (busy === 'builder') return;
+                setBusy('builder');
+                setBuilderError(null);
+                client
+                  .setNewAccountsBuilder(on)
+                  .catch((failure: unknown) => setBuilderError(errorText(failure)))
+                  .finally(() => setBusy(null));
+              }}
+            />
+            <span />
+          </span>
+          <span className="page-switch-text">
+            <span className="page-switch-name">{t('New accounts get the builder')}</span>
+            <span className="field-hint" id={`${noteId}-builder`}>
+              {t('Off: everyone who joins from now on starts with the assistant only. Existing accounts keep what they have.')}
+            </span>
+          </span>
+        </label>
+        {builderError && (
+          <p className="form-error" role="alert">
+            {builderError}
+          </p>
+        )}
       </section>
 
       {!closed && (

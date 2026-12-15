@@ -155,6 +155,62 @@ describe('what the list holds', () => {
   });
 });
 
+describe('the builder switch', () => {
+  it('an administrator switches a person off and on: the list and the person\'s /api/me say so, their pages hear it; their own account too; a page account has none', async () => {
+    const w = await adminWorld();
+    await w.person('quentin', 'quentin@example.org');
+    w.session('quentin');
+    expect((await w.api('POST', '/api/page-accounts', { as: 'quentin', body: { handle: 'qclub', name: 'Q club' } })).status).toBe(201);
+
+    const before = (await list(w)).body.accounts;
+    expect(byHandle(before, 'quentin').builder).toBe(true);
+    expect(byHandle(before, 'root').builder).toBe(true);
+    // A page account has no switch of its own.
+    expect(byHandle(before, 'qclub')).not.toHaveProperty('builder');
+
+    const off = await w.api<AdminAccountsResponse>('PUT', '/api/admin/accounts/quentin/builder', { as: 'root', body: { on: false } });
+    expect(off.status).toBe(200);
+    expect(byHandle(off.body.accounts, 'quentin').builder).toBe(false);
+    expect((await w.api('GET', '/api/me', { as: 'quentin' })).body).toMatchObject({ noBuilder: true });
+    expect((await w.api('POST', '/api/chat/messages', { as: 'quentin', body: { text: 'Make me a tile', conversation: 'builder' } })).body.error?.code).toBe('builder_off');
+
+    const on = await w.api<AdminAccountsResponse>('PUT', '/api/admin/accounts/quentin/builder', { as: 'root', body: { on: true } });
+    expect(byHandle(on.body.accounts, 'quentin').builder).toBe(true);
+    expect((await w.api('GET', '/api/me', { as: 'quentin' })).body).not.toHaveProperty('noBuilder');
+
+    // The administrator's own account: no special case.
+    const own = await w.api<AdminAccountsResponse>('PUT', '/api/admin/accounts/root/builder', { as: 'root', body: { on: false } });
+    expect(byHandle(own.body.accounts, 'root').builder).toBe(false);
+    expect((await w.api('GET', '/api/me', { as: 'root' })).body).toMatchObject({ admin: true, noBuilder: true });
+    // Still an administrator: switched on again from the same page.
+    expect(byHandle((await w.api<AdminAccountsResponse>('PUT', '/api/admin/accounts/root/builder', { as: 'root', body: { on: true } })).body.accounts, 'root').builder).toBe(true);
+
+    const page = await w.api('PUT', '/api/admin/accounts/qclub/builder', { as: 'root', body: { on: false } });
+    expect([page.status, page.body.error?.code]).toEqual([409, 'not_a_person']);
+    const unknown = await w.api('PUT', '/api/admin/accounts/nobody/builder', { as: 'root', body: { on: false } });
+    expect([unknown.status, unknown.body.error?.code]).toEqual([404, 'unknown_account']);
+    for (const body of [{}, { on: 'off' }, { on: false, handle: 'x' }, '{ nope']) {
+      expect((await w.api('PUT', '/api/admin/accounts/quentin/builder', { as: 'root', body })).status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('not an administrator: 403 not_admin, and nothing changes; acting for a page account neither', async () => {
+    const w = await adminWorld();
+    await w.person('quentin', 'quentin@example.org');
+    w.session('quentin');
+    const other = await w.api('PUT', '/api/admin/accounts/root/builder', { as: 'quentin', body: { on: false } });
+    expect([other.status, other.body.error?.code]).toEqual([403, 'not_admin']);
+    expect((await w.api('PUT', '/api/admin/accounts/root/builder', { body: { on: false } })).status).toBe(401);
+    expect((await w.api('POST', '/api/page-accounts', { as: 'root', body: { handle: 'rootclub', name: 'Root club' } })).status).toBe(201);
+    expect((await w.api('POST', '/api/session/act-as', { as: 'root', body: { handle: 'rootclub' } })).status).toBe(200);
+    const acting = await w.api('PUT', '/api/admin/accounts/quentin/builder', { as: 'root', body: { on: false } });
+    expect([acting.status, acting.body.error?.code]).toEqual([403, 'not_admin']);
+    const server = w.hub.context.server!;
+    expect(server.accounts.hasBuilder('root')).toBe(true);
+    expect(server.accounts.hasBuilder('quentin')).toBe(true);
+  });
+});
+
 describe('deleting an account from the list', () => {
   const del = (w: MailWorld, handle: string, body: unknown, as = 'root') => w.api('DELETE', `/api/admin/accounts/${handle}`, { as, body });
 
