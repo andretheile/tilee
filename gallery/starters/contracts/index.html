@@ -164,7 +164,9 @@
   // counted from the first end so that month ends do not drift. Where a month lacks the day
   // (30 March minus one month), the earlier date is taken, so the date shown is never too late.
   // The tile only calculates from what was typed in, and says so.
-  const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
+  // Now, above the board, says "Mobile phone: last day to cancel is Fri 11 Dec" from 14 days before
+  // that day, and "… today" on the day (board.setNow), for the dates that come first.
+  const T =/*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const SOON_DAYS = 30;      // marked: a cancel-by date within this many days
   const URGENT_DAYS = 7;     // marked more strongly
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
@@ -369,6 +371,31 @@
     $('list').hidden = rows.length === 0;
     $('empty').hidden = !empty;
     $('empty-text').textContent = board.readOnly ? T.emptyReadOnly : T.emptyText;
+    if (loaded) sayNow(rows, day);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days it is true on: the board shows a line while its window
+  // is open, also on days nobody opens this tile. Plain text of at most 80 characters, at most 30 days ahead.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const WARN_DAYS = 14;   // the line stands from this many days before the last day to cancel
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(rows, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = [];
+    for (const { c, s } of rows) {
+      if (s.state !== 'deadline') continue;
+      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy) });
+      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1) });
+    }
+    board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});
   }
 
   // ------------------------------------------------------------ the form
