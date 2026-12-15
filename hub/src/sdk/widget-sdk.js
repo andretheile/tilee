@@ -997,6 +997,17 @@
         if (!event.defaultPrevented) post({ type: 'board:open' });
       }, 0);
     });
+    // Safari on a phone sends a click only where an element on the way up from the spot listens for
+    // one; a listener on the window does not count, and a pointer cursor alone does not either
+    // (measured on an iPhone: with one on the body the click comes, and the frame takes the focus as
+    // the board asks). So the page's root and its body each get a listener that does nothing.
+    var nothing = function () {};
+    var givePress = function () {
+      listen.call(root, 'click', nothing);
+      if (document.body) listen.call(document.body, 'click', nothing);
+    };
+    if (document.body) givePress();
+    else listen.call(document, 'DOMContentLoaded', givePress);
   }
 
   // The widget tried to load or contact something the sandbox forbids (for example fetch).
