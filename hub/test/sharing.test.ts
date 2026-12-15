@@ -610,7 +610,8 @@ describe('what others share', () => {
     expect(bobs.light.accent).not.toBe(themeTokenSet(validateTheme({ version: 1 }, [])).light.accent);
     expect(html).toContain(`"accent":"${bobs.light.accent}"`);
     expect(html).toContain('"name":"todo"');
-    expect(html).not.toContain('bob');
+    // As a word: the tile base itself names the role "combobox".
+    expect(html).not.toMatch(/\bbob\b/);
     expect(res.headers.get('content-security-policy')).toMatch(/^default-src 'none'/);
     expect(res.headers.get('permissions-policy')).toContain('camera=()');
     expect(res.headers.get('cross-origin-resource-policy')).toBe('same-site');

@@ -172,7 +172,8 @@ describe('what is kept', () => {
     }
     expect(bodies.stats()).toMatchObject({ onLoop: 1, hits: 2, entries: 1 });
     const first = bodies.stats().bytes;
-    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(900)}</p>`);
+    // Longer, and with the tile base (some 43 KB) still under what the loop compresses itself.
+    const next = await upload(`<!doctype html><p>${'the second version, longer. '.repeat(500)}</p>`);
     const res = await hub!.widgetApp.request(next, { headers: { 'accept-encoding': 'br' } });
     expect(decode(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-encoding'))).toContain('the second version');
     const now = bodies.stats();
