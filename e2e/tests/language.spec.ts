@@ -518,6 +518,7 @@ test('the New accounts entry of an administrator in German, at both widths', asy
         await openSetting(page, G('New accounts'));
         const dialog = page.locator('dialog.settings-dialog');
         await expect(dialog).toHaveAccessibleName(G('New accounts'));
+        await expect(dialog.getByTestId('registration')).toContainText(G('By invitation'));
         // Plurals in a sentence of places: one person has a board, one invitation is waiting.
         await expect(dialog).toContainText(G('{n} person has a board|{n} people have a board', { n: 1 }));
         await expect(dialog).toContainText(G('{n} invitation is waiting|{n} invitations are waiting', { n: 1 }));

@@ -80,7 +80,7 @@ describe('the mails about making a workspace, with mail set up', () => {
     expect((await stand.done(job.id, false, 'image_missing', 'board-workspace:latest is not there')).status).toBe(200);
     const [report] = await world.mailsTo('root@example.org');
     expect(report!.subject).toBe('Example: the workspace of @pia could not be made');
-    expect(report!.text).toContain('image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, New accounts, or on the server with provision pia.');
+    expect(report!.text).toContain('image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, Accounts, or on the server with provision pia.');
     // The person gets nothing about the failure: their page says it.
     expect((await world.mailsTo('pia@example.org')).map((m) => m.subject)).toHaveLength(1);
   });

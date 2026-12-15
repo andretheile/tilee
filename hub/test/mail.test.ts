@@ -387,7 +387,7 @@ describe('the notices about making a workspace', () => {
     const [mail] = await world.mailsTo('root@example.org');
     expect(mail!.subject).toBe('Example: the workspace of @pia could not be made');
     expect(mail!.text).toBe(
-      "image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, New accounts, or on the server with provision pia.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
+      "image_missing\n\nboard-workspace:latest is not there\n\nTry again in Settings, Accounts, or on the server with provision pia.\n\nThis address doesn't receive replies. Questions? Ask the person who invited you to Example.\n",
     );
     const log: string[] = [];
     const withoutAdmin = { ...server.mail!, settings: { ...server.mail!.settings, adminMail: null } } as unknown as MailHub;

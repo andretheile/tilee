@@ -1,9 +1,10 @@
-// The administrators' paths: the invitations with the places of the server,
-// making and withdrawing one, and trying again to make a workspace; the workspaces of deleted
-// accounts that wait to be removed by hand, with "Removed"; where the server
-// has terms of use, who has not accepted them; and, on a server with an account at the gallery's
-// host, the tiles proposed for everyone: each one opened, sent, declined and merged; and every
-// account on the hub with its address, and deleting one as the admin command `delete-account` does.
+// The administrators' paths. New accounts: registration and the places of the server, and the
+// invitations, making and withdrawing one. Accounts: every account on the hub with its address and
+// where making its workspace stands, with the workspaces of deleted accounts that wait to be removed
+// by hand ("Removed") and, where the server has terms of use, who has not accepted them; trying again
+// to make a workspace, and deleting an account as the admin command `delete-account` does. And, on a
+// server with an account at the gallery's host, the tiles proposed for everyone: each one opened,
+// sent, declined and merged.
 //
 // Every path needs a session (auth.ts: a token gets 403 `token_not_allowed`, as on every session
 // path), and a session whose person is one of ADMINS (invitations.ts), also while it acts for a page
@@ -29,7 +30,7 @@ import {
   type AdminDeletionPreview,
   type AdminProposalFull,
   type Invitation,
-  type InvitationsResponse,
+  type NewAccountsResponse,
   type NewInvitationResponse,
   type ProposalsResponse,
 } from './shared/types.ts';
@@ -41,9 +42,8 @@ import { PROPOSAL_LIMITS, type ProposalOutcome } from './gallery-proposals.ts';
 
 const NOTE_BODY_MAX = 4096;
 
-/** An invitation as the administrators' list shows it: its account's workspace and AI once used. */
-function invitationView(server: ServerParts, record: InvitationRecord): Invitation {
-  const used = record.state === 'used' && record.account !== null;
+/** An invitation as the administrators' list shows it. */
+function invitationView(record: InvitationRecord): Invitation {
   return {
     id: record.id,
     note: record.note,
@@ -54,8 +54,6 @@ function invitationView(server: ServerParts, record: InvitationRecord): Invitati
     madeBy: record.madeBy,
     handle: record.handle,
     account: record.account,
-    workspace: used ? server.onboarding.workspace(record.account!.id) : null,
-    agentConnected: used ? server.onboarding.agentConnected(record.account!.id) : null,
   };
 }
 
@@ -72,19 +70,13 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     return next();
   });
 
-  const list = (): InvitationsResponse => {
-    const terms = server.texts.terms;
-    return {
+  app.get('/api/admin/new-accounts', (c) =>
+    c.json({
       places: server.accounts.places(config.maxWorkspaces),
       registration: config.registration,
-      invitations: server.accounts.invitations().map((record) => invitationView(server, record)),
-      removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
-      // Who has not accepted the terms the server has now; only where it has them.
-      ...(terms ? { terms: server.accounts.personsWithoutTerms(terms.hash, TERMS_LIST_SHOWN) } : {}),
-    };
-  };
-
-  app.get('/api/admin/invitations', (c) => c.json(list()));
+      invitations: server.accounts.invitations().map(invitationView),
+    } satisfies NewAccountsResponse),
+  );
 
   app.post(
     '/api/admin/invitations',
@@ -116,7 +108,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'no_places_left', `all ${config.maxWorkspaces} places are taken (MAX_WORKSPACES)`);
       }
       server.invitations.changed();
-      const body: NewInvitationResponse = { invitation: invitationView(server, made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
+      const body: NewInvitationResponse = { invitation: invitationView(made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
       return c.json(body, 201);
     },
   );
@@ -128,30 +120,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The mail codes sent for the invitation stop with it.
     server.codes?.endInvitation(result.id);
     server.invitations.changed();
-    return c.json({ invitation: invitationView(server, result) });
-  });
-
-  // An administrator removed the workspace of a deleted account on the server.
-  app.delete('/api/admin/workspace-removals/:handle', (c) => {
-    const handle = normalizeHandle(c.req.param('handle') ?? '');
-    const removed = server.deletions.workspaceRemoved(handle, c.get('actor'));
-    if (removed === 'unknown') return apiError(c, 404, 'unknown_removal', 'no workspace of this handle waits to be removed');
-    if (removed !== 'removed') {
-      // Which machine, when it last reported, and whether its
-      // provisioner counts as connected; when it does not, the admin CLI's command that forgets its report.
-      const connected = (server.provisioning?.connectedTo(removed.listed) ?? false) || reportedRecently(removed.reportedAt, Date.now());
-      return c.json(
-        {
-          error: { code: 'workspace_still_listed', message: `the provisioner of "${removed.listed}" still reports this workspace on its machine; it is removed when its report no longer names it` },
-          machine: removed.listed,
-          reportedAt: removed.reportedAt,
-          connected,
-          command: connected ? null : `forget-inventory ${removed.listed}`,
-        },
-        409,
-      );
-    }
-    return c.json(list());
+    return c.json({ invitation: invitationView(result) });
   });
 
   // --- tiles proposed for everyone ------------------------------------------------------------
@@ -225,13 +194,49 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
   app.use('/api/admin/accounts', ownSession);
   app.use('/api/admin/accounts/*', ownSession);
+  app.use('/api/admin/workspace-removals/*', ownSession);
 
-  app.get('/api/admin/accounts', (c) =>
-    c.json({
-      accounts: server.accounts.adminAccounts({ sleep: Boolean(server.provisioning), admins: config.admins }),
+  const accountsAnswer = (): AdminAccountsResponse => {
+    const terms = server.texts.terms;
+    return {
+      accounts: server.accounts.adminAccounts({
+        sleep: Boolean(server.provisioning),
+        admins: config.admins,
+        setup: (handle) => server.onboarding.workspace(handle),
+        agentConnected: (handle) => server.onboarding.agentConnected(handle),
+      }),
       maxAccounts: effectiveMaxAccounts(config),
-    } satisfies AdminAccountsResponse),
-  );
+      removals: server.accounts.workspaceRemovals().map((removal) => ({ ...removal, command: removeCommand(removal.handle) })),
+      // Who has not accepted the terms the server has now; only where it has them.
+      ...(terms ? { terms: server.accounts.personsWithoutTerms(terms.hash, TERMS_LIST_SHOWN) } : {}),
+    };
+  };
+
+  app.get('/api/admin/accounts', (c) => c.json(accountsAnswer()));
+
+  // An administrator removed the workspace of a deleted account on the server.
+  app.delete('/api/admin/workspace-removals/:handle', (c) => {
+    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const removed = server.deletions.workspaceRemoved(handle, c.get('actor'));
+    if (removed === 'unknown') return apiError(c, 404, 'unknown_removal', 'no workspace of this handle waits to be removed');
+    if (removed !== 'removed') {
+      // Which machine, when it last reported, and whether its
+      // provisioner counts as connected; when it does not, the admin CLI's command that forgets its report.
+      const connected = (server.provisioning?.connectedTo(removed.listed) ?? false) || reportedRecently(removed.reportedAt, Date.now());
+      return c.json(
+        {
+          error: { code: 'workspace_still_listed', message: `the provisioner of "${removed.listed}" still reports this workspace on its machine; it is removed when its report no longer names it` },
+          machine: removed.listed,
+          reportedAt: removed.reportedAt,
+          connected,
+          command: connected ? null : `forget-inventory ${removed.listed}`,
+        },
+        409,
+      );
+    }
+    return c.json(accountsAnswer());
+  });
+
 
   /** What goes with an account, or the admin command's refusal of it. */
   app.get('/api/admin/accounts/:handle/deletion', (c) => {

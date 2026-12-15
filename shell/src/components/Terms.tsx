@@ -6,7 +6,7 @@
 // hub keeps that text or nothing.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { InvitationsResponse, SigninOptions, TermsResponse } from '@tilee/hub/shared';
+import type { AdminAccountsResponse, SigninOptions, TermsResponse } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
 import { CloseIcon, SpinnerIcon } from './icons.tsx';
@@ -180,8 +180,8 @@ export function TermsDialog({ client, onClose }: { client: BoardClient; onClose:
   );
 }
 
-/** For the administrators, in their entry New accounts: who has not accepted the current text; the first ones by handle, and how many in all. */
-export function TermsMissing({ terms }: { terms: NonNullable<InvitationsResponse['terms']> }) {
+/** For the administrators, under their entry Accounts: who has not accepted the current text; the first ones by handle, and how many in all. */
+export function TermsMissing({ terms }: { terms: NonNullable<AdminAccountsResponse['terms']> }) {
   const more = terms.count - terms.people.length;
   return (
     <section className="settings-section" data-testid="terms-missing">

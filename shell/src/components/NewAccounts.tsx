@@ -1,20 +1,18 @@
-// Server mode, administrators only: the settings' entry New accounts, under Admin. The places
-// of the server as a bar and one sentence, a new invitation with a note only the administrators see,
-// the link of the invitation just made (shown here once: the hub keeps only a hash of it), the
-// workspaces of deleted accounts that wait to be removed on the server, with their command and
-// "Removed", the waiting invitations with "Withdraw", the used ones with the
-// account and its workspace, the ones that ended, folded away, and, where the server has terms of
-// use, who has not accepted the current text. The list follows the
-// `invitations` event.
+// Server mode, administrators only: the settings' entry New accounts, under Admin. How new accounts
+// come (registration, read only: the server's environment sets it), the places of the server as a
+// bar and one sentence, a new invitation with a note only the administrators see, the link of the
+// invitation just made (shown here once: the hub keeps only a hash of it), the waiting invitations
+// with "Withdraw", the used ones with the account they made, and the ones that ended, folded away.
+// Nothing about the accounts that exist: that is Accounts.tsx. The list follows the `invitations`
+// event.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { INVITATION_NOTE_MAX, type Invitation, type NewInvitationResponse, type Places, type WorkspaceRemoval } from '@tilee/hub/shared';
+import { INVITATION_NOTE_MAX, type Invitation, type NewInvitationResponse, type Places, type Registration } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
-import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
+import { CheckIcon, CopyIcon, LinkIcon, SpinnerIcon } from './icons.tsx';
 import { initials } from './people.ts';
-import { TermsMissing } from './Terms.tsx';
 
 /** "4 people have a board, 1 invitation is waiting, 3 places are left". */
 function placesText(places: Places): string {
@@ -23,6 +21,18 @@ function placesText(places: Places): string {
     waiting: t('{n} invitation is waiting|{n} invitations are waiting', { n: places.held }),
     left: t('{n} place is left|{n} places are left', { n: places.left }),
   });
+}
+
+/** How new accounts come, by REGISTRATION: its name, and what it means. */
+function registrationText(registration: Registration): { name: string; sentence: string } {
+  switch (registration) {
+    case 'open':
+      return { name: t('Open#registration'), sentence: t('Anyone can make an account here by themselves, and invitations work too.') };
+    case 'invite':
+      return { name: t('By invitation'), sentence: t('Only people with an invitation can make an account.') };
+    case 'closed':
+      return { name: t('Closed#registration'), sentence: t('Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.') };
+  }
 }
 
 /** "4 December". */
@@ -48,30 +58,13 @@ function errorText(error: unknown): string {
         return t('That invitation was used or ran out meanwhile.');
       case 'not_admin':
         return t('Only the administrators of this server can make invitations.');
-      case 'workspace_still_listed':
-        return stillListedText(error.details);
     }
   }
   return errorSentence(error);
 }
 
-/**
- * Which machine still lists the workspace and when it last reported; when its provisioner is not
- * connected, the admin command that forgets that report.
- */
-function stillListedText(details: Record<string, unknown>): string {
-  const machine = typeof details.machine === 'string' ? details.machine : null;
-  if (machine === null) return t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.');
-  const reportedAt = typeof details.reportedAt === 'string' ? details.reportedAt : null;
-  const listed = reportedAt
-    ? t('The provisioner of the machine {machine} still lists this workspace (its last report: {when}). It can be marked removed once its report no longer names it.', { machine, when: fullTime(reportedAt) })
-    : t('The provisioner of the machine {machine} still lists this workspace. It can be marked removed once its report no longer names it.', { machine });
-  if (details.connected !== false || typeof details.command !== 'string') return listed;
-  return `${listed} ${t('That provisioner is not connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.', { command: details.command })}`;
-}
-
-export function InvitationsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
-  const data = state.invitations;
+export function NewAccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
+  const data = state.newAccounts;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,13 +73,14 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
   const now = useNow(60_000);
 
   useEffect(() => {
-    void client.loadInvitations().catch((failure: unknown) => setError(errorText(failure)));
+    void client.loadNewAccounts().catch((failure: unknown) => setError(errorText(failure)));
   }, [client]);
 
   if (!data) {
     return <p className="share-hint settings-body">{error ?? t('Loading…')}</p>;
   }
-  const { places, registration, invitations, removals } = data;
+  const { places, registration, invitations } = data;
+  const how = registrationText(registration);
   const closed = registration === 'closed';
   const full = places.left < 1;
   const waiting = invitations.filter((i) => i.state === 'open');
@@ -113,7 +107,16 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
     });
 
   return (
-    <div className="settings-body invitations">
+    <div className="settings-body new-accounts">
+      <section className="settings-section" data-testid="registration">
+        <h3 className="settings-heading">
+          {t('Registration')} <span className="settings-value">{how.name}</span>
+        </h3>
+        <p className="field-hint" data-testid={closed ? 'invitations-closed' : undefined}>
+          {how.sentence} {t('Set on the server, with REGISTRATION.')}
+        </p>
+      </section>
+
       <section className="settings-section" aria-labelledby={`${noteId}-places`}>
         <h3 className="settings-heading" id={`${noteId}-places`}>
           {t('Places')} <span className="settings-value">{t('{left} of {total} left', { left: places.left, total: places.total })}</span>
@@ -124,13 +127,9 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
         </p>
       </section>
 
-      <section className="settings-section">
-        <h3 className="settings-heading">{t('New invitation')}</h3>
-        {closed ? (
-          <p className="dialog-notice" role="status" data-testid="invitations-closed">
-            {t('Invitations are switched off on this server. People who have a board can still sign in.')}
-          </p>
-        ) : (
+      {!closed && (
+        <section className="settings-section">
+          <h3 className="settings-heading">{t('New invitation')}</h3>
           <form
             className="field"
             onSubmit={(event) => {
@@ -166,26 +165,13 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
               </p>
             )}
           </form>
-        )}
-        {made && <NewLink made={made} />}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-      </section>
-
-      {removals.length > 0 && (
-        <section className="settings-section" data-testid="workspace-removals">
-          <h3 className="settings-heading">{t('Workspaces to remove')}</h3>
-          <p className="field-hint">{t('These accounts were deleted, but no provisioner removed their workspaces. Remove each on the server with its command, then choose Removed.')}{' '}
-            {t('Choose Removed only once its volumes are gone too: an account made later with the same handle would get them.')}</p>
-          <ul className="inv-list" aria-label={t('Workspaces to remove')}>
-            {removals.map((removal) => (
-              <RemovalRow key={removal.handle} removal={removal} busy={busy === `removed:${removal.handle}`} onRemoved={() => run(`removed:${removal.handle}`, () => client.workspaceRemoved(removal.handle))} />
-            ))}
-          </ul>
+          {made && <NewLink made={made} />}
         </section>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
       )}
 
       {waiting.length > 0 && (
@@ -215,7 +201,7 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
           <h3 className="settings-heading">{t('Used')}</h3>
           <ul className="inv-list" aria-label={t('Used invitations')}>
             {used.map((invitation) => (
-              <UsedRow key={invitation.id} invitation={invitation} now={now} busy={busy === `retry:${invitation.id}`} onRetry={(handle) => run(`retry:${invitation.id}`, () => client.retryWorkspace(handle))} />
+              <UsedRow key={invitation.id} invitation={invitation} now={now} />
             ))}
           </ul>
         </section>
@@ -241,9 +227,6 @@ export function InvitationsSettings({ state, client }: { state: ClientState; cli
           </ul>
         </details>
       )}
-
-      {/* Who has not accepted the current terms of use; only where the server has them. */}
-      {data.terms && <TermsMissing terms={data.terms} />}
     </div>
   );
 }
@@ -308,82 +291,6 @@ function NewLink({ made }: { made: NewInvitationResponse }) {
   );
 }
 
-/** Why no provisioner removed the workspace of a deleted account. */
-function removalReason(reason: string): string {
-  if (reason === 'invalid_job') return t("The provisioner's removals are off (PROVISION_REMOVE).");
-  if (reason === 'no_provisioner') return t('No provisioner removed it.');
-  return t('The provisioner could not remove it ({code}).', { code: reason });
-}
-
-/** A workspace of a deleted account that waits for the administrator: its command, and "Removed". */
-function RemovalRow({ removal, busy, onRemoved }: { removal: WorkspaceRemoval; busy: boolean; onRemoved: () => void }) {
-  const [asking, setAsking] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (asking) confirmRef.current?.focus();
-  }, [asking]);
-  return (
-    <li className="inv inv-removal" data-handle={removal.handle}>
-      <span className="inv-mark" aria-hidden="true">
-        <TrashIcon size={14} />
-      </span>
-      <span className="inv-text">
-        <span className="inv-name">
-          <span className="inv-handle">@{removal.handle}</span>
-        </span>
-        <span className="inv-sub">
-          {t('Deleted on {date}. {reason} Its person was told it is removed by {until}.', { date: dayText(removal.deletedAt), reason: removalReason(removal.reason), until: dayText(removal.until) })}
-        </span>
-        <span className="newlink-row">
-          <input className="input newlink-link" readOnly value={removal.command} aria-label={t('The command that removes the workspace of {handle}', { handle: `@${removal.handle}` })} onFocus={(event) => event.target.select()} />
-          <button
-            type="button"
-            className="button button-small"
-            onClick={() => {
-              void navigator.clipboard?.writeText(removal.command).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              );
-            }}
-          >
-            {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
-            {copied ? t('Copied') : t('Copy')}
-          </button>
-        </span>
-        {asking && (
-          <span className="inv-confirm" role="alertdialog" aria-label={t('The workspace of {handle} is removed', { handle: `@${removal.handle}` })}>
-            <span className="inv-confirm-text">{t('Is the workspace of {handle} removed on the server? The entry goes for good.', { handle: `@${removal.handle}` })}</span>
-            <span className="inv-confirm-actions">
-              <button type="button" className="button button-small" onClick={() => setAsking(false)}>
-                {t('Not yet')}
-              </button>
-              <button
-                ref={confirmRef}
-                type="button"
-                className="button button-small button-primary"
-                disabled={busy}
-                onClick={() => {
-                  onRemoved();
-                  setAsking(false);
-                }}
-              >
-                {busy && <SpinnerIcon size={11} />}
-                {t('Removed')}
-              </button>
-            </span>
-          </span>
-        )}
-      </span>
-      {!asking && (
-        <button type="button" className="button button-small" disabled={busy} aria-label={t('The workspace of {handle} is removed', { handle: `@${removal.handle}` })} onClick={() => setAsking(true)}>
-          {t('Removed')}
-        </button>
-      )}
-    </li>
-  );
-}
-
 function WaitingRow({ invitation, now, busy, onWithdraw }: { invitation: Invitation; now: number; busy: boolean; onWithdraw: () => void }) {
   const [asking, setAsking] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -439,29 +346,7 @@ function WaitingRow({ invitation, now, busy, onWithdraw }: { invitation: Invitat
   );
 }
 
-/** What the administrator reads about the workspace of an account an invitation made. */
-function workspaceChip(invitation: Invitation): { tone: 'ok' | 'busy' | 'bad' | 'muted'; text: string } {
-  const handle = invitation.account?.id ?? '';
-  switch (invitation.workspace?.state) {
-    case 'none':
-      // Without a provisioner nothing makes it.
-      return { tone: 'muted', text: t("This workspace isn't made automatically here. Make it on the server: {command}", { command: `scripts/add-workspace ${handle}` }) };
-    case 'queued':
-      return { tone: 'busy', text: t('Waiting to be made…') };
-    case 'making':
-      return { tone: 'busy', text: t('Setting up the workspace…') };
-    case 'starting':
-      return { tone: 'busy', text: t('Starting the workspace…') };
-    case 'ready':
-      return { tone: 'ok', text: invitation.agentConnected ? t('Workspace ready · AI connected') : t('Workspace ready · No AI connected yet') };
-    case 'failed':
-      return { tone: 'bad', text: t("The workspace couldn't be made") };
-    default:
-      return { tone: 'muted', text: '' };
-  }
-}
-
-function UsedRow({ invitation, now, busy, onRetry }: { invitation: Invitation; now: number; busy: boolean; onRetry: (handle: string) => void }) {
+function UsedRow({ invitation, now }: { invitation: Invitation; now: number }) {
   const account = invitation.account;
   if (!account) {
     return (
@@ -476,7 +361,6 @@ function UsedRow({ invitation, now, busy, onRetry }: { invitation: Invitation; n
       </li>
     );
   }
-  const chip = workspaceChip(invitation);
   return (
     <li className="inv" data-state="used" data-account={account.id}>
       <span className="avatar" aria-hidden="true">
@@ -491,18 +375,7 @@ function UsedRow({ invitation, now, busy, onRetry }: { invitation: Invitation; n
           {invitation.note ? `${t('“{note}”', { note: invitation.note })} · ` : ''}
           {invitation.endedAt ? joinedText(invitation.endedAt, now) : ''}
         </span>
-        {chip.text && (
-          <span className="inv-chip" data-tone={chip.tone} data-testid="workspace-chip">
-            {chip.text}
-          </span>
-        )}
       </span>
-      {invitation.workspace?.state === 'failed' && (
-        <button type="button" className="button button-small" disabled={busy} onClick={() => onRetry(account.id)}>
-          {busy && <SpinnerIcon size={11} />}
-          {t('Try again')}
-        </button>
-      )}
     </li>
   );
 }

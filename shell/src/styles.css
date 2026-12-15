@@ -11223,6 +11223,18 @@ button.ws-offline:hover {
   display: none;
 }
 
+/* Where making the workspace stands, and "Try again" beside it once it failed. */
+.account-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.account-setup .button {
+  margin-top: 4px;
+}
+
 .account-delete {
   display: grid;
   gap: 6px;

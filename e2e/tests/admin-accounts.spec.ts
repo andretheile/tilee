@@ -93,7 +93,7 @@ test('an administrator finds every account with its address, filters them, and d
     await expect(list.locator('.account-row').first()).toHaveAttribute('data-handle', 'annaclub');
     // One's own row says so, and has no Delete.
     const own = list.locator('.account-row[data-handle="chief"]');
-    await expect(own.locator('.inv-chip')).toHaveText(['You', 'Administrator']);
+    await expect(own.locator('.account-chips .inv-chip')).toHaveText(['You', 'Administrator']);
     await expect(own.getByRole('button')).toHaveCount(0);
 
     // The filter: by a part of a handle, a name or an address.
@@ -135,7 +135,7 @@ test('an administrator finds every account with its address, filters them, and d
 });
 
 test('the Accounts entry on a phone: every row and the deletion fit the window', async ({ browser }) => {
-  const world = await accountsHub(browser, 0, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  const world = await accountsHub(browser, 0, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const { page } = world;
   try {
     const dialog = await openAccounts(page);

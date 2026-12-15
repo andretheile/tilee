@@ -1488,9 +1488,6 @@ export interface Invitation {
   handle: string | null;
   /** Set once used; null again once that account is deleted. */
   account: AccountUser | null;
-  workspace: WorkspaceSetup | null;
-  /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in. */
-  agentConnected: boolean | null;
 }
 
 /**
@@ -1511,20 +1508,13 @@ export interface WorkspaceRemoval {
   command: string;
 }
 
-/** `GET /api/admin/invitations` */
-export interface InvitationsResponse {
+/** `GET /api/admin/new-accounts`: how new accounts come to the server. */
+export interface NewAccountsResponse {
   places: Places;
+  /** REGISTRATION, as the server's environment sets it; the page only shows it. */
   registration: Registration;
   /** Every open invitation, oldest first, then at most 50 ended ones, newest first. */
   invitations: Invitation[];
-  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
-  removals: WorkspaceRemoval[];
-  /**
-   * There only where the server has terms of use: the persons who have
-   * not accepted the text it has now (`count`), and the first of them by handle (at most
-   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
-   */
-  terms?: { count: number; people: AccountUser[] };
 }
 
 /** The administrators' list names at most this many persons who have not accepted the terms. */
@@ -1556,6 +1546,10 @@ export interface AdminAccount {
     sleep: SleepState | null;
     /** When its runner was last heard from; null: never. */
     runnerSeen: string | null;
+    /** Where making it stands (`failed` is what "Try again" is for); null for a board on the hub, which has no workspace. */
+    setup: WorkspaceSetup | null;
+    /** Whether a guided sign-in of the account ever ended well or its runner reported an agent as signed in; null for a board on the hub. */
+    agentConnected: boolean | null;
   };
   /** When a session of it (for a page account: one acting for it) was last used; null when none is left. */
   lastSeen: string | null;
@@ -1564,11 +1558,19 @@ export interface AdminAccount {
   admin: boolean;
 }
 
-/** `GET /api/admin/accounts`: every account on the hub, newest first. */
+/** `GET /api/admin/accounts`: every account on the hub, newest first, and what waits about accounts. */
 export interface AdminAccountsResponse {
   accounts: AdminAccount[];
   /** MAX_ACCOUNTS. */
   maxAccounts: number;
+  /** The workspaces of deleted accounts that wait to be removed, oldest first. */
+  removals: WorkspaceRemoval[];
+  /**
+   * There only where the server has terms of use: the persons who have
+   * not accepted the text it has now (`count`), and the first of them by handle (at most
+   * TERMS_LIST_SHOWN). Suspended persons, and those being deleted, are not counted.
+   */
+  terms?: { count: number; people: AccountUser[] };
 }
 
 /** `GET /api/admin/accounts/:handle/deletion`: what a deletion of the account takes with it, or why it is refused. */

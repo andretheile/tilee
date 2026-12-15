@@ -2,7 +2,7 @@
 // provisioner on the hub's Unix socket (hub/test/stand-in-provisioner.ts) and the fake runner started
 // with the token a create carried, as scripts/add-workspace starts the real one: /welcome follows the
 // workspace from being set up to ready; a workspace that could not be made says so to the person,
-// the administrator presses "Try again" in New accounts, and both pages follow the new try to the end,
+// the administrator presses "Try again" in the account's row in Accounts, and both pages follow the new try to the end,
 // where the sign-in the person started meanwhile starts by itself.
 
 import fs from 'node:fs';
@@ -145,17 +145,28 @@ test('a workspace that could not be made: the person is told, the administrator 
     await expect(person.getByText("Your workspace couldn't be set up yet, so the sign-in can't start. Your choice is kept.")).toBeVisible();
     await expect(person.getByRole('button', { name: 'Start sign-in' })).toBeDisabled();
 
-    // The administrator: the used invitation, with "Try again".
+    // The administrator: the account's row in Accounts, with "Try again".
     await admin.goto('/');
-    await openSetting(admin, 'New accounts');
-    const dialog = admin.getByRole('dialog', { name: 'New accounts' });
-    const row = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Otto Example' });
+    await openSetting(admin, 'Accounts', { exact: true });
+    const dialog = admin.getByRole('dialog', { name: 'Accounts' });
+    const row = dialog.locator('.account-row[data-handle="otto"]');
     const chip = row.getByTestId('workspace-chip');
     await expect(chip).toHaveText("The workspace couldn't be made");
     expect(await admin.content()).not.toContain('not on this machine');
-    await row.getByRole('button', { name: 'Try again' }).click();
+    // On a phone the row stays folded: the chip and "Try again" wrap under its lines, and nothing sticks out.
+    await admin.setViewportSize({ width: 390, height: 844 });
+    await expect(row.getByRole('button', { name: 'Try again to make the workspace of @otto' })).toBeVisible();
+    const fits = await admin.evaluate(() => {
+      const box = document.querySelector('dialog[open]')!;
+      const wide = [...box.querySelectorAll('*')].filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5);
+      return { scroll: document.documentElement.scrollWidth, width: window.innerWidth, wide: wide.map((el) => el.className) };
+    });
+    expect(fits.scroll).toBeLessThanOrEqual(fits.width);
+    expect(fits.wide).toEqual([]);
+    await admin.setViewportSize({ width: 1280, height: 720 });
+    await row.getByRole('button', { name: 'Try again to make the workspace of @otto' }).click();
     await expect(chip).toHaveText('Waiting to be made…');
-    await expect(row.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(row.getByRole('button', { name: /^Try again/ })).toHaveCount(0);
 
     // A new job, with a new token; the person's page is being set up again, and the sign-in can start.
     const second = await stand.waitForJob((j) => j.handle === 'otto' && j.id !== first.id);
@@ -177,7 +188,8 @@ test('a workspace that could not be made: the person is told, the administrator 
     });
     try {
       await runner.connect();
-      await expect(chip).toHaveText('Workspace ready · No AI connected yet');
+      await expect(chip).toHaveCount(0);
+      await expect(row).toContainText('no AI connected yet');
       // The sign-in the person started meanwhile starts by itself.
       await expect(person.getByLabel('Code to enter')).toHaveText('OTTO-1234');
       expect(runner.received.filter((t) => t.type === 'login-start')).toHaveLength(1);

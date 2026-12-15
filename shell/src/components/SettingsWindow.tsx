@@ -17,7 +17,7 @@ import { AccountSettings } from './DeleteAccount.tsx';
 import { ExportSettings } from './Export.tsx';
 import { BackIcon, CloseIcon, LeaveIcon, SearchIcon } from './icons.tsx';
 import { AccountsSettings } from './Accounts.tsx';
-import { InvitationsSettings } from './Invitations.tsx';
+import { NewAccountsSettings } from './NewAccounts.tsx';
 import { AddressPanel } from './Mail.tsx';
 import { PageAccountsPanel } from './PageAccounts.tsx';
 import { PasskeysSettings } from './Passkeys.tsx';
@@ -401,7 +401,7 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
     case 'people':
       return <PeopleSettings state={state} client={client} />;
     case 'new-accounts':
-      return <InvitationsSettings state={state} client={client} />;
+      return <NewAccountsSettings state={state} client={client} />;
     case 'accounts':
       return <AccountsSettings state={state} client={client} />;
     case 'proposals':

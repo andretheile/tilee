@@ -170,13 +170,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'admin',
     icon: UsersIcon,
     lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
-    words: () => t('admin users people members delete mail address handle#search'),
+    words: () => t('admin users people members delete mail address handle workspace terms#search'),
   },
   // How new accounts come: registration, the places, and invitations.
   'new-accounts': {
     heading: 'admin',
     icon: InviteIcon,
-    lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
+    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.'),
     words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.

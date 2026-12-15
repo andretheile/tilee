@@ -196,13 +196,12 @@ export class OnboardingHub {
 
   /**
    * The account's workspace may be somewhere else now: its runner connected for the first time, or
-   * a job moved on. The account hears it, and the administrators when an invitation made
-   * the account.
+   * a job moved on. The account hears it, and the administrators, whose Accounts show it.
    */
   workspaceChanged(user: string): void {
     if (!this.#options.accounts.user(user)) return;
     this.#publish(user);
-    if (this.#options.accounts.madeByInvitation(user)) this.#options.invitationsChanged();
+    this.#options.invitationsChanged();
   }
 
   #publish(user: string): void {

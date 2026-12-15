@@ -19,7 +19,7 @@ import { de } from '../../shell/src/i18n/de.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { apiCall, createAccount, expect, PASSWORD, signIn, test, uniqueHandle } from '../support/server.ts';
-import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
+import { noticeOf, openNotices } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -304,10 +304,11 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         await signIn(admin, server, 'boss');
         const boss = await admin.newPage();
         await boss.goto('/');
-        await expect(noticeOf(await openNotices(boss), 'admin-terms').locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
-        await boss.keyboard.press('Escape');
-        await openSetting(boss, 'New accounts');
-        const list = boss.getByRole('dialog', { name: 'New accounts' }).getByTestId('terms-missing');
+        const told = noticeOf(await openNotices(boss), 'admin-terms');
+        await expect(told.locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
+        // Its button opens Accounts, where the list is, under every account.
+        await told.getByRole('button', { name: 'Open Accounts' }).click();
+        const list = boss.getByRole('dialog', { name: 'Accounts' }).getByTestId('terms-missing');
         await expect(list.getByRole('heading', { name: 'Terms of use' })).toBeVisible();
         await expect(list.getByText(`@${olga}`)).toBeVisible();
         await expect(list.getByText('@boss')).toHaveCount(0);
