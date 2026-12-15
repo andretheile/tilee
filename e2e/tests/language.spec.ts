@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, chooseInMore, openSetting, openSettings } from '../support/menu.ts';
+import { boardHistory, chooseInMore, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -422,14 +422,8 @@ for (const width of WIDTHS) {
       await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
 
       // Sharing a widget.
-      // Without hover, the tile's bar holds its menu alone, and Share is in it.
-      if (width.touch) {
-        await page.locator('[data-zone="pinned"][data-widget="echo"] .tile-menu-button').click();
-        await page.getByRole('menu', { name: G('More for {title}', { title: 'Echo' }) }).getByRole('menuitem', { name: G('Share') }).click();
-      } else {
-        await page.locator('[data-zone="pinned"][data-widget="echo"]').hover();
-        await page.getByRole('button', { name: G('Share {title}', { title: 'Echo' }) }).click();
-      }
+      // Share is an entry of the tile's menu, on every screen.
+      await (await tileMenuEntry(page.locator('[data-zone="pinned"][data-widget="echo"]'), G('Share'), { exact: true })).click();
       const share = page.getByRole('dialog', { name: G('Share “{title}”', { title: 'Echo' }) });
       await expect(share).toBeVisible();
       await done('share');

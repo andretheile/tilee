@@ -13,7 +13,7 @@ import { EVENT_RUNS_DEFAULT, type Routine } from '../../hub/src/shared/types.ts'
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Said } from '../support/fake-runner.ts';
 import { boardFiles, expect, markPage, isSamePage, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { agentChecks, boardHistory, noticeOf, openNotices, openSetting } from '../support/menu.ts';
+import { agentChecks, boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const catalog: Record<string, string> = de;
@@ -226,7 +226,7 @@ test('the board in German: a refresh that did not run, the problems in the notic
 
   // A refresh the owner asked for that did not run.
   const tile = page.locator(pinned('weather'));
-  await tile.getByRole('button', { name: G('Refresh {title}', { title: 'Weather' }) }).click();
+  await (await tileMenuEntry(tile, G('Run the refresh script now'))).click();
   await expect(tile.locator('.tile-refresh-error')).toHaveText(G('Not started: {reason}', { reason: G('The workspace is restarting; the run did not start.') }));
 
   // The tile of a widget without its document, and the problems in the notices.
