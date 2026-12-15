@@ -62,7 +62,7 @@ import {
   type EmbedHostsResponse,
   type HistoryResponse,
   type InternetSettings,
-  type InvitationsResponse,
+  type NewAccountsResponse,
   type AdminAccountsResponse,
   type AdminDeletionPreview,
   type LinkInfo,
@@ -387,8 +387,10 @@ export interface ClientState {
   welcome: { connected: AgentName | null } | null;
   /** Server mode: the person who signed in is an administrator. */
   admin: boolean;
-  /** Server mode, administrators: the invitations and the places, loaded with the Invitations tab. */
-  invitations: InvitationsResponse | null;
+  /** Server mode, administrators: registration, the places and the invitations, loaded with the entry New accounts. */
+  newAccounts: NewAccountsResponse | null;
+  /** Server mode, administrators from their own board: every account and what waits about them, loaded with the entry Accounts. */
+  adminAccounts: AdminAccountsResponse | null;
   /**
    * A guided sign-in of this agent ended well in this page a moment ago: until the runner reports it
    * as signed in, the chat says it is getting the agent ready.
@@ -1115,7 +1117,8 @@ function firstState(): ClientState {
     onboarding: null,
     welcome: null,
     admin: false,
-    invitations: null,
+    newAccounts: null,
+    adminAccounts: null,
     justSignedIn: null,
     address: null,
     terms: null,
@@ -1415,11 +1418,9 @@ export class BoardClient implements DataSource {
     on('storage', () => {
       if (this.#state.storage) void this.loadStorage();
     });
-    // The first visit and the workspace; the invitations, for administrators.
+    // The first visit and the workspace; for administrators, new accounts and the accounts.
     on<OnboardingResponse>('onboarding', (view) => this.#onboardingEvent(view));
-    on('invitations', () => {
-      if (this.#state.invitations) void this.loadInvitations();
-    });
+    on('invitations', () => this.#reloadAdmin());
     // The library and the gallery: an entry was offered or withdrawn, or one of the account's
     // prepared copies changed.
     on('library', () => this.#set({ libraryStamp: this.#state.libraryStamp + 1 }));
@@ -1452,7 +1453,7 @@ export class BoardClient implements DataSource {
     if (this.#server) void this.loadJobs();
     if (this.#state.storage) void this.loadStorage();
     if (this.#server) void this.loadOnboarding();
-    if (this.#state.invitations) void this.loadInvitations();
+    this.#reloadAdmin();
     this.#loadNoticesSoon();
     // Whatever shows the library loads it again.
     this.#set({ libraryStamp: this.#state.libraryStamp + 1 });
@@ -1607,7 +1608,7 @@ export class BoardClient implements DataSource {
     this.#welcomeDecided = false;
     this.#firstChatTaken = false;
     this.#keptChatText = {};
-    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, invitations: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
+    this.#set({ me: user, auth: 'unknown', view: 'draft', onboarding: null, welcome: null, admin: false, newAccounts: null, adminAccounts: null, justSignedIn: null, terms: null, workspaceMode: null, workspacePairing: null });
     await this.refreshBoard();
     void this.#loadMe();
   }
@@ -1758,10 +1759,6 @@ export class BoardClient implements DataSource {
     await this.loadPageAccounts();
   }
 
-  /** An administrator removed the workspace of a deleted account on the server. */
-  async workspaceRemoved(handle: string): Promise<void> {
-    this.#set({ invitations: await this.#call<InvitationsResponse>('DELETE', `/api/admin/workspace-removals/${encodeURIComponent(handle)}`) });
-  }
 
   // --- self-service workspace pairing ----------------------------------------------------
 
@@ -2716,36 +2713,48 @@ export class BoardClient implements DataSource {
     return true;
   }
 
-  // --- invitations, for administrators ---------------------------------------------------
+  /** What the administrator's entries hold, again, where they were loaded. */
+  #reloadAdmin(): void {
+    if (this.#state.newAccounts) void this.loadNewAccounts().catch(() => {});
+    if (this.#state.adminAccounts) void this.loadAdminAccounts().catch(() => {});
+  }
 
-  async loadInvitations(): Promise<void> {
-    const invitations = await this.#call<InvitationsResponse>('GET', '/api/admin/invitations');
-    this.#set({ invitations });
+  // --- new accounts, for administrators --------------------------------------------------
+
+  async loadNewAccounts(): Promise<void> {
+    const newAccounts = await this.#call<NewAccountsResponse>('GET', '/api/admin/new-accounts');
+    this.#set({ newAccounts });
   }
 
   /** Makes an invitation; its link is in this answer only. */
   async makeInvitation(note: string): Promise<NewInvitationResponse> {
     const made = await this.#call<NewInvitationResponse>('POST', '/api/admin/invitations', { note }, false);
-    void this.loadInvitations().catch(() => {});
+    void this.loadNewAccounts().catch(() => {});
     return made;
   }
 
   async withdrawInvitation(id: string): Promise<void> {
     await this.#call('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`);
-    await this.loadInvitations();
-  }
-
-  /** "Try again" for a workspace that could not be made. */
-  async retryWorkspace(handle: string): Promise<void> {
-    await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
-    await this.loadInvitations();
+    await this.loadNewAccounts();
   }
 
   // --- every account on the hub, for administrators --------------------------------------
 
-  /** Every account, newest first, with its address. */
-  adminAccounts(): Promise<AdminAccountsResponse> {
-    return this.#call<AdminAccountsResponse>('GET', '/api/admin/accounts');
+  /** Every account, newest first, with its address, and the workspaces to remove and the terms. */
+  async loadAdminAccounts(): Promise<void> {
+    const adminAccounts = await this.#call<AdminAccountsResponse>('GET', '/api/admin/accounts');
+    this.#set({ adminAccounts });
+  }
+
+  /** "Try again" for a workspace that could not be made: in the account's row, and in the bell. */
+  async retryWorkspace(handle: string): Promise<void> {
+    await this.#call('POST', `/api/admin/workspaces/${encodeURIComponent(handle)}/retry`, undefined, false);
+    if (this.#state.adminAccounts) await this.loadAdminAccounts();
+  }
+
+  /** An administrator removed the workspace of a deleted account on the server. */
+  async workspaceRemoved(handle: string): Promise<void> {
+    this.#set({ adminAccounts: await this.#call<AdminAccountsResponse>('DELETE', `/api/admin/workspace-removals/${encodeURIComponent(handle)}`) });
   }
 
   /** What a deletion of the account takes with it, or why the hub refuses it. */

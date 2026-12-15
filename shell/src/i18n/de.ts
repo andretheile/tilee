@@ -77,8 +77,8 @@ export const de = {
   Done: 'Fertig',
   Handle: 'Benutzername',
   Internet: 'Internet',
-  Invitations: 'Einladungen',
   Accounts: 'Konten',
+  'New accounts': 'Neue Konten',
   'Keep it': 'Behalten',
   'Loading…': 'Wird geladen …',
   Look: 'Aussehen',
@@ -318,7 +318,7 @@ export const de = {
 
   // --- Shared with me (Sharing.tsx) ----------------------------------------------------------------
   Sharing: 'Teilen',
-  'This server': 'Dieser Server',
+  Admin: 'Admin',
   'Your lists': 'Deine Listen',
   'Tiles other people here share with you. They update live. To put one on your board, press {put}.':
     'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
@@ -1312,9 +1312,9 @@ export const de = {
   'project switch managers#search': 'Projekt wechseln verwalten',
   'people groups audience#search': 'Personen Gruppen Publikum',
   'privacy shown name#search': 'Privatsphäre Name zeigen',
-  'invite link new account#search': 'einladen Link neues Konto',
-  'users people members delete mail address handle#search': 'Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername',
-  'GitHub gallery pull request#search': 'GitHub Galerie Pull-Request',
+  'admin users people members delete mail address handle workspace terms#search': 'Admin Benutzer Personen Mitglieder löschen E-Mail Adresse Benutzername Arbeitsbereich Nutzungsbedingungen',
+  'admin invite invitation link registration sign up places#search': 'Admin einladen Einladung Link Registrierung anmelden Plätze',
+  'admin GitHub gallery pull request#search': 'Admin GitHub Galerie Pull-Request',
   'mail password forgotten code#search': 'E-Mail Passwort vergessen Code',
   'clock time summer time#search': 'Uhr Uhrzeit Sommerzeit',
   'password sign in device fingerprint#search': 'Passwort anmelden Gerät Fingerabdruck',
@@ -1335,8 +1335,8 @@ export const de = {
   'What your workspace keeps over time, for tiles to ask questions of. Scripts and agents fill it; tiles only read it, through the queries they declare.':
     'Was dein Arbeitsbereich über die Zeit sammelt, damit Kacheln darin nachfragen können. Skripte und Agenten füllen sie; Kacheln lesen sie nur, über die Abfragen, die sie angeben.',
   'Your board as other people may see it, at an address of its own.': 'Dein Board, wie andere es sehen dürfen, unter einer eigenen Adresse.',
-  "Make a link for someone you'd like to invite. Each link makes one account with its own workspace.":
-    'Erstelle einen Link für jemanden, den du einladen möchtest. Jeder Link ergibt ein Konto mit eigenem Arbeitsbereich.',
+  'Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.':
+    'Wer hier ein Konto anlegen kann, die freien Plätze, und Links für Leute, die du einlädst. Jeder Link ergibt ein Konto mit eigenem Arbeitsbereich.',
   'Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.':
     'Jedes Konto auf diesem Server, mit seiner E-Mail-Adresse, wie es hierherkam, und seinem Arbeitsbereich. Nur Admins sehen diese Liste.',
 
@@ -2178,7 +2178,7 @@ export const de = {
   'Times a day its tile may start it': 'So oft am Tag darf ihre Kachel sie starten',
   '1 to {max}. They count toward the daily limit of routine runs too.': '1 bis {max}. Diese Läufe zählen auch zum Tageslimit der Routine-Läufe.',
 
-  // --- Settings, Invitations tab -------------------------------------------------------------------
+  // --- Settings, New accounts ----------------------------------------------------------------------
   '{people}, {waiting}, {left}': '{people}, {waiting}, {left}',
   '{n} person has a board|{n} people have a board': '{n} Person hat ein Board|{n} Personen haben ein Board',
   '{n} invitation is waiting|{n} invitations are waiting': '{n} Einladung wartet|{n} Einladungen warten',
@@ -2190,6 +2190,15 @@ export const de = {
     'Einladungen sind auf diesem Server ausgeschaltet. Wer schon ein Board hat, kann sich weiter anmelden.',
   'That invitation was used or ran out meanwhile.': 'Diese Einladung wurde inzwischen benutzt oder ist abgelaufen.',
   'Only the administrators of this server can make invitations.': 'Nur die Admins dieses Servers können Einladungen erstellen.',
+  Registration: 'Registrierung',
+  'Open#registration': 'Offen',
+  'By invitation': 'Mit Einladung',
+  'Closed#registration': 'Geschlossen',
+  'Anyone can make an account here by themselves, and invitations work too.': 'Jede und jeder kann hier selbst ein Konto anlegen, und Einladungen gehen auch.',
+  'Only people with an invitation can make an account.': 'Nur wer eine Einladung hat, kann ein Konto anlegen.',
+  'Nobody can make a new account now, not even with an invitation. People who have a board can still sign in.':
+    'Gerade kann niemand ein neues Konto anlegen, auch nicht mit einer Einladung. Wer schon ein Board hat, kann sich weiter anmelden.',
+  'Set on the server, with REGISTRATION.': 'Das wird auf dem Server festgelegt, mit REGISTRATION.',
   Places: 'Plätze',
   '{left} of {total} left': '{left} von {total} frei',
   'New invitation': 'Neue Einladung',
@@ -2230,8 +2239,9 @@ export const de = {
   'Waiting to be made…': 'Wartet darauf, erstellt zu werden …',
   'Setting up the workspace…': 'Arbeitsbereich wird eingerichtet …',
   'Starting the workspace…': 'Arbeitsbereich wird gestartet …',
-  'Workspace ready · AI connected': 'Arbeitsbereich bereit · KI verbunden',
-  'Workspace ready · No AI connected yet': 'Arbeitsbereich bereit · noch keine KI verbunden',
+  'AI connected': 'KI verbunden',
+  'no AI connected yet': 'noch keine KI verbunden',
+  'Try again to make the workspace of {handle}': 'Den Arbeitsbereich von {handle} nochmal einrichten',
   "The workspace couldn't be made": 'Der Arbeitsbereich konnte nicht erstellt werden',
   'Account deleted': 'Konto gelöscht',
   // Arbeitsbereiche gelöschter Konten, die auf den Admin warten
@@ -4526,7 +4536,7 @@ export const de = {
   'The workspace of @{handle} could not be made': 'Der Arbeitsbereich von @{handle} konnte nicht eingerichtet werden',
   'Remove the workspace of @{handle} by hand': 'Entferne den Arbeitsbereich von @{handle} von Hand',
   'The account was deleted {when}, and its workspace could not be removed.': 'Das Konto wurde {when} gelöscht, und sein Arbeitsbereich ließ sich nicht entfernen.',
-  'Open Invitations': 'Einladungen öffnen',
+  'Open Accounts': 'Konten öffnen',
   '{n} person has not accepted the terms of use|{n} people have not accepted the terms of use': '{n} Person hat die Nutzungsbedingungen nicht angenommen|{n} Personen haben die Nutzungsbedingungen nicht angenommen',
   'The gallery account does not work': 'Das Konto der Galerie funktioniert nicht',
   'Something is wrong in “{tile}”': 'Etwas stimmt nicht in „{tile}“',

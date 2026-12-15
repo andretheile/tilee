@@ -1,22 +1,27 @@
-// Server mode, administrators only, from their own board: the settings' entry "Accounts". Every
-// account on the hub, newest first, loaded once: its name and handle, its e-mail address, person or
-// page account with its managers, how it came, when, its workspace, when it was last seen, and
-// whether it is suspended or being deleted. A filter by text above a long list, and the list shown 50
-// at a time. "Delete" on a row asks the hub what goes with the account (its page accounts, its
-// workspace, its shared tiles), then the administrator's password and the handle typed again; the
-// hub deletes it as the admin command `delete-account` does, and refuses what that refuses. An
-// account named in ADMINS, one's own among them, has no "Delete": the hub refuses it.
+// Server mode, administrators only, from their own board: the settings' entry "Accounts", under
+// Admin. Every account on the hub, newest first: its name and handle, its e-mail address, person or
+// page account with its managers, how it came, when, its workspace and where making it stands, when
+// it was last seen, and whether it is suspended or being deleted. A filter by text above a long list,
+// and the list shown 50 at a time. A workspace that could not be made has "Try again" in its row.
+// "Delete" on a row asks the hub what goes with the account (its page accounts, its workspace, its
+// shared tiles), then the administrator's password and the handle typed again; the hub deletes it as
+// the admin command `delete-account` does, and refuses what that refuses. An account named in
+// ADMINS, one's own among them, has no "Delete": the hub refuses it. Under the list: the workspaces
+// of deleted accounts that wait to be removed on the server, with their command and "Removed", and,
+// where the server has terms of use, who has not accepted the current text. It follows the
+// `invitations` event, which the hub sends to administrators when any of this changes.
 
-import { useCallback, useEffect, useId, useState } from 'react';
-import type { AdminAccount, AdminAccountsResponse, AdminDeletionPreview } from '@tilee/hub/shared';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
 import { Confirm, type DeletionKept } from './DeleteAccount.tsx';
 import { confirmationFor } from './SignIns.tsx';
-import { SpinnerIcon, TrashIcon } from './icons.tsx';
+import { CheckIcon, CopyIcon, SpinnerIcon, TrashIcon } from './icons.tsx';
 import { initials } from './people.ts';
+import { TermsMissing } from './Terms.tsx';
 
 /** How many rows are shown at a time. */
 const PAGE = 50;
@@ -60,11 +65,59 @@ function sleepText(state: NonNullable<AdminAccount['workspace']['sleep']>): stri
 }
 
 function workspaceText(account: AdminAccount, now: number): string {
-  const { mode, sleep, runnerSeen } = account.workspace;
+  const { mode, sleep, runnerSeen, setup, agentConnected } = account.workspace;
   const where = mode === 'provisioned' ? t('Workspace on the server') : mode === 'byo' ? t('Workspace on their own computer') : t('Board on the hub');
   const parts = [sleep ? `${where} (${sleepText(sleep)})` : where];
   if (mode !== 'hub') parts.push(runnerSeen ? t('last heard from {when}', { when: relativeTime(runnerSeen, now) }) : t('never heard from'));
+  if (setup?.state === 'ready') parts.push(agentConnected ? t('AI connected') : t('no AI connected yet'));
   return parts.join(' · ');
+}
+
+/** Where making the account's workspace stands, while that is not done; null once it is ready, and for a board on the hub. */
+function setupChip(account: AdminAccount): { tone: 'busy' | 'bad' | 'muted'; text: string } | null {
+  switch (account.workspace.setup?.state) {
+    case 'none':
+      // Without a provisioner nothing makes a workspace on the server; one on their own computer waits for its person.
+      return account.workspace.mode === 'provisioned'
+        ? { tone: 'muted', text: t("This workspace isn't made automatically here. Make it on the server: {command}", { command: `scripts/add-workspace ${account.handle}` }) }
+        : null;
+    case 'queued':
+      return { tone: 'busy', text: t('Waiting to be made…') };
+    case 'making':
+      return { tone: 'busy', text: t('Setting up the workspace…') };
+    case 'starting':
+      return { tone: 'busy', text: t('Starting the workspace…') };
+    case 'failed':
+      return { tone: 'bad', text: t("The workspace couldn't be made") };
+    default:
+      return null;
+  }
+}
+
+/** "4 December". */
+function shortDay(iso: string): string {
+  return formatDate(iso, { day: 'numeric', month: 'long' });
+}
+
+/**
+ * Which machine still lists the workspace and when it last reported; when its provisioner is not
+ * connected, the admin command that forgets that report.
+ */
+function stillListedText(details: Record<string, unknown>): string {
+  const machine = typeof details.machine === 'string' ? details.machine : null;
+  if (machine === null) return t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.');
+  const reportedAt = typeof details.reportedAt === 'string' ? details.reportedAt : null;
+  const listed = reportedAt
+    ? t('The provisioner of the machine {machine} still lists this workspace (its last report: {when}). It can be marked removed once its report no longer names it.', { machine, when: fullTime(reportedAt) })
+    : t('The provisioner of the machine {machine} still lists this workspace. It can be marked removed once its report no longer names it.', { machine });
+  if (details.connected !== false || typeof details.command !== 'string') return listed;
+  return `${listed} ${t('That provisioner is not connected. If its machine is gone for good and the workspace with it, forget its report on the server with the admin command {command}, then choose Removed again.', { command: details.command })}`;
+}
+
+/** What the hub refused of "Try again" or "Removed". */
+function actionText(error: unknown): string {
+  if (error instanceof HubError && error.code === 'workspace_still_listed') return stillListedText(error.details);
+  return errorSentence(error);
 }
 
 /** The page's sentence for what the hub refused; the hub's message is the admin command's, in English. */
@@ -96,7 +149,7 @@ function administratorText(handle: string): string {
 }
 
 export function AccountsSettings({ state, client }: { state: ClientState; client: BoardClient }) {
-  const [data, setData] = useState<AdminAccountsResponse | null>(null);
+  const data = state.adminAccounts;
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -106,18 +159,18 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   const filterId = useId();
   const now = useNow(60_000);
 
-  const load = useCallback(async () => {
+  const load = async () => {
     try {
-      setData(await client.adminAccounts());
+      await client.loadAdminAccounts();
       setError(null);
     } catch (failure) {
       setError(errorSentence(failure));
     }
-  }, [client]);
+  };
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void client.loadAdminAccounts().catch((failure: unknown) => setError(errorSentence(failure)));
+  }, [client]);
 
   if (!data) return <p className="share-hint settings-body">{error ?? t('Loading…')}</p>;
 
@@ -132,7 +185,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
         <h3 className="settings-heading">
           {t('Accounts')} <span className="settings-value">{t('{n} of {max}', { n: data.accounts.length, max: data.maxAccounts })}</span>
         </h3>
-        <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('invitations', state) })}</p>
+        <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) })}</p>
         {data.accounts.length > FILTER_FROM && (
           <div className="field">
             <label className="field-label" htmlFor={filterId}>
@@ -175,6 +228,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
                 now={now}
                 open={open === account.handle}
                 client={client}
+                onRetry={() => client.retryWorkspace(account.handle)}
                 onOpen={() => {
                   setDone(null);
                   setOpen(account.handle);
@@ -195,7 +249,124 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
           </button>
         )}
       </section>
+
+      {data.removals.length > 0 && <Removals removals={data.removals} client={client} />}
+
+      {/* Who has not accepted the current terms of use; only where the server has them. */}
+      {data.terms && <TermsMissing terms={data.terms} />}
     </div>
+  );
+}
+
+/** The workspaces of deleted accounts that no provisioner removed: each with its command, and "Removed". */
+function Removals({ removals, client }: { removals: WorkspaceRemoval[]; client: BoardClient }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const removed = async (handle: string) => {
+    setBusy(handle);
+    setError(null);
+    try {
+      await client.workspaceRemoved(handle);
+    } catch (failure) {
+      setError(actionText(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="settings-section" data-testid="workspace-removals">
+      <h3 className="settings-heading">{t('Workspaces to remove')}</h3>
+      <p className="field-hint">
+        {t('These accounts were deleted, but no provisioner removed their workspaces. Remove each on the server with its command, then choose Removed.')}{' '}
+        {t('Choose Removed only once its volumes are gone too: an account made later with the same handle would get them.')}
+      </p>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="inv-list" aria-label={t('Workspaces to remove')}>
+        {removals.map((removal) => (
+          <RemovalRow key={removal.handle} removal={removal} busy={busy === removal.handle} onRemoved={() => void removed(removal.handle)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Why no provisioner removed the workspace of a deleted account. */
+function removalReason(reason: string): string {
+  if (reason === 'invalid_job') return t("The provisioner's removals are off (PROVISION_REMOVE).");
+  if (reason === 'no_provisioner') return t('No provisioner removed it.');
+  return t('The provisioner could not remove it ({code}).', { code: reason });
+}
+
+/** A workspace of a deleted account that waits for the administrator: its command, and "Removed". */
+function RemovalRow({ removal, busy, onRemoved }: { removal: WorkspaceRemoval; busy: boolean; onRemoved: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asking) confirmRef.current?.focus();
+  }, [asking]);
+  return (
+    <li className="inv inv-removal" data-handle={removal.handle}>
+      <span className="inv-mark" aria-hidden="true">
+        <TrashIcon size={14} />
+      </span>
+      <span className="inv-text">
+        <span className="inv-name">
+          <span className="inv-handle">@{removal.handle}</span>
+        </span>
+        <span className="inv-sub">
+          {t('Deleted on {date}. {reason} Its person was told it is removed by {until}.', { date: shortDay(removal.deletedAt), reason: removalReason(removal.reason), until: shortDay(removal.until) })}
+        </span>
+        <span className="newlink-row">
+          <input className="input newlink-link" readOnly value={removal.command} aria-label={t('The command that removes the workspace of {handle}', { handle: `@${removal.handle}` })} onFocus={(event) => event.target.select()} />
+          <button
+            type="button"
+            className="button button-small"
+            onClick={() => {
+              void navigator.clipboard?.writeText(removal.command).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              );
+            }}
+          >
+            {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+            {copied ? t('Copied') : t('Copy')}
+          </button>
+        </span>
+        {asking && (
+          <span className="inv-confirm" role="alertdialog" aria-label={t('The workspace of {handle} is removed', { handle: `@${removal.handle}` })}>
+            <span className="inv-confirm-text">{t('Is the workspace of {handle} removed on the server? The entry goes for good.', { handle: `@${removal.handle}` })}</span>
+            <span className="inv-confirm-actions">
+              <button type="button" className="button button-small" onClick={() => setAsking(false)}>
+                {t('Not yet')}
+              </button>
+              <button
+                ref={confirmRef}
+                type="button"
+                className="button button-small button-primary"
+                disabled={busy}
+                onClick={() => {
+                  onRemoved();
+                  setAsking(false);
+                }}
+              >
+                {busy && <SpinnerIcon size={11} />}
+                {t('Removed')}
+              </button>
+            </span>
+          </span>
+        )}
+      </span>
+      {!asking && (
+        <button type="button" className="button button-small" disabled={busy} aria-label={t('The workspace of {handle} is removed', { handle: `@${removal.handle}` })} onClick={() => setAsking(true)}>
+          {t('Removed')}
+        </button>
+      )}
+    </li>
   );
 }
 
@@ -205,6 +376,7 @@ function AccountRow({
   now,
   open,
   client,
+  onRetry,
   onOpen,
   onClose,
   onDeleted,
@@ -214,12 +386,28 @@ function AccountRow({
   now: number;
   open: boolean;
   client: BoardClient;
+  onRetry: () => Promise<void>;
   onOpen: () => void;
   onClose: () => void;
   onDeleted: () => void;
 }) {
   const page = account.kind === 'page';
   const deletable = !own && !account.admin && account.state !== 'deleting';
+  const chip = setupChip(account);
+  const failed = account.workspace.setup?.state === 'failed' && account.state !== 'deleting';
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const retry = async () => {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      await onRetry();
+    } catch (failure) {
+      setRetryError(actionText(failure));
+    } finally {
+      setRetrying(false);
+    }
+  };
   return (
     <li className="inv account-row" data-handle={account.handle} data-state={account.state}>
       <span className="avatar" aria-hidden="true">
@@ -259,6 +447,24 @@ function AccountRow({
           {account.state === 'suspended' && <span className="inv-chip" data-tone="bad">{t('Suspended')}</span>}
           {account.state === 'deleting' && <span className="inv-chip" data-tone="bad">{t('Being deleted')}</span>}
         </span>
+        {chip && (
+          <span className="account-setup">
+            <span className="inv-chip" data-tone={chip.tone} data-testid="workspace-chip">
+              {chip.text}
+            </span>
+            {failed && (
+              <button type="button" className="button button-small" disabled={retrying} aria-label={t('Try again to make the workspace of {handle}', { handle: `@${account.handle}` })} onClick={() => void retry()}>
+                {retrying && <SpinnerIcon size={11} />}
+                {t('Try again')}
+              </button>
+            )}
+          </span>
+        )}
+        {retryError && (
+          <span className="form-error" role="alert">
+            {retryError}
+          </span>
+        )}
         {open && <DeletePanel account={account} client={client} onCancel={onClose} onDeleted={onDeleted} />}
       </div>
       {deletable && !open && (
@@ -344,7 +550,7 @@ function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminA
       </p>
       <ul className="delete-list">
         {managed.length > 0 && (
-          <li>{t('The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.', { handles: managed.map((w) => `@${w.handle}`).join(', '), place: settingsPlace('invitations') })}</li>
+          <li>{t('The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.', { handles: managed.map((w) => `@${w.handle}`).join(', '), place: settingsPlace('new-accounts') })}</li>
         )}
         {ownComputer.length > 0 && <li>{t('The workspace on their own computer of {handles} is disconnected; its files stay on that computer.', { handles: ownComputer.map((w) => `@${w.handle}`).join(', ') })}</li>}
         {preview.sharedTiles > 0 && <li>{t('{n} tile shared with others goes for them too.|{n} tiles shared with others go for them too.', { n: preview.sharedTiles })}</li>}

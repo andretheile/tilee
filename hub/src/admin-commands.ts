@@ -102,7 +102,7 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                its managers act for it), or add a manager to an existing one.
                                --take-listed as for invite.
   provision <handle>           Make the workspace of an account again, as "Try again" in the page's
-                               Invitations does, once its last try failed for good. Needs a
+                               Accounts does, once its last try failed for good. Needs a
                                provisioner (PROVISIONER_SOCKET). Prints the new job's id.
   provisioner-token [<machine>]
                                Make the provisioner's token for that machine (main when not given)
@@ -1292,7 +1292,7 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
       check.close();
     }
     if (open.length === 0) {
-      io.out(`Deleted ${going.map((a) => `"${a}"`).join(', ')}. A workspace the server made is removed by the provisioner, or waits for you in the administrators' list (Settings, Invitations).`);
+      io.out(`Deleted ${going.map((a) => `"${a}"`).join(', ')}. A workspace the server made is removed by the provisioner, or waits for you in the administrators' list (Settings, Accounts).`);
       return 0;
     }
     if (Date.now() > deadline) {

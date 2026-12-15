@@ -30,8 +30,8 @@ import {
 } from './icons.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
-/** `server`: an administrator's entries, about the server rather than the person's own board. */
-export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'server';
+/** `admin`: an administrator's entries, about the server and its accounts rather than the person's own board. */
+export type SettingsHeading = 'board' | 'agent' | 'data' | 'sharing' | 'account' | 'admin';
 
 export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   board: () => t('Board'),
@@ -39,7 +39,7 @@ export const HEADING_NAMES: Record<SettingsHeading, () => string> = {
   data: () => t('Data'),
   sharing: () => t('Sharing'),
   account: () => t('Account'),
-  server: () => t('This server'),
+  admin: () => t('Admin'),
 };
 
 interface EntryText {
@@ -165,25 +165,26 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Tiles shared with you by name may ask whether to show your name. What you answered, and where to change it.'),
     words: () => t('privacy shown name#search'),
   },
-  invitations: {
-    heading: 'server',
-    icon: InviteIcon,
-    lead: () => t("Make a link for someone you'd like to invite. Each link makes one account with its own workspace."),
-    words: () => t('invite link new account#search'),
-  },
   // Every account on the hub, with deleting one.
   accounts: {
-    heading: 'server',
+    heading: 'admin',
     icon: UsersIcon,
     lead: () => t('Every account on this server, with its e-mail address, how it came and its workspace. Only administrators see this list.'),
-    words: () => t('users people members delete mail address handle#search'),
+    words: () => t('admin users people members delete mail address handle workspace terms#search'),
+  },
+  // How new accounts come: registration, the places, and invitations.
+  'new-accounts': {
+    heading: 'admin',
+    icon: InviteIcon,
+    lead: () => t('Who can make an account here, the places left, and links for people you invite. Each link makes one account with its own workspace.'),
+    words: () => t('admin invite invitation link registration sign up places#search'),
   },
   // Where the server has the gallery's App: what people propose for everyone.
   proposals: {
-    heading: 'server',
+    heading: 'admin',
     icon: GalleryIcon,
     lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
-    words: () => t('GitHub gallery pull request#search'),
+    words: () => t('admin GitHub gallery pull request#search'),
   },
   address: {
     heading: 'account',
@@ -245,12 +246,12 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'passkeys',
   'sign-ins',
   'account',
-  'invitations',
   'accounts',
+  'new-accounts',
   'proposals',
 ];
 
-export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'server'];
+export const HEADING_ORDER: readonly SettingsHeading[] = ['board', 'agent', 'data', 'sharing', 'account', 'admin'];
 
 export function entryHeading(entry: SettingsEntry): SettingsHeading {
   return ENTRY_TEXT[entry].heading;
@@ -294,7 +295,7 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     lists: true,
     people: server,
     // Administrators only.
-    invitations: state.admin,
+    'new-accounts': state.admin,
     // Not while acting for a page account: that session is no administrator's for the hub.
     accounts: state.admin && !state.actor,
     proposals: state.admin && state.board?.galleryProposals === true,

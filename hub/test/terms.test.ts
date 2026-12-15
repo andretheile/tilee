@@ -130,7 +130,7 @@ describe('the address and what every page is told', () => {
     expect((await world!.api('GET', '/api/signin/options')).body).not.toHaveProperty('terms');
     world!.addUser('anna');
     expect((await world!.api('GET', '/api/me', { as: 'anna' })).body).not.toHaveProperty('terms');
-    expect((await world!.api('GET', '/api/admin/invitations', { as: 'anna' })).body).not.toHaveProperty('terms');
+    expect((await world!.api('GET', '/api/admin/accounts', { as: 'anna' })).body).not.toHaveProperty('terms');
     const accept = await world!.api('POST', '/api/me/terms', { as: 'anna' });
     expect(accept.status).toBe(404);
     expect(accept.body.error.code).toBe('no_terms');
@@ -358,7 +358,7 @@ describe('a text that came later or changed', () => {
     world!.session('bob');
     expect((await world!.api('POST', '/api/page-accounts', { as: 'bob', body: { handle: 'club', name: 'Club' } })).status).toBe(201);
     server().accounts.setSuspended('dora', true);
-    const list = async () => (await world!.api('GET', '/api/admin/invitations', { as: 'root' })).body.terms;
+    const list = async () => (await world!.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
     expect(await list()).toEqual({
       count: 3,
       people: [
@@ -373,7 +373,7 @@ describe('a text that came later or changed', () => {
     expect(server().accounts.personsWithoutTerms(sha256(TERMS), 1)).toEqual({ count: 2, people: [{ id: 'cleo', name: 'Cleo Example' }] });
     expect(TERMS_LIST_SHOWN).toBeLessThanOrEqual(50);
     // Not an administrator: not shown.
-    expect((await world!.api('GET', '/api/admin/invitations', { as: 'bob' })).status).toBe(403);
+    expect((await world!.api('GET', '/api/admin/accounts', { as: 'bob' })).status).toBe(403);
   });
 });
 

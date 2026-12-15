@@ -27,6 +27,7 @@ import {
   type Registration,
   type SleepState,
   type UserWorkspaceMode,
+  type WorkspaceSetup,
 } from './shared/types.ts';
 import { Database } from './sqlite-db.ts';
 
@@ -750,9 +751,11 @@ export class AccountStore {
   /**
    * Every account for the administrators' list "Accounts", newest first, in one query: its address,
    * how it came, its managers, its workspace and runner, its last session and its state. `sleep`:
-   * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS.
+   * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS; `setup` and
+   * `agentConnected`: where making an account's workspace stands, and whether an AI was ever connected
+   * (onboarding.ts), asked only for an account with a workspace.
    */
-  adminAccounts(options: { sleep: boolean; admins: readonly string[] }): AdminAccount[] {
+  adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (handle: string) => WorkspaceSetup; agentConnected: (handle: string) => boolean }): AdminAccount[] {
     const rows = this.#db
       .prepare(
         `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at,
@@ -787,7 +790,13 @@ export class AccountStore {
         address: r.address !== null && r.verified_at !== null ? { display: r.address, confirmedAt: r.verified_at } : null,
         came,
         createdAt: r.created_at,
-        workspace: { mode, sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null, runnerSeen: r.runner_seen },
+        workspace: {
+          mode,
+          sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null,
+          runnerSeen: r.runner_seen,
+          setup: mode === 'hub' ? null : options.setup(r.id),
+          agentConnected: mode === 'hub' ? null : options.agentConnected(r.id),
+        },
         lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
         state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
         admin: kind === 'person' && options.admins.includes(r.id),
@@ -889,14 +898,6 @@ export class AccountStore {
     ).n;
     const held = (this.#db.prepare(`SELECT COUNT(*) AS n FROM invites i WHERE ${OPEN_INVITE}`).get(now) as { n: number }).n;
     return { total, used, held, left: Math.max(0, total - used - held) };
-  }
-
-  /** Whether the account was made by an invitation: it takes a place for that alone. */
-  madeByInvitation(user: string): boolean {
-    return Boolean(
-      this.#db.prepare('SELECT 1 FROM onboarding WHERE user_id = ?').get(user) ||
-        this.#db.prepare('SELECT 1 FROM invites WHERE used_by = ? AND used_at IS NOT NULL').get(user),
-    );
   }
 
   #record(row: InviteRow): InvitationRecord {

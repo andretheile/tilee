@@ -1,6 +1,7 @@
-// The administrators' list of every account on the hub (Settings, Accounts), and deleting an account
-// from it: who may read it, what it holds, that it holds 600 accounts in one answer, and that the
-// deletion is the admin command's, with its refusals in its words.
+// The administrators' list of every account on the hub (Settings, Admin, Accounts), and deleting an
+// account from it: who may read it, what it holds (with where making each workspace stands, the
+// workspaces to remove by hand and who has not accepted the terms), that it holds 600 accounts in one
+// answer, and that the deletion is the admin command's, with its refusals in its words.
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
@@ -54,6 +55,8 @@ describe('who may read the list', () => {
     }
     const deleting = await w.api('DELETE', '/api/admin/accounts/quentin', { as: 'root', body: { handle: 'quentin', password: PASSWORD } });
     expect([deleting.status, deleting.body.error?.code]).toEqual([403, 'not_admin']);
+    const removed = await w.api('DELETE', '/api/admin/workspace-removals/quentin', { as: 'root' });
+    expect([removed.status, removed.body.error?.code]).toEqual([403, 'not_admin']);
     expect(w.hub.context.server!.accounts.deletions()).toEqual([]);
   });
 });
@@ -93,6 +96,9 @@ describe('what the list holds', () => {
     const res = await list(w);
     expect(res.status).toBe(200);
     expect(res.body.maxAccounts).toBe(1000);
+    // Nothing waits to be removed; without terms of use, not even the key.
+    expect(res.body.removals).toEqual([]);
+    expect(res.body).not.toHaveProperty('terms');
     expect(res.body.accounts.map((a) => a.handle)).toEqual(['hanaclub', 'jola', 'ivo', 'hana', 'root']);
     expect(byHandle(res.body.accounts, 'hana')).toMatchObject({
       name: 'Hana Example',
@@ -100,7 +106,8 @@ describe('what the list holds', () => {
       managers: [],
       address: { display: 'hana@example.org', confirmedAt: expect.any(String) },
       came: { how: 'invitation', by: 'root', recorded: true },
-      workspace: { mode: 'provisioned', sleep: null },
+      // Without a provisioner nothing makes it: `none`, and no AI yet.
+      workspace: { mode: 'provisioned', sleep: null, setup: { state: 'none' }, agentConnected: false },
       lastSeen: expect.any(String),
       state: 'active',
       admin: false,
@@ -109,7 +116,8 @@ describe('what the list holds', () => {
     expect(byHandle(res.body.accounts, 'jola')).toMatchObject({
       address: { display: 'Jola@example.org' },
       came: { how: 'registration' },
-      workspace: { mode: 'hub', runnerSeen: expect.any(String) },
+      // A board on the hub has no workspace to make.
+      workspace: { mode: 'hub', runnerSeen: expect.any(String), setup: null, agentConnected: null },
     });
     expect(byHandle(res.body.accounts, 'hanaclub')).toMatchObject({ kind: 'page', managers: ['hana', 'ivo'], came: { how: 'page' }, address: null });
     expect(byHandle(res.body.accounts, 'root')).toMatchObject({ admin: true, lastSeen: expect.any(String) });
@@ -142,7 +150,7 @@ describe('what the list holds', () => {
     expect(res.status).toBe(200);
     expect(res.body.accounts).toHaveLength(600);
     expect(res.body.accounts.filter((a) => a.address !== null)).toHaveLength(600);
-    // One query, not one per row: well within a second on any machine.
+    // One query, not one per row (boards on the hub ask nothing more): well within a second on any machine.
     expect(took).toBeLessThan(1000);
   });
 });

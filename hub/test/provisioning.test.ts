@@ -17,7 +17,7 @@ import type { HubOptions } from '../src/hub.ts';
 import { EVENT_BODY_MAX, INVENTORY_BODY_MAX, ProvisionerSocketError } from '../src/provisioner-api.ts';
 import { insertCreateJob, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
 import { hashSecret } from '../src/secrets.ts';
-import type { InvitationsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
+import type { AdminAccountsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
 import { cookiesFrom, freePort, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { inventoryOf, oversizedRequest, socketRequest, StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE, createWorld, type World } from './world.ts';
@@ -107,7 +107,7 @@ async function call<T = any>(cookie: string, method: string, url: string, body?:
 }
 
 const workspaceOf = async (cookie: string): Promise<WorkspaceSetup> => (await call<OnboardingResponse>(cookie, 'GET', '/api/onboarding')).body.workspace;
-const listed = async (handle: string) => (await world.api<InvitationsResponse>('GET', '/api/admin/invitations', { as: 'root' })).body.invitations.find((i) => i.account?.id === handle)!;
+const listed = async (handle: string) => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body.accounts.find((a) => a.handle === handle)!.workspace;
 
 /** The runner of a workspace, holding its trigger stream with the token a create carried. */
 async function runnerWith(token: string): Promise<EventStream> {
@@ -501,7 +501,7 @@ describe('what the provisioner reports', () => {
     // A late `accepted` keeps the last step.
     expect((await stand.step(job.id, 'accepted')).status).toBe(200);
     expect((await workspaceOf(cookie)).step).toBe('start');
-    expect((await listed('pia')).workspace).toMatchObject({ state: 'making', step: 'start' });
+    expect((await listed('pia')).setup).toMatchObject({ state: 'making', step: 'start' });
     await waitFor(() => (admins.events.filter((e) => e.event === 'invitations').length >= 5 ? true : undefined));
     // A step for a job that was sent and not yet accepted does not accept it.
     const second = await created('quinn', stand);
@@ -521,13 +521,13 @@ describe('what the provisioner reports', () => {
     expect(jobOf('pia')).toMatchObject({ state: 'done', code: null, message: 'started board-ws-pia', image: 'board-workspace@sha256:0123', ready_at: null });
     const done = jobOf('pia').updated_at;
     expect(await workspaceOf(cookie)).toEqual({ state: 'starting', step: null, requestedAt: jobOf('pia').created_at, since: done, message: null });
-    expect((await listed('pia')).workspace!.state).toBe('starting');
+    expect((await listed('pia')).setup!.state).toBe('starting');
     const page = await pageStream(cookie);
     await runnerWith(job.token!);
     await page.waitFor((e) => e.event === 'onboarding' && (e.data as OnboardingResponse).workspace.state === 'ready');
     const ready = await workspaceOf(cookie);
     expect(ready).toEqual({ state: 'ready', step: null, requestedAt: jobOf('pia').created_at, since: jobOf('pia').ready_at, message: null });
-    expect((await listed('pia')).workspace!.state).toBe('ready');
+    expect((await listed('pia')).setup!.state).toBe('ready');
     // The 3 minutes are over: nothing happens any more.
     advance(PROVISION_TIMES.connectMs + 1);
     provisioning().tick();
@@ -570,7 +570,7 @@ describe('what the provisioner reports', () => {
     expect(kept).not.toMatch(/[\u0000-\u001f‮]/);
     expect(kept).toContain('disk');
     const person = JSON.stringify((await call(cookie, 'GET', '/api/onboarding')).body);
-    const admins = JSON.stringify((await world.api('GET', '/api/admin/invitations', { as: 'root' })).body);
+    const admins = JSON.stringify((await world.api('GET', '/api/admin/accounts', { as: 'root' })).body);
     for (const shown of [person, admins]) {
       expect(shown).not.toContain('disk');
       expect(shown).not.toContain('memory_budget');
@@ -846,7 +846,7 @@ describe('the times', () => {
       message: FAILED_TEXT,
       messageSaid: { code: 'workspace.failed', values: { app: 'Tilee' } },
     });
-    expect((await listed('pia')).workspace).toMatchObject({ state: 'failed', message: FAILED_TEXT });
+    expect((await listed('pia')).setup).toMatchObject({ state: 'failed', message: FAILED_TEXT });
   });
 
   it('a runner not connected 3 minutes after done fails the job with no_connect; tried once more, then for good', async () => {

@@ -506,7 +506,7 @@ for (const width of WIDTHS) {
   });
 }
 
-test('the Invitations tab of an administrator in German, at both widths', async ({ browser }) => {
+test('the New accounts entry of an administrator in German, at both widths', async ({ browser }) => {
   const { hub, stop } = await startServerHub({ ADMINS: 'chefin', MAX_WORKSPACES: '3' });
   try {
     await createAccount(hub, 'chefin', 'Chefin Beispiel');
@@ -515,9 +515,10 @@ test('the Invitations tab of an administrator in German, at both widths', async 
       const { context, page } = await signedIn(browser, hub, 'chefin', 'de-DE', { viewport: width.viewport, ...(width.touch ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {}) });
       try {
         await page.goto('/');
-        await openSetting(page, G('Invitations'));
+        await openSetting(page, G('New accounts'));
         const dialog = page.locator('dialog.settings-dialog');
-        await expect(dialog).toHaveAccessibleName(G('Invitations'));
+        await expect(dialog).toHaveAccessibleName(G('New accounts'));
+        await expect(dialog.getByTestId('registration')).toContainText(G('By invitation'));
         // Plurals in a sentence of places: one person has a board, one invitation is waiting.
         await expect(dialog).toContainText(G('{n} person has a board|{n} people have a board', { n: 1 }));
         await expect(dialog).toContainText(G('{n} invitation is waiting|{n} invitations are waiting', { n: 1 }));

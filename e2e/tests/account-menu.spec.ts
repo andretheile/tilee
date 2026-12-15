@@ -302,7 +302,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
       Sharing: ['Your page', 'Page settings', 'Page accounts', 'Your lists', 'Your name in tiles'],
       Account: ['Time zone', 'Passkeys', 'Download and delete'],
       // The administrator's entries, under a heading of their own at the end.
-      'This server': ['Invitations', 'Accounts'],
+      Admin: ['Accounts', 'New accounts'],
     });
     const dialog = settingsWindow(page);
     for (const name of (await shown(page)).filter((name) => name !== 'Your page' && name !== 'Your lists')) {
