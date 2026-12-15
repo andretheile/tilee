@@ -148,6 +148,8 @@
   //
   // Times show in the viewer's own time zone; a day is the viewer's local day. An event that spans
   // days shows on each of them.
+  // Now, above the board, says "Team stand-up at 10:00" from two hours before an event begins until
+  // it begins (board.setNow), for the next three that begin at a time; not for the gallery's example.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const MAX_CALENDARS = 5;
   // Why a calendar could not be read, by the script's code.
@@ -329,6 +331,29 @@
 
     $('foot').textContent = state.refreshedAt ? fill(T.refreshed, { when: sinceText(state.refreshedAt) }) : '';
     $('foot').hidden = !state.refreshedAt;
+    if (loaded) sayNow(now);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with its own window: the board shows a line while its window is open, also
+  // when nobody opens this tile. Plain text of at most 80 characters, at most 30 days ahead.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_MS = 30 * 86400000;
+  const BEFORE_MS = 2 * 3600000;   // the line stands from two hours before the event begins
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(now) {
+    const lines = (state.example ? [] : state.events)
+      .map((e) => ({ e, span: spanOf(e) }))
+      .filter(({ span }) => span && !span.allDay && span.start > now && span.start <= now + AHEAD_MS)
+      .sort((a, b) => a.span.start - b.span.start)
+      .slice(0, LINES)
+      .map(({ e, span }) => ({ text: plainLine(fill(T.nowAt, { title: str(e.title, 200) || T.noTitle, time: timeFmt().format(span.start) })), from: new Date(span.start - BEFORE_MS), until: new Date(span.start) }));
+    board.setNow(lines).catch(() => {});
   }
 
   // ------------------------------------------------------------ the calendars: rename and remove

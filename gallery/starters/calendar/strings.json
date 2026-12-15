@@ -44,6 +44,7 @@
     "cancel": "Cancel",
     "couldNotSave": "Could not save: {reason}",
     "more": "+ {n} more",
+    "nowAt": "{title} at {time}",
     "next": "Coming up"
   },
   "de": {
@@ -91,6 +92,7 @@
     "cancel": "Abbrechen",
     "couldNotSave": "Konnte nicht speichern: {reason}",
     "more": "+ {n} weitere",
+    "nowAt": "{title} um {time}",
     "next": "Als Nächstes"
   }
 }

@@ -31,7 +31,8 @@ import {
   normalizeAddress,
   readAll,
 } from '../starters/calendar/refresh.mjs';
-import { closeBrowser, NOW, openBoard, tileFrame } from './harness.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
+import { closeBrowser, NOW, openBoard, tileFrame, until } from './harness.mjs';
 
 after(closeBrowser);
 
@@ -454,6 +455,53 @@ describe('the calendar tile', () => {
       assert.deepEqual(await board.problems(), []);
       assert.match(await board.frame('w').evaluate(() => document.getElementById('foot').textContent), /^Refreshed 09:30$/);
       if (SHOTS) await board.frame('w').locator('body').screenshot({ path: path.join(SHOTS, 'calendar-tile-1440.png') });
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says in Now the next three events that begin at a time, from two hours before each begins, never the example', async (t) => {
+    // Now is 09:30 in Berlin (08:30 UTC).
+    const calendars = [{ id: 'c1', name: 'Work', readAt: '2026-11-27T08:00:00Z', problem: null }];
+    const events = [
+      { calendar: 'c1', start: '2026-11-27', end: '2026-11-28', allDay: true, title: 'School trip' },
+      { calendar: 'c1', start: '2026-11-27T08:00:00Z', end: '2026-11-27T09:00:00Z', allDay: false, title: 'Begun already' },
+      { calendar: 'c1', start: '2026-12-01T11:00:00Z', end: '2026-12-01T12:00:00Z', allDay: false, title: 'Dentist' },
+      { calendar: 'c1', start: '2026-11-27T09:00:00Z', end: '2026-11-27T09:15:00Z', allDay: false, title: 'Team stand-up', place: 'Room 3' },
+      { calendar: 'c1', start: '2026-11-27T13:00:00Z', end: '2026-11-27T14:00:00Z', allDay: false, title: 'Review\u0007 of the plan' },
+      { calendar: 'c1', start: '2026-11-28T09:00:00', end: '2026-11-28T10:00:00', allDay: false, floating: true, title: 'Breakfast' },
+    ];
+    const board = await openBoard({ w: { html: renderStarter('calendar', 'en'), data: { calendars, events, refreshedAt: '2026-11-27T08:00:00Z' }, view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      assert.deepEqual(lines, [
+        { text: 'Team stand-up at 10:00', from: '2026-11-27T07:00:00.000Z', until: '2026-11-27T09:00:00.000Z' },
+        { text: 'Review of the plan at 14:00', from: '2026-11-27T11:00:00.000Z', until: '2026-11-27T13:00:00.000Z' },
+        { text: 'Breakfast at 09:00', from: '2026-11-28T06:00:00.000Z', until: '2026-11-28T08:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // The gallery's example says nothing; nor does a calendar with nothing at a time ahead.
+      await board.frame('w').evaluate(([calendars, events]) => board.setData({ example: true, calendars, events }), [calendars, events]);
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines for the example' });
+      await board.frame('w').evaluate(([calendars, events]) => board.setData({ calendars, events: events.slice(0, 2) }), [calendars, events]);
+      await until(async () => (await board.log()).now.length >= 3, { message: 'said again' });
+      assert.deepEqual(await lastSaid(), []);
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { calendars: [{ id: 'c1', name: 'Familie', readAt: null, problem: null }], events: [{ calendar: 'c1', start: '2026-11-27T14:00:00Z', end: '2026-11-27T15:00:00Z', allDay: false, title: 'Zahnarzt' }] };
+    const board = await openBoard({ w: { html: renderStarter('calendar', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Zahnarzt um 15:00']);
     } finally {
       await board.close();
     }
