@@ -21,7 +21,7 @@ A source replaces only what it published itself. A name that holds a widget or s
 
 ## A widget
 
-A widget is a small web page shown in a tile of the board, in a sandboxed frame. It is two files: `index.html` and `widget.json`. Nothing else is published with it: no script that runs on the server, no other file.
+A widget is the small app shown in a tile of the board: a web page in a sandboxed frame. It is two files: `index.html` and `widget.json`. Nothing else is published with it: no script that runs on the server, no other file.
 
 ### `index.html`
 

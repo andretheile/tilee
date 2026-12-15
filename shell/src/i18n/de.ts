@@ -148,7 +148,7 @@ export const de = {
   'New password': 'Neues Passwort',
   'Set password and sign in': 'Passwort festlegen und anmelden',
   // The panel beside the card (AuthLayout).
-  'A board of small pages for your day: a list, the weather, a budget.': 'Ein Board aus kleinen Seiten für deinen Tag: eine Liste, das Wetter, ein Budget.',
+  'Small apps for you and the people around you, built by your own AI.': 'Kleine Apps für dich und die Menschen um dich herum, gebaut von deiner eigenen KI.',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
 

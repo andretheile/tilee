@@ -2,19 +2,21 @@
 
 # Tilee
 
-**A personal board of small live tiles that your own AI coding agent builds, changes and keeps current.**
+**Small apps for you and the people around you. Your own AI coding agent builds them, and everyone else just uses them.**
 
 [What it is](#what-it-is) · [How it fits together](#how-it-fits-together) · [Try it](#try-it-on-your-computer) · [Your agent](#your-agent-and-what-it-costs) · [Security](#security-and-privacy) · [What it needs](#what-it-needs) · [Run a server](#run-a-server) · [Docs](#more-documentation)
 
 </div>
 
-> **Status: beta, version 0.1.0.** Things still change from one version to the next. You can try Tilee at [tilee.app](https://tilee.app), which has open sign-up for a limited number of accounts, or run it yourself, on your computer or on a server. tilee.app is a beta too: nothing on it is safe from loss, so put nothing there that you cannot lose, and a workspace there holds the sign-in of your agent ([Security and privacy](#security-and-privacy)). Tilee has a large test suite, but it is not a finished service.
+> **Status: beta, version 0.2.0.** Things still change from one version to the next. You can try Tilee at [tilee.app](https://tilee.app), which has open sign-up for a limited number of accounts, or run it yourself, on your computer or on a server. tilee.app is a beta too: nothing on it is safe from loss, so put nothing there that you cannot lose, and a workspace there holds the sign-in of your agent ([Security and privacy](#security-and-privacy)). Tilee has a large test suite, but it is not a finished service.
 
 ## What it is
 
-Tilee is a board of **tiles**: small web pages such as the weather for your commute, a shopping list, a budget or a countdown, each showing live data. You don't pick from a fixed set. You tell your own AI coding agent in plain words what you want, it writes or changes the tile, and the board shows the change as soon as it is saved. For example:
+Tilee is a board of **tiles**. A tile is a small app made for one situation in your life: a shopping list your household edits together, a sourdough planner that checks your flour against the next bake, a budget, a chore plan. Each keeps its own data and shows it live. You don't pick from a fixed set. You tell your own AI coding agent in plain words what you want, it writes or changes the tile, and the board shows the change as soon as it is saved. For example:
 
-> *"Turn my weather tile into a bike-commute check for 07:45 and 17:30. Flag gusts above 30 km/h and show Bike, Rain jacket or Train."*
+> *"Add a stock section to my sourdough planner and compare it with the bake plan, so I see what to buy before I start."*
+
+**One person builds, everyone uses.** Only the person who builds needs an AI agent. The people you share a tile with, a family, a club or a small team, open it and use it without any AI of their own. Clay Shirky called software made for one particular group [situated software](https://gwern.net/doc/technology/2004-03-30-shirky-situatedsoftware). Tiles are situated apps, and an agent makes them quick enough to be worth building for five people.
 
 Here the builder finds a sourdough planner that someone on the server offered, puts it on the board, and adds a stock tab to it:
 
@@ -91,6 +93,7 @@ Tilee has no AI of its own. Each person connects their own coding agent in their
 ![A new account gets its workspace, connects the Antigravity CLI in the Agents panel through Google's sign-in page, and the board's first steps then show the AI as connected.](docs/media/your-ai.gif)
 
 - **What it costs.** The software costs nothing. Agent runs use your own subscription or API key and count against its allowance; looking at the board and refresh scripts use none. Without an agent you can still add tiles from the gallery and use what others share with you.
+- **Open models, at a provider or at home.** You don't need one of the big vendors. Through OpenCode, open-weight models such as DeepSeek V4.1 Flash and Qwen4 35B do both jobs, building tiles and assisting, at about a cent per task ([first benchmark](eval/REPORT.md)). A workspace on your own computer can also use a model that runs at home, on a PC with a graphics card or a Mac mini. A 20B model there already does the assistant's job; building tiles is not dependable with it yet, which should change as local models get more efficient.
 - **When your agent runs.** When you send it a message, and by itself only for routines you have set up or allowed: on their schedule, or when a tile's script asks for its routine, if you allowed that as well. A routine your agent proposes does not run until you allow it.
 - **Vendors' terms.** Whether a vendor lets you use your subscription in a workspace on a server that someone else runs and others share, or for routines that run while you are away, depends on that vendor's terms: check them before you sign in. An API key is the way vendors offer for running their agent on a server.
 

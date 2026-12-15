@@ -152,7 +152,9 @@ describe('one account cannot stall the hub', () => {
     // the board's problems below the kept files it names: at most lookRows together.
     for (const { rows } of [...boards, check, look]) expect(rows).toBeLessThanOrEqual(2 * walk + libraries.bounds.lookRows);
     for (const { rows } of [shown, stored]) expect(rows).toBeLessThanOrEqual(2 * walk);
-    for (const { ms } of [shown, look, stored]) expect(ms).toBeLessThan(50);
+    // A few milliseconds on a free machine; the bound has room for a loaded one (GitHub's runner took
+    // 51 ms once). That the walk is bounded is held by the rows above, not by the clock.
+    for (const { ms } of [shown, look, stored]) expect(ms).toBeLessThan(250);
     // The walk stopped at its bound: the account's bound, said on its board (the parts it did not reach).
     const problems = await libraryProblems(w, 'bob');
     expect(problems.some((p) => p.messageSaid?.code === 'problem.library_part_not_fetched' && /as much as the hub keeps for one account/.test(p.message))).toBe(true);
