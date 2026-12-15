@@ -51,6 +51,21 @@ board.setNow([
 - The person can hide a line; it stays away until the tile says a line with another text.
 - At rest Today shows one line per tile, the one that ends soonest; the others show on a press.
 
+### From a script
+
+A tile whose data comes from its refresh or connect script or its job says its lines there, once the data is stored: they are in Today when the board opens, also on days nobody opens the tile, and also when it sits in a folder whose cover is shown (its page runs only when the folder is opened). Prefer this to `board.setNow` whenever the script knows what is current, as Weather's says "Rain from 15:00".
+
+```js
+// In refresh.mjs, after bin/board data set: all of the tile's lines, [] when there is nothing to say.
+const lines = rain ? [{ text: `Rain from ${rain.from}`, until: rain.end }] : [];
+execFileSync(process.execPath, [BOARD_CLI, 'now', 'say', WIDGET, '-'], { input: JSON.stringify(lines) });
+```
+
+- `bin/board now say <widget> <file|->` takes the same list as `board.setNow` (times as ISO with a time zone) and replaces what the script said before; `[]` clears it. Not saying anything leaves the old lines standing until their `until`.
+- A script says only its own tile's lines, and the whole workspace at most 30 times a minute: once a run is plenty. A run of the assistant or the builder cannot; to try it, `bin/board refresh <widget>`.
+- These lines are the tile's: its owner and everyone it is shared with see them. Say nothing in them that is one person's. The page's lines and the script's are kept apart, each call replaces only its own, and a text both say shows once.
+- Outside data gets the short window, to the end of the day at most. When the refresh fails, the board takes the script's lines away by itself.
+
 ## Closing
 
 The board closes the sheet with its close button, Escape and the browser's Back. Never rely on Escape to close anything of the page's own (a form, a menu, a confirmation) that the person cannot also close by a button: a phone has no Escape key. Every action must work with the keyboard, and nothing may need hover.

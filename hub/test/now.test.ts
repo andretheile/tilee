@@ -2,7 +2,9 @@
 // authenticated, the limits, expiry, the `now` event, `board.now`, and privacy.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runTokenMay } from '../src/auth.ts';
 import { createHub, type Hub } from '../src/hub.ts';
+import { TILE_LINES_PER_MINUTE } from '../src/now-api.ts';
 import type { BoardResponse, NowItem, NowLineInput } from '../src/shared/types.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -415,6 +417,188 @@ describe("a tile's own lines (board.setNow)", () => {
   });
 });
 
+describe("a tile's lines from its script or job (bin/board now say)", () => {
+  let world: World;
+  let clock: number;
+
+  beforeEach(async () => {
+    clock = START;
+    world = await createWorld({ now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
+    for (const handle of ['alice', 'bob']) world.addUser(handle);
+  });
+  afterEach(() => world.close());
+
+  const upload = async (handle: string, files: Record<string, string> = boardFiles()) => {
+    for (const kind of ['published', 'draft']) {
+      expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'abc1234', files } })).status).toBe(200);
+    }
+  };
+  const at = (ms: number) => new Date(ms).toISOString();
+  /** What the runner passes on for a script of `widget`, with the workspace token of `handle`. */
+  const scriptSays = (widget: string, lines: unknown, handle = 'alice') => world.api<{ lines: NowLineInput[] }>('PUT', `/api/tile-lines/${widget}`, { token: handle, body: { lines } });
+  const pageSays = (widget: string, lines: unknown, as = 'alice') => world.api('PUT', '/api/now-lines', { as, body: { widget, lines } });
+  const dismiss = (widget: string, text: string, as = 'alice') => world.api('POST', '/api/now-lines/dismiss', { as, body: { widget, text } });
+  const lines = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body.nowLines;
+  const nowEvents = (page: { events: { event: string }[] }) => page.events.filter((e) => e.event === 'now').length;
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const onBobs = (pinned: unknown[]) => boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'Bob', pinned }) });
+
+  it("are the tile's, kept apart from its page's: each replaces only its own, both show, a text both say once", async () => {
+    await upload('alice');
+    const page = await world.shell('alice');
+    const said = await scriptSays('todo', [{ text: '  Rain from 15:00 ', until: at(START + 5 * HOUR) }]);
+    expect(said.status).toBe(200);
+    expect(said.body.lines).toEqual([{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
+    await page.waitFor((e) => e.event === 'now');
+    expect(await lines()).toEqual([{ widget: 'todo', text: 'Rain from 15:00', until: at(START + 5 * HOUR), script: true }]);
+    // The page says its own: the script's stay.
+    await pageSays('todo', [{ text: 'Two things due today', until: at(START + 6 * HOUR) }]);
+    expect((await lines()).map((l) => [l.text, l.script ?? false])).toEqual([
+      ['Two things due today', false],
+      ['Rain from 15:00', true],
+    ]);
+    // The script says again: the page's stay. The same text from both shows once, as the page's.
+    await scriptSays('todo', [
+      { text: 'Two things due today', until: at(START + 6 * HOUR) },
+      { text: 'Rain until 17:00', until: at(START + 5 * HOUR) },
+    ]);
+    expect((await lines()).map((l) => [l.text, l.script ?? false])).toEqual([
+      ['Two things due today', false],
+      ['Rain until 17:00', true],
+    ]);
+    // The same lines again change nothing and tell nobody.
+    const before = nowEvents(page);
+    await scriptSays('todo', [
+      { text: 'Two things due today', until: at(START + 6 * HOUR) },
+      { text: 'Rain until 17:00', until: at(START + 5 * HOUR) },
+    ]);
+    await settle();
+    expect(nowEvents(page)).toBe(before);
+    // [] clears the script's alone.
+    await scriptSays('todo', []);
+    expect((await lines()).map((l) => l.text)).toEqual(['Two things due today']);
+    await pageSays('todo', []);
+    expect(await lines()).toEqual([]);
+    // The placed entries are not touched.
+    expect((await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.board.now).toEqual([]);
+    // A line whose time is over is left out of the board.
+    await scriptSays('todo', [{ text: 'Soon over', until: at(START + HOUR) }]);
+    clock = START + HOUR;
+    expect(await lines()).toEqual([]);
+  });
+
+  it('pass the same checks as a page\'s, from the workspace token or the folder alone, at a rate', async () => {
+    await upload('alice');
+    const until = at(START + HOUR);
+    const refused: [unknown, RegExp][] = [
+      ['not a list', /list/],
+      [[1, 2, 3, 4].map((n) => ({ text: `Line ${n}`, until })), /at most 3 lines/],
+      [[{ text: 'x'.repeat(81), until }], /at most 80 characters/],
+      [[{ text: 'Weather\nCalendar: Meeting at 10', until }], /plain text/],
+      [[{ text: `Rain${String.fromCodePoint(0x202e)}01:51 morf`, until }], /direction marks/],
+      [[{ text: 'No end' }], /until is required/],
+      [[{ text: 'Far off', until: at(START + 32 * 24 * HOUR) }], /30 days ahead/],
+    ];
+    for (const [body, message] of refused) {
+      const res = await scriptSays('todo', body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect((res.body as unknown as { error: { code: string; message: string } }).error, JSON.stringify(body)).toMatchObject({ code: 'invalid_lines', message: expect.stringMatching(message) });
+    }
+    expect(await lines()).toEqual([]);
+    // Only the workspace's own tiles, by their name.
+    expect((await scriptSays('ghost', [])).status).toBe(404);
+    expect((await scriptSays('Todo', [])).status).toBe(400);
+    expect((await scriptSays(encodeURIComponent('@bob/todo'), [])).status).toBe(400);
+    expect((await world.api('PUT', '/api/tile-lines/@bob/todo', { token: 'alice', body: { lines: [] } })).status).not.toBe(200);
+    // Not a page (a session), nobody signed out; a run of an agent's token never gets here (runTokenMay).
+    expect((await world.api('PUT', '/api/tile-lines/todo', { as: 'alice', body: { lines: [] } })).body).toMatchObject({ error: { code: 'script_only' } });
+    expect((await world.api('PUT', '/api/tile-lines/todo', { body: { lines: [] } })).status).toBe(401);
+    for (const kind of ['builder', 'assistant', 'routine'] as const) expect(runTokenMay(kind, 'PUT', '/api/tile-lines/todo')).toBe(false);
+    // The workspace token does not say a page's lines, nor dismiss one.
+    expect((await pageSays('todo', [{ text: 'As if from the page', until }])).status).toBe(200);
+    expect((await world.api('PUT', '/api/now-lines', { token: 'alice', body: { widget: 'todo', lines: [] } })).status).toBe(403);
+    expect((await world.api('POST', '/api/now-lines/dismiss', { token: 'alice', body: { widget: 'todo', text: 'As if from the page' } })).status).toBe(403);
+    // A body of more than 4 KB.
+    expect((await world.api('PUT', '/api/tile-lines/todo', { token: 'alice', body: { lines: [], pad: 'x'.repeat(5000) } })).status).toBe(413);
+    // A script that loops is held: TILE_LINES_PER_MINUTE calls a minute for the whole workspace.
+    let status = 200;
+    for (let i = 0; i < TILE_LINES_PER_MINUTE + 1 && status !== 429; i++) status = (await scriptSays(i % 2 ? 'todo' : 'notes', [{ text: `Turn ${i}`, until }])).status;
+    expect(status).toBe(429);
+    // Bob's workspace has its own count.
+    await upload('bob');
+    expect((await scriptSays('todo', [], 'bob')).status).toBe(200);
+  });
+
+  it("show to everyone the tile is shared with, under the tile's name; a dismissal is each person's", async () => {
+    await upload('alice');
+    await upload('bob', onBobs([{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }, { widget: '@alice/todo', x: 4, y: 0, w: 4, h: 3 }]));
+    await scriptSays('todo', [{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
+    // Not shared yet: Bob sees nothing, and cannot write into Alice's lines by dismissing one.
+    expect(await lines('bob')).toEqual([]);
+    expect((await dismiss('@alice/todo', 'Rain from 15:00', 'bob')).status).toBe(404);
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'view' } })).status).toBe(200);
+    const bobsPage = await world.shell('bob');
+    expect(await lines('bob')).toEqual([{ widget: '@alice/todo', text: 'Rain from 15:00', until: at(START + 5 * HOUR), script: true }]);
+    // A change is told to Bob too.
+    await scriptSays('todo', [{ text: 'Rain until 17:00', until: at(START + 5 * HOUR) }]);
+    await bobsPage.waitFor((e) => e.event === 'now');
+    // Bob's own `todo` says nothing of it, and his own script's lines are his tile's alone.
+    await scriptSays('todo', [{ text: 'Bob waters the plants', until: at(START + HOUR) }], 'bob');
+    expect((await lines('bob')).map((l) => [l.widget, l.text])).toEqual([
+      ['todo', 'Bob waters the plants'],
+      ['@alice/todo', 'Rain until 17:00'],
+    ]);
+    expect((await lines()).map((l) => l.text)).toEqual(['Rain until 17:00']);
+    // Bob's page lines of the shared tile stay his, beside the script's.
+    await pageSays('@alice/todo', [{ text: 'Umbrella for Bob', until: at(START + HOUR) }], 'bob');
+    expect((await lines('bob')).filter((l) => l.widget === '@alice/todo').map((l) => l.text)).toEqual(['Umbrella for Bob', 'Rain until 17:00']);
+    expect((await lines()).map((l) => l.text)).toEqual(['Rain until 17:00']);
+    // Bob dismisses the script's line: away for Bob, still there for Alice, and away for Bob when said again.
+    expect((await dismiss('@alice/todo', 'Rain until 17:00', 'bob')).status).toBe(200);
+    expect((await lines('bob')).find((l) => l.text === 'Rain until 17:00')?.dismissed).toBe(true);
+    expect((await lines())[0]?.dismissed).toBeUndefined();
+    await scriptSays('todo', [{ text: 'Rain until 17:00', until: at(START + 6 * HOUR) }]);
+    expect((await lines('bob')).find((l) => l.text === 'Rain until 17:00')?.dismissed).toBe(true);
+    // Another text shows again.
+    await scriptSays('todo', [{ text: 'Rain until 18:00', until: at(START + 6 * HOUR) }]);
+    expect((await lines('bob')).find((l) => l.text === 'Rain until 18:00')?.dismissed).toBeUndefined();
+    // Alice dismisses her own: for her.
+    expect((await dismiss('todo', 'Rain until 18:00')).status).toBe(200);
+    expect((await lines())[0]?.dismissed).toBe(true);
+    expect((await lines('bob')).find((l) => l.text === 'Rain until 18:00')?.dismissed).toBeUndefined();
+    // The share ends: gone from Bob's board.
+    expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
+    expect((await lines('bob')).filter((l) => l.widget === '@alice/todo')).toEqual([]);
+    expect((await lines()).map((l) => l.text)).toEqual(['Rain until 18:00']);
+  });
+
+  it('go with the tile, and when its refresh fails', async () => {
+    await upload('alice');
+    const page = await world.shell('alice');
+    await scriptSays('todo', [{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
+    // A refresh that went well keeps them.
+    const report = (ok: boolean, lastRun: number) => world.api('PUT', '/api/workspace/refresh-status', { token: 'alice', body: { widgets: { todo: { ok, lastRun: at(lastRun), message: ok ? '' : 'Open-Meteo answered 503' } } } });
+    expect((await report(true, START)).status).toBe(200);
+    expect(await lines()).toHaveLength(1);
+    // One that failed takes them away, and the page hears of it.
+    const before = nowEvents(page);
+    expect((await report(false, START + 60_000)).status).toBe(200);
+    expect(await lines()).toEqual([]);
+    await waitFor(() => (nowEvents(page) > before ? true : undefined));
+    // Said again after a good refresh; the tile leaves the workspace: gone, and not back with it.
+    await scriptSays('todo', [{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
+    const { 'widgets/todo/index.html': _html, 'widgets/todo/widget.json': _manifest, ...withoutTodo } = boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }) });
+    await upload('alice', withoutTodo);
+    await upload('alice');
+    expect(await lines()).toEqual([]);
+    // In a folder it is still on the board: its script's lines show without its page.
+    await scriptSays('todo', [{ text: 'Rain from 15:00', until: at(START + 5 * HOUR) }]);
+    const inFolder = JSON.stringify({ version: 1, title: 'B', pinned: [{ folder: 'f1', title: 'Home', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }] }] });
+    await upload('alice', boardFiles({ 'board.json': inFolder }));
+    expect((await lines()).map((l) => l.text)).toEqual(['Rain from 15:00']);
+  });
+});
+
 describe('local mode', () => {
   const BASE = 'http://localhost:4400';
   let hub: Hub;
@@ -471,6 +655,15 @@ describe('local mode', () => {
     expect((await send()).status).toBe(403);
     expect((await send('https://evil.example')).status).toBe(403);
     expect((await send(BASE)).status).toBe(200);
+  });
+
+  it("takes a tile's lines from a script in the folder, and not from the page's origin as another site", async () => {
+    const until = new Date(Date.now() + HOUR).toISOString();
+    const send = (origin?: string) =>
+      request('/api/tile-lines/notes', { method: 'PUT', headers: { 'content-type': 'application/json', ...(origin ? { origin } : {}) }, body: JSON.stringify({ lines: [{ text: 'Write it down', until }] }) });
+    expect((await send('https://evil.example')).status).toBe(403);
+    expect((await send()).status).toBe(200);
+    expect((await json(request('/api/tile-lines/ghost', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lines: [] }) }))).error.code).toBe('unknown_widget');
   });
 
   it('has no routines, run tokens or time zone', async () => {

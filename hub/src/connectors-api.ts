@@ -37,6 +37,7 @@ import { checkEncryptedCode } from './agents-api.ts';
 import { CONNECTOR_ID_PATTERN, homeAddressProblem, MAX_CONNECTOR_TILES, MAX_CONNECTORS, type ConnectorRow } from './connectors.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody } from './http.ts';
+import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { problemOf, say, sentences, type Sentence } from './said.ts';
 import { declaredSecrets, reportSchema, SECRET_BODY_MAX, SECRET_LIMIT, wantedOf } from './secrets-api.ts';
@@ -602,6 +603,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = server.records.refreshStatus(user);
     const updated = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(updated).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: updated } });
+    forgetLinesOfFailedRefreshes(ctx, user, updated);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices.
     if (refreshProblemsChanged(before, updated)) noticesChanged(bus, user);
     return c.json({ ok: true });

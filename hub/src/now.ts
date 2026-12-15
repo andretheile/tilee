@@ -6,7 +6,7 @@
 // one entry and writes it back does not take credit for the others.
 
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, nowLinesOf, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type PinnedEntry } from './shared/types.ts';
+import { allPinnedWidgets, NOW_BY, NOW_LINES_MAX, nowLinesOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type PinnedEntry } from './shared/types.ts';
 import type { DataStore } from './store.ts';
 
 interface NowInput {
@@ -199,11 +199,129 @@ export class NowLines {
   }
 }
 
+/** A line a tile's script or job said, as stored: with the viewers who dismissed it. */
+type StoredTileLine = NowLineInput & { dismissedBy?: string[] };
+
+function isStoredTileLine(value: unknown): value is StoredTileLine {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.text === 'string' &&
+    typeof v.until === 'string' &&
+    Number.isFinite(Date.parse(v.until)) &&
+    (v.from === undefined || (typeof v.from === 'string' && Number.isFinite(Date.parse(v.from)))) &&
+    (v.dismissedBy === undefined || (Array.isArray(v.dismissedBy) && v.dismissedBy.every((u) => typeof u === 'string')))
+  );
+}
+
+/**
+ * The lines a person's own tiles say from a refresh or connect script or a job (bin/board now say),
+ * kept in the owner's data.sqlite, per tile: the tile's, shown to its owner and to everyone it is
+ * shared with, apart from the lines its page says. A dismissal is the viewer's: the line keeps who
+ * dismissed it. They go with the tile (DataStore.keepOnly), and when its refresh fails (forget).
+ */
+export class TileLines {
+  readonly #store: DataStore;
+  readonly #now: () => number;
+
+  constructor(store: DataStore, now: () => number = Date.now) {
+    this.#store = store;
+    this.#now = now;
+  }
+
+  #parse(raw: string): StoredTileLine[] {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? parsed.filter(isStoredTileLine).slice(0, NOW_LINES_MAX) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** The lines of the owner's tiles whose time is not over, by tile. */
+  of(owner: string): Map<string, StoredTileLine[]> {
+    const now = this.#now();
+    const out = new Map<string, StoredTileLine[]>();
+    for (const [widget, raw] of this.#store.getTileLines(owner)) {
+      const live = this.#parse(raw).filter((line) => Date.parse(line.until) > now);
+      if (live.length > 0) out.set(widget, live);
+    }
+    return out;
+  }
+
+  /**
+   * Replaces the lines of the owner's tile `widget` with those its script says now, once they pass
+   * nowLinesOf, as a page's do. A line keeps who dismissed it while its text stays. Returns the lines
+   * as kept and whether anything changed, or why they are refused.
+   */
+  set(owner: string, widget: string, said: unknown, graceMs: number): { lines: NowLineInput[]; changed: boolean } | { error: string } {
+    const checked = nowLinesOf(said, this.#now(), graceMs);
+    if ('error' in checked) return checked;
+    const raw = this.#store.getTileLines(owner).get(widget);
+    const before = raw === undefined ? [] : this.#parse(raw);
+    const next: StoredTileLine[] = checked.lines.map((line) => {
+      const by = before.find((b) => b.text === line.text)?.dismissedBy;
+      return by && by.length > 0 ? { ...line, dismissedBy: by } : { ...line };
+    });
+    const same = next.length === before.length && next.every((line, i) => sameLine(line, before[i]!) && (line.dismissedBy ?? []).join() === (before[i]!.dismissedBy ?? []).join());
+    if (!same) this.#store.setTileLines(owner, widget, next.length > 0 ? JSON.stringify(next) : null);
+    return { lines: checked.lines, changed: !same };
+  }
+
+  /** The viewer dismissed the line of the owner's tile with this text. Returns whether there was one to dismiss. */
+  dismiss(owner: string, widget: string, viewer: string, text: string): boolean {
+    const raw = this.#store.getTileLines(owner).get(widget);
+    if (raw === undefined) return false;
+    const lines = this.#parse(raw);
+    if (!lines.some((line) => line.text === text && !line.dismissedBy?.includes(viewer))) return false;
+    const next = lines.map((line) => (line.text === text && !line.dismissedBy?.includes(viewer) ? { ...line, dismissedBy: [...(line.dismissedBy ?? []), viewer] } : line));
+    this.#store.setTileLines(owner, widget, JSON.stringify(next));
+    return true;
+  }
+
+  /** Takes away the lines of these tiles of the owner. Returns the tiles that had any. */
+  forget(owner: string, widgets: Iterable<string>): string[] {
+    const stored = this.#store.getTileLines(owner);
+    const gone = [...new Set(widgets)].filter((widget) => stored.has(widget));
+    for (const widget of gone) this.#store.setTileLines(owner, widget, null);
+    return gone;
+  }
+}
+
 /**
  * The lines of the tiles on the user's board that it shows (`shown`: its own widgets and the shared
- * ones it may see), as `nowLines` of the board's answer. Read from the working board (`draft`), it
- * also forgets the lines of shared tiles that are no longer there.
+ * ones it may see), as `nowLines` of the board's answer: for each tile, what its page said for this
+ * person, then what its script said (the tile's own, read from its owner's file), a text both said
+ * once. Read from the working board (`draft`), it also forgets the page's lines of shared tiles that
+ * are no longer there.
  */
 export function boardNowLines(ctx: HubContext, user: string, pinned: readonly PinnedEntry[], shown: Readonly<Record<string, unknown>>, draft: boolean): NowLine[] {
-  return ctx.nowLines.list(user, allPinnedWidgets(pinned).filter((widget) => Object.hasOwn(shown, widget)), draft);
+  const widgets = allPinnedWidgets(pinned).filter((widget) => Object.hasOwn(shown, widget));
+  const said = ctx.nowLines.list(user, widgets, draft);
+  const owners = new Map<string, Map<string, StoredTileLine[]>>();
+  const scriptLines = (widget: string): StoredTileLine[] => {
+    const ref = parseWidgetRef(widget);
+    const owner = ref ? ref.owner : user;
+    let lines = owners.get(owner);
+    if (!lines) {
+      lines = ctx.tileLines.of(owner);
+      owners.set(owner, lines);
+    }
+    return lines.get(ref ? ref.name : widget) ?? [];
+  };
+  const out: NowLine[] = [];
+  for (const widget of widgets) {
+    const lines = said.filter((line) => line.widget === widget);
+    for (const { dismissedBy, ...line } of scriptLines(widget)) {
+      const dismissed = dismissedBy?.includes(user) ?? false;
+      const same = lines.find((l) => l.text === line.text);
+      if (same) {
+        if (dismissed) same.dismissed = true;
+        continue;
+      }
+      lines.push(dismissed ? { widget, ...line, dismissed: true, script: true } : { widget, ...line, script: true });
+    }
+    out.push(...lines);
+  }
+  return out;
 }

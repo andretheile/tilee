@@ -148,6 +148,8 @@ function accessFor(pathname: string): Access {
   if (pathname === '/api/library' || pathname.startsWith('/api/library/')) return 'session-or-token';
   // The Now zone and routines; running a routine now is the user's.
   if (pathname === '/api/now' || pathname.startsWith('/api/now/')) return 'session-or-token';
+  // A tile's lines from its script or job: the workspace token or a connector; the route refuses a session.
+  if (pathname.startsWith('/api/tile-lines/')) return 'session-or-token';
   if (/^\/api\/routines\/[^/]+\/run$/.test(pathname)) return 'session';
   if (pathname === '/api/routines' || pathname.startsWith('/api/routines/')) return 'session-or-token';
   // The mailbox is a session's alone: no token sets, tries or removes it, nor reads what is kept of it.
@@ -327,6 +329,7 @@ export function runTokenMay(kind: RunKind, method: string, pathname: string): bo
  *   PUT             /api/connector/secrets               the names and times of its secrets, and its key
  *   GET, PUT        /api/connector/refresh-status        its scripts' last runs
  *   GET, HEAD, PUT  /api/data/:widget                    a tile it runs
+ *   PUT             /api/tile-lines/:widget              a tile it runs: its lines in Today
  */
 export function connectorMay(method: string, pathname: string): boolean {
   const read = method === 'GET' || method === 'HEAD';
@@ -336,11 +339,12 @@ export function connectorMay(method: string, pathname: string): boolean {
   if (/^\/api\/connector\/tiles\/[^/]+\/files$/.test(pathname)) return method === 'GET';
   if (pathname === '/api/connector/secrets') return method === 'PUT';
   if (pathname === '/api/connector/refresh-status') return method === 'GET' || method === 'PUT';
+  if (/^\/api\/tile-lines\/[^/]+$/.test(pathname)) return method === 'PUT';
   return false;
 }
 
 const CONNECTOR_TOKEN_SCOPE =
-  "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, and reads and writes the data of the tiles it runs; nothing else";
+  "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, reads and writes the data of the tiles it runs and says their lines in Today; nothing else";
 
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
 export type RunKind = ChatMode | 'routine';

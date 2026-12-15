@@ -8,21 +8,46 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
+import { connectorMayData } from './connectors-api.ts';
 import { apiError, readBody } from './http.ts';
-import { sharedWidget } from './shares.ts';
+import { RateLimiter } from './limiter.ts';
+import { audienceViewers, sharedWidget } from './shares.ts';
 import {
   NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
   NOW_REASON_MAX,
   parseWidgetRef,
+  type RefreshStatus,
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
   type NowBy,
   type NowResponse,
 } from './shared/types.ts';
 
-/** A browser's clock may run this far ahead of the hub's when a tile counts its 30 days. */
+/** A browser's clock (or a connector's computer's) may run this far ahead of the hub's when a tile counts its 30 days. */
 const LINES_CLOCK_GRACE_MS = 24 * 3600_000;
+/**
+ * How often a workspace's scripts and jobs may say their tiles' lines, all its tiles together. A
+ * script that runs every few minutes says them once a run; one that loops is held here.
+ */
+export const TILE_LINES_PER_MINUTE = 30;
+
+/** A tile's own lines (a script's) changed: its owner and everyone it is shared with hear `now`. */
+export function tileLinesChanged(ctx: HubContext, owner: string, widget: string): void {
+  ctx.bus.publish(owner, { event: 'now', data: {} });
+  for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'now', data: {} });
+}
+
+/**
+ * A refresh that failed takes away the lines its tile's script said: a line from outside data (a
+ * forecast) is not left standing when the data could not be fetched again. `changed` is what a
+ * report of the scripts' runs changed.
+ */
+export function forgetLinesOfFailedRefreshes(ctx: HubContext, owner: string, changed: Readonly<Record<string, RefreshStatus>>): void {
+  const failed = Object.entries(changed).filter(([, status]) => status.ok === false).map(([widget]) => widget);
+  if (failed.length === 0) return;
+  for (const widget of ctx.tileLines.forget(owner, failed)) tileLinesChanged(ctx, owner, widget);
+}
 
 const nowSchema = z.object({
   entries: z
@@ -146,6 +171,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ lines: result.lines });
   });
 
+  // A dismissal is the person's, of the page's line and of the script's line with that text alike.
   app.post('/api/now-lines/dismiss', small, async (c) => {
     const refused = notFromPage(c);
     if (refused) return refused;
@@ -156,9 +182,45 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!WIDGET_NAME_PATTERN.test(body.widget) && !WIDGET_REF_PATTERN.test(body.widget)) {
       return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
     }
-    if (!nowLines.dismiss(user, body.widget, body.text)) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
+    const fromPage = nowLines.dismiss(user, body.widget, body.text);
+    // The script's lines are kept in the owner's file: written there only while the tile is shared with the person.
+    const ref = parseWidgetRef(body.widget);
+    const owner = ref ? (ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null ? ref.owner : null) : user;
+    const fromScript = owner !== null && ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text);
+    if (!fromPage && !fromScript) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
     changed(user);
     return c.json({});
+  });
+
+  // A tile's own lines from its refresh or connect script or its job (bin/board now say): the
+  // workspace's runner passes them on with the workspace token, for the script's own tile alone
+  // (scriptMay in runner/src/board-socket.ts), and a connector for a tile it runs. Not a page, not
+  // a run of an agent (runTokenMay). The same checks as a page's lines; kept as the tile's, apart
+  // from its page's, and its owner and everyone it is shared with hear of a change.
+  const scriptLines = new RateLimiter(TILE_LINES_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
+  app.put('/api/tile-lines/:widget', small, async (c) => {
+    const auth = c.get('auth');
+    if (auth !== 'token' && auth !== 'connector' && auth !== 'local') {
+      return apiError(c, 403, 'script_only', "these are the lines a tile's script or job says (bin/board now say); a page says its own through board.setNow");
+    }
+    const user = c.get('user');
+    if (!scriptLines.take(user)) {
+      c.header('Retry-After', String(Math.max(1, Math.ceil(scriptLines.retryAfterMs(user) / 1000))));
+      return apiError(c, 429, 'too_many_requests', `a workspace's scripts say their tiles' lines at most ${TILE_LINES_PER_MINUTE} times a minute; try again in a moment`);
+    }
+    const widget = c.req.param('widget') ?? '';
+    if (!WIDGET_NAME_PATTERN.test(widget)) return apiError(c, 400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
+    if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
+    const connector = c.get('connector');
+    if (auth === 'connector' && (!connector || !ctx.server || !(await connectorMayData(ctx.server, user, connector.id, widget)))) {
+      return apiError(c, 403, 'not_this_connector', `the connector does not run "${widget}" with the user's yes to its current files`);
+    }
+    const body = await readBody(c, z.object({ lines: z.unknown() }));
+    if (body instanceof Response) return body;
+    const result = ctx.tileLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
+    if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
+    if (result.changed) tileLinesChanged(ctx, user, widget);
+    return c.json({ lines: result.lines });
   });
 
   // `:widget` is a name or a reference `@owner/name`, which has a slash, sent as it is or encoded.

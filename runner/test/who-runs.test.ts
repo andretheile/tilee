@@ -85,7 +85,7 @@ describe('who is asking', () => {
     expect(place(peer(501, [900, 1]), [builder], [], null)).toMatchObject({ kind: 'refused' });
   });
 
-  it('a script may read and write its own widget\'s data and nothing else', () => {
+  it('a script may read and write its own widget\'s data, say its own lines in Today, and nothing else', () => {
     expect(scriptMay('weather', 'GET', '/api/data/weather')).toBe(true);
     expect(scriptMay('weather', 'PUT', '/api/data/weather')).toBe(true);
     expect(scriptMay('weather', 'PUT', '/api/data/todo')).toBe(false);
@@ -93,6 +93,15 @@ describe('who is asking', () => {
     expect(scriptMay('weather', 'PUT', '/api/now')).toBe(false);
     expect(scriptMay('weather', 'GET', '/api/workspace/secrets')).toBe(false);
     expect(scriptMay('weather', 'GET', '/api/data/weather/x')).toBe(false);
+    // Its own tile's lines, and only by replacing them: not another tile's, not the page's, not the placed zone.
+    expect(scriptMay('weather', 'PUT', '/api/tile-lines/weather')).toBe(true);
+    expect(scriptMay('weather', 'GET', '/api/tile-lines/weather')).toBe(false);
+    expect(scriptMay('weather', 'DELETE', '/api/tile-lines/weather')).toBe(false);
+    expect(scriptMay('weather', 'PUT', '/api/tile-lines/todo')).toBe(false);
+    expect(scriptMay('weather', 'PUT', '/api/tile-lines/weather/x')).toBe(false);
+    expect(scriptMay('weather', 'PUT', '/api/tile-lines/@alex/weather')).toBe(false);
+    expect(scriptMay('weather', 'PUT', '/api/now-lines')).toBe(false);
+    expect(scriptMay('weather', 'POST', '/api/now-lines/dismiss')).toBe(false);
   });
 });
 
@@ -125,17 +134,21 @@ const endOf = (s: Setup, run: ChatRun) => (s.user.chat.events.get(run.id) ?? [])
 const fake = (s: Setup, name: string) => path.join(s.ws.home, '.fake-agents', name);
 
 describe('bin/board through the runner', () => {
-  it('a refresh script may read and write its own widget\'s data and nothing else, and has no token', async () => {
+  it('a refresh script may read and write its own widget\'s data, say its own lines, and nothing else, and has no token', async () => {
     const hubProbe = `#!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-const board = (...args) => { try { return execFileSync(process.execPath, ['../../bin/board', ...args], { input: '{"n":1}', encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }) && 'ok'; } catch (e) { return 'refused: ' + String(e.stderr).trim(); } };
+const run = (input, ...args) => { try { return execFileSync(process.execPath, ['../../bin/board', ...args], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }) && 'ok'; } catch (e) { return 'refused: ' + String(e.stderr).trim(); } };
+const board = (...args) => run('{"n":1}', ...args);
+const lines = JSON.stringify([{ text: 'Rain from 15:00', until: new Date(Date.now() + 3600000).toISOString() }]);
 const result = {
   token: Object.entries(process.env).filter(([k, v]) => k === 'BOARD_TOKEN' || /^b[wr]_/.test(v ?? '')).map(([k]) => k),
   own: board('data', 'set', 'probe', '-'),
   other: board('data', 'set', 'notes', '-'),
   now: board('now', 'clear'),
   read: board('data', 'get', 'notes'),
+  ownLines: run(lines, 'now', 'say', 'probe', '-'),
+  otherLines: run(lines, 'now', 'say', 'notes', '-'),
 };
 fs.writeFileSync('result.json', JSON.stringify(result));
 `;
@@ -148,12 +161,16 @@ fs.writeFileSync('result.json', JSON.stringify(result));
     const result = await untilJson<Record<string, unknown>>(resultFile, 20_000, 'the probe script');
     expect(result.token).toEqual([]);
     expect(result.own).toBe('ok');
-    expect(result.other).toContain('may read and write the data of its own widget (probe) and nothing else');
-    expect(result.now).toContain('may read and write the data of its own widget (probe) and nothing else');
+    expect(result.other).toContain('may read and write the data of its own widget (probe) and say its lines in Today');
+    expect(result.now).toContain('may read and write the data of its own widget (probe) and say its lines in Today');
     expect(result.read).toContain('refused');
+    expect(result.ownLines).toBe('ok');
+    expect(result.otherLines).toContain('may read and write the data of its own widget (probe) and say its lines in Today');
     expect(s.user.data.get('probe')?.data).toEqual({ n: 1 });
     expect(s.user.data.get('notes')).toBeUndefined();
-    expect(s.log.events.filter((e) => e.event === 'socket.refused').length).toBeGreaterThanOrEqual(3);
+    expect(s.user.tileLines.get('probe')).toEqual([{ text: 'Rain from 15:00', until: expect.any(String) }]);
+    expect(s.user.tileLines.has('notes')).toBe(false);
+    expect(s.log.events.filter((e) => e.event === 'socket.refused').length).toBeGreaterThanOrEqual(4);
   }, 40_000);
 
   it('a caller that is neither a run nor a script is refused, and after a run its commands are too', async () => {

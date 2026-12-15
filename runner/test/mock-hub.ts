@@ -708,6 +708,8 @@ export interface UserState {
   chat: ChatState;
   /** The Now zone. */
   now: NowEntry[];
+  /** The lines the user's tiles said in Today from a script (bin/board now say), by widget. */
+  tileLines: Map<string, unknown[]>;
   routines: Routine[];
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
@@ -858,7 +860,7 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], dbPending: new Map(), dbAnswers: [], assistantReports: [],
@@ -1448,7 +1450,7 @@ export class MockHub {
     const who: Who | null = this.opts.mode === 'local' ? { user: 'local', via: 'session' } : this.auth(req);
     const isWorkspacePath = path.startsWith('/api/workspace/');
     const isSuggestion = /^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(path);
-    const tokenAllowed = isWorkspacePath || path === '/api/check' || /^\/api\/data\/[^/]+$/.test(path) || /^\/api\/now(\/[^/]+)?$/.test(path) || /^\/api\/routines(\/[^/]+)?$/.test(path);
+    const tokenAllowed = isWorkspacePath || path === '/api/check' || /^\/api\/data\/[^/]+$/.test(path) || /^\/api\/now(\/[^/]+)?$/.test(path) || /^\/api\/tile-lines\/[^/]+$/.test(path) || /^\/api\/routines(\/[^/]+)?$/.test(path);
     if (!who) throw new ApiError(401, 'not_signed_in', 'Sign in first');
     if (who.via === 'token' && (!tokenAllowed || isSuggestion)) throw new ApiError(403, 'forbidden', 'A workspace token cannot use this path');
     if (who.via === 'run' && !this.runTokenAllows(method, path, who.run, this.user(who.user))) throw new ApiError(403, 'token_not_allowed', 'A run token cannot use this path');
@@ -3123,6 +3125,24 @@ export class MockHub {
       user.now = next;
       this.pushEvent(user, 'now', {});
       this.json(res, 200, { entries: next });
+      return true;
+    }
+    // ---- a tile's lines in Today from its script or job: the workspace token (local mode: anyone);
+    // the mock checks the shape only, the hub's nowLinesOf the rest.
+    if ((m = /^\/api\/tile-lines\/([^/]+)$/.exec(path)) && method === 'PUT') {
+      if (who.via === 'session' && this.opts.mode !== 'local') throw new ApiError(403, 'script_only', "these are the lines a tile's script or job says");
+      const widget = decodeURIComponent(m[1] ?? '');
+      if (this.opts.mode !== 'local' && !(user.snapshots.draft && `widgets/${widget}/widget.json` in user.snapshots.draft.files)) {
+        throw new ApiError(404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
+      }
+      const { lines } = (await this.body(req, 4096)) as { lines?: unknown };
+      if (!Array.isArray(lines)) throw new ApiError(400, 'invalid_lines', 'lines are a list of { text, from, until }; an empty list clears them');
+      if (lines.length > 3) throw new ApiError(400, 'invalid_lines', 'a tile says at most 3 lines');
+      if (lines.some((l) => typeof (l as { text?: unknown })?.text !== 'string' || String((l as { text: string }).text).length > 80)) throw new ApiError(400, 'invalid_lines', 'line 1: text may have at most 80 characters');
+      if (lines.length > 0) user.tileLines.set(widget, lines);
+      else user.tileLines.delete(widget);
+      this.pushEvent(user, 'now', {});
+      this.json(res, 200, { lines });
       return true;
     }
     if ((m = /^\/api\/now\/([^/]+)$/.exec(path)) && method === 'DELETE') {

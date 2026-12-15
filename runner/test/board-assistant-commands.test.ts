@@ -116,6 +116,59 @@ describe('bin/board now', () => {
   });
 });
 
+describe('bin/board now say', () => {
+  beforeEach(() => {
+    user().tileLines.clear();
+    user().now = [];
+  });
+  const until = '2099-01-01T18:00:00Z';
+
+  it('says a tile\'s lines in Today from a file or stdin, replaces them, and clears them with []', { timeout: MANY_PROCESSES_MS }, async () => {
+    const said = await board(['now', 'say', 'weather', '-'], undefined, JSON.stringify([{ text: 'Rain from 15:00', until }]));
+    expect(said.status, said.stderr).toBe(0);
+    expect(said.stdout).toContain('"weather" says in Today:\n  "Rain from 15:00" until 2099-01-01T18:00:00Z');
+    expect(user().tileLines.get('weather')).toEqual([{ text: 'Rain from 15:00', until }]);
+    write(dir, 'lines.json', JSON.stringify([{ text: 'Storm tonight', from: '2099-01-01T17:00:00Z', until }, { text: 'Wind', until }]));
+    expect((await board(['now', 'say', 'weather', path.join(dir, 'lines.json')])).status).toBe(0);
+    expect(user().tileLines.get('weather')).toHaveLength(2);
+    // The placed Now zone is another thing, and stays as it was.
+    expect(user().now).toEqual([]);
+    const cleared = await board(['now', 'say', 'weather', '-'], undefined, '[]');
+    expect(cleared.stdout).toContain('"weather" says nothing in Today now.');
+    expect(user().tileLines.has('weather')).toBe(false);
+    // A local board takes them too: there the refresh script is run by hand.
+    const onLocalBoard = await runBoard(dir, ['now', 'say', 'weather', '-'], { BOARD_HUB_URL: local.url }, JSON.stringify([{ text: 'Rain from 15:00', until }]));
+    expect(onLocalBoard.status, onLocalBoard.stderr).toBe(0);
+    expect(local.user('local').tileLines.get('weather')).toHaveLength(1);
+  });
+
+  it('refuses what is not its list, another person\'s tile, and a run of an agent', async () => {
+    const cases: Array<[string[], string | undefined, number, string]> = [
+      [['now', 'say'], undefined, 2, 'now say needs the widget'],
+      [['now', 'say', 'weather'], undefined, 2, 'now say needs a JSON file, or -'],
+      [['now', 'say', 'weather', '-'], '{"text":"x"}', 2, 'is not a list'],
+      [['now', 'say', 'weather', '-'], 'Rain', 2, 'is not valid JSON'],
+      [['now', 'say', 'weather', '-'], JSON.stringify([1, 2, 3, 4].map((n) => ({ text: `L${n}`, until }))), 2, 'at most 3 lines'],
+      [['now', 'say', 'weather', '-'], JSON.stringify([{ text: 'x'.repeat(81), until }]), 1, 'The hub did not take the lines: line 1: text may have at most 80 characters'],
+      [['now', 'say', '@alex/shopping', '-'], '[]', 2, "says only its own tile's lines"],
+      [['now', 'say', 'Weather', '-'], '[]', 2, 'is not a valid widget name'],
+      [['now', 'say', 'clock', '-'], '[]', 1, 'does not know a widget called "clock"'],
+      [['now', 'say', 'weather', '-', 'more'], '[]', 2, 'Unexpected argument "more"'],
+    ];
+    for (const [args, input, code, message] of cases) {
+      const out = await board(args, undefined, input);
+      expect(out.status, args.join(' ')).toBe(code);
+      expect(out.stderr, args.join(' ')).toContain(message);
+    }
+    const { run, token: runToken } = hub.issueRunToken('ann');
+    const byRun = await board(['now', 'say', 'weather', '-'], { BOARD_TOKEN: runToken, BOARD_RUN: run }, '[]');
+    hub.endTestRun('ann', run);
+    expect(byRun.status).toBe(1);
+    expect(byRun.stderr).toContain("Only a tile's refresh or connect script or its job says the tile's lines in Today");
+    expect(user().tileLines.size).toBe(0);
+  });
+});
+
 describe('bin/board widgets', () => {
   it('lists title, place on the board and audience on a hosted board', async () => {
     user().shares = { weather: { lists: ['Family'], instance: false, public: true } };
