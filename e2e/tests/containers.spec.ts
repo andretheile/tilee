@@ -494,10 +494,10 @@ test('the real hub and a real workspace container, started as on the server, dri
       await expect(answered).toContainText('Buy milk');
       expect(ranAs(W.container, await lastRun(page, 'assistant'))).toBe('quiet');
       await closeChat(page);
-      const now = page.locator('section[aria-label="Now"]');
+      const now = page.locator('section.today');
       await expect(now.locator('[data-now-line="todo"]')).toBeVisible({ timeout: 30_000 });
-      await expect(now.locator('.now-reason-text')).toHaveText(['Milk today']);
-      await expect(now.locator('.now-by')).toHaveText(['by the assistant']);
+      await expect(now.locator('.today-line-text')).toHaveText(['Milk today']);
+      await expect(now.locator('.today-line-by')).toHaveText(['by the assistant']);
       // The assistant never commits.
       expect((await commits(page))[0]?.message).toMatch(/^Change the welcome text/);
     });

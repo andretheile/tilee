@@ -1061,13 +1061,13 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               {noWorkspace ? (
                 <>
                   <p className="chat-empty-title">{t('What the assistant does')}</p>
-                  <p>{t('It answers about your data and your day, and can update your data and what is in Now, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
+                  <p>{t('It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.')}</p>
                 </>
               ) : (
                 <>
                   <p className="chat-empty-title">{t('Ask about your day')}</p>
                   <p>
-                    {t('Such as “what is on my list today?” or “put the weather into Now until tonight”. The assistant reads and updates your data and the Now zone; it never changes your tiles, and suggests to the builder when something should.')}
+                    {t('Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.')}
                   </p>
                 </>
               )}

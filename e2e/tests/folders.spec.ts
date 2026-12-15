@@ -4,7 +4,7 @@
 // from before folders under Problems. Then the commands of a tile's menu and of the folder's head,
 // by mouse and by keyboard (a new folder, into one, out of one, the cover tile, rename, dissolve),
 // what bin/board check reads of a folder the page made, the problem mark on a cover, and a tile's name
-// with its folder's in the notices and in Now.
+// with its folder's in the notices and in Today.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -504,7 +504,7 @@ test("on a phone, a tile's menu has \"Put into folder…\" too, and the dialog f
   ]);
 });
 
-test("a problem of a tile in a folder: one mark on the folder's cover that opens the notices, the tile's own mark inside, and \"{folder} · {tile}\" in the notice and in Now, each opening the tile in its folder", async ({ world }) => {
+test("a problem of a tile in a folder: one mark on the folder's cover that opens the notices, the tile's own mark inside, and \"{folder} · {tile}\" in the notice and in Today, each opening the tile in its folder", async ({ world }) => {
   const { page, runner } = await world.user('marks', {
     files: () => ({ ...folderFiles(), 'widgets/extra/widget.json': JSON.stringify({ version: 1, title: 'Extra', size: { w: 4, h: 2 }, colour: 'blue' }) }),
   });
@@ -537,8 +537,8 @@ test("a problem of a tile in a folder: one mark on the folder's cover that opens
   });
   expect(res.status).toBe(200);
   await page.goto('/');
-  const line = page.locator('section[aria-label="Now"] [data-now-line="version"]');
-  await expect(line.locator('.now-line-title')).toHaveText('Plan · Version');
+  const line = page.locator('section.today [data-now-line="version"]');
+  await expect(line.locator('.today-line-title')).toHaveText('Plan · Version');
   await line.getByRole('button', { name: 'Open Plan · Version: New version' }).click();
   await expect(page).toHaveURL(/\/folder\/plan\/version$/);
   await expect(sheet(page)).toBeVisible();

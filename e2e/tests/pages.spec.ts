@@ -65,7 +65,7 @@ test('a page shows a stranger what is on it, and a list member more', async ({ w
   await expect(stranger.frameLocator('.tile-page[data-widget="echo"] iframe').locator('#value')).toHaveText('hello from the page');
   await expect(stranger.locator('.tile-page')).toHaveCount(1);
   // Nothing of the board's own controls, and nothing else of the board.
-  await expect(stranger.locator('.topbar-more, .chat-button, .history-button, .zone-now, .account-button')).toHaveCount(0);
+  await expect(stranger.locator('.topbar-more, .chat-button, .history-button, .today, .account-button')).toHaveCount(0);
   expect(await stranger.content()).not.toContain('Snapshot board');
   await expect(stranger.locator('.place-put')).toHaveCount(0);
   await expect(stranger.locator('.conn')).toHaveAttribute('data-connection', 'live');

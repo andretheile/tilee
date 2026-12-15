@@ -1,7 +1,7 @@
 // An opened tile: a dialog over the page it was opened from, with the tile in its `open` view. Its
 // head is the tile's own bar with a way out: a close button on a wide screen, a back arrow where the
 // sheet is the whole screen (a phone). Escape, either of them and a press on the dimmed page close it,
-// and the focus goes back to what opened it (the tile's title, or Now's line), or to the tile's title
+// and the focus goes back to what opened it (the tile's title, or its line in Today), or to the tile's title
 // when a link opened it. A press on the page closes it only where it began and ended on the dim, so a
 // selection dragged out of the sheet does not close it.
 //
@@ -13,7 +13,7 @@ import { useLayoutEffect, useRef } from 'react';
 /** The tile's title on the page under the sheet, where the focus goes when nothing else opened it. */
 function titleOf(name: string): HTMLElement | null {
   const tile = `.tile[data-widget="${CSS.escape(name)}"]:not([data-zone="full"]) .tile-title-button`;
-  const line = `[data-now-line="${CSS.escape(name)}"] .now-line-open`;
+  const line = `.today :is([data-now-line="${CSS.escape(name)}"], [data-now-said="${CSS.escape(name)}"]) .today-line-open`;
   return document.querySelector<HTMLElement>(tile) ?? document.querySelector<HTMLElement>(line);
 }
 

@@ -152,17 +152,6 @@
   letter-spacing: -0.005em;
 }
 
-:root[data-style='atelier'] .zone-label {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.11em;
-}
-
-:root[data-style='atelier'] .zone-label::before {
-  display: none;
-}
-
 /* A focused field: an ink ring, as the terracotta accent reads like an error on a field. */
 :root[data-style='atelier'] .input:focus,
 :root[data-style='atelier'] .chat-composer:focus-within {
@@ -183,7 +172,6 @@
 /* ---------------------------------------------------------------- status dots without glowing halos */
 
 :root[data-style='atelier'] .conn-dot,
-:root[data-style='atelier'] .zone-label::before,
 :root[data-style='atelier'] .chat-agent-dot[data-ok],
 :root[data-style='atelier'] .chat-tab-dot {
   box-shadow: none;

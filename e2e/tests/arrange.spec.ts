@@ -27,8 +27,11 @@ async function arranging(world: World, prefix: string, options: UserOptions = {}
   const { page } = user;
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="version"] iframe')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Today' })).toBeVisible();
   await chooseInMore(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
+  // Today is the board's, not a tile: it is not there to be arranged.
+  await expect(page.getByRole('region', { name: 'Today' })).toHaveCount(0);
   return user;
 }
 
