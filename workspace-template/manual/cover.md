@@ -13,6 +13,8 @@ One lead figure or line, at most three items, at most one kind of action (tick a
 
 A press on a link, button, field or anything with a press listener of its own stays on the cover. Mark a part that handles presses some other way (a listener on the document) with `data-no-open`.
 
+The cover does not scroll: the base keeps its page still, so a swipe on it moves the board, on a phone too. A list in a scrolling box of its own that is longer than its box on the cover would take that swipe: cut it, as above.
+
 ## Sizes
 
 `size` in `widget.json` is the tile's default: 3x2 for a figure, 3x3 for a short list, a chart what it needs and no more than 6x4. The library's check of an offer warns about a default size over 4x4 that is not a chart's 6x4 at most, and about an `input` (other than a checkbox or a radio button), a `select`, a `textarea` or a `form` outside `.t-detail`.

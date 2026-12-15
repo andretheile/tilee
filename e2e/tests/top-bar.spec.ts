@@ -7,8 +7,8 @@
 // smaller form; the board's history is in
 // Settings, Look; "Back to the top" shows once the bar is out of sight (on a wide screen, once the
 // board scrolled a screen's height) and brings the page back; on a phone the chat is the whole screen
-// with a way back; and on a touch screen a tile rests until it is tapped, so that a swipe that starts
-// on it moves the board.
+// with a way back; and on a touch screen a tile takes the first tap, while a swipe that starts on it
+// moves the board.
 
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState } from '../support/fake-runner.ts';
@@ -21,19 +21,20 @@ const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true,
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px 12px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
-/** A tile whose own page is much taller than the tile: it scrolls inside. */
+/** A tile whose own page is much taller than the tile: opened it scrolls inside, its cover does not. */
 const LONG_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
 ${Array.from({ length: 80 }, (_, i) => `<p>Line ${i + 1}</p>`).join('\n')}
 </body></html>`;
 
-/** A tile with one button that counts its presses. */
+/** A tile with one button that counts its presses in its data. */
 const COUNTER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
 <button id="press" type="button" style="width:100%;height:120px">Press</button>
 <p id="count">0</p>
 <script>
+  var count = document.getElementById('count');
+  board.onData(function (data) { count.textContent = String(data && data.n ? data.n : 0); });
   document.getElementById('press').addEventListener('click', function () {
-    var c = document.getElementById('count');
-    c.textContent = String(Number(c.textContent) + 1);
+    board.setData({ n: Number(count.textContent) + 1 });
   });
 </script>
 </body></html>`;
@@ -348,12 +349,11 @@ test('the board\'s history is in Settings, Look, at its end, found by searching 
   await expect(settingsList(page).getByRole('link')).toHaveText(['Look']);
 });
 
-test('on a touch screen a tile rests until tapped: a swipe that starts on it moves the board, a tap makes its own page scroll, and a tap elsewhere puts it back', async ({ world, browserName }) => {
+test('on a touch screen a tile takes the first tap: its button presses and stores, a free spot opens it, and a swipe that starts on it scrolls the board, also where its page is longer than the tile', async ({ world, browserName }) => {
   test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
   const { page } = await open(world, { width: 390, height: 844 }, true);
-  const long = page.locator(pinned('long'));
-  const longBox = long.locator('.frame-box');
-  const inner = () => frame(page, 'long').locator('body').evaluate(() => document.scrollingElement!.scrollTop);
+  const long = page.locator(pinned('long')).locator('iframe');
+  const scrolled = (frameElement: string) => page.frameLocator(frameElement).locator('body').evaluate(() => document.scrollingElement!.scrollTop);
   await expect(frame(page, 'long').getByText('Line 80')).toBeAttached();
   const cdp = await page.context().newCDPSession(page);
   const swipe = async (x: number, y: number, by: number) => {
@@ -362,15 +362,12 @@ test('on a touch screen a tile rests until tapped: a swipe that starts on it mov
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
 
-  // At rest: a swipe up that starts on the tile scrolls the board, not the tile's page.
-  await expect(longBox).not.toHaveAttribute('data-active', '');
-  const b = await box(longBox);
+  // A swipe up that starts on the tile scrolls the board; the tile's cover, longer than the tile, stays still.
+  const b = await box(long);
   await swipe(b.x + b.width / 2, b.y + b.height - 20, 120);
   await expect.poll(() => scrollY(page)).toBeGreaterThan(40);
-  expect(await inner()).toBe(0);
-
-  // A tap makes it the active one, marked; then the swipe scrolls its own page.
-  // Once the board has stopped gliding.
+  expect(await scrolled(`${pinned('long')} iframe`)).toBe(0);
+  // Once the board has stopped gliding, back at the top.
   await expect
     .poll(async () => {
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -378,42 +375,38 @@ test('on a touch screen a tile rests until tapped: a swipe that starts on it mov
       return scrollY(page);
     })
     .toBe(0);
-  const a = await box(longBox);
-  await page.touchscreen.tap(a.x + a.width / 2, a.y + a.height / 2);
-  await expect(longBox).toHaveAttribute('data-active', '');
-  expect(await longBox.evaluate((el) => getComputedStyle(el, '::after').boxShadow)).not.toBe('none');
-  await swipe(a.x + a.width / 2, a.y + a.height - 20, 120);
-  await expect.poll(inner).toBeGreaterThan(20);
 
-  // A tap elsewhere on the board puts it back at rest.
-  await page.touchscreen.tap(195, (await box(page.locator('.board-title'))).y + 10);
-  await expect(longBox).not.toHaveAttribute('data-active', '');
-
-  // The first tap only makes a tile active, it presses nothing in it; the second presses.
-  const counter = page.locator(pinned('counter')).locator('.frame-box');
-  await counter.scrollIntoViewIfNeeded();
-  const c = await box(counter);
-  await page.touchscreen.tap(c.x + c.width / 2, c.y + 40);
-  await expect(counter).toHaveAttribute('data-active', '');
-  await expect(frame(page, 'counter').locator('#count')).toHaveText('0');
+  // The first tap on a cover's button presses it, and its change is stored; nothing opens.
+  const c = await box(page.locator(pinned('counter')).locator('iframe'));
   await page.touchscreen.tap(c.x + c.width / 2, c.y + 40);
   await expect(frame(page, 'counter').locator('#count')).toHaveText('1');
-  // Tapping another tile moves the active one there.
-  await page.touchscreen.tap(a.x + a.width / 2, (await box(longBox)).y + 30);
-  await expect(counter).not.toHaveAttribute('data-active', '');
-  await expect(longBox).toHaveAttribute('data-active', '');
+  await page.waitForTimeout(300);
+  await expect(page).not.toHaveURL(/\/widget\//);
+
+  // The first tap on a free spot of a cover opens the tile; opened, its page scrolls under the finger.
+  const l = await box(long);
+  await page.touchscreen.tap(l.x + l.width / 2, l.y + 30);
+  await expect(page).toHaveURL(/\/widget\/long$/);
+  const opened = '[data-zone="full"][data-widget="long"] iframe';
+  await expect(page.locator(opened)).toBeVisible();
+  const o = await box(page.locator(opened));
+  await swipe(o.x + o.width / 2, o.y + o.height - 40, 200);
+  await expect.poll(() => scrolled(opened)).toBeGreaterThan(20);
+
+  // The press was stored: the board shows it again after a reload.
+  await page.goto('/');
+  await expect(frame(page, 'counter').locator('#count')).toHaveText('1');
 });
 
-test('with a mouse a tile takes the pointer at once, and an opened tile on a touch screen is active from the start', async ({ world }) => {
+test('with a mouse a tile takes the pointer at once, and an opened tile on a touch screen takes the first tap', async ({ world }) => {
   const { page } = await open(world, { width: 1440, height: 900 }, false);
   await frame(page, 'counter').locator('#press').click();
   await expect(frame(page, 'counter').locator('#count')).toHaveText('1');
-  await expect(page.locator(`${pinned('counter')} .frame-box`)).not.toHaveAttribute('data-active', '');
 
   const phone = await open(world, { width: 390, height: 844 }, true);
   await phone.page.goto('/widget/counter');
-  await expect(phone.page.locator('[data-zone="full"] .frame-box[data-touch-rest]')).toHaveCount(0);
   const opened = phone.page.frameLocator('[data-zone="full"][data-widget="counter"] iframe');
+  await expect(opened.locator('#count')).toHaveText('0');
   await opened.locator('#press').tap();
   await expect(opened.locator('#count')).toHaveText('1');
 });
