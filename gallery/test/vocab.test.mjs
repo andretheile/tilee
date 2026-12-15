@@ -74,14 +74,19 @@ describe('the vocabulary starter on a board', () => {
       await board.frame('w').evaluate(() => board.setData({ cards: [{ id: 'a', front: 'der Bescheid', back: 'decision', box: 1, due: '2026-11-27' }] }));
       await until(async () => (await lastSaid()).length === 3, { message: 'a line for each day' });
       assert.equal((await lastSaid())[0].text, '1 card due today');
+      const saidBefore = (await board.log()).now.length;
       await board.frame('w').evaluate(() => {
         document.getElementById('start').click();
         document.getElementById('show').click();
         document.getElementById('yes').click();
       });
       await until(async () => (await lastSaid()).length === 1, { message: 'today\'s line gone' });
-      assert.deepEqual(await lastSaid(), [{ text: '1 card due today', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' }]);
       assert.deepEqual(await board.problems(), []);
+      // The answer is stored behind the screen: when the stored cards come back, the card is not moved
+      // a second time, not even for a moment (it would be due in four days, and the tile would say nothing).
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.deepEqual(await lastSaid(), [{ text: '1 card due today', from: '2026-11-28T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' }]);
+      assert.ok((await board.log()).now.slice(saidBefore).every((said) => said.lines.length > 0), 'it never says nothing in between');
     } finally {
       await board.close();
     }

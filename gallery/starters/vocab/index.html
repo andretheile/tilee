@@ -245,9 +245,11 @@
   });
   function answer(knew) {
     const id = session.current;
-    const day = today();
+    // Where the answer puts the card is worked out once, here: the change says the same however
+    // often it is applied (over the stored cards that already have it, for a moment).
+    const { box, due } = answered(cards().find((c) => c.id === id), knew, today());
     session.reviewed++;
-    change((list) => list.map((c) => (c.id === id ? answered(c, knew, day) : c))).catch(() => {});
+    change((list) => list.map((c) => (c.id === id ? { ...c, box, due } : c))).catch(() => {});
     next();
   }
   $('yes').addEventListener('click', () => answer(true));
