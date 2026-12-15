@@ -784,3 +784,41 @@ describe('the agent that answers the chat, and how it was chosen', () => {
     }
   });
 });
+
+describe('the builder switch is this server\'s', () => {
+  it('an export does not carry it; an import into an account on another server, and a restore with --replace, leave the account\'s own as it is', async () => {
+    const { dir } = await aliceOnA();
+    const builderOf = (dataDir: string) => {
+      const db = openHubDb(dataDir);
+      try {
+        return new AccountStore(db).hasBuilder('alice');
+      } finally {
+        db.close();
+      }
+    };
+    let db = openHubDb(dir);
+    new AccountStore(db).setBuilderOff('alice', true);
+    db.close();
+    const json = admin(dir, ['export-account', 'alice']).out;
+    expect(json).not.toMatch(/builder_?off|noBuilder|new_builder/i);
+    // On B, alice was made with the builder; B's default for new persons changes nothing for her.
+    const dirB = await tempDir('archive-b-');
+    db = openHubDb(dirB);
+    try {
+      for (const h of ['alice', 'bob']) account(db, h);
+      new AccountStore(db).setNewAccountsWithoutBuilder(true);
+    } finally {
+      db.close();
+    }
+    const moved = admin(dirB, ['import-account', 'alice', '--framed'], framed(json, dir));
+    expect(moved.code, moved.err).toBe(0);
+    expect(builderOf(dirB)).toBe(true);
+    // On A, switched on again since the export: a restore keeps it on.
+    db = openHubDb(dir);
+    new AccountStore(db).setBuilderOff('alice', false);
+    db.close();
+    const restored = admin(dir, ['import-account', 'alice', '--replace'], json);
+    expect(restored.code, restored.err).toBe(0);
+    expect(builderOf(dir)).toBe(true);
+  });
+});

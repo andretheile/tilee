@@ -161,7 +161,8 @@ export class OnboardingHub {
 
   /**
    * A guided sign-in of `agent` ended well. While the first visit is going, it is done, and the hub
-   * greets the person once in the builder conversation with three suggestions.
+   * greets the person once in the builder conversation with three suggestions, unless an
+   * administrator switched their builder off.
    */
   signedIn(user: string, agent: AgentName): void {
     const row = this.#row(user);
@@ -169,8 +170,9 @@ export class OnboardingHub {
     const first = this.#connected(user, row);
     if (row.state === 'agent') {
       const ended = this.#db.prepare("UPDATE onboarding SET state = 'done', agent = ?, greeted = 1 WHERE user_id = ? AND state = 'agent'").run(agent, user).changes > 0;
-      // The greeting and its suggestions with their codes: the page shows them in its language.
-      if (ended && row.greeted === 0) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_LABELS[agent] }), 'welcome', WELCOME.map((code) => say(code)));
+      // The greeting and its suggestions with their codes: the page shows them in its language. Its
+      // suggestions are builder requests, so a person without the builder gets none.
+      if (ended && row.greeted === 0 && this.#options.accounts.hasBuilder(user)) this.#options.chat.notice(user, 'builder', say('welcome.greeting', { agent: AGENT_LABELS[agent] }), 'welcome', WELCOME.map((code) => say(code)));
       if (ended) this.#publish(user);
     }
     if (first) this.#options.invitationsChanged();

@@ -1,4 +1,4 @@
--- user_version 57
+-- user_version 58
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -563,7 +563,7 @@ CREATE TABLE chat_runs (
     error_said         TEXT,
     internet_note_said TEXT,
     offers             TEXT
-  ) STRICT;
+  , sent_by TEXT) STRICT;
 
 -- table chat_sessions on chat_sessions
 CREATE TABLE chat_sessions (
@@ -782,6 +782,12 @@ CREATE TABLE given_log (
     user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     at      INTEGER NOT NULL,
     bytes   INTEGER NOT NULL
+  ) STRICT;
+
+-- table hub_settings on hub_settings
+CREATE TABLE hub_settings (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    new_builder_off INTEGER NOT NULL DEFAULT 0 CHECK (new_builder_off IN (0, 1))
   ) STRICT;
 
 -- table instance_shares on instance_shares
@@ -1430,7 +1436,7 @@ CREATE TABLE users (
     board_handover    TEXT,
     terms_hash        TEXT,
     terms_accepted_at TEXT
-  ) STRICT;
+  , builder_off_at TEXT) STRICT;
 
 -- table widget_origins on widget_origins
 CREATE TABLE widget_origins (

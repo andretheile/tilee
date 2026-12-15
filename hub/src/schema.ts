@@ -1453,6 +1453,20 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE routines SET allowed = json_remove(json_set(allowed, '$.schedule.times', json_array(allowed ->> '$.schedule.time')), '$.schedule.time')
     WHERE json_valid(allowed) AND allowed ->> '$.schedule.kind' = 'daily' AND json_type(allowed, '$.schedule.time') = 'text';
   `,
+  // 58: accounts without the builder. users.builder_off_at: since when an administrator switched the
+  // builder off for this person (NULL: on, every account until now). hub_settings: the one row of
+  // what administrators set in the page; new_builder_off = 1 starts every new person without it.
+  // chat_runs.sent_by: the person who sent a run's message while acting for a page account (NULL:
+  // the account's own person, or no message), so that switching that person's builder off finds it.
+  `
+  ALTER TABLE users ADD COLUMN builder_off_at TEXT;
+  ALTER TABLE chat_runs ADD COLUMN sent_by TEXT;
+  CREATE TABLE hub_settings (
+    id              INTEGER PRIMARY KEY CHECK (id = 1),
+    new_builder_off INTEGER NOT NULL DEFAULT 0 CHECK (new_builder_off IN (0, 1))
+  ) STRICT;
+  INSERT INTO hub_settings (id) VALUES (1);
+  `,
 ];
 
 /** The schema version this code works with. */

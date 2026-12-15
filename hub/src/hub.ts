@@ -408,6 +408,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
     // Every run is told the person's language, when they chose one.
     language: (user) => accounts.language(user),
+    // An administrator switched the person's builder off (builder-switch.ts).
+    builderOff: (person) => !accounts.hasBuilder(person),
     // The files of a message that are still here for the runner to fetch.
     uploads: (user, attachments) => parts.uploads.present(user, attachments),
     // `first` is true until the account's first chat message.

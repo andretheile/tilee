@@ -1375,6 +1375,12 @@ export interface MeResponse {
    * the person's providers instead (`POST /api/me/confirm/:provider`). Left out otherwise.
    */
   noPassword?: true;
+  /**
+   * There, and true, only while an administrator has switched the builder off for the person who
+   * signed in, also while they act for a page account: they work with the assistant only, and every
+   * way to the builder is refused with `builder_off`. Left out otherwise.
+   */
+  noBuilder?: true;
 }
 
 /** Why a person is told of the terms on their board. */
@@ -3882,6 +3888,8 @@ export type HubEvent =
   | { event: 'kept'; data: Record<string, never> }
   /** Administrators only: an invitation was made, withdrawn, used or ran out, or its account's workspace changed. */
   | { event: 'invitations'; data: Record<string, never> }
+  /** An administrator switched the builder of the person signed in off or on: the page loads GET /api/me again. */
+  | { event: 'builder'; data: Record<string, never> }
   /** Any part of the account's first visit changed. */
   | { event: 'onboarding'; data: OnboardingResponse }
   /**

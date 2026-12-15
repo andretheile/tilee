@@ -52,6 +52,9 @@ function newInvitationId(): string {
 
 const INVITATION_ID_PATTERN = /^iv_[A-Za-z0-9_-]{12}$/;
 
+/** A new person's `builder_off_at`, from the default an administrator set: the time given (`?`) or NULL. */
+const NEW_BUILDER_OFF = '(SELECT CASE new_builder_off WHEN 1 THEN ? END FROM hub_settings WHERE id = 1)';
+
 export function hubDbPath(dataDir: string): string {
   return path.join(dataDir, 'hub.sqlite');
 }
@@ -555,6 +558,37 @@ export class AccountStore {
   }
 
   /**
+   * Whether the hub starts builder runs for this person: false only for a person an administrator
+   * switched the builder off for. A page account has no switch of its own (true): what counts there
+   * is the person who acts for it.
+   */
+  hasBuilder(id: string): boolean {
+    return (this.#db.prepare("SELECT builder_off_at FROM users WHERE id = ? AND kind = 'person'").get(id) as { builder_off_at: string | null } | undefined)?.builder_off_at == null;
+  }
+
+  /** Switches a person's builder off (since now) or on again. A page account has no switch. */
+  setBuilderOff(id: string, off: boolean): 'changed' | 'unchanged' | 'not_found' | 'not_a_person' {
+    return transaction(this.#db, () => {
+      const user = this.user(id);
+      if (!user) return 'not_found';
+      if (user.kind !== 'person') return 'not_a_person';
+      const changed = off
+        ? this.#db.prepare('UPDATE users SET builder_off_at = ? WHERE id = ? AND builder_off_at IS NULL').run(this.#iso(), id).changes
+        : this.#db.prepare('UPDATE users SET builder_off_at = NULL WHERE id = ? AND builder_off_at IS NOT NULL').run(id).changes;
+      return changed > 0 ? 'changed' : 'unchanged';
+    });
+  }
+
+  /** Whether a new person starts without the builder (hub_settings, set by an administrator). */
+  newAccountsWithoutBuilder(): boolean {
+    return (this.#db.prepare('SELECT new_builder_off FROM hub_settings WHERE id = 1').get() as { new_builder_off: number } | undefined)?.new_builder_off === 1;
+  }
+
+  setNewAccountsWithoutBuilder(off: boolean): void {
+    this.#db.prepare('UPDATE hub_settings SET new_builder_off = ? WHERE id = 1').run(off ? 1 : 0);
+  }
+
+  /**
    * The user with its password hash, for signing in. A page account has no
    * password and can never sign in, so it is not found here.
    */
@@ -973,8 +1007,8 @@ export class AccountStore {
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
       this.#db
-        .prepare('INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now);
+        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
+        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
       if (rules.address) {
         this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, rules.address.lookup, rules.address.display, now);
       }
@@ -1011,8 +1045,8 @@ export class AccountStore {
       this.#beforeMade?.(account.id);
       const terms = rules.terms ?? null;
       this.#db
-        .prepare("INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?, 'hub', ?, ?)")
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, terms, terms === null ? null : now);
+        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, 'hub', ?, ?, ${NEW_BUILDER_OFF})`)
+        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, terms, terms === null ? null : now, now);
       this.#db
         .prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)')
         .run(account.id, rules.address.lookup, rules.address.display, now);

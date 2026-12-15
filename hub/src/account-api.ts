@@ -189,6 +189,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
       // The person who signed in confirms through a provider instead of a password.
       if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
+      // The builder is the person's who signed in, also while the session acts for a page account.
+      if (!ctx.server.accounts.hasBuilder(actor || user.id)) body.noBuilder = true;
       // How this account's workspace runs (`hub`, `provisioned`, or `byo`).
       body.workspaceMode = user.workspaceMode;
       // Whether the person who signed in is to be told of the terms; theirs,

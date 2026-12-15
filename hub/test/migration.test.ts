@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 57', async () => {
-    expect(SCHEMA_VERSION).toBe(57);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 58', async () => {
+    expect(SCHEMA_VERSION).toBe(58);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -556,5 +556,34 @@ describe('step: a daily routine has a list of times', () => {
       { id: 'r_every', schedule: { kind: 'every', minutes: 60 }, allowed: { title: 'T', prompt: 'p', schedule: { kind: 'every', minutes: 60 }, quiet: true, widget: null, internet: null } },
       { id: 'r_none', schedule: { kind: 'daily', times: ['08:00'] }, allowed: null },
     ]);
+  });
+});
+
+describe('step 58: accounts without the builder', () => {
+  it('a database at 57 keeps the builder for every account, gets the one row of settings with new accounts on, and runs that name no sender; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-58-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 10));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 57 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(58);
+    expect(rows(dataDir, 'SELECT id, builder_off_at FROM users ORDER BY id')).toEqual([
+      { id: 'alice', builder_off_at: null },
+      { id: 'bob', builder_off_at: null },
+    ]);
+    expect(rows(dataDir, 'SELECT * FROM hub_settings')).toEqual([{ id: 1, new_builder_off: 0 }]);
+    expect(rows(dataDir, "SELECT name FROM pragma_table_info('chat_runs') WHERE name = 'sent_by'")).toEqual([{ name: 'sent_by' }]);
+    const after = openHubDb(dataDir);
+    expect(() => after.prepare('INSERT INTO hub_settings (id) VALUES (2)').run()).toThrow(/CHECK/);
+    expect(() => after.prepare('UPDATE hub_settings SET new_builder_off = 2').run()).toThrow(/CHECK/);
+    after.close();
+    const fresh = await tempDir('hub-step-58-new-');
+    openHubDb(fresh).close();
+    expect(rows(fresh, 'SELECT * FROM hub_settings')).toEqual([{ id: 1, new_builder_off: 0 }]);
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
   });
 });
