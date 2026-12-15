@@ -298,6 +298,21 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: { label: t('Look at the update'), run: () => ctx.openDialog({ kind: 'update', widget: notice.tile.widget, title }) },
       };
     }
+    case 'copy-ready': {
+      const title = tileTitle(board, notice.tile);
+      return {
+        title: t('Your copy of “{title}” is ready', { title }),
+        sentence: t('With made-up data in place of yours. Look at it, then say who may take it.'),
+        action: {
+          label: t('Look at it'),
+          run: () => {
+            // The tile's Share dialog at its copies for others, over the board, or over the gallery that has it too.
+            if (window.location.pathname !== '/gallery') navigate('/');
+            client.askShare(notice.tile.widget);
+          },
+        },
+      };
+    }
     case 'routine-told':
       return {
         title: notice.excerpt ? t('{routine}: {excerpt}', { routine: notice.routine.title, excerpt: notice.excerpt }) : t('{routine} has something for you', { routine: notice.routine.title }),

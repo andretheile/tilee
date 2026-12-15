@@ -1,6 +1,6 @@
 // What the hub refuses in an offer, and what it
 // reads of a copy: its title and description, the hosts its scripts name (`contacts`), the secrets
-// it declares (`wantsSecrets`), and the hash of all of it that the offer dialog shows (`shown`).
+// it declares (`wantsSecrets`), and the hash of all of it that the tile's Share dialog shows (`shown`).
 //
 // A copy is code that one person's agent prepared and that every account of the server will see and
 // may take into its workspace. Everything in it is hostile input, and so is the owner's stored data
@@ -384,7 +384,7 @@ export function judgeCopy(given: readonly LibraryFile[], runnerProblems: readonl
 }
 
 /**
- * The hash the offer dialog shows and an offer sends back: of every file and of what the hub read of
+ * The hash the tile's Share dialog shows and an offer sends back: of every file and of what the hub read of
  * them, and of the project part that goes with it, when one does.
  */
 export function shownHash(copy: { files: readonly LibraryFile[]; title: string; description: string; contacts: readonly string[]; wantsSecrets: readonly string[]; hasScript: boolean; project?: EntryProjectPart | null }): string {

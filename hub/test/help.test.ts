@@ -63,14 +63,16 @@ function write(language: 'en' | 'de', writer: HelpWriter, facts: HelpFacts): Hel
 afterEach(() => setLanguage('en'));
 
 describe('the parts', () => {
-  it('sharing with everyone: a server with the gallery’s App proposes after its administrator looked, one without gives a download, in both languages', () => {
+  it('copies for others: in the tile’s Share dialog; a server with the gallery’s App proposes after its administrator looked, one without goes no further than its own gallery, in both languages', () => {
     const base = servers()[0]!;
     const withApp = helpFacts({ ...base, galleryProposals: true });
     const without = helpFacts({ ...base, galleryProposals: undefined });
-    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Propose it\*\*.*administrator.*handle/s);
-    expect(write('en', helpEn, without).parts.gallery.body).toMatch(/You download the folder and propose it to that gallery yourself/);
-    expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Vorschlagen\*\*.*Admin.*Benutzernamen/s);
-    expect(write('de', helpDe, without).parts.gallery.body).toMatch(/Du lädst den Ordner herunter/);
+    expect(write('en', helpEn, withApp).parts.gallery.body).toMatch(/\*\*Share\*\*.*\*\*Copies for others\*\*.*\*\*Propose it for everyone\*\*.*administrator.*handle/s);
+    expect(write('en', helpEn, without).parts.gallery.body).toMatch(/no further than this server’s gallery/);
+    expect(write('de', helpDe, withApp).parts.gallery.body).toMatch(/\*\*Teilen\*\*.*\*\*Kopien für andere\*\*.*\*\*Für alle vorschlagen\*\*.*Admin.*Benutzernamen/s);
+    expect(write('de', helpDe, without).parts.gallery.body).toMatch(/nicht weiter als bis in die Galerie dieses Servers/);
+    // Nothing names the tile menu's entry that went.
+    expect(write('en', helpEn, withApp).parts.tiles.body).not.toMatch(/Offer to the gallery/);
   });
 
   it('are the same in both languages, in the same order, on every kind of server and on one the page could not ask', () => {

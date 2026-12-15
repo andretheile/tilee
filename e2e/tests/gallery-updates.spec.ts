@@ -160,7 +160,7 @@ for (const lang of ['en', 'de'] as const) {
     // Its data stays; the menu offers nothing more.
     await expect(page.frameLocator(`${pinned('tally')} iframe`).locator('#v')).toHaveText('count 41');
     await tile.getByRole('button', { name: say(lang, 'More for {title}', { title: 'Tally' }) }).click();
-    await expect(page.getByRole('menuitem', { name: say(lang, 'Offer to the gallery') })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: say(lang, 'Share') })).toBeVisible();
     await expect(page.getByTestId('tile-update-item')).toHaveCount(0);
   });
 }

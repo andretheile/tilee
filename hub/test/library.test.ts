@@ -318,10 +318,18 @@ describe('offering', () => {
     expect(seen.body).toMatchObject({ id: made.id, mine: false, by: { name: 'Alice Example' } });
     // A second offer of the same widget is the next version of the same entry.
     await upload('alice', 'tally', files({ 'example.json': '{ "count": 4 }' }), [], 'b'.repeat(64));
+    // The copy that was offered is the entry as it is; the changed one is not, and says which entry it would change.
     const shown = await prepared('alice', 'tally');
-    expect(shown.body.entry).toBe(made.id);
+    expect(shown.body.entry).toMatchObject({ id: made.id, version: 1, same: false, removed: false });
+    expect(Date.parse(shown.body.preparedAt)).toBeGreaterThan(Date.now() - 60_000);
     const next = await world.api<LibraryEntryFull>('POST', '/api/library', { as: 'alice', body: { widget: 'tally', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
     expect(next.body).toMatchObject({ id: made.id, version: 2, hasScript: false, example: { count: 4 } });
+    expect((await prepared('alice', 'tally')).body.entry).toMatchObject({ id: made.id, version: 2, same: true });
+    // Nothing prepared any more: the 404 still names the entry, for the Share dialog.
+    expect((await world.api('DELETE', '/api/workspace/offers/tally', { token: 'alice' })).status).toBe(200);
+    const none = await world.api<{ error: { code: string }; entry: unknown }>('GET', '/api/library/prepared/tally', { as: 'alice' });
+    expect(none.status).toBe(404);
+    expect(none.body).toMatchObject({ error: { code: 'not_prepared' }, entry: { id: made.id, version: 2, same: false, removed: false } });
     // The version before keeps its record, without its files.
     expect(rows('SELECT version, files FROM library_versions ORDER BY version')).toEqual([
       { version: 1, files: '[]' },

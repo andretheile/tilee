@@ -5,12 +5,13 @@
 // sharing needs a session, never the workspace token.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Audience, BoardResponse, PageAuthor, ShareAccess, SiteInfo } from '@tilee/hub/shared';
+import type { Audience, BoardResponse, PageAuthor, ShareAccess, SiteInfo, ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { CheckIcon, CloseIcon, CopyIcon, GlobeIcon, LinkIcon, PageIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { PeopleSwitch } from './People.tsx';
+import { ShareCopies } from './ShareCopies.tsx';
 import { peopleText } from './Sharing.tsx';
 
 const NOBODY: Audience = { lists: [], instance: false, public: null, page: false };
@@ -48,30 +49,45 @@ function messageFor(error: unknown): string {
 
 /**
  * Server mode: the share action and the badge for the user's own tiles, and the dialog they open.
- * Local mode has no sharing, so tiles get neither.
+ * Local mode has no sharing, so tiles get neither. A notice or the person's own card in the gallery
+ * asks for a tile's dialog at its copies for others (`shareAsked`): it opens there.
  */
-export function useSharing(board: BoardResponse, state: ClientState, client: BoardClient, onPageSettings?: () => void) {
-  const [open, setOpen] = useState<string | null>(null);
+export function useSharing(board: BoardResponse, state: ClientState, client: BoardClient, tokens: ThemeTokens, onPageSettings?: () => void) {
+  const [open, setOpen] = useState<{ name: string; copies: boolean } | null>(null);
   const close = useCallback(() => setOpen(null), []);
+  const onShare = useCallback((name: string) => setOpen({ name, copies: false }), []);
   const server = board.mode === 'server';
+  const asked = state.shareAsked;
+  useEffect(() => {
+    if (!asked) return;
+    client.takeShareAsk(asked.n);
+    if (board.widgets[asked.widget]) setOpen({ name: asked.widget, copies: true });
+  }, [asked, client, board.widgets]);
   const tileProps = (name: string) =>
-    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], onShare: setOpen } : {};
+    server && !name.startsWith('@') ? { audience: state.shares?.widgets[name], onShare } : {};
   const pages = server && board.pages === true;
+  const widget = open ? board.widgets[open.name] : undefined;
+  const kind = widget?.manifest.kind;
+  // Copies for others are the builder's work: not for an embed or a site, not without a workspace,
+  // and not for a person whose builder an administrator switched off.
+  const copies = kind !== 'embed' && kind !== 'site' && state.workspaceMode !== 'hub' && !state.noBuilder;
   const dialog =
     server && open !== null ? (
       <ShareDialog
         // Not the tile's name alone: the opened tile's sheet beside it is keyed by that name too.
-        key={`share:${open}`}
-        name={open}
-        title={board.widgets[open]?.manifest.title ?? open}
+        key={`share:${open.name}`}
+        name={open.name}
+        title={widget?.manifest.title ?? open.name}
         state={state}
         client={client}
+        tokens={tokens}
+        copies={copies ? { proposals: board.galleryProposals === true, at: open.copies } : null}
         onClose={close}
         onPageSettings={onPageSettings}
         pages={pages}
-        site={board.widgets[open]?.manifest.kind === 'site' ? (board.widgets[open]?.site ?? { name: '', public: null }) : undefined}
-        peopleOffer={board.widgets[open]?.peopleOffer}
-        tellsAwake={board.workspace?.sleep?.possible === true ? awakeHint(board.widgets[open]?.manifest.queries) : null}
+        site={kind === 'site' ? (widget?.site ?? { name: '', public: null }) : undefined}
+        peopleOffer={widget?.peopleOffer}
+        tellsAwake={board.workspace?.sleep?.possible === true ? awakeHint(widget?.manifest.queries) : null}
       />
     ) : null;
   return { tileProps, dialog };
@@ -82,6 +98,12 @@ interface ShareDialogProps {
   title: string;
   state: ClientState;
   client: BoardClient;
+  tokens: ThemeTokens;
+  /**
+   * Copies for others (ShareCopies.tsx), where the tile can have them: whether the gallery for
+   * everyone is offered, and whether the dialog opens there. Null leaves the part out.
+   */
+  copies: { proposals: boolean; at: boolean } | null;
   onClose: () => void;
   /** Opens the settings at "Page", for a page that is off. */
   onPageSettings?: () => void;
@@ -115,8 +137,9 @@ function awakeHint(queries: Record<string, { params?: unknown[] }> | undefined):
   return all.some((query) => (query.params?.length ?? 0) > 0) ? 'plainly' : 'roughly';
 }
 
-function ShareDialog({ name, title, state, client, onClose, onPageSettings, pages = false, site, peopleOffer, tellsAwake = null }: ShareDialogProps) {
+function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPageSettings, pages = false, site, peopleOffer, tellsAwake = null }: ShareDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const copiesAt = copies?.at === true;
   const [published, setPublished] = useState<boolean | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
@@ -136,6 +159,12 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
+    // Asked for at the copies for others: the dialog opens there.
+    if (copiesAt) {
+      const heading = dialog?.querySelector<HTMLElement>('#share-copies');
+      heading?.scrollIntoView({ block: 'start' });
+      heading?.focus({ preventScroll: true });
+    }
     void client.loadLists();
     if (pages) void client.loadPageSettings();
     let active = true;
@@ -146,7 +175,7 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
     return () => {
       active = false;
     };
-  }, [client, name, pages]);
+  }, [client, name, pages, copiesAt]);
 
   useEffect(() => {
     if (!copied) return;
@@ -194,7 +223,7 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={copies ? 'dialog share-dialog share-dialog-copies' : 'dialog share-dialog'}
       aria-labelledby="share-title"
       onClose={() => {
         // The browser gives the focus back to what opened the window, the tile's menu button. Where
@@ -454,6 +483,8 @@ function ShareDialog({ name, title, state, client, onClose, onPageSettings, page
           </p>
         </section>
         )}
+
+        {copies && published !== false && <ShareCopies name={name} title={title} client={client} state={state} tokens={tokens} proposals={copies.proposals} />}
 
         {error && (
           <p className="form-error" role="alert">

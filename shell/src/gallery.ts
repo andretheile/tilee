@@ -74,16 +74,6 @@ export function gallerySource(gallery: { id: string; host: string | null }, appN
 }
 
 /**
- * The consent before one's own entry becomes an idea of the product's gallery, in the page's
- * language. Its English is GALLERY_CONSENT_TEXT of its version (a test keeps the two the same).
- */
-export function galleryConsentText(): string {
-  return t(
-    "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.",
-  );
-}
-
-/**
  * The consent before one's own entry is proposed through this server's App at the gallery's host,
  * in the page's language. Its English is GALLERY_PROPOSAL_CONSENT_TEXT of its version (a test keeps
  * the two the same).
@@ -145,14 +135,6 @@ export function isPinFault(problem: { messageSaid?: { code: string } | null }): 
   return code === 'gallery.problem.page.unpinned' || code === 'gallery.problem.page.unhashed' || code === 'gallery.problem.page.imports';
 }
 
-/** A zip the hub made, as bytes for a download. */
-export function zipBytes(base64: string): Uint8Array {
-  const text = atob(base64);
-  const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-}
-
 export function ideasFor(filter: GalleryFilter, ideas: readonly GalleryIdea[], q: string): GalleryIdea[] {
   if (filter !== 'all' && filter !== 'ideas') return [];
   return ideas.filter((idea) => ideaMatches(idea, q));
@@ -202,7 +184,7 @@ export function linesOf(text: string): string[] {
 }
 
 /**
- * The consent to offering a widget, in the page's language, shown in the offer dialog. Its English is
+ * The consent to offering a widget, in the page's language, shown in the tile's Share dialog. Its English is
  * LIBRARY_CONSENT_TEXT of its version (a test keeps the two the same): a new text is a new version.
  */
 export function consentText(): string {
@@ -212,9 +194,8 @@ export function consentText(): string {
 }
 
 /**
- * What the builder is asked from the offer dialog, put into its input with nothing sent: to prepare
- * the copy. It names the widget by its name alone, as everything the page writes for a builder
- * does.
+ * What the Share dialog asks the builder for, as a message of the person's: to prepare the copy. It
+ * names the widget by its name alone, as everything the page writes for a builder does.
  */
 export function prepareRequest(name: string): string {
   return t('Prepare my tile widgets/{name}/ for the gallery.', { name });
@@ -222,7 +203,7 @@ export function prepareRequest(name: string): string {
 
 /** And to change a copy that cannot be offered as it is. */
 export function fixRequest(name: string): string {
-  return t('Change the gallery copy offers/{name}/ so that it can be offered: the offer dialog lists what is wrong with it.', { name });
+  return t('Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.', { name });
 }
 
 /** "Start from this" in the gallery, into the builder's input: the copy by its name. */

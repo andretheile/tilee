@@ -2,7 +2,7 @@
 // (which takes from the library and uploads prepared copies as the real runner does), and a
 // browser. The page /gallery with its cards, filters, search
 // and live previews; adding, starting from and withdrawing; the script step of another person's
-// entry; an idea's request; Offer to the gallery from a tile's menu; the offer cards under a
+// entry; an idea's request; Copies for others in a tile's Share dialog; the offer cards under a
 // builder's answer; a preview that asks for data, a query or a link and gets none, with nothing of it
 // reaching the hub; in English and German, on a phone and with the keyboard alone.
 //
@@ -14,7 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMenu } from '../support/menu.ts';
+import { chooseInMenu, noticeOf, openNotices } from '../support/menu.ts';
 import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -478,7 +478,7 @@ test('a starter needs no script step, and a script that declares a secret not se
 });
 
 for (const lang of ['en', 'de'] as const) {
-  test(`[${lang}] Offer to the gallery: nothing prepared asks the builder; a copy with problems shows them by file and line; a good one is shown whole and offered with the consent`, async ({ world }) => {
+  test(`[${lang}] Copies for others, in the tile’s Share dialog: the dialog asks the builder by itself; the copy’s notice opens it again; problems by file and line; the changed copy shown again; offered here with the consent`, async ({ world }) => {
     const owner = await person(world, `gallery-offer-${lang}-`, lang, { name: 'Ottilie Owner' });
     const page = owner.page;
     await page.goto('/');
@@ -486,71 +486,131 @@ for (const lang of ['en', 'de'] as const) {
     const tile = page.locator(pinned('echo'));
     const open = async () => {
       await tile.getByRole('button', { name: say(lang, 'More for {title}', { title: 'Echo' }) }).click();
-      await page.getByRole('menuitem', { name: say(lang, 'Offer to the gallery') }).click();
-      const dialog = page.locator('dialog.offer-dialog');
+      await page.getByRole('menuitem', { name: say(lang, 'Share') }).click();
+      const dialog = page.getByRole('dialog', { name: say(lang, 'Share “{title}”', { title: 'Echo' }) });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(say(lang, 'Offer “{title}” to the gallery', { title: 'Echo' }));
       return dialog;
     };
+    const stage = (dialog: Locator, name: 'copy' | 'server' | 'everyone') => dialog.locator(`.copy-stage[data-stage="${name}"]`);
 
-    // Nothing prepared: the builder is asked, with nothing sent.
+    // Nothing prepared: three steps, the first open; the builder is asked by the dialog itself.
     let dialog = await open();
-    await expect(dialog.getByText(say(lang, 'Nothing is prepared for the gallery yet.'))).toBeVisible();
-    await dialog.getByRole('button', { name: say(lang, 'Ask the builder to prepare it') }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('textbox', { name: say(lang, 'Message to the builder') })).toHaveValue(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
+    const copies = dialog.getByTestId('share-copies');
+    await expect(copies.getByRole('heading', { name: say(lang, 'Copies for others') })).toBeVisible();
+    await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'open');
+    await expect(stage(dialog, 'server')).toHaveAttribute('data-state', 'later');
+    // This server proposes nothing to the gallery for everyone: no third step.
+    await expect(stage(dialog, 'everyone')).toHaveCount(0);
     expect(sent.filter((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/chat/messages')).toEqual([]);
-    await page.getByRole('button', { name: say(lang, 'Close the chat') }).click();
+    const asked = owner.runner.waitForTrigger('agent-run', (t) => (t.prompt ?? '').includes('widgets/echo/'));
+    await copies.getByRole('button', { name: say(lang, 'Ask the builder to make it') }).click();
+    const run = (await asked) as Trigger & { run: string };
+    expect(run.prompt).toContain(say(lang, 'Prepare my tile widgets/{name}/ for the gallery.', { name: 'echo' }));
+    await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'waits');
+    await expect(stage(dialog, 'copy').getByRole('status')).toHaveText(say(lang, 'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.'));
+    await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await expect(dialog).toHaveCount(0);
 
-    // A copy with an address in it: the problem with its file and line; it cannot be offered.
+    // The builder makes a copy with an address in it, and ends.
     const page3 = '<!doctype html><html><body>\n<p id="v">echo</p>\n<p>Write to ottilie@example.org</p>\n<script>board.onData(function (d) { document.getElementById("v").textContent = JSON.stringify(d); });</script>\n</body></html>\n';
     const manifest = JSON.stringify({ version: 1, title: 'Echo', description: 'Shows what it is given', size: { w: 4, h: 2 } });
     expect(await owner.runner.prepareOffer('echo', { 'index.html': page3, 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
-    dialog = await open();
-    const problems = dialog.locator('.offer-problem-list li');
+    await owner.runner.runEvents(run.run, [{ type: 'end', ok: true, text: 'The copy is in offers/echo/.', error: null, commit: null }]);
+
+    // Its notice opens the dialog at the copies.
+    const panel = await openNotices(page);
+    const notice = noticeOf(panel, 'copy-ready');
+    await expect(notice).toContainText(say(lang, 'Your copy of “{title}” is ready', { title: 'Echo' }));
+    await notice.getByRole('button', { name: say(lang, 'Look at it') }).click();
+    dialog = page.getByRole('dialog', { name: say(lang, 'Share “{title}”', { title: 'Echo' }) });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#share-copies')).toBeFocused();
+    await expect(stage(dialog, 'copy')).toHaveAttribute('data-state', 'done');
+    await expect(stage(dialog, 'server')).toHaveAttribute('data-state', 'open');
+
+    // The problem with its file and line; it cannot be offered.
+    const problems = dialog.getByTestId('copy-problems').locator('.offer-problem-list li');
     await expect(problems).toHaveCount(1);
     await expect(problems.locator('code')).toHaveText('index.html:3');
-    await expect(problems.locator('span')).toHaveText(lang === 'de' ? catalog['An email address is in this line.']! : 'An email address is in this line.');
-    await expect(dialog.getByRole('checkbox')).toBeDisabled();
-    await expect(dialog.getByRole('button', { name: say(lang, 'Offer to the gallery') })).toBeDisabled();
-    // The file with the problem is open, its line marked.
-    await expect(dialog.locator('details[data-file="index.html"]')).toHaveAttribute('open', '');
-    await expect(dialog.locator('details[data-file="index.html"] .code-line[data-problem]')).toHaveText('<p>Write to ottilie@example.org</p>');
+    await expect(problems.locator('span')).toHaveText(say(lang, 'An email address is in this line.'));
+    const consent = dialog.getByTestId('server-consent').getByRole('checkbox');
+    await expect(consent).toBeDisabled();
+    const offerButton = dialog.getByRole('button', { name: say(lang, 'Offer it here') });
+    await expect(offerButton).toBeDisabled();
+    // Every file folded; the one with the problem open, its line marked.
+    const files = dialog.getByTestId('copy-files');
+    await files.locator('summary').first().click();
+    await expect(files.locator('details[data-file="index.html"]')).toHaveAttribute('open', '');
+    await expect(files.locator('details[data-file="index.html"] .code-line[data-problem]')).toHaveText('<p>Write to ottilie@example.org</p>');
+
+    // Asked to change it: the builder's message again, sent by the dialog.
+    const fixing = owner.runner.waitForTrigger('agent-run', (t) => (t.prompt ?? '').includes('offers/echo/'));
+    await dialog.getByRole('button', { name: say(lang, 'Ask the builder to change the copy') }).click();
+    const fix = (await fixing) as Trigger & { run: string };
+    await expect(dialog.getByTestId('copy-problems').getByRole('status')).toHaveText(say(lang, 'The builder is changing the copy.'));
 
     // The builder changes the copy: the dialog shows the new one by itself (the `offers` event).
     const good = page3.replace('<p>Write to ottilie@example.org</p>', '<p>Made up</p>');
     expect(await owner.runner.prepareOffer('echo', { 'index.html': good, 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
+    await owner.runner.runEvents(fix.run, [{ type: 'end', ok: true, text: '', error: null, commit: null }]);
     await expect(problems).toHaveCount(0);
     await expect(dialog.getByText(say(lang, 'The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.'))).toBeVisible();
-    // Every file readable, the example among them, and the widget live with it.
-    await expect(dialog.locator('details.code-file summary code')).toHaveText(['index.html', 'widget.json', 'example.json']);
-    await dialog.locator('details[data-file="example.json"] summary').click();
-    await expect(dialog.locator('details[data-file="example.json"] pre')).toHaveText('{ "hello": "made up" }');
+    await expect(files.locator('details.code-file summary code')).toHaveText(['index.html', 'widget.json', 'example.json']);
+    await files.locator('details[data-file="example.json"] summary').click();
+    await expect(files.locator('details[data-file="example.json"] pre')).toHaveText('{ "hello": "made up" }');
     await expect(dialog.frameLocator('.offer-preview iframe').locator('#v')).toHaveText('{"hello":"made up"}');
     // The consent, in the page's language, with its version.
-    const consent = dialog.getByRole('checkbox');
-    await expect(dialog.locator('.offer-consent-choice')).toHaveText(
+    await expect(dialog.getByTestId('server-consent')).toHaveText(
       say(lang, "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them."),
     );
-    await expect(dialog.locator('.offer-consent')).toContainText(say(lang, 'Consent text, version {version}. It is kept with your offer.', { version: '1' }));
-    const offerButton = dialog.getByRole('button', { name: say(lang, 'Offer to the gallery') });
+    await expect(stage(dialog, 'server')).toContainText(say(lang, 'Consent text, version {version}. It is kept with your offer.', { version: '1' }));
     await expect(offerButton).toBeDisabled();
     await consent.check();
     await offerButton.click();
-    await expect(dialog.getByRole('status')).toContainText(say(lang, '“{title}” is in the gallery now. Everyone here can see it and take a copy.', { title: 'Echo' }));
+    await expect(stage(dialog, 'server')).toHaveAttribute('data-state', 'done');
+    await expect(stage(dialog, 'server')).toContainText(say(lang, 'Version {version}. People here can take it.', { version: 1 }));
     const listed = await api(page, owner.origin, 'GET', '/api/library?lang=en');
     const entry = (listed.body.entries as { title: string; mine: boolean; widget: string }[]).find((e) => e.widget === 'echo');
     expect(entry).toMatchObject({ title: 'Echo', mine: true });
     // The offer carried the consent's version and the hash of what was shown.
     const posted = sent.find((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/library');
     expect(posted?.postDataJSON()).toMatchObject({ widget: 'echo', consent: '1', shown: expect.stringMatching(/^[0-9a-f]{64}$/) });
-
-    // Offered again: the dialog says it makes a new version.
+    // Offered, the copy's notice is gone.
     await dialog.getByRole('button', { name: say(lang, 'Done') }).click();
+    await expect.poll(async () => ((await api(page, owner.origin, 'GET', '/api/notices')).body.notices as { kind: string }[]).filter((n) => n.kind === 'copy-ready')).toEqual([]);
+
+    // A newer copy: the dialog says it makes a new version.
+    expect(await owner.runner.prepareOffer('echo', { 'index.html': good.replace('Made up', 'Made up again'), 'widget.json': manifest, 'example.json': '{ "hello": "made up" }' })).toBe(200);
     dialog = await open();
-    await expect(dialog.getByRole('note')).toHaveText(say(lang, 'You offered this tile before. Offering it again makes a new version of your entry; copies others took keep the version they have.'));
+    await expect(stage(dialog, 'server')).toHaveAttribute('data-state', 'open');
+    await expect(stage(dialog, 'server').getByRole('note')).toHaveText(say(lang, 'You offered this tile before. This copy becomes version {version} of it; copies others took keep the version they have.', { version: 2 }));
   });
 }
+
+test('Copies for others at a phone’s width: the steps stacked, nothing wider than the screen', async ({ world }) => {
+  const owner = await person(world, 'gallery-offer-phone-', 'en', { name: 'Ottilie Owner', viewport: { width: 390, height: 844 }, touch: true });
+  const page = owner.page;
+  expect(await owner.runner.prepareOffer('echo', NOTE_FILES)).toBe(200);
+  await page.goto('/');
+  await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
+  await page.getByRole('menuitem', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
+  const copies = dialog.getByTestId('share-copies');
+  await copies.scrollIntoViewIfNeeded();
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'open');
+  // The preview above its facts, not beside them.
+  const preview = await box(copies.locator('.offer-preview'));
+  const facts = await box(copies.locator('.offer-facts'));
+  expect(facts.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1);
+  const dialogBox = await box(dialog);
+  // The sheet at the bottom, the screen's width.
+  expect(dialogBox.x).toBe(0);
+  expect(dialogBox.width).toBe(390);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await copies.getByTestId('server-consent').getByRole('checkbox').check();
+  await copies.getByRole('button', { name: 'Offer it here' }).click();
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
+});
 
 test('the offer cards under a builder\'s answer: each with its preview and the builder\'s sentence as text; take one as it is, start from another, or build something new anyway', async ({ world }) => {
   const owner = await person(world, 'gallery-cards-owner-', 'en', { name: 'Ottilie Owner' });
@@ -772,22 +832,22 @@ test('with the keyboard alone: choose a filter, search, add a starter, take anot
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/$/);
 
-  // Offer from a tile's menu, with keys.
+  // Offer from a tile's Share dialog, with keys.
   expect(await viewer.runner.prepareOffer('echo', { 'index.html': '<!doctype html><p>echo</p>', 'widget.json': JSON.stringify({ version: 1, title: 'Echo', size: { w: 4, h: 2 } }), 'example.json': '{}' })).toBe(200);
   const more = page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' });
   await more.focus();
   await page.keyboard.press('Enter');
   // The menu's first entry has the focus.
   await expect(page.getByRole('menu', { name: 'More for Echo' }).getByRole('menuitem').first()).toBeFocused();
-  await tabTo(page.getByRole('menuitem', { name: 'Offer to the gallery' }), 4);
+  await tabTo(page.getByRole('menuitem', { name: 'Share' }), 4);
   await page.keyboard.press('Enter');
-  const offer = page.locator('dialog.offer-dialog');
+  const offer = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(offer).toBeVisible();
-  await tabTo(offer.getByRole('checkbox'), 30);
+  await tabTo(offer.getByTestId('server-consent').getByRole('checkbox'), 40);
   await page.keyboard.press('Space');
-  await tabTo(offer.getByRole('button', { name: 'Offer to the gallery' }), 5);
+  await tabTo(offer.getByRole('button', { name: 'Offer it here' }), 5);
   await page.keyboard.press('Enter');
-  await expect(offer.getByRole('status')).toContainText('“Echo” is in the gallery now.');
+  await expect(offer.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
   await page.keyboard.press('Escape');
   await expect(offer).toHaveCount(0);
   await expect(more).toBeFocused();
@@ -897,7 +957,7 @@ test('one take at a time: while one waits every take button waits; a take the hu
   await expect(card(page, 'st_todo').getByRole('alert')).toHaveText('You took many tiles in the last hour, the most there may be. Try again later.');
 });
 
-test('the offer dialog says when the hub judged too many copies in a minute, and tries again when asked', async ({ world }) => {
+test('Copies for others say when the hub judged too many copies in a minute, and tries again when asked', async ({ world }) => {
   const owner = await person(world, 'gallery-judged-', 'en');
   const page = owner.page;
   expect(await owner.runner.prepareOffer('echo', { 'index.html': '<!doctype html><p>echo</p>', 'widget.json': JSON.stringify({ version: 1, title: 'Echo', size: { w: 4, h: 2 } }), 'example.json': '{}' })).toBe(200);
@@ -907,8 +967,8 @@ test('the offer dialog says when the hub judged too many copies in a minute, and
     limited ? route.fulfill({ status: 429, json: { error: { code: 'rate_limited', message: 'at most 20 judgments a minute' } } }) : route.fallback(),
   );
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
-  await page.getByRole('menuitem', { name: 'Offer to the gallery' }).click();
-  const dialog = page.locator('dialog.offer-dialog');
+  await page.getByRole('menuitem', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share “Echo”' }).getByTestId('share-copies');
   await expect(dialog.getByRole('alert')).toContainText('Your copies were checked many times in the last minute. Wait a moment, then try again.');
   limited = false;
   await dialog.getByRole('button', { name: 'Try again' }).click();

@@ -10,17 +10,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalOpen, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { saidText } from '../i18n/said.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
-import { ContributeDialog } from './Contribute.tsx';
 import { PageFoot } from './Foot.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
-import { problemPlace } from './Offer.tsx';
+import { problemPlace } from './ShareCopies.tsx';
+import { useSharing } from './ShareDialog.tsx';
 import { PreviewFrame } from './Preview.tsx';
 import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
@@ -141,7 +141,10 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   useEffect(() => {
     if (noBuilder && filter === 'ideas') setFilter('all');
   }, [noBuilder, filter]);
-  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, proposals: board.galleryProposals === true, noBuilder };
+  // The person's own card opens its tile's Share dialog at the copies for others, here over the gallery.
+  const sharing = useSharing(board, state, client, tokens);
+  const onBoard = useCallback((widget: string) => board.widgets[widget] !== undefined && !widget.startsWith('@'), [board.widgets]);
+  const cardProps = { client, tokens, live: live.ids, observe: live.observe, onGone: reload, onStale, appName: board.appName, onBoard, noBuilder };
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
@@ -201,7 +204,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           <GallerySection
             heading={t('From people here')}
             text={t('Tiles the people of this server offered to each other.')}
-            empty={t('Nobody here has offered a tile yet. You can offer one of yours from its menu.')}
+            empty={t('Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.')}
             count={people.length}
             id="gallery-people"
             // In "All", an empty part says nothing: the starters follow.
@@ -260,6 +263,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       <ToTop bar={bar} />
       {chat.dock}
       {chat.panel}
+      {sharing.dialog}
     </div>
   );
 }
@@ -427,8 +431,8 @@ interface CardProps {
   onStale: () => void;
   /** The product's name, which names its own gallery. */
   appName: string;
-  /** The hub proposes to the gallery through its App. */
-  proposals: boolean;
+  /** Whether a widget is one of the person's tiles on their board: its Share dialog can open. */
+  onBoard: (widget: string) => boolean;
   /** The person has no builder: no "Start from this". */
   noBuilder: boolean;
 }
@@ -439,12 +443,11 @@ function byline(entry: LibraryEntry, appName: string): string {
   return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
 }
 
-function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, proposals, noBuilder }: CardProps) {
+function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder }: CardProps) {
   const isLive = live.has(entry.id);
   const [full, setFull] = useState<LibraryEntryFull | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
@@ -586,9 +589,9 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               <button type="button" className="button" aria-describedby={titleId} onClick={() => setConfirming(true)}>
                 {t('Withdraw')}
               </button>
-              {canShareWithEveryone(entry) && !proposalOpen(entry.proposal) && (
-                <button type="button" className="button" aria-describedby={titleId} onClick={() => setSharing(true)}>
-                  {t('Share with everyone')}
+              {canShareWithEveryone(entry) && onBoard(entry.widget) && !noBuilder && (
+                <button type="button" className="button" aria-describedby={titleId} onClick={() => client.askShare(entry.widget)}>
+                  {t('Copies for others')}
                 </button>
               )}
             </>
@@ -608,7 +611,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
           </>
         )}
       </div>
-      {entry.mine && entry.proposal && <ProposalState proposal={entry.proposal} entry={entry.id} client={client} />}
+      {entry.mine && entry.proposal && <ProposalState proposal={entry.proposal} />}
       {state.phase === 'failed' && (
         <p className="form-error" role="alert">
           {state.error}
@@ -631,7 +634,6 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
         )
       )}
       {take.dialog}
-      {sharing && <ContributeDialog entry={entry} client={client} proposals={proposals} onClose={() => setSharing(false)} />}
     </article>
   );
 }
@@ -670,21 +672,11 @@ function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryE
   );
 }
 
-/** Where the person's proposal for everyone stands, on their own card; the page loads again with the library event. */
-function ProposalState({ proposal, entry, client }: { proposal: ProposalView; entry: string; client: BoardClient }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const takeBack = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.withdrawProposal(entry);
-    } catch (failure) {
-      setError(failure instanceof HubError && failure.code === 'not_waiting' ? t('It is being sent or was sent already, so it can no longer be taken back here.') : errorSentence(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+/**
+ * Where the person's proposal for everyone stands, on their own card; the page loads again with the
+ * library event. Taking it back is in the tile's Share dialog, which the card's button opens.
+ */
+function ProposalState({ proposal }: { proposal: ProposalView }) {
   return (
     <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state)}</p>
@@ -703,16 +695,6 @@ function ProposalState({ proposal, entry, client }: { proposal: ProposalView; en
         <a className="gallery-proposal-link" href={proposal.link} target="_blank" rel="noopener noreferrer">
           {t('Open the proposal at the gallery')}
         </a>
-      )}
-      {proposal.state === 'waiting' && (
-        <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
-          {busy && <SpinnerIcon size={12} />} {t('Take it back')}
-        </button>
-      )}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
       )}
     </div>
   );

@@ -3,8 +3,9 @@
 // GitHub), the fake runner, and two people: one who offered a tile and proposes it, and the
 // administrator "chief". Proposing, the card waiting, the administrator's list, the opened proposal
 // with its preview and files, sending, both seeing the link, merging and both seeing it; declining
-// with a sentence, in German; taking back, at a phone's width. A hub without the App gives the
-// download as gallery-ideas.spec.ts shows. With SHOTS_DIR set, screenshots of the person's card in
+// with a sentence, in German; taking back, at a phone's width. All of it from the last stage of
+// "Copies for others" in the tile's Share dialog, which the person's own card opens; a hub without the
+// App has no such stage (gallery-ideas.spec.ts). With SHOTS_DIR set, screenshots of the person's card in
 // each state, the list and an opened proposal, light and dark, go there.
 
 import fs from 'node:fs';
@@ -60,7 +61,7 @@ const FILES = (title: string) => ({
   'example.json': '{ "text": "an example" }',
 });
 
-/** A person with a workspace who offered the widget `note` to the library; its entry's id. */
+/** A person with a workspace who offered their tile `echo` to the library, as "Note"; its entry's id. */
 async function offeredBy(world: World, prefix: string, lang: 'en' | 'de', options: Parameters<World['user']>[1] = {}): Promise<{ page: Page; handle: string; entry: string }> {
   const user = await world.user(prefix, options);
   await user.runner.connect();
@@ -71,31 +72,42 @@ async function offeredBy(world: World, prefix: string, lang: 'en' | 'de', option
     return { status: res.status(), body: JSON.parse((await res.text()) || 'null') };
   };
   expect((await call('PUT', '/api/me', { language: lang })).status).toBe(200);
-  expect(await user.runner.prepareOffer('note', FILES('Note'))).toBe(200);
-  const shown = await call('GET', '/api/library/prepared/note');
-  const made = await call('POST', '/api/library', { widget: 'note', consent: '1', shown: shown.body.shown });
+  expect(await user.runner.prepareOffer('echo', FILES('Note'))).toBe(200);
+  const shown = await call('GET', '/api/library/prepared/echo');
+  const made = await call('POST', '/api/library', { widget: 'echo', consent: '1', shown: shown.body.shown });
   expect(made.status).toBe(201);
   return { page: user.page, handle: user.handle, entry: made.body.id };
 }
 
 const card = (page: Page, id: string) => page.locator(`article.gallery-card[data-entry="${id}"]`);
 
-/** "Share with everyone" up to "Propose it", as the person does it. */
+/** The last stage of "Copies for others" in the tile's Share dialog, opened from the person's own card. */
+async function everyoneStage(page: Page, entry: string, german = false): Promise<Locator> {
+  await page.goto('/gallery');
+  await card(page, entry).getByRole('button', { name: german ? inGerman('Copies for others') : 'Copies for others' }).click();
+  const dialog = page.locator('dialog.share-dialog');
+  await expect(dialog.locator('.copy-stage[data-stage="server"]')).toHaveAttribute('data-state', 'done');
+  return dialog.locator('.copy-stage[data-stage="everyone"]');
+}
+
+/** From the person's own card to "Propose it for everyone", as the person does it: the card filled in, one tick, one button. */
 async function propose(page: Page, entry: string, german = false): Promise<void> {
   const say = (text: string, values: Record<string, string> = {}) => (german ? inGerman(text, values) : text.replace(/\{(\w+)\}/g, (_, n: string) => values[n] ?? ''));
-  await page.goto('/gallery');
-  await card(page, entry).getByRole('button', { name: say('Share with everyone') }).click();
-  const dialog = page.locator('dialog.contribute-dialog');
-  await expect(dialog.getByText(say('Consent text, version {version}. It is kept with the idea’s folder here.', { version: GALLERY_PROPOSAL_CONSENT_VERSION }))).toBeVisible();
-  await expect(dialog.locator('fieldset.contribute-texts').first().getByTestId('contribute-english-hint')).toHaveText(say('In English: everyone who looks at the gallery reads this card. It starts with your tile’s own title and description, which may be in another language.'));
-  await dialog.getByLabel(say('Name of the idea')).fill('keep-a-note');
-  await dialog.locator('.offer-consent input[type="checkbox"]').check();
-  await dialog.getByRole('button', { name: say('Make the idea’s folder') }).click();
-  await expect(dialog.getByText(say('The folder {name}/ is ready. Look at every file, then propose it.', { name: 'keep-a-note' }))).toBeVisible();
-  await expect(dialog.locator('details.code-file summary code')).toHaveText(['idea.json', 'index.html', 'widget.json', 'example.json']);
-  await dialog.getByRole('button', { name: say('Propose it') }).click();
-  await expect(dialog.getByTestId('proposed')).toBeVisible();
-  await dialog.locator('.dialog-foot').getByRole('button', { name: say('Close') }).click();
+  const stage = await everyoneStage(page, entry, german);
+  await expect(stage.getByText(say('Consent text, version {version}. It is kept with the proposal.', { version: GALLERY_PROPOSAL_CONSENT_VERSION }))).toBeVisible();
+  await expect(stage.getByTestId('contribute-english-hint')).toHaveText(say('The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.'));
+  // Filled in: the entry's name, the tile's title and text.
+  await expect(stage.getByLabel(say('Name of the idea'))).toHaveValue('echo');
+  await expect(stage.getByLabel(say('Title'), { exact: true })).toHaveValue('Note');
+  await expect(stage.getByLabel(say('Description'), { exact: true })).toHaveValue('A note to keep');
+  await stage.getByLabel(say('Name of the idea')).fill('keep-a-note');
+  const button = stage.getByRole('button', { name: say('Propose it for everyone') });
+  await expect(button).toBeDisabled();
+  await stage.getByTestId('everyone-consent').locator('input').check();
+  await button.click();
+  await expect(stage.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
+  await expect(stage).toHaveAttribute('data-state', 'waits');
+  await page.locator('dialog.share-dialog .dialog-foot').getByRole('button', { name: say('Done') }).click();
 }
 
 /** The administrator's page, signed in. */
@@ -137,16 +149,18 @@ async function shot(target: Page | Locator, name: string): Promise<void> {
 test('proposed, seen by the administrator, opened, sent, merged: both see where it stands; the pull request names the handle and nothing typed', async ({ world, server, host, browser }) => {
   const person = await offeredBy(world, 'gq-send-', 'en', { name: 'Petra Person' });
   const page = person.page;
-  await page.goto('/gallery');
-  const consentText = page.locator('dialog.contribute-dialog .offer-consent');
-  await card(page, person.entry).getByRole('button', { name: 'Share with everyone' }).click();
-  await expect(consentText).toContainText(GALLERY_PROPOSAL_CONSENT_TEXT);
+  // The credit is the person's name, and the consent the hub's text of its version, apart from the server's.
+  const stage = await everyoneStage(page, person.entry);
+  await expect(stage.getByTestId('everyone-consent')).toContainText(GALLERY_PROPOSAL_CONSENT_TEXT);
+  await expect(stage.getByLabel('Credit me as (optional)')).toHaveValue('Petra Person');
   await page.keyboard.press('Escape');
   await propose(page, person.entry);
   const mine = card(page, person.entry);
   await expect(mine.getByTestId('proposal')).toHaveAttribute('data-state', 'waiting');
   await expect(mine.getByTestId('proposal')).toContainText('Proposed for everyone: it waits for this server’s administrator.');
-  await expect(mine.getByRole('button', { name: 'Share with everyone' })).toHaveCount(0);
+  // The card keeps its one door; taking back is in the dialog.
+  await expect(mine.getByRole('button', { name: 'Copies for others' })).toBeVisible();
+  await expect(mine.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
   await shot(mine, 'card-waiting');
   expect(host.writes()).toEqual([]);
 
@@ -213,7 +227,11 @@ test('declined with a sentence, in German: the person reads it and may propose a
   await expect(mine.getByTestId('proposal')).toContainText(inGerman('Not taken: this server’s administrator did not send it.'));
   await expect(mine.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
   await shot(mine, 'card-declined-de');
-  await expect(mine.getByRole('button', { name: inGerman('Share with everyone') })).toBeVisible();
+  // Proposed again from the dialog: the stage is open again, with what the administrator wrote.
+  const stage = await everyoneStage(person.page, person.entry, true);
+  await expect(stage).toHaveAttribute('data-state', 'open');
+  await expect(stage.getByTestId('proposal')).toContainText(inGerman('The administrator wrote: “{reason}”', { reason: 'Die Leseliste kann das schon.' }));
+  await expect(stage.getByRole('button', { name: inGerman('Propose it for everyone') })).toBeVisible();
 });
 
 test('taken back while it waits, at a phone’s width', async ({ world, server }) => {
@@ -224,9 +242,14 @@ test('taken back while it waits, at a phone’s width', async ({ world, server }
   await shot(mine, 'card-waiting-phone');
   const width = await person.page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
-  await mine.getByRole('button', { name: 'Take it back' }).click();
+  // Taken back in the tile's Share dialog, which stacks its stages on a phone.
+  const stage = await everyoneStage(person.page, person.entry);
+  await stage.getByRole('button', { name: 'Take it back' }).click();
+  await expect(stage).toHaveAttribute('data-state', 'open');
+  await expect(stage.getByRole('button', { name: 'Propose it for everyone' })).toBeVisible();
+  expect(await person.page.evaluate(() => document.querySelector('dialog.share-dialog')!.scrollWidth <= window.innerWidth)).toBe(true);
+  await person.page.keyboard.press('Escape');
   await expect(mine.getByTestId('proposal')).toHaveCount(0);
-  await expect(mine.getByRole('button', { name: 'Share with everyone' })).toBeVisible();
   expect(server.admin('galleries').split('\n')[0]).toMatch(/^Proposing tiles to andretheile\/tilee-gallery through the gallery's GitHub App 4242/);
 });
 

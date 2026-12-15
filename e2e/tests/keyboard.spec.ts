@@ -148,14 +148,14 @@ test('beside an offer card, a message to the builder stays in the page; so it do
   await expect(card.locator('[data-stopped="keyboard"]')).toBeVisible();
 });
 
-test('the offer dialog\'s preview of a copy that takes the keyboard is stopped, and the keyboard stays in the dialog', async ({ world }) => {
+test('the Share dialog\'s preview of a copy that takes the keyboard is stopped, and the keyboard stays in the dialog', async ({ world }) => {
   const owner = await person(world, 'kbd-offer-');
   expect(await owner.runner.prepareOffer('echo', { 'index.html': grabber('at once'), 'widget.json': manifest('Echo'), 'example.json': '{}' })).toBe(200);
   const page = owner.page;
   await page.goto('/');
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
-  await page.getByRole('menuitem', { name: 'Offer to the gallery' }).click();
-  const dialog = page.locator('dialog.offer-dialog');
+  await page.getByRole('menuitem', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
   await expect(dialog.locator('.offer-preview iframe')).toHaveCount(1);
   await touch(dialog.frameLocator('.offer-preview iframe'));
   await expect(dialog.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');

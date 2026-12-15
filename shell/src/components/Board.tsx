@@ -185,7 +185,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
     if (board.mode === 'server' && client.takeFirstChat(narrow)) showChat();
   }, [client, board.mode, showChat]);
-  // Text for the builder from the gallery or an offer dialog: the chat opens
+  // Text for the builder from the gallery or an offer card: the chat opens
   // on the builder with it in the input.
   const draft = state.chatDraft;
   useEffect(() => {
@@ -206,7 +206,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const madeFailure = state.onboarding?.workspace.message ? { text: state.onboarding.workspace.message, said: state.onboarding.workspace.messageSaid } : null;
   // No workspace at all: the board is on the hub.
   const noWorkspace = server && state.workspaceMode === 'hub';
-  const sharing = useSharing(board, state, client, pagesOn ? () => openSettings('page') : undefined);
+  const sharing = useSharing(board, state, client, tokens, pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
   const openProjects = useCallback(() => openSettings('projects'), [openSettings]);
   const titleOf = useCallback(

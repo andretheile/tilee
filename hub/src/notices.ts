@@ -373,6 +373,15 @@ export class NoticeStore {
       }
     }
 
+    // A copy of one of the account's tiles that the builder prepared for others and that was not offered
+    // since: once per copy (its hash), so that the person can close the Share dialog while the builder works.
+    for (const copy of server.library.preparedSince(account, newSince).slice(0, PER_KIND)) {
+      if (!draft[copy.widget]) continue;
+      const offeredAt = server.library.entryOf(account, copy.widget)?.offeredAt;
+      if (offeredAt !== undefined && offeredAt >= copy.uploadedAt) continue;
+      add('new', `copy:${copy.widget}:${copy.hash.slice(0, 16)}`, copy.uploadedAt, { kind: 'copy-ready', tile: tile(copy.widget) });
+    }
+
     // --- the workspace.
     if (user.workspaceMode !== 'hub') {
       const setup = server.onboarding.workspace(account);
