@@ -45,7 +45,8 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "deleteSure": "Delete for good?",
-    "more": "+ {n} more"
+    "more": "+ {n} more",
+    "nowTurn": "{chore}: {name}'s turn"
   },
   "de": {
     "locale": "de-DE",
@@ -93,6 +94,7 @@
     "cancel": "Abbrechen",
     "delete": "Löschen",
     "deleteSure": "Wirklich löschen?",
-    "more": "+ {n} weitere"
+    "more": "+ {n} weitere",
+    "nowTurn": "{chore}: {name} ist dran"
   }
 }

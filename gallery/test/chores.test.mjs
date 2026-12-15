@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { renderStarter, starterExample } from '../render.mjs';
+import { nowLinesOf } from '../../hub/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, TODAY, until } from './harness.mjs';
 
 after(closeBrowser);
@@ -67,6 +68,46 @@ describe('the chores starter: whose turn it is', () => {
 });
 
 describe('the chores starter on a board', () => {
+  it('says in Now whose turn it is for each turn not done, until its last day, and clears it when ticked', async (t) => {
+    const board = await openBoard({ w: { html: renderStarter('chores', 'en'), data: starterExample('chores', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
+    if (!board) return t.skip('no Chromium');
+    const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      const lines = await lastSaid();
+      // This week's turns end on Sunday 29 November, the month's on the 30th; the kitchen floor and the
+      // plants are done. Midnight in Berlin is 23:00 UTC the day before.
+      assert.deepEqual(lines, [
+        { text: "Bathroom: Alex's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: "Bins and recycling: Sophie's turn", from: '2026-11-22T23:00:00.000Z', until: '2026-11-29T23:00:00.000Z' },
+        { text: "Clear out the fridge: Alex's turn", from: '2026-10-31T23:00:00.000Z', until: '2026-11-30T23:00:00.000Z' },
+      ]);
+      assert.deepEqual(nowLinesOf(lines, NOW.getTime()), { lines });
+      // Ticked: its line goes at once.
+      await board.frame('w').evaluate(() => document.querySelector('#first .chore[data-id="c1"] .done').click());
+      await until(async () => (await lastSaid()).length === 2, { message: 'the ticked line gone' });
+      assert.deepEqual((await lastSaid()).map((line) => line.text), ["Bins and recycling: Sophie's turn", "Clear out the fridge: Alex's turn"]);
+      // A rota that has not started: nothing to say.
+      await board.frame('w').evaluate(() => board.setData({ people: [{ id: 'a', name: 'Alex' }], chores: [{ id: 'c', name: 'Windows', every: { n: 1, unit: 'weeks' }, start: '2026-12-07', done: [] }] }));
+      await until(async () => JSON.stringify(await lastSaid()) === '[]', { message: 'no lines' });
+      assert.deepEqual(await board.problems(), []);
+    } finally {
+      await board.close();
+    }
+  });
+
+  it('says its lines in German', async (t) => {
+    const data = { people: [{ id: 'a', name: 'Lena' }], chores: [{ id: 'c', name: 'Bad putzen', every: { n: 1, unit: 'weeks' }, start: '2026-11-23', done: [] }] };
+    const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data, view: 'cover', width: 270, height: 254 } }, { locale: 'de-DE' });
+    if (!board) return t.skip('no Chromium');
+    try {
+      await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Bad putzen: Lena ist dran']);
+    } finally {
+      await board.close();
+    }
+  });
+
   it('shows the German example: whose turn, until when, and the last turn', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('chores', 'de'), data: starterExample('chores', 'de', { today: TODAY, now: NOW }), width: 380, height: 700 } }, { locale: 'de-DE' });
     if (!board) return t.skip('no Chromium');

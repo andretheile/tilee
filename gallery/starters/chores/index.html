@@ -159,6 +159,9 @@
   // on start + k periods, months counted from `start` each time (from the 31st: 28 or 29 February,
   // then 31 March), days in UTC so that summer time never moves one. "Done" records the turn's
   // first day in `done`; the last 24 are kept.
+  // Now, above the board, says "Bathroom: Alex's turn" for each turn not done yet, from its first day
+  // to its last (board.setNow). The tile does not know who is looking (its people are names in its
+  // data, not the board's people), so it names the person whose turn it is, the same for everyone.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
@@ -375,6 +378,31 @@
     const by = board.by;   // who changed it last; never the person looking, who is not told who they are
     $('by').hidden = !(by && by.name) || board.byMe === true;
     $('by').textContent = by && by.name ? fill(T.lastChangedBy, { name: by.name }) : '';
+    if (loaded) sayNow(open, name, day);
+  }
+
+  // ------------------------------------------------------------ Now
+  // Lines for Now, each with the local days of its turn: the board shows a line while its window is
+  // open, also on days nobody opens this tile. Plain text of at most 80 characters; a window ends at
+  // most 30 days ahead, and the tile says it again, further on, the next time it is shown.
+  const LINES = 3;
+  const LINE_MAX = 80;
+  const AHEAD_DAYS = 30;
+  const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
+  const plainLine = (text) => {
+    const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
+    return chars.length > LINE_MAX ? `${chars.slice(0, LINE_MAX - 1).join('')}…` : chars.join('');
+  };
+
+  function sayNow(open, name, day) {
+    const latest = localDay(day, AHEAD_DAYS);
+    const lines = open
+      .filter((r) => r.s.who)
+      .map((r) => ({ text: plainLine(fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1) }))
+      .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
+      .sort((a, b) => a.until - b.until)
+      .slice(0, LINES);
+    board.setNow(lines).catch(() => {});
   }
 
   // ------------------------------------------------------------ the forms
