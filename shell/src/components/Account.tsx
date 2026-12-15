@@ -66,7 +66,7 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
               <HelpMark />
             </div>
             {/* What this is, in one sentence; the help says more. */}
-            <p className="auth-text">{t('A board of small pages for your day: a list, the weather, a budget.')}</p>
+            <p className="auth-text">{t('Small apps for you and the people around you, built by your own AI.')}</p>
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
