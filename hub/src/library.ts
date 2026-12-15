@@ -569,6 +569,13 @@ export class LibraryStore {
     return this.#db.prepare('SELECT widget, hash FROM library_prepared WHERE user_id = ? ORDER BY widget').all(user) as { widget: string; hash: string }[];
   }
 
+  /** The account's prepared copies uploaded since `since` (ISO), with when: what the notices tell as ready. */
+  preparedSince(user: string, since: string): { widget: string; hash: string; uploadedAt: string }[] {
+    return this.#db
+      .prepare('SELECT widget, hash, uploaded_at AS uploadedAt FROM library_prepared WHERE user_id = ? AND uploaded_at >= ? ORDER BY uploaded_at DESC')
+      .all(user, since) as { widget: string; hash: string; uploadedAt: string }[];
+  }
+
   countPrepared(user: string): number {
     return (this.#db.prepare('SELECT COUNT(*) AS n FROM library_prepared WHERE user_id = ?').get(user) as { n: number }).n;
   }

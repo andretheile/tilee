@@ -97,6 +97,7 @@ import {
   type LibraryFile,
   type LibraryProblem,
   type OfferCard,
+  type OwnEntryState,
   type PreparedOffer,
   type TakeChangedResponse,
   type TakeResponse,
@@ -614,10 +615,17 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   /** The owner's prepared copy, read without looking into its text (cheap); null when nothing is prepared. */
-  const readPrepared = (user: string, widget: string): { read: ReadCopy; commit: string } | null => {
+  const readPrepared = (user: string, widget: string): { read: ReadCopy; commit: string; at: string } | null => {
     const record = library.prepared(user, widget);
     if (!record) return null;
-    return { read: readCopy(record.files, record.problems, widget, projectsOf(user)), commit: record.commit };
+    return { read: readCopy(record.files, record.problems, widget, projectsOf(user)), commit: record.commit, at: record.uploadedAt };
+  };
+
+  /** The owner's entry of a widget as the Share dialog shows it beside a copy whose hash is `shown` (null: none prepared). */
+  const ownEntry = (user: string, widget: string, shown: string | null): OwnEntryState | null => {
+    const entry = library.entryOf(user, widget);
+    if (!entry) return null;
+    return { id: entry.id, version: entry.version, offeredAt: entry.offeredAt, same: shown !== null && entry.shown === shown, removed: entry.removedAt !== null };
   };
 
   /**
@@ -632,7 +640,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
   /** What the copy is told about its cover: warnings, which stop no offer. */
   const warningsOf = (copy: JudgedCopy) => coverWarnings(copy.files.find((f) => f.path === 'index.html')?.content ?? null, copy.manifest?.size);
 
-  const preparedView = (c: Context<Env>, widget: string, copy: JudgedCopy, commit: string): PreparedOffer => {
+  const preparedView = (c: Context<Env>, widget: string, copy: JudgedCopy, commit: string, at: string): PreparedOffer => {
     const user = c.get('user');
     return {
       widget,
@@ -648,7 +656,8 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       problems: copy.problems,
       warnings: warningsOf(copy),
       preview: previewUrl(server, ctx.config.widgetOrigin, user, sessionOf(c) ?? '', 'p', widget, copy.shown, langOf(c, server)),
-      entry: library.entryOf(user, widget)?.id ?? null,
+      preparedAt: at,
+      entry: ownEntry(user, widget, copy.shown),
       project: copy.project ? entryProjectView(copy.project) : null,
     };
   };
@@ -692,10 +701,13 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const widget = c.req.param('widget');
     if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
     const found = readPrepared(c.get('user'), widget);
-    if (!found) return apiError(c, 404, 'not_prepared', `nothing is prepared for "${widget}": the builder makes offers/${widget}/ with bin/board library prepare`);
+    if (!found) {
+      // What the dialog shows beside "nothing prepared": the entry of this widget, if there is one.
+      return c.json({ error: { code: 'not_prepared', message: `nothing is prepared for "${widget}": the builder makes offers/${widget}/ with bin/board library prepare` }, entry: ownEntry(c.get('user'), widget, null) }, 404);
+    }
     const copy = await judged(c.get('user'), widget, found.read);
     if (!copy) return tooManyJudgments(c);
-    return c.json(preparedView(c, widget, copy, found.commit));
+    return c.json(preparedView(c, widget, copy, found.commit, found.at));
   });
 
   app.get('/api/library/:id', async (c) => {
@@ -753,7 +765,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (after) return after;
     if (copy.shown !== body.shown) {
       // The copy changed after the dialog showed it: the dialog shows the new one.
-      return c.json({ error: { code: 'changed', message: 'the prepared copy changed since it was shown; look at it again' }, prepared: preparedView(c, body.widget, copy, found.commit) }, 409);
+      return c.json({ error: { code: 'changed', message: 'the prepared copy changed since it was shown; look at it again' }, prepared: preparedView(c, body.widget, copy, found.commit, found.at) }, 409);
     }
     if (copy.problems.length > 0) {
       return c.json({ error: { code: 'not_offerable', message: 'the copy has faults; the builder changes the copy, nobody can wave a fault through' }, problems: copy.problems }, 422);
@@ -1577,7 +1589,11 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const changed = library.putPrepared(user, widget, { commit: body.commit, files: body.files, problems: runnerProblemsOf(body.problems ?? []), hash: body.hash });
-    if (changed) ctx.bus.publish(user, { event: 'offers', data: { widget } });
+    if (changed) {
+      ctx.bus.publish(user, { event: 'offers', data: { widget } });
+      // A new copy is a notice: the person hears that it is ready.
+      noticesChanged(ctx.bus, user);
+    }
     return c.json({ ok: true });
   });
 
@@ -1586,7 +1602,10 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (refused) return refused;
     const widget = c.req.param('widget');
     if (!WIDGET_NAME_PATTERN.test(widget)) return invalidName(c);
-    if (library.deletePrepared(c.get('user'), widget)) ctx.bus.publish(c.get('user'), { event: 'offers', data: { widget } });
+    if (library.deletePrepared(c.get('user'), widget)) {
+      ctx.bus.publish(c.get('user'), { event: 'offers', data: { widget } });
+      noticesChanged(ctx.bus, c.get('user'));
+    }
     return c.json({ ok: true });
   });
 

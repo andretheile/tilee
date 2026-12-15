@@ -2,7 +2,7 @@
 // a tile is its cover (its lead figure or line, a few items, one kind of action), and what the
 // person types into belongs in the opened tile (`t-detail`). The check reads the page as it is
 // written, so a field the page makes while it runs is not seen. The hub's check of an offer
-// (`/api/library/check`, the offer dialog) and the gallery's check of an idea and of the starters
+// (`/api/library/check`, the tile's Share dialog) and the gallery's check of an idea and of the starters
 // (`pnpm gallery:check`) say these; none of them stops an offer, a proposal or a take.
 //
 // The page is anyone's text: one pass over it, a stack of open elements of bounded depth, and work

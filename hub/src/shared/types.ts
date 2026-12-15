@@ -3791,6 +3791,8 @@ export type NoticeFacts =
   | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   | { kind: 'update'; tile: NoticeTile; to: number | null }
+  // The builder prepared a copy of the person's tile for others, which is not offered yet.
+  | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
   | { kind: 'job-done'; run: string; tile: NoticeTile; job: string }
   // For the administrator.
@@ -3984,7 +3986,7 @@ export type ShellToWidgetMessage =
 // --- The widget library and the gallery -------------------------------------------------------
 
 /**
- * The consent text of the offer dialog and its version, which the page sends
+ * The consent text of the tile's Share dialog and its version, which the page sends
  * with an offer and the hub stores with the entry. A change of the text is a new version: an offer
  * made with an older one is refused (409 `consent_outdated`) and the dialog shows the new text.
  */
@@ -4222,7 +4224,7 @@ export interface LibraryWarning {
 }
 
 /**
- * `GET /api/library/prepared/:widget`: what the offer dialog shows,
+ * `GET /api/library/prepared/:widget`: what the tile's Share dialog shows,
  * exactly what an offer would make into an entry. `shown` is the hash the offer sends back.
  */
 export interface PreparedOffer {
@@ -4244,10 +4246,25 @@ export interface PreparedOffer {
   warnings?: LibraryWarning[];
   /** The preview document of this copy, sealed for its owner and this session. */
   preview: string;
+  /** When the runner uploaded this copy: when the builder last changed it. */
+  preparedAt: string;
   /** The owner's entry of this widget, which an offer gives its next version; null for a first offer. */
-  entry: string | null;
+  entry: OwnEntryState | null;
   /** The project of packages that goes with it, from the owner's record now; null for none. */
   project: EntryProjectView | null;
+}
+
+/**
+ * The owner's entry of a widget, as the tile's Share dialog needs it: its version and when it was
+ * offered, whether it is exactly the prepared copy (`same`), and whether an administrator removed it.
+ * Also in the 404 `not_prepared` of `GET /api/library/prepared/:widget`, there with `same` false.
+ */
+export interface OwnEntryState {
+  id: string;
+  version: number;
+  offeredAt: string;
+  same: boolean;
+  removed: boolean;
 }
 
 /** `POST /api/library/:id/take`. 202 `{ "trigger" }`. */

@@ -818,8 +818,8 @@ export const de = {
   'No tile here fits “{q}”.': 'Keine Kachel hier passt zu „{q}“.',
   'From people here': 'Von Leuten hier',
   'Tiles the people of this server offered to each other.': 'Kacheln, die die Leute auf diesem Server einander anbieten.',
-  'Nobody here has offered a tile yet. You can offer one of yours from its menu.':
-    'Hier hat noch niemand eine Kachel angeboten. Du kannst eine von deinen über ihr Menü anbieten.',
+  'Nobody here has offered a tile yet. You can offer one of yours in its Share dialog.':
+    'Hier hat noch niemand eine Kachel angeboten. Du kannst eine deiner Kacheln in ihrem Teilen-Dialog anbieten.',
   Starters: 'Starter',
   'They come with {app} and work without an account, a key or a secret.': 'Sie kommen mit {app} und funktionieren ohne Konto, Schlüssel oder Secret.',
   'No starters are shown on this server.': 'Auf diesem Server werden keine Starter gezeigt.',
@@ -846,43 +846,23 @@ export const de = {
   'A name to be credited by is a name as you write it, at most 60 characters: no handle, no mail address, no address of a site.': 'Ein Name für die Nennung ist ein Name, wie du ihn schreibst, höchstens 60 Zeichen: kein Handle, keine Mailadresse, keine Adresse einer Website.',
   'That was many tries in a short time. Wait a while, then try again.': 'Das waren viele Versuche in kurzer Zeit. Warte eine Weile und versuch es dann noch einmal.',
   'An administrator removed this entry from the gallery here, so it cannot be shared with everyone.': 'Eine Administratorin oder ein Administrator hat diesen Eintrag aus der Galerie hier entfernt, darum kann er nicht mit allen geteilt werden.',
-  'Share “{title}” with everyone': '„{title}“ mit allen teilen',
-  'This makes an idea for the gallery that every hub of this product follows, from your offer exactly as the gallery here holds it. You take it there yourself, as a proposed change with your own account: nothing is sent from here.': 'Daraus wird eine Idee für die Galerie, der jeder Hub dieses Produkts folgt, aus deinem Angebot genau so, wie die Galerie hier es hat. Du bringst sie selbst dorthin, als vorgeschlagene Änderung mit deinem eigenen Konto: Von hier wird nichts gesendet.',
-  'The idea': 'Die Idee',
   'Name of the idea': 'Name der Idee',
   'Its folder in the gallery: lowercase letters, digits and hyphens.': 'Ihr Ordner in der Galerie: Kleinbuchstaben, Ziffern und Bindestriche.',
   'Credit me as (optional)': 'Nenn mich als (freiwillig)',
   'Your name, or leave it empty': 'Dein Name, oder lass es leer',
   'Exactly as you type it, or no name at all. Nothing else of you goes with the idea: not your handle, your address or this server’s.': 'Genau so, wie du ihn schreibst, oder gar kein Name. Sonst geht nichts von dir mit der Idee: nicht dein Handle, nicht deine Adresse und nicht die dieses Servers.',
-  Version: 'Version',
-  '1 for a new idea; higher for a new version of an idea the gallery has.': '1 für eine neue Idee; höher für eine neue Version einer Idee, die die Galerie schon hat.',
-  'The card in English': 'Die Karte auf Englisch',
-  'In English: everyone who looks at the gallery reads this card. It starts with your tile’s own title and description, which may be in another language.':
-    'Auf Englisch: Alle, die sich die Galerie ansehen, lesen diese Karte. Sie beginnt mit Titel und Beschreibung deiner Kachel, die in einer anderen Sprache sein können.',
   Description: 'Beschreibung',
-  'The card in German (optional, wanted)': 'Die Karte auf Deutsch (freiwillig, erwünscht)',
   'What the project {name} is for, in English': 'Wofür das Projekt {name} ist, auf Englisch',
-  'What the project {name} is for, in German (optional, wanted)': 'Wofür das Projekt {name} ist, auf Deutsch (freiwillig, erwünscht)',
-  Purpose: 'Zweck',
   'In English: everyone who takes this tile reads it before they say yes to the project. Your workspace’s sentence may be in another language.': 'Auf Englisch: Alle, die diese Kachel nehmen, lesen es, bevor sie zum Projekt Ja sagen. Der Satz deines Arbeitsbereichs kann in einer anderen Sprache sein.',
   'Say in English what the project is for.': 'Sag auf Englisch, wofür das Projekt ist.',
   'At most {n} characters, and none that do not show or that change the direction of text.': 'Höchstens {n} Zeichen, und keine, die man nicht sieht oder die die Schreibrichtung ändern.',
   'The gallery would not take it as it is': 'So würde die Galerie sie nicht nehmen',
   'Change the card’s texts, or have the builder change the copy and offer it again; then try once more.': 'Ändere die Texte der Karte, oder lass den Builder die Kopie ändern und biete sie neu an; dann versuch es noch einmal.',
-  'Consent text, version {version}. It is kept with the idea’s folder here.': 'Text des Einverständnisses, Version {version}. Er wird hier mit dem Ordner der Idee aufbewahrt.',
-  'Make the idea’s folder': 'Ordner der Idee machen',
-  'The folder {name}/ is ready. Look at every file, then download it.': 'Der Ordner {name}/ ist fertig. Sieh dir jede Datei an und lade ihn dann herunter.',
   'Every file of {name}/': 'Jede Datei von {name}/',
-  'Download {name}.zip': '{name}.zip herunterladen',
-  'Where it goes': 'Wohin er gehört',
-  'Unpack it at the top of a checkout of the gallery’s repository, where it adds tiles/{name}/, and propose that as a change with your own account there: one tile per proposal, nothing outside its folder. Its check runs on it, and a maintainer reads it before it is taken.': 'Pack es oben in einem Checkout des Repositorys der Galerie aus, wo es tiles/{name}/ hinzufügt, und schlag das als Änderung mit deinem eigenen Konto dort vor: eine Kachel je Vorschlag, nichts außerhalb ihres Ordners. Ihre Prüfung läuft darüber, und jemand, der die Galerie pflegt, liest sie, bevor sie aufgenommen wird.',
-  'The gallery’s repository has no public address yet. Keep the download until it has one.': 'Das Repository der Galerie hat noch keine öffentliche Adresse. Heb den Download auf, bis es eine hat.',
-  'Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.': 'Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.',
   'What a board can hold: tiles people here offered, starters to take as they are, tiles people gave to everyone, and ideas to ask the builder for. Each tile shows made-up data, never anybody’s own.': 'Was ein Board alles zeigen kann: Kacheln, die Leute hier anbieten, Starter, die du so übernehmen kannst, Kacheln, die Leute allen geschenkt haben, und Ideen, um die du den Builder bitten kannst. Jede Kachel zeigt ausgedachte Daten, nie die von jemandem.',
   'From galleries': 'Aus Galerien',
   'Tiles that people gave to everyone, from the galleries this server follows. Each card says which gallery it comes from; its page was written by someone outside this server.': 'Kacheln, die Leute allen geschenkt haben, aus den Galerien, denen dieser Server folgt. Jede Karte sagt, aus welcher Galerie sie kommt; ihre Seite hat jemand außerhalb dieses Servers geschrieben.',
   'No tile of a gallery is shown on this server.': 'Auf diesem Server wird keine Kachel einer Galerie gezeigt.',
-  'Share with everyone': 'Mit allen teilen',
   'Change the gallery copy offers/{name}/ so that it can be shared with everyone: give every script it loads from a CDN an exact version, and integrity with crossorigin="anonymous" (manual/library.md says how).': 'Ändere die Kopie für die Galerie offers/{name}/ so, dass sie mit allen geteilt werden kann: Gib jedem Skript, das sie von einem CDN lädt, eine genaue Version und integrity mit crossorigin="anonymous" (manual/library.md sagt, wie).',
   'A tile shared with everyone loads scripts from elsewhere only at an exact version and with their hash, so that what was checked is what runs. Your builder can add both.': 'Eine Kachel, die mit allen geteilt wird, lädt Skripte von anderswo nur in einer genauen Version und mit ihrem Hash, damit läuft, was geprüft wurde. Dein Builder kann beides ergänzen.',
   'You offered a new version of this tile meanwhile. Close this and open it again to share the version that is offered now.': 'Du hast inzwischen eine neue Version dieser Kachel angeboten. Schließ das hier und öffne es noch einmal, um die Version zu teilen, die jetzt angeboten ist.',
@@ -892,7 +872,6 @@ export const de = {
   'Someone outside this server wrote this tile’s page, and a tile’s page can pass on what you put into it.': 'Jemand außerhalb dieses Servers hat die Seite dieser Kachel geschrieben, und die Seite einer Kachel kann weitergeben, was du hineingibst.',
   'From the {app} gallery': 'Aus der Galerie von {app}',
   'From the gallery at {host}': 'Aus der Galerie auf {host}',
-  "I give this tile's code, its example data, the texts I wrote for its card and the name I chose to be credited by (or none) to everyone, under the Apache License 2.0. Anyone may copy, change and pass it on. Once the gallery has taken it, it cannot be taken back: it can only be left out of later versions of the gallery.": 'Ich gebe den Code dieser Kachel, ihre Beispieldaten, die Texte, die ich für ihre Karte geschrieben habe, und den Namen, unter dem ich genannt werden will (oder keinen), allen, unter der Apache License 2.0. Alle dürfen sie kopieren, ändern und weitergeben. Hat die Galerie sie einmal aufgenommen, lässt sie sich nicht zurücknehmen: Sie kann nur in späteren Versionen der Galerie weggelassen werden.',
   'Needs: {what}': 'Braucht: {what}',
   'Withdraw “{title}”?': '„{title}“ zurückziehen?',
   'Withdraw “{title}” from the gallery? Copies others took stay with them.': '„{title}“ aus der Galerie zurückziehen? Kopien, die andere übernommen haben, bleiben bei ihnen.',
@@ -954,31 +933,13 @@ export const de = {
   'It is on your board now.': 'Es ist jetzt auf deinem Board.',
   'It is on your board now, and the builder starts from it.': 'Es ist jetzt auf deinem Board, und der Builder fängt damit an.',
   // Offering a widget (Offer).
-  'Offer to the gallery': 'In der Galerie anbieten',
-  'Offer “{title}” to the gallery': '„{title}“ in der Galerie anbieten',
-  'Everyone with an account on this server can see what you offer in the gallery, and take a copy of it. This is exactly what they get.':
-    'Alle mit einem Konto auf diesem Server sehen, was du in der Galerie anbietest, und können eine Kopie davon übernehmen. Genau das hier bekommen sie.',
-  'Nothing prepared yet': 'Noch nichts vorbereitet',
-  'Nothing is prepared for the gallery yet.': 'Für die Galerie ist noch nichts vorbereitet.',
-  'The builder makes a copy of the tile for it first: with made-up example data in place of yours, and without anything personal. You then see the copy here, and decide.':
-    'Der Builder macht dafür zuerst eine Kopie der Kachel: mit ausgedachten Beispieldaten statt deiner und ohne alles Persönliche. Dann siehst du die Kopie hier und entscheidest.',
-  'Ask the builder to prepare it': 'Den Builder bitten, es vorzubereiten',
   'Prepare my tile widgets/{name}/ for the gallery.': 'Bereite meine Kachel widgets/{name}/ für die Galerie vor.',
-  'Change the gallery copy offers/{name}/ so that it can be offered: the offer dialog lists what is wrong with it.':
-    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Der Dialog zum Anbieten zeigt, was daran nicht stimmt.',
   'Your copies were checked many times in the last minute. Wait a moment, then try again.': 'Deine Kopien wurden in der letzten Minute oft geprüft. Warte einen Moment und versuch es dann noch einmal.',
-  Offered: 'Angeboten',
-  'Version {version} of “{title}” is in the gallery now. Everyone here can see it and take a copy.':
-    'Version {version} von „{title}“ ist jetzt in der Galerie. Alle hier können sie sehen und eine Kopie übernehmen.',
-  '“{title}” is in the gallery now. Everyone here can see it and take a copy.': '„{title}“ ist jetzt in der Galerie. Alle hier können es sehen und eine Kopie übernehmen.',
   'The copy changed since it was shown. This is the copy as it is now: look at it again before you offer it.':
     'Die Kopie hat sich geändert, seit sie gezeigt wurde. So ist sie jetzt: Sieh sie dir noch einmal an, bevor du sie anbietest.',
-  'You offered this tile before. Offering it again makes a new version of your entry; copies others took keep the version they have.':
-    'Du hast diese Kachel schon einmal angeboten. Bietest du sie noch einmal an, wird daraus eine neue Version deines Eintrags; Kopien, die andere übernommen haben, behalten ihre Version.',
   'An administrator removed your entry of this tile from the gallery, so it gets no new version. Withdraw it first; your next offer is then a new entry.':
     'Ein Admin hat deinen Eintrag dieser Kachel aus der Galerie entfernt, deshalb bekommt er keine neue Version. Zieh ihn zuerst zurück; dein nächstes Angebot ist dann ein neuer Eintrag.',
   'Withdraw it': 'Zurückziehen',
-  'How it looks': 'So sieht es aus',
   'What has to change first': 'Was sich zuerst ändern muss',
   'Nobody can wave these through: the builder changes the copy, and you look at it again.':
     'Darüber kann niemand hinwegsehen: Der Builder ändert die Kopie, und du siehst sie dir noch einmal an.',
@@ -986,7 +947,6 @@ export const de = {
   'These stop nothing: you can offer it as it is.': 'Das hält nichts auf: Du kannst sie so anbieten, wie sie ist.',
   'Ask the builder to change the copy': 'Den Builder bitten, die Kopie zu ändern',
   'Every file of the copy': 'Alle Dateien der Kopie',
-  Consent: 'Einverständnis',
   "I offer this tile's code, its description, the example data shown here and my display name to the other users of this server. My own data and my secrets are not included. Others may copy and change it. I can withdraw the offer later; copies others already took stay with them.":
     'Ich biete den Code dieser Kachel, ihre Beschreibung, die hier gezeigten Beispieldaten und meinen Anzeigenamen den anderen Nutzern dieses Servers an. Meine eigenen Daten und meine Secrets sind nicht dabei. Andere dürfen sie kopieren und ändern. Ich kann das Angebot später zurückziehen; Kopien, die andere schon übernommen haben, bleiben bei ihnen.',
   'The text of the consent changed on the server. Read it again before you offer:': 'Der Text des Einverständnisses hat sich auf dem Server geändert. Lies ihn noch einmal, bevor du anbietest:',
@@ -995,6 +955,50 @@ export const de = {
   'You have 50 entries in the gallery, the most an account may have. Withdraw one first.':
     'Du hast 50 Einträge in der Galerie, so viele, wie ein Konto haben darf. Zieh zuerst einen zurück.',
   'You made 10 offers in the last hour, the most there may be. Try again later.': 'Du hast in der letzten Stunde 10 Angebote gemacht, mehr geht nicht. Versuch es später noch einmal.',
+  // Copies for others, in a tile's Share dialog (ShareCopies). "this server's gallery": die Galerie
+  // dieses Servers; "the gallery for everyone": die Galerie für alle.
+  'Copies for others': 'Kopien für andere',
+  'Others take a copy of their own, with made-up data in place of yours. Nobody sees a copy before you say yes.':
+    'Andere nehmen eine eigene Kopie, mit ausgedachten Daten statt deiner. Niemand sieht eine Kopie, bevor du Ja sagst.',
+  'A copy with made-up data': 'Eine Kopie mit ausgedachten Daten',
+  'The builder is making the copy. You can close this: you hear it in your notices when the copy is ready.':
+    'Der Builder macht die Kopie. Du kannst das hier schließen: Deine Mitteilungen sagen dir, wann die Kopie fertig ist.',
+  'The builder makes it from your tile, without your data, names or secrets. You look at it here before anyone else sees it.':
+    'Der Builder macht sie aus deiner Kachel, ohne deine Daten, Namen oder Secrets. Du siehst sie dir hier an, bevor jemand anderes sie sieht.',
+  'The builder ended without a copy. Its answer is in the chat.': 'Der Builder ist ohne Kopie fertig geworden. Seine Antwort steht im Chat.',
+  'Ask the builder to make it': 'Den Builder bitten, sie zu machen',
+  'This sends the builder a message of yours, which runs on your agent as any message does. You can close this meanwhile.':
+    'Das schickt dem Builder eine Nachricht von dir, die wie jede Nachricht auf deinem Agenten läuft. Du kannst das hier solange schließen.',
+  '(done)': '(erledigt)',
+  'The builder is changing the copy.': 'Der Builder ändert die Kopie.',
+  'In this server’s gallery': 'In der Galerie dieses Servers',
+  'For the people with an account here.': 'Für die Leute mit einem Konto hier.',
+  'Version {version}. People here can take it.': 'Version {version}. Leute hier können sie nehmen.',
+  'Withdraw it?': 'Zurückziehen?',
+  'Withdraw it from this server’s gallery? Copies others took stay with them.':
+    'Aus der Galerie dieses Servers zurückziehen? Kopien, die andere genommen haben, bleiben bei ihnen.',
+  'Show its card': 'Ihre Karte zeigen',
+  'You offered this tile before. This copy becomes version {version} of it; copies others took keep the version they have.':
+    'Du hast diese Kachel schon angeboten. Diese Kopie wird ihre Version {version}; Kopien, die andere genommen haben, behalten ihre Version.',
+  'Offer it here': 'Hier anbieten',
+  'This tile has a proposal that has not ended yet. Take it back, or wait until it ends.':
+    'Für diese Kachel gibt es einen Vorschlag, der noch nicht zu Ende ist. Nimm ihn zurück oder warte, bis er zu Ende ist.',
+  'In the gallery for everyone': 'In der Galerie für alle',
+  'Public, under an open licence. Possible once it is in this server’s gallery.': 'Öffentlich, unter einer offenen Lizenz. Möglich, sobald sie in der Galerie dieses Servers ist.',
+  'The copy in this server’s gallery goes, with the card below. This server’s administrator looks at it first.':
+    'Die Kopie in der Galerie dieses Servers geht mit der Karte unten. Der Admin dieses Servers sieht sie sich zuerst an.',
+  'Title in German (optional)': 'Titel auf Deutsch (freiwillig)',
+  'Description in German (optional)': 'Beschreibung auf Deutsch (freiwillig)',
+  'The title and description are in English: everyone who looks at the gallery reads this card. They start as your tile’s own, which may be in another language.':
+    'Titel und Beschreibung sind auf Englisch: Alle, die sich die Galerie ansehen, lesen diese Karte. Sie beginnen mit denen deiner Kachel, die in einer anderen Sprache sein können.',
+  'What the project {name} is for, in German (optional)': 'Wofür das Projekt {name} ist, auf Deutsch (freiwillig)',
+  'Consent text, version {version}. It is kept with the proposal.': 'Text des Einverständnisses, Version {version}. Er wird mit dem Vorschlag gespeichert.',
+  'Propose it for everyone': 'Für alle vorschlagen',
+  'Change the gallery copy offers/{name}/ so that it can be offered: the tile’s Share dialog lists what is wrong with it.':
+    'Ändere die Galerie-Kopie offers/{name}/ so, dass sie angeboten werden kann: Der Teilen-Dialog der Kachel zeigt, was daran nicht stimmt.',
+  // A copy for others is ready (NoticesPanel).
+  'Your copy of “{title}” is ready': 'Deine Kopie von „{title}“ ist fertig',
+  'With made-up data in place of yours. Look at it, then say who may take it.': 'Mit ausgedachten Daten statt deiner. Sieh sie dir an und sag dann, wer sie nehmen darf.',
 
   // --- Chat: the button, the panel and its tabs ----------------------------------------------------
   Chat: 'Chat',
@@ -4048,24 +4052,12 @@ export const de = {
     "Nicht aufgenommen: Der Admin dieses Servers hat ihn nicht geschickt.",
   "Not taken: it does not pass the gallery’s check as it is now.":
     "Nicht aufgenommen: So, wie er jetzt ist, besteht er die Prüfung der Galerie nicht.",
-  "This tile has a proposal that has not ended yet. Take it back on its card, or wait until it ends.":
-    "Für diese Kachel gibt es einen Vorschlag, der noch nicht abgeschlossen ist. Nimm ihn auf ihrer Karte zurück oder warte, bis er abgeschlossen ist.",
   "Five of your proposals wait for the administrator already. Take one back, or wait until they are answered.":
     "Fünf deiner Vorschläge warten schon auf den Admin. Nimm einen zurück oder warte, bis sie beantwortet sind.",
   "Many proposals wait on this server already. Try again later.":
     "Auf diesem Server warten schon viele Vorschläge. Versuch es später noch einmal.",
   "The consent text has changed. Close this and open it again to read the current one.":
     "Der Text der Einwilligung hat sich geändert. Schließe das hier und öffne es noch einmal, um den aktuellen zu lesen.",
-  "This makes an idea for the gallery that every hub of this product follows, from your offer exactly as the gallery here holds it. This server proposes it there for you, once its administrator has looked at it.":
-    "Das macht aus deinem Angebot, genau so, wie die Galerie hier es hat, eine Idee für die Galerie, der jeder Server dieses Produkts folgt. Dieser Server schlägt sie dort für dich vor, sobald sein Admin sie sich angesehen hat.",
-  "Propose it":
-    "Vorschlagen",
-  "Proposed. This server’s administrator looks at it first; its card says where it stands, and you can take it back while it waits.":
-    "Vorgeschlagen. Der Admin dieses Servers sieht ihn sich zuerst an; seine Karte zeigt, wo er steht, und solange er wartet, kannst du ihn zurücknehmen.",
-  "The folder {name}/ is ready. Look at every file, then propose it.":
-    "Der Ordner {name}/ ist fertig. Sieh dir jede Datei an und schlage ihn dann vor.",
-  "This server’s administrator looks at it and sends it to the gallery’s repository as a proposed change of tiles/{name}/, named as proposed by your handle on this server. A maintainer there decides whether it is taken.":
-    "Der Admin dieses Servers sieht ihn sich an und schickt ihn als vorgeschlagene Änderung von tiles/{name}/ an das Repository der Galerie, mit deinem Benutzernamen auf diesem Server als dem, der ihn vorgeschlagen hat. Dort entscheidet eine Maintainerin oder ein Maintainer, ob er aufgenommen wird.",
   "It is being sent or was sent already, so it can no longer be taken back here.":
     "Er wird gerade geschickt oder wurde schon geschickt, darum lässt er sich hier nicht mehr zurücknehmen.",
   "The administrator wrote: “{reason}”":
@@ -4148,16 +4140,8 @@ export const de = {
     "Wofür es laut der Galerie ist: {purpose}",
   "With it I give the project {name} to everyone under the same licence: its lock, which names the package {package} at version {version} and every package from PyPI it installs (in all: {n}), each with its hashes, the hosts it may reach: {hosts}, and, when its folder goes with the tile, its purpose as I wrote it here.":
     "Damit gebe ich das Projekt {name} unter derselben Lizenz allen: seinen Lock, der das Paket {package} in Version {version} und jedes Paket von PyPI nennt, das es installiert (insgesamt: {n}), jedes mit seinen Hashes, die Hosts, die es erreichen darf: {hosts}, und, wenn sein Ordner mit der Kachel geht, seinen Zweck, so wie ich ihn hier geschrieben habe.",
-  "Unpack it at the top of a checkout of the gallery’s repository, where it adds tiles/{name}/ and projects/{project}/, and propose that as one change with your own account there: one tile and its project per proposal, nothing outside their folders. Its check runs on it, and a maintainer reads it before it is taken.":
-    "Pack es oben in einem Checkout des Repositorys der Galerie aus, wo es tiles/{name}/ und projects/{project}/ hinzufügt, und schlag das als eine Änderung mit deinem eigenen Konto dort vor: eine Kachel und ihr Projekt je Vorschlag, nichts außerhalb ihrer Ordner. Ihre Prüfung läuft darüber, und jemand, der die Galerie pflegt, liest sie, bevor sie aufgenommen wird.",
-  "The gallery has the project {name} with this lock and these hosts already, at version {version}: only the tile goes, and it uses that.":
-    "Die Galerie hat das Projekt {name} mit diesem Lock und diesen Hosts schon, in Version {version}: Nur die Kachel geht hin, und sie nutzt es.",
   "Every file of projects/{name}/":
     "Jede Datei von projects/{name}/",
-  "The gallery does not have the project {name} yet. It goes with the tile, made from your workspace’s project as it is now: version {version}.":
-    "Die Galerie hat das Projekt {name} noch nicht. Es geht mit der Kachel, gemacht aus dem Projekt deines Arbeitsbereichs, so wie es jetzt ist: Version {version}.",
-  "The gallery has the project {name} at another lock or with other hosts, at version {from}. This makes version {version} of it from your workspace’s project; every tile of the gallery that names it gets that version.":
-    "Die Galerie hat das Projekt {name} mit einem anderen Lock oder anderen Hosts, in Version {from}. Dies macht daraus Version {version}, aus dem Projekt deines Arbeitsbereichs; jede Kachel der Galerie, die es nennt, bekommt diese Version.",
   "The gallery has version {version} of this tile’s project already, so this one was not sent.":
     "Die Galerie hat schon Version {version} des Projekts dieser Kachel, darum wurde dieser Vorschlag nicht geschickt.",
   "It runs the project {name}, which the gallery has as it is: only the tile goes.":

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
-import { NOTICE_PAGE_KEEP, type Notice, type NoticesResponse } from '../src/shared/types.ts';
+import { LIBRARY_CONSENT_VERSION, NOTICE_PAGE_KEEP, type Notice, type NoticesResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createMailWorld } from './mail-world.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -78,6 +78,33 @@ describe('the list', () => {
     expect(await kinds()).toEqual(['list']);
     expect((await world.api('DELETE', `/api/lists/${list}/members/bob`, { as: 'alice' })).status).toBe(200);
     expect(await kinds()).toEqual([]);
+  });
+
+  it('a copy the builder prepared for others is New once per copy, until it is offered, for a tile on the board only', async () => {
+    await upload('bob');
+    const page = '<!doctype html><html><head><meta charset="utf-8"></head><body><p>Notes</p></body></html>\n';
+    const copy = [
+      { path: 'index.html', content: page },
+      { path: 'widget.json', content: `${JSON.stringify({ version: 1, title: 'Notes', description: 'Short notes', size: { w: 3, h: 2 } })}\n` },
+      { path: 'example.json', content: '{ "text": "Buy milk" }\n' },
+    ];
+    const prepare = async (widget: string, hash: string) =>
+      expect((await world.api('PUT', `/api/workspace/offers/${widget}`, { token: 'bob', body: { commit: 'abc1234', files: copy, problems: [], hash } })).status).toBe(200);
+    await prepare('notes', 'a'.repeat(64));
+    // A folder of offers/ for a tile that is not on the board tells nothing.
+    await prepare('gone', 'c'.repeat(64));
+    expect(await byKind('copy-ready')).toMatchObject([{ key: `copy:notes:${'a'.repeat(16)}`, group: 'new', unread: true, dismissable: true, tile: { widget: 'notes', title: 'Notes' } }]);
+    expect(await byKind('copy-ready', 'alice')).toEqual([]);
+    // Offered: it is no news any more.
+    const shown = await world.api<{ shown: string }>('GET', '/api/library/prepared/notes', { as: 'bob' });
+    expect(shown.status, shown.text).toBe(200);
+    const offered = await world.api('POST', '/api/library', { as: 'bob', body: { widget: 'notes', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
+    expect(offered.status, offered.text).toBe(201);
+    expect(await byKind('copy-ready')).toEqual([]);
+    // The builder changes the copy afterwards: that one is news again, under its own key.
+    run("UPDATE library_versions SET offered_at = ?", iso(-60_000));
+    await prepare('notes', 'b'.repeat(64));
+    expect((await byKind('copy-ready')).map((n) => n.key)).toEqual([`copy:notes:${'b'.repeat(16)}`]);
   });
 
   it('a share from before shares kept a time is no news, and one with everyone is news only to accounts older than it', async () => {
@@ -259,8 +286,8 @@ describe('the cost', () => {
     } finally {
       server.db.prepare = prepare;
     }
-    // 22 at the time of writing: the bound keeps it from growing unnoticed.
-    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(22);
+    // 23 at the time of writing (the prepared copies' one since round 5): the bound keeps it from growing unnoticed.
+    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(23);
   });
 });
 

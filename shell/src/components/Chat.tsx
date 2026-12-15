@@ -359,7 +359,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
   }));
   useEffect(() => client.keepChatText(drafts), [client, drafts]);
-  // Text for the builder from the gallery, an offer dialog or an offer card:
+  // Text for the builder from the gallery or an offer card:
   // into its input, as it is; nothing is sent by itself.
   const draft = state.chatDraft;
   const [draftKey, setDraftKey] = useState(0);

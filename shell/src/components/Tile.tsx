@@ -43,7 +43,6 @@ import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 import { waitingWord } from './Waking.tsx';
-import { OfferDialog } from './Offer.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
 import { PeopleStep } from './People.tsx';
 import { TileSetupCard, useTileSetup } from './TileSetup.tsx';
@@ -218,8 +217,6 @@ function OwnTile({
   const [pushOpen, setPushOpen] = useState(false);
   // The widget's own history, from the tile's menu.
   const [historyOpen, setHistoryOpen] = useState(false);
-  // Offering it to the gallery, from the tile's menu.
-  const [offerOpen, setOfferOpen] = useState(false);
   // Updating it to the newest version of what it was taken from, from the tile's menu.
   const [updateOpen, setUpdateOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
@@ -391,8 +388,6 @@ function OwnTile({
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
-              // An embed and a site have no page of their own to show or take.
-              onOffer={embed || site ? undefined : () => setOfferOpen(true)}
               places={places}
             />
           )
@@ -492,7 +487,6 @@ function OwnTile({
         <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
       )}
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
-      {offerOpen && <OfferDialog name={name} title={title} client={client} tokens={tokens} onClose={() => setOfferOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
   );

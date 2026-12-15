@@ -10,7 +10,7 @@ import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { updateLabel } from './TileUpdate.tsx';
-import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, GalleryIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, CopyIcon, DownloadIcon, ExternalIcon, HistoryIcon, JobIcon, MoreIcon, PhoneIcon, PlugIcon, PushIcon, RefreshIcon, ShareIcon, SpinnerIcon, WrenchIcon } from './icons.tsx';
 
 /**
  * The "…" button of a tile and its menu, which holds everything there is to do with the tile; its bar
@@ -41,7 +41,6 @@ export function TileMenu({
   onHome,
   onUpdate,
   onHistory,
-  onOffer,
   places = [],
   arrange,
 }: {
@@ -59,7 +58,6 @@ export function TileMenu({
   /** The tile's source has a newer version: its number (null for a starter), and the update's dialog. */
   onUpdate?: { to: number | null; open: () => void };
   onHistory?: () => void;
-  onOffer?: () => void;
   places?: readonly TileMenuEntry[];
   arrange?: TileMenuEntry;
 }) {
@@ -98,7 +96,6 @@ export function TileMenu({
     ...(onHome ? [{ key: 'home', label: t('At home'), icon: <PlugIcon size={14} />, dialog: true, run: back(onHome) }] : []),
     ...(onUpdate ? [{ key: 'update', label: updateLabel(onUpdate.to), icon: <DownloadIcon size={14} />, dialog: true, run: back(onUpdate.open) }] : []),
     ...(onHistory ? [{ key: 'history', label: t('History'), icon: <HistoryIcon size={14} />, dialog: true, run: back(onHistory) }] : []),
-    ...(onOffer ? [{ key: 'offer', label: t('Offer to the gallery'), icon: <GalleryIcon size={14} />, dialog: true, run: back(onOffer) }] : []),
     ...places.map((entry) => ({ ...entry, run: back(entry.run) })),
     ...(arrange ? [{ ...arrange, run: back(arrange.run) }] : []),
   ];

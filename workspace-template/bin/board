@@ -2711,8 +2711,8 @@ async function libraryPrepare(rest) {
     '     scripts. Put in neutral values, or settings that whoever takes it fills in. Never a person\'s data, an address or a secret.\n' +
     `  3. Run bin/board library prepare ${name} --check and fix every fault it names, in the copy.\n` +
     '  4. Commit, and list in your answer what you changed in the copy.\n' +
-    '  5. Tell the user that the copy is ready: they offer it themselves with "Offer to the gallery" in the tile\'s menu on the board page,\n' +
-    '     where they see every file first. You never offer it.');
+    '  5. Tell the user that the copy is ready: they offer it themselves in the tile\'s Share dialog on the board page, under\n' +
+    '     "Copies for others", where they see every file first; their notices tell them too. You never offer it.');
   return 0;
 }
 
@@ -2746,7 +2746,7 @@ async function prepareCheck(name) {
   }
   if (problems.length === 0) {
     console.log(`offers/${name}/ can be offered: nothing in it is refused. Commit it, list in your answer what you changed in the copy,\n` +
-      'and tell the user that they offer it themselves with "Offer to the gallery" in the tile\'s menu on the board page. You never offer it.');
+      'and tell the user that they offer it themselves in the tile\'s Share dialog on the board page, under "Copies for others". You never offer it.');
     return 0;
   }
   console.log(`offers/${name}/ cannot be offered yet. Change the copy (never widgets/${name}/) and check again:`);

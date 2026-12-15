@@ -11734,11 +11734,198 @@ button.ws-offline:hover {
   text-decoration-color: currentColor;
 }
 
-/* ---------------------------------------------------------------- the offer dialog and the script step */
+/* ---------------------------------------------------------------- copies for others and the script step */
 
-.dialog.offer-dialog,
 .dialog.take-dialog {
   width: min(680px, calc(100vw - 24px));
+}
+
+/* A tile's Share dialog with its copies for others: wide enough for a copy's preview beside its facts;
+   on a phone it stays the sheet at the bottom. */
+@media (min-width: 721px) {
+  .dialog.share-dialog-copies {
+    width: min(600px, calc(100vw - 24px));
+  }
+}
+
+/* The three stages, as one short path: a done stage is one line, the open one holds what it needs. */
+.copy-stages {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  list-style: none;
+}
+
+.copy-stage {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.copy-stage + .copy-stage {
+  border-top: 1px solid var(--board-border);
+}
+
+.copy-stage-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--board-border);
+  border-radius: 50%;
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-strong);
+}
+
+.copy-stage:is([data-state='open'], [data-state='waits']) .copy-stage-mark {
+  border-color: transparent;
+  background: var(--board-fg);
+  color: var(--board-surface);
+}
+
+.copy-stage[data-state='done'] .copy-stage-mark {
+  border-color: color-mix(in srgb, var(--board-success) 60%, transparent);
+  background: color-mix(in srgb, var(--board-success) 12%, transparent);
+  color: var(--board-success);
+}
+
+.copy-stage-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.copy-stage-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 22px;
+  padding-top: 1px;
+  font-weight: var(--fw-strong);
+}
+
+.copy-stage[data-state='later'] .copy-stage-title {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.copy-stage-time {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.copy-stage-body > .copy-stage-title + .share-hint {
+  margin-top: -8px;
+}
+
+.copy-stage-body > .button,
+.copy-commit {
+  justify-self: start;
+}
+
+.copy-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.copy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.copy-view,
+.copy-everyone,
+.offer-problems,
+.offer-warnings {
+  display: grid;
+  gap: 10px;
+}
+
+.copy-card {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  gap: 14px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.copy-card .tile.offer-preview {
+  height: 180px;
+}
+
+.copy-card .offer-facts {
+  align-content: start;
+  gap: 6px;
+}
+
+.copy-card .offer-try {
+  justify-self: start;
+}
+
+.copy-subhead {
+  font-weight: var(--fw-strong);
+}
+
+.copy-files > summary {
+  cursor: pointer;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.copy-files[open] > summary {
+  margin-bottom: 8px;
+}
+
+.copy-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.copy-fields textarea.input {
+  resize: vertical;
+  min-height: 3.5em;
+}
+
+.copy-proposal {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-m);
+}
+
+/* A phone: the stages stack, and so do the copy and its facts, and the card's fields. */
+@media (max-width: 560px) {
+  .copy-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .copy-card,
+  .copy-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .copy-card .tile.offer-preview {
+    height: 180px;
+  }
+
+  .copy-stage-mark {
+    display: none;
+  }
 }
 
 /* Before another account's widget comes onto the board: a sentence and two buttons. */
@@ -12021,7 +12208,7 @@ summary.code-file-name {
   display: none;
 }
 
-/* In the offer dialog: under the preview. */
+/* In the Share dialog's copy: under its facts. */
 .share-section > .offer-try {
   order: 1;
   justify-self: start;
@@ -12664,39 +12851,7 @@ summary.code-file-name {
 }
 
 
-/* Sharing one's own entry with everyone, and an idea's source on its card. */
-.contribute-fields {
-  display: grid;
-  gap: 12px;
-}
-
-.contribute-texts {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.contribute-texts legend {
-  margin-bottom: 4px;
-  padding: 0;
-  font-weight: var(--fw-strong);
-}
-
-.contribute-fields textarea.input {
-  resize: vertical;
-  min-height: 3.5em;
-}
-
-.contribute-download {
-  justify-self: start;
-  margin-top: 8px;
-}
-
-.contribute-repository code {
-  overflow-wrap: anywhere;
-}
+/* An idea's source on its card. */
 
 .gallery-card[data-gallery] .gallery-by {
   font-weight: var(--fw-regular);

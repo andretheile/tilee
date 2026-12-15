@@ -1,7 +1,7 @@
 // Prepared offers. The builder prepares a widget for the library in `offers/<widget>/`: a copy of
 // its files with made-up example data and nothing personal in it. The folder is committed like
 // everything else and is never a widget: not on a board, not in a snapshot, never run. The runner
-// uploads the copy of the latest commit to the hub, which shows it to its owner in the offer dialog,
+// uploads the copy of the latest commit to the hub, which shows it to its owner in the tile's Share dialog,
 // judges it by its own list of faults and makes an entry of exactly those bytes when the owner
 // offers it.
 //

@@ -12,7 +12,7 @@ import { proposalStateText } from '../gallery.ts';
 import { fullTime, relativeTime, useNow, useThemeTokens } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
-import { OfferFile } from './Offer.tsx';
+import { OfferFile } from './ShareCopies.tsx';
 import { PreviewFrame } from './Preview.tsx';
 
 /** The bound of the administrator's sentence when declining (PROPOSAL_LIMITS.reason). */

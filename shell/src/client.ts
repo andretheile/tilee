@@ -432,7 +432,14 @@ export interface ClientState {
   /** Server mode: counts the `assistant-grants` and `kept` events, so that an open Database view loads them again. */
   tablesAndKeptStamp: number;
   /**
-   * Text for the builder's input, from the gallery, an offer dialog or an offer card: the board
+   * The copies for others this page asked the builder for, by widget: the run of the request, and
+   * whether it ended. The tile's Share dialog says the builder works meanwhile.
+   */
+  copyAsks: Readonly<Record<string, { run: string; ended: boolean }>>;
+  /** A tile's Share dialog was asked for at its copies for others (a notice): the board, or the gallery, opens it. */
+  shareAsked: { widget: string; n: number } | null;
+  /**
+   * Text for the builder's input, from the gallery or an offer card: the board
    * opens the chat on the builder with it there, and nothing is sent.
    */
   chatDraft: { text: string; n: number } | null;
@@ -1128,6 +1135,8 @@ function firstState(): ClientState {
     passkeyNotice: null,
     libraryStamp: 0,
     offersStamp: null,
+    copyAsks: {},
+    shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
     firstStepsAsked: null,
@@ -2854,6 +2863,12 @@ export class BoardClient implements DataSource {
 
   #chatEvent(event: ChatEvent): void {
     const conversation = event.conversation ?? 'builder';
+    // A run asked for a copy for others ended: the Share dialog stops saying the builder works.
+    if ('run' in event && typeof event.run === 'object' && event.run.status !== 'queued' && event.run.status !== 'running') {
+      const run = event.run.id;
+      const asked = Object.entries(this.#state.copyAsks).find(([, ask]) => ask.run === run && !ask.ended);
+      if (asked) this.#set({ copyAsks: { ...this.#state.copyAsks, [asked[0]]: { run, ended: true } } });
+    }
     const chat = this.#state.chats[conversation];
     if (!chat) {
       // A tile chat this page has not loaded yet (opened in another tab, say): it shows a dot.
@@ -4034,6 +4049,28 @@ export class BoardClient implements DataSource {
   askBuilder(text: string): void {
     this.setChatTab('builder');
     this.#set({ chatDraft: { text, n: (this.#state.chatDraft?.n ?? 0) + 1 } });
+  }
+
+  /**
+   * Asks the builder for a copy of a tile for others, or to change that copy: the hub posts `text` to
+   * the builder as the person's message and starts its run, as if it had been typed into the chat. The
+   * run is kept by widget (`copyAsks`) until it ends.
+   */
+  async askBuilderFor(widget: string, text: string): Promise<void> {
+    const answer = await this.#call<PostMessageResponse | ChatCommandResponse>('POST', '/api/chat/messages', { text, conversation: 'builder', key: newKey() }, false);
+    const chat = this.#state.chats.builder;
+    if (chat && !chat.messages.some((m) => m.id === answer.message.id)) this.#setChat('builder', { ...chat, messages: [...chat.messages, answer.message].slice(-CHAT_KEEP) }, false);
+    if (answer.run) this.#set({ copyAsks: { ...this.#state.copyAsks, [widget]: { run: answer.run.id, ended: false } } });
+  }
+
+  /** Has the board (or the gallery) open a tile's Share dialog at its copies for others. */
+  askShare(widget: string): void {
+    this.#set({ shareAsked: { widget, n: (this.#state.shareAsked?.n ?? 0) + 1 } });
+  }
+
+  /** The Share dialog that was asked for opened. */
+  takeShareAsk(n: number): void {
+    if (this.#state.shareAsked?.n === n) this.#set({ shareAsked: null });
   }
 
   /** The chat took the draft into its input. */
