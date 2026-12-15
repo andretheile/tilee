@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
-import { linkTo, navigate, useDismiss } from '../hooks.ts';
+import { linkTo, navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
-import { BoardMark, ClockIcon, HelpIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
+import { BoardMark, ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
+import { MenuPopover, type MoreEntry } from './Chrome.tsx';
 import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
 import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOptions } from './Mail.tsx';
 import { PasskeySignIn } from './Passkeys.tsx';
@@ -423,80 +424,115 @@ export function ResetPage({ code, client }: { code: string; client: BoardClient 
   );
 }
 
-// --- account menu --------------------------------------------------------------------------
+// --- the bar's menu --------------------------------------------------------------------------
 
 interface AccountMenuProps {
-  user: string;
+  /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
+  user: string | null;
   me: AccountUser | null;
   client: BoardClient;
+  /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
+  page?: readonly MoreEntry[];
+  /** The places besides the help: the gallery, Shared with me. */
+  places?: readonly MoreEntry[];
   /** Opens the settings window. */
-  onSettings: () => void;
+  onSettings?: () => void;
   /** Shows the First steps card on the board; only on the person's own board. */
   onFirstSteps?: () => void;
   /** While the session acts for a page account: the person signed in. */
   actor?: AccountUser | null;
 }
 
-export function AccountMenu({ user, me, client, onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
+/**
+ * The bar's one menu, behind the person's initials (or, on a board without accounts, a "…"): what
+ * belongs to the page, then the places, then the person, in groups with a hairline between them.
+ * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
+ */
+export function AccountMenu({ user, me, client, page = [], places = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  const name = me?.name ?? user;
+  const closeAndReturn = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  const name = user === null ? null : (me?.name ?? user);
+  const help: MoreEntry = { key: 'help', label: t('Help'), icon: <HelpIcon size={14} />, href: HELP_PATH };
+  const steps: MoreEntry[] = onFirstSteps && !actor ? [{ key: 'first-steps', label: t('First steps'), icon: <PlayIcon size={14} />, onSelect: onFirstSteps }] : [];
+  const person: MoreEntry[] =
+    user === null
+      ? []
+      : [
+          ...(onSettings ? [{ key: 'settings', label: t('Settings'), icon: <SettingsIcon size={14} />, onSelect: onSettings }] : []),
+          ...(actor
+            ? [
+                {
+                  key: 'back',
+                  label: t('Back to your own board'),
+                  icon: <SwitchIcon size={14} />,
+                  disabled: busy,
+                  stays: true,
+                  onSelect: () => {
+                    setBusy(true);
+                    void client.actAs(null).catch(() => setBusy(false));
+                  },
+                },
+              ]
+            : []),
+          {
+            key: 'sign-out',
+            label: t('Sign out'),
+            icon: <SignOutIcon size={14} />,
+            disabled: busy,
+            stays: true,
+            onSelect: () => {
+              setBusy(true);
+              void client.signOut().finally(() => {
+                setBusy(false);
+                navigate('/', { replace: true });
+              });
+            },
+          },
+        ];
+  const groups = [page, [...places, help, ...steps], person].filter((group) => group.length > 0);
+  const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
   return (
     <div className="account">
       <button
+        ref={button}
         type="button"
-        className="account-button"
+        className={name === null ? 'button account-more' : 'account-button'}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name })}
-        title={name}
+        aria-label={label}
+        title={name ?? label}
         data-acting={actor ? '' : undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className={actor ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
-          {initials(name)}
-        </span>
+        {name === null ? (
+          <MoreIcon size={16} />
+        ) : (
+          <span className={actor ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
+            {initials(name)}
+          </span>
+        )}
       </button>
-      {open && (
-        <AccountPopover
-          ref={ref}
-          name={name}
-          user={user}
-          busy={busy}
-          onClose={close}
-          onSettings={onSettings}
-          onFirstSteps={actor ? undefined : onFirstSteps}
-          actor={actor}
-          onBack={() => {
-            setBusy(true);
-            void client.actAs(null).catch(() => setBusy(false));
-          }}
-          onSignOut={() => {
-            setBusy(true);
-            void client.signOut().finally(() => {
-              setBusy(false);
-              navigate('/', { replace: true });
-            });
-          }}
-        />
-      )}
+      {open && <AccountPopover ref={ref} name={name} user={user} actor={actor} groups={groups} onClose={close} onEscape={closeAndReturn} />}
     </div>
   );
 }
 
 interface PopoverProps {
   ref: React.RefObject<HTMLDivElement | null>;
-  name: string;
-  user: string;
-  busy: boolean;
-  onClose: () => void;
-  onSignOut: () => void;
-  onSettings: () => void;
-  onFirstSteps?: () => void;
+  /** The person's name and handle, in the menu's head; null on a board without accounts. */
+  name: string | null;
+  user: string | null;
   actor: AccountUser | null;
-  onBack: () => void;
+  groups: readonly (readonly MoreEntry[])[];
+  onClose: () => void;
+  onEscape: () => void;
 }
 
 /** A whole number as Math.round writes it, in the page's digits: no grouping. */
@@ -562,91 +598,17 @@ export function StorageNote({ storage }: { storage: StorageResponse }) {
   );
 }
 
-/**
- * The account menu: the head, then "Settings", "First steps", "Help" and "Sign out". The operator's
- * texts are in the board's foot (Foot.tsx).
- * Every setting is in the settings window, which lists them all. Arrow up and down, Home and End
- * move through the entries.
- */
-function AccountPopover({ ref, name, user, busy, onClose, onSignOut, onSettings, onFirstSteps, actor, onBack }: PopoverProps) {
-  useDismiss(ref, onClose, '.account-button');
-  useEffect(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus(), [ref]);
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const menu = ref.current;
-    if (!menu) return;
-    const shown = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].filter((el) => !(el instanceof HTMLButtonElement && el.disabled));
-    const current = document.activeElement instanceof HTMLElement ? shown.indexOf(document.activeElement) : -1;
-    const move = (to: number) => {
-      event.preventDefault();
-      shown[(to + shown.length) % shown.length]?.focus();
-    };
-    if (event.key === 'ArrowDown') move(current + 1);
-    else if (event.key === 'ArrowUp') move(current < 0 ? -1 : current - 1);
-    else if (event.key === 'Home') move(0);
-    else if (event.key === 'End') move(-1);
-  };
-
+function AccountPopover({ ref, name, user, actor, groups, onClose, onEscape }: PopoverProps) {
   return (
-    <div className="menu account-menu" role="menu" aria-label={t('Account')} ref={ref} onKeyDown={onKeyDown}>
-      <div className="menu-head">
-        <p className="menu-name">{name}</p>
-        <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user }) : `@${user}`}</p>
-        {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
-      </div>
-      {actor && (
-        <button type="button" role="menuitem" className="menu-item" onClick={onBack} disabled={busy}>
-          <SwitchIcon size={14} />
-          {t('Back to your own board')}
-        </button>
+    <MenuPopover ref={ref} label={name === null ? t('More') : t('Account')} className="account-menu" toggle=".account > button" groups={groups} onClose={onClose} onEscape={onEscape}>
+      {name !== null && (
+        <div className="menu-head">
+          <p className="menu-name">{name}</p>
+          <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
+          {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
+        </div>
       )}
-      <button
-        type="button"
-        role="menuitem"
-        className="menu-item"
-        onClick={() => {
-          onClose();
-          onSettings();
-        }}
-      >
-        <SettingsIcon size={14} />
-        <span className="menu-item-name">{t('Settings')}</span>
-      </button>
-      {onFirstSteps && (
-        <button
-          type="button"
-          role="menuitem"
-          className="menu-item"
-          onClick={() => {
-            onClose();
-            onFirstSteps();
-          }}
-        >
-          <PlayIcon size={14} />
-          {t('First steps')}
-        </button>
-      )}
-      <hr className="menu-divider" role="separator" />
-      {/* Opened inside the page, which keeps the account's language, as from the foot. */}
-      <a
-        role="menuitem"
-        className="menu-item"
-        href={HELP_PATH}
-        data-testid="menu-help"
-        onClick={(event) => {
-          linkTo(HELP_PATH)(event);
-          onClose();
-        }}
-      >
-        <HelpIcon size={14} />
-        {t('Help')}
-      </a>
-      <hr className="menu-divider" role="separator" />
-      <button type="button" role="menuitem" className="menu-item" onClick={onSignOut} disabled={busy}>
-        <SignOutIcon size={14} />
-        {t('Sign out')}
-      </button>
-    </div>
+    </MenuPopover>
   );
 }
 

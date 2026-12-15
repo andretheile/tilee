@@ -51,13 +51,13 @@ const colourOf = (page: Page, variable: string) =>
     return colour;
   }, variable);
 
-test('the bell is the bar\'s second button; its dot and its name say nothing, that something waits or is new, or a problem', async ({ world, server }) => {
+test('the bell is the bar\'s first button at rest; its dot and its name say nothing, that something waits or is new, or a problem', async ({ world, server }) => {
   const { page, runner } = await world.user('bel', { name: 'Ada Example', files });
   await runner.connect();
   await page.goto('/');
   await expect(bell(page)).toBeVisible();
-  const controls = await page.locator('.board-bar .topbar-actions > :visible').evaluateAll((els) => els.map((e) => (e.classList.contains('notices') ? 'bell' : e.classList.contains('gallery-link') ? 'gallery' : 'other')));
-  expect(controls.indexOf('bell')).toBe(controls.indexOf('gallery') + 1);
+  const controls = await page.locator('.board-bar .topbar-actions > :visible').evaluateAll((els) => els.map((e) => [...e.classList].join(' ')));
+  expect(controls).toEqual(['notices', 'account']);
   await expect(bell(page)).toHaveAccessibleName('Notices');
   await expect(page.getByTestId('notices-dot')).toHaveCount(0);
 

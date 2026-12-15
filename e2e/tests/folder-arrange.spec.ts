@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { PinnedEntry } from '../support/fake-runner.ts';
 import { boardFiles, expect, test } from '../support/server.ts';
-import { chooseInMore } from '../support/menu.ts';
+import { chooseInMenu } from '../support/menu.ts';
 
 const STYLE = '<style>html,body{margin:0}body{padding:8px;font:14px/1.4 var(--board-font);color:var(--board-fg)}</style>';
 
@@ -127,7 +127,7 @@ test("arranging in an open folder: close gaps moves its tiles up, and the folder
   await page.locator('.cell[data-folder="plan"]').getByRole('button', { name: 'Open Plan', exact: true }).click();
   await expect(page).toHaveURL(/\/folder\/plan$/);
   await expect(page.locator('.board-title')).toHaveText('Plan');
-  await chooseInMore(page, 'Arrange');
+  await chooseInMenu(page, 'Arrange');
   await expect(page.locator('.arrange-bar')).toContainText('Arranging the folder “Plan”.');
   // Only the folder's tiles are arranged here.
   await expect(page.locator('.arrange-layer')).toHaveCount(2);
@@ -182,7 +182,7 @@ test("while arranging, a tile dragged onto a folder's cover goes into it, anothe
   });
   await runner.connect();
   await page.goto('/');
-  await chooseInMore(page, 'Arrange');
+  await chooseInMenu(page, 'Arrange');
   const cell = (key: string) => page.locator(`.cell[data-folder="${key}"]`);
   const drag = async (from: string, to: string) => {
     const a = (await page.locator(`.arrange-layer${from}`).boundingBox())!;

@@ -9,7 +9,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type World } from '../support/server.ts';
-import { agentChecks, chooseInMore, openSetting, openSettings, settingsList } from '../support/menu.ts';
+import { agentChecks, chooseInMenu, openSetting, openSettings, settingsList } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONES = [
@@ -96,7 +96,7 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     await page.goto('/');
     await expect(page.locator('.notices-button')).toBeVisible();
     expect(await sideways(page), `${size.width}x${size.height}`).toBeLessThanOrEqual(0);
-    for (const selector of ['.gallery-link', '.topbar-more-button', '.chat-button', '.notices-button', '.account-button']) {
+    for (const selector of ['.chat-button', '.notices-button', '.account-button']) {
       const b = await box(page.locator(selector));
       expect(b.x, `${selector} at ${size.width}`).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, `${selector} at ${size.width}`).toBeLessThanOrEqual(size.width);
@@ -107,8 +107,6 @@ test('upright and on its side, nothing scrolls sideways and the header keeps eve
     expect(title.width, `title at ${size.width}`).toBeGreaterThan(200);
     const account = await box(page.locator('.account-button'));
     expect(account.y, `account at ${size.width}`).toBeLessThan(title.y + title.height);
-    // A button whose words are hidden keeps its name.
-    await expect(page.getByRole('link', { name: 'Gallery' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Notices: a problem' })).toBeVisible();
     // The account menu opens on the screen, and can be scrolled when the screen is low.
     await page.locator('.account-button').click();
@@ -252,7 +250,7 @@ test('with the keyboard up, a sheet\'s buttons and the chat\'s input stay on the
 test('arranging with a finger: a swipe over the tiles scrolls the board, and a tile that is held moves', async ({ world, browserName }) => {
   test.skip(browserName !== 'chromium', 'touches are sent through the DevTools protocol');
   const { page, runner } = await phone(world, { width: 844, height: 390 });
-  await chooseInMore(page, 'Arrange');
+  await chooseInMenu(page, 'Arrange');
   await expect(page.locator('.arrange-hint-touch')).toBeVisible();
   await expect(page.locator('.arrange-hint-pointer')).toBeHidden();
   const layer = page.locator('.arrange-layer[data-widget="echo"]');

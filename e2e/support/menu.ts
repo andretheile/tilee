@@ -1,14 +1,15 @@
-// The account menu (the button with the initials at the top of the board) and the settings window it
-// opens. The menu holds "Settings", "First steps", the help links and "Sign out"; the window lists
-// every setting. The tests reach an entry as a person does: open the menu, press "Settings", press
+// The bar's one menu (the button with the initials at the top of the board, a "…" on a board without
+// accounts) and the settings window it opens. The menu holds the page's entries (Arrange, View
+// published, a folder's), the places (Gallery, Shared with me, Help, First steps) and the person's
+// (Settings, Sign out); the window lists every setting. The tests reach an entry as a person does: open the menu, press "Settings", press
 // the entry in the window's list. This is the one place that knows how, and of the bell's notices
 // panel too.
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** The open account menu; opened first when it is closed. */
+/** The open bar menu; opened first when it is closed. */
 export async function accountMenu(page: Page): Promise<Locator> {
-  const button = page.locator('.account-button');
+  const button = page.locator('.account > button');
   const menu = page.locator('.account .menu');
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
   await expect(menu).toBeVisible();
@@ -33,7 +34,7 @@ export async function openSettings(page: Page): Promise<Locator> {
   if (/^\/settings(\/|$)/.test(new URL(page.url()).pathname)) await expect(window).toBeVisible();
   if (!(await window.isVisible())) {
     const menu = await accountMenu(page);
-    await menu.locator('.menu-item', { has: page.locator('.menu-item-name') }).first().click();
+    await menu.locator('.menu-item[data-entry="settings"]').click();
     await expect(window).toBeVisible();
     // Measured after the window's opening has played, at its own size.
     await window.evaluate((dialog) => Promise.all(dialog.getAnimations({ subtree: true }).map((animation) => animation.finished)));
@@ -81,13 +82,13 @@ export async function agentChecks(dialog: Locator, name: string): Promise<Locato
   return dialog.locator(`[data-checks-agent="${name}"]`).getByTestId('separation');
 }
 
-/** Opens the account menu and presses its entry `name`: "Settings", "First steps", a help link, "Sign out". */
+/** Opens the bar menu and presses its entry `name`: "Arrange", "Gallery", "Settings", "Sign out", …. */
 export async function chooseInMenu(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
   const menu = await accountMenu(page);
   await menu.getByRole('menuitem', { name, exact: options.exact }).click();
 }
 
-/** An entry of the account menu, the menu opened first. */
+/** An entry of the bar menu, the menu opened first. */
 export async function menuEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
   const menu = await accountMenu(page);
   return menu.getByRole('menuitem', { name, exact: options.exact });
@@ -102,19 +103,6 @@ export async function boardHistory(page: Page, look = 'Look'): Promise<Locator> 
   const section = window.getByTestId('board-history');
   await section.scrollIntoViewIfNeeded();
   return section;
-}
-
-/** Presses the entry `name` of the top bar's "More", in any language. */
-export async function chooseInMore(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<void> {
-  await page.locator('.board-bar .topbar-more-button').click();
-  await page.locator('.topbar-more-menu').getByRole('menuitem', { name, exact: options.exact }).click();
-}
-
-/** An entry of the top bar's "More", the menu opened first. */
-export async function moreEntry(page: Page, name: string | RegExp, options: { exact?: boolean } = {}): Promise<Locator> {
-  const menu = page.locator('.topbar-more-menu');
-  if (!(await menu.isVisible())) await page.locator('.board-bar .topbar-more-button').click();
-  return menu.getByRole('menuitem', { name, exact: options.exact });
 }
 
 /** The notices panel, opened from the bell in the top bar first when it is closed. */

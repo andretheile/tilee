@@ -111,8 +111,7 @@ async function expectBoard(page: Page, has: Has, lang: Lang, name: string): Prom
   await page.getByRole('button', { name: L(lang, 'Account: {name}', { name }) }).click();
   const menu = page.getByRole('menu', { name: L(lang, 'Account') });
   await expect(menu).toBeVisible();
-  await expect(menu.getByTestId('menu-help')).toHaveText(L(lang, 'Help'));
-  await expect(menu.getByTestId('menu-help')).toHaveAttribute('href', '/help');
+  await expect(menu.getByRole('menuitem', { name: L(lang, 'Help'), exact: true })).toHaveAttribute('href', '/help');
   for (const label of ['Imprint', 'Privacy', 'Terms of use']) {
     await expect(menu.getByRole('menuitem', { name: L(lang, label), exact: true })).toHaveCount(0);
   }

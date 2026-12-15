@@ -1,5 +1,6 @@
-// The account menu and the settings window. The menu is short: the way back when acting for a page
-// account, "Settings", "First steps", the help and "Sign out". "Settings" opens one window with
+// The bar's menu and the settings window. The menu holds the page's entries, the places (Gallery,
+// Shared with me, Help, First steps) and the person's: "Settings", the way back when acting for a
+// page account, "Sign out". "Settings" opens one window with
 // a list of every entry on the left, under the headings Board, Agent, Data, Sharing and Account, and
 // the chosen entry on the right. What the list holds for an ordinary person, an administrator, a
 // person acting for a page account and a board without pages; the search; the keys of the menu and
@@ -26,10 +27,10 @@ async function structure(page: Page): Promise<Record<string, string[]>> {
   });
 }
 
-/** The names of the open menu's entries, without a mark's words. */
+/** The names of the open menu's entries. */
 async function menuNames(page: Page): Promise<string[]> {
   const menu = await accountMenu(page);
-  return menu.getByRole('menuitem').evaluateAll((items) => items.map((item) => (item.querySelector('.menu-item-name') ?? item).textContent?.trim() ?? ''));
+  return menu.getByRole('menuitem').allTextContents();
 }
 
 /** The entries the list shows, by name. */
@@ -81,7 +82,7 @@ test('an ordinary person: a short menu, and a window with every entry under its 
   const { page } = await world.user('menu-plain', { name: 'Ada Example' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Account: Ada Example' }).click();
-  expect(await menuNames(page)).toEqual(['Settings', 'First steps', 'Help', 'Sign out']);
+  expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'First steps', 'Settings', 'Sign out']);
   expect(await structure(page)).toEqual(PERSON);
   const dialog = settingsWindow(page);
   await expect(page).toHaveURL(/\/settings$/);
@@ -114,22 +115,27 @@ test('the menu\'s keys: the first entry has the focus, arrows go round, Home and
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Account' });
   const item = (name: string) => menu.getByRole('menuitem', { name, exact: true });
-  await expect(item('Settings')).toBeFocused();
+  // Arrange waits for the workspace, disabled with its reason: the keys pass over it.
+  await expect(item('Arrange')).toBeDisabled();
+  await expect(item('Arrange')).toHaveAttribute('title', 'Your workspace is offline, so the board cannot be rearranged now');
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('First steps')).toBeFocused();
+  await expect(item('Shared with me')).toBeFocused();
   await page.keyboard.press('End');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(item('Settings')).toBeFocused();
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(item('Sign out')).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(item('Settings')).toBeFocused();
+  await expect(item('Gallery')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+  await expect(account).toBeFocused();
   // Enter on Settings opens the window with the keyboard on the list's first entry.
-  await account.focus();
   await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await expect(item('Settings')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(settingsWindow(page)).toBeVisible();
@@ -310,7 +316,7 @@ test('an administrator with passkeys and a workspace of their own on offer: ever
   }
 });
 
-test('acting for a page account: "Back to your own board" first and no first steps; its page, the download only, no passkeys', async ({ browser }) => {
+test('acting for a page account: "Back to your own board" before "Sign out" and no first steps; its page, the download only, no passkeys', async ({ browser }) => {
   const own = await ownHub(browser, { PASSKEYS: 'on' }, 'pia', 'Pia Example');
   try {
     const { page, url } = own;
@@ -320,7 +326,7 @@ test('acting for a page account: "Back to your own board" first and no first ste
     expect((await page.request.post('/api/session/act-as', { headers, data: { handle } })).status()).toBe(200);
     await page.goto('/');
     await page.getByRole('button', { name: /Account: Chess Club, a page account/ }).click();
-    expect(await menuNames(page)).toEqual(['Back to your own board', 'Settings', 'Help', 'Sign out']);
+    expect(await menuNames(page)).toEqual(['Arrange', 'Gallery', 'Shared with me', 'Help', 'Settings', 'Back to your own board', 'Sign out']);
     expect(await structure(page)).toEqual({
       ...PERSON,
       // A connector is a person's own: none while acting for a page account.
@@ -408,7 +414,7 @@ test('in German: the menu, the headings and the entries in the account\'s langua
   expect((await page.request.put('/api/me', { headers: { origin: server.url, 'content-type': 'application/json' }, data: { language: 'de' } })).status()).toBe(200);
   await page.goto('/');
   await page.getByRole('button', { name: de['Account: {name}'].replace('{name}', 'Greta Beispiel') }).click();
-  expect(await menuNames(page)).toEqual([de.Settings, de['First steps'], de.Help, de['Sign out']]);
+  expect(await menuNames(page)).toEqual([de.Arrange, de.Gallery, de['Shared with me'], de.Help, de['First steps'], de.Settings, de['Sign out']]);
   const held = await structure(page);
   expect(Object.keys(held)).toEqual(['Board', 'Agent', 'Daten', 'Teilen', 'Konto']);
   expect(held.Agent).toEqual(['Anmeldung der Agenten', 'Modelle und Internet', 'Routinen', 'Nachrichten außerhalb des Boards']);

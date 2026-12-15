@@ -3,7 +3,7 @@
 // (support/fake-runner.ts) plays the workspace.
 
 import { boardFiles, createAccount, expect, frame, PASSWORD, pinned, test, uniqueHandle } from '../support/server.ts';
-import { boardHistory, chooseInMenu, chooseInMore, moreEntry, noticeOf, openNotices, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, menuEntry, noticeOf, openNotices, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 test('an invite leads to an account, its first visit and a board served from an uploaded snapshot', async ({ page, server, world }) => {
   const handle = uniqueHandle('ann');
@@ -50,14 +50,14 @@ test('the owner sees the draft, can look at the published board, and sees when b
   const { runner, page } = await world.user('dora');
   await page.goto('/');
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
-  await expect(await moreEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // The agent saves a file: the draft changes, the latest commit does not; "More" offers the published board.
+  // The agent saves a file: the draft changes, the latest commit does not; the account's menu offers the published board.
   await runner.edit(boardFiles(2));
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 2');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 2');
-  await chooseInMore(page, 'View published');
+  await chooseInMenu(page, 'View published');
   await expect(page.getByText('You are looking at the published board')).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   await expect(page.locator('.board-title')).toHaveText('Snapshot board 1');
@@ -69,7 +69,7 @@ test('the owner sees the draft, can look at the published board, and sees when b
   // The agent commits: nothing is unpublished any more.
   await runner.commit('Show version 2', boardFiles(2));
   await expect.poll(async () => ((await (await page.request.get('/api/board')).json()) as { hasUnpublishedChanges: boolean }).hasUnpublishedChanges).toBe(false);
-  await expect(await moreEntry(page, 'View published')).toHaveCount(0);
+  await expect(await menuEntry(page, 'View published')).toHaveCount(0);
 });
 
 test('the history lists the commits, and a restore makes a new commit with the old state', async ({ world }) => {

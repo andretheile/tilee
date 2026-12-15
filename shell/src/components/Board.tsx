@@ -426,8 +426,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
               ]
             : []),
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
-        ]}
-        moreAfter={[
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
         onSettings={() => openSettings()}

@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { expect, test, type UserOptions, type World } from '../support/server.ts';
-import { chooseInMore, moreEntry } from '../support/menu.ts';
+import { chooseInMenu, menuEntry } from '../support/menu.ts';
 
 type Rect = { x: number; y: number; w: number; h: number };
 
@@ -28,7 +28,7 @@ async function arranging(world: World, prefix: string, options: UserOptions = {}
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="version"] iframe')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Today' })).toBeVisible();
-  await chooseInMore(page, 'Arrange');
+  await chooseInMenu(page, 'Arrange');
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toBeVisible();
   // Today is the board's, not a tile: it is not there to be arranged.
   await expect(page.getByRole('region', { name: 'Today' })).toHaveCount(0);
@@ -132,11 +132,11 @@ test('arranging needs the workspace and a wide screen', async ({ world }) => {
   await runner.connect();
   await page.goto('/');
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
-  await expect(await moreEntry(page, 'Arrange')).toHaveCount(0);
+  await expect(await menuEntry(page, 'Arrange')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  const entry = await moreEntry(page, 'Arrange');
+  const entry = await menuEntry(page, 'Arrange');
   await expect(entry).toBeEnabled();
   await runner.disconnect();
   await expect(entry).toBeDisabled();

@@ -202,23 +202,6 @@
   gap: 8px;
 }
 
-:root[data-style='atelier'] .topbar-actions .gallery-link {
-  border-color: transparent;
-  background: transparent;
-  color: var(--board-muted);
-}
-
-:root[data-style='atelier'] .topbar-actions .gallery-link:hover {
-  border-color: var(--board-border);
-  background: var(--board-surface);
-  color: var(--board-fg);
-}
-
-:root[data-style='atelier'][data-backdrop] .topbar-actions .gallery-link {
-  background: var(--tile-fill, var(--board-surface));
-  color: var(--board-fg);
-}
-
 /* ---------------------------------------------------------------- parts of the page drawn in styles.css */
 
 /* The step in a tile's place carries the people mark in the accent, as the share badge does. */

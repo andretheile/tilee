@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, PinnedEntry } from '../support/fake-runner.ts';
-import { chooseInMore, noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
+import { chooseInMenu, noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
 import { TEMPLATE_WORKSPACE as TEMPLATE } from '../support/hub.ts';
 import { sideways } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
@@ -443,7 +443,7 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
 
   // "Misc" has no cover tile: its name may not be emptied.
   await page.goto('/folder/misc');
-  await chooseInMore(page, 'Rename…');
+  await chooseInMenu(page, 'Rename…');
   const rename = page.getByTestId('rename-folder');
   await expect(rename.getByRole('heading')).toHaveText('Rename the folder “Misc”');
   await openDialogs(page, 1);
@@ -460,9 +460,9 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
 
   // "Plan" has a cover tile, whose title then names it; its chat is named in the question.
   await page.goto('/folder/plan');
-  await page.locator('.board-bar .topbar-more-button').focus();
+  await page.locator('.board-bar .account-button').focus();
   await page.keyboard.press('Enter');
-  const more = page.locator('.topbar-more-menu');
+  const more = page.locator('.board-bar .account-menu');
   await expect(more).toBeVisible();
   await chooseByKeys(page, more, 'Dissolve folder', 'ArrowDown');
   const ask = page.getByTestId('dissolve-folder');
@@ -474,7 +474,7 @@ test("the folder's head: renamed by mouse, dissolved by keyboard after one quest
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
   await expect(page).toHaveURL(/\/folder\/plan$/);
-  await chooseInMore(page, 'Dissolve folder');
+  await chooseInMenu(page, 'Dissolve folder');
   await ask.getByRole('button', { name: 'Dissolve folder' }).focus();
   await page.keyboard.press('Enter');
   pinned = await sentLayout(runner, (p) => !folderIn(p, 'plan'));

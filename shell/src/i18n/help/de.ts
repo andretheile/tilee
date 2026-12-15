@@ -51,7 +51,7 @@ export const helpDe: HelpWriter = (f) => {
       gallery: {
         title: 'Die Galerie',
         body: p(
-          `Die Galerie enthält Kacheln zum Nehmen und Ideen, um die du den Builder bitten kannst. Du öffnest sie mit ${b(t('Gallery'))} in der Leiste oben auf deinem Board. Jede Kachel zeigt sich dort selbst, lebendig, mit ausgedachten Beispieldaten, nie mit den Daten von jemandem. Unter ${b(t('Show'))} wählst du, was du siehst:`,
+          `Die Galerie enthält Kacheln zum Nehmen und Ideen, um die du den Builder bitten kannst. Du öffnest sie mit ${b(t('Gallery'))} im Kontomenü oben auf deinem Board. Jede Kachel zeigt sich dort selbst, lebendig, mit ausgedachten Beispieldaten, nie mit den Daten von jemandem. Unter ${b(t('Show'))} wählst du, was du siehst:`,
           list(
             `${b(t('Starters'))} kommen mit ${name ?? 'diesem Server'} und funktionieren ohne Konto, Schlüssel oder Secret.`,
             `${b(t('From people here'))}: Kacheln, die Leute ${onApp} einander angeboten haben.`,
@@ -75,7 +75,7 @@ export const helpDe: HelpWriter = (f) => {
       arranging: {
         title: 'Das Board anordnen',
         body: p(
-          `Mit ${b(t('Arrange'))}, unter ${b(t('More'))} oben auf deinem Board, verschiebst du Kacheln, änderst ihre Größe, nimmst sie vom Board und legst sie zurück. Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern; auf einem Touchscreen halte eine Kachel einen Moment und zieh sie dann. ${b(t('Close gaps'))} schiebt jede Kachel so weit nach oben, wie es geht, etwa nachdem du oben eine Kachel weggenommen hast; Spalten und Größen bleiben, wie sie sind. Alles wird gleich gespeichert; ${b(t('Done'))} beendet das Anordnen.`,
+          `Mit ${b(t('Arrange'))}, im Kontomenü oben auf deinem Board, verschiebst du Kacheln, änderst ihre Größe, nimmst sie vom Board und legst sie zurück. Zieh eine Kachel, um sie zu verschieben, und ihre Ecke, um ihre Größe zu ändern; auf einem Touchscreen halte eine Kachel einen Moment und zieh sie dann. ${b(t('Close gaps'))} schiebt jede Kachel so weit nach oben, wie es geht, etwa nachdem du oben eine Kachel weggenommen hast; Spalten und Größen bleiben, wie sie sind. Alles wird gleich gespeichert; ${b(t('Done'))} beendet das Anordnen.`,
           `Auf einem schmalen Bildschirm, etwa einem Handy im Hochformat, stehen die Kacheln in einer Spalte und es gibt kein ${b(t('Arrange'))}: Dreh das Handy quer. Solange dein Arbeitsbereich offline ist, lässt sich das Board nicht neu anordnen.`,
           `Beim Anordnen enthält ${b(t('Tiles not on the board'))} die Kacheln, die nicht auf deinem Board liegen, und die Kacheln, die andere mit dir teilen. Ein Knopf auf jeder Kachel nimmt sie vom Board; sie bleibt in deinem Arbeitsbereich, und von dort legst du sie zurück. Um eine Kachel ganz zu entfernen, bitte den Builder. Auf einem Board, das der Server ohne Arbeitsbereich führt, entfernt ${b(t('Remove'))} dort eine Kachel ganz: Ihre Daten bleiben 7 Tage erhalten, und der ${b(t('History'))} holt sie zurück (${b(t('Bring back'))}).`,
         ),
@@ -143,7 +143,7 @@ export const helpDe: HelpWriter = (f) => {
       notices: {
         title: 'Mitteilungen',
         body: p(
-          `Die Glocke oben auf deinem Board, neben ${b(t('Gallery'))}, öffnet die ${b(t('Notices'))}: ein Ort für das, was auf dich wartet, was kaputt ist und was neu ist. Ein Punkt an der Glocke sagt, dass dort etwas ist, rot, wenn etwas kaputt ist; eine Zahl hat er nicht.`,
+          `Die Glocke oben auf deinem Board, neben dem Kontomenü, öffnet die ${b(t('Notices'))}: ein Ort für das, was auf dich wartet, was kaputt ist und was neu ist. Ein Punkt an der Glocke sagt, dass dort etwas ist, rot, wenn etwas kaputt ist; eine Zahl hat er nicht.`,
           list(
             `${b(t('Waiting for you'))}: was dein Ja oder eine Anmeldung braucht, etwa eine Routine, die dein Agent vorgeschlagen hat, ein Job, den der Builder starten will, eine Kachel, die zu Hause laufen würde, oder eine Anmeldung deines Agenten, die in drei Tagen abläuft.`,
             `${b(t('Problems'))}: was kaputt ist, etwa eine Aktualisierung oder eine Routine, die fehlgeschlagen ist, eine Kachel, die stehen geblieben ist, oder ein Arbeitsbereich, der offline ist.`,
@@ -168,7 +168,7 @@ export const helpDe: HelpWriter = (f) => {
           ),
           'Die Leute, mit denen du teilst, sehen die Kachel so, wie dein Agent sie zuletzt gespeichert hat, mit ihren Daten, die sich live ändern, und nichts sonst von deinem Board: nicht deine anderen Kacheln, nicht deine Chats, nicht ihren Verlauf. Wer bearbeiten kann, ändert, was in der Kachel steht, über die Kachel, nie die Kachel selbst; sein Name steht bei seiner Änderung.',
           `Manche Kacheln sind dafür gemacht, die Leute zu kennen, mit denen sie geteilt sind. Für so eine Kachel hat das Teilen-Fenster ${b(t('Let this tile know the people it is shared with'))}; jede Person wird dann einmal gefragt, ob ihr Name darin stehen soll (${b(t('Show my name'))}).`,
-          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))}, in ${b(t('More'))} oben auf deinem Board; was davon neu ist, steht in ${b(t('Notices'))}. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
+          `Kacheln, die andere mit dir teilen, findest du unter ${b(t('Shared with me'))}, im Kontomenü oben auf deinem Board; was davon neu ist, steht in ${b(t('Notices'))}. ${b(t('Put on my board'))} legt eine auf dein eigenes Board, wo sie die des anderen bleibt: Sie ändert sich, wenn er sie ändert, und sagt es, wenn er sie nicht mehr teilt.`,
           `Um nicht mehr zu teilen, nimm im Teilen-Fenster den Haken bei einer Liste oder bei allen weg${f.pages === false ? '' : ` oder bei ${b(t('On my page'))}`}, oder beende den Link mit ${b(t('Revoke'))}.`,
         ),
         see: ['who-reads-what'],
@@ -218,7 +218,7 @@ export const helpDe: HelpWriter = (f) => {
             'Du meldest dich mit deinem Benutzernamen und deinem Passwort an, oder mit deiner E-Mail-Adresse, wo dein Server E-Mails verschickt.',
             'Du meldest dich mit deinem Benutzernamen und deinem Passwort an.',
           ),
-          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board. Darin sind ${b(t('Settings'))}, ${b(t('First steps'))}, die Hilfe und ${b(t('Sign out'))}. ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, für Administratoren auch unter ${b(t('This server'))} an ihrem Ende, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Wo diese Hilfe ${b(at('secrets'))} sagt, meint sie ${b(t('Secrets'))} in der Liste dieses Fensters. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
+          `Das Kontomenü ist der Knopf mit deinen Initialen oben auf deinem Board; auf einem Board ohne Konten ist es ein „…“. Darin steht, in drei Gruppen, was zur Seite gehört, auf der du bist (${b(t('Arrange'))}, ${b(t('View published'))}, ${b(t('Rename…'))} eines Ordners), die Orte (${b(t('Gallery'))}, ${b(t('Shared with me'))}, die Hilfe, ${b(t('First steps'))}) und deins (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} öffnet ein Fenster, das links immer jede Einstellung auflistet, unter ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} und ${b(t('Account'))}, für Administratoren auch unter ${b(t('This server'))} an ihrem Ende, und rechts die zeigt, die du wählst. Tippst du ins Suchfeld, zeigt die Liste nur noch, was passt; Enter öffnet das Erste. Wo diese Hilfe ${b(at('secrets'))} sagt, meint sie ${b(t('Secrets'))} in der Liste dieses Fensters. Jede Einstellung hat eine eigene Adresse, etwa /settings/secrets, die sie direkt öffnet. ${b(t('Your page'))} und ${b(t('Your lists'))}, mit einem Pfeil markiert, führen aus dem Fenster zu ihren eigenen Seiten. Auf dem Handy füllt das Fenster den Bildschirm: Zuerst kommt die Liste, und eine Einstellung öffnet sich darüber, mit einem Weg zurück.`,
           by(
             f.mail,
             `Passwort vergessen? ${b(t('Forgot your password?'))} auf der Anmeldeseite schickt einen Code an deine E-Mail-Adresse, und du wählst ein neues Passwort. Hat dein Board keine E-Mail-Adresse, kann dir die Person, die ${runApp} betreibt, einen Link für ein neues geben.`,

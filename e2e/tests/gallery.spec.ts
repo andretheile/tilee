@@ -14,6 +14,7 @@ import { LIBRARY_BUILD_NEW_LINE, libraryStartFromLine } from '../../hub/src/shar
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { chooseInMenu } from '../support/menu.ts';
 import { api } from '../support/page.ts';
 
 type Lang = 'en' | 'de';
@@ -110,8 +111,8 @@ for (const lang of ['en', 'de'] as const) {
     const viewer = await person(world, 'gallery-viewer-', lang, { name: 'Vera Viewer' });
     const page = viewer.page;
     await page.goto('/');
-    // Reached from the header.
-    await page.getByRole('link', { name: say(lang, 'Gallery') }).click();
+    // Reached from the account's menu.
+    await chooseInMenu(page, say(lang, 'Gallery'));
     await expect(page).toHaveURL(/\/gallery$/);
     await expect(page.getByRole('heading', { level: 1, name: say(lang, 'Gallery') })).toBeVisible();
     await expect(page).toHaveTitle(new RegExp(`^${say(lang, 'Gallery')} · `));

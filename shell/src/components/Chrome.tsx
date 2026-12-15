@@ -1,8 +1,8 @@
-// Pieces of the page around the tiles: the connection state, the top bar with its "More" menu and the
+// Pieces of the page around the tiles: the connection state, the top bar with its one menu and the
 // bell of the notices (NoticesPanel.tsx), and in server mode the workspace while it is being made or
 // wakes, "Shared with me" and the draft/published views.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_BOARD_TITLE, type BoardResponse, type WorkspaceStatus } from '@tilee/hub/shared';
 import { askSigninOptionsOnce, isWaking, knownSigninOptions, subscribeSigninOptions, type BoardClient, type ClientState, type Connection } from '../client.ts';
@@ -13,7 +13,6 @@ import { hubDown, subscribeReach } from '../reach.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { AccountMenu } from './Account.tsx';
 import { workspaceBeingMade } from './FirstSteps.tsx';
-import { HelpMark } from './Foot.tsx';
 import { BackIcon, CloseIcon, EyeIcon, GalleryIcon, MoreIcon, PlugIcon, ReloadIcon, SpinnerIcon, ToTopIcon, UsersIcon, WarningIcon } from './icons.tsx';
 import { NoticesBell } from './NoticesPanel.tsx';
 import { toldText, type Told } from '../i18n/said.ts';
@@ -132,23 +131,6 @@ function useOpenDialogs(active: boolean): { dialog: HTMLDialogElement; holder: H
   return open;
 }
 
-/** The bar's way to the gallery, its first button. */
-function GalleryLink({ current = false }: { current?: boolean }) {
-  return (
-    <a
-      className="button gallery-link"
-      href="/gallery"
-      onClick={linkTo('/gallery')}
-      aria-label={t('Gallery')}
-      aria-current={current ? 'page' : undefined}
-      title={t('Tiles to take, and ideas to ask for')}
-    >
-      <GalleryIcon size={14} />
-      <span>{t('Gallery')}</span>
-    </a>
-  );
-}
-
 /**
  * Opens the settings window from a page other than the board: the board shows it, and closing it
  * goes back to the page (Board.tsx, `closeSettings`).
@@ -157,7 +139,7 @@ export function openSettingsFrom(entry: ShownEntry | null = null): void {
   navigate(settingsPath(entry), { state: { [SETTINGS_ENTRY]: true }, scroll: false });
 }
 
-/** The page the bar stands on, when it is not the board: its own link in the bar is marked as the current page. */
+/** The page the bar stands on: its own entry in the bar's menu is marked as the current page. */
 type BarPlace = 'board' | 'shared' | 'lists' | 'gallery' | 'tile';
 
 interface TopBarProps {
@@ -168,10 +150,8 @@ interface TopBarProps {
   place: BarPlace;
   /** The board's name, or on another page the way back to the board. */
   heading: React.ReactNode;
-  /** The page's own entries of "More", before "Shared with me". */
+  /** The page's own entries, first in the bar's menu. */
   more?: readonly MoreEntry[];
-  /** The page's own entries of "More", after "Shared with me". */
-  moreAfter?: readonly MoreEntry[];
   /** Opens the settings window; on another page than the board, it opens over the board. */
   onSettings?: () => void;
   /** Shows the First steps card; null where it is not offered. */
@@ -182,12 +162,13 @@ interface TopBarProps {
 
 /**
  * The bar of the board and of the pages around it (Shared with me, the gallery, a tile's full view):
- * the heading, then one row: the workspace while it is being made or wakes, the gallery, the bell of
- * the notices, "More" and the account. On a wide screen it stays in view, smaller once the page
- * scrolls; on a phone it scrolls away and the heading goes under it (styles.css). "More" holds the
- * page's own entries and, in server mode, "Shared with me".
+ * the heading, then one row: the workspace while it is being made or wakes, the connection while it
+ * is not live, the bell of the notices and the person's button. On a wide screen it stays in view,
+ * smaller once the page scrolls; on a phone it scrolls away and the heading goes under it
+ * (styles.css). The person's menu holds the page's own entries, the places (the gallery, Shared with
+ * me, the help, First steps) and the person's; a board without accounts has a "…" in its place.
  */
-export function TopBar({ bar, board, state, client, place, heading, more = [], moreAfter = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
+export function TopBar({ bar, board, state, client, place, heading, more = [], onSettings = () => openSettingsFrom(), onFirstSteps, makingSaid = false }: TopBarProps) {
   const server = board.mode === 'server';
   usePinnedBar(bar);
   const workspaceSteps = () => {
@@ -195,38 +176,30 @@ export function TopBar({ bar, board, state, client, place, heading, more = [], m
     // The First steps card is on the board.
     if (place !== 'board') navigate('/');
   };
-  const shared: MoreEntry[] =
-    server && place !== 'shared'
-      ? [
-          {
-            key: 'shared',
-            label: t('Shared with me'),
-            icon: <UsersIcon size={14} />,
-            href: '/shared',
-          },
-        ]
-      : [];
+  const places: MoreEntry[] = server
+    ? [
+        { key: 'gallery', label: t('Gallery'), icon: <GalleryIcon size={14} />, href: '/gallery', current: place === 'gallery', title: t('Tiles to take, and ideas to ask for') },
+        { key: 'shared', label: t('Shared with me'), icon: <UsersIcon size={14} />, href: '/shared', current: place === 'shared' },
+      ]
+    : [];
   return (
     <header className="topbar board-bar" ref={bar} data-place={place}>
       <div className="topbar-heading">{heading}</div>
       <div className="topbar-actions">
         {server && <WorkspaceIndicator workspace={board.workspace} missing={state.workspaceMode === 'hub'} making={workspaceBeingMade(board, state)} makingSaid={makingSaid} onFirstSteps={workspaceSteps} />}
         <ConnectionIndicator connection={state.connection} />
-        {server && <GalleryLink current={place === 'gallery'} />}
         <NoticesBell board={board} state={state} client={client} />
-        <MoreMenu entries={[...more, ...shared, ...moreAfter]} />
-        {/* A board without accounts has no account menu: the help's "?" in its place. */}
-        {!server && <HelpMark />}
-        {server && (
-          <AccountMenu
-            user={board.user}
-            me={state.me}
-            client={client}
-            onSettings={onSettings}
-            onFirstSteps={onFirstSteps}
-            actor={state.actor}
-          />
-        )}
+        {/* A board without accounts has no person: the same menu behind a "…". */}
+        <AccountMenu
+          user={server ? board.user : null}
+          me={state.me}
+          client={client}
+          page={more}
+          places={places}
+          onSettings={server ? onSettings : undefined}
+          onFirstSteps={server ? onFirstSteps : undefined}
+          actor={state.actor}
+        />
       </div>
     </header>
   );
@@ -343,7 +316,7 @@ export function ToTop({ bar }: { bar: React.RefObject<HTMLElement | null> }) {
   );
 }
 
-/** One entry of the top bar's "More" menu. */
+/** One entry of the bar's menu, or of the chat's "…" of a tile chat. */
 export interface MoreEntry {
   key: string;
   label: string;
@@ -356,21 +329,25 @@ export interface MoreEntry {
   disabled?: boolean;
   /** What it does, or why it cannot now. */
   title?: string;
+  /** A link to the page the person is on. */
+  current?: boolean;
+  /** The menu stays open while it runs (it says so by being disabled meanwhile). */
+  stays?: boolean;
 }
 
-/** The top bar's "More": what a person uses now and then, out of the bar at rest. The chat's tile chips have one too, with its own name and class. */
+/** A "…" and its menu: the chat's, for a tile chat. */
 export function MoreMenu({
   entries,
-  label = t('More'),
-  className = 'topbar-more',
-  buttonClassName = 'button topbar-more-button',
-  iconSize = 16,
+  label,
+  className,
+  buttonClassName,
+  iconSize,
 }: {
   entries: readonly MoreEntry[];
-  label?: string;
-  className?: string;
-  buttonClassName?: string;
-  iconSize?: number;
+  label: string;
+  className: string;
+  buttonClassName: string;
+  iconSize: number;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -395,24 +372,33 @@ export function MoreMenu({
       >
         <MoreIcon size={iconSize} />
       </button>
-      {open && <MorePopover ref={ref} label={label} toggle={`.${buttonClassName.split(' ').pop()}`} entries={entries} onClose={close} onEscape={closeAndReturn} />}
+      {open && <MenuPopover ref={ref} label={label} className="more-menu" toggle={`.${buttonClassName.split(' ').pop()}`} groups={[entries]} onClose={close} onEscape={closeAndReturn} />}
     </div>
   );
 }
 
-function MorePopover({
+/**
+ * A menu of entries in groups with a hairline between them, below a head when there is one. It takes
+ * the focus; arrow up and down, Home and End move through the entries; Escape gives it back.
+ */
+export function MenuPopover({
   ref,
   label,
+  className,
   toggle,
-  entries,
+  groups,
+  children,
   onClose,
   onEscape,
 }: {
   ref: React.RefObject<HTMLDivElement | null>;
   label: string;
+  className: string;
   /** The selector of the button that opens the menu: a press on it toggles, rather than closes and opens again. */
   toggle: string;
-  entries: readonly MoreEntry[];
+  groups: readonly (readonly MoreEntry[])[];
+  /** The menu's head. */
+  children?: React.ReactNode;
   onClose: () => void;
   onEscape: () => void;
 }) {
@@ -431,43 +417,60 @@ function MorePopover({
     else if (event.key === 'End') move(-1);
   };
   return (
-    <div className="menu topbar-more-menu" role="menu" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
-      {entries.map((entry) =>
-        entry.href ? (
-          <a
-            key={entry.key}
-            role="menuitem"
-            className="menu-item"
-            href={entry.href}
-            target={entry.external ? '_blank' : undefined}
-            rel={entry.external ? 'noopener noreferrer' : undefined}
-            onClick={(event) => {
-              if (!entry.external) linkTo(entry.href!)(event);
-              onClose();
-            }}
-          >
-            {entry.icon}
-            {entry.label}
-          </a>
-        ) : (
-          <button
-            key={entry.key}
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            disabled={entry.disabled}
-            title={entry.title}
-            onClick={() => {
-              onClose();
-              entry.onSelect?.();
-            }}
-          >
-            {entry.icon}
-            {entry.label}
-          </button>
-        ),
-      )}
+    <div className={`menu ${className}`} role="menu" aria-label={label} ref={ref} onKeyDown={onKeyDown}>
+      {children}
+      {groups.map((group, index) => (
+        <Fragment key={group[0]!.key}>
+          {index > 0 && <hr className="menu-divider" role="separator" />}
+          {group.map((entry) => (
+            <MenuEntry key={entry.key} entry={entry} onClose={onClose} />
+          ))}
+        </Fragment>
+      ))}
     </div>
+  );
+}
+
+/** One entry of a menu: a link inside the page or out of it, or a command. */
+function MenuEntry({ entry, onClose }: { entry: MoreEntry; onClose: () => void }) {
+  if (entry.href) {
+    return (
+      <a
+        role="menuitem"
+        className="menu-item"
+        data-entry={entry.key}
+        href={entry.href}
+        aria-current={entry.current ? 'page' : undefined}
+        title={entry.title}
+        target={entry.external ? '_blank' : undefined}
+        rel={entry.external ? 'noopener noreferrer' : undefined}
+        onClick={(event) => {
+          // Inside the page, which keeps the account's language.
+          if (!entry.external) linkTo(entry.href!)(event);
+          onClose();
+        }}
+      >
+        {entry.icon}
+        {entry.label}
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="menu-item"
+      data-entry={entry.key}
+      disabled={entry.disabled}
+      title={entry.title}
+      onClick={() => {
+        if (!entry.stays) onClose();
+        entry.onSelect?.();
+      }}
+    >
+      {entry.icon}
+      {entry.label}
+    </button>
   );
 }
 

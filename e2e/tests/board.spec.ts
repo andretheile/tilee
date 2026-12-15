@@ -376,12 +376,15 @@ test('local mode shows no account interface, and account links show the board', 
   await expect(page.locator('.board-title')).toHaveText('Test board');
   await expect(frame(page, 'echo').locator('#value')).not.toHaveText('waiting');
   await expect(page.locator('.account-button, .history-button, .ws-offline, .tile-refresh')).toHaveCount(0);
-  // Without an account menu, the help's "?" in the bar.
-  await expect(page.locator('.board-bar').getByTestId('help-mark')).toHaveAttribute('href', '/help');
+  // Without a person, the bar's menu behind a "…": the help only, no places of a server, no person.
+  await page.locator('.board-bar').getByRole('button', { name: 'More', exact: true }).click();
+  const menu = page.getByRole('menu', { name: 'More' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Help']);
+  await expect(menu.getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/help');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.board-bar').getByRole('button', { name: 'More', exact: true })).toBeFocused();
   // Sharing exists in server mode only.
   await expect(page.locator('.share-badge, .tile-action[aria-label^="Share"]')).toHaveCount(0);
-  // Nor is anything else of "More" here, so the bar has no "More".
-  await expect(page.locator('.board-bar .topbar-more-button')).toHaveCount(0);
   for (const path of ['/invite/abc', '/reset/abc', '/shared', '/lists']) {
     await page.goto(path);
     await expect(page.locator('.board-title')).toHaveText('Test board');

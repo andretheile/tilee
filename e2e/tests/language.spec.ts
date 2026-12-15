@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, chooseInMore, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -347,7 +347,7 @@ for (const width of WIDTHS) {
       }
 
       // The published board, with its banner.
-      await chooseInMore(page, G('View published'));
+      await chooseInMenu(page, G('View published'));
       await expect(page.getByRole('button', { name: G('Back to your draft') })).toBeVisible();
       await expectFits(page, 'published board');
       await page.getByRole('button', { name: G('Back to your draft') }).click();
@@ -435,7 +435,7 @@ for (const width of WIDTHS) {
 
       // Arranging, at desktop width only (a phone has no arranging).
       if (width.name === 'desktop') {
-        await chooseInMore(page, G('Arrange'));
+        await chooseInMenu(page, G('Arrange'));
         await expect(page.locator('main[data-arranging]')).toBeVisible();
         await done('arrange');
         await page.keyboard.press('Escape');

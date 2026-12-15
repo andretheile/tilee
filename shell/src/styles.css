@@ -190,12 +190,11 @@ a {
   height: var(--bar-control);
 }
 
-.topbar-more,
 .notices {
   position: relative;
 }
 
-.board-bar :is(.topbar-more-button, .notices-button) {
+.board-bar :is(.account-more, .notices-button) {
   position: relative;
   width: var(--bar-control);
   padding: 0;
@@ -1382,13 +1381,9 @@ a.menu-item {
   border-top: 1px solid var(--board-border);
 }
 
-/* The account menu: "Settings", "First steps", the server's links and "Sign out". */
+/* The bar's one menu: the page's entries, the places, the person's. */
 .account-menu {
   min-width: 220px;
-}
-
-.menu-item-name {
-  flex: 1;
 }
 
 /* ---------------------------------------------------------------- the board's history (Settings, Look) and notices */
@@ -2212,14 +2207,6 @@ a.menu-item {
 }
 
 /* ---------------------------------------------------------------- sharing: tiles */
-
-.gallery-link {
-  text-decoration: none;
-}
-
-.gallery-link svg {
-  color: var(--board-muted);
-}
 
 /* One of the user's own tiles is shared: a small glyph; who sees it is in its tooltip and name. */
 .share-badge {
@@ -7705,7 +7692,6 @@ pre.routine-change-before {
  */
 @media (max-width: 1024px) {
   .conn-label,
-  .gallery-link span,
   .chat-button span:not(.chat-button-dot),
   .ws-offline-label {
     display: none;
@@ -7714,27 +7700,16 @@ pre.routine-change-before {
   .topbar-actions {
     gap: 8px;
   }
-
-  /* Where only the icon shows, a button of the bar is square. */
-  .board-bar .topbar-actions .gallery-link {
-    width: var(--bar-control);
-    padding: 0;
-  }
 }
 
 /* With the chat open beside it, the board is 432 pixels narrower: the same, up to 1024 pixels of board. */
 @media (min-width: 1180px) and (max-width: 1456px) {
-  .page[data-chat-open] :is(.conn-label, .gallery-link span, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
+  .page[data-chat-open] :is(.conn-label, .chat-button span:not(.chat-button-dot), .ws-offline-label) {
     display: none;
   }
 
   .page[data-chat-open] .topbar-actions {
     gap: 8px;
-  }
-
-  .page[data-chat-open] .board-bar .topbar-actions .gallery-link {
-    width: var(--bar-control);
-    padding: 0;
   }
 }
 
@@ -7969,9 +7944,9 @@ pre.routine-change-before {
   }
 
   /*
-   * The board's bar is one row of buttons at the top, the account at its end, and the board's name
-   * under it. The states (problems, the workspace, the connection) stand at its start, the gallery,
-   * "More" and the account at its end. It never wraps.
+   * The board's bar is one row of buttons at the top and the board's name under it. The states (the
+   * workspace, the connection) stand at its start, the bell and the person's button at its end. It
+   * never wraps.
    */
   .board-bar {
     column-gap: 8px;
@@ -7987,12 +7962,8 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > :is(.gallery-link, .topbar-more) {
+  .board-bar .topbar-actions > .notices {
     margin-left: auto;
-  }
-
-  .board-bar .topbar-actions > .gallery-link ~ .topbar-more {
-    margin-left: 0;
   }
 
   .board-bar .topbar-heading {
