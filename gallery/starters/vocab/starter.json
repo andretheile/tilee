@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 1,
   "size": { "w": 3, "h": 2 },
   "dataVersion": 1,
   "tags": ["vocabulary", "flashcards", "language", "learning", "spaced-repetition"],

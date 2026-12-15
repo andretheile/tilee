@@ -64,7 +64,7 @@ describe('the budget starter calculates', () => {
 });
 
 describe('the budget starter on a board', () => {
-  it('says in Now, for today, a category ahead of pace or over its limit, the furthest first, and clears it', async (t) => {
+  it('says in Now, for today, the category furthest ahead of pace or over its limit, and clears it', async (t) => {
     const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data: starterExample('budget', 'en', { today: TODAY, now: NOW }), view: 'cover', width: 270, height: 254 } });
     if (!board) return t.skip('no Chromium');
     const lastSaid = async () => (await board.log()).now.at(-1)?.lines;
@@ -72,7 +72,7 @@ describe('the budget starter on a board', () => {
     const today = { from: '2026-11-26T23:00:00.000Z', until: '2026-11-27T23:00:00.000Z' };
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
-      // Eating out: 173.20 of 150 spent. Groceries, 425 of 450 (94%) on day 27 of 30 (90%), is not 10 points ahead.
+      // Eating out: 173.20 of 150 spent. Groceries, 425 of 450 (94%) on day 27 of 30 (90%), is not 20 points ahead.
       assert.deepEqual(await lastSaid(), [{ text: 'Eating out: €24 over budget', ...today }]);
       assert.deepEqual(nowLinesOf(await lastSaid(), NOW.getTime()), { lines: await lastSaid() });
       // Nothing ahead or over: nothing to say.
@@ -84,21 +84,23 @@ describe('the budget starter on a board', () => {
     }
   });
 
-  it('says on day 12 which categories are 10 points or more ahead of the month, the furthest three', async (t) => {
+  it('says on day 12 the one category furthest ahead, and one 20 points or more ahead of the month when none is over its limit', async (t) => {
     const categories = [{ id: 'a', name: 'Groceries', limit: 400 }, { id: 'b', name: 'Clothes', limit: 100 }, { id: 'c', name: 'Books', limit: 50 }, { id: 'd', name: 'Petrol', limit: 100 }, { id: 'e', name: 'Cinema', limit: 40 }];
     const spent = (category, amount) => ({ id: category, date: '2026-11-10', amount, category });
-    // 12 November: 40% of the month gone, so 50% spent is ahead and 49% is not.
+    // 12 November: 40% of the month gone, so 60% spent is ahead and 59% is not.
     const data = { categories, expenses: [spent('a', 320), spent('b', 120), spent('c', 25), spent('d', 49), spent('e', 39.99), { id: 'old', date: '2026-10-30', amount: 500, category: 'd' }] };
     const board = await openBoard({ w: { html: renderStarter('budget', 'en'), data, view: 'cover', width: 270, height: 254 } }, { now: new Date('2026-11-12T09:30:00+01:00') });
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
       const today = { from: '2026-11-11T23:00:00.000Z', until: '2026-11-12T23:00:00.000Z' };
-      assert.deepEqual((await board.log()).now.at(-1).lines, [
-        { text: 'Clothes: €20 over budget', ...today },
-        { text: 'Cinema ahead of pace: 99% spent on day 12', ...today },
-        { text: 'Groceries ahead of pace: 80% spent on day 12', ...today },
-      ]);
+      assert.deepEqual((await board.log()).now.at(-1).lines, [{ text: 'Clothes: €20 over budget', ...today }]);
+      // Nobody over the limit: the furthest ahead; 59% of the limit on a day with 40% of the month gone says nothing.
+      await board.frame('w').evaluate((all) => board.setData({ categories: all, expenses: [{ id: 'a', date: '2026-11-10', amount: 320, category: 'a' }, { id: 'd', date: '2026-11-10', amount: 59, category: 'd' }] }), categories);
+      await until(async () => (await board.log()).now.at(-1).lines[0]?.text.startsWith('Groceries'), { message: 'the line of the furthest ahead' });
+      assert.deepEqual((await board.log()).now.at(-1).lines, [{ text: 'Groceries ahead of pace: 80% spent on day 12', ...today }]);
+      await board.frame('w').evaluate((all) => board.setData({ categories: all, expenses: [{ id: 'd', date: '2026-11-10', amount: 59, category: 'd' }] }), categories);
+      await until(async () => (await board.log()).now.at(-1).lines.length === 0, { message: 'no line' });
     } finally {
       await board.close();
     }
@@ -110,7 +112,7 @@ describe('the budget starter on a board', () => {
     if (!board) return t.skip('no Chromium');
     try {
       await until(async () => (await board.log()).now.length > 0, { message: 'lines for Now' });
-      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Kleidung: 31 € über dem Budget', 'Lebensmittel schneller als geplant: 99 % ausgegeben am 12. Tag']);
+      assert.deepEqual((await board.log()).now.at(-1).lines.map((line) => line.text), ['Kleidung: 31 € über dem Budget']);
     } finally {
       await board.close();
     }

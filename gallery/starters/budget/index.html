@@ -147,8 +147,8 @@
   //   in the month; the difference to what was spent is "under" or "over plan".
   // - An expense whose category is gone still counts, as "Other".
   // - Now, above the board, says "Groceries ahead of pace: 80% spent on day 12" for a category that
-  //   has spent at least 10 points more of its limit than of the month, "… over budget" past its
-  //   limit, for the day it was worked out (board.setNow), the three furthest ahead.
+  //   has spent at least 20 points more of its limit than of the month, "… over budget" past its
+  //   limit, for the day it was worked out (board.setNow): one line, the category furthest ahead.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const RECENT = 8;          // expenses listed under the categories
   const $ = (id) => document.getElementById(id);
@@ -293,11 +293,10 @@
   }
 
   // ------------------------------------------------------------ Now
-  // Lines for Now, true for the day they were worked out on: the board shows a line until that day
+  // The line for Now, true for the day it was worked out on: the board shows it until that day
   // ends, also when nobody opens this tile. Plain text of at most 80 characters.
-  const LINES = 3;
   const LINE_MAX = 80;
-  const AHEAD_POINTS = 0.1;   // ahead of pace: this much more of the limit spent than of the month gone
+  const AHEAD_POINTS = 0.2;   // ahead of pace: this much more of the limit spent than of the month gone
   const localDay = (s, plus = 0) => new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)) + plus);
   const plainLine = (text) => {
     const chars = Array.from(text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim());
@@ -310,7 +309,7 @@
     const lines = s.categories
       .filter((c) => c.limit > 0 && c.spent / c.limit >= gone + AHEAD_POINTS)
       .sort((a, b) => b.spent / b.limit - a.spent / a.limit)
-      .slice(0, LINES)
+      .slice(0, 1)
       .map((c) => ({
         text: plainLine(c.over ? fill(T.nowOver, { name: c.name, amount: euros(c.spent - c.limit, Math.ceil) }) : fill(T.nowAhead, { name: c.name, percent: percent(Math.floor((c.spent / c.limit) * 100) / 100), day: Number(day.slice(8, 10)) })),
         from: localDay(day),
