@@ -46,7 +46,13 @@
     "delete": "Delete",
     "deleteSure": "Delete for good?",
     "more": "+ {n} more",
-    "nowTurn": "{chore}: {name}'s turn"
+    "nowTurn": "{chore}: {name}'s turn",
+    "fieldWhich": "Person",
+    "newPerson": "New person",
+    "fieldIs": "This is …",
+    "nobody": "nobody",
+    "people": "People",
+    "nowYours": "Your turn: {chore}"
   },
   "de": {
     "locale": "de-DE",
@@ -95,6 +101,12 @@
     "delete": "Löschen",
     "deleteSure": "Wirklich löschen?",
     "more": "+ {n} weitere",
-    "nowTurn": "{chore}: {name} ist dran"
+    "nowTurn": "{chore}: {name} ist dran",
+    "fieldWhich": "Person",
+    "newPerson": "Neue Person",
+    "fieldIs": "Das ist …",
+    "nobody": "niemand",
+    "people": "Personen",
+    "nowYours": "Du bist dran: {chore}"
   }
 }

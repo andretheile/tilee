@@ -3,12 +3,13 @@
   "size": { "w": 3, "h": 3 },
   "dataVersion": 1,
   "tags": ["chores", "rota", "cleaning", "shared", "flatshare", "family"],
+  "people": true,
   "en": {
     "title": "Chores",
-    "description": "Who does which chore this week, worked out from the date so that it takes turns by itself. Shared with edit rights, everyone ticks off their own turn."
+    "description": "Who does which chore this week, worked out from the date so that it takes turns by itself. Shared with edit rights, everyone ticks off their own turn; allowed to know its people, it tells each in Today when it is their turn."
   },
   "de": {
     "title": "Putzplan",
-    "description": "Wer diese Woche welche Aufgabe hat, berechnet aus dem Datum, sodass sich alle von selbst abwechseln. Geteilt mit Bearbeitungsrecht hakt jede und jeder die eigene Runde ab."
+    "description": "Wer diese Woche welche Aufgabe hat, berechnet aus dem Datum, sodass sich alle von selbst abwechseln. Geteilt mit Bearbeitungsrecht hakt jede und jeder die eigene Runde ab; mit ihren Menschen bekannt gemacht, sagt er allen in Heute, wann sie dran sind."
   }
 }

@@ -135,8 +135,10 @@
 </form>
 
 <form class="sheet t-detail" id="person-sheet" hidden autocomplete="off" novalidate>
-  <h2>{{t.addPerson}}</h2>
-  <label class="field"><span>{{t.fieldPerson}}</span><input class="t-field" id="f-person" maxlength="30"></label>
+  <h2 id="person-title">{{t.addPerson}}</h2>
+  <label class="field" id="f-which-field" hidden><span>{{t.fieldWhich}}</span><select class="t-field" id="f-which"></select></label>
+  <label class="field" id="f-person-field"><span>{{t.fieldPerson}}</span><input class="t-field" id="f-person" maxlength="30"></label>
+  <label class="field" id="f-is-field" hidden><span>{{t.fieldIs}}</span><select class="t-field" id="f-is"></select></label>
   <div class="error" role="status" hidden></div>
   <div class="actions">
     <button class="primary t-button t-primary" type="submit">{{t.save}}</button>
@@ -146,7 +148,8 @@
 
 <script>
   // Data (dataVersion 1):
-  // { "people": [ { "id": string, "name": string } ],
+  // { "people": [ { "id": string, "name": string,
+  //                 "is"?: string } ],                 the id board.people has for this person, where tied
   //   "chores": [ { "id": string, "name": string,
   //                 "every": { "n": number, "unit": "days" | "weeks" | "months" },
   //                 "start": "YYYY-MM-DD",          the first day of the first turn
@@ -160,8 +163,12 @@
   // then 31 March), days in UTC so that summer time never moves one. "Done" records the turn's
   // first day in `done`; the last 24 are kept.
   // Now, above the board, says "Bathroom: Alex's turn" for each turn not done yet, from its first day
-  // to its last (board.setNow). The tile does not know who is looking (its people are names in its
-  // data, not the board's people), so it names the person whose turn it is, the same for everyone.
+  // to its last (board.setNow). Its people are names in its data; where the tile knows the board's
+  // people (shared with a list, "people": true), each name can be tied to one of them by "is" (one
+  // board person to at most one name; an id no longer among board.people ties nobody). Then the
+  // person looking (board.me) is told "Your turn: Bathroom" for a turn of their name, nothing for a
+  // turn of a name tied to someone else, and the line above for a turn of an untied name. Where the
+  // tile does not know its people, or the person looking is unnamed, every turn says the line above.
   const T = /*STRINGS*/{};   // this page's words, in its language (gallery/render.mjs fills them in)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
@@ -246,6 +253,13 @@
   });
   const markOpen = (id, period) => (p) => ({ ...p, chores: p.chores.map((c) => (c.id === id ? { ...c, done: (Array.isArray(c.done) ? c.done : []).filter((d) => d.period !== period) } : c)) });
   const addTo = (key, item) => (p) => (p[key].some((x) => x.id === item.id) ? p : { ...p, [key]: [...p[key], item] });
+  // Ties person `id` to the board's person `is` (or to nobody), and unties any other name from them.
+  const untied = ({ is, ...x }) => x;
+  const tie = (id, is) => (p) => ({ ...p, people: p.people.map((x) => (x.id === id ? (is ? { ...x, is } : untied(x)) : is && x.is === is ? untied(x) : x)) });
+
+  // board.people is null where the tile does not know its people; board.me null for someone unnamed.
+  const knows = () => Array.isArray(board.people);
+  const tiedTo = (person) => (knows() && person && board.people.some((b) => b.id === person.is) ? person.is : null);
 
   let stored = parts(null);   // as the board last delivered it
   let view = stored;          // stored, with own changes still on their way on top
@@ -374,6 +388,7 @@
     if (focused) $(focusedIn).querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${focusedClass === 'name' ? 'name' : 'done'}`)?.focus();
     $('list').hidden = chores.length === 0;
     $('add-chore').hidden = people.length === 0;
+    $('add-person').textContent = knows() && board.people.length && people.length ? T.people : T.addPerson;
 
     const by = board.by;   // who changed it last; never the person looking, who is not told who they are
     $('by').hidden = !(by && by.name) || board.byMe === true;
@@ -396,9 +411,11 @@
 
   function sayNow(open, name, day) {
     const latest = localDay(day, AHEAD_DAYS);
+    const me = knows() && board.me ? board.me.id : null;
+    const tieOf = (id) => tiedTo(view.people.find((p) => p.id === id));
     const lines = open
-      .filter((r) => r.s.who)
-      .map((r) => ({ text: plainLine(fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1) }))
+      .filter((r) => r.s.who && !(me && tieOf(r.s.who) && tieOf(r.s.who) !== me))
+      .map((r) => ({ text: plainLine(me && tieOf(r.s.who) === me ? fill(T.nowYours, { chore: r.c.name }) : fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1) }))
       .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
       .sort((a, b) => a.until - b.until)
       .slice(0, LINES);
@@ -498,16 +515,42 @@
 
   $('person-sheet').addEventListener('submit', (event) => {
     event.preventDefault();
+    const which = $('f-which-field').hidden ? '' : $('f-which').value;
+    const is = $('f-is-field').hidden ? '' : $('f-is').value;
+    if (which) return submit($('person-sheet'), tie(which, is));
     const name = $('f-person').value.trim();
     if (!name) return sheetError($('person-sheet'), T.needPerson);
-    submit($('person-sheet'), addTo('people', { id: newId(), name }));
+    const id = newId();
+    submit($('person-sheet'), (p) => tie(id, is)(addTo('people', { id, name })(p)));
   });
+
+  // The person sheet adds a name; where the tile knows its people, it also says which of them a
+  // name is ("This is …"), for a new name or one of those already there.
+  const option = (value, text) => {
+    const node = el('option', '', text);
+    node.value = value;
+    return node;
+  };
+  function showPerson() {
+    const person = view.people.find((p) => p.id === $('f-which').value);
+    $('person-title').textContent = person ? person.name : T.addPerson;
+    $('f-person-field').hidden = Boolean(person);
+    $('f-is').value = tiedTo(person) ?? '';
+  }
+  $('f-which').addEventListener('change', showPerson);
 
   $('add-chore').addEventListener('click', () => openChore(null));
   $('add-person').addEventListener('click', () => {
     if (board.readOnly) return;
+    const ties = knows() && board.people.length > 0;
+    $('f-which').replaceChildren(option('', T.newPerson), ...view.people.map((p) => option(p.id, p.name)));
+    $('f-which').value = '';
+    $('f-which-field').hidden = !(ties && view.people.length);
+    $('f-is').replaceChildren(option('', T.nobody), ...(ties ? board.people.map((b) => option(b.id, b.name)) : []));
+    $('f-is-field').hidden = !ties;
     $('f-person').value = '';
-    openSheet($('person-sheet'), $('f-person'));
+    showPerson();
+    openSheet($('person-sheet'), $('f-which-field').hidden ? $('f-person') : $('f-which'));
   });
   for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', closeSheets);
   for (const sheet of document.querySelectorAll('.sheet')) {
@@ -522,6 +565,8 @@
     pending = pending.filter((own) => !own.stored);   // a stored change is in this data (rarely: the next)
     show();
   });
+  // Its people known or changed: Now is said again, for the person looking. Older boards have none.
+  if (typeof board.onPeople === 'function') board.onPeople(render);
   // A new day moves the turns on, also while nobody touches the board.
   setInterval(render, 30 * 60 * 1000);
 </script>
