@@ -180,7 +180,7 @@ export function TermsDialog({ client, onClose }: { client: BoardClient; onClose:
   );
 }
 
-/** For the administrators, in their Invitations tab: who has not accepted the current text; the first ones by handle, and how many in all. */
+/** For the administrators, in their entry New accounts: who has not accepted the current text; the first ones by handle, and how many in all. */
 export function TermsMissing({ terms }: { terms: NonNullable<InvitationsResponse['terms']> }) {
   const more = terms.count - terms.people.length;
   return (

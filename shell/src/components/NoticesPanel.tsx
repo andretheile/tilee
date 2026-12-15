@@ -330,13 +330,13 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       return {
         title: t('Remove the workspace of @{handle} by hand', { handle: notice.handle }),
         sentence: t('The account was deleted {when}, and its workspace could not be removed.', { when: relativeTime(notice.deletedAt, now) }),
-        action: { label: t('Open Invitations'), run: () => openSettings('invitations', '[data-testid="workspace-removals"]') },
+        action: { label: t('Open New accounts'), run: () => openSettings('new-accounts', '[data-testid="workspace-removals"]') },
       };
     case 'admin-terms':
       return {
         title: t('{n} person has not accepted the terms of use|{n} people have not accepted the terms of use', { n: notice.count }),
         sentence: null,
-        action: { label: t('Open Invitations'), run: () => openSettings('invitations', '[data-testid="terms-missing"]') },
+        action: { label: t('Open New accounts'), run: () => openSettings('new-accounts', '[data-testid="terms-missing"]') },
       };
     case 'admin-gallery-account':
       return {

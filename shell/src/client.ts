@@ -387,7 +387,7 @@ export interface ClientState {
   welcome: { connected: AgentName | null } | null;
   /** Server mode: the person who signed in is an administrator. */
   admin: boolean;
-  /** Server mode, administrators: the invitations and the places, loaded with the Invitations tab. */
+  /** Server mode, administrators: the invitations and the places, loaded with the entry New accounts. */
   invitations: InvitationsResponse | null;
   /**
    * A guided sign-in of this agent ended well in this page a moment ago: until the runner reports it

@@ -400,7 +400,7 @@ function EntryContent({ entry, state, client, focus, onModels, onFirstSteps, onT
       return <PageAccountsPanel state={state} client={client} />;
     case 'people':
       return <PeopleSettings state={state} client={client} />;
-    case 'invitations':
+    case 'new-accounts':
       return <InvitationsSettings state={state} client={client} />;
     case 'accounts':
       return <AccountsSettings state={state} client={client} />;

@@ -2,7 +2,7 @@
 // provisioner on the hub's Unix socket (hub/test/stand-in-provisioner.ts) and the fake runner started
 // with the token a create carried, as scripts/add-workspace starts the real one: /welcome follows the
 // workspace from being set up to ready; a workspace that could not be made says so to the person,
-// the administrator presses "Try again" in Invitations, and both pages follow the new try to the end,
+// the administrator presses "Try again" in New accounts, and both pages follow the new try to the end,
 // where the sign-in the person started meanwhile starts by itself.
 
 import fs from 'node:fs';
@@ -147,8 +147,8 @@ test('a workspace that could not be made: the person is told, the administrator 
 
     // The administrator: the used invitation, with "Try again".
     await admin.goto('/');
-    await openSetting(admin, 'Invitations');
-    const dialog = admin.getByRole('dialog', { name: 'Invitations' });
+    await openSetting(admin, 'New accounts');
+    const dialog = admin.getByRole('dialog', { name: 'New accounts' });
     const row = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Otto Example' });
     const chip = row.getByTestId('workspace-chip');
     await expect(chip).toHaveText("The workspace couldn't be made");

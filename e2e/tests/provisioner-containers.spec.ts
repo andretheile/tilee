@@ -67,16 +67,16 @@ const workspaceOf = (handle: string) => registerWorkspace(made, handle);
 
 // ------------------------------------------------------------------------------- the page
 
-async function openInvitations(page: Page) {
+async function openNewAccounts(page: Page) {
   await page.goto('/');
-  await openSetting(page, 'Invitations');
-  const dialog = page.getByRole('dialog', { name: 'Invitations' });
-  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Invitations' })).toHaveAttribute('aria-current', 'page');
+  await openSetting(page, 'New accounts');
+  const dialog = page.getByRole('dialog', { name: 'New accounts' });
+  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'New accounts' })).toHaveAttribute('aria-current', 'page');
   return dialog;
 }
 
 async function makeLink(note: string): Promise<string> {
-  const dialog = await openInvitations(admin);
+  const dialog = await openNewAccounts(admin);
   await dialog.getByLabel('Who is it for?').fill(note);
   await dialog.getByRole('button', { name: 'Make a link' }).click();
   return dialog.getByTestId('new-link').getByLabel("The invitation's link").inputValue();
@@ -208,7 +208,7 @@ test('an invitation from the page makes a workspace that nobody ran a script for
   await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible({ timeout: 30_000 });
 
   // The administrator sees it ready, with an AI.
-  const dialog = await openInvitations(admin);
+  const dialog = await openNewAccounts(admin);
   const row = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Pia Example' });
   await expect(row.getByTestId('workspace-chip')).toHaveText('Workspace ready · AI connected', { timeout: 60_000 });
 });
@@ -230,7 +230,7 @@ test('a create that fails for good is told to the person and the administrator; 
     expect(await page.content()).not.toContain('image_missing');
     expect(provLines('job.done', `handle=${handle}`).some((l) => l.includes('code=image_missing'))).toBe(true);
 
-    const dialog = await openInvitations(admin);
+    const dialog = await openNewAccounts(admin);
     const row = dialog.getByRole('list', { name: 'Used invitations' }).locator('.inv', { hasText: 'Quin Example' });
     const chip = row.getByTestId('workspace-chip');
     await expect(chip).toHaveText("The workspace couldn't be made");

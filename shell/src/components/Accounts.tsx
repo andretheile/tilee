@@ -132,7 +132,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
         <h3 className="settings-heading">
           {t('Accounts')} <span className="settings-value">{t('{n} of {max}', { n: data.accounts.length, max: data.maxAccounts })}</span>
         </h3>
-        <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('invitations', state) })}</p>
+        <p className="field-hint">{t('Only administrators see this list and its e-mail addresses. Invitations and their notes are in {place}.', { place: settingsPlace('new-accounts', state) })}</p>
         {data.accounts.length > FILTER_FROM && (
           <div className="field">
             <label className="field-label" htmlFor={filterId}>
@@ -344,7 +344,7 @@ function DeletePanel({ account, client, onCancel, onDeleted }: { account: AdminA
       </p>
       <ul className="delete-list">
         {managed.length > 0 && (
-          <li>{t('The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.', { handles: managed.map((w) => `@${w.handle}`).join(', '), place: settingsPlace('invitations') })}</li>
+          <li>{t('The workspace on the server of {handles} is removed by the provisioner, or waits under “Workspaces to remove” in {place}.', { handles: managed.map((w) => `@${w.handle}`).join(', '), place: settingsPlace('new-accounts') })}</li>
         )}
         {ownComputer.length > 0 && <li>{t('The workspace on their own computer of {handles} is disconnected; its files stay on that computer.', { handles: ownComputer.map((w) => `@${w.handle}`).join(', ') })}</li>}
         {preview.sharedTiles > 0 && <li>{t('{n} tile shared with others goes for them too.|{n} tiles shared with others go for them too.', { n: preview.sharedTiles })}</li>}

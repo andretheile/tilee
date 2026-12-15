@@ -55,11 +55,11 @@ async function adminHub(browser: Browser, env: Record<string, string> = {}, opti
   }
 }
 
-async function openInvitations(page: Page): Promise<ReturnType<Page['getByRole']>> {
+async function openNewAccounts(page: Page): Promise<ReturnType<Page['getByRole']>> {
   await page.goto('/');
-  await openSetting(page, 'Invitations');
-  const dialog = page.getByRole('dialog', { name: 'Invitations' });
-  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'Invitations' })).toHaveAttribute('aria-current', 'page');
+  await openSetting(page, 'New accounts');
+  const dialog = page.getByRole('dialog', { name: 'New accounts' });
+  await expect(dialog.locator('nav.settings-nav').getByRole('link', { name: 'New accounts' })).toHaveAttribute('aria-current', 'page');
   return dialog;
 }
 
@@ -68,7 +68,7 @@ test('an administrator makes, copies and withdraws invitations, and follows the 
   const { hub, page, context } = admin;
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: hub.url });
-    const dialog = await openInvitations(page);
+    const dialog = await openNewAccounts(page);
     await expect(dialog.getByText("Make a link for someone you'd like to invite. Each link makes one account with its own workspace.")).toBeVisible();
     await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 0 invitations are waiting, 2 places are left');
     await expect(dialog.locator('.settings-value').first()).toHaveText('2 of 3 left');
@@ -162,7 +162,7 @@ test('the workspace of a deleted account that no provisioner removed waits under
     expect(gone.status()).toBe(202);
     await doraRunner.disconnect();
 
-    const dialog = await openInvitations(page);
+    const dialog = await openNewAccounts(page);
     const removals = dialog.getByTestId('workspace-removals');
     await expect(removals.getByRole('heading', { name: 'Workspaces to remove' })).toBeVisible();
     const entry = removals.locator('.inv[data-handle="dora"]');
@@ -220,10 +220,10 @@ test('a person who is not an administrator sees no tab and gets nothing from the
     const page = await context.newPage();
     await page.goto('/');
     await expect(await settingsEntry(page, 'Look')).toBeVisible();
-    await expect(await settingsEntry(page, 'Invitations')).toHaveCount(0);
+    await expect(await settingsEntry(page, 'New accounts')).toHaveCount(0);
     await openSetting(page, 'Look');
     await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'Look' })).toBeVisible();
-    await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'Invitations' })).toHaveCount(0);
+    await expect(page.locator('nav.settings-nav').getByRole('link', { name: 'New accounts' })).toHaveCount(0);
     expect(await (await page.request.get('/api/me')).json()).toMatchObject({ admin: false });
 
     const calls: [string, string][] = [
@@ -255,7 +255,7 @@ test('with every place taken, and with invitations switched off, the tab says so
   const full = await adminHub(browser, { MAX_WORKSPACES: '2' });
   try {
     full.hub.admin('invite', '--note', 'Made on the server');
-    const dialog = await openInvitations(full.page);
+    const dialog = await openNewAccounts(full.page);
     await expect(dialog.getByTestId('places-text')).toHaveText('1 person has a board, 1 invitation is waiting, 0 places are left');
     await expect(dialog.getByRole('button', { name: 'Make a link' })).toBeDisabled();
     await expect(dialog.getByTestId('invitations-full')).toContainText('All 2 places are taken.');
@@ -274,7 +274,7 @@ test('with every place taken, and with invitations switched off, the tab says so
     await hub.restart({ REGISTRATION: 'closed' });
     await signIn(context, hub, 'chief');
     const page = await context.newPage();
-    const dialog = await openInvitations(page);
+    const dialog = await openNewAccounts(page);
     await expect(dialog.getByTestId('invitations-closed')).toHaveText('Invitations are switched off on this server. People who have a board can still sign in.');
     await expect(dialog.getByRole('button', { name: 'Make a link' })).toHaveCount(0);
     // The open one stays listed and can be withdrawn; its link cannot be used meanwhile.
@@ -297,7 +297,7 @@ test('with every place taken, and with invitations switched off, the tab says so
   }
 });
 
-test('the Invitations entry on a phone, in the dark, with the keyboard only', async ({ browser }) => {
+test('the New accounts entry on a phone, in the dark, with the keyboard only', async ({ browser }) => {
   // A board that names atelier in automatic light or dark: dark on this dark system.
   const admin = await adminHub(browser, {}, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, colorScheme: 'dark' }, boardFiles(1));
   const { page } = admin;
@@ -306,12 +306,12 @@ test('the Invitations entry on a phone, in the dark, with the keyboard only', as
     // The account menu, with the keyboard.
     await page.getByRole('button', { name: 'Account: Chief Admin' }).focus();
     await page.keyboard.press('Enter');
-    // Down to Settings, which opens the window with the keyboard on its list; down the list to Invitations.
+    // Down to Settings, which opens the window with the keyboard on its list; down the list to New accounts.
     for (let i = 0; i < 10 && !(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Settings'))); i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    for (let i = 0; i < 30 && !(await page.evaluate(() => document.activeElement?.textContent === 'Invitations')); i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 30 && !(await page.evaluate(() => document.activeElement?.textContent === 'New accounts')); i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'Invitations' });
+    const dialog = page.getByRole('dialog', { name: 'New accounts' });
     await expect(dialog.getByTestId('places-text')).toBeVisible();
     for (let i = 0; i < 30 && !(await page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.placeholder?.startsWith('For example'))); i++) await page.keyboard.press('Tab');
     await page.keyboard.type('Cleo from the choir');

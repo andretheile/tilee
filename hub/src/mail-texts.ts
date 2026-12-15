@@ -352,7 +352,7 @@ export function passwordNotice(by: 'code' | 'link', removed: { passkeys: number;
 export const ADMIN_MAILS = {
   'workspace-failed': {
     subject: '{app}: the workspace of @{handle} could not be made',
-    lines: ['{jobCode}', '{jobMessage}', 'Try again in Settings, Invitations, or on the server with provision {handle}.'],
+    lines: ['{jobCode}', '{jobMessage}', 'Try again in Settings, New accounts, or on the server with provision {handle}.'],
   },
   'workspace-wake-failed': {
     subject: '{app}: the workspace of @{handle} could not be woken',
@@ -372,7 +372,7 @@ export const ADMIN_MAILS = {
     lines: [
       'The account @{handle} was deleted. The provisioner did not remove its workspace ({reason}), so it waits for you: its person was told that its files are removed within 7 days, by {until}.',
       'On the server: {command}',
-      'Then choose "Removed" under "Workspaces to remove" in Settings, Invitations.',
+      'Then choose "Removed" under "Workspaces to remove" in Settings, New accounts.',
     ],
   },
   test: {

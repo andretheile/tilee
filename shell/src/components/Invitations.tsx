@@ -1,4 +1,4 @@
-// Server mode, administrators only: the settings' Invitations tab. The places
+// Server mode, administrators only: the settings' entry New accounts, under Admin. The places
 // of the server as a bar and one sentence, a new invitation with a note only the administrators see,
 // the link of the invitation just made (shown here once: the hub keeps only a hash of it), the
 // workspaces of deleted accounts that wait to be removed on the server, with their command and

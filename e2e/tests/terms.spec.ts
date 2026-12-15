@@ -306,8 +306,8 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         await boss.goto('/');
         await expect(noticeOf(await openNotices(boss), 'admin-terms').locator('.notice-title')).toHaveText(/^\d+ (person has|people have) not accepted the terms of use$/);
         await boss.keyboard.press('Escape');
-        await openSetting(boss, 'Invitations');
-        const list = boss.getByRole('dialog', { name: 'Invitations' }).getByTestId('terms-missing');
+        await openSetting(boss, 'New accounts');
+        const list = boss.getByRole('dialog', { name: 'New accounts' }).getByTestId('terms-missing');
         await expect(list.getByRole('heading', { name: 'Terms of use' })).toBeVisible();
         await expect(list.getByText(`@${olga}`)).toBeVisible();
         await expect(list.getByText('@boss')).toHaveCount(0);
