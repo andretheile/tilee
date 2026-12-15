@@ -25,7 +25,7 @@ interface Choice {
 }
 
 /** View or edit, for one part of the audience. */
-function AccessSelect({ value, label, disabled, onChange }: { value: ShareAccess; label: string; disabled: boolean; onChange: (access: ShareAccess) => void }) {
+export function AccessSelect({ value, label, disabled, onChange }: { value: ShareAccess; label: string; disabled: boolean; onChange: (access: ShareAccess) => void }) {
   return (
     <select
       className="input share-access"

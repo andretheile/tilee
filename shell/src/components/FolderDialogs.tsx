@@ -9,7 +9,7 @@ import { checkFolderName } from '../folders.ts';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons.tsx';
 
 /** A modal dialog that is open while it is mounted, and gives the focus back to what had it. */
-function useModal(onClose: () => void) {
+export function useModal(onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -40,7 +40,7 @@ function useModal(onClose: () => void) {
   return props;
 }
 
-function Head({ id, title, lead, onClose }: { id: string; title: string; lead?: string; onClose: () => void }) {
+export function Head({ id, title, lead, onClose }: { id: string; title: string; lead?: string; onClose: () => void }) {
   return (
     <header className="dialog-head">
       <div>
@@ -55,7 +55,7 @@ function Head({ id, title, lead, onClose }: { id: string; title: string; lead?: 
 }
 
 /** A folder's name in a field: 1 to 60 characters, said under the field when it is none. */
-function NameField({ value, onChange, label, optional = false }: { value: string; onChange: (value: string) => void; label: string; optional?: boolean }) {
+export function NameField({ value, onChange, label, optional = false }: { value: string; onChange: (value: string) => void; label: string; optional?: boolean }) {
   const hint = useId();
   return (
     <label className="field">

@@ -22,6 +22,7 @@ import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
 import { tileNameOutside } from '../tile-names.ts';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
+import { SharedFolderDialog } from './FolderShare.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
 import { TermsDialog } from './Terms.tsx';
@@ -55,7 +56,11 @@ interface Entry {
 }
 
 /** A dialog the panel opens: it stays when the panel closes. */
-type PanelDialog = { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string } | { kind: 'update'; widget: string; title: string } | { kind: 'terms' };
+type PanelDialog =
+  | { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string }
+  | { kind: 'update'; widget: string; title: string }
+  | { kind: 'terms' }
+  | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
 /** What the words and buttons of the entries need. */
 interface Context {
@@ -267,6 +272,15 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? board.widgets[notice.ref]?.manifest.title ?? notice.tile.widget }),
         sentence: null,
         action: { label: t('Show'), run: () => goTo('/shared', `article.tile[data-widget="${CSS.escape(notice.ref)}"]`) },
+      };
+    case 'shares':
+      return {
+        title: t('{name} shared {n} tiles with you', { name: notice.owner.name, n: notice.tiles.length }),
+        sentence: joinAnd(notice.tiles.map((tile) => `“${tile.title}”`)),
+        action: {
+          label: t('Put them into a folder'),
+          run: () => ctx.openDialog({ kind: 'shared-folder', owner: notice.owner.name, tiles: notice.tiles, name: notice.folder ?? t('From {name}', { name: notice.owner.name }) }),
+        },
       };
     case 'list':
       return {
@@ -553,6 +567,9 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'shared-folder' && (
+        <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
+      )}
     </div>
   );
 }

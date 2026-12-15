@@ -19,6 +19,7 @@ import { publicLinkUrl, type HubContext, type ServerParts } from './context.ts';
 import { megabytes, writeData } from './data-write.ts';
 import { apiError, baseParam, readBody } from './http.ts';
 import {
+  audienceViewers,
   changeAudience,
   dataBody,
   notifySharedNotices,
@@ -48,6 +49,8 @@ import {
 } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** The most tiles one call shares: more than a folder holds. */
+const SHARE_MANY_MAX = 100;
 
 const listNameSchema = z.object({
   name: z
@@ -72,6 +75,16 @@ const audienceSchema = z.object({
   page: z.boolean({ error: 'page must be true or false' }).optional(),
   // The owner's switch that lets the tile know its people; left out, it stays as it is.
   people: z.boolean({ error: 'people must be true or false' }).optional(),
+});
+
+/** Several tiles shared at once: their names, and the lists and everyone on the server they get. */
+const manySchema = z.object({
+  widgets: z
+    .array(z.string().regex(WIDGET_NAME_PATTERN, { error: 'widget names are lowercase letters, digits and hyphens, at most 40 characters' }), { error: 'widgets must be an array of names' })
+    .min(1, { error: 'name at least one widget' })
+    .max(SHARE_MANY_MAX, { error: `at most ${SHARE_MANY_MAX} widgets at once` }),
+  lists: audienceSchema.shape.lists,
+  instance: audienceSchema.shape.instance,
 });
 
 /**
@@ -277,6 +290,34 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     // The people of the tile hear that it knows them now, or no longer.
     if (body.people !== undefined) notifyPeople(ctx, owner, name, namedPeople(ctx, owner, name));
     return c.json(audienceBody(owner, name, sharing.audience(owner, name)));
+  });
+
+  // Several of the owner's tiles at once (a folder's Share): each gets the lists and everyone on the
+  // server named here besides what it has, all at the same moment. The checks of one tile's share apply
+  // to each; one refused refuses all, naming it. Nothing about the tiles being together is kept.
+  app.post('/api/shares', limit, async (c) => {
+    const body = await readBody(c, manySchema);
+    if (body instanceof Response) return body;
+    const owner = c.get('user');
+    const widgets = [...new Set(body.widgets)];
+    if (body.lists.length === 0 && !body.instance) return apiError(c, 400, 'nobody', 'name a list or everyone on the server');
+    for (const name of widgets) {
+      if (!(await isPublished(owner, name))) return notPublished(c, name);
+      if (await isSite(owner, name)) return sitePageOnly(c);
+      if (body.instance && server.people.switched(owner, name) !== null) {
+        return apiError(c, 409, 'people_named_only', `"${name}" knows its people, so it is shared with people by name only: share it with a list`);
+      }
+    }
+    const before = widgets.flatMap((name) => audienceViewers(ctx, owner, name));
+    const result = sharing.shareMany(owner, widgets, body.lists, body.instance);
+    if (!result.ok) return unknownList(c);
+    settlePeople(ctx, owner);
+    notifySharedNotices(ctx, [...before, ...widgets.flatMap((name) => audienceViewers(ctx, owner, name))]);
+    notifyShares(ctx, owner);
+    pageChanged(ctx, owner);
+    const shared: SharesResponse['widgets'] = {};
+    for (const name of widgets) shared[name] = audienceBody(owner, name, sharing.audience(owner, name));
+    return c.json({ widgets: shared } satisfies SharesResponse);
   });
 
   app.post('/api/shares/:widget/public-link', async (c) => {

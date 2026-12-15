@@ -3803,6 +3803,8 @@ export type NoticeFacts =
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
   // New.
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
+  /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
+  | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
   | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */

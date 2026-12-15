@@ -4,7 +4,9 @@
 // from before folders under Problems. Then the commands of a tile's menu and of the folder's head,
 // by mouse and by keyboard (a new folder, into one, out of one, the cover tile, rename, dissolve),
 // what bin/board check reads of a folder the page made, the problem mark on a cover, and a tile's name
-// with its folder's in the notices and in Today.
+// with its folder's in the notices and in Today. And a folder's Share: the owner's own tiles shared in
+// one go, the receiver's one notice and their own folder, a tile put in later asked about once; in
+// German at a phone's width.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,6 +15,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { AgentState, PinnedEntry } from '../support/fake-runner.ts';
 import { chooseInMenu, noticeOf, openNotices, tileMenuEntry } from '../support/menu.ts';
+import { G } from '../support/german.ts';
 import { TEMPLATE_WORKSPACE as TEMPLATE } from '../support/hub.ts';
 import { sideways } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
@@ -613,4 +616,111 @@ test("\"Arrange\" in a tile's menu arranges the page the tile is on: the board, 
   await (await tileMenuEntry(tileOf(page, 'echo'), 'Arrange')).click();
   await expect(page.locator('main[data-arranging]')).toHaveCount(1);
   await expect(page).toHaveURL(/\/$/);
+});
+
+// --- sharing a folder, step 1: its own tiles shared in one go; the folder itself is never shared ---------
+
+/** Bob shares his Linker with everyone; Alice has Echo, Version and Bob's Linker in her folder "Family", Weather beside it, and a list "Family" with Bob on it. */
+async function familyWorld(world: World, prefix: string, aliceOptions: { viewport?: { width: number; height: number }; lang?: 'de' } = {}) {
+  const bob = await world.user(`${prefix}-bob-`, { name: 'Bob Example' });
+  await bob.runner.connect();
+  await bob.page.goto('/');
+  const bobOrigin = new URL(bob.page.url()).origin;
+  expect((await bob.page.request.fetch('/api/shares/linker', { method: 'PUT', headers: { origin: bobOrigin }, data: { lists: [], instance: 'view' } })).status()).toBe(200);
+  const linker = `@${bob.handle}/linker`;
+  const alice = await world.user(`${prefix}-alice-`, {
+    name: 'Alice Example',
+    viewport: aliceOptions.viewport,
+    touch: aliceOptions.viewport !== undefined && aliceOptions.viewport.width < 600,
+    files: () => {
+      const files = boardFiles(1);
+      const board = JSON.parse(files['board.json']!) as { pinned: PinnedEntry[] };
+      board.pinned = [
+        { folder: 'family', groupTitle: 'Family', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'echo', x: 0, y: 0, w: 4, h: 2 }, { widget: 'version', x: 4, y: 0, w: 4, h: 2 }, { widget: linker, x: 8, y: 0, w: 4, h: 2 }] },
+        { widget: 'weather', x: 4, y: 0, w: 4, h: 2 },
+      ];
+      return { ...files, 'board.json': JSON.stringify(board) };
+    },
+  });
+  await alice.runner.connect();
+  await alice.page.goto('/');
+  const origin = new URL(alice.page.url()).origin;
+  const call = async (method: string, url: string, data?: unknown) => {
+    const res = await alice.page.request.fetch(url, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
+    return { status: res.status(), body: JSON.parse((await res.text()) || 'null') };
+  };
+  if (aliceOptions.lang) expect((await call('PUT', '/api/me', { language: aliceOptions.lang })).status).toBe(200);
+  const list = (await call('POST', '/api/lists', { name: 'Family' })).body.id as string;
+  expect((await call('PUT', `/api/lists/${list}/members/${bob.handle}`)).status).toBe(200);
+  return { alice, bob, call, list };
+}
+
+test('a folder’s Share: one choice shares each of the owner’s own tiles in it, says first which not and why; the receiver has one notice that makes a folder of their own; a tile put in later is asked about once', async ({ world }) => {
+  const { alice, bob, call, list } = await familyWorld(world, 'fsh');
+  const page = alice.page;
+  await page.goto('/folder/family');
+  await chooseInMenu(page, 'Share', { exact: true });
+  const dialog = page.getByTestId('folder-share');
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Share the tiles of “Family”');
+  await expect(dialog.getByTestId('folder-share-own').locator('li')).toHaveText(['Echo', 'Version']);
+  await expect(dialog.getByTestId('folder-share-left').locator('li')).toHaveText(['Linker Bob Example shares this one themself.']);
+  await expect(dialog).toContainText('there is no unsharing a folder as a whole');
+  const button = dialog.getByRole('button', { name: 'Share 2 tiles' });
+  await expect(button).toBeDisabled();
+  await dialog.locator('.share-row[data-list="Family"]').getByRole('checkbox').check();
+  await button.click();
+  await expect(dialog.getByRole('status')).toHaveText('2 tiles are shared with them now.');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const shares = (await call('GET', '/api/shares')).body.widgets;
+  expect(Object.keys(shares).sort()).toEqual(['echo', 'version']);
+  expect(shares.echo.lists).toEqual([{ id: list, name: 'Family', access: 'view' }]);
+
+  // Bob: one notice for both, which makes a folder of his own, named as Alice's to start with.
+  await bob.page.goto('/');
+  const panel = await openNotices(bob.page);
+  await expect(noticeOf(panel, 'share')).toHaveCount(0);
+  const notice = noticeOf(panel, 'shares');
+  await expect(notice).toContainText('Alice Example shared 2 tiles with you');
+  await notice.getByRole('button', { name: 'Put them into a folder' }).click();
+  const made = bob.page.getByTestId('shared-folder');
+  await expect(made.getByLabel('Name of the folder')).toHaveValue('Family');
+  await made.getByRole('button', { name: 'Make the folder' }).click();
+  const pinned = await sentLayout(bob.runner, (p) => Boolean(folderIn(p, 'family')));
+  expect(folderIn(pinned, 'family')!.subTiles!.map((t) => t.widget).sort()).toEqual([`@${alice.handle}/echo`, `@${alice.handle}/version`]);
+
+  // Weather put into the folder later: asked once, and shared alike on the yes.
+  await page.goto('/');
+  const menu = await tileMenu(page, 'weather', 'Weather');
+  await menu.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
+  const ask = page.getByTestId('share-like-folder');
+  await expect(ask.getByRole('heading', { level: 2 })).toHaveText('Share “Weather” with the same people as the rest of “Family”?');
+  await expect(ask).toContainText('That is Family.');
+  await ask.getByRole('button', { name: 'Share it' }).click();
+  await expect(ask).toHaveCount(0);
+  expect((await call('GET', '/api/shares')).body.widgets.weather.lists).toEqual([{ id: list, name: 'Family', access: 'view' }]);
+  // Out and in again: it is shared alike already, so nothing is asked.
+  await page.goto('/folder/family');
+  await expect(tileOf(page, 'weather')).toBeVisible();
+  const inside = await tileMenu(page, 'weather', 'Weather');
+  await inside.getByRole('menuitem', { name: 'Take out of Family' }).click();
+  await page.goto('/');
+  const again = await tileMenu(page, 'weather', 'Weather');
+  await again.getByRole('menuitem', { name: 'Put into folder…' }).click();
+  await page.getByTestId('put-into-folder').locator('.folder-choice[data-folder="family"]').click();
+  await openDialogs(page, 0);
+});
+
+test('a folder’s Share in German at a phone’s width: the dialog fits, and shares', async ({ world }) => {
+  const { alice } = await familyWorld(world, 'fshde', { viewport: { width: 390, height: 844 }, lang: 'de' });
+  const page = alice.page;
+  await page.goto('/folder/family');
+  await chooseInMenu(page, G('Share'), { exact: true });
+  const dialog = page.getByTestId('folder-share');
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(G('Share the tiles of “{folder}”', { folder: 'Family' }));
+  await expect(dialog.getByTestId('folder-share-left')).toContainText(G('{name} shares this one themself.', { name: 'Bob Example' }));
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.locator('.share-row[data-list="Family"]').getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: G('Share {n} tile|Share {n} tiles', { n: 2 }) }).click();
+  await expect(dialog.getByRole('status')).toHaveText(G('{n} tile is shared with them now.|{n} tiles are shared with them now.', { n: 2 }));
 });

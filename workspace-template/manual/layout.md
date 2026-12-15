@@ -16,5 +16,6 @@ An entry of `pinned` is a tile or a folder: tiles that belong together, such as 
 - To remove a widget in a folder, take its entry out of the folder's `subTiles` (and out of `page.pinned` and the Now zone). A folder left without tiles goes from `pinned` too; to remove a folder, put each of its tiles into `pinned` at a free spot, unless the user wants them gone too.
 - `page.pinned`, the user's public page, has no folders: there every widget is a tile of its own, and when the page follows the board, a folder's tiles stand where the folder is.
 - A tile in a folder has the folder's chat.
+- A folder is never shared, only tiles are, each with its own audience, and sharing is the user's, on the board page: the folder's "Share" there shares each of their own tiles in it with the same people in one go. A tile you put into a folder is not shared by that; the page asks the user when they put one in.
 - Only what is shown runs: while the user has a folder open, the rest of the board is not loaded. A widget must not count on running while it is not shown: keep its state in its data.
 - `bin/board check` reports what the hub would refuse or ignore in a folder, and explains the shape from before folders (a tile with `subTiles`); `bin/board widgets` names each tile's folder.

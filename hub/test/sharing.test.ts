@@ -419,6 +419,54 @@ describe('audiences', () => {
     expect((await api('GET', '/api/workspace/shares', { as: 'alice' })).status).toBe(403);
   });
 
+  it('of several tiles are given in one go: each gets the lists besides what it has, and the receiver gets one notice naming the owner’s folder', async () => {
+    const folderBoard = boardFiles({
+      'board.json': JSON.stringify({
+        version: 1,
+        title: 'Snapshot board',
+        pinned: [{ folder: 'family', groupTitle: 'Family', x: 0, y: 0, w: 3, h: 3, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }, { widget: 'notes', x: 0, y: 3, w: 4, h: 3 }] }],
+      }),
+    });
+    await upload('alice', 'published', folderBoard);
+    const family = await createList('alice', 'Family');
+    const friends = await createList('alice', 'Friends');
+    await addMember('alice', family, 'bob');
+    // Notes is shared with Friends already: that stays.
+    await share('alice', 'notes', [friends]);
+    const many = (body: unknown) => api<SharesResponse>('POST', '/api/shares', { as: 'alice', body });
+    expect((await many({ widgets: ['todo', 'notes'], lists: [], instance: false })).body).toMatchObject({ error: { code: 'nobody' } });
+    expect((await many({ widgets: ['todo', 'ghost'], lists: [{ id: family, access: 'view' }], instance: false })).body).toMatchObject({ error: { code: 'not_published' } });
+    expect((await many({ widgets: ['todo'], lists: [{ id: 'nope', access: 'view' }], instance: false })).status).toBe(404);
+    // Refused: nothing changed.
+    expect((await api<SharesResponse>('GET', '/api/shares', { as: 'alice' })).body.widgets.todo).toBeUndefined();
+
+    const res = await many({ widgets: ['todo', 'notes'], lists: [{ id: family, access: 'edit' }], instance: false });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.widgets.todo!.lists).toEqual([{ id: family, name: 'Family', access: 'edit' }]);
+    expect(res.body.widgets.notes!.lists).toHaveLength(2);
+    expect(res.body.widgets.notes!.lists).toEqual(expect.arrayContaining([
+      { id: friends, name: 'Friends', access: 'view' },
+      { id: family, name: 'Family', access: 'edit' },
+    ]));
+    // Bob hears of both in one entry, with Alice's folder's name.
+    const notices = (await api<{ notices: { kind: string }[] }>('GET', '/api/notices', { as: 'bob' })).body.notices.filter((n) => n.kind.startsWith('share'));
+    expect(notices).toEqual([
+      expect.objectContaining({
+        kind: 'shares',
+        owner: { id: 'alice', name: 'Alice Example' },
+        tiles: expect.arrayContaining([
+          { ref: '@alice/todo', widget: 'todo', title: 'Todo' },
+          { ref: '@alice/notes', widget: 'notes', title: 'Notes' },
+        ]),
+        folder: 'Family',
+      }),
+    ]);
+    // Put on another list that has Notes too, Bob hears nothing new of Notes: it reached him already.
+    await addMember('alice', friends, 'bob');
+    const after = (await api<{ notices: { kind: string }[] }>('GET', '/api/notices', { as: 'bob' })).body.notices.map((n) => n.kind).filter((k) => k.startsWith('share'));
+    expect(after).toEqual(['shares']);
+  });
+
   it('lose a deleted list', async () => {
     const family = await createList('alice', 'Family');
     await addMember('alice', family, 'bob');

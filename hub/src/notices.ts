@@ -37,6 +37,8 @@ import type { SharedTarget } from './shares.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
 import {
   AGENT_NAMES,
+  folderName,
+  folderOf,
   NOTICE_GROUPS,
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
@@ -489,10 +491,35 @@ export class NoticeStore {
     for (const row of everyone) way(row.owner_id, row.widget, row.shared_at !== null && row.shared_at > createdAt ? row.shared_at : null);
     const recent = [...ways.values()].filter((w): w is { owner: string; widget: string; at: string } => w.at !== null && w.at >= since);
     recent.sort((a, b) => b.at.localeCompare(a.at));
+    // Tiles that came in one go from one person (shared at the same moment, as a folder's Share does,
+    // or all at once when the account was put on a list) are one entry.
+    const goes = new Map<string, { owner: string; at: string; tiles: { target: SharedTarget; widget: string }[] }>();
     for (const share of recent.slice(0, PER_KIND)) {
       const target = await this.#sources.sharedTile(ctx, account, share.owner, share.widget);
       if (!target) continue;
-      add('new', `share:${share.owner}/${share.widget}`, share.at, { kind: 'share', ref: target.ref, owner: target.owner, tile: { widget: share.widget, title: target.manifest.title } });
+      const key = `${share.owner}:${share.at}`;
+      const go = goes.get(key) ?? { owner: share.owner, at: share.at, tiles: [] };
+      go.tiles.push({ target, widget: share.widget });
+      goes.set(key, go);
+    }
+    for (const [key, go] of goes) {
+      const [first] = go.tiles;
+      if (!first) continue;
+      if (go.tiles.length === 1) {
+        add('new', `share:${go.owner}/${first.widget}`, go.at, { kind: 'share', ref: first.target.ref, owner: first.target.owner, tile: { widget: first.widget, title: first.target.manifest.title } });
+        continue;
+      }
+      // The owner's folder that holds them all, by its name, as the start of the receiver's own.
+      const published = (await ctx.server?.snapshots.get(go.owner, 'published'))?.snapshot;
+      const folders = new Set(go.tiles.map((tile) => (published ? folderOf(published.board.pinned, tile.widget) : null)));
+      const [folder] = folders;
+      const name = folders.size === 1 && folder && published ? folderName(folder, (widget) => published.widgets[widget]?.manifest.title) : null;
+      add('new', `shares:${key}`, go.at, {
+        kind: 'shares',
+        owner: first.target.owner,
+        tiles: go.tiles.map((tile) => ({ ref: tile.target.ref, widget: tile.widget, title: tile.target.manifest.title })),
+        folder: name,
+      });
     }
   }
 

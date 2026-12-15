@@ -38,12 +38,13 @@ import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place
 import { SettingsWindow } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
+import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
 import { useSharing } from './ShareDialog.tsx';
 import { Tile, TileLine, tileWrong } from './Tile.tsx';
 import type { TileMenuEntry } from './PushAddress.tsx';
 import { DissolveFolderDialog, PutIntoFolderDialog, RenameFolderDialog } from './FolderDialogs.tsx';
 import { TileSheet } from './TileSheet.tsx';
-import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
+import { AlertIcon, ArrangeIcon, BackIcon, BoardMark, CloseIcon, EyeIcon, FolderIcon, FrameIcon, ImageIcon, LeaveIcon, PencilIcon, RemoveIcon, ShareIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 
 interface BoardProps {
@@ -318,7 +319,12 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // The folders' commands: in a tile's menu and the folder's head, wherever the board's arrangement
   // can be saved (the owner's draft, its workspace reachable), on a phone too, where nothing is dragged.
   const canPlace = server && !published && !arrangingPage && online;
-  const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve'; key: string } | null>(null);
+  const [folderAsk, setFolderAsk] = useState<{ kind: 'put'; widget: string } | { kind: 'rename' | 'dissolve' | 'share'; key: string } | { kind: 'share-like'; widget: string; key: string } | null>(null);
+  /** A tile of the person's put into a folder whose other tiles are shared alike: asked once whether it is shared so too. */
+  const askShareLike = (widget: string, key: string) => {
+    const folder = folderByKey(layout, key);
+    if (server && folder && folderAudience(folder, widget, board, state.shares)) setFolderAsk({ kind: 'share-like', widget, key });
+  };
   /** A command's new arrangement, saved as arranging saves it, and said; nothing when it does not apply. */
   const place = (next: PinnedEntry[] | null, said: string) => {
     if (!next) return;
@@ -330,6 +336,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
     const target = folderByKey(layout, key);
     if (!target) return;
     place(moveIntoFolder(layout, widget, key), t('{title} is in the folder “{folder}”.', { title: titleOf(widget), folder: folderName(target, titleOf) }));
+    askShareLike(widget, key);
   };
   const newFolder = (widget: string, name: string) => {
     const taken = new Set([...Object.keys(board.widgets), ...layout.filter(isFolder).map((f) => f.folder)]);
@@ -426,6 +433,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 { key: 'dissolve-folder', label: t('Dissolve folder'), icon: <RemoveIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'dissolve', key: openedFolder.folder }) },
               ]
             : []),
+          // Its own tiles shared with the same people in one go; the folder itself is not shared.
+          ...(openedFolder && server && !published ? [{ key: 'share-folder', label: t('Share'), icon: <ShareIcon size={14} />, onSelect: () => setFolderAsk({ kind: 'share', key: openedFolder.folder }) }] : []),
           ...arrangeEntries.map(({ run, ...entry }) => ({ ...entry, onSelect: run })),
           ...(server && !published && board.hasUnpublishedChanges ? [{ key: 'published', label: t('View published'), icon: <EyeIcon size={14} />, onSelect: () => client.setView('published') }] : []),
         ]}
@@ -457,6 +466,7 @@ export function Board({ board, tokens, client, state }: BoardProps) {
                 addToFolder(layout, openedFolder.folder, name, size ?? board.widgets[name]?.manifest.size ?? DEFAULT_SIZE),
                 t('{title} is in the folder “{folder}”.', { title: tileTitle, folder: openedName ?? '' }),
               );
+              askShareLike(name, openedFolder.folder);
             } else {
               arrange(
                 withWidget(board, layout, name, size),
@@ -596,6 +606,19 @@ export function Board({ board, tokens, client, state }: BoardProps) {
             setFolderAsk(null);
             place(dissolved(layout, folderAsk.key), t('The folder “{folder}” is dissolved; its tiles are on the board.', { folder: name }));
           }}
+          onClose={() => setFolderAsk(null)}
+        />
+      )}
+      {folderAsk?.kind === 'share' && folderByKey(layout, folderAsk.key) && (
+        <FolderShareDialog folder={folderByKey(layout, folderAsk.key)!} name={folderName(folderByKey(layout, folderAsk.key)!, titleOf)} board={board} state={state} client={client} onClose={() => setFolderAsk(null)} />
+      )}
+      {folderAsk?.kind === 'share-like' && folderByKey(layout, folderAsk.key) && (
+        <ShareLikeFolderDialog
+          widget={folderAsk.widget}
+          title={titleOf(folderAsk.widget)}
+          folder={folderName(folderByKey(layout, folderAsk.key)!, titleOf)}
+          audience={folderAudience(folderByKey(layout, folderAsk.key)!, folderAsk.widget, board, state.shares) ?? { lists: [], instance: false }}
+          client={client}
           onClose={() => setFolderAsk(null)}
         />
       )}

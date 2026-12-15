@@ -12774,6 +12774,24 @@ summary.code-file-name {
   color: var(--board-fg);
 }
 
+/* A folder's Share: the people, then which tiles it shares and which it leaves, with why. */
+.dialog.folder-dialog.folder-share-dialog {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.folder-share-tiles {
+  display: grid;
+  gap: 6px;
+}
+
+.folder-share-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-m);
+}
+
 .folder-choices {
   display: flex;
   flex-direction: column;

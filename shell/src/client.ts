@@ -125,6 +125,7 @@ import {
   type ShareLogEntry,
   type SharedResponse,
   type SharesResponse,
+  type ShareAccess,
   type StaySignedIn,
   type ThemeFile,
   type TriggerOutcome,
@@ -2393,8 +2394,13 @@ export class BoardClient implements DataSource {
 
   /** Whether a widget is in the published snapshot, which is what can be shared. */
   async isPublished(name: string): Promise<boolean> {
+    return (await this.publishedNames()).has(name);
+  }
+
+  /** The names of the widgets in the published board: what can be shared. */
+  async publishedNames(): Promise<Set<string>> {
     const board = await this.#call<BoardResponse>('GET', '/api/board?view=published');
-    return Object.hasOwn(board.widgets, name);
+    return new Set(Object.keys(board.widgets));
   }
 
   /** The audience of one of the user's widgets, from the last known state. */
@@ -2412,6 +2418,12 @@ export class BoardClient implements DataSource {
   async setAudience(name: string, update: AudienceUpdate): Promise<void> {
     const audience = await this.#call<Audience>('PUT', `/api/shares/${encodeURIComponent(name)}`, update);
     this.#setAudience(name, audience);
+  }
+
+  /** Shares several of one's own tiles with the same lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
+  async shareTiles(names: string[], lists: { id: string; access: ShareAccess }[], instance: false | ShareAccess): Promise<void> {
+    const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, lists, instance });
+    for (const [name, audience] of Object.entries(widgets)) this.#setAudience(name, audience);
   }
 
   async createPublicLink(name: string): Promise<string> {
