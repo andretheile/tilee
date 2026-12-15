@@ -1,5 +1,5 @@
 import { MarkNotice } from './People.tsx';
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   boardOrderForPage,
   compactLayout,
@@ -515,8 +515,9 @@ export function Board({ board, tokens, client, state }: BoardProps) {
           />
         ) : (
           <>
-            {!arrangingPage && (
-              <NowZone
+            {/* Today: on the board itself, never while arranging nor in the published view. */}
+            {!arranging && !published && (
+              <TodayPart
                 entries={now}
                 board={board}
                 state={state}
@@ -680,7 +681,7 @@ interface ZoneProps<T> {
   onHub?: boolean;
 }
 
-/** Who put an entry into Now, when it was not the user. */
+/** Who put an entry into Today, when it was not the user. */
 function byLabel(by: Exclude<NowBy, 'user'>): string {
   switch (by) {
     case 'assistant':
@@ -694,18 +695,49 @@ function byLabel(by: Exclude<NowBy, 'user'>): string {
   }
 }
 
-/** Of the tiles' own lines, Now shows this many before "Show {n} more". */
-const NOW_TILE_LINES_SHOWN = 3;
+/** Today's columns of lines on a desk by the window's width; a phone (useNarrow) has one. */
+const TODAY_FOUR = '(min-width: 1100px)';
+const TODAY_THREE = '(min-width: 840px)';
+/** How many lines Today shows at rest on a phone, one under the other. */
+const TODAY_PHONE_LINES = 3;
+
+function subscribeMedia(onChange: () => void): () => void {
+  const lists = [TODAY_FOUR, TODAY_THREE].map((query) => window.matchMedia(query));
+  for (const list of lists) list.addEventListener('change', onChange);
+  return () => {
+    for (const list of lists) list.removeEventListener('change', onChange);
+  };
+}
+
+/** How many lines Today shows at rest: one row of columns on a desk, three on a phone. */
+function useTodayRoom(): { columns: number; lines: number } {
+  const narrow = useNarrow();
+  const wide = useSyncExternalStore(subscribeMedia, () => (window.matchMedia(TODAY_FOUR).matches ? 4 : window.matchMedia(TODAY_THREE).matches ? 3 : 2));
+  return narrow ? { columns: 1, lines: TODAY_PHONE_LINES } : { columns: wide, lines: wide };
+}
+
+/** One line of Today: where it comes from and what it says, as shown. */
+interface TodayLine {
+  key: string;
+  widget: string;
+  text: string;
+  /** Who placed it, when it was placed by someone other than the person. */
+  by: string | null;
+  /** A placed entry, or a line the tile said itself. */
+  placed: boolean;
+}
 
 /**
- * Now: one line per entry, the tile's name and why it is there ("Countdown · Check the passports"),
- * and who put it there when it was not the person; after them the lines the tiles on the board say
- * (`board.setNow`; someone else's named with its owner) whose window is open, the soonest to end first, three of them and the rest after
- * "Show {n} more". A tile's line is plain text under the tile's name, never markup or a link.
- * A line opens the tile's sheet, over its folder for a tile in one; its dismiss shows on hover and
- * on focus, and always on a screen without hover.
+ * Today: the board's first row, a part that looks like a tile and is no tile (not in `pinned`, no
+ * menu, nothing to move). It holds the entries placed in Now first, then the lines the tiles on the
+ * board say (`board.setNow`; someone else's tile named with its owner) whose window is open, the
+ * soonest to end first. At rest one row of them, at most one per tile; "Show all ({n})" shows every
+ * line of every tile in place, "Show less" goes back. With nothing to say it is a low bar. A line is
+ * the tile's name small over its text, plain text, never markup or a link; a press opens the tile
+ * where it is, over its folder for a tile in one; its dismiss shows under the pointer or the
+ * keyboard's focus, and always on a screen without hover.
  */
-function NowZone({
+function TodayPart({
   entries,
   board,
   state,
@@ -719,62 +751,85 @@ function NowZone({
   onDismissLine: (widget: string, text: string) => void;
 }) {
   const [all, setAll] = useState(false);
+  const room = useTodayRoom();
+  const heading = useId();
   const said = board.nowLines.filter((line) => !line.dismissed && Object.hasOwn(board.widgets, line.widget));
   const deadlines = [
     ...entries.map((e) => (e.until ? Date.parse(e.until) : NaN)),
     ...said.flatMap((line) => [Date.parse(line.until), line.from ? Date.parse(line.from) : NaN]),
   ].filter(Number.isFinite);
   const now = useNowUntil(deadlines);
-  const visible = entries.filter((e) => !e.until || !(Date.parse(e.until) <= now));
+  const placed: TodayLine[] = entries
+    .filter((e) => !e.until || !(Date.parse(e.until) <= now))
+    .map((e, i) => ({ key: `placed:${e.widget}:${i}`, widget: e.widget, text: e.reason ?? '', by: e.by && e.by !== 'user' ? byLabel(e.by) : null, placed: true }));
   const open = said
     .filter((line) => (!line.from || Date.parse(line.from) <= now) && Date.parse(line.until) > now)
-    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
-  if (visible.length === 0 && open.length === 0) return null;
-  const shown = all ? open : open.slice(0, NOW_TILE_LINES_SHOWN);
-  // A tile in a folder is named with its folder: "Family · Shopping".
-  const titleOf = (name: string) => tileNameOutside(board, name, board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name);
+    .sort((a, b) => Date.parse(a.until) - Date.parse(b.until))
+    .map((line): TodayLine => ({ key: `said:${line.widget}:${line.text}`, widget: line.widget, text: line.text, by: null, placed: false }));
+  const every = [...placed, ...open];
+  // At rest, one line per tile of what the tiles say, as many as one row holds.
+  const first = open.filter((line, i) => open.findIndex((other) => other.widget === line.widget) === i);
+  const atRest = [...placed, ...first].slice(0, room.lines);
+  const more = every.length > atRest.length;
+  const shown = all && more ? every : atRest;
+
+  const nameOf = (widget: string) => {
+    const info = board.widgets[widget];
+    // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
+    const owner = info?.shared?.owner;
+    if (info && owner) return tileNameOutside(board, widget, t('{title} · shared by {name}', { title: info.manifest.title, name: owner.name }));
+    return tileNameOutside(board, widget, info?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === widget)?.manifest.title ?? widget);
+  };
 
   return (
-    <section className="zone zone-now" aria-label={t('Now')}>
-      <h2 className="zone-label">{t('Now')}</h2>
-      <ul className="now-lines">
-        {visible.map((entry, index) => {
-          const title = titleOf(entry.widget);
-          const by = entry.by && entry.by !== 'user' ? byLabel(entry.by) : null;
-          const why = [entry.reason, by].filter(Boolean).join(', ');
-          return (
-            <li key={`${entry.widget}#${index}`} className="now-line" data-now-line={entry.widget} data-by={entry.by}>
-              <button type="button" className="now-line-open" aria-label={why ? t('Open {title}: {reason}', { title, reason: why }) : t('Open {title}', { title })} onClick={() => openOnBoard(board.board.pinned, entry.widget)}>
-                <strong className="now-line-title">{title}</strong>
-                {entry.reason && <span className="now-reason-text">{entry.reason}</span>}
-                {by && <span className="now-by">{by}</span>}
-              </button>
-              <button type="button" className="now-line-dismiss" aria-label={t('Dismiss {title} from Now', { title })} title={t('Dismiss from Now')} onClick={() => onDismiss(entry.widget)}>
-                <CloseIcon size={12} />
-              </button>
-            </li>
-          );
-        })}
-        {shown.map((line) => {
-          // Someone else's tile is named with whose it is: "Birthdays · shared by Alex".
-          const owner = board.widgets[line.widget]?.shared?.owner;
-          const title = owner ? tileNameOutside(board, line.widget, t('{title} · shared by {name}', { title: board.widgets[line.widget]!.manifest.title, name: owner.name })) : titleOf(line.widget);
-          return (
-            <li key={`said:${line.widget}:${line.text}`} className="now-line" data-now-said={line.widget}>
-              <button type="button" className="now-line-open" aria-label={t('Open {title}: {reason}', { title, reason: line.text })} onClick={() => openOnBoard(board.board.pinned, line.widget)}>
-                <strong className="now-line-title">{title}</strong>
-                <span className="now-reason-text">{line.text}</span>
-              </button>
-              <button type="button" className="now-line-dismiss" aria-label={t('Dismiss this line of {title} from Now', { title })} title={t('Dismiss from Now')} onClick={() => onDismissLine(line.widget, line.text)}>
-                <CloseIcon size={12} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {shown.length < open.length && (
-        <button type="button" className="link-button now-more" onClick={() => setAll(true)}>
-          {t('Show {n} more', { n: open.length - shown.length })}
+    <section className="tile today" aria-labelledby={heading} data-empty={every.length === 0 ? '' : undefined}>
+      <div className="tile-bar today-bar">
+        <h2 id={heading} className="tile-title today-title">
+          {t('Today')}
+        </h2>
+        {every.length === 0 && <span className="today-quiet">{t('Nothing for today')}</span>}
+      </div>
+      {shown.length > 0 && (
+        <ul className="today-lines" style={{ '--today-columns': room.columns } as CSSProperties}>
+          {shown.map((line) => {
+            const name = nameOf(line.widget);
+            const why = [line.text, line.by].filter(Boolean).join(', ');
+            return (
+              <li key={line.key} className="today-line" {...(line.placed ? { 'data-now-line': line.widget } : { 'data-now-said': line.widget })}>
+                <button
+                  type="button"
+                  className="today-line-open"
+                  aria-label={why ? t('Open {title}: {reason}', { title: name, reason: why }) : t('Open {title}', { title: name })}
+                  onClick={() => openOnBoard(board.board.pinned, line.widget)}
+                >
+                  <span className="today-line-name">
+                    <span className="today-line-title">{name}</span>
+                    {line.by && (
+                      <>
+                        {' · '}
+                        <span className="today-line-by">{line.by}</span>
+                      </>
+                    )}
+                  </span>
+                  {line.text && <span className="today-line-text">{line.text}</span>}
+                </button>
+                <button
+                  type="button"
+                  className="today-line-dismiss"
+                  aria-label={line.placed ? t('Hide {title} from Today', { title: name }) : t('Hide this line of {title}', { title: name })}
+                  title={t('Hide')}
+                  onClick={() => (line.placed ? onDismiss(line.widget) : onDismissLine(line.widget, line.text))}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {more && (
+        <button type="button" className="link-button today-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
+          {all ? t('Show less') : t('Show all ({n})', { n: every.length })}
         </button>
       )}
     </section>

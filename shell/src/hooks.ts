@@ -216,7 +216,9 @@ export function relativeTime(iso: string, now: number): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return '';
   const seconds = Math.round((time - now) / 1000);
-  if (Math.abs(seconds) < 45) return seconds <= 5 ? t('just now') : t('in a moment');
+  // Less than a minute either way is "just now": a notice that has just arrived may carry a time a
+  // little ahead of the page's clock.
+  if (Math.abs(seconds) < 60) return t('just now');
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size) return formatRelative(Math.round(seconds / size), unit);
   }

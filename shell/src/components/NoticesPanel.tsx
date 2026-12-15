@@ -258,7 +258,8 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
     }
     case 'share':
       return {
-        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: tileTitle(board, notice.tile) }),
+        // The shared tile's own title: the viewer's folders say nothing of someone else's tile.
+        title: t('{name} shares “{title}” with you', { name: notice.owner.name, title: notice.tile.title ?? board.widgets[notice.ref]?.manifest.title ?? notice.tile.widget }),
         sentence: null,
         action: { label: t('Show'), run: () => goTo('/shared', `article.tile[data-widget="${CSS.escape(notice.ref)}"]`) },
       };

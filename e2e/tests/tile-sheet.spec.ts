@@ -1,5 +1,5 @@
 // A tile at rest is its cover, and its title opens it as a sheet over the board: by a click, by Enter
-// and Space, by its address and from its line in Now; Escape, the close button and the browser's Back
+// and Space, by its address and from its line in Today; Escape, the close button and the browser's Back
 // close it, and the focus goes back where it came from. The tile's marks decide what each view shows
 // (t-cover, t-detail); a tile without marks shows the same in both. On a phone the sheet is the whole
 // screen, with a back arrow, and the tile's page ends above the dock. With the chat open, the sheet
@@ -136,15 +136,15 @@ test('a tile without marks shows all of it in both views; its address opens the 
   await expect(sheet(page, 'Plain')).toHaveCount(0);
 });
 
-test("Now's line opens its tile, and its dismiss is reached by the keyboard", async ({ world, server }) => {
+test("a line in Today opens its tile, and its dismiss is reached by the keyboard", async ({ world, server }) => {
   const { page } = await board(world, 'sheetnow');
   expect(await apiCall(page, server, 'PUT', '/api/now', { entries: [{ widget: 'note', reason: 'Buy milk', until: new Date(Date.now() + 3_600_000).toISOString() }] })).toBe(200);
   const line = page.locator('[data-now-line="note"]');
   const open = line.getByRole('button', { name: 'Open Note: Buy milk', exact: true });
   await expect(open).toBeVisible();
-  await expect(line.locator('.now-reason-text')).toHaveText('Buy milk');
-  // One line: no frame in Now.
-  await expect(page.locator('section[aria-label="Now"] iframe')).toHaveCount(0);
+  await expect(line.locator('.today-line-text')).toHaveText('Buy milk');
+  // One line: no frame in Today.
+  await expect(page.locator('section.today iframe')).toHaveCount(0);
   await open.click();
   await expect(sheet(page)).toBeVisible();
   await page.keyboard.press('Escape');
@@ -152,7 +152,7 @@ test("Now's line opens its tile, and its dismiss is reached by the keyboard", as
   await expect(open).toBeFocused();
   // Tab from the line: the dismiss shows and takes the press.
   await page.keyboard.press('Tab');
-  const dismiss = line.getByRole('button', { name: 'Dismiss Note from Now' });
+  const dismiss = line.getByRole('button', { name: 'Hide Note from Today' });
   await expect(dismiss).toBeFocused();
   await expect(dismiss).toBeVisible();
   await page.keyboard.press('Enter');

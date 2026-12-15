@@ -1,4 +1,4 @@
-// A tile that says what its data tells it to in Now (board.setNow), and, with `raw`, also sends
+// A tile that says what its data tells it to in Today (board.setNow), and, with `raw`, also sends
 // board:now by hand with fields of its own choosing, as a hostile tile could, in its place.
 
 export const SAYER_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body>

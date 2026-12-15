@@ -539,7 +539,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                   <ClockIcon size={18} />
                 </span>
                 <p className="chat-empty-title">{t('No routines yet')}</p>
-                <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Now.')}</p>
+                <p>{t('For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.')}</p>
               </div>
             ) : (
               <ul className="routine-list" aria-label={t('Your routines')}>
@@ -964,12 +964,12 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
           name="prompt"
           rows={5}
           maxLength={PROMPT_MAX}
-          placeholder={t('Look at my calendar and the weather, and put what matters today into Now.')}
+          placeholder={t('Look at my calendar and the weather, and put what matters today into Today.')}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
         />
         <span className="field-hint">
-          {t('The assistant reads your data and may change it and the Now zone; it never changes your tiles.')}
+          {t('The assistant reads your data and may change it and what is in Today; it never changes your tiles.')}
           {prompt.length > PROMPT_MAX - 500 ? ` ${formatNumber(prompt.length)} / ${formatNumber(PROMPT_MAX)}` : ''}
         </span>
       </label>

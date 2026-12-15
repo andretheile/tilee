@@ -167,7 +167,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   no_refresh_script: () => t('This tile has no refresh script.'),
   refresh_timeout: () => t('The workspace did not answer in time.'),
   unknown_commit: () => t('This version is not in the history.'),
-  not_in_now: () => t('This tile is not in the Now zone.'),
+  not_in_now: () => t('This tile is not in Today.'),
   no_connect_script: () => t('This tile has no connect script now. Ask your agent to add one.'),
   connect_in_progress: () => t('A connection is already running; finish or cancel it first.'),
   connect_ended: () => t('This connection has ended. Start it again.'),

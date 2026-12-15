@@ -235,18 +235,18 @@ test('the builder’s commands use its own run’s token: a shared widget’s da
   await expect(theirs).toHaveText('hi from the assistant');
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   await expect(page.frameLocator('[data-zone="pinned"][data-widget="echo"] iframe').locator('#value')).toHaveText('hi from the assistant');
-  await expect(page.locator('section[aria-label="Now"] .now-by')).toHaveText(['by the builder']);
+  await expect(page.locator('section.today .today-line-by')).toHaveText(['by the builder']);
 });
 
-test('a Now entry set through the API appears with who set it, and is dismissed', async ({ world }) => {
+test('an entry put into Today through the API appears with who set it, and is dismissed', async ({ world }) => {
   const { runner, page } = await ready(world, 'now', async (run, r) => {
     const until = new Date(Date.now() + 3600_000).toISOString();
     const res = await r.asAgent(run, 'PUT', '/api/now', { entries: [{ widget: 'weather', reason: 'Rain from 15:00', until }] });
     expect(res.status).toBe(200);
     await end(r, run.run, 'I put the weather into Now until this afternoon.');
   });
-  const zone = page.locator('section[aria-label="Now"]');
-  await expect(zone).toHaveCount(0);
+  const zone = page.locator('section.today');
+  await expect(zone).toHaveAttribute('data-empty', '');
   // The workspace token, as a refresh script would: a script.
   const until = new Date(Date.now() + 3600_000).toISOString();
   const res = await fetch(`${runner.hubUrl}/api/now`, {
@@ -256,7 +256,7 @@ test('a Now entry set through the API appears with who set it, and is dismissed'
   });
   expect(res.status).toBe(200);
   await expect(zone.locator('[data-now-line="version"]')).toBeVisible();
-  await expect(zone.locator('.now-by')).toHaveText(['by a script']);
+  await expect(zone.locator('.today-line-by')).toHaveText(['by a script']);
 
   // The assistant, with its run token, replaces the list.
   const panel = await openChat(page);
@@ -265,18 +265,18 @@ test('a Now entry set through the API appears with who set it, and is dismissed'
   await panel.getByRole('button', { name: 'Close the chat' }).click();
   const line = zone.locator('[data-now-line="weather"]');
   await expect(line).toBeVisible();
-  await expect(zone.locator('.now-reason-text')).toHaveText(['Rain from 15:00']);
-  await expect(zone.locator('.now-by')).toHaveText(['by the assistant']);
+  await expect(zone.locator('.today-line-text')).toHaveText(['Rain from 15:00']);
+  await expect(zone.locator('.today-line-by')).toHaveText(['by the assistant']);
   await expect(zone.locator('[data-now-line="version"]')).toHaveCount(0);
 
   // Dismissed from its line; it stays gone.
   await line.hover();
-  await line.getByRole('button', { name: 'Dismiss Weather from Now' }).click();
-  await expect(zone).toHaveCount(0);
+  await line.getByRole('button', { name: 'Hide Weather from Today' }).click();
+  await expect(zone).toHaveAttribute('data-empty', '');
   expect((await (await page.request.get('/api/now')).json()).entries).toEqual([]);
   await page.reload();
   await expect(page.locator('[data-zone="pinned"][data-widget="weather"]')).toBeVisible();
-  await expect(page.locator('section[aria-label="Now"]')).toHaveCount(0);
+  await expect(page.locator('section.today')).toHaveText(/Nothing for today/);
 });
 
 test('a routine made in the panel runs now, and its answer appears in the assistant tab', async ({ world }) => {

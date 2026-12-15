@@ -128,10 +128,10 @@ export const helpDe: HelpWriter = (f) => {
         see: ['agent', 'tiles'],
       },
       now: {
-        title: 'Jetzt und Routinen',
+        title: 'Heute und Routinen',
         body: p(
-          `${b(t('Now'))} oben auf deinem Board zeigt Kacheln, die gerade wichtig sind, mit dem Grund und mit dem, der sie dorthin gelegt hat: der Assistent, der Builder, eine Routine oder ein Skript. Sie gehen von selbst, wenn ihre Zeit um ist; ${b(t('Dismiss from Now'))} nimmt eine früher weg.`,
-          `Darunter sagen deine Kacheln selbst, was gerade ansteht, ganz ohne Assistent: ein Geburtstag morgen, ein Ausweis, der verlängert werden muss. Jede Zeile steht unter dem Namen ihrer Kachel und öffnet sie. Drei sind gleich zu sehen, der Rest einen Druck entfernt. Eine Zeile, die du wegnimmst, bleibt weg, bis die Kachel etwas anderes zu sagen hat.`,
+          `${b(t('Today'))}, die erste Reihe deines Boards, sagt, worum es heute geht. Deine Kacheln sagen es selbst, ganz ohne Assistent: ein Geburtstag morgen, ein Ausweis, der verlängert werden muss. Jede Zeile steht unter dem Namen ihrer Kachel und öffnet sie. In Ruhe siehst du eine Reihe, eine Zeile je Kachel, und ein Druck darunter zeigt alle Zeilen. An einem Tag ohne etwas ist die Reihe eine flache Leiste.`,
+          `Du, der Assistent, eine Routine oder ein Skript können auch eine Zeile davor stellen, mit dem Grund; sie sagt, wer sie dorthin gestellt hat, wenn du es nicht warst. Jede Zeile geht von selbst, wenn ihre Zeit um ist; ${b(t('Hide'))} nimmt eine früher weg. Eine Zeile einer Kachel, die du ausblendest, bleibt weg, bis die Kachel etwas anderes zu sagen hat.`,
           `Eine Routine ist eine Aufgabe, die dein Assistent von selbst nach Zeitplan erledigt, etwa eine Zusammenfassung jeden Morgen. Ihre Antworten erscheinen in der Unterhaltung des Assistenten. Öffne ${b(at('routines'))} und drück ${b(t('Add a routine'))}: Gib ihr einen ${b(t('Title'))}, sag, ${b(t('When'))} sie läuft (${b(t('At a time of day'))} an den Tagen, die du wählst, oder ${b(t('Every few minutes'))}, höchstens alle 15 Minuten), und schreib, ${b(t('What the assistant does'))}. Eine Routine kann eine Kachel aktuell halten (${b(t('Keeps a tile current'))}), und mit ${b(t('Quiet'))} meldet sie sich nur, wenn es etwas zu sagen gibt.`,
           `Ein Schalter schaltet eine Routine aus; ${b(t('Run now'))} lässt sie sofort laufen, und ${b(t('Edit'))} ändert sie. Die Zeiten gelten in deiner Zeitzone, die du unter ${b(at('timezone'))} einstellst. Das Fenster zeigt, wie viele Läufe es am Tag geben darf.`,
           someChannel &&

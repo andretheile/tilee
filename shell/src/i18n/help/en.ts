@@ -126,10 +126,10 @@ export const helpEn: HelpWriter = (f) => {
         see: ['agent', 'tiles'],
       },
       now: {
-        title: 'Now and routines',
+        title: 'Today and routines',
         body: p(
-          `${b(t('Now'))} at the top of your board shows tiles that matter right now, with the reason and with who put them there: the assistant, the builder, a routine or a script. They leave by themselves when their time is over; ${b(t('Dismiss from Now'))} takes one away sooner.`,
-          `Below them your tiles say what is current themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. Three show at first; the rest are one press away. A line you dismiss stays away until the tile has something else to say.`,
+          `${b(t('Today'))}, the first row of your board, says what your day is about. Your tiles say it themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. At rest you see one row, one line per tile, and a press below shows every line. On a day with nothing, the row is a low bar.`,
+          `You, the assistant, a routine or a script can also put a line there in front, with the reason; it says who put it there when it was not you. Every line leaves by itself when its time is over; ${b(t('Hide'))} takes one away sooner. A tile’s line you hide stays away until the tile has something else to say.`,
           `A routine is a task your assistant does by itself on a schedule, such as a summary every morning. Its answers appear in the assistant’s conversation. Open ${b(at('routines'))} and press ${b(t('Add a routine'))}: give it a ${b(t('Title'))}, say ${b(t('When'))} it runs (${b(t('At a time of day'))} on the days you choose, or ${b(t('Every few minutes'))}, at most every 15 minutes), and write ${b(t('What the assistant does'))}. A routine can keep a tile current (${b(t('Keeps a tile current'))}), and with ${b(t('Quiet'))} it tells you something only when there is something to say.`,
           `A switch turns a routine off; ${b(t('Run now'))} runs it at once, and ${b(t('Edit'))} changes it. Times are in your time zone, which ${b(at('timezone'))} sets. The panel shows how many runs a day there may be.`,
           someChannel &&

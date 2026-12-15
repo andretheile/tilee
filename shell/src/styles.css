@@ -642,27 +642,6 @@ a {
   margin-top: calc(var(--board-gap) * 2);
 }
 
-.zone-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 2px 12px;
-  color: var(--board-muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-strong);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.zone-label::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--board-accent);
-  box-shadow: var(--halo-accent);
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -680,82 +659,94 @@ a {
 }
 
 /*
- * Now: a line per entry, the tile's name and why it is there; the line opens the tile. Its dismiss
- * shows on hover and on focus, and always where there is no hover.
+ * Today: the board's first row, a part in a tile's card (the classes tile, tile-bar and tile-title
+ * give it the tile's look in every style), as wide as the board. Its lines stand side by side in
+ * columns on a desk, one under the other on a phone: the tile's name small over its text. With
+ * nothing to say it is the bar alone. Its dismiss shows under the pointer and the keyboard's focus,
+ * and always where there is no hover.
  */
-.now-lines {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.tile.today {
+  height: auto;
+  margin-bottom: var(--board-gap);
 }
 
-.now-line {
-  position: relative;
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  min-width: 0;
-  border: 1px solid var(--tile-border);
-  border-radius: var(--radius-pill);
-  background: var(--tile-fill, var(--board-surface));
-  -webkit-backdrop-filter: var(--tile-backdrop, none);
-  backdrop-filter: var(--tile-backdrop, none);
-  box-shadow: var(--tile-shadow);
+.today-bar {
+  gap: 12px;
 }
 
-.now-line-open {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 32px;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  color: var(--board-fg);
-  font: inherit;
-  font-size: var(--fs-m);
-  text-align: left;
-  cursor: pointer;
-}
-
-.now-line-open:hover {
-  background: var(--hover);
-}
-
-.now-line-title {
+.tile-title.today-title {
   flex: none;
-  font-weight: var(--fw-strong);
+  margin: 0;
 }
 
-.now-reason-text {
+.today-quiet {
   min-width: 0;
   overflow: hidden;
   color: var(--board-muted);
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Who put the entry there, when it was not the person. */
-.now-by {
-  flex: none;
+.today-lines {
+  display: grid;
+  grid-template-columns: repeat(var(--today-columns, 1), minmax(0, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0 8px 10px;
+  list-style: none;
+}
+
+.today-line {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.today-line-open {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-line-open:hover {
+  background: var(--hover);
+}
+
+.today-line-name {
+  overflow: hidden;
   color: var(--board-muted);
   font-size: var(--fs-xs);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.now-line-dismiss {
+.today-line-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.today-line-dismiss {
   display: none;
   place-items: center;
   flex: none;
   width: 26px;
   height: 26px;
-  margin-right: 4px;
-  margin-left: -6px;
+  margin-top: 4px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -764,31 +755,32 @@ a {
   cursor: pointer;
 }
 
-.now-line-dismiss:hover {
+.today-line-dismiss:hover {
   background: var(--hover);
   color: var(--board-fg);
 }
 
-.now-line:hover .now-line-dismiss,
-.now-line:focus-within .now-line-dismiss {
+.today-line:hover .today-line-dismiss,
+.today-line:focus-within .today-line-dismiss {
   display: grid;
 }
 
-/* The tiles' lines past the first three. */
-.now-more {
-  margin-top: 8px;
+/* "Show all (n)": under the lines, where they start, as small as the names. */
+.link-button.today-more {
+  align-self: flex-start;
+  margin: -4px 0 12px 14px;
   font-size: var(--fs-s);
 }
 
 @media (hover: none) {
-  .now-line-dismiss {
+  .today-line-dismiss {
     display: grid;
     width: 44px;
     height: 44px;
     margin: 0;
   }
 
-  .now-line-open {
+  .today-line-open {
     min-height: 44px;
   }
 }
@@ -6000,12 +5992,6 @@ a.menu-item {
   border-radius: 22px;
 }
 
-:root[data-style='soft'] .zone-label::before {
-  width: 8px;
-  height: 8px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--board-accent) 16%, transparent);
-}
-
 /* neon: thin lines in the accent, a glow around every tile, a heads-up title bar. */
 :root[data-style='neon'] {
   --tile-border: color-mix(in srgb, var(--board-accent) 30%, var(--board-border));
@@ -6032,10 +6018,6 @@ a.menu-item {
 
 :root[data-style='neon'] .button-primary {
   box-shadow: 0 0 20px -4px color-mix(in srgb, var(--board-accent) 75%, transparent);
-}
-
-:root[data-style='neon'] .zone-label::before {
-  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--board-accent) 65%, transparent);
 }
 
 :root[data-style='neon'] :is(.dialog, .menu, .notices-panel, .chat-panel) {
@@ -6065,13 +6047,6 @@ a.menu-item {
 :root[data-style='paper'] .board-title {
   font-weight: var(--fw-strong);
   letter-spacing: -0.005em;
-}
-
-:root[data-style='paper'] .zone-label {
-  font-size: var(--fs-m);
-  font-variant: small-caps;
-  letter-spacing: 0.06em;
-  text-transform: lowercase;
 }
 
 /*
@@ -6198,7 +6173,7 @@ a.menu-item {
  * Text that sits on the page itself gets a plate while there is a background, with the same fill
  * and backdrop filter as the tiles, so the contrast the tokens keep on a tile holds there too.
  */
-:root[data-backdrop] :is(.topbar-heading, .zone-label, .conn, .ws-offline, .empty, .back-link) {
+:root[data-backdrop] :is(.topbar-heading, .conn, .ws-offline, .empty, .back-link) {
   background: var(--tile-fill, var(--board-surface));
   -webkit-backdrop-filter: var(--tile-backdrop, none);
   backdrop-filter: var(--tile-backdrop, none);
@@ -6219,13 +6194,6 @@ a.menu-item {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
-}
-
-:root[data-backdrop] .zone-label {
-  width: fit-content;
-  margin-left: -8px;
-  padding: 4px 12px 4px 10px;
-  border-radius: var(--radius-pill);
 }
 
 :root[data-backdrop] .conn {
@@ -7411,8 +7379,8 @@ a.menu-item {
     .account-button,
     .menu,
     .notices-panel,
-    .zone-label,
-    .now-lines,
+    .today-lines,
+    .today-more,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,

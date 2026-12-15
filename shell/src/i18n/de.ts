@@ -453,7 +453,10 @@ export const de = {
   'No pages listed yet': 'Noch keine Seiten aufgeführt',
 
   // --- The board: header, zones, empty board (Board) -----------------------------------------------
-  Now: 'Jetzt',
+  Today: 'Heute',
+  'Nothing for today': 'Heute steht nichts an',
+  'Show all ({n})': 'Alle zeigen ({n})',
+  'Show less': 'Weniger zeigen',
   Pinned: 'Angeheftet',
   'by the assistant': 'vom Assistenten',
   'by the builder': 'vom Builder',
@@ -497,9 +500,8 @@ export const de = {
   'Back to your draft': 'Zurück zu deinem Entwurf',
 
   // --- A tile (Tile) -------------------------------------------------------------------------------
-  'Dismiss from Now': 'Aus „Jetzt“ nehmen',
-  'Dismiss {title} from Now': '{title} aus „Jetzt“ nehmen',
-  'Dismiss this line of {title} from Now': 'Diese Zeile von {title} aus „Jetzt“ nehmen',
+  'Hide {title} from Today': '{title} aus „Heute“ ausblenden',
+  'Hide this line of {title}': 'Diese Zeile von {title} ausblenden',
   '{name}: cannot be shown': '{name}: kann nicht angezeigt werden',
   "This tile can't be shown": 'Diese Kachel kann nicht angezeigt werden',
   'There is no tile called "{name}" in the workspace.': 'Im Arbeitsbereich gibt es keine Kachel namens „{name}“.',
@@ -1011,14 +1013,14 @@ export const de = {
 
   // --- Chat: an empty conversation -----------------------------------------------------------------
   'Ask about your day': 'Frag nach deinem Tag',
-  'Such as “what is on my list today?” or “put the weather into Now until tonight”. The assistant reads and updates your data and the Now zone; it never changes your tiles, and suggests to the builder when something should.':
-    'Zum Beispiel „Was steht heute auf meiner Liste?“ oder „Zeig das Wetter bis heute Abend unter Jetzt“. Der Assistent liest und ändert deine Daten und den Bereich Jetzt. Deine Kacheln ändert er nie, und er schlägt dem Builder etwas vor, wenn sich dort etwas ändern sollte.',
+  'Such as “what is on my list today?” or “put the weather into Today until tonight”. The assistant reads and updates your data and what is in Today; it never changes your tiles, and suggests to the builder when something should.':
+    'Zum Beispiel „Was steht heute auf meiner Liste?“ oder „Zeig das Wetter bis heute Abend unter Heute“. Der Assistent liest und ändert deine Daten und was unter „Heute“ steht. Deine Kacheln ändert er nie, und er schlägt dem Builder etwas vor, wenn sich dort etwas ändern sollte.',
   'Ask the builder for something': 'Bitte den Builder um etwas',
   "Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.":
     'Zum Beispiel „Füg eine Kachel mit dem Wetter von morgen hinzu“ oder „Schieb die To-do-Liste nach oben“. Er arbeitet in deinem Arbeitsbereich, und das Board ändert sich, sobald er speichert.',
   // The same, for a board without a workspace.
-  'It answers about your data and your day, and can update your data and what is in Now, but never changes your tiles. It works in your workspace, with your own AI.':
-    'Er antwortet zu deinen Daten und deinem Tag und kann deine Daten und den Bereich Jetzt ändern, aber nie deine Kacheln. Er arbeitet in deinem Arbeitsbereich, mit deiner eigenen KI.',
+  'It answers about your data and your day, and can update your data and what is in Today, but never changes your tiles. It works in your workspace, with your own AI.':
+    'Er antwortet zu deinen Daten und deinem Tag und kann deine Daten und was unter „Heute“ steht ändern, aber nie deine Kacheln. Er arbeitet in deinem Arbeitsbereich, mit deiner eigenen KI.',
   'What the builder does': 'Was der Builder tut',
   'It builds and changes your tiles and how your board looks. It works in your workspace, with your own AI.':
     'Er baut und ändert deine Kacheln und wie dein Board aussieht. Er arbeitet in deinem Arbeitsbereich, mit deiner eigenen KI.',
@@ -2064,8 +2066,8 @@ export const de = {
     '{agent} hat den Chat von selbst übernommen, als der Agent, den du gewählt hattest, abgemeldet war. Fällige Routinen werden übersprungen, bis du den Agenten für sie wählst.',
   'Choose {agent}': '{agent} wählen',
   'No routines yet': 'Noch keine Routinen',
-  'For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Now.':
-    'Zum Beispiel: Jeden Werktag um 07:00 in meinen Kalender und aufs Wetter schauen und das Wichtige in „Jetzt“ stellen.',
+  'For example: every weekday at 07:00, look at my calendar and the weather, and put what matters into Today.':
+    'Zum Beispiel: Jeden Werktag um 07:00 in meinen Kalender und aufs Wetter schauen und das Wichtige unter „Heute“ stellen.',
   'Your routines': 'Deine Routinen',
   'Only tells you when there is something to say': 'Meldet sich nur, wenn es etwas zu sagen gibt',
   Quiet: 'Still',
@@ -2142,10 +2144,10 @@ export const de = {
   'Every day.': 'Jeden Tag.',
   'Only on the days you picked.': 'Nur an den Tagen, die du gewählt hast.',
   'Minutes between runs': 'Minuten zwischen den Läufen',
-  'Look at my calendar and the weather, and put what matters today into Now.':
-    'Schau in meinen Kalender und aufs Wetter und stell das, was heute wichtig ist, in „Jetzt“.',
-  'The assistant reads your data and may change it and the Now zone; it never changes your tiles.':
-    'Der Assistent liest deine Daten und darf sie und den Bereich „Jetzt“ ändern; deine Kacheln ändert er nie.',
+  'Look at my calendar and the weather, and put what matters today into Today.':
+    'Schau in meinen Kalender und aufs Wetter und stell das, was heute wichtig ist, unter „Heute“.',
+  'The assistant reads your data and may change it and what is in Today; it never changes your tiles.':
+    'Der Assistent liest deine Daten und darf sie und was unter „Heute“ steht ändern; deine Kacheln ändert er nie.',
   'Keeps a tile current': 'Hält eine Kachel aktuell',
   'No tile of its own': 'Keine eigene Kachel',
   '{title} (has a routine)': '{title} (hat eine Routine)',
@@ -2468,7 +2470,6 @@ export const de = {
 
   // --- Times ---------------------------------------------------------------------------------------
   'just now': 'gerade eben',
-  'in a moment': 'gleich',
 
   // --- Language ------------------------------------------------------------------------------------
   Language: 'Sprache',
@@ -2655,7 +2656,7 @@ export const de = {
   'This tile has no refresh script.': 'Diese Kachel hat kein Aktualisierungsskript.',
   'The workspace did not answer in time.': 'Der Arbeitsbereich hat nicht rechtzeitig geantwortet.',
   'This version is not in the history.': 'Diese Version ist nicht im Verlauf.',
-  'This tile is not in the Now zone.': 'Diese Kachel ist nicht im Bereich Jetzt.',
+  'This tile is not in Today.': 'Diese Kachel steht nicht unter „Heute“.',
   'A connection is already running; finish or cancel it first.': 'Es läuft schon eine Verbindung; schließ sie ab oder brich sie zuerst ab.',
   'The site gave a link that is not a safe https address; the connection has ended.':
     'Die Website hat einen Link gegeben, der keine sichere https-Adresse ist; die Verbindung ist beendet.',
