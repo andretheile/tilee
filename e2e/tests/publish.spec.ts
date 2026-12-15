@@ -5,6 +5,7 @@
 // alone afterwards, and the tile's menu saying who published it; a site published,
 // shown in its tile, published again changed, and the tile showing the new one; and the same in German.
 
+import type { Locator } from '@playwright/test';
 import { expect, pinned, test } from '../support/server.ts';
 import { openSetting, tileMenu } from '../support/menu.ts';
 import { G } from '../support/german.ts';
@@ -13,6 +14,20 @@ import { api } from '../support/page.ts';
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}body{background:var(--board-surface);color:var(--board-fg);font:14px var(--board-font)}</style></head>
 <body><p id="balance">–</p><script>board.onData((d) => { document.getElementById('balance').textContent = d ? String(d.balance) : '–'; });</script></body></html>`;
 const MANIFEST = JSON.stringify({ version: 1, title: 'Balance', size: { w: 4, h: 3 } });
+
+/**
+ * The line of a tile's menu that says who published it, the menu opened for it and closed again. The
+ * menu closes when the page scrolls or the tile is drawn anew, as it is when a publish arrives: it
+ * is opened until the line stands there.
+ */
+async function expectPublishedLine(tile: Locator, text: string): Promise<void> {
+  const page = tile.page();
+  await expect(async () => {
+    await tileMenu(tile);
+    await expect(page.getByTestId('tile-published')).toHaveText(text, { timeout: 1500 });
+  }).toPass({ timeout: 20_000 });
+  await page.keyboard.press('Escape');
+}
 
 /** What a project's pipeline sends: the two files, the data, its own word for the state. */
 function publishWidget(origin: string, token: string, body: Record<string, unknown>): Promise<Response> {
@@ -69,9 +84,7 @@ test('a source made in Settings publishes a widget and its data; the board and t
   // On the board, with its data, placed the first time.
   const tile = page.locator(pinned('balance'));
   await expect(tile.frameLocator('iframe').locator('#balance')).toHaveText('1234');
-  await tile.getByRole('button', { name: 'More for Balance' }).click();
-  await expect(page.getByTestId('tile-published')).toHaveText('Published by budget-repo, abc1234');
-  await page.keyboard.press('Escape');
+  await expectPublishedLine(tile, 'Published by budget-repo, abc1234');
 
   // Its data alone, as a push address takes it.
   const data = await fetch(`${server.url}/api/publish/widgets/balance/data`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ balance: 99 }) });
@@ -109,9 +122,7 @@ test('a source publishes a site: its tile shows it, the next publish replaces it
   // Published again, changed: the tile shows the new one without a reload.
   expect((await send(siteBody('build-18', 'two'))).status).toBe(200);
   await expect(tile.frameLocator('iframe').locator('#v')).toHaveText('two');
-  await tile.getByRole('button', { name: 'More for Budget simulator' }).click();
-  await expect(page.getByTestId('tile-published')).toHaveText('Published by budget-repo, build-18');
-  await page.keyboard.press('Escape');
+  await expectPublishedLine(tile, 'Published by budget-repo, build-18');
 
   // A body cut short changes nothing.
   const whole = siteBody('build-19', 'three');
@@ -124,12 +135,8 @@ test('a source publishes a site: its tile shows it, the next publish replaces it
   expect((await api(page, server.url, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  // The page is at rest first: the menu closes when the page moves under it.
-  await expect(tile.frameLocator('iframe').locator('#v')).toHaveText('two');
   await expect(tile.getByRole('button', { name: G('More for {title}', { title: 'Budget simulator' }) })).toBeAttached();
-  await tileMenu(tile);
-  await expect(page.getByTestId('tile-published')).toHaveText(G('Published by {source}, {version}', { source: 'budget-repo', version: 'build-18' }));
-  await page.keyboard.press('Escape');
+  await expectPublishedLine(tile, G('Published by {source}, {version}', { source: 'budget-repo', version: 'build-18' }));
   await page.getByRole('button', { name: /Ada Example/ }).click();
   await openSetting(page, G('Publishing'));
   const dialog = page.locator('dialog.settings-dialog');
