@@ -23,20 +23,30 @@
 # 0 itself.)
 #
 # "In place of" means: everything the workspace made in its database (all that is in the schema
-# public: tables with their rows, views, sequences, functions, types and the rest; and its large
-# objects) is removed first, all of it or, when something cannot be removed, nothing; then the
-# dump's is made again. Afterwards the database holds what the dump holds and nothing of what was
-# there before. What the workspace's own set-up made stays as it is: the roles and their rights,
-# the extensions, the schema board with its guard. Before anything is removed, the database as it
-# is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you.
+# public: tables with their rows, views, sequences, functions, types and the rest; every project's
+# schema with all that is in it; and its large objects) is removed first, all of it or, when
+# something cannot be removed, nothing; then the dump's is made again. Afterwards the database holds
+# what the dump holds and nothing of what was there before. What the workspace's own set-up made
+# stays as it is: the roles and their rights, the extensions, the schema board with its guard. A
+# project's schema is made by the set-up too (runner/exec/board-db schema), each one that was there
+# and each one the dump holds, empty, before the dump is put back, and put right again afterwards:
+# it belongs to board_rw, board_ro uses it and reads its tables and sequences, no other role holds
+# anything on it, whatever the dump says. Not in a dump, and so not put back: a project's
+# environment, which its runner builds again, and its sign-in. Before anything is removed, the
+# database as it is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you.
 #
 # The dump is put back as the role backup, which acts as the workspace's own role board_rw, never as
 # db, the server's own role: a dump is the workspace's own content, and whatever is in it (a function
 # behind a check, an index on an expression, a default, a generated column, a trigger) runs while it
 # is put back, so it must run with no more rights than the workspace has anyway. Only the schema
-# public and the large objects are taken from the dump, also from a dump of the whole database,
-# without its owners and rights (--no-owner --no-privileges): the rights come
-# from the workspace's own set-up, as for anything it makes.
+# public, the projects' schemas (the schemas of the dump that belong to board_rw) and the large
+# objects are taken from the dump, also from a dump of the whole database, without its owners and
+# rights (--no-owner, and of the dump's rights only those on its functions): the rights come from
+# the workspace's own set-up, as for anything it makes. A function of the workspace that the dump
+# opens to the tiles' queries (board_ro, or everyone) is opened to board_ro again, as the builder
+# opened it (GRANT EXECUTE ... TO board_ro); every other right on a function is taken back, and the
+# guard checks each grant as it checks the builder's. A dump that holds no project's schema (one taken before backups held them)
+# puts back the schema public and the large objects, and the projects' schemas are left empty.
 #
 # What does not come back is said object by object, with the database's own message, and the script
 # then exits with 1; everything else of the dump is back all the same. Needs the workspace running
@@ -124,45 +134,109 @@ who="$(as_backup -c "select session_user || ' ' || current_user" 2>&1)" \
 [[ "$who" == "backup board_rw" ]] \
   || die "the database of $handle is not ready for this: the role backup is \"$who\", not backup acting as board_rw (scripts/add-workspace $handle --recreate sets it up)"
 
-# The dump's table of contents: the schema public, and the large objects (which belong to no
+# The projects' schemas the database has now, as board-db names them (those of board_rw).
+schemas_now="$(in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db schemas </dev/null 2>"$work/err")" \
+  || die "the projects' schemas of $handle could not be read: $(head -c 300 "$work/err" | terminal_safe)"
+now_projects=()
+while IFS= read -r name; do
+  if [[ -n "$name" ]]; then now_projects+=("$name"); fi
+done <<<"$schemas_now"
+
+# The dump's table of contents: the schema public, the projects' schemas (each schema of the dump
+# that belongs to board_rw, under a project's name), and the large objects (which belong to no
 # schema). Everything else (the schemas themselves, the schema board and its guard, the event
 # trigger, the extensions, the rights) is left out.
 in_container pg_restore --list <"$dump" >"$work/all" 2>"$work/err" \
   || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
-in_container pg_restore --list --schema=public --no-owner --no-privileges <"$dump" >"$work/public" 2>"$work/err" \
+dump_projects=()
+while IFS= read -r name; do
+  if [[ -n "$name" ]]; then dump_projects+=("$name"); fi
+done < <(awk 'NF == 7 && $4 == "SCHEMA" && $5 == "-" && $7 == "board_rw" { print $6 }' "$work/all" \
+  | grep -E '^[a-z][a-z0-9_]{0,31}$' | grep -vE '^(pg_.*|public|board|information_schema)$' | sort -u || true)
+restore_schemas=(--schema=public)
+for name in ${dump_projects[@]+"${dump_projects[@]}"}; do restore_schemas+=("--schema=$name"); done
+in_container pg_restore --list "${restore_schemas[@]}" --no-owner --no-privileges <"$dump" >"$work/public" 2>"$work/err" \
   || die "pg_restore cannot read $dump: $(head -c 300 "$work/err" | terminal_safe)"
-awk 'NR == FNR { if ($0 !~ /^;/ && $0 != "") keep[$0] = 1; next }
+# The rights on the functions of those schemas come along (the entries "ACL <schema> FUNCTION" and
+# "ACL <schema> AGGREGATE"), so that what the dump opened to the tiles' queries can be opened again
+# below; nothing else of the dump's rights.
+acl_schemas="$(IFS='|'; echo "public${dump_projects[*]+|${dump_projects[*]}}")"
+awk -v acl="^[0-9]+; 0 0 ACL ($acl_schemas) (FUNCTION|AGGREGATE) " 'NR == FNR { if ($0 !~ /^;/ && $0 != "") keep[$0] = 1; next }
      /^;/ || $0 == "" { next }
-     ($0 in keep) || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
+     ($0 in keep) || $0 ~ acl || /^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA|BLOBS) - / || /^[0-9]+; [0-9]+ [0-9]+ COMMENT - LARGE OBJECT [0-9]+ / { print }' \
   "$work/public" "$work/all" >"$work/list"
 total="$(grep -c . "$work/list" || true)"
-[[ "$total" -gt 0 ]] || die "$dump holds nothing of a workspace (no schema public, no large objects); nothing was replaced"
+[[ "$total" -gt 0 ]] || die "$dump holds nothing of a workspace (no schema public, no project's schema, no large objects); nothing was replaced"
+# Every project's schema that is there now or in the dump is made again by the set-up.
+made_projects=()
+while IFS= read -r name; do
+  if [[ -n "$name" ]]; then made_projects+=("$name"); fi
+done < <(printf '%s\n' ${now_projects[@]+"${now_projects[@]}"} ${dump_projects[@]+"${dump_projects[@]}"} | sort -u)
 
 # What it puts back, and what it removes.
-kind() { grep -cE "^[0-9]+; [0-9]+ [0-9]+ $1 public " "$work/list" || true; }
+kind() { grep -cE "^[0-9]+; [0-9]+ [0-9]+ $1 $2 " "$work/list" || true; }
+dump_counts() {
+  echo "$(kind TABLE "$1") tables, $(($(kind VIEW "$1") + $(kind 'MATERIALIZED VIEW' "$1"))) views, $(kind SEQUENCE "$1") sequences, $(($(kind FUNCTION "$1") + $(kind PROCEDURE "$1") + $(kind AGGREGATE "$1"))) functions, $(($(kind TYPE "$1") + $(kind DOMAIN "$1"))) types"
+}
 lobs="$(grep -cE '^[0-9]+; [0-9]+ [0-9]+ (BLOB|BLOB METADATA) - ' "$work/list" || true)"
 created="$(sed -n 's/^; Archive created at //p' "$work/all" | head -n 1)"
-from_dump="$(kind TABLE) tables, $(($(kind VIEW) + $(kind 'MATERIALIZED VIEW'))) views, $(kind SEQUENCE) sequences, $(($(kind FUNCTION) + $(kind PROCEDURE) + $(kind AGGREGATE))) functions, $(($(kind TYPE) + $(kind DOMAIN))) types"
-if [[ "$lobs" -gt 0 ]]; then from_dump="$from_dump and large objects"; fi
-now="$(as_backup <<'SQL' 2>&1
-SELECT (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind IN ('r', 'p', 'f'))
-  || ' tables, '
-  || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind IN ('v', 'm')) || ' views, '
-  || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relowner = r.oid AND c.relkind = 'S') || ' sequences, '
-  || (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = r.oid) || ' functions, '
-  || (SELECT count(*) FROM pg_type t WHERE t.typnamespace = 'public'::regnamespace AND t.typowner = r.oid AND t.typtype IN ('c', 'd', 'e', 'r')
-        AND (t.typrelid = 0 OR (SELECT c.relkind FROM pg_class c WHERE c.oid = t.typrelid) = 'c')) || ' types, '
-  || (SELECT count(*) FROM pg_largeobject_metadata l WHERE l.lomowner = r.oid) || ' large objects; '
+from_dump="public: $(dump_counts public)"
+for name in ${dump_projects[@]+"${dump_projects[@]}"}; do from_dump="$from_dump; project $name: $(dump_counts "$name")"; done
+if [[ "$lobs" -gt 0 ]]; then from_dump="$from_dump; and large objects"; fi
+now="$(as_backup -v schemas="$(IFS=,; echo "public${now_projects[*]+,${now_projects[*]}}")" <<'SQL' 2>&1
+SELECT string_agg(
+    CASE WHEN n.nspname = 'public' THEN 'public' ELSE 'project ' || n.nspname END || ': '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind IN ('r', 'p', 'f')) || ' tables, '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind IN ('v', 'm')) || ' views, '
+    || (SELECT count(*) FROM pg_class c WHERE c.relnamespace = n.oid AND c.relowner = r.oid AND c.relkind = 'S') || ' sequences, '
+    || (SELECT count(*) FROM pg_proc p WHERE p.pronamespace = n.oid AND p.proowner = r.oid) || ' functions, '
+    || (SELECT count(*) FROM pg_type t WHERE t.typnamespace = n.oid AND t.typowner = r.oid AND t.typtype IN ('c', 'd', 'e', 'r')
+          AND (t.typrelid = 0 OR (SELECT c.relkind FROM pg_class c WHERE c.oid = t.typrelid) = 'c')) || ' types',
+    '; ' ORDER BY n.nspname <> 'public', n.nspname)
+  || '; ' || (SELECT count(*) FROM pg_largeobject_metadata l WHERE l.lomowner = (SELECT r2.oid FROM pg_roles r2 WHERE r2.rolname = 'board_rw')) || ' large objects; '
   || pg_size_pretty(pg_database_size('board')) || ' in all'
-FROM pg_roles r WHERE r.rolname = 'board_rw';
+FROM pg_roles r, pg_namespace n
+WHERE r.rolname = 'board_rw' AND n.nspname = ANY (string_to_array(:'schemas', ','));
 SQL
 )" || die "the database of $handle could not be read: $(printf '%s' "$now" | head -c 300 | terminal_safe)"
 others="$(as_backup -c "select count(*) || coalesce(' (' || string_agg(distinct usename, ', ') || ')', '') from pg_stat_activity where datname = 'board' and backend_type = 'client backend' and pid <> pg_backend_pid()" 2>&1)" || others="?"
 
+# Where the database as it is goes before anything is removed (named here, so that the listing can say it).
+removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
+before="$removed_dir/$DB_VOLUME-$(date -u +%Y-%m-%dT%H%M%SZ)-before-restore.dump"
+# A project that has tables now and of which the dump holds nothing (a dump taken before backups
+# held the projects' schemas, or before the project was added): said plainly, project by project.
+lacking=()
+for name in ${now_projects[@]+"${now_projects[@]}"}; do
+  case " ${dump_projects[*]+${dump_projects[*]}} " in *" $name "*) continue ;; esac
+  lacking+=("$name")
+done
+lost=""
+if [[ ${#lacking[@]} -gt 0 ]]; then
+  lost="$(as_backup -v schemas="$(IFS=,; echo "${lacking[*]}")" <<'SQL' 2>&1
+-- The tables of each project the dump lacks.
+SELECT n.nspname || ' ' || count(c.oid)
+FROM pg_namespace n LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relkind IN ('r', 'p', 'f')
+WHERE n.nspname = ANY (string_to_array(:'schemas', ','))
+GROUP BY n.nspname ORDER BY n.nspname;
+SQL
+)" || die "the database of $handle could not be read: $(printf '%s' "$lost" | head -c 300 | terminal_safe)"
+fi
+
 echo "This puts $dump${created:+ (dumped $created)} into the database of the workspace $handle ($CONTAINER), in place of what is there:"
 echo "  removed:  $now"
-echo "  put back: $from_dump, $total entries of the dump in all"
+echo "  put back: $from_dump; $total entries of the dump in all"
 echo "  kept:     the roles and their rights, the extensions, the schema board and its guard"
+if [[ ${#made_projects[@]} -gt 0 ]]; then
+  echo "  made again by the set-up, with its owner and rights: the schema of each project ($(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g'))"
+fi
+echo "  not in a dump: a project's environment (its runner builds it again) and its sign-in"
+echo "  functions: those the dump opens to the tiles' queries are opened to them again, nothing else of the dump's rights"
+while read -r name tables; do
+  if [[ -n "$name" && "${tables:-0}" != 0 ]]; then
+    echo "The dump holds nothing of project $name: its $tables tables are removed and not put back; the dump taken before the restore, $before, holds them."
+  fi
+done <<<"$lost"
 echo "  open sessions in the database besides this one: $others; they are not ended, and the removal waits up to 30 s for what they hold"
 if [[ "$yes" != 1 ]]; then
   [[ -t 0 ]] || die "this asks for confirmation; without a terminal, add --yes"
@@ -171,10 +245,8 @@ if [[ "$yes" != 1 ]]; then
 fi
 
 # The database as it is, before anything is removed.
-removed_dir="${BOARD_REMOVED_DIR:-$HOME/board-removed}"
 mkdir -p -m 700 "$removed_dir"
 chmod 700 "$removed_dir" || die "cannot make $removed_dir readable only by you"
-before="$removed_dir/$DB_VOLUME-$(date -u +%Y-%m-%dT%H%M%SZ)-before-restore.dump"
 if ! dump_database >"$before" 2>"$work/err"; then
   rm -f "$before"
   die "the database as it is could not be dumped, so nothing was replaced: $(head -c 300 "$work/err" | terminal_safe)"
@@ -182,19 +254,25 @@ fi
 chmod 600 "$before"
 echo "Dumped the database as it was to $before"
 
-# Everything of the workspace's in the schema public, and its large objects: removed in one
-# transaction, so that either all of it goes or, when something cannot, nothing. What belongs to an
-# extension is left to the extension.
-if ! as_backup --single-transaction --file=- >"$work/out" 2>"$work/err" <<'SQL'; then
+# Everything of the workspace's: each project's schema with all that is in it (board_rw's own, so
+# backup may drop it; the set-up makes it again below), everything in the schema public and its
+# large objects: removed in one transaction, so that either all of it goes or, when something
+# cannot, nothing. What belongs to an extension is left to the extension.
+if ! as_backup --single-transaction --file=- -v schemas="$(IFS=,; echo "${now_projects[*]+${now_projects[*]}}")" >"$work/out" 2>"$work/err" <<'SQL'; then
 SET search_path = pg_catalog, pg_temp;
 SET lock_timeout = '30s';
+SELECT set_config('board_restore.schemas', :'schemas', true);
 DO $$
 DECLARE
   me oid := (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'board_rw');
   ns oid := 'public'::regnamespace;
+  s text;
   o record;
   left_over text;
 BEGIN
+  FOREACH s IN ARRAY string_to_array(current_setting('board_restore.schemas'), ',') LOOP
+    EXECUTE format('DROP SCHEMA %I CASCADE', s);
+  END LOOP;
   FOR o IN SELECT c.oid, c.relkind FROM pg_class c
            WHERE c.relnamespace = ns AND c.relowner = me
              AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
@@ -263,6 +341,24 @@ SQL
   die "what is in the database could not be removed, so nothing was (and nothing was put back): $(grep -v '^$' "$work/err" | head -n 5 | terminal_safe)"
 fi
 echo "Removed what was in the database"
+
+# Each project's schema, made by the set-up as for a new project, as db: owned by board_rw, read by
+# board_ro, also what is put back into it. Called again after the dump is put back, it puts the
+# rights right whatever the dump did.
+project_schemas() {
+  local name failed=()
+  for name in ${made_projects[@]+"${made_projects[@]}"}; do
+    in_container /usr/bin/python3 -I /opt/board/runner/exec/board-db schema "$name" </dev/null >/dev/null 2>"$work/err" \
+      || failed+=("$name: $(head -c 200 "$work/err" | terminal_safe)")
+  done
+  if [[ ${#failed[@]} -gt 0 ]]; then printf '  %s\n' "${failed[@]}"; return 1; fi
+}
+if [[ ${#made_projects[@]} -gt 0 ]]; then
+  failed="$(project_schemas)" \
+    || die "the projects' schemas could not be made, so the dump was not put back; the database is now empty, and $before holds what was in it:
+$failed"
+  echo "Made the projects' schemas: $(IFS=,; echo "${made_projects[*]}" | sed 's/,/, /g')"
+fi
 
 # The bound of --max-bytes, made hard where PostgreSQL can bound it itself: the temporary files of every
 # session of backup in this database are limited to what --max-bytes leaves beside the database as
@@ -357,7 +453,7 @@ watch_restore </dev/null >"$work/why" 2>/dev/null &
 watcher=$!
 set +e
 docker exec -i --user db -e PGAPPNAME=board-restore "$CONTAINER" \
-  sh -c 'echo $$ >"$2" && exec pg_restore --username=backup --dbname=board --no-owner --no-privileges --verbose --use-list="$1"' sh "$list_in" "$pid_in" \
+  sh -c 'echo $$ >"$2" && exec pg_restore --username=backup --dbname=board --no-owner --verbose --use-list="$1"' sh "$list_in" "$pid_in" \
   <"$dump" >"$work/out" 2>"$work/restore"
 status=$?
 if unlimit_temp >/dev/null 2>&1; then temp_limited=0; fi
@@ -373,6 +469,49 @@ if [[ -s "$work/why" ]]; then
   if end_restore; then echo "ended $(head -n 1 "$work/why")" >"$work/stopped"; else echo "not-ended $(head -n 1 "$work/why")" >"$work/stopped"; fi
 fi
 set -e
+# The projects' schemas put right again, however the putting back ended: owner and rights as the
+# set-up gives them, whatever the dump did meanwhile.
+rights=ok
+if [[ ${#made_projects[@]} -gt 0 ]] && ! failed="$(project_schemas)"; then
+  rights=failed
+  echo "The rights of the projects' schemas could not be put right (runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
+  printf '%s\n' "$failed" >&2
+fi
+# The functions of the workspace in the schemas put back: what the dump opened to board_ro (or to
+# everyone) is open to board_ro, and nothing else is open to anyone, in one transaction, as backup
+# acting as board_rw, their owner, so that the guard checks it as a builder's grant. Each function
+# is named by the database itself (its oid as regprocedure), never by a name from the dump.
+opened="$(as_backup --single-transaction --file=- -v schemas="$(IFS=,; echo "public${made_projects[*]+,${made_projects[*]}}")" <<'SQL' 2>"$work/err"
+SET search_path = pg_catalog, pg_temp;
+SET lock_timeout = '30s';
+SELECT set_config('board_restore.schemas', :'schemas', true) IS NULL;
+CREATE TEMPORARY TABLE board_restore_functions ON COMMIT DROP AS
+  SELECT p.oid, has_function_privilege('board_ro', p.oid, 'EXECUTE') AS open
+  FROM pg_proc p
+  WHERE p.proowner = (SELECT r.oid FROM pg_roles r WHERE r.rolname = 'board_rw')
+    AND p.pronamespace IN (SELECT n.oid FROM pg_namespace n WHERE n.nspname = ANY (string_to_array(current_setting('board_restore.schemas'), ',')))
+    AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e');
+DO $$
+DECLARE
+  f record;
+BEGIN
+  FOR f IN SELECT t.oid::regprocedure AS sig, t.open FROM board_restore_functions t ORDER BY t.oid LOOP
+    EXECUTE format('REVOKE ALL ON ROUTINE %s FROM PUBLIC, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4', f.sig);
+    IF f.open THEN
+      EXECUTE format('GRANT EXECUTE ON ROUTINE %s TO board_ro', f.sig);
+    END IF;
+  END LOOP;
+END
+$$;
+SELECT 'opened ' || count(*) FILTER (WHERE open) || ' of ' || count(*) FROM board_restore_functions;
+SQL
+)" || {
+  rights=failed
+  echo "The rights on the workspace's functions could not be set as the dump had them; a tile whose query calls one may fail until the builder opens it again (GRANT EXECUTE ON FUNCTION ... TO board_ro):" >&2
+  grep -v '^$' "$work/err" | head -n 5 | terminal_safe >&2
+}
+opened="$(printf '%s\n' "$opened" | sed -n 's/^opened \([0-9][0-9]*\) of [0-9][0-9]*$/\1/p' | tail -n 1)"
+if [[ -n "$opened" ]]; then echo "Opened again to the tiles' queries, as the dump had them: ${opened} function(s)"; fi
 if [[ -s "$work/stopped" ]]; then
   read -r outcome kind bytes <"$work/stopped"
   case "$kind" in
@@ -415,4 +554,5 @@ if [[ "$status" != 0 || -s "$work/report" ]]; then
   echo "Everything else of the dump is back. What was in the database before is in $before." >&2
   exit 1
 fi
+[[ "$rights" == ok ]] || die "Put back all $total entries of the dump, but the rights of the projects' schemas or of the functions are not as they should be (said above). What was in the database before is in $before."
 echo "Put back all $total entries of the dump, as backup acting as board_rw. What was in the database before is in $before."

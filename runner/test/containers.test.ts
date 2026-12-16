@@ -3802,6 +3802,17 @@ truncate seen;
       expect(psqlResult(c, 'work', "create function sd() returns int language sql security definer as 'select 1'").out, c).toMatch(/SECURITY DEFINER/);
       // Everything is board_rw's, and board_ro reads it without a restart.
       expect(psqlResult(c, 'db', "select string_agg(distinct relowner::regrole::text, ',') from pg_class where relnamespace = 'public'::regnamespace and relkind in ('r', 'v', 'm', 'S', 'i')").out, c).toBe('board_rw');
+      // The project's schema is back with its rows, and with the owner and rights board-db gives a new
+      // one: board_ro uses it and reads its tables, also those made later; nobody else holds anything.
+      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.activities').out, c).toBe('15');
+      expect(psqlResult(c, 'db', "select nspowner::regrole::text || ' ' || array_to_string(nspacl, ',') from pg_namespace where nspname = 'coach'").out, c).toBe('board_rw board_rw=UC/board_rw,board_ro=U/board_rw');
+      expect(psqlResult(c, 'db', "select string_agg(defaclobjtype::text || ':' || array_to_string(defaclacl, ','), ' ' order by defaclobjtype) from pg_default_acl where defaclnamespace = 'coach'::regnamespace").out, c).toBe('S:board_ro=r/board_rw r:board_ro=r/board_rw');
+      expect(psqlResult(c, 'db', "select string_agg(distinct relowner::regrole::text, ',') || ' ' || bool_and(has_table_privilege('board_ro', oid, 'SELECT')) from pg_class where relnamespace = 'coach'::regnamespace and relkind in ('r', 'S')").out, c).toBe('board_rw true');
+      // What the dump opened to the tiles' queries is open again, to board_ro alone; nothing else is.
+      expect(psqlResult(c, 'quiet', 'select sum(km) from coach.doubled').out, c).toBe('30');
+      expect(psqlResult(c, 'quiet', 'select public.half_km(10)::int').out, c).toBe('5');
+      expect(psqlResult(c, 'db', "select string_agg(p.oid::regprocedure::text || '=' || coalesce(array_to_string(p.proacl, ','), '-'), ' ' order by p.proname) from pg_proc p where p.proname in ('double_km', 'half_km', 'closed_km', 'runner_km')").out, c)
+        .toBe('coach.closed_km()=board_rw=X/board_rw coach.double_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw public.half_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw coach.runner_km()=board_rw=X/board_rw');
     }
 
     it('what a workspace planted behind a check, an index, a default, a generated column, a rule, a view or a trigger runs as board_rw only; the rows come back into the same and a fresh workspace, also from an old dump of the whole database; the guard holds; only db becomes backup, and the watchdog leaves it alone', async () => {
@@ -3855,8 +3866,28 @@ truncate seen;
         for (const f of MARKERS) expect(docker(['exec', '--user', 'db', A, 'test', '-e', f]).code, f).toBe(0);
         expect(psqlResult(A, 'db', 'drop role rogue; alter event trigger board_guard enable; truncate seen').ok).toBe(true);
         expect(docker(['exec', '--user', 'db', A, 'rm', '-f', ...MARKERS]).code).toBe(0);
+        // A project's schema, made as the runner has it made, with rows of the project's, and a
+        // right its owner gave a role besides board_ro, which no restore brings back.
+        expect(docker(['exec', '--user', 'db', A, '/opt/board/runner/exec/board-db', 'schema', 'coach']).code).toBe(0);
+        const project = psqlResult(A, 'work', 'create table coach.activities (id serial primary key, km numeric); insert into coach.activities (km) values (5), (10); grant usage on schema coach to runner');
+        expect(project.ok, project.out).toBe(true);
+        // Functions a migration opened to the tiles' queries (to board_ro, and to everyone), one it
+        // left closed, and one opened to a login role directly: after a restore the first two are
+        // open to board_ro only, the others to nobody.
+        const opened = psqlResult(A, 'work', [
+          "create function coach.double_km(numeric) returns numeric language sql immutable as 'select $1 * 2'",
+          'grant execute on function coach.double_km(numeric) to board_ro',
+          'create view coach.doubled as select coach.double_km(km) as km from coach.activities',
+          "create function public.half_km(numeric) returns numeric language sql immutable as 'select $1 / 2'",
+          'grant execute on function public.half_km(numeric) to public',
+          "create function coach.closed_km() returns int language sql as 'select 1'",
+          "create function coach.runner_km() returns int language sql as 'select 2'",
+          'grant execute on function coach.runner_km() to runner',
+        ].join('; '));
+        expect(opened.ok, opened.out).toBe(true);
 
-        // A dump as scripts/backup takes it: the schema public and the large objects, nothing of the set-up.
+        // A dump as scripts/backup takes it: the schema public, the project's schema and the large
+        // objects, nothing of the set-up.
         const backup = script('backup', path.join(out, 'b'), ha);
         expect(backup.status, backup.stderr + backup.stdout).toBe(0);
         const stamp = fs.readdirSync(path.join(out, 'b')).find((d) => /T\d{6}Z$/.test(d))!;
@@ -3864,20 +3895,24 @@ truncate seen;
         const toc = contents(A, dump);
         expect(toc).toMatch(/TABLE DATA public checked/);
         expect(toc).toMatch(/BLOB METADATA - \d+/);
+        expect(toc).toMatch(/SCHEMA - coach board_rw/);
+        expect(toc).toMatch(/TABLE DATA coach activities/);
         expect(toc).not.toMatch(/board_guard|SCHEMA - board|FUNCTION board |EXTENSION/);
 
         // Changed after the dump: a row, a table, a large object. The restore puts the dump in place of all that.
-        expect(psqlResult(A, 'work', "insert into checked values (3); create table made_later (n int); select lo_from_bytea(0, 'made later')").ok).toBe(true);
+        expect(psqlResult(A, 'work', "insert into checked values (3); create table made_later (n int); select lo_from_bytea(0, 'made later'); create table coach.made_later (n int)").ok).toBe(true);
         const same = script('restore-database', ha, dump, '--yes');
         expect(same.status, same.stdout + same.stderr).toBe(0);
-        expect(same.stdout).toMatch(/removed: +\d+ tables/);
+        expect(same.stdout).toMatch(/removed: +public: \d+ tables.*; project coach: 2 tables/);
+        expect(same.stdout).toMatch(/put back: +public: \d+ tables.*; project coach: 1 tables, 1 views, 1 sequences, 3 functions/);
+        expect(same.stdout).toMatch(/Opened again to the tiles' queries, as the dump had them: \d+ function\(s\)/);
         expect(same.stdout).toMatch(/Put back all \d+ entries of the dump, as backup acting as board_rw/);
         restored(A);
-        expect(psqlResult(A, 'work', "select to_regclass('public.made_later') is null").out).toBe('t');
+        expect(psqlResult(A, 'work', "select to_regclass('public.made_later') is null and to_regclass('coach.made_later') is null").out).toBe('t');
         expect(fs.readdirSync(path.join(out, 'removed')).some((f) => f.startsWith(`board-ws-${ha}-db-`) && f.endsWith('-before-restore.dump'))).toBe(true);
 
         // Into a fresh workspace, which has never seen any of it and has no database yet: the restore
-        // is its first need.
+        // is its first need, and the set-up makes the project's schema the dump holds.
         expect(logs(B)).not.toContain('db.ready');
         const fresh = script('restore-database', hb, dump, '--yes');
         expect(fresh.status, fresh.stdout + fresh.stderr).toBe(0);

@@ -29,8 +29,9 @@ container with a memory and a time limit (the scripts start it so), never on the
       Puts one checked part into an empty volume: owners and modes set here, never taken from the
       archive; nothing is ever written through a link.
   measure-dump --dump FILE --max N
-      Whether this image's pg_restore reads the dump, and how large it unpacks (its SQL, counted as
-      it streams, stopped beyond N).
+      Whether this image's pg_restore reads the dump, how large it unpacks (its SQL, counted as
+      it streams, stopped beyond N), and which projects' schemas it holds (as scripts/restore-database
+      takes them: a schema of the dump that belongs to board_rw, under a project's name).
 
 Formats: a part is a POSIX tar (pax), gzip-compressed, of the volume's
 entries below its root, in name order (by bytes, segment by segment), without the root itself. In
@@ -1221,6 +1222,10 @@ def cmd_extract(args):
 
 # --------------------------------------------------------------------------- the database's dump
 
+# A project's schema in pg_restore's list of a dump: its own entry, owned by board_rw.
+DUMP_PROJECT_SCHEMA = re.compile(r'^[0-9]+; [0-9]+ [0-9]+ SCHEMA - ([a-z][a-z0-9_]{0,31}) board_rw$')
+
+
 def cmd_measure_dump(args):
     with open(args.dump, 'rb') as f:
         if f.read(5) != b'PGDMP':
@@ -1228,7 +1233,10 @@ def cmd_measure_dump(args):
     listed = subprocess.run(['pg_restore', '--list', args.dump], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if listed.returncode != 0:
         fail(f'this server\'s pg_restore cannot read database.dump: {listed.stderr.decode("utf-8", "replace").strip()[-400:]}')
-    entries = sum(1 for line in listed.stdout.splitlines() if line and not line.startswith(b';'))
+    lines = listed.stdout.decode('utf-8', 'replace').splitlines()
+    entries = sum(1 for line in lines if line and not line.startswith(';'))
+    schemas = sorted({m.group(1) for m in map(DUMP_PROJECT_SCHEMA.match, lines) if m and not m.group(1).startswith('pg_')
+                      and m.group(1) not in ('public', 'board', 'information_schema')})
     sql = subprocess.Popen(['pg_restore', '--file=-', args.dump], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     total = 0
     while True:
@@ -1242,7 +1250,7 @@ def cmd_measure_dump(args):
             fail(f'database.dump unpacks to more than {args.max} bytes, which the allowance does not leave room for')
     if sql.wait() != 0:
         fail('this server\'s pg_restore could not read all of database.dump')
-    print(json.dumps({'bytes': total, 'entries': entries}))
+    print(json.dumps({'bytes': total, 'entries': entries, 'schemas': schemas}))
 
 
 def main(argv):
