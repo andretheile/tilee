@@ -195,6 +195,9 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   // Two words: both must be found.
   await search.fill('repository push');
   await expect.poll(() => shown(page)).toEqual(['Publishing']);
+  // A project's settings are on its card: the word in either language finds Projects.
+  await search.fill('project Einstellungen');
+  await expect.poll(() => shown(page)).toEqual(['Projects']);
   // A word from a name, in another case.
   await search.fill('ZONE');
   await expect.poll(() => shown(page)).toEqual(['Time zone']);
@@ -221,6 +224,8 @@ test('the search: every word must be found in a name, a lead or a key word; Ente
   await expect.poll(() => shown(page)).toEqual([de.Secrets]);
   await suche.fill('Zeitzone');
   await expect.poll(() => shown(page)).toEqual([de['Time zone']]);
+  await suche.fill('projekte einstellungen');
+  await expect.poll(() => shown(page)).toEqual([de.Projects]);
   await suche.fill('zebra');
   await expect(fenster.locator('.settings-none')).toHaveText(de['No setting matches “{text}”.'].replace('{text}', 'zebra'));
 });
