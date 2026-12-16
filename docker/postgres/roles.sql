@@ -8,10 +8,15 @@
 --   board_assistant reads everything board_ro reads, plus only the table write rights (INSERT, UPDATE,
 --                   DELETE) the person explicitly opened for the assistant
 --   work, script, job      log in (peer: the Unix user of that name) and act as board_rw
---   project1 to project4   the projects' users: log in and act as board_rw
+--   project1 to project4   the projects' users: log in and act as the owner role of the project
+--                          their slot holds (proj_<name>, which owns that project's schema and
+--                          nothing else), as board.sql's board.slot_settings binds them; members of
+--                          nothing while their slot holds none, so they act as nobody then
 --   projcmd1 to projcmd4   the projects' command users: log in as themselves, members of nothing;
 --                          what each may do the runner binds to one project's schema (board.sql,
---                          board.bind_command_role), and the guard keeps it there
+--                          board.bind_slot), and the guard keeps it there
+--   board_project   what every project's owner role holds beyond its own schema: temporary
+--                   tables and advisory locks (board.sql grants them); nobody logs in as it
 --   quiet                  logs in and acts as board_assistant (reads, plus approved table writes)
 --   runner                 logs in and acts as board_ro (viewers' queries: strictly read-only)
 --   backup                 logs in only from the Unix user db (pg_ident.conf, map "backup") and acts
@@ -37,7 +42,7 @@ DECLARE
   r record;
   m record;
 BEGIN
-  FOR r IN SELECT * FROM (VALUES ('board_rw', false), ('board_ro', false), ('board_assistant', true)) AS g(name, inherits) LOOP
+  FOR r IN SELECT * FROM (VALUES ('board_rw', false), ('board_ro', false), ('board_assistant', true), ('board_project', false)) AS g(name, inherits) LOOP
     IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = r.name) THEN
       EXECUTE pg_catalog.format('CREATE ROLE %I NOLOGIN', r.name);
     END IF;
@@ -55,14 +60,16 @@ BEGIN
     EXECUTE pg_catalog.format('REVOKE %I FROM board_assistant GRANTED BY %I', m.granted, m.grantor);
   END LOOP;
   GRANT board_ro TO board_assistant WITH INHERIT TRUE, SET FALSE, ADMIN FALSE;
+  -- board_project is a member of nothing.
+  FOR m IN SELECT g.rolname AS granted, w.rolname AS grantor FROM pg_catalog.pg_auth_members a
+           JOIN pg_catalog.pg_roles g ON g.oid = a.roleid JOIN pg_catalog.pg_roles w ON w.oid = a.grantor
+           WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'board_project') LOOP
+    EXECUTE pg_catalog.format('REVOKE %I FROM board_project GRANTED BY %I', m.granted, m.grantor);
+  END LOOP;
   FOR r IN SELECT * FROM (VALUES
       ('work', 'board_rw', 6, '10min'),
       ('script', 'board_rw', 4, '10min'),
       ('job', 'board_rw', 4, '10min'),
-      ('project1', 'board_rw', 4, '10min'),
-      ('project2', 'board_rw', 4, '10min'),
-      ('project3', 'board_rw', 4, '10min'),
-      ('project4', 'board_rw', 4, '10min'),
       ('quiet', 'board_assistant', 4, '30s'),
       ('runner', 'board_ro', 5, '30s'),
       ('backup', 'board_rw', 2, '0')) AS u(name, acts, conns, timeout) LOOP
@@ -85,6 +92,24 @@ BEGIN
     IF r.acts = 'board_ro' THEN
       EXECUTE pg_catalog.format('ALTER ROLE %I SET default_transaction_read_only = on', r.name);
     END IF;
+  END LOOP;
+  -- The projects' users act as nobody here: the owner role of the project their slot holds is given
+  -- to them by board.sql (board.slot_settings, in the database "board"), with the setting that makes
+  -- a session act as it; a membership in any other role is taken. Four sessions each, and 10 minutes
+  -- a statement and an idle transaction, as the workspace's own users.
+  FOR r IN SELECT * FROM (VALUES ('project1'), ('project2'), ('project3'), ('project4')) AS u(name) LOOP
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = r.name) THEN
+      EXECUTE pg_catalog.format('CREATE ROLE %I LOGIN NOINHERIT', r.name);
+    END IF;
+    EXECUTE pg_catalog.format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 4 PASSWORD NULL', r.name);
+    FOR m IN SELECT g.rolname AS granted, w.rolname AS grantor FROM pg_catalog.pg_auth_members a
+             JOIN pg_catalog.pg_roles g ON g.oid = a.roleid JOIN pg_catalog.pg_roles w ON w.oid = a.grantor
+             WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = r.name) AND g.rolname !~ '^proj_' LOOP
+      EXECUTE pg_catalog.format('REVOKE %I FROM %I GRANTED BY %I', m.granted, r.name, m.grantor);
+    END LOOP;
+    EXECUTE pg_catalog.format('ALTER ROLE %I RESET ALL', r.name);
+    EXECUTE pg_catalog.format('ALTER ROLE %I SET statement_timeout = %L', r.name, '10min');
+    EXECUTE pg_catalog.format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', r.name, '10min');
   END LOOP;
   -- The projects' command users act as nobody: what they hold is granted to them by name, on one
   -- project's schema. Two sessions each, 30 seconds a statement and an idle transaction, and a
