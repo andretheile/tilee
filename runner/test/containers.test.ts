@@ -1799,7 +1799,8 @@ os.execv('/usr/bin/python3', ['/usr/bin/python3', '-c', 'import time; time.sleep
       // A project's user acts as its project's owner role only while its slot is bound (the section of
       // the projects shows it); unbound, as here, it is itself and reaches nothing of the workspace.
       expect(psql(WDB, 'project1', 'select current_user || $$ $$ || session_user').out).toBe('project1 project1');
-      expect(psql(WDB, 'project1', 'select count(*) from later').out).toMatch(/permission denied for (schema public|table later)/);
+      // Named with its schema: a slot's search path does not hold public, so the bare name would only be unknown.
+      expect(psql(WDB, 'project1', 'select count(*) from public.later').out).toMatch(/permission denied for schema public/);
       expect(psql(WDB, 'project1', 'set role board_rw').out).toMatch(/permission denied to set role "board_rw"/);
       expect(psql(WDB, 'job', 'insert into later values (3, $$from a job$$)').ok).toBe(true);
       expect(psql(WDB, 'script', 'alter table later add column at timestamptz').ok).toBe(true);
