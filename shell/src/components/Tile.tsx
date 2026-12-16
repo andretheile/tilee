@@ -8,6 +8,7 @@ import {
   type Problem,
   type SiteInfo,
   type RefreshStatus,
+  type RefreshWindow,
   type ShareAccess,
   type ThemeTokens,
   type TilePeople,
@@ -15,7 +16,7 @@ import {
 } from '@tilee/hub/shared';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { t, tx } from '../i18n/index.ts';
+import { formatDate, t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
@@ -320,7 +321,10 @@ function OwnTile({
   // In the title's tooltip and the tile's menu: how current it is, and who sees it.
   const routineShown = info.routine ? routineView(info.routine, routineRun.sending, waking, now) : null;
   const refreshShown = !info.routine && info.refresh ? refreshView(info.refresh, refreshTrigger, refreshRun.sending, runsAt ? false : waking, now) : null;
-  const notes = [routineShown?.label ?? refreshShown?.label, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
+  // Its refresh window, and that the workspace stays awake through it.
+  const windowShown = info.manifest.refresh?.window ? windowLine(info.manifest.refresh.window, info.refresh?.windowEnded, runsAt !== undefined, now) : null;
+  if (refreshShown && windowShown) refreshShown.details.push(windowShown);
+  const notes = [routineShown?.label ?? refreshShown?.label, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
   // Something of it is wrong: one mark in its bar; the notices say what.
@@ -1036,6 +1040,20 @@ function refreshView(status: RefreshStatus, trigger: TriggerState | undefined, s
     status.nextRun && t('Next run {when}', { when: relativeTime(status.nextRun, now) }),
   ].filter((line): line is string => Boolean(line));
   return { state, busy, waiting: sending && waking, label, details };
+}
+
+/**
+ * A refresh window, in the tile's menu and its status's tooltip: its hours, that the workspace stays
+ * awake through them (not at a connector, which never sleeps), and that its script ended it today.
+ */
+function windowLine(window: RefreshWindow, ended: string | undefined, atConnector: boolean, now: number): string {
+  const n = Number(/^(\d+)m$/.exec(window.every)?.[1] ?? 0);
+  const hours = atConnector
+    ? t('Every {n} minutes from {from} to {until}', { n, from: window.from, until: window.until })
+    : t('Every {n} minutes from {from} to {until}: your workspace stays awake then', { n, from: window.from, until: window.until });
+  const endedAt = ended ? Date.parse(ended) : NaN;
+  if (!Number.isFinite(endedAt) || new Date(endedAt).toDateString() !== new Date(now).toDateString()) return hours;
+  return `${hours}. ${t('Done for today: its script found what it waited for at {time}.', { time: formatDate(endedAt, { timeStyle: 'short' }) })}`;
 }
 
 /**
