@@ -771,7 +771,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'check.removed': () => t('something that looked like a login or an address; the hub did not keep it'),
 
   // --- The library: why a copy cannot be offered (hub) -------------
-  'library.problem.not_allowed': () => t('Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.'),
+  'library.problem.not_allowed': () => t('Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.'),
   'library.problem.folder': () => t('An offer holds files only, no folders.'),
   'library.problem.too_large': () => t('This file is larger than 256 KB.'),
   'library.problem.too_large_total': () => t('The files of this offer are larger than 512 KB together.'),
@@ -797,6 +797,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'library.problem.project_unknown': (v) => t('widget.json names the project {name}, which your workspace does not have.', vals(v)),
   'library.problem.project_repository': (v) => t('The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.', vals(v)),
   'library.problem.project_not_ready': (v) => t('The project {name} is not ready in your workspace: it can go with a tile once it is.', vals(v)),
+  'library.problem.playbook': (v) => t('The instructions for the assistant do not have the form they must have: {problem}', vals(v)),
   'library.problem.jobs_one_script': () => t("Every job of an offered tile is run by its one job script: all the jobs' commands name the same job.* file."),
   'library.take.project_failed': (v) => t('The packages of the project {name} could not be installed, so nothing was taken: {why}', vals(v)),
   'library.take.project_timeout': (v) => t('The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.', v),
@@ -812,7 +813,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': () => t("This file is not the one the gallery's index names: its hash or its size differs."),
   'gallery.problem.missing_file': () => t("The gallery's index names this file, and it could not be read."),
-  'gallery.problem.not_allowed': () => t("Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder."),
+  'gallery.problem.not_allowed': () => t("Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder."),
   'gallery.problem.folder': () => t("An idea's folder holds files only: no folders and no links."),
   'gallery.problem.idea_json': (v) => t('idea.json is not accepted as it is: {problem}', vals(v)),
   'gallery.problem.idea_json_missing': () => t("idea.json is missing: it holds the card's texts, the version and the licence."),
@@ -852,6 +853,7 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'update.no_source': (v) => t('widgets/{name}/ has no record of being taken from this source now, so nothing was updated.', vals(v)),
   'update.changed': (v) => t('widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
   'update.failed': (v) => t('The tile could not be updated: {error}', vals(v)),
+  'update.playbook_changed': (v) => t('The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.', vals(v)),
 
   // --- Switching a tile's instructions for the assistant off and on (runner) ----------------------------
   'playbook.no_tile': (v) => t('There is no tile widgets/{name}/ in the workspace now, so its instructions for the assistant were not switched on.', vals(v)),

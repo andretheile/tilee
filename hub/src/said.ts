@@ -342,7 +342,7 @@ export const HUB_SAID = {
   'check.removed': 'something that looked like a login or an address; the hub did not keep it',
 
   // --- The library: why a copy cannot be offered (library-check.ts) --------------------------------
-  'library.problem.not_allowed': 'Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.',
+  'library.problem.not_allowed': 'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.',
   'library.problem.folder': 'An offer holds files only, no folders.',
   'library.problem.too_large': 'This file is larger than 256 KB.',
   'library.problem.too_large_total': 'The files of this offer are larger than 512 KB together.',
@@ -368,6 +368,7 @@ export const HUB_SAID = {
   'library.problem.project_unknown': 'widget.json names the project {name}, which your workspace does not have.',
   'library.problem.project_repository': 'The project {name} comes from a repository: only a project of packages from PyPI can go with a tile.',
   'library.problem.project_not_ready': 'The project {name} is not ready in your workspace: it can go with a tile once it is.',
+  'library.problem.playbook': 'The instructions for the assistant do not have the form they must have: {problem}',
   'library.problem.jobs_one_script': "Every job of an offered tile is run by its one job script: all the jobs' commands name the same job.* file.",
   'library.take.project_failed': 'The packages of the project {name} could not be installed, so nothing was taken: {why}',
   'library.take.project_timeout': 'The packages of the project {name} were not installed within {n} minute, so nothing was taken; if they are installed later, they are removed again.|The packages of the project {name} were not installed within {n} minutes, so nothing was taken; if they are installed later, they are removed again.',
@@ -384,7 +385,7 @@ export const HUB_SAID = {
   // An idea from a gallery, and the repository's check of one.
   'gallery.problem.hash': "This file is not the one the gallery's index names: its hash or its size differs.",
   'gallery.problem.missing_file': "The gallery's index names this file, and it could not be read.",
-  'gallery.problem.not_allowed': "Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder.",
+  'gallery.problem.not_allowed': "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.",
   'gallery.problem.folder': "An idea's folder holds files only: no folders and no links.",
   'gallery.problem.idea_json': 'idea.json is not accepted as it is: {problem}',
   'gallery.problem.idea_json_missing': "idea.json is missing: it holds the card's texts, the version and the licence.",

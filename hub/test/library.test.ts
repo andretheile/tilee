@@ -335,6 +335,7 @@ describe('offering', () => {
       dataVersion: null,
       card: false,
       example: true,
+      playbook: false,
     });
     // Without a history the tile's last change is not known; with one, it is its newest commit's time.
     expect(shown.body.tileChangedAt).toBeNull();
@@ -518,6 +519,33 @@ describe('taking', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${first.id}/result`, { token: 'bob', body: { ok: true, widget: 'tally' } })).status).toBe(200);
     expect((await world.api('POST', '/api/library/st_weather/take', { as: 'bob', body: { version: 1 } })).status).toBe(202);
     expect((await world.api('POST', `/api/library/${made.id}/take`, { as: 'alice', body: { version: made.version } })).status).toBe(202);
+  });
+
+  it('an entry with instructions for the assistant holds them on their way to the gallery, and a take never writes them', async () => {
+    await setUp();
+    const playbook = '# Tally\n\nThe tile counts taps. Answer with the count.\n';
+    // The owner sees them in the copy, last of its files, before offering it.
+    expect((await upload('alice', 'tally', files({ 'playbook.md': playbook }))).status).toBe(200);
+    expect((await prepared('alice', 'tally')).body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'example.json', 'playbook.md']);
+    const made = await offer('alice', 'tally', files({ 'playbook.md': playbook }));
+    expect(made.playbook).toBe(true);
+    expect(rows('SELECT files FROM library_versions')[0]!.files).toContain('playbook.md');
+    // Listed and read with the mark, and without the file: only what a take writes is shown.
+    const listed = await world.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'bob' });
+    expect(listed.body.entries.find((e) => e.id === made.id)?.playbook).toBe(true);
+    expect(listed.body.entries.find((e) => e.id === 'st_weather')?.playbook).toBeUndefined();
+    const seen = await world.api<LibraryEntryFull>('GET', `/api/library/${made.id}`, { as: 'bob' });
+    expect(seen.body.playbook).toBe(true);
+    expect(seen.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json']);
+    // The take: the tile's files only, and nothing for playbooks/.
+    const runner = await world.runner('bob');
+    expect((await world.api('POST', `/api/library/${made.id}/take`, { as: 'bob', body: { version: made.version } })).status).toBe(202);
+    const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take'));
+    expect(trigger.files.map((f: { path: string }) => f.path)).toEqual(['index.html', 'widget.json']);
+    expect(JSON.stringify(trigger)).not.toContain('playbook');
+    // A new copy that changes only them says so.
+    await upload('alice', 'tally', files({ 'playbook.md': `${playbook}Count from zero.\n` }), [], 'b'.repeat(64));
+    expect((await prepared('alice', 'tally')).body.changes).toMatchObject({ page: false, example: false, card: false, playbook: true });
   });
 
   it('a starter is taken in the taker\'s language, rendered; the refusals of a take', async () => {

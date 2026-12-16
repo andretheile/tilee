@@ -1006,6 +1006,12 @@ export const de = {
   'What changed since version {version}:': 'Was sich seit Version {version} geändert hat:',
   'Its title or description changes.': 'Ihr Titel oder ihre Beschreibung ändert sich.',
   'Its made-up example data changes.': 'Ihre ausgedachten Beispieldaten ändern sich.',
+  'Its instructions for the assistant change.': 'Ihre Anweisungen für den Assistenten ändern sich.',
+  'It comes without the instructions for the assistant its maker wrote for it.': 'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat.',
+  'It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.':
+    'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat: Die kommen nur über die Galerie, die mit allen geteilt wird.',
+  'It brings its instructions for the assistant (playbook.md), which you can read below with every file. Others get them only through the gallery shared with everyone: a take from this server’s gallery leaves them out.':
+    'Sie bringt ihre Anweisungen für den Assistenten mit (playbook.md); du kannst sie unten bei allen Dateien lesen. Andere bekommen sie nur über die Galerie, die mit allen geteilt wird: Wer sie aus der Galerie dieses Servers nimmt, bekommt sie ohne.',
   'It keeps its data in a newer form (version {version}, before {before}).': 'Sie speichert ihre Daten in einer neueren Form (Version {version}, vorher {before}).',
   'Its scripts, the secrets it asks for and the addresses it contacts stay as they are.':
     'Ihre Skripte, die Secrets, nach denen sie fragt, und die Adressen, die sie kontaktiert, bleiben, wie sie sind.',
@@ -3595,7 +3601,7 @@ export const de = {
   'something that looked like a login or an address; the hub did not keep it': 'etwas, das wie Anmeldedaten oder eine Adresse aussah; der Server hat es nicht behalten',
 
   // --- What the hub says: the library, why a copy cannot be offered (i18n/said.ts) ---
-  'Only index.html, widget.json, example.json and scripts named refresh.* or connect.* may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json und Skripte namens refresh.* oder connect.* sein.',
+  'Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.': 'In einem Angebot dürfen nur index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md sein.',
   'An offer holds files only, no folders.': 'Ein Angebot enthält nur Dateien, keine Ordner.',
   'This file is larger than 256 KB.': 'Diese Datei ist größer als 256 KB.',
   'The files of this offer are larger than 512 KB together.': 'Die Dateien dieses Angebots sind zusammen größer als 512 KB.',
@@ -3617,6 +3623,7 @@ export const de = {
   'A site of an account shows its own files and has no page of its own, so it cannot be offered.': 'Eine Website eines Kontos zeigt ihre eigenen Dateien und hat kein eigenes Dokument, darum lässt sie sich nicht anbieten.',
   'A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.': 'Eine Kachel mit Jobs lässt sich nur anbieten, wenn sie ein Projekt aus Paketen deines Arbeitsbereichs ausführt, das bereit ist.',
   'widget.json names {command}, which is not in this offer.': 'widget.json nennt {command}, das nicht in diesem Angebot ist.',
+  'The instructions for the assistant do not have the form they must have: {problem}': 'Die Anweisungen für den Assistenten haben nicht die Form, die sie haben müssen: {problem}',
   'widget.json does not name this script; an offer holds only the scripts its widget.json names.': 'widget.json nennt dieses Skript nicht; ein Angebot enthält nur die Skripte, die seine widget.json nennt.',
   'A tile with queries cannot be offered: they would read the database of whoever takes it.': 'Eine Kachel mit Abfragen lässt sich nicht anbieten: Sie würden die Datenbank dessen lesen, der sie übernimmt.',
   'The title has a control character or one that changes the direction of text.': 'Der Titel enthält ein Steuerzeichen oder eines, das die Schreibrichtung ändert.',
@@ -3624,7 +3631,7 @@ export const de = {
   'This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.': 'Diese Kopie und deine Daten der Kachel ließen sich nicht in der Zeit vergleichen, die eine Prüfung dauern darf. Mach die Kopie oder die Daten kleiner.',
   "This file is not the one the gallery's index names: its hash or its size differs.": 'Diese Datei ist nicht die, die der Index der Galerie nennt: Ihr Hash oder ihre Größe weicht ab.',
   "The gallery's index names this file, and it could not be read.": 'Der Index der Galerie nennt diese Datei, und sie ließ sich nicht lesen.',
-  "Only idea.json, index.html, widget.json, example.json and scripts named refresh.*, connect.* or job.* may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json und Skripte namens refresh.*, connect.* oder job.*.',
+  "Only idea.json, index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an idea's folder.": 'In den Ordner einer Idee gehören nur idea.json, index.html, widget.json, example.json, Skripte namens refresh.*, connect.* oder job.* und playbook.md.',
   "An idea's folder holds files only: no folders and no links.": 'Der Ordner einer Idee enthält nur Dateien: keine Ordner und keine Links.',
   'idea.json is not accepted as it is: {problem}': 'idea.json wird so nicht angenommen: {problem}',
   "idea.json is missing: it holds the card's texts, the version and the licence.": 'idea.json fehlt: Sie enthält die Texte der Karte, die Version und die Lizenz.',
@@ -4649,4 +4656,77 @@ export const de = {
   'Something is wrong with {title}. The notices say what.': 'Mit {title} stimmt etwas nicht. Die Mitteilungen sagen, was.',
   'Something is wrong. The notices say what.': 'Etwas stimmt nicht. Die Mitteilungen sagen, was.',
   'The refresh of {tile} did not run': 'Die Aktualisierung von {tile} ist nicht gelaufen',
+  // A tile's instructions for the assistant at a take, at an update and afterwards.
+  'Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.':
+    'Dein Assistent befolgt sie für diese Kachel, innerhalb seiner eigenen Regeln, mit dem, was er erreicht: deine verbundenen Dienste, das Web, soweit du es erlaubst, Nachrichten an dein Telefon, die Daten jeder Kachel und seine Notizen. Mehr können sie ihm nicht eröffnen.',
+  'Let my assistant follow these instructions.':
+    'Mein Assistent darf diese Anweisungen befolgen.',
+  'Instructions for your assistant':
+    'Anweisungen für deinen Assistenten',
+  'From the gallery shared with everyone, reviewed there, version {version}.':
+    'Aus der Galerie, die mit allen geteilt wird, dort geprüft, Version {version}.',
+  'Without the tick the tile comes with them switched off; you can switch them on later in its menu.':
+    'Ohne Häkchen kommt die Kachel mit ausgeschalteten Anweisungen; du kannst sie später in ihrem Menü einschalten.',
+  'It brings instructions for your assistant.':
+    'Sie bringt Anweisungen für deinen Assistenten mit.',
+  'Its instructions for your assistant change.':
+    'Ihre Anweisungen für deinen Assistenten ändern sich.',
+  'It no longer brings instructions for your assistant.':
+    'Sie bringt keine Anweisungen für deinen Assistenten mehr mit.',
+  'This version brings instructions for your assistant, from the gallery shared with everyone, reviewed there.':
+    'Diese Version bringt Anweisungen für deinen Assistenten mit, aus der Galerie, die mit allen geteilt wird, dort geprüft.',
+  'This version changes the instructions for your assistant, from the gallery shared with everyone, reviewed there. First what changes, then the whole new text.':
+    'Diese Version ändert die Anweisungen für deinen Assistenten, aus der Galerie, die mit allen geteilt wird, dort geprüft. Zuerst, was sich ändert, dann der ganze neue Text.',
+  'This version has no instructions for your assistant any more. Your builder changed the ones you have, so they stay, as your own.':
+    'Diese Version hat keine Anweisungen für deinen Assistenten mehr. Dein Builder hat deine geändert, deshalb bleiben sie, als deine eigenen.',
+  'This version has no instructions for your assistant any more: the update takes them out.':
+    'Diese Version hat keine Anweisungen für deinen Assistenten mehr: Die Aktualisierung nimmt sie heraus.',
+  'Its project changes, and the instructions for your assistant act through it: say again whether your assistant follows them.':
+    'Ihr Projekt ändert sich, und die Anweisungen für deinen Assistenten wirken über es: Sag noch einmal, ob dein Assistent sie befolgt.',
+  'Your builder changed the instructions you have, or wrote them: they are your own. The update replaces them with the gallery’s text; the tile’s history keeps them.':
+    'Dein Builder hat deine Anweisungen geändert oder geschrieben: Sie sind deine eigenen. Die Aktualisierung ersetzt sie durch den Text der Galerie; der Verlauf der Kachel behält sie.',
+  'What changes in the instructions':
+    'Was sich an den Anweisungen ändert',
+  'new line':
+    'neue Zeile',
+  'line taken out':
+    'herausgenommene Zeile',
+  'The whole new text, version {version}:':
+    'Der ganze neue Text, Version {version}:',
+  'The whole new text:':
+    'Der ganze neue Text:',
+  'Without the tick the tile is updated and the instructions come switched off; you can switch them on later in its menu.':
+    'Ohne Häkchen wird die Kachel aktualisiert und die Anweisungen kommen ausgeschaltet; du kannst sie später in ihrem Menü einschalten.',
+  'Changed by your builder since: your own now.':
+    'Seitdem von deinem Builder geändert: jetzt deine eigenen.',
+  'An administrator of this server hid the tile they came with, so they were switched off.':
+    'Ein Admin dieses Servers hat die Kachel verborgen, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
+  'The gallery took the tile they came with away, so they were switched off.':
+    'Die Galerie hat die Kachel entfernt, mit der sie kamen, deshalb wurden sie ausgeschaltet.',
+  'You let your assistant follow them on {time}.':
+    'Du hast deinem Assistenten am {time} erlaubt, sie zu befolgen.',
+  'You said no to them, so they stay off until you switch them on.':
+    'Du hast Nein zu ihnen gesagt, deshalb bleiben sie aus, bis du sie einschaltest.',
+  'An administrator of this server hides the tile they came with, so they cannot be switched on.':
+    'Ein Admin dieses Servers verbirgt die Kachel, mit der sie kamen, deshalb lassen sie sich nicht einschalten.',
+  'The instructions for “{title}” are off':
+    'Die Anweisungen für „{title}“ sind aus',
+  'An administrator of this server hid the tile they came with, so your assistant no longer follows them.':
+    'Ein Admin dieses Servers hat die Kachel verborgen, mit der sie kamen, deshalb befolgt dein Assistent sie nicht mehr.',
+  'The gallery took the tile they came with away, so your assistant no longer follows them. You can switch them on again.':
+    'Die Galerie hat die Kachel entfernt, mit der sie kamen, deshalb befolgt dein Assistent sie nicht mehr. Du kannst sie wieder einschalten.',
+  'Look at them':
+    'Ansehen',
+  'It comes without the instructions for the assistant its maker wrote for it: a board without a workspace has no assistant to follow them.':
+    'Sie kommt ohne die Anweisungen für den Assistenten, die ihr Urheber für sie geschrieben hat: Ein Board ohne Arbeitsbereich hat keinen Assistenten, der sie befolgt.',
+  'It comes with instructions for your assistant, reviewed in the gallery shared with everyone. You read them when you take it and decide whether your assistant follows them.':
+    'Sie bringt Anweisungen für deinen Assistenten mit, geprüft in der Galerie, die mit allen geteilt wird. Du liest sie, wenn du sie nimmst, und entscheidest, ob dein Assistent sie befolgt.',
+  'An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.':
+    'Ein Admin dieses Servers verbirgt die Kachel, mit der diese Anweisungen kamen, deshalb bleiben sie aus, solange sie verborgen ist.',
+  'This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.':
+    'Diese Kachel bringt Anweisungen für deinen Assistenten mit: Lies sie und sag, ob dein Assistent sie befolgen darf.',
+  'The instructions for the assistant of widgets/{name}/ changed since the update was shown, so nothing was updated. Look at the update again.':
+    'Die Anweisungen für den Assistenten von widgets/{name}/ haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
+  'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
+    'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
 } as const satisfies Record<string, string>;

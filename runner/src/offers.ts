@@ -17,9 +17,10 @@ import type { RepoFiles } from './repo-files.ts';
 
 /**
  * The names a prepared copy may have: a job.* script too, which the hub takes only beside a project
- * of packages of the owner's record (the runner cannot judge that, and does not).
+ * of packages of the owner's record (the runner cannot judge that, and does not), and playbook.md, the
+ * tile's instructions for the assistant, which the hub judges by the form of a playbook.
  */
-const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
 /** A file of more than 256 KB is a fault. */
 export const OFFER_FILE_MAX_BYTES = 256 * 1024;
 /** All files of a copy together, at most 512 KB. */

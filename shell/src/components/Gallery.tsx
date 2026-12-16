@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, playbookSentence, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { saidText } from '../i18n/said.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
@@ -569,6 +569,7 @@ function EntryCard({ entry, client, tokens, live, observe, onGone, onStale, appN
               <KeyIcon size={11} /> {t('Needs {name}', { name })}
             </li>
           ))}
+          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, client.getState().workspaceMode === 'hub')}</li>}
         </ul>
       </div>
       {entry.onBoard && entry.onBoard.length > 0 && <OnBoard entry={entry} tiles={entry.onBoard} client={client} titleId={titleId} onUpdated={onGone} />}

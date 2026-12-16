@@ -11,14 +11,16 @@
 // version, how many others come with it (all of them in a part that opens), the hosts it will reach,
 // what the person who offered it says it is for, and what its code can do; the step sends the
 // project's digest as it showed it (lock, hosts, package, purpose, its gallery's version), and then shows that the packages are being installed until the tile
-// is there. When the entry changed meanwhile (409 `changed`),
+// is there. An idea of the gallery shared with everyone that brings instructions for the assistant shows
+// their whole text in the step, with an unticked box: the take sends the SHA-256 of the text shown
+// when it is ticked, else "no", and the tile comes with them switched off. When the entry changed meanwhile (409 `changed`),
 // the page shows it again, the step too, and never takes it by itself. An account has one take at a
 // time: while one waits, every button that takes waits.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
 import { errorSentence, HubError, isWaking, notWoken, type BoardClient } from '../client.ts';
-import { needsScriptStep, needsTakeStep, pageFile, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
+import { needsScriptStep, needsTakeStep, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
@@ -159,12 +161,16 @@ export function useTake({ client, entry, where, full, onTaken, onGone }: Options
     set({ phase: 'script', action, entry: files, gets, changed });
   };
 
-  /** Takes `version`; with `seen`, from the script step that showed that version; with `lock`, the digest of the project the step showed. */
-  const take = async (action: TakeAction, version: number, seen: boolean, lock: string | null = null) => {
+  /**
+   * Takes `version`; with `seen`, from the script step that showed that version; with `lock`, the digest of the project the step showed;
+   * with `playbook`, the person's word on the instructions for the assistant the step showed.
+   */
+  const take = async (action: TakeAction, version: number, seen: boolean, lock: string | null = null, playbook: string | null = null) => {
     set({ phase: 'taking', action });
     try {
       // A starter in the page's language, so that what is taken is what was shown.
-      const outcome = await client.takeEntry(entry.id, { version, place: true, ...(seen ? { script: 'seen' as const } : {}), ...(lock ? { project: lock } : {}) }, language(), (project) => {
+      const body = { version, place: true as const, ...(seen ? { script: 'seen' as const } : {}), ...(lock ? { project: lock } : {}), ...(playbook ? { playbook } : {}) };
+      const outcome = await client.takeEntry(entry.id, body, language(), (project) => {
         if (project === 'installing') set({ phase: 'taking', action, installing: true });
       });
       if (outcome.ok && outcome.widget) {
@@ -219,8 +225,8 @@ export function useTake({ client, entry, where, full, onTaken, onGone }: Options
         label={takeLabel(state.action, where)}
         onCancel={() => set({ phase: 'idle' })}
         // The version this step showed, and "seen" from here alone, for an entry whose script it showed;
-        // the lock of the project it showed.
-        onTake={() => void take(state.action, state.entry.version, needsScriptStep(state.entry), state.entry.project?.digest ?? null)}
+        // the lock of the project it showed; the word on the instructions it showed.
+        onTake={(playbook) => void take(state.action, state.entry.version, needsScriptStep(state.entry), state.entry.project?.digest ?? null, playbook)}
       />
     ) : null;
   return { state, start, dialog, waiting, wakes: state.phase === 'taking' && waking, installing: state.phase === 'taking' && state.installing === true };
@@ -264,7 +270,8 @@ interface StepProps {
   /** The take's button, as on the card. */
   label: string;
   onCancel: () => void;
-  onTake: () => void;
+  /** With the SHA-256 of the instructions shown when the box is ticked, "no" when it is not, null for an entry without them. */
+  onTake: (playbook: string | null) => void;
 }
 
 /**
@@ -282,6 +289,8 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
   const withScript = needsScriptStep(entry);
   const scripts = withScript ? scriptFiles(entry.files) : [];
   const hosts = joinAnd(entry.contacts);
+  const [follow, setFollow] = useState(false);
+  const instructions = entry.instructions ?? null;
   return (
     <dialog
       ref={ref}
@@ -304,6 +313,12 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
               // Taking it again makes a second tile beside the one there; an update is in that tile's menu.
               <p className="dialog-lead" data-testid="take-on-board">
                 {entry.onBoard.map((tile) => onBoardLine(tile, (entry.onBoard?.length ?? 0) > 1)).join(' · ')}
+              </p>
+            )}
+            {entry.playbook && !instructions && (
+              // This take writes no instructions for the assistant: the page gets their text only when it would.
+              <p className="dialog-lead" data-testid="take-playbook">
+                {playbookSentence(entry, true)}
               </p>
             )}
             {madeForPeople(entry.files) && (
@@ -372,17 +387,54 @@ function TakeDialog({ entry, gets, changed, waiting, label, onCancel, onTake }: 
             </section>
           </>
         )}
+        {instructions && <TakeInstructions text={instructions.text} version={entry.version} follow={follow} onFollow={setFollow} />}
         <PageCode file={pageFile(entry.files)} />
         <footer className="dialog-foot">
           <button type="button" className="button" onClick={() => ref.current?.close()}>
             {t('Cancel')}
           </button>
-          <button type="button" className="button button-primary" disabled={waiting} onClick={onTake}>
+          <button type="button" className="button button-primary" disabled={waiting} onClick={() => onTake(instructions ? (follow ? instructions.sha256 : 'no') : null)}>
             {label}
           </button>
         </footer>
       </div>
     </dialog>
+  );
+}
+
+/** The sentence on what instructions for the assistant reach, at a take and at an update. */
+export function playbookReachSentence(): string {
+  return t('Your assistant follows them for this tile, within its own rules, with what it reaches: your connected services, the web as far as you allow it, messages to your phone, every tile’s data and its notes. They cannot widen any of that.');
+}
+
+/** The box that lets the assistant follow instructions, unticked until the person ticks it. */
+export function FollowBox({ follow, onFollow }: { follow: boolean; onFollow: (follow: boolean) => void }) {
+  return (
+    <label className="offer-consent-choice" data-testid="playbook-follow">
+      <input type="checkbox" checked={follow} onChange={(event) => onFollow(event.target.checked)} />
+      <span>{t('Let my assistant follow these instructions.')}</span>
+    </label>
+  );
+}
+
+/**
+ * An idea's instructions for the assistant at a take: where they come from, what they reach, their
+ * whole text as plain text, and the box. Without the tick the tile comes with them switched off.
+ */
+function TakeInstructions({ text, version, follow, onFollow }: { text: string; version: number; follow: boolean; onFollow: (follow: boolean) => void }) {
+  return (
+    <section className="share-section take-instructions" aria-labelledby="take-instructions" data-testid="take-instructions">
+      <h3 id="take-instructions" className="share-heading">
+        {t('Instructions for your assistant')}
+      </h3>
+      <p className="share-hint">{t('From the gallery shared with everyone, reviewed there, version {version}.', { version })}</p>
+      <p className="share-hint">{playbookReachSentence()}</p>
+      <pre className="code-file-text playbook-text" tabIndex={0} aria-label={t('Instructions for your assistant')} data-testid="take-instructions-text">
+        <ShownText text={text} />
+      </pre>
+      <FollowBox follow={follow} onFollow={onFollow} />
+      {!follow && <p className="field-hint">{t('Without the tick the tile comes with them switched off; you can switch them on later in its menu.')}</p>}
+    </section>
   );
 }
 

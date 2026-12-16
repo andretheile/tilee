@@ -1493,6 +1493,28 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (user_id, widget)
   ) STRICT;
   `,
+  // 61: a tile's instructions for the assistant that came with a take or an update of an idea of the
+  // product's gallery (playbooks.ts): one row per person and tile, with the idea and its version they
+  // came from, the text the person was shown and its SHA-256, and when the person said yes to it (NULL
+  // while they said no and have not switched it on since). Whether it is followed stays as step 60
+  // keeps it: a row there is a playbook that is off. `stopped` says why the hub switched it off by
+  // itself ('dropped': the gallery no longer lists the idea; 'hidden': an administrator hid it), at
+  // `stopped_at`; NULL otherwise. The row goes with its tile and with the account.
+  `
+  CREATE TABLE taken_playbooks (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget     TEXT NOT NULL,
+    entry      TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    sha256     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    agreed_at  TEXT,
+    stopped    TEXT CHECK (stopped IN ('dropped', 'hidden')),
+    stopped_at TEXT,
+    PRIMARY KEY (user_id, widget)
+  ) STRICT;
+  CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
+  `,
 ];
 
 /** The schema version this code works with. */

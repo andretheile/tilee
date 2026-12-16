@@ -218,6 +218,8 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   no_playbook: () => t('This tile has no instructions for the assistant.'),
   playbook_broken: () => t('These instructions do not have the form instructions for the assistant must have, so they cannot be switched on. Ask your builder to write them again.'),
   playbook_busy: () => t('A switch of these instructions is on its way to your workspace. Wait for it.'),
+  playbook_hidden: () => t('An administrator of this server hides the tile these instructions came with, so they stay off while it is hidden.'),
+  playbook_not_seen: () => t('This tile comes with instructions for your assistant: read them and say whether your assistant may follow them.'),
   not_offerable: () => t('The copy cannot be offered as it is: the builder has to change it first.'),
   entry_removed: () => t('An administrator removed this entry from the gallery. Withdraw it first; a later offer is then a new entry.'),
   too_many_entries: () => t('You have as many entries in the gallery as an account may have. Withdraw one first.'),

@@ -91,6 +91,13 @@ export interface Trigger {
     | 'playbook-set';
   /** `playbook-set`: on or off, and for on the text and its SHA-256. */
   on?: boolean;
+  /**
+   * `library-take`: the idea's instructions for the assistant with the person's yes, written as
+   * `playbooks/<name>.md`; `library-update`: the same, or null to take the file out, only while it
+   * is still `playbookBase` (its SHA-256, null for none).
+   */
+  playbook?: { text: string; sha256: string } | null;
+  playbookBase?: string | null;
   text?: string;
   sha256?: string;
   /**
@@ -1093,6 +1100,17 @@ export class FakeRunner {
       const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
       if (NAME.test(candidate) && !taken.has(candidate)) name = candidate;
     }
+    if (name && trigger.playbook) {
+      // A name is free only while its playbook's file is too.
+      for (let n = 1; n <= 50; n++) {
+        const suffix = n === 1 ? '' : `-${n}`;
+        const candidate = `${trigger.name.slice(0, 40 - suffix.length).replace(/-+$/, '')}${suffix}`;
+        if (NAME.test(candidate) && !taken.has(candidate) && this.draft[`playbooks/${candidate}.md`] === undefined && this.head?.files[`playbooks/${candidate}.md`] === undefined) {
+          name = candidate;
+          break;
+        }
+      }
+    }
     if (!name) return { ok: false, message: `There is no free name for ${trigger.name}: widgets/${trigger.name}/ and the next 49 names are taken.`, messageSaid: { code: 'take.no_name', values: { name: trigger.name } } };
     const next: Files = { ...this.draft };
     for (const f of files) next[`widgets/${name}/${f.path}`] = f.content;
@@ -1110,8 +1128,9 @@ export class FakeRunner {
       }
       next['board.json'] = JSON.stringify(board, null, 2);
     }
+    if (trigger.playbook) next[`playbooks/${name}.md`] = trigger.playbook.text;
     // By the folder, never by the title another account wrote.
-    await this.commit(`Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
+    await this.commit(trigger.playbook ? `Add widgets/${name}/ and playbooks/${name}.md from the library` : `Add widgets/${name}/ from the library`, next, new Date().toISOString(), 'runner');
     return { ok: true, message: '', widget: name };
   }
 
@@ -1156,6 +1175,16 @@ export class FakeRunner {
     const next: Files = {};
     for (const [p, content] of Object.entries(this.draft)) if (!(p.startsWith(`widgets/${widget}/`) && TAKE_FILE.test(p.slice(`widgets/${widget}/`.length)))) next[p] = content;
     for (const f of incoming) next[`widgets/${widget}/${f.path}`] = f.content;
+    if (trigger.playbook !== undefined) {
+      const path = `playbooks/${widget}.md`;
+      const current = this.head?.files[path];
+      const sha = current === undefined ? null : createHash('sha256').update(current).digest('hex');
+      if (sha !== (trigger.playbookBase ?? null)) {
+        return { ok: false, message: `The instructions for the assistant of widgets/${widget}/ changed since the update was shown, so nothing was updated. Look at the update again.`, messageSaid: { code: 'update.playbook_changed', values: { name: widget } } };
+      }
+      delete next[path];
+      if (trigger.playbook) next[path] = trigger.playbook.text;
+    }
     await this.commit(`Update widgets/${widget}/ from the library to version ${String(trigger.version)}`, next, new Date().toISOString(), 'runner');
     this.updates.push({ widget, version: Number(trigger.version) });
     return { ok: true, message: '', widget };

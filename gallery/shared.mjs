@@ -26,12 +26,19 @@
 //
 // `pnpm gallery:check`, `pnpm gallery:index` and `pnpm gallery:pull` run these. Exit 0 when all is
 // well, 1 on a fault (each on a line of its own), 2 on a wrong call.
+//
+// An idea may bring instructions for the assistant, tiles/<name>/playbook.md (judged by the form of a
+// playbook, rules/playbook.ts; anywhere else it is a fault like any unknown file). check prints a
+// GitHub notice (`::notice file=...::`) for every idea with one: the assistant of everyone who takes the
+// tile follows it, so it is read as instructions, and the names in backticks that look like commands
+// are listed, since nothing here opens a package to see whether its project has them.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
+import { PLAYBOOK_FILE } from '../hub/src/shared/types.ts';
 import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
 import { coverWarnings } from '../hub/src/cover-check.ts';
 import { listStarters, loadStarter, renderStarter } from './render.mjs';
@@ -79,6 +86,51 @@ export function starterNotes() {
     }
   }
   return notes;
+}
+
+/** At most this many names that look like commands are listed in one idea's notice. */
+const COMMANDS_LISTED = 20;
+/** A name in backticks that looks like a command: its first word, of letters, digits, `.`, `_`, `-` and `/`. */
+const COMMAND_WORD = /^[A-Za-z][A-Za-z0-9._/-]{0,63}$/;
+
+/**
+ * The names in backticks of a playbook that look like commands: the first word of every code span
+ * and of every line of a fenced block, each once, in order of their first place.
+ */
+export function playbookCommands(text) {
+  const found = [];
+  const add = (code) => {
+    const word = code.trim().split(/\s+/)[0] ?? '';
+    if (COMMAND_WORD.test(word) && !found.includes(word)) found.push(word);
+  };
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (/^ {0,3}`{3,}/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) add(line);
+    else for (const match of line.matchAll(/(`+)([^`]+?)\1/g)) add(match[2]);
+  }
+  return found;
+}
+
+/**
+ * The notices of a checked folder: one for every idea that brings instructions for the assistant,
+ * as GitHub reads them from a check's output. One line each.
+ */
+export function playbookNotices(result) {
+  const notices = [];
+  for (const idea of result.ideas) {
+    const playbook = idea.verdict?.files.find((f) => f.path === PLAYBOOK_FILE);
+    if (!playbook) continue;
+    const commands = playbookCommands(playbook.content);
+    const named = commands.length === 0
+      ? 'It names nothing in backticks that looks like a command.'
+      : `Names in backticks that look like commands, to be checked against the console scripts of the project the tile names (this check cannot open a package): ${commands.slice(0, COMMANDS_LISTED).join(', ')}${commands.length > COMMANDS_LISTED ? `, and ${commands.length - COMMANDS_LISTED} more` : ''}.`;
+    notices.push(`::notice file=${TILES_DIR}/${idea.name}/${PLAYBOOK_FILE}::${TILES_DIR}/${idea.name}/${PLAYBOOK_FILE} (${Buffer.byteLength(playbook.content, 'utf8')} bytes) is followed by the assistant of everyone who takes this tile, with the assistant's reach: read it as instructions. ${named}`);
+  }
+  return notices;
 }
 
 /** source.json: where the copy came from. `repository` an https address or empty, `commit` a commit or empty. */
@@ -229,6 +281,7 @@ function main(argv) {
     const mode = dir === undefined ? 'copy' : flags.get('--published') ? 'published' : 'checkout';
     const result = checkFolder(dir ?? SHARED_DIR, mode);
     if (dir === undefined) result.notes = [...(result.notes ?? []), ...starterNotes()];
+    for (const notice of playbookNotices(result)) process.stdout.write(`${notice}\n`);
     return report(result, `${result.ideas.length} shared ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'} in ${path.relative(process.cwd(), dir ?? SHARED_DIR) || '.'}: no faults`);
   }
   if (command === 'index') {

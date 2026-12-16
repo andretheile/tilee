@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { playbookSha } from '@tilee/rules/playbook';
 import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';
 import { readConnect, readRefreshEntries } from '../src/manifest.ts';
@@ -300,6 +301,51 @@ describe('a take', () => {
     const none = await takeEntry(new Git(empty, env2), parsed(trigger()));
     expect(none).toMatchObject({ ok: false, messageSaid: { code: 'take.no_commits' } });
     expect(fs.readdirSync(empty)).toEqual(['.git']);
+  });
+});
+
+describe('a take with the tile\'s instructions for the assistant', () => {
+  const TEXT = '# Weather\n\nThe tile shows today\'s forecast. Answer with the rain first.\n';
+  const playbook = { text: TEXT, sha256: playbookSha(TEXT) };
+
+  it('writes them as playbooks/<name>.md in the take\'s own commit, only in a playbook\'s form and with their SHA-256', async () => {
+    const { dir, env, g, base } = setup();
+    const result = await takeEntry(g, parsed(trigger({ playbook })));
+    expect(result).toMatchObject({ ok: true, widget: 'weather' });
+    expect(git(dir, env, 'log', '-1', '--format=%s')).toBe('Add widgets/weather/ and playbooks/weather.md from the library');
+    expect(git(dir, env, 'rev-parse', 'HEAD~1')).toBe(base);
+    expect(git(dir, env, 'diff', '--name-only', base, 'HEAD').split('\n')).toContain('playbooks/weather.md');
+    expect(fs.readFileSync(path.join(dir, 'playbooks/weather.md'), 'utf8')).toBe(TEXT);
+    expect(git(dir, env, 'status', '--porcelain')).toBe('');
+    // Without them, nothing of playbooks/ is written.
+    expect(await takeEntry(g, parsed(trigger({ name: 'rain' })))).toMatchObject({ ok: true, widget: 'rain' });
+    expect(fs.existsSync(path.join(dir, 'playbooks/rain.md'))).toBe(false);
+  });
+
+  it('refuses a text whose SHA-256 is not the one named, a text that is no playbook, and another shape', () => {
+    for (const bad of [
+      { text: TEXT, sha256: 'a'.repeat(64) },
+      { text: `${TEXT}See https://weather.example.org for more.\n`, sha256: playbookSha(`${TEXT}See https://weather.example.org for more.\n`) },
+      { text: '# Weather\r\n', sha256: playbookSha('# Weather\r\n') },
+      { text: TEXT },
+      'the text',
+    ]) {
+      expect('error' in parseTake(trigger({ playbook: bad })), JSON.stringify(bad)).toBe(true);
+    }
+  });
+
+  it('takes a name only when no playbook of that name is there either, committed or not', async () => {
+    const { dir, env, g } = setup();
+    write(dir, 'playbooks/weather.md', '# An old one\n');
+    commitAll(dir, env, 'An old playbook');
+    write(dir, 'playbooks/weather-2.md', '# Not committed\n');
+    const result = await takeEntry(g, parsed(trigger({ playbook })));
+    expect(result).toMatchObject({ ok: true, widget: 'weather-3' });
+    expect(fs.readFileSync(path.join(dir, 'playbooks/weather.md'), 'utf8')).toBe('# An old one\n');
+    expect(fs.readFileSync(path.join(dir, 'playbooks/weather-2.md'), 'utf8')).toBe('# Not committed\n');
+    expect(fs.readFileSync(path.join(dir, 'playbooks/weather-3.md'), 'utf8')).toBe(TEXT);
+    expect(git(dir, env, 'show', '--name-only', '--format=', 'HEAD').split('\n')).toContain('playbooks/weather-3.md');
+    expect(git(dir, env, 'show', '--name-only', '--format=', 'HEAD').split('\n')).not.toContain('playbooks/weather-2.md');
   });
 });
 
