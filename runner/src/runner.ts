@@ -468,6 +468,7 @@ export class Runner {
       hasSecret: (name) => store?.values().some((v) => v.name === name) ?? false,
       declaredSecrets: () => this.declaredSecrets(),
       createSchema: (name) => this.database.createSchema?.(name) ?? Promise.resolve(),
+      bindCommandRole: (slot, schema) => (withUsers ? this.database.bindCommandRole?.(slot, schema) ?? Promise.resolve() : Promise.resolve()),
       writeRecordFile: (text) => this.editor.record('projects', text),
       recordFileExists: () => this.editor.hasRecord('projects'),
       overAllowance: () => this.allowance?.refusal() ?? null,
@@ -479,6 +480,10 @@ export class Runner {
         this.mark('projects');
         this.allowance?.touch();
       },
+    });
+    // A start of the database binds no project's command user until it is asked.
+    this.database.watch((event) => {
+      if (event.kind === 'ready') void this.projects.bindAllCommands();
     });
     // A secret that reads a repository is never given to a script, a job or a connect script.
     const scriptSecrets = store

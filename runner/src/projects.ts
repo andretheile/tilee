@@ -265,6 +265,8 @@ interface ProjectManagerOptions {
   declaredSecrets: () => Promise<Set<string>>;
   /** The project's schema, made by the database's own user. */
   createSchema: (name: string) => Promise<void>;
+  /** The slot's command user (projcmd<n>) bound to that project's schema, or to none; never fails. */
+  bindCommandRole?: (slot: number, schema: string | null) => Promise<void>;
   /** The workspace's copy of the record (projects.json), written by the runner. */
   writeRecordFile: (text: string) => Promise<void>;
   /** Whether the workspace has that copy (a workspace that never had a project gets none); none without it. */
@@ -622,6 +624,7 @@ export class ProjectManager {
         this.states.set(name, { name, state: 'failed', commit: was?.commit ?? null, lock: was?.lock ?? null, env: this.slots.get(name)?.env ?? null, message: UNREADABLE });
       }
       for (const p of this.record.values()) await this.ensure(p);
+      await this.bindAllCommands();
       this.synced = true;
       await this.writeRecordFile();
       this.opts.onChange?.();
@@ -672,7 +675,7 @@ export class ProjectManager {
         this.setState(p.name, 'fetching', at, null, s.env);
         await this.fetchInstall(s.slot, p.url, p.commit, p.fetchSecret);
       }
-      await this.opts.createSchema(p.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: p.name, error: errorText(error) }));
+      await this.schema(p.name);
       if (s.env) {
         this.setState(p.name, 'building', p.commit, null, s.env);
         const built = await this.envStep(s.slot, p);
@@ -703,7 +706,7 @@ export class ProjectManager {
     try {
       const built = await this.packagesStep(s.slot, p);
       if (!built.ok) return this.setPackagesState(p.name, 'failed', at, `its environment could not be built again: ${built.error}`);
-      await this.opts.createSchema(p.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: p.name, error: errorText(error) }));
+      await this.schema(p.name);
       this.setPackagesState(p.name, 'ready', p.lockSha256, null);
     } catch (error) {
       this.setPackagesState(p.name, 'failed', at, refusalText(error));
@@ -724,6 +727,29 @@ export class ProjectManager {
     });
   }
 
+  /**
+   * The project's schema made (or put right), and the command user of the slot that holds it bound
+   * to it.
+   */
+  private async schema(name: string): Promise<void> {
+    await this.opts.createSchema(name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: name, error: errorText(error) }));
+    const slot = this.slots.get(name)?.slot;
+    if (slot !== undefined) await this.bindCommands(slot);
+  }
+
+  /** The slot's command user bound to the schema of the project the slot holds now, or to none. */
+  private bindCommands(slot: number): Promise<void> {
+    return this.opts.bindCommandRole?.(slot, this.nameOf(slot)) ?? Promise.resolve();
+  }
+
+  /**
+   * Every slot's command user bound again: the database binds none at its start until it is asked
+   * (the runner asks when it is ready), and the record was followed.
+   */
+  async bindAllCommands(): Promise<void> {
+    for (let slot = 1; slot <= PROJECT_SLOTS; slot++) await this.bindCommands(slot);
+  }
+
   private async clearSlot(name: string, slot: number): Promise<void> {
     const s = this.slots.get(name);
     if (s?.commands) {
@@ -737,6 +763,7 @@ export class ProjectManager {
     this.slots.delete(name);
     this.states.delete(name);
     this.saveSlots();
+    await this.bindCommands(slot);
   }
 
   private setState(name: string, state: ProjectState, commit: string | null, message: string | null, env: 'python' | 'node' | null = this.slots.get(name)?.env ?? null): void {
@@ -1317,7 +1344,7 @@ export class ProjectManager {
           await this.fetchInstall(s.slot, record.url, record.commit, record.fetchSecret);
         }
         this.record.set(t.name, record);
-        await this.opts.createSchema(t.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: t.name, error: errorText(error) }));
+        await this.schema(t.name);
         let message = '';
         if (s.env && (!was || was.commit !== t.commit)) {
           this.setState(t.name, 'building', t.commit, null);
@@ -1385,7 +1412,7 @@ export class ProjectManager {
         if (!built.ok) throw new Refusal(`${built.error}${built.log ? `${FROM_BUILD_SHORT} "${lastLine(built.log)}"` : ''}`);
       }
       this.record.set(t.name, record);
-      await this.opts.createSchema(t.name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: t.name, error: errorText(error) }));
+      await this.schema(t.name);
       this.setPackagesState(t.name, 'ready', t.lockSha256, null);
       await this.writeRecordFile();
       this.opts.log.info('projects.applied', { project: t.name, kind: t.kind, lock: t.lockSha256.slice(0, 12), hosts: record.hosts.length });
