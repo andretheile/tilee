@@ -204,6 +204,10 @@ if a[0] == 'exec':
     if cmd[-1] == 'cluster' and cmd[-2].endswith('board-db'):
         print(json.dumps(board_db_cluster(db)))
         sys.exit(0)
+    if cmd[-1] == 'schemas' and cmd[-2].endswith('board-db'):
+        for name in s.get('projectSchemas', []):
+            print(name)
+        sys.exit(0)
     if cmd[0] == 'pg_dump':
         sys.stdout.buffer.write(b'PGDMP\x01\x0e\x00 a fake dump, taken while the workspace ran')
         sys.exit(0)
@@ -288,7 +292,7 @@ if a[0] == 'run':
             sys.exit(0)
         if 'measure-dump' in mapped:
             # The dumps here are stand-ins, which no pg_restore reads.
-            print(json.dumps({'bytes': 7654321, 'entries': 1}))
+            print(json.dumps({'bytes': 7654321, 'entries': 1, 'schemas': s.get('dumpSchemas', [])}))
             sys.exit(0)
         tool = [os.path.join(REPO, 'scripts/archive-tool.py') if x == '/opt/board-archive/archive-tool.py' else x for x in mapped]
         tool = [x for x in tool if x != '--with-chown']

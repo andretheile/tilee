@@ -122,7 +122,7 @@ Each workspace has a PostgreSQL server of its own, running as `db` and listening
 
 | Role | Who | May |
 |---|---|---|
-| `board_rw` | `work`, `script`, `job` and the projects' users, each logging in as itself | Everything in the database `board`, schema `public`; no schemas, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
+| `board_rw` | `work`, `script`, `job` and the projects' users, each logging in as itself | Everything in the database `board`, schema `public` and each project's schema (which `db` makes for it and a backup holds); no schemas of its own, extensions, `SECURITY DEFINER` functions or server files (a guard refuses them) |
 | `board_assistant` | `quiet` | Read, and write only the tables the person opened to the assistant |
 | `board_ro` | `runner` (tiles' queries and the page's view) | Read |
 | `backup` | Only the Unix user `db`, for `scripts/backup` and `scripts/restore-database` | Acts as `board_rw`, without time limits |

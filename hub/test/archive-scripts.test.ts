@@ -161,6 +161,20 @@ describe('scripts/export-workspace', () => {
     expect(fs.readdirSync(path.join(m.root, 'staging'))).toEqual([]);
   }, 60_000);
 
+  it('--live dumps the running database with each project\'s schema board-db names, and the manifest says so', async () => {
+    const m = await machine({ 'board-ws-alice': { running: true } });
+    accounts(m, 'alice');
+    workspace(m, 'alice');
+    m.setState({ projectSchemas: ['coach', 'sleep_log'] });
+    const out = path.join(m.root, 'alice.tar');
+    const r = run(m, 'export-workspace', ['alice', out, '--live']);
+    expect(r.status, r.out).toBe(0);
+    expect(calls(m).filter((c) => c.includes('pg_dump'))).toEqual([
+      'exec --user db board-ws-alice pg_dump --username=backup --dbname=board --schema=public --schema=coach --schema=sleep_log --large-objects --format=custom --compress=6',
+    ]);
+    expect(manifestOf(out).contents).toContain("the database, dumped by its own server: the schema public and each project's schema");
+  }, 60_000);
+
   it('a database volume that holds something but no cluster stops the export; it is never "none yet"', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice');
@@ -321,6 +335,44 @@ describe('scripts/import-workspace', () => {
     expect(r.out).toMatch(/rows for the hub are refused; nothing was changed: .*name different accounts or servers/);
     expect(fs.existsSync(m.vol('board-ws-victim-repo'))).toBe(false);
   }, 90_000);
+
+  it('an archive whose database holds projects\' schemas is taken, also into an account without those projects; the person is told what comes back and what does not', async () => {
+    const m = await machine({ 'board-ws-alice': { running: true } });
+    accounts(m, 'alice', 'bob');
+    workspace(m, 'alice');
+    const archive = await aliceArchive(m);
+    m.setState({ dumpSchemas: ['coach', 'sleep_log'] });
+    const moved = run(m, 'import-workspace', [archive, '--as', 'bob', '--check-only']);
+    expect(moved.status, moved.out).toBe(0);
+    expect(moved.out).toMatch(/projects: +the data of coach, sleep_log, in the database \(each project's schema\)/);
+    expect(moved.out).toContain("The projects' data (coach, sleep_log) comes back in the database, the projects do not: a project added again under the same name finds its data, builds its environment and needs its sign-in again.");
+    const restored = run(m, 'import-workspace', [archive, '--as', 'alice', '--replace', '--check-only']);
+    expect(restored.status, restored.out).toBe(0);
+    expect(restored.out).toContain("The projects' data (coach, sleep_log) comes back in the database; each project the account still has finds it, rebuilds its environment and needs its sign-in again.");
+    m.setState({ dumpSchemas: [] });
+    expect(run(m, 'import-workspace', [archive, '--as', 'bob', '--check-only']).out).not.toMatch(/projects' data|projects: /);
+  }, 120_000);
+
+  it('the import\'s look at a dump names the projects\' schemas as the restore takes them: a schema of board_rw\'s under a project\'s name', async () => {
+    const dir = await tempDir('measure-dump-');
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    write(path.join(bin, 'pg_restore'), [
+      '#!/bin/sh',
+      'if [ "$1" = --list ]; then',
+      "  printf '%s\\n' ';' '6; 2615 16389 SCHEMA - coach board_rw' '7; 2615 16390 SCHEMA - board db' '8; 2615 16391 SCHEMA - board board_rw' '9; 2615 16392 SCHEMA - Odd board_rw' '10; 2615 16393 SCHEMA - tides db' '215; 1259 16400 TABLE coach activities board_rw' '11; 2615 16394 SCHEMA - pg_x board_rw' '12; 2615 16395 SCHEMA - sleep_log board_rw'",
+      'else echo "CREATE TABLE coach.activities ();"; fi',
+    ].join('\n') + '\n');
+    fs.chmodSync(path.join(bin, 'pg_restore'), 0o755);
+    const dump = path.join(dir, 'database.dump');
+    fs.writeFileSync(dump, 'PGDMP a dump');
+    const r = spawnSync('python3', ['-I', path.join(ROOT, 'scripts/archive-tool.py'), 'measure-dump', '--dump', dump, '--max', '1000000'], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ bytes: 34, entries: 8, schemas: ['coach', 'sleep_log'] });
+  });
 
   it('--check-only makes every check and shows everything, and changes nothing; the data limit is one of them', async () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
