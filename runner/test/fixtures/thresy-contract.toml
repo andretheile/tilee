@@ -1,0 +1,482 @@
+# Runtime contract for hosting thresy as a data-sync package (e.g. inside Tilee).
+# Ships inside the thresy wheel; read via importlib.resources.files("thresy").joinpath("contract.toml").
+
+schema_version = 1
+
+[package]
+name = "thresy"
+# Default install (`pip install thresy`, no extras) covers `coach db ...` and `coach sync ...`
+# with pure-Python/binary wheels only on Linux x86_64 and arm64.
+
+[network]
+# Exact HTTPS hosts reached by `coach sync` (via garminconnect==0.3.20). No plain HTTP.
+# The Garmin feeds (training status, readiness, stress, ...; see docs/sync.md) use only
+# connectapi.garmin.com, like the rest of the sync.
+protocol = "https"
+hosts = [
+    "sso.garmin.com",
+    "diauth.garmin.com",
+    "connectapi.garmin.com",
+    "connect.garmin.com",
+    "mobile.integration.garmin.com",
+]
+# Both `requests` and `curl_cffi` inside garminconnect honour standard proxy and CA variables.
+honours_proxy_env = true # HTTPS_PROXY, HTTP_PROXY, NO_PROXY
+honours_ca_env = true    # REQUESTS_CA_BUNDLE, SSL_CERT_FILE, CURL_CA_BUNDLE
+
+[secrets]
+# Environment variables read during sign-in; never stored in database tables.
+env = [
+    "COACH_GARMIN_EMAIL",
+    "COACH_GARMIN_PASSWORD",
+]
+# Sign-in writes session state inside COACH_GARMIN_TOKEN_DIR (dir mode 0700, files mode 0600).
+# After sign-in succeeds, `coach sync once` and `coach sync backfill` use the saved token and
+# do not need the password unless the session expires.
+outputs = [
+    { path = "$COACH_GARMIN_TOKEN_DIR/garmin_tokens.json", purpose = "OAuth session tokens, refreshed in place by garminconnect", mode = "0600", persistent = true },
+    { path = "$COACH_GARMIN_TOKEN_DIR/mfa_pending.json", purpose = "Temporary SSO cookie state between step 1 and `--code` (deleted on completion, 1h TTL)", mode = "0600", persistent = false },
+]
+
+[settings]
+# By default, pydantic-settings reads `.env` from the current working directory if present.
+# Set COACH_NO_DOTENV=1 in managed/container runs to ignore any `.env` file on disk.
+dotenv_behavior = "reads .env from the working directory by default; set COACH_NO_DOTENV=1 to disable"
+no_dotenv_env = "COACH_NO_DOTENV"
+optional = [
+    { env = "COACH_TZ", default = "UTC", type = "iana_timezone", description = "Athlete IANA time zone (e.g. Europe/Berlin); determines local 'today' for sleep/wellness and activity lookback." },
+    { env = "COACH_SPORTS", default = "run", type = "string", description = "The sports the coach coaches: a comma list of sport families (run, ride, swim, walk, ski, row, paddle, climb, strength, cardio, mobility, multisport, other); an unknown family is a settings error." },
+    { env = "COACH_DEBRIEF_SPORTS", default = "", type = "string", description = "The sport families whose uploads get a debrief from the bridge, a comma list like COACH_SPORTS; unset or empty means the same as COACH_SPORTS." },
+    { env = "COACH_ATHLETE_SEX", default = "", type = "string", description = "The athlete's sex, m or f: the default of `coach analysis effort --sex` (Banister's TRIMP weighting); unset or empty means m." },
+    { env = "COACH_CYCLE_TRACKING", default = "false", type = "bool", description = "Opt in to menstrual-cycle and pregnancy data (special-category health data): off, the sync neither fetches nor stores the `menstrual` and `pregnancy_summary` feeds, and naming them in COACH_SYNC_FEEDS is a settings error (exit 2)." },
+    { env = "COACH_LIFESTYLE_TRACKING", default = "false", type = "bool", description = "Opt in to what the athlete logs about intake: off, the sync neither fetches nor stores the `lifestyle_logging` (alcohol, caffeine), `nutrition_food_log`, `hydration` and `glucose` feeds, and naming them in COACH_SYNC_FEEDS is a settings error (exit 2)." },
+    { env = "COACH_NO_DOTENV", default = "0", type = "bool", description = "Set to 1/true to ignore any .env file in the working directory." },
+    { env = "COACH_SYNC_FEEDS", default = "all", type = "string", description = "Garmin feeds to fetch besides activities, wellness, records and gear: 'all' or a comma list of names from `coach sync feeds`; an unknown name is an error. Opt-in feeds (COACH_CYCLE_TRACKING, COACH_LIFESTYLE_TRACKING) are part of 'all' only with their setting on." },
+    { env = "COACH_SYNC_FEEDS_EXCLUDE", default = "", type = "string", description = "Comma list of Garmin feeds never to fetch (applied after COACH_SYNC_FEEDS)." },
+    { env = "COACH_SYNC_FEEDS_PER_PASS", default = "10", type = "int", description = "Garmin feed requests per sync pass (`coach sync once` or the poller) at most; 0 switches the feeds off in passes (the backfill is unaffected; use --no-feeds there)." },
+]
+
+[database]
+# Database connection comes from COACH_DATABASE_URL.
+# Target schema is preserved from PGOPTIONS (e.g. `-c search_path=<schema>`), URL `options=`,
+# or COACH_DATABASE_SCHEMA. Migrations succeed as a plain role owning one schema with none of
+# coach_app / coach_agent / coach_ro present.
+env = ["COACH_DATABASE_URL"]
+schema_env = ["PGOPTIONS", "COACH_DATABASE_SCHEMA"]
+migrate = ["coach", "db", "migrate", "--json"]
+# `coach db migrate` is quick (milliseconds when up to date) and idempotent: safe to run on
+# every startup or deploy; applied versions are tracked in schema_migrations.
+migrate_idempotent = true
+status = ["coach", "db", "status", "--json"]
+
+# Stable read surface for dashboards (all timestamps UTC except *_local and local_date / wake_date).
+views = [
+    "runs",         # activities WHERE is_run + distance_km, pace_s_per_km, formatted pace
+    "shoes",        # gear WHERE type is shoes + max_distance_km, total_distance_km
+    "wellness",     # wellness_daily without raw JSONB payloads + sleep_h
+    "training_log", # one row per session of every sport (sport family, distance_km, load, power), no personal columns; manual sessions too (source = 'manual')
+    "bikes",        # gear WHERE type is a bike + max_distance_km, total_distance_km (same columns as shoes)
+    # Optional (0.3.0, migration 0012): Garmin's own numbers from garmin_payloads, one row per
+    # calendar day (garmin_weather: per activity); empty when the feed is not synced. Garmin's
+    # estimates, no account or device ids (docs/garmin-views.md).
+    "garmin_training_readiness", # training readiness score, level, factors (wake-up calculation preferred)
+    "garmin_training_status",    # training status, ACWR, acute and chronic load, 4-week load balance
+    "garmin_race_predictions",   # predicted 5 km, 10 km, half and marathon times in seconds
+    "garmin_vo2max",             # daily VO2max (run, ride; rounded and precise), fitness age
+    "garmin_scores",             # endurance score and hill score
+    "garmin_thresholds",         # lactate threshold heart rate and speed, running and cycling FTP, by date
+    "garmin_weather",            # activity weather: air temperature (and in °C), dew point, humidity, wind; no position
+    "body_weight",               # Garmin weigh-ins: the last of each day in kg (personal)
+    # Added after 0.4.0 (migration 0014): Garmin's daily summary from wellness_daily.raw_stats as
+    # columns, one row per calendar day (= wake_date); no raw JSONB. Health data, like wellness.
+    "daily_activity", # steps, active and intensity minutes, floors, active kcal, stress level and minutes per band, Body Battery
+]
+# Underlying tables (dashboards should prefer the views above where available).
+tables = [
+    "activities",       # one row per Garmin activity (id, local_date, type, sport, is_run, distance_m, moving_s, avg_hr, avg_speed_mps, norm_power_w, tss, pool_length_m, ...)
+    "activity_laps",    # laps per activity (activity_id, lap_no, duration_s, dist_m, avg_hr, avg_cadence_spm, avg_cadence_rpm, intensity, ...)
+    "activity_records", # per-second FIT samples (activity_id, ts, elapsed_s, lat, lon, alt_m, dist_m, speed_mps, hr, cadence_spm, cadence_rpm, power_w, ...)
+    "activity_lengths", # pool swim lengths from the FIT file (activity_id, length_no, duration_s, length_type, stroke, strokes, avg_speed_mps, avg_stroke_rate)
+    "activity_gear",    # many-to-many link between activities and gear (activity_id, gear_uuid)
+    "gear",             # shoes, bikes, ... (uuid, name, brand, model, type, status, first_use_date, max_distance_m, total_distance_m, total_activities, notes)
+    "wellness_daily",   # one row per wake_date (sleep_s, sleep_score, deep_s, light_s, rem_s, awake_s, hrv_night_avg, hrv_weekly_avg, hrv_balanced_low/high, resting_hr, steps, sleep_synced_at)
+    "hrv_readings",     # 5-minute overnight HRV readings (ts, wake_date, value_ms)
+    "sleep_levels",     # sleep stage intervals (start_utc, end_utc, wake_date, stage)
+    "personal_records", # Garmin personal records (key, label, value, date, activity_id)
+    "athlete_thresholds", # dated reference values (sport, metric, value, valid_from, source, note): max_hr, resting_hr, lthr, threshold pace, ftp_w, ...; the value for a day is the newest valid_from <= day, the sport's own row before sport NULL (personal)
+    "cycle_log",        # period starts and ends the athlete reports (date, kind: period_start | period_end | none, note); written only while COACH_CYCLE_TRACKING is on (personal, special-category)
+    "manual_sessions",  # sessions the watch did not record, as the athlete reported them (date, start_time, sport, kind, duration_s, distance_m, rpe 1-10, note); counted by the load evaluations, never in Garmin's training_load (personal)
+    "lifestyle_log",    # what the athlete reports about an evening (date = the evening, kind: alcohol | late_meal | heavy_meal | caffeine_late | stress | travel | short_night_planned | other, amount, time, note); written only while COACH_LIFESTYLE_TRACKING is on (personal)
+    "garmin_payloads",  # raw Garmin feed payloads (feed, key, day, activity_id, raw jsonb, fetched_at, changed_at): training status, readiness, stress, ...; identity fields removed, shapes as Garmin sends them (personal)
+    "sync_state",       # JSONB bookkeeping (sync_status, garmin_auth, backfill progress, garmin_feeds)
+]
+
+[database.view_columns]
+# Personal columns of `runs`: `raw` is Garmin's whole activity summary as Garmin sent it (it can
+# hold the start coordinates and the activity's name); `name`, `location` and `fit_path` are
+# personal too. A tile must not show or share them.
+runs = [
+    "id",
+    "start_utc",
+    "start_local",
+    "local_date",
+    "type",
+    "is_run",
+    "name",
+    "distance_m",
+    "distance_km",
+    "duration_s",
+    "moving_s",
+    "elapsed_s",
+    "pace_s_per_km",
+    "pace",
+    "avg_hr",
+    "max_hr",
+    "elev_gain_m",
+    "elev_loss_m",
+    "avg_cadence_spm",
+    "avg_power_w",
+    "vo2max",
+    "aerobic_te",
+    "anaerobic_te",
+    "training_load",
+    "calories",
+    "location",
+    "has_records",
+    "fit_path",
+    "raw",      # Garmin's whole activity summary (jsonb); personal, see above
+    "source",
+    "created_at",
+    "updated_at",
+]
+shoes = [
+    "uuid",
+    "name",
+    "brand",
+    "model",
+    "status",
+    "first_use_date",
+    "max_distance_km",
+    "total_distance_km",
+    "total_activities",
+    "notes",
+    "updated_at",
+]
+wellness = [
+    "wake_date",
+    "sleep_score",
+    "sleep_s",
+    "sleep_h",
+    "deep_s",
+    "light_s",
+    "rem_s",
+    "awake_s",
+    "sleep_start_utc",
+    "sleep_end_utc",
+    "hrv_night_avg",
+    "hrv_weekly_avg",
+    "hrv_status",
+    "hrv_balanced_low",
+    "hrv_balanced_high",
+    "resting_hr",
+    "steps",
+    "stress_avg",
+    "body_battery_charged",
+    "sleep_synced_at",
+    "updated_at",
+]
+# One row per activity of every sport. No personal columns: no name, location, coordinates,
+# file path or raw payload. `sport` is the family (run, ride, swim, walk, ski, row, paddle,
+# climb, strength, cardio, mobility, multisport, other); `type` is Garmin's type key.
+# Added in 0.3.0 (migration 0011), without changing the columns above or the rows of
+# activities: rows for the sessions the athlete reported without a watch (`manual_sessions`).
+# Such a row has `source` = 'manual', `manual_id` set and `id` NULL (no Garmin id); `type` is
+# the kind the athlete named (else the sport), start_utc, moving_s and every Garmin measure are
+# NULL. `rpe` is the session RPE (1-10) and `srpe_load` RPE x minutes (Foster et al. 2001), both
+# NULL for activities. Do not add srpe_load to training_load: they are different scales.
+training_log = [
+    "id",
+    "start_utc",
+    "start_local",
+    "local_date",
+    "sport",
+    "type",
+    "distance_km",
+    "duration_s",
+    "moving_s",
+    "avg_hr",
+    "max_hr",
+    "elev_gain_m",
+    "training_load",
+    "aerobic_te",
+    "anaerobic_te",
+    "avg_speed_mps",
+    "avg_power_w",
+    "norm_power_w",
+    "tss",
+    "calories",
+    "has_records",
+    "source",
+    "manual_id", # manual_sessions.id; NULL for activities (0.3.0)
+    "rpe",       # session RPE 1-10 of a manual session; NULL for activities (0.3.0)
+    "srpe_load", # RPE x minutes of a manual session; NULL for activities (0.3.0)
+]
+# Like `shoes`: `name` and `notes` are the athlete's own words about their gear.
+bikes = [
+    "uuid",
+    "name",
+    "brand",
+    "model",
+    "status",
+    "first_use_date",
+    "max_distance_km",
+    "total_distance_km",
+    "total_activities",
+    "notes",
+    "updated_at",
+]
+# The Garmin views of migration 0012, every column in order (docs/garmin-views.md).
+garmin_training_readiness = [
+    "calendar_date",
+    "score",
+    "level",
+    "feedback_short",
+    "feedback_long",
+    "input_context",
+    "timestamp_local",
+    "sleep_score",
+    "sleep_factor_pct",
+    "sleep_factor",
+    "sleep_history_factor_pct",
+    "sleep_history_factor",
+    "recovery_time_min",
+    "recovery_factor_pct",
+    "recovery_factor",
+    "recovery_time_change",
+    "hrv_weekly_avg",
+    "hrv_factor_pct",
+    "hrv_factor",
+    "acute_load",
+    "acwr_factor_pct",
+    "acwr_factor",
+    "stress_history_factor_pct",
+    "stress_history_factor",
+    "valid_sleep",
+    "fetched_at",
+]
+garmin_training_status = [
+    "calendar_date",
+    "status_code",
+    "status",
+    "status_feedback",
+    "sport",
+    "since_date",
+    "training_paused",
+    "acwr",
+    "acwr_pct",
+    "acwr_status",
+    "acute_load",
+    "chronic_load",
+    "chronic_load_min",
+    "chronic_load_max",
+    "fitness_trend",
+    "fitness_trend_sport",
+    "load_aerobic_low",
+    "load_aerobic_low_min",
+    "load_aerobic_low_max",
+    "load_aerobic_high",
+    "load_aerobic_high_min",
+    "load_aerobic_high_max",
+    "load_anaerobic",
+    "load_anaerobic_min",
+    "load_anaerobic_max",
+    "load_balance_feedback",
+]
+garmin_race_predictions = [
+    "calendar_date",
+    "time_5k_s",
+    "time_10k_s",
+    "time_half_s",
+    "time_marathon_s",
+    "fetched_at",
+]
+garmin_vo2max = [
+    "calendar_date",
+    "run_vo2max",
+    "run_vo2max_precise",
+    "ride_vo2max",
+    "ride_vo2max_precise",
+    "fitness_age",
+]
+garmin_scores = [
+    "calendar_date",
+    "endurance_score",
+    "endurance_classification",
+    "hill_score",
+    "hill_strength",
+    "hill_endurance",
+    "hill_classification",
+]
+garmin_thresholds = [
+    "calendar_date",
+    "lt_hr_bpm",
+    "lt_speed_mps",
+    "lt_speed_raw",
+    "lt_hr_ride_bpm",
+    "run_ftp_w",
+    "ride_ftp_w",
+    "ride_ftp_stale",
+]
+garmin_weather = [
+    "activity_id",
+    "issued_at",
+    "temp_unit",
+    "temp",
+    "apparent_temp",
+    "dew_point",
+    "temp_c",
+    "apparent_temp_c",
+    "dew_point_c",
+    "humidity_pct",
+    "wind_speed",
+    "wind_gust",
+    "wind_direction_deg",
+    "wind_compass",
+    "weather",
+    "fetched_at",
+]
+body_weight = [
+    "calendar_date",
+    "weight_kg",
+    "source_type",
+    "fetched_at",
+]
+# Migration 0014, every column in order. `day` is the calendar day whose Garmin daily summary
+# the row holds: wellness_daily's row with wake_date = day (the night to that day shares the
+# row). Like `wellness` it is health data: steps, active time and Garmin's stress level and
+# Body Battery, which Garmin derives from heart rate variability. Negative values (Garmin's "no
+# data") and missing keys are NULL; today's row is partial. *_min are minutes; active_min
+# excludes highly_active_min; intensity_min = moderate + 2 x vigorous (Garmin's weekly-goal
+# count); stress_*_min are the minutes in Garmin's bands rest, low, medium, high; bb_* are Body
+# Battery values 0-100 (at wake, highest, lowest, charged, drained).
+daily_activity = [
+    "day",
+    "steps",
+    "step_goal",
+    "active_min",
+    "highly_active_min",
+    "sedentary_min",
+    "moderate_intensity_min",
+    "vigorous_intensity_min",
+    "intensity_min",
+    "floors_up",
+    "active_kcal",
+    "stress_avg",
+    "stress_max",
+    "stress_rest_min",
+    "stress_low_min",
+    "stress_medium_min",
+    "stress_high_min",
+    "bb_at_wake",
+    "bb_high",
+    "bb_low",
+    "bb_charged",
+    "bb_drained",
+]
+
+[commands]
+# Two-step non-interactive login:
+# - login_start: exit 0 = signed in, exit 3 = mfa_required, exit 75 = rate limited, exit 1 = error
+# - login_code: reads one line from stdin (`--code -`); exit 0 = signed in,
+#   exit 3 = code rejected (waiting login still intact; ask for code again),
+#   exit 75 = rate limited, exit 1 = error (e.g. expired/missing pending login)
+login_start = ["coach", "sync", "login", "--json"]
+login_code = ["coach", "sync", "login", "--code", "-", "--json"]
+login_code_stdin = "one line containing the 6-digit Garmin verification code (digits only; surrounding whitespace ignored)"
+login_code_pattern = "^[0-9]{6}$"
+
+# Incremental refresh pass. Typical steady-state pass is 5-8 HTTPS requests (~5-15 s), plus up
+# to COACH_SYNC_FEEDS_PER_PASS (default 10) requests for the Garmin feeds that are due (about
+# 140 a day with all feeds on and one activity a day). The feeds come last and stop at the
+# budget like every other item; feeds left over wait for the next pass (the pass still counts
+# as complete: `stopped_early` stays false).
+# `--budget-s 25` is checked between items (an activity file, a day of wellness, a gear call):
+# no item starts once less than a reserve is left (15 s, one request's timeout, but at most
+# half the budget: 12.5 s here, so no item starts after 12.5 s), and garminconnect's own
+# retries are off. One call under way still runs to its end (up to 15 s
+# per request), so a host that kills the run about 40 s after its start rarely cuts an item;
+# finished items are saved as they finish. garminconnect rewrites the token file (atomically)
+# whenever it refreshes the session, at any point of a run: keep the token file after ANY run
+# in which it changed, also a failed or killed one, not only after exit 0. Also refuses to run
+# while a backfill or poller holds the lock (exit 5 = busy).
+sync_once = ["coach", "sync", "once", "--budget-s", "25", "--json"]
+sync_once_budget_s = 25
+
+# Resumable history import (pauses 2 s between Garmin requests by default; progress is saved
+# in sync_state so re-running after SIGTERM (exit 3) or rate-limit (exit 75) resumes cleanly).
+# Two years of history takes ~2.5-3 hours; allow ~6 h (21600 s) for the job timeout.
+# After activities and wellness it imports the history of the Garmin feeds that have a range
+# method, in chunks of 28 days: ~238 more requests per year of history (~10 min per year at the
+# 2 s pause), notes like "feeds training_status_history 2025-03"; `--no-feeds` skips them.
+# `--activity-feeds` also fetches the activity feeds (splits, zones, weather, ...) of the
+# range's activities: up to 7 requests per activity, off by default; without it the summary's
+# `activity_feed_requests_skipped` says what it would cost.
+# With `--json`, writes NDJSON on stdout: one `{"progress": 0.42, "note": "wellness 2025-03"}`
+# line per chunk followed by a single-line JSON summary object at completion.
+backfill = ["coach", "sync", "backfill", "--since", "{since}", "--json"]
+backfill_timeout_s = 21600
+backfill_progress = "ndjson"
+
+# Read-only status report from Postgres and token directory (makes no Garmin network calls).
+status = ["coach", "sync", "status", "--json"]
+
+[commands.exit_codes]
+ok = 0
+error = 1
+usage = 2
+mfa_required = 3  # not finished yet: login waits for verification code (including retry after
+                  # wrong code); backfill stopped by SIGTERM before it finished (progress is
+                  # saved; run the same command to continue)
+auth_required = 4 # Garmin session missing, expired, or rejected; run login again
+busy = 5          # another sync poller, `sync once`, or `backfill` holds the advisory lock
+rate_limited = 75 # Garmin HTTP 429/427 rate limit; retry later
+
+[commands.exit_codes_by_command]
+# The codes each command can return (2 = usage is possible for every command).
+login_start = [0, 1, 2, 3, 75]
+login_code = [0, 1, 2, 3, 75]
+sync_once = [0, 1, 2, 4, 5, 75]
+backfill = [0, 1, 2, 3, 4, 5, 75]
+status = [0, 1, 2]
+
+[commands.status_schema]
+# Top-level JSON object printed by `coach sync status --json`.
+poller_running = "bool"
+backfill_running = "bool"
+last_success_at = "iso8601 | null"
+last_attempt_at = "iso8601 | null"
+last_error = "string | null"
+last_error_kind = "string | null" # auth | rate_limit | garmin | error
+last_error_at = "iso8601 | null"
+consecutive_failures = "int"
+last_result = "object | null" # {new_activities: [int], sleep_synced: bool, wake_date: YYYY-MM-DD}
+rate_limited_until = "iso8601 | null"
+garmin_auth = "{status: string | null, reason: string | null, updated_at: iso8601 | null, last_ok_at: iso8601 | null, password_login_paused_until: iso8601 | null}"
+token = "{present: bool | null, modified_at: iso8601 | null, waiting_for_code: bool | null}"
+requests = "{pending: int, running: int}"
+today = "{wake_date: YYYY-MM-DD, sleep_synced_at: iso8601 | null}"
+
+[disk]
+token_dir_env = "COACH_GARMIN_TOKEN_DIR"
+# garminconnect==0.3.20 writes a 3-key JSON object (di_token, di_refresh_token, di_client_id),
+# typically ~2-3 KB raw (well under 5,900 bytes); mfa_pending.json is transient during sign-in.
+token_dir_approx_bytes = 4096
+
+data_dir_env = "COACH_DATA_DIR"
+data_dir_layout = "fit/<YYYY>/<activity_id>.fit"
+# Measured on a 6-year archive (~8,700 km, 1,040 activities): ~243 MB of FIT files (~30 MB per
+# 1,000 km of per-second running) and ~400 MB in Postgres (~40 MB per 1,000 km).
+fit_bytes_per_1000km = 31457280
+db_bytes_per_1000km = 41943040
+# garmin_payloads (not measured yet): an estimated 20-60 MB per year with all feeds on, about
+# half of it the per-day stress, heart-rate and body-battery series.

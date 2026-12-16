@@ -1759,6 +1759,12 @@ export class Runner {
       return json(200, { projects: this.projects.list(), slots: PROJECT_SLOTS, ...(this.projectsRefused ? { refused: this.projectsRefused } : {}) });
     }
     if (this.projectsRefused) return refused(this.projectsRefused);
+    // What a package's contract declares and offers: any run may read it, as it may list.
+    const shown = /^\/runner\/projects\/([a-z][a-z0-9_]{0,31})\/(settings|commands)$/.exec(pathname);
+    if (method === 'GET' && shown) {
+      const result = shown[2] === 'settings' ? await this.projects.settingsShown(shown[1]!) : await this.projects.commandsShown(shown[1]!);
+      return result.ok ? json(200, { text: result.text }) : refused(result.error);
+    }
     const obj = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     if (method === 'POST' && pathname === '/runner/projects/add') {
       // The person's own message of this builder run, never a suggestion passed on.

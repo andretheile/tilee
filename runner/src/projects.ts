@@ -34,6 +34,7 @@ import { errorText } from './log.ts';
 import { ProjectProxy, HOST_PATTERN, MAX_HOSTS, type SlotPass } from './project-proxy.ts';
 import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { secretNameProblem } from './secrets.ts';
+import { commandsText, readContract, reportedReading, settingsText, storedReading, type ContractReading } from './project-contract.ts';
 
 const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const PROJECT_COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -76,7 +77,7 @@ const TURN_WAIT_MS = 120_000;
  */
 const HELPER_LIMIT_MS: Readonly<Record<string, number>> = {
   resolve: 300_000, fetch: 300_000, install: 330_000, env: 1_000_000, packages: 1_000_000, inspect: 120_000, compare: 180_000, diff: 180_000,
-  clear: 150_000, 'drop-stage': 150_000, du: 90_000, lock: 60_000, state: 40_000, head: 40_000, prepare: 60_000,
+  clear: 150_000, 'drop-stage': 150_000, du: 90_000, lock: 60_000, state: 40_000, head: 40_000, prepare: 60_000, contract: 40_000,
 };
 /** After a project's service went, when the record is followed again. */
 const SERVICE_RECHECK_MS = 5_000;
@@ -231,6 +232,8 @@ interface ProjectStatus {
   env: 'python' | 'node' | null;
   /** The runner's own sentence; never a remote server's words. */
   message: string | null;
+  /** Packages: what the runner read of the package's contract, for the lock in force (project-contract.ts). */
+  contract?: Record<string, unknown>;
 }
 
 interface ProjectsHub {
@@ -301,6 +304,8 @@ interface SlotState {
   env: 'python' | 'node' | null;
   /** The project's own commands that are on an assistant's search path. */
   commands?: ProjectCommand[];
+  /** Packages: what the runner read of the package's contract, and for which lock. */
+  contract?: ContractReading;
 }
 
 interface Turn {
@@ -400,7 +405,9 @@ export class ProjectManager {
         const commands = Array.isArray((s as { commands?: unknown }).commands)
           ? ((s as { commands: unknown[] }).commands.filter((c): c is ProjectCommand => !!c && typeof c === 'object' && typeof (c as ProjectCommand).name === 'string' && COMMAND_NAME.test((c as ProjectCommand).name) && typeof (c as ProjectCommand).path === 'string' && commandPathOk((c as ProjectCommand).path)))
           : [];
-        this.slots.set(name, { slot, env: s?.env === 'python' || s?.env === 'node' ? s.env : null, ...(commands.length ? { commands } : {}) });
+        // A reading this version's rules refuse is read again from the package.
+        const contract = storedReading((s as { contract?: unknown }).contract);
+        this.slots.set(name, { slot, env: s?.env === 'python' || s?.env === 'node' ? s.env : null, ...(commands.length ? { commands } : {}), ...(contract ? { contract } : {}) });
       }
     } catch {
       // none yet, or unreadable: the record is followed from scratch
@@ -655,6 +662,7 @@ export class ProjectManager {
       // while the workspace was away) is emptied before this one is set up.
       if (found.ok && (p.source === 'packages' ? typeof found.commit === 'string' : typeof found.lock === 'string')) {
         if (s.commands) delete s.commands;
+        delete s.contract;
         s.env = null;
         this.writeCommands(null, s);
         this.saveSlots();
@@ -700,6 +708,8 @@ export class ProjectManager {
         this.saveSlots();
       }
       this.writeCommands(p, s);
+      // An environment built before the runner read contracts: its contract is read now.
+      if (s.contract?.lock !== p.lockSha256) await this.readContractOf(p, s);
       return this.setPackagesState(p.name, 'ready', at, null);
     }
     this.setPackagesState(p.name, 'building', at, null);
@@ -821,7 +831,79 @@ export class ProjectManager {
 
   /** What the hub is told of each project (PUT /api/workspace/projects/state). */
   status(): ProjectStatus[] {
-    return [...this.record.keys(), ...this.unreadable].sort().map((name) => this.states.get(name) ?? { name, state: 'missing', commit: null, env: null, message: null });
+    return [...this.record.keys(), ...this.unreadable].sort().map((name) => {
+      const st = this.states.get(name) ?? { name, state: 'missing' as const, commit: null, env: null, message: null };
+      const reading = this.readingOf(name);
+      return reading ? { ...st, contract: reportedReading(reading) } : st;
+    });
+  }
+
+  // ---------------------------------------------------------------- the package's contract
+
+  /** What was read of a project of packages' contract, for the lock of the record; null otherwise. */
+  private readingOf(name: string): ContractReading | null {
+    const p = this.record.get(name);
+    const c = this.slots.get(name)?.contract;
+    return p?.source === 'packages' && !this.unreadable.has(name) && c?.lock === p.lockSha256 ? c : null;
+  }
+
+  /**
+   * The contract of an environment in force, read by the helper as the project's user (op contract),
+   * only while nothing of the project runs; when something does, it is read at the next look.
+   */
+  private async readContractOf(p: PackagesRecord, s: SlotState): Promise<void> {
+    const slot = s.slot;
+    const answer = await this.tryStep(slot, () => this.helper(slot, 'contract', { package: p.package, sha256: p.lockSha256 })).catch(() => null);
+    if (!answer) return;
+    if (!answer.ok) {
+      this.opts.log.warn('projects.contract-unread', { project: p.name, code: answer.code });
+      return;
+    }
+    s.contract = readContract(p.lockSha256, answer.contract, scriptNames(answer.scripts));
+    this.logReading(p.name, s.contract);
+    this.saveSlots();
+    this.opts.onChange?.();
+  }
+
+  /** The log names what was found, never a text of the contract's. */
+  private logReading(name: string, r: ContractReading): void {
+    this.opts.log.info('projects.contract', {
+      project: name,
+      found: r.found,
+      read: r.found && !r.problem,
+      settings: r.settings?.optional.length ?? null,
+      settingsRefused: r.settingsProblem !== null,
+      commands: r.commands?.commands.length ?? null,
+      commandsRefused: r.commandsProblem !== null,
+    });
+  }
+
+  /** The reading of a project, read now when it is not yet (and the project is ready); or why there is none. */
+  private async readingFor(name: string): Promise<{ error: string } | { reading: ContractReading | null; absence: 'repository' | 'not_read' | null; what: string }> {
+    if (!this.synced) await this.sync();
+    const p = this.record.get(name);
+    const s = this.slots.get(name);
+    if (this.unreadable.has(name)) return { error: `${name}: ${UNREADABLE}` };
+    if (!p || !s) return { error: `there is no project ${name}` };
+    if (p.source !== 'packages') return { reading: null, absence: 'repository', what: p.url };
+    const what = `${p.package} ${mainVersion(p)}`;
+    if (!this.readingOf(name) && this.states.get(name)?.state === 'ready') await this.serial(() => this.readContractOf(p, s));
+    const reading = this.readingOf(name);
+    return { reading, absence: reading ? null : 'not_read', what };
+  }
+
+  /** `bin/board project settings <name>`: the settings its contract declares. */
+  async settingsShown(name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+    const got = await this.readingFor(name);
+    if ('error' in got) return { ok: false, error: got.error };
+    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null) };
+  }
+
+  /** `bin/board project commands <name>`: the commands its contract offers the assistant. */
+  async commandsShown(name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+    const got = await this.readingFor(name);
+    if ('error' in got) return { ok: false, error: got.error };
+    return { ok: true, text: commandsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null) };
   }
 
   private async writeRecordFile(): Promise<void> {
@@ -1187,6 +1269,9 @@ export class ProjectManager {
       s.env = 'python';
       if (taken.length) s.commands = taken;
       else delete s.commands;
+      // What the new environment's package declares, read by the helper before the swap.
+      s.contract = readContract(p.lockSha256, answer.contract, scriptNames(answer.scripts));
+      this.logReading(p.name, s.contract);
       this.writeCommands(p, s);
       this.saveSlots();
     }
@@ -1695,6 +1780,11 @@ function projectNameFrom(packageName: string): string {
   let name = packageName.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
   if (!/^[a-z]/.test(name)) name = `p_${name}`.slice(0, 32);
   return projectNameProblem(name) === null ? name : 'project';
+}
+
+/** The main package's console scripts as the helper names them. */
+function scriptNames(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === 'string' && COMMAND_NAME.test(c)).slice(0, 20) : [];
 }
 
 function lockedPackages(p: PackagesRecord): LockedPackage[] {

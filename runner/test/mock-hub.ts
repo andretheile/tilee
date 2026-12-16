@@ -2289,7 +2289,8 @@ export class MockHub {
       return true;
     }
     if (path === '/api/workspace/projects/state' && method === 'PUT') {
-      const body = (await this.body(req, 16 * 1024)) as { projects?: unknown[] };
+      // With each project's contract, as the hub takes it (projects-api.ts).
+      const body = (await this.body(req, 512 * 1024)) as { projects?: unknown[] };
       // As the hub: a state is kept only for a project of the record.
       const named = new Set(user.projects.record.map((p) => p.name));
       user.projects.state = Array.isArray(body.projects) ? body.projects.filter((p) => named.has(String((p as { name?: unknown })?.name))) : [];

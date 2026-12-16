@@ -1,4 +1,4 @@
--- user_version 61
+-- user_version 62
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -1527,7 +1527,7 @@ CREATE TABLE workspace_projects (
     state_lock    TEXT,
     state_env     TEXT,
     state_message TEXT,
-    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT,
+    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT, contract_json TEXT, settings_json TEXT, commands_offered_json TEXT,
     PRIMARY KEY (user_id, name),
     CHECK (CASE source
       WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL

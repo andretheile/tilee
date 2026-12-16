@@ -21,6 +21,8 @@ import { transaction } from './accounts.ts';
 import { packageKey, packageLock, type LockedPackage, type PackagesRequestBody, type ProjectRequestBody, type RepositoryRequestBody } from '@tilee/rules/project-request';
 import type { EntryProjectPart, EntryProjectView, PackageChanges, ProjectLicence, PackageVersion, ProjectRequestView, ProjectView, ProjectRecordForRunner } from './shared/types.ts';
 import { PROJECT_SLOTS } from './shared/types.ts';
+import { commandDigestText, offeredContext, readCommands } from '@tilee/rules/project-commands';
+import { readSettings } from '@tilee/rules/project-settings';
 import type { TriggerHub } from './triggers.ts';
 
 /** The newest answered requests an account keeps. */
@@ -44,6 +46,57 @@ interface StateReport {
   lock?: string | null;
   env: 'python' | 'node' | null;
   message: string | null;
+  /** Packages: what the runner read of the package's contract (projects-api.ts bounds it). */
+  contract?: ContractReport;
+}
+
+interface ContractReport {
+  lock: string;
+  found: boolean;
+  problem: string | null;
+  settings?: unknown;
+  settingsProblem: string | null;
+  commands?: unknown;
+  commandsProblem: string | null;
+}
+
+/** What the hub keeps of a contract's reading: its three columns, as text. */
+interface KeptReading {
+  contract: string;
+  settings: string | null;
+  commands: string | null;
+}
+
+/**
+ * The hub's second check of a reading: the declared settings and the offered commands read again
+ * with the shared rules, which a runner of a stranger's might not have applied; what they refuse is
+ * not kept, and the reading says why instead. Each offered command keeps its digest, the hub's own.
+ */
+export function checkedReading(r: ContractReport): KeptReading {
+  let settings: string | null = null;
+  let settingsProblem = r.found && !r.problem ? r.settingsProblem : null;
+  if (r.found && !r.problem && r.settings !== undefined && r.settings !== null) {
+    const read = readSettings(r.settings);
+    if ('problem' in read) settingsProblem = `the workspace sent settings the rules refuse: ${read.problem}`.slice(0, MESSAGE_MAX);
+    else {
+      settings = JSON.stringify(read.settings);
+      settingsProblem = null;
+    }
+  }
+  let commands: string | null = null;
+  let commandsProblem = r.found && !r.problem ? r.commandsProblem : null;
+  if (r.found && !r.problem && r.commands !== undefined && r.commands !== null) {
+    const raw = r.commands as { scripts?: unknown; commands?: unknown; exit_codes?: unknown };
+    const read = typeof raw === 'object' && !Array.isArray(raw) ? readCommands({ commands: raw.commands }, raw.exit_codes, offeredContext(raw)) : { problem: 'the offer is not a table' };
+    if ('problem' in read) commandsProblem = `the workspace sent commands the rules refuse: ${read.problem}`.slice(0, MESSAGE_MAX);
+    else {
+      const offered = read.offered;
+      commands = JSON.stringify({ ...offered, commands: offered.commands.map((c) => ({ ...c, digest: createHash('sha256').update(commandDigestText(c), 'utf8').digest('hex') })) });
+      commandsProblem = null;
+    }
+  }
+  const contract = JSON.stringify({ lock: r.lock, found: r.found, problem: r.found ? r.problem : null, settingsProblem, commandsProblem });
+  return { contract, settings, commands };
 }
 
 interface RecordRow {
@@ -67,6 +120,9 @@ interface RecordRow {
   state_env: string | null;
   state_message: string | null;
   offered_by: string | null;
+  contract_json: string | null;
+  settings_json: string | null;
+  commands_offered_json: string | null;
 }
 
 interface RequestRow {
@@ -291,12 +347,22 @@ export class ProjectHub {
 
   /** The runner's report of each project's state; kept only for projects of the record. */
   report(user: string, projects: StateReport[]): void {
-    const sources = new Map(this.#records(user).map((r) => [r.name, r.source]));
+    const rows = new Map(this.#records(user).map((r) => [r.name, r]));
     let changed = false;
     transaction(this.#db, () => {
       for (const p of projects) {
-        const source = sources.get(p.name);
-        if (!source) continue;
+        const row = rows.get(p.name);
+        if (!row) continue;
+        const source = row.source;
+        // What a package declares: kept for the lock of the record only, as the rules let it be.
+        if (source === 'packages' && p.contract && p.contract.lock === row.lock_sha256) {
+          const kept = checkedReading(p.contract);
+          if (kept.contract !== row.contract_json || kept.settings !== row.settings_json || kept.commands !== row.commands_offered_json) {
+            this.#db
+              .prepare('UPDATE workspace_projects SET contract_json = ?, settings_json = ?, commands_offered_json = ? WHERE user_id = ? AND name = ? AND lock_sha256 = ?')
+              .run(kept.contract, kept.settings, kept.commands, user, p.name, row.lock_sha256);
+          }
+        }
         // Each kind keeps what it has: a repository's commit, or the lock packages are built from.
         const commit = source === 'repository' ? p.commit : null;
         const lock = source === 'packages' ? (p.lock ?? null) : null;
@@ -620,8 +686,15 @@ export class ProjectHub {
             .run(user, row.name, String(body.package ?? ''), lock, row.lock_sha256, hosts, String(body.purpose ?? ''), now, take ? String(take.by ?? '').slice(0, 120) : null, take && typeof take.user === 'string' ? take.user : null);
         } else {
           this.#db
-            .prepare("UPDATE workspace_projects SET lock = ?, lock_sha256 = ?, hosts = ?, agreed_at = ? WHERE user_id = ? AND name = ? AND source = 'packages'")
-            .run(lock, row.lock_sha256, hosts, now, user, row.name);
+            .prepare(
+              // Another lock: what was read of the old one's contract goes (the runner reads the new one's).
+              `UPDATE workspace_projects SET lock = ?, lock_sha256 = ?, hosts = ?, agreed_at = ?,
+                 contract_json = CASE WHEN lock_sha256 IS ? THEN contract_json END,
+                 settings_json = CASE WHEN lock_sha256 IS ? THEN settings_json END,
+                 commands_offered_json = CASE WHEN lock_sha256 IS ? THEN commands_offered_json END
+               WHERE user_id = ? AND name = ? AND source = 'packages'`,
+            )
+            .run(lock, row.lock_sha256, hosts, now, row.lock_sha256, row.lock_sha256, row.lock_sha256, user, row.name);
         }
         return;
       }
