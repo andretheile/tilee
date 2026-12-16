@@ -286,8 +286,8 @@ describe('the cost', () => {
     } finally {
       server.db.prepare = prepare;
     }
-    // 23 at the time of writing (the prepared copies' one since round 5): the bound keeps it from growing unnoticed.
-    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(23);
+    // 24 at the time of writing (the prepared copies' one, and the one for instructions for the assistant that the hub switched off): the bound keeps it from growing unnoticed.
+    expect(texts.length, texts.join('\n')).toBeLessThanOrEqual(24);
   });
 });
 
