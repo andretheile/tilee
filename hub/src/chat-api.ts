@@ -1,5 +1,5 @@
-// Chat: the user's messages and runs in its conversations (the board's assistant, the builder, the
-// tile chats and the routines') with a session, the tile chats opened and removed, the routines' removed, the runner's run events with
+// Chat: the user's messages and runs in its conversations (the board's assistant, the builder and
+// the tile chats) with a session, the tile chats opened and removed, the runner's run events with
 // its workspace token, and the assistant's build suggestion with its run token. Every route acts for c.get('user'); a run id from the request only narrows a
 // lookup that is already keyed by that user, and a run token only reaches its own run.
 
@@ -25,7 +25,6 @@ import {
   conversationMode,
   DEFAULT_CONVERSATION,
   isConversation,
-  ROUTINES_CONVERSATION,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
   tileConversation,
@@ -41,7 +40,7 @@ import {
   type TileChatsResponse,
 } from './shared/types.ts';
 
-const CONVERSATION_IS = 'conversation is "assistant", "builder", "routines" or "assistant:<widget>" of a tile chat';
+const CONVERSATION_IS = 'conversation is "assistant", "builder" or "assistant:<widget>" of a tile chat';
 const conversation = z.string({ error: CONVERSATION_IS }).refine(isConversation, { error: CONVERSATION_IS }).optional();
 const openTileChatSchema = z.strictObject({
   widget: z.string({ error: 'widget is required' }).regex(WIDGET_NAME_PATTERN, { error: 'widget is not the name of a widget of yours' }),
@@ -101,14 +100,13 @@ type Submitted =
   | { ok: true; status: 200 | 202; body: PostMessageResponse | ChatCommandResponse }
   | { ok: false; status: 400 | 403 | 404 | 409 | 429; code: string; message: string; said?: Sentence };
 
-/** Whether a conversation is one the user has: the board's assistant, the builder, a tile chat of theirs, or the routines' while it is there. */
+/** Whether a conversation is one the user has: the board's assistant, the builder, or a tile chat of theirs. */
 function hasConversation(server: ServerParts, user: string, chat: Conversation): boolean {
-  if (chat === ROUTINES_CONVERSATION) return server.chat.hasRoutines(user);
   const tile = tileOfConversation(chat);
   return tile === null || server.tileChats.get(user, tile) !== null;
 }
 
-const NO_TILE_CHAT = 'there is no tile chat of yours for this tile, or no routine has reported yet; open one first';
+const NO_TILE_CHAT = 'there is no tile chat of yours for this tile; open one first';
 
 /**
  * A message to a conversation, after its text and files were checked: a command of the hub's is
@@ -199,17 +197,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/chat/tiles', (c) => {
     const user = c.get('user');
-    return c.json({ tileChats: server.tileChats.list(user).map((row) => tileChatOf(server, row)), routines: server.chat.hasRoutines(user) } satisfies TileChatsResponse);
-  });
-
-  // Removes the routines' conversation: its messages and their files, its runs that are over and its
-  // agent session. The next routine that reports brings it back.
-  app.delete('/api/chat/routines', (c) => {
-    const user = c.get('user');
-    if (!server.chat.hasRoutines(user)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
-    for (const id of server.chat.removeRoutines(user)) server.uploads.delete(user, id);
-    ctx.bus.publish(user, { event: 'tile-chats', data: {} });
-    return c.json({ ok: true });
+    return c.json({ tileChats: server.tileChats.list(user).map((row) => tileChatOf(server, row)) } satisfies TileChatsResponse);
   });
 
   // Opens a tile's chat or a folder's (or finds it open): a widget of the user's own board or the key
@@ -248,8 +236,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
     if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', CONVERSATION_IS);
     const user = c.get('user');
-    // The routines' conversation reads empty before a routine reported, with a routine's run that goes.
-    if (asked !== ROUTINES_CONVERSATION && !hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
     const state = server.chat.state(user, asked);
     const messages = state.messages.map((message) => {

@@ -192,14 +192,6 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   useEffect(() => {
     if (draft && board.mode === 'server') showChat();
   }, [draft, board.mode, showChat]);
-  // The chat at a conversation, from the routines panel: the settings close, and the chat opens there.
-  const chatAsked = state.chatAsked;
-  useEffect(() => {
-    if (chatAsked === null || board.mode !== 'server') return;
-    client.takeChatAsk(chatAsked);
-    closeSettings();
-    showChat();
-  }, [chatAsked, board.mode, client, closeSettings, showChat]);
   // Adding a sign-in or confirming through another service that failed there, once.
   const [signinFailure, dismissSigninFailure] = useSigninFailure();
   const { now, pinned } = board.board;

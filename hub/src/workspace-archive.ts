@@ -265,8 +265,7 @@ const hubArchiveSchema = z.strictObject({
     // An agent's session id goes to its CLI as an argument: never one that could be taken for an option.
     sessions: z
       .array(z.strictObject({ conversation: conversationSchema, session: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/, 'not a session id'), fresh: z.boolean() }))
-      // The routines' conversation besides the board's two and the tile chats.
-      .max(CONVERSATIONS.length + 1 + TILE_CHATS_MAX),
+      .max(CONVERSATIONS.length + TILE_CHATS_MAX),
     // The tile chats the account had open; an archive made before there were tile chats has none.
     tileChats: z
       .array(

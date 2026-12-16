@@ -3284,17 +3284,10 @@ export type ChatMode = (typeof CONVERSATIONS)[number];
 /** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
 export type TileConversation = `assistant:${string}`;
 /**
- * Where the routines without a tile report: one conversation of the assistant's mode beside the tile
- * chats, with its own messages and agent session. It is there while it holds a message.
+ * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
+ * conversation of the assistant's mode with its own messages and agent session.
  */
-export const ROUTINES_CONVERSATION = 'routines';
-export type RoutinesConversation = typeof ROUTINES_CONVERSATION;
-/**
- * A conversation of the chat: the board's assistant, the builder, a tile chat, or the routines'. A
- * tile chat and the routines' are conversations of the assistant's mode with their own messages and
- * agent sessions.
- */
-export type Conversation = ChatMode | TileConversation | RoutinesConversation;
+export type Conversation = ChatMode | TileConversation;
 export const DEFAULT_CONVERSATION: ChatMode = 'assistant';
 const TILE_CONVERSATION_PATTERN = /^assistant:([a-z0-9][a-z0-9-]{0,39})$/;
 /** At most this many tile chats per account. */
@@ -3303,7 +3296,7 @@ export const TILE_CHATS_MAX = 32;
 export const TILE_CHAT_TITLE_MAX = 60;
 
 export function isConversation(value: unknown): value is Conversation {
-  return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || value === ROUTINES_CONVERSATION || TILE_CONVERSATION_PATTERN.test(value));
+  return typeof value === 'string' && ((CONVERSATIONS as readonly string[]).includes(value) || TILE_CONVERSATION_PATTERN.test(value));
 }
 
 /** The widget of a tile chat's conversation; null for the board's assistant and the builder. */
@@ -3316,7 +3309,7 @@ export function tileConversation(widget: string): TileConversation {
   return `assistant:${widget}`;
 }
 
-/** The mode of a conversation: a tile chat and the routines' are the assistant's. */
+/** The mode of a conversation: a tile chat is the assistant's. */
 export function conversationMode(conversation: Conversation): ChatMode {
   return conversation === 'builder' ? 'builder' : 'assistant';
 }
@@ -3333,8 +3326,6 @@ export interface TileChat {
 /** `GET /api/chat/tiles` */
 export interface TileChatsResponse {
   tileChats: TileChat[];
-  /** Whether the routines' conversation is there: a routine without a tile reported, and it was not removed since. */
-  routines: boolean;
 }
 
 /** What started a run: a message in the chat, or a routine. */

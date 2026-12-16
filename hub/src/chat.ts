@@ -1,12 +1,9 @@
 // Chat: the user writes to their agent on the board page. Two modes: the assistant (the default)
 // talks about the user's data and never commits; the builder changes the board. The assistant's
-// mode has the board's conversation, a tile chat per tile the person opened one for
-// (tile-chats.ts) and the routines' conversation, each with its own messages and agent session. Each
-// message starts one run of the active agent in the workspace. Routines start assistant runs of their
-// own, without a message of the user: a routine of a tile reports in the chat the page opens for that
-// tile, which its first kept message opens when there is none, and every other routine in the
-// routines' conversation, which is there while it holds a message; never in the board's
-// conversation. Messages and runs are kept in
+// mode has the board's conversation and a tile chat per tile the person opened one for
+// (tile-chats.ts), each with its own messages and agent session. Each message starts one run of the
+// active agent in the workspace. Routines start assistant runs of their own, without a message of
+// the user, in the tile chat of their tile when it has one. Messages and runs are kept in
 // hub.sqlite, keyed by user; what a running run has said and done so far is kept in memory, for a
 // page that opens or reloads in the middle of it.
 //
@@ -39,7 +36,6 @@ import {
   isGoneAgentName,
   isConversation,
   isInternetLevel,
-  ROUTINES_CONVERSATION,
   isLibraryId,
   LIBRARY_LIMITS,
   saidOf,
@@ -267,7 +263,7 @@ interface RoutineStart {
   title: string;
   prompt: string;
   quiet: boolean;
-  /** The widget the routine belongs to, if any: it reports in that tile's chat, or its folder's. */
+  /** The widget the routine belongs to, if any: it runs in that tile's chat, or its folder's. */
   widget?: string | null;
   /** Its widget's refresh script or job asked for this run, at `at`, with a cleaned note or none. */
   asked?: { by: 'refresh' | 'job'; widget: string; at: string; note: string | null };
@@ -323,20 +319,8 @@ interface ChatHubOptions {
   onUserMessage?(user: string): void;
   /** The conversations of the user's tile chats. */
   tileConversations?(user: string): Conversation[];
-  /**
-   * The tile chat a routine of `widget` reports in, as the page would open it: its folder's, else the
-   * tile's own; the key of that chat, open or not, or null (the routines' conversation then).
-   */
-  routineChatFor?(user: string, widget: string): string | null;
-  /**
-   * A routine's run that started in the tile chat `key` keeps its first message: the key of the tile
-   * chat that holds it now, opened with the title the page gives it when there was none; null when
-   * none can be (the limit of tile chats, or the tile left the board), and the routines' conversation
-   * takes it.
-   */
-  openRoutineChat?(user: string, key: string): string | null;
-  /** The routines' conversation came to be, with its first message (the list of the assistant's chats changed). */
-  routinesAppeared?(user: string): void;
+  /** The tile chat a routine of `widget` runs in: its folder's, else the tile's own; the key of that chat, or null. */
+  tileChatFor?(user: string, widget: string): string | null;
   /**
    * For a tile chat's first prompt: its title, whether it is a folder's, the widgets it is about (a
    * tile, or a folder's tiles; null while the tile is not on the board), and the agent session told
@@ -625,8 +609,6 @@ export class ChatHub {
   readonly #batches = new Map<string, Promise<void>>();
   readonly #timers = new Set<NodeJS.Timeout>();
   readonly #sweep: NodeJS.Timeout;
-  /** Tile chats being removed (`user\nconversation`): the notices of their ending runs open nothing. */
-  readonly #ending = new Set<string>();
 
   constructor(options: ChatHubOptions) {
     this.#db = options.db;
@@ -770,14 +752,9 @@ export class ChatHub {
     return ended;
   }
 
-  /** The board's assistant, the builder, the user's tile chats, and the routines' conversation while it is there. */
+  /** The board's assistant, the builder, and the user's tile chats. */
   conversations(user: string): Conversation[] {
-    return [...CONVERSATIONS, ...(this.#options.tileConversations?.(user) ?? []), ...(this.hasRoutines(user) ? [ROUTINES_CONVERSATION as Conversation] : [])];
-  }
-
-  /** Whether the routines' conversation is there: it holds a message. */
-  hasRoutines(user: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM chat_messages WHERE user_id = ? AND conversation = ? LIMIT 1').get(user, ROUTINES_CONVERSATION));
+    return [...CONVERSATIONS, ...(this.#options.tileConversations?.(user) ?? [])];
   }
 
   #liveOf(user: string, run: string): Live {
@@ -812,21 +789,8 @@ export class ChatHub {
 
   // --- writing -----------------------------------------------------------------------------
 
-  /** Of a conversation's runs that are over, the last 500 stay. */
-  #pruneRuns(user: string, conversation: Conversation): void {
-    this.#db
-      .prepare(
-        `DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND status NOT IN ('queued', 'running') AND seq <= (
-           SELECT seq FROM chat_runs WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
-      )
-      .run(user, conversation, user, conversation, MESSAGES_KEPT);
-  }
-
   #addMessage(user: string, message: Omit<ChatMessage, 'id' | 'at'>, key: string | null = null): ChatMessage {
-    // A routine's run in a tile chat that is not open yet opens it now, or goes to the routines' conversation.
-    const place = message.run && tileOfConversation(message.conversation) !== null ? (this.place(user, message.run) ?? message.conversation) : message.conversation;
-    const stored: ChatMessage = { id: newId('msg'), at: this.#iso(), ...message, conversation: place };
-    const appears = place === ROUTINES_CONVERSATION && !this.hasRoutines(user);
+    const stored: ChatMessage = { id: newId('msg'), at: this.#iso(), ...message };
     this.#db
       .prepare(
         `INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run, notice, routine_id, routine_title, suggestion, model, client_key, attachments, suggestions, said, offers, channel)
@@ -866,8 +830,12 @@ export class ChatHub {
            SELECT seq FROM chat_messages WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
       )
       .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
-    this.#pruneRuns(user, stored.conversation);
-    if (appears) this.#options.routinesAppeared?.(user);
+    this.#db
+      .prepare(
+        `DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND status NOT IN ('queued', 'running') AND seq <= (
+           SELECT seq FROM chat_runs WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
+      )
+      .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
     this.#options.publish(user, { conversation: stored.conversation, message: stored });
     if (stored.role === 'user') this.#options.onUserMessage?.(user);
     return stored;
@@ -1025,33 +993,15 @@ export class ChatHub {
   }
 
   /**
-   * Where a run's messages are kept, the run's conversation: for a routine's run in a tile chat that
-   * is not open, the tile chat its first message opens (openRoutineChat), or the routines'
-   * conversation when none can be; the run moves there. Null when there is no such run.
-   */
-  place(user: string, id: string): Conversation | null {
-    const row = this.#run(user, id);
-    if (!row) return null;
-    const conversation = conversationOf(row.conversation);
-    const tile = tileOfConversation(conversation);
-    if (row.origin !== 'routine' || tile === null || this.#ending.has(`${user}\n${conversation}`) || !this.#options.openRoutineChat) return conversation;
-    const key = this.#options.openRoutineChat(user, tile);
-    const place: Conversation = key ? tileConversation(key) : ROUTINES_CONVERSATION;
-    if (place !== conversation) this.#db.prepare('UPDATE chat_runs SET conversation = ? WHERE id = ? AND user_id = ?').run(place, id, user);
-    return place;
-  }
-
-  /**
-   * Starts a routine run in the assistant's mode: a routine of a tile in the chat the page opens for
-   * it (its folder's or its own, opened by its first kept message), every other one in the routines'
-   * conversation. It waits behind an assistant run that is going; the caller has checked that no
-   * other routine run is.
+   * Starts a routine run in the assistant's mode: in the chat of the folder its widget is in, or in its
+   * widget's tile chat, when there is one, else in the board's conversation. It waits
+   * behind an assistant run that is going; the caller has checked that no other routine run is.
    */
   startRoutine(user: string, routine: RoutineStart, agent: AgentName): ChatRun {
     const runId = newId('run');
     const widget = routine.widget ?? routine.asked?.widget ?? null;
-    const tile = widget ? (this.#options.routineChatFor?.(user, widget) ?? null) : null;
-    const conversation: Conversation = tile ? tileConversation(tile) : ROUTINES_CONVERSATION;
+    const tile = widget ? (this.#options.tileChatFor?.(user, widget) ?? null) : null;
+    const conversation: Conversation = tile ? tileConversation(tile) : 'assistant';
     this.#queue(user, conversation, agent, { runId, messageId: '', origin: 'routine', prompt: routinePrompt(routine), routine });
     if (!this.#dispatch(user, 'assistant')) this.#publishRun(user, runId);
     const run = this.#run(user, runId);
@@ -1214,9 +1164,9 @@ export class ChatHub {
     const conversation = conversationOf(next.conversation);
     // A tile chat removed while this run was on its way (a message that waited for the workspace's
     // wake): nothing of it starts, and what was left of it goes, so that a chat opened for the tile
-    // later starts fresh. A routine's run opens its tile chat when it keeps a message.
+    // later starts fresh.
     const tile = tileOfConversation(conversation);
-    if (tile && next.origin !== 'routine' && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) {
+    if (tile && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) {
       this.#options.tileChatGone?.(user, this.endTileChat(user, tile));
       return this.#dispatch(user, mode);
     }
@@ -1681,8 +1631,7 @@ export class ChatHub {
     this.#publishRun(user, id);
     this.#options.onRunEnded?.(user, {
       id,
-      // Where its messages went: a routine's run may have opened its tile chat, or moved to the routines' conversation.
-      conversation: this.runConversation(user, id) ?? conversation,
+      conversation,
       routine: routine ?? null,
       status,
       error: error ? { kind: error.kind, message: message ?? '', messageSaid: message === error.message.trim() ? errorSaid : null } : null,
@@ -1691,8 +1640,6 @@ export class ChatHub {
       failure,
       via: this.#via(user, row.message_id),
     });
-    // A quiet routine keeps no message, which is what removes old runs otherwise: its runs would stay for ever.
-    if (routine) this.#pruneRuns(user, this.runConversation(user, id) ?? conversation);
     if (wasRunning) this.#dispatch(user, conversationMode(conversation));
   }
 
@@ -1704,42 +1651,21 @@ export class ChatHub {
    */
   endTileChat(user: string, widget: string): string[] {
     const conversation = tileConversation(widget);
-    const ending = `${user}\n${conversation}`;
-    this.#ending.add(ending);
-    try {
-      // The waiting ones first, so that the end of the running one starts none of them.
-      const runsIn = (status: string) =>
-        (this.#db.prepare('SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ? AND status = ? ORDER BY seq').all(user, conversation, status) as { id: string }[]).map((r) => r.id);
-      for (const id of runsIn('queued')) this.#end(user, id, 'cancelled', runError('cancelled', say('chat.cancelled_before')));
-      for (const id of runsIn('running')) {
-        this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-        this.#end(user, id, 'cancelled', runError('cancelled', say('chat.stopped')));
-      }
-      return this.#clear(user, conversation);
-    } finally {
-      this.#ending.delete(ending);
+    // The waiting ones first, so that the end of the running one starts none of them.
+    const runsIn = (status: string) =>
+      (this.#db.prepare('SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ? AND status = ? ORDER BY seq').all(user, conversation, status) as { id: string }[]).map((r) => r.id);
+    for (const id of runsIn('queued')) this.#end(user, id, 'cancelled', runError('cancelled', say('chat.cancelled_before')));
+    for (const id of runsIn('running')) {
+      this.#options.triggers.send(user, { type: 'run-cancel', run: id });
+      this.#end(user, id, 'cancelled', runError('cancelled', say('chat.stopped')));
     }
-  }
-
-  /**
-   * The person removed the routines' conversation: its messages, its runs that are over and its
-   * agent session are deleted. Its waiting and running routine runs go on, and the next one that
-   * reports brings it back. The files its messages carried, for the caller to delete.
-   */
-  removeRoutines(user: string): string[] {
-    return this.#clear(user, ROUTINES_CONVERSATION);
-  }
-
-  /** Deletes a conversation's messages, its runs that are over (all of them once its runs were ended) and its agent session; the files its messages carried. */
-  #clear(user: string, conversation: Conversation): string[] {
     const files = new Set<string>();
     for (const row of this.#db.prepare('SELECT attachments FROM chat_messages WHERE user_id = ? AND conversation = ? AND attachments IS NOT NULL').all(user, conversation) as { attachments: string }[]) {
       for (const a of attachmentsOf(row.attachments) ?? []) files.add(a.id);
     }
-    const over = "status NOT IN ('queued', 'running')";
-    const runs = (this.#db.prepare(`SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ? AND ${over}`).all(user, conversation) as { id: string }[]).map((r) => r.id);
+    const runs = (this.#db.prepare('SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ?').all(user, conversation) as { id: string }[]).map((r) => r.id);
     this.#db.prepare('DELETE FROM chat_messages WHERE user_id = ? AND conversation = ?').run(user, conversation);
-    this.#db.prepare(`DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND ${over}`).run(user, conversation);
+    this.#db.prepare('DELETE FROM chat_runs WHERE user_id = ? AND conversation = ?').run(user, conversation);
     this.#db.prepare('DELETE FROM chat_sessions WHERE user_id = ? AND conversation = ?').run(user, conversation);
     for (const id of runs) {
       this.#db.prepare('DELETE FROM run_tokens WHERE run_id = ? AND user_id = ?').run(id, user);

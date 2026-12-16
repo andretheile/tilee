@@ -46,7 +46,7 @@ const withToken = (token: string, method: string, path: string, body?: unknown) 
 const models = async (as = 'alice') => (await world.api<ModelsResponse>('GET', '/api/agents/models', { as })).body;
 const setInternet = (internet: unknown, as = 'alice') => world.api('PUT', '/api/agents/models', { as, body: { internet } });
 const send = (text: string, conversation: 'assistant' | 'builder' = 'assistant') => world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });
-const chat = async (conversation: 'assistant' | 'builder' | 'routines' = 'assistant') => (await world.api<ChatResponse>('GET', `/api/chat?conversation=${conversation}`, { as: 'alice' })).body;
+const chat = async (conversation: 'assistant' | 'builder' = 'assistant') => (await world.api<ChatResponse>('GET', `/api/chat?conversation=${conversation}`, { as: 'alice' })).body;
 const events = (run: string, list: unknown[]) => world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: list } });
 const endEvent = (text = 'Done.') => ({ type: 'end', ok: true, text, error: null, commit: null });
 const createRoutine = (body: Record<string, unknown>, init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
@@ -485,14 +485,13 @@ describe('more internet than chosen', () => {
       await events(trigger.run, [{ type: 'end', ok: true, text: quiet ? 'NOTHING' : 'The mail says hello.', error: null, commit: null }]);
       expect(triggers('run-cancel').map((t) => t.run)).toContain(trigger.run);
     }
-    // In the routines' conversation, where these routines report.
-    const notices = (await chat('routines')).messages.filter((m) => m.notice === 'internet');
+    const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
     expect(notices.map((m) => [m.routine?.title, m.text])).toEqual([
       ['Quiet', expect.stringMatching(/^This run had more internet than you chose: you chose “off”, and it could open any page\. It was stopped at once\./)],
       ['Loud', expect.stringMatching(/^This run had more internet than you chose: you chose “off”/)],
     ]);
     // No answer of either reached the chat.
-    expect((await chat('routines')).messages.filter((m) => m.role === 'agent')).toEqual([]);
+    expect((await chat()).messages.filter((m) => m.role === 'agent')).toEqual([]);
     const routines = (await world.api<{ routines: Routine[] }>('GET', '/api/routines', { as: 'alice' })).body.routines;
     for (const routine of routines) {
       expect(routine.lastRun, routine.title).toMatchObject({ ok: false, internet: { asked: 'off', given: 'open' }, message: 'Stopped at once: the workspace gave this run more internet than you chose.' });
@@ -546,7 +545,7 @@ describe('more internet than chosen', () => {
       const trigger = await triggerOf(res.body.run.id);
       await events(trigger.run, [{ type: 'start', internet: { asked: 'search', given: 'off', note: 'no search tool here' } }, endEvent(answer)]);
     }
-    const notices = (await chat('routines')).messages.filter((m) => m.notice === 'internet');
+    const notices = (await chat()).messages.filter((m) => m.notice === 'internet');
     expect(notices).toEqual([expect.objectContaining({ routine: { id: loud.id, title: 'Loud' }, text: 'No search tool here; this run had no internet.' })]);
   });
 

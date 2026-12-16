@@ -2143,8 +2143,8 @@ export const de = {
     'Die Zeit, die du für {agent} gewählt hast, ist um: Fällige Routinen werden übersprungen, bis du dich wieder anmeldest.',
   'New routine': 'Neue Routine',
   'Edit “{title}”': '„{title}“ bearbeiten',
-  'Prompts your assistant runs by itself on a schedule. A tile’s routine reports in its tile’s chat, the others in “Routines”.':
-    'Aufträge, die dein Assistent nach Zeitplan von selbst ausführt. Die Routine einer Kachel berichtet im Chat der Kachel, die anderen in „Routinen“.',
+  'Prompts your assistant runs by itself on a schedule. Their answers appear in the assistant’s conversation.':
+    'Aufträge, die dein Assistent nach Zeitplan von selbst ausführt. Die Antworten erscheinen in der Unterhaltung mit dem Assistenten.',
   'Times are in {zone}.': 'Die Zeiten gelten für {zone}.',
   'Runs today': 'Läufe heute',
   '{runs} of {limit}': '{runs} von {limit}',
@@ -4357,22 +4357,6 @@ export const de = {
   'Message in the chat of {title}': 'Nachricht im Chat von {title}',
   'Each of your tile chats has a topic of its own there; what you write in General goes to the assistant of your board.':
     'Jeder deiner Kachel-Chats hat dort ein eigenes Thema; was du in „Allgemein“ schreibst, geht an den Assistenten deines Boards.',
-  // Die Unterhaltung „Routinen“: Berichte der Routinen ohne Kachel.
-  'New conversation about the routines’ reports: it starts fresh; earlier messages stay here':
-    'Neue Unterhaltung über die Berichte der Routinen: Sie beginnt von vorn, frühere Nachrichten bleiben hier',
-  'More for the routines’ conversation': 'Mehr zur Unterhaltung „Routinen“',
-  'Remove the routines’ conversation': 'Die Unterhaltung „Routinen“ entfernen',
-  'Remove the routines’ conversation?': 'Die Unterhaltung „Routinen“ entfernen?',
-  'Remove the routines’ conversation? Its messages and its agent session end; your routines go on, and the next report brings it back.':
-    'Die Unterhaltung „Routinen“ entfernen? Ihre Nachrichten und ihre Sitzung beim Agenten enden; deine Routinen laufen weiter, und der nächste Bericht bringt sie zurück.',
-  'Reports of your routines': 'Berichte deiner Routinen',
-  'Routines without a tile report here; a tile’s routines report in its chat. Answer a report here to ask about it.':
-    'Routinen ohne Kachel berichten hier; die Routinen einer Kachel berichten in deren Chat. Antworte hier auf einen Bericht, um danach zu fragen.',
-  'Message about the routines’ reports': 'Nachricht zu den Berichten der Routinen',
-  'Answer a report': 'Auf einen Bericht antworten',
-  'A tile’s routine reports in that tile’s chat, which it opens if needed; every other routine reports in the chat’s conversation “Routines”, never in the board’s chat.':
-    'Die Routine einer Kachel berichtet im Chat dieser Kachel und öffnet ihn, wenn nötig; jede andere Routine berichtet im Chat in der Unterhaltung „Routinen“, nie im Chat des Boards.',
-  'Open “Routines”': '„Routinen“ öffnen',
   '{n} waiting in the assistant’s chats (the board’s and the tile chats)|{n} waiting in the assistant’s chats (the board’s and the tile chats)':
     '{n} wartet in den Chats des Assistenten (dem des Boards und den Kachel-Chats)|{n} warten in den Chats des Assistenten (dem des Boards und den Kachel-Chats)',
   // --- connectors: their settings, the yes on a tile, their secrets ---------------------------------

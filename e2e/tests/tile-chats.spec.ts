@@ -1,22 +1,10 @@
 // The chats of tiles, end to end: under the assistant's tab a chip for the board's chat and one per
 // tile chat; a tile chat is opened from the list of the board's tiles, has its own history, shows
 // that it works and that something new came while another chat was shown; it is removed only after
-// one question, and opened again it starts afresh. Routines report outside the board's chat: a
-// tile's routine opens its chat by itself, the others gather in "Routines", where a reply works,
-// reached from the routines panel too. With SHOTS_DIR set, the pictures of both.
+// one question, and opened again it starts afresh.
 
-import path from 'node:path';
-import type { Locator, Page } from '@playwright/test';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
-import { openSetting } from '../support/menu.ts';
 import { expect, test } from '../support/server.ts';
-
-const SHOTS = process.env.SHOTS_DIR;
-
-async function shot(page: Page, name: string, target?: Locator) {
-  if (!SHOTS) return;
-  await (target ?? page).screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
-}
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
@@ -164,89 +152,4 @@ test('an opened tile\'s sheet has the dock, and its chat is the tile\'s own when
   await page.getByRole('button', { name: 'Close the chat' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^Close / }).click();
   await expect(page).toHaveURL(/\/$/);
-});
-
-test('routines report outside the board’s chat: a tile’s routine opens its chat, the others gather in “Routines”, where a reply works', async ({ world }) => {
-  const prompts: string[] = [];
-  const { page, runner } = await world.user('rtchat', {
-    name: 'Ada Example',
-    onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
-      const text = run.routine
-        ? run.routine.quiet
-          ? 'NOTHING'
-          : run.routine.title === 'Weather check'
-            ? 'Rain from 15:00: take an umbrella.'
-            : 'Good morning. A dentist appointment at 10:00, and the parcel arrives today.'
-        : 'Leave at 09:30 for the dentist; the parcel can wait at the door.';
-      if (!run.routine) prompts.push(run.prompt ?? '');
-      await r.runEvents(run.run, [{ type: 'end', ok: true, text, error: null, commit: null }]);
-    },
-  });
-  await runner.connect();
-  await runner.reportAgents({ claude: agent });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Account: Ada Example' }).waitFor();
-  const origin = new URL(page.url()).origin;
-  const call = (method: string, url: string, data?: unknown) => page.request.fetch(url, { method, headers: { origin }, ...(data ? { data } : {}) });
-  expect((await call('PUT', '/api/agents/active', { agent: 'claude' })).status()).toBe(200);
-  const every = { kind: 'every', minutes: 60 };
-  const made = async (body: Record<string, unknown>) => ((await (await call('POST', '/api/routines', { prompt: 'Look.', schedule: every, ...body })).json()) as { id: string }).id;
-  const quiet = await made({ title: 'Echo watch', widget: 'echo', quiet: true });
-  const weather = await made({ title: 'Weather check', widget: 'weather', quiet: false });
-  const morning = await made({ title: 'Morning', quiet: false });
-  await page.getByRole('button', { name: 'Chat' }).click();
-  const panel = page.getByRole('complementary', { name: 'Chat' });
-  const chips = panel.getByRole('group', { name: 'Assistant chats' });
-  await expect(chips.locator('.chat-tile-chip')).toHaveText([/^Board/]);
-  // One after another: a routine's run starts while no other one goes.
-  for (const id of [quiet, weather, morning]) {
-    expect((await call('POST', `/api/routines/${id}/run`)).status()).toBe(202);
-    await expect.poll(async () => ((await (await call('GET', '/api/routines')).json()) as { routines: { id: string; lastRun: { ok: boolean | null } | null }[] }).routines.find((r) => r.id === id)?.lastRun?.ok).toBe(true);
-  }
-
-  // The board's chat holds none of it; "Routines" and the tile chat of Weather came, with something new; the quiet one opened none.
-  await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.locator('.chat-msg')).toHaveCount(0);
-  const routinesChip = chips.locator('.chat-tile-chip[data-conversation="routines"]');
-  const weatherChip = chips.locator('.chat-tile-chip[data-conversation="assistant:weather"]');
-  await expect(chips.locator('.chat-tile-chip')).toHaveText([/^Board/, /^Routines/, /^Weather/]);
-  await expect(routinesChip.getByLabel('new')).toBeVisible();
-  await expect(weatherChip.getByLabel('new')).toBeVisible();
-
-  // The tile chat its routine opened.
-  await weatherChip.click();
-  await expect(panel.locator('.chat-msg[data-role="agent"][data-routine] .chat-routine')).toHaveText('Weather check');
-  await expect(panel.locator('.chat-msg[data-role="agent"] .chat-bubble')).toHaveText('Rain from 15:00: take an umbrella.');
-  await shot(page, 'routines-chat-tile-chat', panel);
-
-  // "Routines": the report, and a reply there, which goes to the agent as typed.
-  await routinesChip.click();
-  await expect(routinesChip).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.locator('.chat-msg[data-role="agent"][data-routine] .chat-routine')).toHaveText('Morning');
-  const input = page.getByLabel('Message about the routines’ reports');
-  await expect(input).toHaveAttribute('placeholder', 'Answer a report');
-  await input.fill('When do I have to leave?');
-  await input.press('Enter');
-  await expect(panel.locator('.chat-msg[data-role="agent"]').last()).toContainText('Leave at 09:30');
-  expect(prompts).toEqual(['When do I have to leave?']);
-  await shot(page, 'routines-chat-routines', panel);
-  await chips.getByRole('button', { name: 'Board' }).click();
-  await expect(panel.locator('.chat-msg')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close the chat' }).click();
-
-  // The routines panel says where reports appear, and opens "Routines".
-  const dialog = await openSetting(page, 'Routines');
-  await expect(dialog.getByTestId('routines-where')).toContainText('never in the board’s chat');
-  await dialog.getByRole('button', { name: 'Open “Routines”' }).click();
-  await expect(routinesChip).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('dialog.settings-dialog')).toHaveCount(0);
-
-  // Removed after one question; the next report brings it back.
-  await panel.getByRole('button', { name: 'More for the routines’ conversation' }).click();
-  await page.getByRole('menuitem', { name: 'Remove the routines’ conversation' }).click();
-  await panel.getByRole('group', { name: 'Remove the routines’ conversation?' }).getByRole('button', { name: 'Remove' }).click();
-  await expect(routinesChip).toHaveCount(0);
-  await expect(chips.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-pressed', 'true');
-  expect((await call('POST', `/api/routines/${morning}/run`)).status()).toBe(202);
-  await expect(routinesChip).toBeVisible();
 });

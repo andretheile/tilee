@@ -279,7 +279,7 @@ test('an entry put into Today through the API appears with who set it, and is di
   await expect(page.locator('section.today')).toHaveText(/Nothing for today/);
 });
 
-test('a routine made in the panel runs now, and its answer appears in “Routines” under the assistant tab, not in the board’s chat', async ({ world }) => {
+test('a routine made in the panel runs now, and its answer appears in the assistant tab', async ({ world }) => {
   const { runner, page } = await ready(world, 'rou', async (run, r) => {
     await r.runEvents(run.run, [{ type: 'activity', label: 'Reading the calendar' }]);
     await end(r, run.run, 'You have a dentist appointment at 10:00.');
@@ -318,9 +318,6 @@ test('a routine made in the panel runs now, and its answer appears in “Routine
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   const panel = await openChat(page);
-  // The board's chat holds none of it: the report is in "Routines".
-  await expect(panel.locator('.chat-msg')).toHaveCount(0);
-  await panel.locator('.chat-tile-chip[data-conversation="routines"]').click();
   const answer = panel.locator('.chat-msg[data-role="agent"][data-routine]');
   await expect(answer.locator('.chat-routine')).toHaveText('Morning');
   await expect(answer.locator('.chat-bubble')).toHaveText('You have a dentist appointment at 10:00.');

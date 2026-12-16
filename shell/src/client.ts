@@ -9,7 +9,6 @@ import {
   CONVERSATIONS,
   conversationMode,
   DEFAULT_CONVERSATION,
-  ROUTINES_CONVERSATION,
   parseWidgetRef,
   widgetRef,
   saidOf,
@@ -323,8 +322,6 @@ export interface ClientState {
   chatUnseen: PerConversation<boolean>;
   /** Server mode: the chats of tiles, loaded with the chat, then kept current. */
   tileChats: TileChat[] | null;
-  /** Server mode: whether the routines' conversation is there, loaded with the tile chats. */
-  routinesChat: boolean;
   /** The tiles' instructions for the assistant, once asked for (loadPlaybooks): read again whenever they or the board change. */
   playbooks: PlaybookInfo[] | null;
   /** Runs waiting in each mode's one queue (the assistant's: the board's chat and the tile chats together). */
@@ -461,8 +458,6 @@ export interface ClientState {
    * opens the chat on the builder with it there, and nothing is sent.
    */
   chatDraft: { text: string; n: number } | null;
-  /** The chat was asked for at a conversation (the routines panel's way to the routines'): the board opens it. */
-  chatAsked: number | null;
   /**
    * The First steps card was asked for (the account menu, a sentence for an account without a
    * workspace): the board shows it, at its top or at the workspace's step, with the focus there.
@@ -1111,7 +1106,6 @@ function firstState(): ClientState {
     chatTab: DEFAULT_CONVERSATION,
     chatUnseen: NOTHING_UNSEEN,
     tileChats: null,
-    routinesChat: false,
     playbooks: null,
     chatQueued: { assistant: 0, builder: 0 },
     routines: null,
@@ -1163,7 +1157,6 @@ function firstState(): ClientState {
     shareAsked: null,
     tablesAndKeptStamp: 0,
     chatDraft: null,
-    chatAsked: null,
     firstStepsAsked: null,
     taking: null,
     notices: null,
@@ -2891,9 +2884,9 @@ export class BoardClient implements DataSource {
     }
   }
 
-  /** Every conversation the chat shows: the assistant, the builder, the tile chats known here, and the routines' while it is there. */
+  /** Every conversation the chat shows: the assistant, the builder, and the tile chats known here. */
   #conversations(): Conversation[] {
-    return [...CONVERSATIONS, ...(this.#state.tileChats ?? []).map((c) => c.conversation), ...(this.#state.routinesChat ? [ROUTINES_CONVERSATION as Conversation] : [])];
+    return [...CONVERSATIONS, ...(this.#state.tileChats ?? []).map((c) => c.conversation)];
   }
 
   /** Every conversation, for the chat panel: the tile chats first, then each one's messages. */
@@ -2908,21 +2901,18 @@ export class BoardClient implements DataSource {
    */
   async loadTileChats(): Promise<void> {
     let tileChats: TileChat[];
-    let routines: boolean;
     try {
-      ({ tileChats, routines } = await this.#call<TileChatsResponse>('GET', '/api/chat/tiles'));
+      tileChats = (await this.#call<TileChatsResponse>('GET', '/api/chat/tiles')).tileChats;
     } catch (error) {
       this.#set({ chatError: errorWords(error) });
       return;
     }
-    const open = new Set<Conversation>([...CONVERSATIONS, ...tileChats.map((c) => c.conversation), ...(routines ? [ROUTINES_CONVERSATION as Conversation] : [])]);
+    const open = new Set<Conversation>([...CONVERSATIONS, ...tileChats.map((c) => c.conversation)]);
     const keep = <T>(record: PerConversation<T>): PerConversation<T> =>
       Object.fromEntries(Object.entries(record).filter(([c]) => open.has(c as Conversation))) as PerConversation<T>;
     const before = new Set((this.#state.tileChats ?? []).map((c) => c.conversation));
-    const hadRoutines = this.#state.routinesChat;
     this.#set({
       tileChats,
-      routinesChat: routines,
       chats: keep(this.#state.chats),
       chatUnseen: keep(this.#state.chatUnseen),
       outbox: keep(this.#state.outbox),
@@ -2931,30 +2921,6 @@ export class BoardClient implements DataSource {
     for (const conversation of Object.keys(this.#keptChatText) as Conversation[]) if (!open.has(conversation)) delete this.#keptChatText[conversation];
     // The panel has been opened: a tile chat that is new here is loaded like the others.
     if (this.#state.chats.assistant) for (const c of tileChats) if (!before.has(c.conversation) && !this.#state.chats[c.conversation]) void this.loadChat(c.conversation);
-    if (this.#state.chats.assistant && routines && !hadRoutines && !this.#state.chats[ROUTINES_CONVERSATION]) void this.loadChat(ROUTINES_CONVERSATION);
-  }
-
-  /**
-   * Removes the routines' conversation: its messages and its agent session; routines that run go on,
-   * and the next report brings it back. The hub's refusal is thrown; the list is read again either way.
-   */
-  async removeRoutinesChat(): Promise<void> {
-    try {
-      await this.#call('DELETE', '/api/chat/routines');
-    } finally {
-      await this.loadTileChats();
-    }
-  }
-
-  /** Has the board open the chat at `conversation`, from a window over it (the routines panel). */
-  showChatAt(conversation: Conversation): void {
-    this.setChatTab(conversation);
-    this.#set({ chatAsked: (this.#state.chatAsked ?? 0) + 1 });
-  }
-
-  /** The board opened the chat that was asked for. */
-  takeChatAsk(n: number): void {
-    if (this.#state.chatAsked === n) this.#set({ chatAsked: null });
   }
 
   /** Opens the chat of a tile (or finds the one that is open) and shows it. The hub's refusal is thrown. */
