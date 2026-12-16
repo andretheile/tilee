@@ -3885,6 +3885,9 @@ truncate seen;
           'grant execute on function coach.runner_km() to runner',
         ].join('; '));
         expect(opened.ok, opened.out).toBe(true);
+        // The grant to everyone became the grant to board_ro at once, so the dump writes it.
+        expect(opened.out).toContain('public.half_km(numeric) is open to the queries of tiles (board_ro), not to everyone');
+        expect(psqlResult(A, 'db', "select array_to_string(proacl, ',') from pg_proc where proname = 'half_km'").out).toBe('board_rw=X/board_rw,board_ro=X/board_rw');
 
         // A dump as scripts/backup takes it: the schema public, the project's schema and the large
         // objects, nothing of the set-up.
@@ -3897,6 +3900,7 @@ truncate seen;
         expect(toc).toMatch(/BLOB METADATA - \d+/);
         expect(toc).toMatch(/SCHEMA - coach board_rw/);
         expect(toc).toMatch(/TABLE DATA coach activities/);
+        expect(toc).toMatch(/ACL public FUNCTION half_km\(numeric\) board_rw/);
         expect(toc).not.toMatch(/board_guard|SCHEMA - board|FUNCTION board |EXTENSION/);
 
         // Changed after the dump: a row, a table, a large object. The restore puts the dump in place of all that.
@@ -3906,6 +3910,7 @@ truncate seen;
         expect(same.stdout).toMatch(/removed: +public: \d+ tables.*; project coach: 2 tables/);
         expect(same.stdout).toMatch(/put back: +public: \d+ tables.*; project coach: 1 tables, 1 views, 1 sequences, 3 functions/);
         expect(same.stdout).toMatch(/Opened again to the tiles' queries, as the dump had them: \d+ function\(s\)/);
+        expect(same.stdout).not.toMatch(/have no rights in it.*half_km/);
         expect(same.stdout).toMatch(/Put back all \d+ entries of the dump, as backup acting as board_rw/);
         restored(A);
         expect(psqlResult(A, 'work', "select to_regclass('public.made_later') is null and to_regclass('coach.made_later') is null").out).toBe('t');

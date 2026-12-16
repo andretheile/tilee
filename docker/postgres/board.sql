@@ -134,6 +134,11 @@ $$;
 -- function that runs with board_rw's rights for whoever calls it:
 --   - quiet and runner change no schema and no right at all, not even a comment;
 --   - no function but db's runs with its owner's rights (SECURITY DEFINER);
+--   - no function of board_rw's is open to everyone: a GRANT EXECUTE ... TO PUBLIC (how a package
+--     that also runs on a plain PostgreSQL opens its functions) becomes the grant to board_ro, the
+--     one role that reads (board_assistant inherits it; the login roles act as board_rw, board_ro or
+--     board_assistant and are nothing on their own), so that what is open is always written in a
+--     dump and comes back with a restore (pg_dump writes no rights for a function open to everyone);
 --   - board_ro has nothing but SELECT on any table, view or sequence, and no default privilege
 --     that would give it more on a later one;
 --   - neither board_ro nor board_assistant holds MAINTAIN (PostgreSQL 17: it would let them lock,
@@ -399,6 +404,17 @@ BEGIN
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'not allowed in this workspace: % would run with its owner''s rights (SECURITY DEFINER)', bad USING ERRCODE = '42501';
   END IF;
+  -- Open to everyone becomes open to board_ro, as board_rw's own grant (db's acts as the owner's).
+  -- Each statement brings this guard back once, and it then finds nothing open to everyone.
+  FOR open_row IN SELECT p.oid::regprocedure AS sig FROM pg_catalog.pg_proc p
+                  WHERE p.proowner = rw
+                    AND EXISTS (SELECT FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+                                WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')
+                  ORDER BY p.oid LOOP
+    EXECUTE pg_catalog.format('REVOKE EXECUTE ON ROUTINE %s FROM PUBLIC', open_row.sig);
+    EXECUTE pg_catalog.format('GRANT EXECUTE ON ROUTINE %s TO board_ro', open_row.sig);
+    RAISE NOTICE '% is open to the queries of tiles (board_ro), not to everyone', open_row.sig;
+  END LOOP;
   SELECT c.oid::regclass::text INTO bad FROM pg_catalog.pg_class c
   WHERE c.relnamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace, 'board'::regnamespace)
     AND ((c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -567,5 +583,26 @@ BEGIN
   IF n OPERATOR(pg_catalog.>) 0 THEN
     RAISE NOTICE 'board-functions-closed %|%', n, closed OPERATOR(pg_catalog.||) CASE WHEN n OPERATOR(pg_catalog.>) 200 THEN ', …' ELSE '' END;
   END IF;
+END
+$$;
+
+-- A function of board_rw's that is open to everyone (opened so before the guard turned such a grant
+-- into the grant to board_ro, or by db) is open to board_ro instead, at every start: what is open is
+-- then always written in a dump (pg_dump writes no rights for a function open to everyone, so a
+-- restore would bring it back closed).
+DO $$
+DECLARE
+  f record;
+BEGIN
+  FOR f IN
+    SELECT p.oid::pg_catalog.regprocedure AS sig
+    FROM pg_catalog.pg_proc p
+    WHERE p.proowner OPERATOR(pg_catalog.=) (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname OPERATOR(pg_catalog.=) 'board_rw')
+      AND EXISTS (SELECT FROM pg_catalog.aclexplode(coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))) a
+                  WHERE a.grantee OPERATOR(pg_catalog.=) 0::pg_catalog.oid AND a.privilege_type OPERATOR(pg_catalog.=) 'EXECUTE')
+  LOOP
+    EXECUTE pg_catalog.format('REVOKE EXECUTE ON ROUTINE %s FROM PUBLIC', f.sig);
+    EXECUTE pg_catalog.format('GRANT EXECUTE ON ROUTINE %s TO board_ro', f.sig);
+  END LOOP;
 END
 $$;
