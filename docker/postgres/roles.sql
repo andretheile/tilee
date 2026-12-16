@@ -9,6 +9,9 @@
 --                   DELETE) the person explicitly opened for the assistant
 --   work, script, job      log in (peer: the Unix user of that name) and act as board_rw
 --   project1 to project4   the projects' users: log in and act as board_rw
+--   projcmd1 to projcmd4   the projects' command users: log in as themselves, members of nothing;
+--                          what each may do the runner binds to one project's schema (board.sql,
+--                          board.bind_command_role), and the guard keeps it there
 --   quiet                  logs in and acts as board_assistant (reads, plus approved table writes)
 --   runner                 logs in and acts as board_ro (viewers' queries: strictly read-only)
 --   backup                 logs in only from the Unix user db (pg_ident.conf, map "backup") and acts
@@ -82,6 +85,24 @@ BEGIN
     IF r.acts = 'board_ro' THEN
       EXECUTE pg_catalog.format('ALTER ROLE %I SET default_transaction_read_only = on', r.name);
     END IF;
+  END LOOP;
+  -- The projects' command users act as nobody: what they hold is granted to them by name, on one
+  -- project's schema. Two sessions each, 30 seconds a statement and an idle transaction, and a
+  -- statement whose program has gone (its client ended with its call) ends within a second.
+  FOR r IN SELECT * FROM (VALUES ('projcmd1'), ('projcmd2'), ('projcmd3'), ('projcmd4')) AS u(name) LOOP
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = r.name) THEN
+      EXECUTE pg_catalog.format('CREATE ROLE %I LOGIN NOINHERIT', r.name);
+    END IF;
+    EXECUTE pg_catalog.format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 2 PASSWORD NULL', r.name);
+    FOR m IN SELECT g.rolname AS granted, w.rolname AS grantor FROM pg_catalog.pg_auth_members a
+             JOIN pg_catalog.pg_roles g ON g.oid = a.roleid JOIN pg_catalog.pg_roles w ON w.oid = a.grantor
+             WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = r.name) LOOP
+      EXECUTE pg_catalog.format('REVOKE %I FROM %I GRANTED BY %I', m.granted, r.name, m.grantor);
+    END LOOP;
+    EXECUTE pg_catalog.format('ALTER ROLE %I RESET ALL', r.name);
+    EXECUTE pg_catalog.format('ALTER ROLE %I SET statement_timeout = %L', r.name, '30s');
+    EXECUTE pg_catalog.format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', r.name, '30s');
+    EXECUTE pg_catalog.format('ALTER ROLE %I SET client_connection_check_interval = %L', r.name, '1s');
   END LOOP;
 END
 $$;

@@ -30,8 +30,9 @@
 # stays as it is: the roles and their rights, the extensions, the schema board with its guard. A
 # project's schema is made by the set-up too (runner/exec/board-db schema), each one that was there
 # and each one the dump holds, empty, before the dump is put back, and put right again afterwards:
-# it belongs to board_rw, board_ro uses it and reads its tables and sequences, no other role holds
-# anything on it, whatever the dump says. Not in a dump, and so not put back: a project's
+# it belongs to board_rw, board_ro uses it and reads its tables and sequences, the command user of
+# the slot that holds the project now (projcmd1 to projcmd4) gets what its binding gives, no other
+# role holds anything on it, whatever the dump says. Not in a dump, and so not put back: a project's
 # environment, which its runner builds again, and its sign-in. Before anything is removed, the
 # database as it is is dumped to $BOARD_REMOVED_DIR (default ~/board-removed), readable only by you.
 #
@@ -482,14 +483,7 @@ if [[ -s "$work/why" ]]; then
   if end_restore; then echo "ended $(head -n 1 "$work/why")" >"$work/stopped"; else echo "not-ended $(head -n 1 "$work/why")" >"$work/stopped"; fi
 fi
 set -e
-# The projects' schemas put right again, however the putting back ended: owner and rights as the
-# set-up gives them, whatever the dump did meanwhile.
 rights=ok
-if [[ ${#made_projects[@]} -gt 0 ]] && ! failed="$(project_schemas)"; then
-  rights=failed
-  echo "The rights of the projects' schemas could not be put right (runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
-  printf '%s\n' "$failed" >&2
-fi
 # The functions of the workspace in the schemas put back: what the dump opened to board_ro (or to
 # everyone) is open to board_ro, and nothing else is open to anyone, in one transaction, as backup
 # acting as board_rw, their owner, so that the guard checks it as a builder's grant. Each function
@@ -509,7 +503,7 @@ DECLARE
   f record;
 BEGIN
   FOR f IN SELECT t.oid::regprocedure AS sig, t.open FROM board_restore_functions t ORDER BY t.oid LOOP
-    EXECUTE format('REVOKE ALL ON ROUTINE %s FROM PUBLIC, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4', f.sig);
+    EXECUTE format('REVOKE ALL ON ROUTINE %s FROM PUBLIC, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4, projcmd1, projcmd2, projcmd3, projcmd4', f.sig);
     IF f.open THEN
       EXECUTE format('GRANT EXECUTE ON ROUTINE %s TO board_ro', f.sig);
     END IF;
@@ -525,6 +519,14 @@ SQL
 }
 opened="$(printf '%s\n' "$opened" | sed -n 's/^opened \([0-9][0-9]*\) of [0-9][0-9]*$/\1/p' | tail -n 1)"
 if [[ -n "$opened" ]]; then echo "Opened again to the tiles' queries, as the dump had them: ${opened} function(s)"; fi
+# The projects' schemas put right again, however the putting back ended: owner and rights as the
+# set-up gives them, whatever the dump did meanwhile, and each project's command user bound again to
+# the schema of the project its slot holds now (the dump's rights for them are none of it).
+if [[ ${#made_projects[@]} -gt 0 ]] && ! failed="$(project_schemas)"; then
+  rights=failed
+  echo "The rights of the projects' schemas could not be put right (runner/exec/board-db schema <name>, as db in $CONTAINER, puts them right):" >&2
+  printf '%s\n' "$failed" >&2
+fi
 if [[ -s "$work/stopped" ]]; then
   read -r outcome kind bytes <"$work/stopped"
   case "$kind" in

@@ -11,6 +11,8 @@ REVOKE ALL ON DATABASE board FROM PUBLIC;
 GRANT CONNECT ON DATABASE board TO work, script, job, quiet, runner, backup;
 -- The projects' users.
 GRANT CONNECT ON DATABASE board TO project1, project2, project3, project4;
+-- The projects' command users: connect, never a temporary table, never anything of their own.
+GRANT CONNECT ON DATABASE board TO projcmd1, projcmd2, projcmd3, projcmd4;
 -- (and the roles they act as: the size of the database is asked as board_ro)
 GRANT CONNECT ON DATABASE board TO board_rw, board_ro, board_assistant;
 GRANT TEMPORARY ON DATABASE board TO board_rw;
@@ -32,7 +34,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE board_rw IN SCHEMA public GRANT SELECT ON SEQU
 -- Functions everyone may call by default that do more than compute a value: they write large
 -- objects, hold locks that other sessions wait for, send notifications, or end other sessions.
 -- Only board_rw may call those that write or lock; nobody but db may end another session, or move
--- a large object from or to a file of the server (lo_import and lo_export with a file name).
+-- a large object from or to a file of the server (lo_import and lo_export with a file name). The
+-- projects' command users take advisory locks too: a package's own lock (busy while its sync runs).
 DO $$
 DECLARE
   f record;
@@ -53,6 +56,11 @@ BEGIN
       EXECUTE pg_catalog.format('REVOKE EXECUTE ON FUNCTION %s FROM board_rw', f.sig);
     ELSE
       EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION %s TO board_rw', f.sig);
+    END IF;
+    IF f.proname::text OPERATOR(pg_catalog.~~) 'pg\_advisory\_%' OR f.proname::text OPERATOR(pg_catalog.~~) 'pg\_try\_advisory\_%' THEN
+      EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION %s TO projcmd1, projcmd2, projcmd3, projcmd4', f.sig);
+    ELSE
+      EXECUTE pg_catalog.format('REVOKE EXECUTE ON FUNCTION %s FROM projcmd1, projcmd2, projcmd3, projcmd4', f.sig);
     END IF;
   END LOOP;
 END
@@ -380,6 +388,290 @@ END
 $$;
 REVOKE ALL ON FUNCTION board.apply_assistant_grants(jsonb) FROM PUBLIC;
 
+-- The projects' command users (projcmd1 to projcmd4, one per project slot), as which the runner runs
+-- a project's commands for the assistant: each holds nothing but what binds it to one project's
+-- schema, and nothing at all while its slot has no project. board.command_roles says which schema
+-- each one is bound to; only board.bind_command_role below fills it, with what the runner hands over
+-- (a start of the database empties it and takes every right of theirs away, until the runner binds
+-- them again). Bound to a schema, it uses that schema; reads its tables and views; inserts, updates
+-- and deletes rows of its base tables; uses its sequences and calls its functions; and gets the same
+-- on what board_rw makes there later (its default privileges). board.command_role_hold, which the
+-- guard runs after every schema change, keeps it there whatever board_rw adds:
+--   - nothing outside the schema: no relation, sequence, function, schema, type or large object, no
+--     default privilege but the binding's;
+--   - no write on anything but a base table of the schema, and none on a base table whose writes
+--     reach further with board_rw's rights: one with a rule (a rule's action runs with the table
+--     owner's rights), one with a table below or above it outside the schema (inheritance or
+--     partitions), one that a foreign key points at with an action (ON DELETE or ON UPDATE CASCADE,
+--     SET NULL, SET DEFAULT: the action runs with the referencing table's owner's rights) from a
+--     table outside the schema, from one with a trigger or a rule of its own (they run as that
+--     owner too), or from one that is itself such a table;
+--   - no SELECT on a view or a materialized view of the schema that reads, also through another view,
+--     a relation outside it (a view reads with its owner's rights);
+--   - never TRUNCATE, REFERENCES, TRIGGER or MAINTAIN, never CREATE on its schema.
+-- The roles' own sessions change no schema at all (the guard refuses it by session_user).
+DROP TABLE IF EXISTS board.command_roles;
+CREATE TABLE board.command_roles (
+  slot integer PRIMARY KEY CHECK (slot BETWEEN 1 AND 4),
+  schema text NOT NULL
+);
+REVOKE ALL ON TABLE board.command_roles FROM PUBLIC;
+
+-- Takes from the command user of slot `n` what its binding does not allow; says each in a notice.
+CREATE OR REPLACE FUNCTION board.command_role_hold(n integer) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  who text := 'projcmd' || n;
+  rid oid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'projcmd' || n);
+  rw oid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'board_rw');
+  sid oid;
+  list text;
+  def record;
+BEGIN
+  IF rid IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT ns.oid INTO sid FROM board.command_roles c JOIN pg_catalog.pg_namespace ns ON ns.nspname = c.schema WHERE c.slot = n;
+  -- Relations and sequences outside the schema.
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relkind <> 'S' AND c.relnamespace IS DISTINCT FROM sid
+    AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid)
+         OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = rid));
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM %I', list, who);
+    RAISE NOTICE '% holds nothing outside its project''s schema: taken back on %', who, list;
+  END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relkind = 'S' AND c.relnamespace IS DISTINCT FROM sid
+    AND EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON SEQUENCE %s FROM %I', list, who);
+    RAISE NOTICE '% holds nothing outside its project''s schema: taken back on %', who, list;
+  END IF;
+  -- Functions, schemas, types and large objects outside it (the advisory locks of pg_catalog stay).
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO list FROM pg_catalog.pg_proc p
+  WHERE p.pronamespace IS DISTINCT FROM sid AND p.pronamespace <> 'pg_catalog'::regnamespace
+    AND EXISTS (SELECT FROM pg_catalog.aclexplode(p.proacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON ROUTINE %s FROM %I', list, who);
+    RAISE NOTICE '% holds nothing outside its project''s schema: taken back on %', who, list;
+  END IF;
+  SELECT string_agg(pg_catalog.quote_ident(ns.nspname), ', ') INTO list FROM pg_catalog.pg_namespace ns
+  WHERE ns.oid IS DISTINCT FROM sid AND EXISTS (SELECT FROM pg_catalog.aclexplode(ns.nspacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON SCHEMA %s FROM %I', list, who);
+    RAISE NOTICE '% holds nothing outside its project''s schema: taken back on %', who, list;
+  END IF;
+  SELECT string_agg(t.oid::regtype::text, ', ') INTO list FROM pg_catalog.pg_type t
+  WHERE t.typnamespace IS DISTINCT FROM sid AND EXISTS (SELECT FROM pg_catalog.aclexplode(t.typacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON TYPE %s FROM %I', list, who);
+    RAISE NOTICE '% holds nothing outside its project''s schema: taken back on %', who, list;
+  END IF;
+  SELECT string_agg(l.oid::text, ', ') INTO list FROM pg_catalog.pg_largeobject_metadata l
+  WHERE EXISTS (SELECT FROM pg_catalog.aclexplode(l.lomacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON LARGE OBJECT %s FROM %I', list, who);
+    RAISE NOTICE '% holds no large object: taken back on %', who, list;
+  END IF;
+  -- Default privileges: only the binding's (board_rw's in the schema: tables, sequences, functions),
+  -- and on tables nothing beyond reading and writing rows.
+  FOR def IN SELECT x.defaclrole, x.defaclnamespace, x.defaclobjtype,
+                  x.defaclrole = rw AND x.defaclnamespace = sid AND x.defaclobjtype IN ('r', 'S', 'f') AS bound,
+                  EXISTS (SELECT FROM pg_catalog.aclexplode(x.defaclacl) a WHERE a.grantee = rid AND a.privilege_type NOT IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'USAGE', 'EXECUTE')) AS beyond
+           FROM pg_catalog.pg_default_acl x
+           WHERE EXISTS (SELECT FROM pg_catalog.aclexplode(x.defaclacl) a WHERE a.grantee = rid) LOOP
+    CONTINUE WHEN def.bound AND NOT (def.beyond AND def.defaclobjtype = 'r');
+    EXECUTE pg_catalog.format('ALTER DEFAULT PRIVILEGES FOR ROLE %I %s REVOKE %s ON %s FROM %I',
+      pg_catalog.pg_get_userbyid(def.defaclrole),
+      CASE WHEN def.defaclnamespace = 0 THEN '' ELSE 'IN SCHEMA ' || pg_catalog.quote_ident((SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = def.defaclnamespace)) END,
+      CASE WHEN def.bound THEN 'TRUNCATE, REFERENCES, TRIGGER, MAINTAIN' ELSE 'ALL' END,
+      CASE def.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'T' THEN 'TYPES' ELSE 'SCHEMAS' END,
+      who);
+    RAISE NOTICE '% gets nothing by a default privilege but its binding''s: one taken back', who;
+  END LOOP;
+  IF sid IS NULL THEN
+    RETURN;
+  END IF;
+  -- In the schema: never CREATE, and on no relation more than reading and writing rows.
+  IF EXISTS (SELECT FROM pg_catalog.aclexplode((SELECT nspacl FROM pg_catalog.pg_namespace WHERE oid = sid)) a WHERE a.grantee = rid AND a.privilege_type = 'CREATE') THEN
+    EXECUTE pg_catalog.format('REVOKE CREATE ON SCHEMA %s FROM %I', sid::regnamespace, who);
+    RAISE NOTICE '% makes nothing in its project''s schema: CREATE taken back', who;
+  END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relnamespace = sid AND c.relkind <> 'S'
+    AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid AND a.privilege_type IN ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'))
+         OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = rid AND a.privilege_type = 'REFERENCES'));
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE %s FROM %I', list, who);
+    RAISE NOTICE '% only reads and writes rows: taken back on %', who, list;
+  END IF;
+  -- Writes: only on base tables whose writes reach nothing further.
+  WITH RECURSIVE far(t) AS (
+    SELECT f.confrelid FROM pg_catalog.pg_constraint f JOIN pg_catalog.pg_class r ON r.oid = f.conrelid
+    WHERE f.contype = 'f' AND (f.confdeltype IN ('c', 'n', 'd') OR f.confupdtype IN ('c', 'n', 'd'))
+      AND (r.relnamespace IS DISTINCT FROM sid
+           OR EXISTS (SELECT FROM pg_catalog.pg_trigger g WHERE g.tgrelid = r.oid AND NOT g.tgisinternal)
+           OR EXISTS (SELECT FROM pg_catalog.pg_rewrite w WHERE w.ev_class = r.oid AND w.rulename <> '_RETURN')
+           OR EXISTS (SELECT FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class o ON o.oid IN (i.inhrelid, i.inhparent)
+                      WHERE r.oid IN (i.inhrelid, i.inhparent) AND o.relnamespace IS DISTINCT FROM sid))
+    UNION
+    SELECT f.confrelid FROM pg_catalog.pg_constraint f JOIN far ON far.t = f.conrelid
+    WHERE f.contype = 'f' AND (f.confdeltype IN ('c', 'n', 'd') OR f.confupdtype IN ('c', 'n', 'd'))
+  ), below(top, rel) AS (
+    SELECT c.oid, c.oid FROM pg_catalog.pg_class c WHERE c.relnamespace = sid AND c.relkind IN ('r', 'p')
+    UNION
+    SELECT below.top, i.inhrelid FROM below JOIN pg_catalog.pg_inherits i ON i.inhparent = below.rel
+  ), above(top, rel) AS (
+    SELECT c.oid, c.oid FROM pg_catalog.pg_class c WHERE c.relnamespace = sid AND c.relkind IN ('r', 'p')
+    UNION
+    SELECT above.top, i.inhparent FROM above JOIN pg_catalog.pg_inherits i ON i.inhrelid = above.rel
+  )
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relnamespace = sid AND c.relkind <> 'S'
+    AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE'))
+         OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = rid AND a.privilege_type IN ('INSERT', 'UPDATE')))
+    AND (c.relkind NOT IN ('r', 'p')
+         OR EXISTS (SELECT FROM pg_catalog.pg_rewrite w WHERE w.ev_class = c.oid AND w.rulename <> '_RETURN')
+         OR EXISTS (SELECT FROM (SELECT * FROM below UNION ALL SELECT * FROM above) k JOIN pg_catalog.pg_class o ON o.oid = k.rel WHERE k.top = c.oid AND o.relnamespace IS DISTINCT FROM sid)
+         OR c.oid IN (SELECT t FROM far));
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE INSERT, UPDATE, DELETE ON TABLE %s FROM %I', list, who);
+    RAISE NOTICE '% writes only base tables of its project''s schema whose writes reach no further (no rule, no table below or above it elsewhere, no foreign key with an action from outside, from a table with a trigger or a rule, or from such a table): taken back on %', who, list;
+  END IF;
+  -- Reads: no view that reads, also through another view, a relation outside the schema.
+  WITH RECURSIVE dep(v, rel) AS (
+    SELECT DISTINCT w.ev_class, d.refobjid FROM pg_catalog.pg_rewrite w
+    JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::regclass AND d.objid = w.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass
+    WHERE w.rulename = '_RETURN' AND d.refobjid <> w.ev_class
+  ), outside(v) AS (
+    SELECT dep.v FROM dep JOIN pg_catalog.pg_class r ON r.oid = dep.rel
+    WHERE r.relnamespace IS DISTINCT FROM sid AND r.relnamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+    UNION
+    SELECT dep.v FROM dep JOIN outside ON outside.v = dep.rel
+  )
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relnamespace = sid AND c.relkind IN ('v', 'm') AND c.oid IN (SELECT v FROM outside)
+    AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid AND a.privilege_type = 'SELECT')
+         OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = rid AND a.privilege_type = 'SELECT'));
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE SELECT ON TABLE %s FROM %I', list, who);
+    RAISE NOTICE '% reads nothing outside its project''s schema, also not through a view: taken back on %', who, list;
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION board.command_role_hold(integer) FROM PUBLIC;
+
+-- Binds the command user of slot `n` to the project schema `target`, or to none (null), as the runner
+-- asks (board-db's request command_role): every right of its is taken first, then the binding's are
+-- given and held (board.command_role_hold). A name that is no project's schema (one of board_rw's)
+-- leaves it bound to none, and the answer says so.
+CREATE OR REPLACE FUNCTION board.bind_command_role(n integer, target text) RETURNS jsonb
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  who text := 'projcmd' || n;
+  rid oid;
+  sid oid;
+  list text;
+  def record;
+BEGIN
+  IF n IS NULL OR n < 1 OR n > 4 THEN
+    RAISE EXCEPTION 'there is no command user of slot %', n;
+  END IF;
+  rid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = who);
+  IF rid IS NULL THEN
+    RAISE EXCEPTION 'the role % is missing (roles.sql makes it)', who;
+  END IF;
+  DELETE FROM board.command_roles WHERE slot = n;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relkind <> 'S' AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid)
+                              OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = rid));
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM %I', list, who);
+  END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c
+  WHERE c.relkind = 'S' AND EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON SEQUENCE %s FROM %I', list, who);
+  END IF;
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO list FROM pg_catalog.pg_proc p
+  WHERE p.pronamespace <> 'pg_catalog'::regnamespace AND EXISTS (SELECT FROM pg_catalog.aclexplode(p.proacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON ROUTINE %s FROM %I', list, who);
+  END IF;
+  SELECT string_agg(pg_catalog.quote_ident(ns.nspname), ', ') INTO list FROM pg_catalog.pg_namespace ns
+  WHERE EXISTS (SELECT FROM pg_catalog.aclexplode(ns.nspacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON SCHEMA %s FROM %I', list, who);
+  END IF;
+  SELECT string_agg(t.oid::regtype::text, ', ') INTO list FROM pg_catalog.pg_type t
+  WHERE t.typnamespace <> 'pg_catalog'::regnamespace AND EXISTS (SELECT FROM pg_catalog.aclexplode(t.typacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON TYPE %s FROM %I', list, who);
+  END IF;
+  SELECT string_agg(l.oid::text, ', ') INTO list FROM pg_catalog.pg_largeobject_metadata l
+  WHERE EXISTS (SELECT FROM pg_catalog.aclexplode(l.lomacl) a WHERE a.grantee = rid);
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON LARGE OBJECT %s FROM %I', list, who);
+  END IF;
+  FOR def IN SELECT x.defaclrole, x.defaclnamespace, x.defaclobjtype FROM pg_catalog.pg_default_acl x
+           WHERE EXISTS (SELECT FROM pg_catalog.aclexplode(x.defaclacl) a WHERE a.grantee = rid) LOOP
+    EXECUTE pg_catalog.format('ALTER DEFAULT PRIVILEGES FOR ROLE %I %s REVOKE ALL ON %s FROM %I',
+      pg_catalog.pg_get_userbyid(def.defaclrole),
+      CASE WHEN def.defaclnamespace = 0 THEN '' ELSE 'IN SCHEMA ' || pg_catalog.quote_ident((SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = def.defaclnamespace)) END,
+      CASE def.defaclobjtype WHEN 'r' THEN 'TABLES' WHEN 'S' THEN 'SEQUENCES' WHEN 'f' THEN 'FUNCTIONS' WHEN 'T' THEN 'TYPES' ELSE 'SCHEMAS' END,
+      who);
+  END LOOP;
+  IF target IS NULL THEN
+    RETURN jsonb_build_object('slot', n, 'schema', NULL, 'bound', false);
+  END IF;
+  SELECT ns.oid INTO sid FROM pg_catalog.pg_namespace ns
+  WHERE ns.nspname = target AND ns.nspowner = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'board_rw')
+    AND target !~ '^pg_' AND target NOT IN ('public', 'board', 'information_schema');
+  IF sid IS NULL THEN
+    RETURN jsonb_build_object('slot', n, 'schema', target, 'bound', false, 'reason', 'there is no project schema of that name');
+  END IF;
+  INSERT INTO board.command_roles (slot, schema) VALUES (n, target);
+  EXECUTE pg_catalog.format('GRANT USAGE ON SCHEMA %I TO %I', target, who);
+  EXECUTE pg_catalog.format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', target, who);
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO list FROM pg_catalog.pg_class c WHERE c.relnamespace = sid AND c.relkind IN ('r', 'p');
+  IF list IS NOT NULL THEN
+    EXECUTE pg_catalog.format('GRANT INSERT, UPDATE, DELETE ON TABLE %s TO %I', list, who);
+  END IF;
+  EXECUTE pg_catalog.format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', target, who);
+  EXECUTE pg_catalog.format('GRANT EXECUTE ON ALL ROUTINES IN SCHEMA %I TO %I', target, who);
+  EXECUTE pg_catalog.format('ALTER DEFAULT PRIVILEGES FOR ROLE board_rw IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', target, who);
+  EXECUTE pg_catalog.format('ALTER DEFAULT PRIVILEGES FOR ROLE board_rw IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I', target, who);
+  EXECUTE pg_catalog.format('ALTER DEFAULT PRIVILEGES FOR ROLE board_rw IN SCHEMA %I GRANT EXECUTE ON FUNCTIONS TO %I', target, who);
+  PERFORM board.command_role_hold(n);
+  RETURN jsonb_build_object('slot', n, 'schema', target, 'bound', true);
+END
+$$;
+REVOKE ALL ON FUNCTION board.bind_command_role(integer, text) FROM PUBLIC;
+
+-- Binds again every command user bound to the schema `target`: board-db does it whenever it puts a
+-- project's schema's owner and rights right (a restore, before and after the dump is put back).
+CREATE OR REPLACE FUNCTION board.rebind_command_roles(target text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN SELECT c.slot FROM board.command_roles c WHERE c.schema = target ORDER BY c.slot LOOP
+    PERFORM board.bind_command_role(r.slot, target);
+  END LOOP;
+END
+$$;
+REVOKE ALL ON FUNCTION board.rebind_command_roles(text) FROM PUBLIC;
+
+-- At every start, none is bound until the runner binds it again.
+DO $$
+BEGIN
+  FOR n IN 1..4 LOOP
+    PERFORM board.bind_command_role(n, NULL);
+  END LOOP;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION board.guard() RETURNS event_trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -395,7 +687,7 @@ BEGIN
   IF session_user = 'db' THEN
     RETURN;
   END IF;
-  IF session_user IN ('quiet', 'runner')
+  IF session_user IN ('quiet', 'runner') OR session_user::text ~ '^projcmd[0-9]+$'
      OR pg_catalog.pg_has_role(session_user, 'board_ro', 'MEMBER')
      OR pg_catalog.pg_has_role(session_user, 'board_assistant', 'MEMBER') THEN
     RAISE EXCEPTION 'this role cannot change the schema or rights: % is not allowed', tg_tag USING ERRCODE = '42501';
@@ -524,6 +816,28 @@ BEGIN
                     WHERE d.defaclrole = rw AND d.defaclnamespace = 0 AND d.defaclobjtype = 'f') THEN
     RAISE EXCEPTION 'not allowed in this workspace: a function is closed to board_ro until each one is opened with GRANT EXECUTE ON FUNCTION … TO board_ro; a default privilege cannot open the ones to come' USING ERRCODE = '42501';
   END IF;
+  -- No schema, table or sequence is open to everyone (the projects' command users would reach it;
+  -- an extension's keep theirs, in the schema public they cannot use), and each command user keeps
+  -- to its binding.
+  SELECT string_agg(pg_catalog.quote_ident(n.nspname), ', ') INTO bad FROM pg_catalog.pg_namespace n
+  WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+    AND EXISTS (SELECT FROM pg_catalog.aclexplode(n.nspacl) a WHERE a.grantee = 0);
+  IF bad IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON SCHEMA %s FROM PUBLIC', bad);
+    RAISE NOTICE 'no schema is open to everyone: taken back on %', bad;
+  END IF;
+  SELECT string_agg(c.oid::regclass::text, ', ') INTO bad FROM pg_catalog.pg_class c
+  WHERE c.relnamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace) AND c.relnamespace::regnamespace::text !~ '^pg_'
+    AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d WHERE d.classid = 'pg_catalog.pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')
+    AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee = 0)
+         OR EXISTS (SELECT FROM pg_catalog.pg_attribute t, pg_catalog.aclexplode(t.attacl) a WHERE t.attrelid = c.oid AND t.attacl IS NOT NULL AND a.grantee = 0));
+  IF bad IS NOT NULL THEN
+    EXECUTE pg_catalog.format('REVOKE ALL ON TABLE %s FROM PUBLIC', bad);
+    RAISE NOTICE 'no table or sequence is open to everyone: taken back on %', bad;
+  END IF;
+  FOR n IN 1..4 LOOP
+    PERFORM board.command_role_hold(n);
+  END LOOP;
 END
 $$;
 REVOKE ALL ON FUNCTION board.guard() FROM PUBLIC;
