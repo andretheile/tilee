@@ -20,8 +20,14 @@
 --   quiet                  logs in and acts as board_assistant (reads, plus approved table writes)
 --   runner                 logs in and acts as board_ro (viewers' queries: strictly read-only)
 --   backup                 logs in only from the Unix user db (pg_ident.conf, map "backup") and acts
---                          as board_rw, without the watchdog's time limits: dumps are taken and put
---                          back as it, never as db
+--                          as board_rw, without the watchdog's time limits: dumps are taken and the
+--                          schema public is put back as it, never as db
+--   restore                logs in only from the Unix user db (the same map), without the watchdog's
+--                          time limits, and is a member of nothing at rest: for one pg_restore of a
+--                          project's schema, db lends it that project's owner role (board.sql,
+--                          board.lend_restore; WITH SET TRUE, INHERIT FALSE) and takes it back
+--                          afterwards, so that whatever the dump makes run runs with the project's
+--                          rights and nothing else
 --
 -- A login role does not inherit (NOINHERIT): every session starts with SET ROLE to board_rw,
 -- board_ro, or board_assistant (the setting "role" below), so that whatever it makes belongs to
@@ -111,6 +117,20 @@ BEGIN
     EXECUTE pg_catalog.format('ALTER ROLE %I SET statement_timeout = %L', r.name, '10min');
     EXECUTE pg_catalog.format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', r.name, '10min');
   END LOOP;
+  -- restore acts as nobody: the owner role of the project whose schema is put back is lent to it by
+  -- board.lend_restore (in the database "board") for that one pg_restore, and taken back afterwards
+  -- and at every start; a membership in any other role is taken. Two sessions, no time limits (the
+  -- restore's own watch bounds it, scripts/restore-database).
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'restore') THEN
+    CREATE ROLE restore LOGIN NOINHERIT;
+  END IF;
+  ALTER ROLE restore LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT CONNECTION LIMIT 2 PASSWORD NULL;
+  FOR m IN SELECT g.rolname AS granted, w.rolname AS grantor FROM pg_catalog.pg_auth_members a
+           JOIN pg_catalog.pg_roles g ON g.oid = a.roleid JOIN pg_catalog.pg_roles w ON w.oid = a.grantor
+           WHERE a.member = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'restore') AND g.rolname !~ '^proj_' LOOP
+    EXECUTE pg_catalog.format('REVOKE %I FROM restore GRANTED BY %I', m.granted, m.grantor);
+  END LOOP;
+  ALTER ROLE restore RESET ALL;
   -- The projects' command users act as nobody: what they hold is granted to them by name, on one
   -- project's schema. Two sessions each, 30 seconds a statement and an idle transaction, and a
   -- statement whose program has gone (its client ended with its call) ends within a second.

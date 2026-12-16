@@ -9,7 +9,7 @@ SET search_path = pg_catalog, pg_temp;
 -- roles (through board_project) may make temporary tables.
 -- Nobody but db may create schemas or extensions in it (CREATE on the database).
 REVOKE ALL ON DATABASE board FROM PUBLIC;
-GRANT CONNECT ON DATABASE board TO work, script, job, quiet, runner, backup;
+GRANT CONNECT ON DATABASE board TO work, script, job, quiet, runner, backup, restore;
 -- The projects' users (they act as their project's owner role, which never logs in itself).
 GRANT CONNECT ON DATABASE board TO project1, project2, project3, project4;
 REVOKE TEMPORARY ON DATABASE board FROM project1, project2, project3, project4;
@@ -415,7 +415,9 @@ REVOKE ALL ON FUNCTION board.apply_assistant_grants(jsonb) FROM PUBLIC;
 --   - proj_<name> owns the schema and everything in it, and every function and procedure of its runs
 --     with its rights whoever calls it (SECURITY DEFINER: inside one PostgreSQL refuses SET ROLE), so
 --     that the package's code that a reader reaches through a view, or a write through a trigger, runs
---     as the project and never as the reader;
+--     as the project and never as the reader; and it finds names in the project's schema whoever calls
+--     it (SET search_path = <name>, pg_temp: an unqualified name means the project's own for every
+--     caller, and no temporary table of a caller's stands in for one of the project's);
 --   - board_ro and board_rw use the schema, read every table, view and sequence, and call every
 --     function (backups, the tiles' queries, the builder and the assistant read a project's tables
 --     and never write them or change their shape); the bound command user holds what its binding
@@ -551,6 +553,14 @@ END
 $$;
 REVOKE ALL ON FUNCTION board.project_problem(oid, oid[]) FROM PUBLIC;
 
+-- The search path every function of the project's schema `name` runs with: the schema, then pg_temp
+-- (pg_catalog, not named, comes first). As PostgreSQL keeps it in pg_proc.proconfig when `setting`.
+CREATE OR REPLACE FUNCTION board.project_path(name text, setting boolean) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN setting THEN 'search_path=' ELSE '' END || pg_catalog.quote_ident(name) || ', pg_temp'
+$$;
+REVOKE ALL ON FUNCTION board.project_path(text, boolean) FROM PUBLIC;
+
 -- Keeps the rights on the project's schema `sid` to the model above, for the objects `touched`
 -- (relations, functions and types; all of them when null, and then also the schema's own rights and
 -- the default privileges): what is more is taken back, what the readers miss is given back, and the
@@ -579,13 +589,20 @@ BEGIN
   -- The bound command user, when the schema's project has a slot (none or one).
   cmds := ARRAY(SELECT r.oid FROM board.slots s JOIN pg_catalog.pg_roles r ON r.rolname = 'projcmd' || s.slot WHERE s.schema = nsp_name);
   readers := ARRAY[ro, rw];
-  -- The project's functions and procedures run with its rights, whoever calls them.
-  FOR x IN SELECT p.oid::regprocedure AS sig FROM pg_catalog.pg_proc p
-           WHERE p.pronamespace = sid AND p.proowner = rid AND p.prokind IN ('f', 'p') AND NOT p.prosecdef
+  -- The project's functions and procedures run with its rights, whoever calls them, and find names
+  -- in its schema alone, whatever the caller's search path (pg_temp last, so that no temporary table
+  -- of a caller's stands in for one of the project's).
+  FOR x IN SELECT p.oid::regprocedure AS sig, p.prosecdef AS was FROM pg_catalog.pg_proc p
+           WHERE p.pronamespace = sid AND p.proowner = rid AND p.prokind IN ('f', 'p')
+             AND (NOT p.prosecdef OR NOT coalesce(board.project_path(nsp_name, true) = ANY (p.proconfig), false))
              AND (touched IS NULL OR p.oid = ANY (touched))
            ORDER BY p.oid LOOP
-    EXECUTE pg_catalog.format('ALTER ROUTINE %s SECURITY DEFINER', x.sig);
-    RAISE NOTICE '% is the project''s own: it runs with the project''s rights, whoever calls it', x.sig;
+    EXECUTE pg_catalog.format('ALTER ROUTINE %s SECURITY DEFINER SET search_path = %s', x.sig, board.project_path(nsp_name, false));
+    IF x.was THEN
+      RAISE NOTICE '% finds names in the project''s schema, whoever calls it (search_path %)', x.sig, board.project_path(nsp_name, false);
+    ELSE
+      RAISE NOTICE '% is the project''s own: it runs with the project''s rights, whoever calls it, and finds names in the project''s schema (search_path %)', x.sig, board.project_path(nsp_name, false);
+    END IF;
   END LOOP;
   -- Relations and sequences: whoever holds more than the model gives it, also on a column or with
   -- the right to pass it on, loses what is more (only that: a right the model gives is never taken
@@ -768,11 +785,13 @@ END
 $$;
 REVOKE ALL ON FUNCTION board.project_hold(oid, oid[]) FROM PUBLIC;
 
--- Takes back every right that a project's owner role, a project slot's user or board_project holds
--- outside what the model gives it: proj_<name> outside its schema, projcmd<n> outside the schema its
--- slot holds, project<n> and board_project anywhere (what this file grants them on the database
--- and on pg_catalog's functions is not looked at); also a default privilege that would give them
--- something later. Says each in a notice.
+-- Takes back every right that a project's owner role, a project slot's user, board_project or
+-- restore holds outside what the model gives it: proj_<name> outside its schema, projcmd<n> outside
+-- the schema its slot holds, project<n>, board_project and restore anywhere (what this file grants
+-- them on the database and on pg_catalog's functions is not looked at); also a default privilege
+-- that would give them something later. An owner's own entry on what it owns is no right given to
+-- it (a project's schema set aside by scripts/restore-database --project keeps its owner). Says each
+-- in a notice.
 CREATE OR REPLACE FUNCTION board.project_outside() RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -784,25 +803,25 @@ BEGIN
              CASE WHEN r.rolname ~ '^proj_' THEN (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = substr(r.rolname, 6))
                   WHEN r.rolname ~ '^projcmd[1-4]$' THEN (SELECT n.oid FROM board.slots s JOIN pg_catalog.pg_namespace n ON n.nspname = s.schema WHERE s.slot = substr(r.rolname, 8)::integer)
              END AS place
-      FROM pg_catalog.pg_roles r WHERE r.rolname ~ '^(proj_|projcmd[1-4]$|project[1-4]$|board_project$)'
+      FROM pg_catalog.pg_roles r WHERE r.rolname ~ '^(proj_|projcmd[1-4]$|project[1-4]$|board_project$|restore$)'
     ), held AS (
       SELECT 'TABLE' AS kind, c.oid::regclass::text AS what, c.relnamespace AS nsp, a.grantee
-      FROM pg_catalog.pg_class c, pg_catalog.aclexplode(c.relacl) a WHERE c.relacl IS NOT NULL
+      FROM pg_catalog.pg_class c, pg_catalog.aclexplode(c.relacl) a WHERE c.relacl IS NOT NULL AND a.grantee <> c.relowner
       UNION
       SELECT 'TABLE', c.oid::regclass::text, c.relnamespace, a.grantee
-      FROM pg_catalog.pg_attribute t JOIN pg_catalog.pg_class c ON c.oid = t.attrelid, pg_catalog.aclexplode(t.attacl) a WHERE t.attacl IS NOT NULL
+      FROM pg_catalog.pg_attribute t JOIN pg_catalog.pg_class c ON c.oid = t.attrelid, pg_catalog.aclexplode(t.attacl) a WHERE t.attacl IS NOT NULL AND a.grantee <> c.relowner
       UNION
       SELECT 'ROUTINE', p.oid::regprocedure::text, p.pronamespace, a.grantee
-      FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a WHERE p.proacl IS NOT NULL AND p.pronamespace <> 'pg_catalog'::regnamespace
+      FROM pg_catalog.pg_proc p, pg_catalog.aclexplode(p.proacl) a WHERE p.proacl IS NOT NULL AND p.pronamespace <> 'pg_catalog'::regnamespace AND a.grantee <> p.proowner
       UNION
       SELECT 'SCHEMA', pg_catalog.quote_ident(n.nspname), n.oid, a.grantee
-      FROM pg_catalog.pg_namespace n, pg_catalog.aclexplode(n.nspacl) a WHERE n.nspacl IS NOT NULL
+      FROM pg_catalog.pg_namespace n, pg_catalog.aclexplode(n.nspacl) a WHERE n.nspacl IS NOT NULL AND a.grantee <> n.nspowner
       UNION
       SELECT 'TYPE', t.oid::regtype::text, t.typnamespace, a.grantee
-      FROM pg_catalog.pg_type t, pg_catalog.aclexplode(t.typacl) a WHERE t.typacl IS NOT NULL AND t.typnamespace <> 'pg_catalog'::regnamespace
+      FROM pg_catalog.pg_type t, pg_catalog.aclexplode(t.typacl) a WHERE t.typacl IS NOT NULL AND t.typnamespace <> 'pg_catalog'::regnamespace AND a.grantee <> t.typowner
       UNION
       SELECT 'LARGE OBJECT', l.oid::text, NULL, a.grantee
-      FROM pg_catalog.pg_largeobject_metadata l, pg_catalog.aclexplode(l.lomacl) a WHERE l.lomacl IS NOT NULL
+      FROM pg_catalog.pg_largeobject_metadata l, pg_catalog.aclexplode(l.lomacl) a WHERE l.lomacl IS NOT NULL AND a.grantee <> l.lomowner
     )
     SELECT h.kind, w.rolname, pg_catalog.string_agg(h.what, ', ' ORDER BY h.what) AS list
     FROM held h JOIN who w ON w.oid = h.grantee
@@ -815,7 +834,7 @@ BEGIN
   FOR x IN
     SELECT DISTINCT d.defaclrole, d.defaclnamespace, d.defaclobjtype, r.rolname
     FROM pg_catalog.pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a, pg_catalog.pg_roles r
-    WHERE r.oid = a.grantee AND r.rolname ~ '^(proj_|projcmd[1-4]$|project[1-4]$|board_project$)'
+    WHERE r.oid = a.grantee AND r.rolname ~ '^(proj_|projcmd[1-4]$|project[1-4]$|board_project$|restore$)'
       AND a.grantee <> d.defaclrole
       AND NOT (r.rolname ~ '^projcmd[1-4]$' AND d.defaclnamespace <> 0
                AND EXISTS (SELECT FROM board.slots s JOIN pg_catalog.pg_namespace n ON n.nspname = s.schema
@@ -1082,8 +1101,9 @@ BEGIN
     RAISE EXCEPTION '% cannot be given to %: an object of a kind this workspace does not move', x.what, owner_name;
   END IF;
   FOR x IN SELECT p.oid::regprocedure AS sig FROM pg_catalog.pg_proc p
-           WHERE p.pronamespace = sid AND p.prokind IN ('f', 'p') AND NOT p.prosecdef ORDER BY p.oid LOOP
-    EXECUTE pg_catalog.format('ALTER ROUTINE %s SECURITY DEFINER', x.sig);
+           WHERE p.pronamespace = sid AND p.prokind IN ('f', 'p')
+             AND (NOT p.prosecdef OR NOT coalesce(board.project_path(nsp_name, true) = ANY (p.proconfig), false)) ORDER BY p.oid LOOP
+    EXECUTE pg_catalog.format('ALTER ROUTINE %s SECURITY DEFINER SET search_path = %s', x.sig, board.project_path(nsp_name, false));
     definer := definer + 1;
   END LOOP;
   FOR x IN SELECT c.oid::regclass AS rel, c.relrowsecurity OR c.relforcerowsecurity AS secured FROM pg_catalog.pg_class c
@@ -1101,7 +1121,7 @@ BEGIN
     said := pg_catalog.format('%s objects given to %s', given, owner_name);
   END IF;
   IF definer > 0 THEN
-    said := said || CASE WHEN said = '' THEN '' ELSE '; ' END || pg_catalog.format('%s functions made to run with the project''s rights', definer);
+    said := said || CASE WHEN said = '' THEN '' ELSE '; ' END || pg_catalog.format('%s functions made to run with the project''s rights and to find names in its schema', definer);
   END IF;
   IF secured > 0 THEN
     said := said || CASE WHEN said = '' THEN '' ELSE '; ' END || pg_catalog.format('row-level security switched off and policies dropped on %s tables (a project''s tables stay readable to the workspace)', secured);
@@ -1117,6 +1137,44 @@ BEGIN
 END
 $$;
 REVOKE ALL ON FUNCTION board.project_put_right(oid) FROM PUBLIC;
+
+-- Lends the login role restore the owner role of the project's schema `target` (WITH SET TRUE,
+-- INHERIT FALSE), or nothing (null), for one pg_restore of that schema by scripts/restore-database:
+-- `pg_restore --role=proj_<name>` then acts as the project, so that whatever the dump makes run (a
+-- check, a default, a generated column, an index's expression, a materialized view, a trigger, a
+-- function) runs with the project's rights and nothing else; restore, a member of nothing else,
+-- cannot become another role from inside it. Every other membership of restore is taken, and what it
+-- set for itself is gone. Taken back (null) after each pg_restore and at every start.
+CREATE OR REPLACE FUNCTION board.lend_restore(target text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  rid oid := (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = 'restore');
+  owner_role text;
+  m record;
+BEGIN
+  IF rid IS NULL THEN
+    RAISE EXCEPTION 'the role restore is missing (roles.sql makes it)';
+  END IF;
+  IF target IS NOT NULL THEN
+    SELECT r.rolname INTO owner_role FROM pg_catalog.pg_namespace ns JOIN pg_catalog.pg_roles r ON r.oid = ns.nspowner
+    WHERE ns.nspname = target AND board.project_name(target) AND r.rolname = 'proj_' || target;
+    IF owner_role IS NULL THEN
+      RAISE EXCEPTION 'there is no project''s schema % that belongs to its owner role', target;
+    END IF;
+  END IF;
+  ALTER ROLE restore RESET ALL;
+  ALTER ROLE restore IN DATABASE board RESET ALL;
+  FOR m IN SELECT g.rolname AS granted, w.rolname AS grantor FROM pg_catalog.pg_auth_members a
+           JOIN pg_catalog.pg_roles g ON g.oid = a.roleid JOIN pg_catalog.pg_roles w ON w.oid = a.grantor
+           WHERE a.member = rid LOOP
+    EXECUTE pg_catalog.format('REVOKE %I FROM restore GRANTED BY %I', m.granted, m.grantor);
+  END LOOP;
+  IF owner_role IS NOT NULL THEN
+    EXECUTE pg_catalog.format('GRANT %I TO restore WITH INHERIT FALSE, SET TRUE, ADMIN FALSE', owner_role);
+  END IF;
+END
+$$;
+REVOKE ALL ON FUNCTION board.lend_restore(text) FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION board.guard() RETURNS event_trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -1463,8 +1521,8 @@ $$;
 -- At every start: every project's schema put right (each on its own: one that cannot be is left as
 -- it was, with a notice, and the others are done; its project is not bound until it is mended), an
 -- owner role whose schema is gone dropped, each slot's binding put on again (one whose schema is no
--- project's any more is bound to none), and what the projects' roles hold outside their places taken
--- back.
+-- project's any more is bound to none), what the projects' roles hold outside their places taken
+-- back, and restore's loan taken back.
 DO $$
 DECLARE
   s record;
@@ -1493,5 +1551,7 @@ BEGIN
     END IF;
   END LOOP;
   PERFORM board.project_outside();
+  -- Nothing is lent to restore outside a restore, which a start ends.
+  PERFORM board.lend_restore(NULL);
 END
 $$;
