@@ -287,8 +287,8 @@ describe('snapshot validation', () => {
   });
 
   it('checkSnapshotFiles accepts exactly the allowed files', () => {
-    expect(checkSnapshotFiles(boardFiles())).toEqual({ ok: true });
-    expect(checkSnapshotFiles({})).toEqual({ ok: true });
+    expect(checkSnapshotFiles(boardFiles(), 'published')).toEqual({ ok: true });
+    expect(checkSnapshotFiles({}, 'published')).toEqual({ ok: true });
   });
 });
 

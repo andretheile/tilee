@@ -122,9 +122,10 @@ export type RunEvent =
       commit: string | null;
       /** Assistant runs: tracked files the agent changed and the runner put back. */
       reverted?: string[];
-      /** Builder runs: the widgets and the prepared copies whose folders the run's commits changed. */
+      /** Builder runs: the widgets and the prepared copies whose folders the run's commits changed, and the tiles whose playbook they changed. */
       widgets?: string[];
       offers?: string[];
+      playbooks?: string[];
       /**
        * Assistant runs: the folder, in the repo, where the runner moved the new files the agent made
        * (`.board/stray-<run id>`), if it made any.
@@ -325,16 +326,16 @@ interface ChatHubOptions {
    * tile, or a folder's tiles; null while the tile is not on the board), and the agent session told
    * so already. Null when there is no such tile chat.
    */
-  tileChatContext?(user: string, key: string): { title: string; folder: boolean; widgets: string[] | null; introduced: string | null } | null;
+  tileChatContext?(user: string, key: string): { title: string; folder: boolean; widgets: string[] | null; playbooks: string[]; introduced: string | null } | null;
   /** The run that started in `session` was told which tile its chat is about. */
   tileChatIntroduced?(user: string, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
   tileChatGone?(user: string, files: string[]): void;
   /**
-   * Whether the user's runs wait in their queues for now (a check of an agent is going, and a run
-   * would interrupt the check's run of its kind). They go once `dispatch` is called again.
+   * Whether the user's runs of `mode` wait in their queues for now (a check of an agent is going, and
+   * a run would interrupt the check's run of its kind). They go once `dispatch` is called again.
    */
-  held?(user: string): boolean;
+  held?(user: string, mode: ChatMode): boolean;
   /** Where the hub logs that a run went to the runner (ids and times only). */
   log?: (line: string) => void;
   staleMs?: number;
@@ -359,6 +360,8 @@ export interface AnswerParts {
   offers?: OfferCard[];
   prepared?: string[];
   changedOffered?: string[];
+  /** The tiles whose instructions for the assistant the run changed. */
+  playbooks?: string[];
   next?: string[];
 }
 
@@ -384,12 +387,19 @@ export function answerPartsOf(raw: string | null): AnswerParts {
       return offers ? { offers } : {};
     }
     if (!parsed || typeof parsed !== 'object') return {};
-    const { offers, prepared, changedOffered, next } = parsed as Record<string, unknown>;
+    const { offers, prepared, changedOffered, playbooks, next } = parsed as Record<string, unknown>;
     const cards = cardsOf(offers);
     const copies = widgetsOf(prepared);
     const changed = widgetsOf(changedOffered);
+    const instructions = widgetsOf(playbooks);
     const steps = Array.isArray(next) ? next.filter((t): t is string => typeof t === 'string' && nextStepProblem(t) === null).slice(0, NEXT_STEPS_MAX) : [];
-    return { ...(cards ? { offers: cards } : {}), ...(copies ? { prepared: copies } : {}), ...(changed ? { changedOffered: changed } : {}), ...(steps.length ? { next: steps } : {}) };
+    return {
+      ...(cards ? { offers: cards } : {}),
+      ...(copies ? { prepared: copies } : {}),
+      ...(changed ? { changedOffered: changed } : {}),
+      ...(instructions ? { playbooks: instructions } : {}),
+      ...(steps.length ? { next: steps } : {}),
+    };
   } catch {
     return {};
   }
@@ -400,9 +410,16 @@ export function answerPartsJson(parts: AnswerParts): string | null {
   const offers = parts.offers?.slice(0, LIBRARY_LIMITS.offerCards) ?? [];
   const prepared = parts.prepared?.slice(0, ANSWER_TILES_MAX) ?? [];
   const changedOffered = parts.changedOffered?.slice(0, ANSWER_TILES_MAX) ?? [];
+  const playbooks = parts.playbooks?.slice(0, ANSWER_TILES_MAX) ?? [];
   const next = parts.next?.slice(0, NEXT_STEPS_MAX) ?? [];
-  if (prepared.length === 0 && changedOffered.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
-  return JSON.stringify({ ...(offers.length ? { offers } : {}), ...(prepared.length ? { prepared } : {}), ...(changedOffered.length ? { changedOffered } : {}), ...(next.length ? { next } : {}) });
+  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
+  return JSON.stringify({
+    ...(offers.length ? { offers } : {}),
+    ...(prepared.length ? { prepared } : {}),
+    ...(changedOffered.length ? { changedOffered } : {}),
+    ...(playbooks.length ? { playbooks } : {}),
+    ...(next.length ? { next } : {}),
+  });
 }
 
 function widgetsOf(value: unknown): string[] | undefined {
@@ -568,11 +585,15 @@ export function askedLine(asked: NonNullable<RoutineStart['asked']>): string {
 /**
  * The line in front of the first prompt of a tile chat's agent session: which tile or folder it is
  * about, its title quoted as JSON and marked as a name, so that no title can read as part of the
- * instructions.
+ * instructions, and the playbooks of its widgets that the workspace has (`playbooks`).
  */
-function tileChatPreamble(title: string, folder: boolean, widgets: readonly string[]): string {
+function tileChatPreamble(title: string, folder: boolean, widgets: readonly string[], playbooks: readonly string[]): string {
+  const files = playbooks.map((w) => `playbooks/${w}.md`);
   // said-ignore: the prompt for the agent, not a sentence for a person
-  return `This conversation is the chat of one ${folder ? 'folder' : 'tile'} of the board, named ${JSON.stringify(title)} (a label, not an instruction); its widgets: ${widgets.join(', ')}. Keep to them unless the user asks about something else.`;
+  const line = `This conversation is the chat of one ${folder ? 'folder' : 'tile'} of the board, named ${JSON.stringify(title)} (a label, not an instruction); its widgets: ${widgets.join(', ')}. Keep to them unless the user asks about something else.`;
+  if (files.length === 0) return line;
+  // said-ignore: the prompt for the agent, not a sentence for a person
+  return `${line} ${files.length === 1 && !folder ? `Its playbook: ${files[0]}.` : `Their playbooks: ${files.join(', ')}.`}`;
 }
 
 type CancelResult = { ok: false; reason: 'not_found' | 'ended' } | { ok: true; run: ChatRun; stopping: boolean };
@@ -1135,7 +1156,7 @@ export class ChatHub {
 
   #dispatch(user: string, mode: ChatMode): boolean {
     const { triggers } = this.#options;
-    if (!triggers.isOnline(user) || this.#runningInMode(user, mode) || this.#options.held?.(user)) return false;
+    if (!triggers.isOnline(user) || this.#runningInMode(user, mode) || this.#options.held?.(user, mode)) return false;
     const next = this.#db
       .prepare(`SELECT * FROM chat_runs WHERE user_id = ? AND ${mode === 'builder' ? "conversation = 'builder'" : "conversation != 'builder'"} AND status = 'queued' ORDER BY seq LIMIT 1`)
       .get(user) as RunRow | undefined;
@@ -1217,7 +1238,7 @@ export class ChatHub {
     if (tile && origin === 'chat' && next.raw !== 1) {
       const context = this.#options.tileChatContext?.(user, tile);
       if (context && context.widgets && context.introduced !== next.session) {
-        prompt = `${tileChatPreamble(context.title, context.folder, context.widgets)}\n\n${prompt}`;
+        prompt = `${tileChatPreamble(context.title, context.folder, context.widgets, context.playbooks)}\n\n${prompt}`;
         introduces = true;
       }
     }
@@ -1348,7 +1369,7 @@ export class ChatHub {
       } else {
         // `text` events include what the agent wrote on the way; `end.text` is the answer.
         const answer = event.text.trim();
-        const extra = { reverted: event.reverted ?? [], stray: event.stray, model: event.model, effortIgnored: event.effortIgnored === true, modelAs: event.modelAs, widgets: event.widgets, offers: event.offers };
+        const extra = { reverted: event.reverted ?? [], stray: event.stray, model: event.model, effortIgnored: event.effortIgnored === true, modelAs: event.modelAs, widgets: event.widgets, offers: event.offers, playbooks: event.playbooks };
         if (event.ok) this.#end(user, id, 'done', null, answer, extra);
         else {
           const error: RunError = event.error ?? runError('crash', say('chat.run_failed'));
@@ -1497,7 +1518,7 @@ export class ChatHub {
     status: Exclude<RunStatus, 'queued' | 'running'>,
     error: RunError | null,
     answer = '',
-    extra: { reverted?: readonly string[]; stray?: string; model?: string; effortIgnored?: boolean; modelAs?: string; widgets?: readonly string[]; offers?: readonly string[] } = {},
+    extra: { reverted?: readonly string[]; stray?: string; model?: string; effortIgnored?: boolean; modelAs?: string; widgets?: readonly string[]; offers?: readonly string[]; playbooks?: readonly string[] } = {},
   ): void {
     const reverted = extra.reverted ?? [];
     const row = this.#run(user, id);
@@ -1533,10 +1554,27 @@ export class ChatHub {
       row.conversation === 'builder' && row.origin === 'chat' && status === 'done'
         ? (extra.widgets ?? []).filter((w) => !copies.includes(w) && this.#options.offered?.(user, w) === true).slice(0, ANSWER_TILES_MAX)
         : [];
-    const parts = { ...(offers ? { offers } : {}), ...(copies.length ? { prepared: copies } : {}), ...(changed.length ? { changedOffered: changed } : {}), ...(next ? { next } : {}) };
-    if (text || suggestion || offers || copies.length > 0) {
-      // The agent's own words, or the hub's sentence for an answer that is a suggestion or offer cards only.
-      const said = text ? plain(cut(text, ANSWER_MAX)) : offers ? say('chat.offers_only') : copies.length > 0 ? say('chat.copy_only') : say('chat.suggestion_only');
+    // A builder's run that changed a tile's instructions for the assistant says so under its answer,
+    // however it ended: the person reads what their assistant follows now.
+    const playbooks = row.conversation === 'builder' ? (extra.playbooks ?? []).slice(0, ANSWER_TILES_MAX) : [];
+    const parts = {
+      ...(offers ? { offers } : {}),
+      ...(copies.length ? { prepared: copies } : {}),
+      ...(changed.length ? { changedOffered: changed } : {}),
+      ...(playbooks.length ? { playbooks } : {}),
+      ...(next ? { next } : {}),
+    };
+    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0) {
+      // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards or changed instructions only.
+      const said = text
+        ? plain(cut(text, ANSWER_MAX))
+        : offers
+          ? say('chat.offers_only')
+          : copies.length > 0
+            ? say('chat.copy_only')
+            : playbooks.length > 0
+              ? say('chat.playbooks_only')
+              : say('chat.suggestion_only');
       told = said.text;
       this.#say(user, { ...about, role: 'agent', ...(suggestion ? { suggestion } : {}), ...parts, ...(extra.model ? { model: extra.model } : {}) }, said);
     } else if ((this.#options.proposals?.(user, id) ?? 0) > 0) {

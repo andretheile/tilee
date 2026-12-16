@@ -28,7 +28,7 @@ afterEach(async () => {
 afterAll(removeTempDirs);
 
 async function made(files: Record<string, string>, commit = 'abc1234'): Promise<CheckedUpload> {
-  const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit, files })));
+  const checked = await checkSnapshotUpload(new TextEncoder().encode(JSON.stringify({ commit, files })), 'draft');
   if (!checked.ok) throw new Error(checked.message);
   return checked.upload;
 }

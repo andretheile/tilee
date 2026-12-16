@@ -169,7 +169,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
       // The body is read, checked and validated in a worker (snapshots.ts,
       // checkSnapshotUpload), with the answers the route gave when it did this on the main loop.
       const body = new Uint8Array(await c.req.arrayBuffer());
-      checked = await ctx.workers.run<UploadCheck>('snapshot', { body }, transferOf(body));
+      checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: kind }, transferOf(body));
     } finally {
       release();
     }

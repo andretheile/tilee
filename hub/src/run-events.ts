@@ -30,7 +30,7 @@ const saidField = z
   .optional()
   .transform((v) => saidOf(v));
 
-/** A list of folder names a builder run changed, of `widgets/` or `offers/`; at most RUN_FOLDERS_MAX. */
+/** A list of folder names a builder run changed, of `widgets/` or `offers/`, or the tiles whose playbook it changed; at most RUN_FOLDERS_MAX. */
 const folderNames = (top: string) =>
   z
     .array(z.string().regex(WIDGET_NAME_PATTERN, { error: `${top} holds widget names` }), { error: `${top} must be a list of widget names` })
@@ -89,9 +89,10 @@ const runEventsSchema = z.object({
               .regex(/^(?:\.board\/)?stray-[A-Za-z0-9_-]{1,100}\/?$/, { error: 'stray is a folder .board/stray-<run id>' })
               .optional()
               .transform((folder) => (folder ? `.board/${folder.replace(/^\.board\//, '').replace(/\/$/, '')}` : undefined)),
-            // Builder runs: the widgets and the prepared copies whose folders the run's commits changed.
+            // Builder runs: the widgets and the prepared copies whose folders the run's commits changed, and the tiles whose playbook they changed.
             widgets: folderNames('widgets'),
             offers: folderNames('offers'),
+            playbooks: folderNames('playbooks'),
             // The model that answered, and a thinking level the CLI refused.
             model: z
               .string({ error: 'model must be a string' })

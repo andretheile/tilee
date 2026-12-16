@@ -17,6 +17,7 @@ import {
 } from './shared/types.ts';
 import { capProblems, parseJson, validateBoard, validateManifest, validateTheme } from './validate.ts';
 import { windowsOverLimit } from '@tilee/rules/refresh-window';
+import { PLAYBOOK_LIMITS, playbookSha } from '@tilee/rules/playbook';
 
 export interface WidgetSnapshot {
   manifest: WidgetManifest;
@@ -30,7 +31,18 @@ export interface WorkspaceSnapshot {
   widgets: Record<string, WidgetSnapshot>;
   /** Every directory under widgets/ with a valid name, shown or not. */
   widgetDirs: string[];
+  /**
+   * The tiles' playbooks (`playbooks/<widget>.md`), by the tile, of the tiles in `widgetDirs`: only a
+   * draft has them, and only the owner is ever given their text (playbooks-api.ts).
+   */
+  playbooks: Record<string, PlaybookFile>;
   problems: Problem[];
+}
+
+/** A tile's playbook as the workspace has it: its text and that text's SHA-256. */
+export interface PlaybookFile {
+  text: string;
+  sha256: string;
 }
 
 export function revisionOf(content: string): string {
@@ -43,6 +55,7 @@ export function emptySnapshot(problems: Problem[]): WorkspaceSnapshot {
     theme: { ...DEFAULT_THEME },
     widgets: {},
     widgetDirs: [],
+    playbooks: {},
     problems,
   };
 }
@@ -133,7 +146,18 @@ async function loadWorkspaceUnsafe(root: WorkspaceReader): Promise<WorkspaceSnap
 
   // A file may cause only so many problems, however many fields it was given.
   problems.push(...capProblems([...boardProblems, ...themeProblems, ...widgetProblems]));
-  return { board, theme, widgets, widgetDirs: dirs, problems };
+  return { board, theme, widgets, widgetDirs: dirs, playbooks: await loadPlaybooks(root, dirs), problems };
+}
+
+/** The playbooks of the tiles in `dirs`; one larger than a playbook may be is none. */
+async function loadPlaybooks(root: WorkspaceReader, dirs: readonly string[]): Promise<Record<string, PlaybookFile>> {
+  const playbooks: Record<string, PlaybookFile> = {};
+  for (const name of dirs) {
+    const file = await root.read(`playbooks/${name}.md`);
+    if (!file.ok || Buffer.byteLength(file.text, 'utf8') > PLAYBOOK_LIMITS.bytes) continue;
+    playbooks[name] = { text: file.text, sha256: playbookSha(file.text) };
+  }
+  return playbooks;
 }
 
 /** A file that could not be read, as a problem; by why, never by the words. */

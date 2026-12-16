@@ -40,6 +40,7 @@ import { EmbedClient, EmbedIndex } from './embed.ts';
 import { searchLimiter } from './embed-api.ts';
 import { Gallery, LibraryStore } from './library.ts';
 import { CopyJudge, librarySource, TakeWaits } from './library-api.ts';
+import { PlaybookStore } from './playbooks.ts';
 import { GalleryHub, type GalleryFetchOptions } from './galleries.ts';
 import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
@@ -319,6 +320,11 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         // The update's dialog waits for this answer itself (library-api.ts).
         case 'library-update-check':
           return;
+        // A switch of a tile's instructions for the assistant: settled by its answer, which the page hears too.
+        case 'playbook-set':
+          parts.playbooks.answered(user, outcome, record, timedOut);
+          bus.publish(user, { event: 'trigger', data: outcome });
+          return;
         // The mailbox's paths wait for the answer and give it to the page; other pages hear that it changed.
         case 'mail-set':
         case 'mail-test':
@@ -339,8 +345,10 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       bus.publish(user, { event: 'workspace', data: workspaceStatus(parts, user) });
       // A workspace that went offline is a notice while it lasts.
       noticesChanged(bus, user);
-      // Waiting messages go out once the runner is back; a sign-in cannot go on without it.
+      // Waiting messages go out once the runner is back; a sign-in cannot go on without it. The
+      // switches off of instructions for the assistant that waited for it go first, and its runs wait for them.
       if (online) {
+        parts.playbooks.runnerBack(user);
         parts.chat.dispatch(user);
         // A channel's message that waited for the runner goes on.
         parts.channels.runnerBack(user);
@@ -379,6 +387,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
   /** The user's board, as far as this process holds it: where a tile's folder is. */
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
+  /** The tiles' playbooks the working board holds, as far as this process holds it. */
+  const playbooksOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.playbooks ?? {};
   const chat = new ChatHub({
     db,
     triggers,
@@ -408,7 +418,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     listedModels: (user, agent) => parts.agents.agent(user, agent)?.models ?? [],
     // While a check of an agent is going, the user's runs wait, and while the
     // workspace gets ready to sleep or its stop is under way.
-    held: (user) => parts.checks.going(user) !== null || parts.sleep.holds(user),
+    // And the assistant's runs while instructions for it that the person switched off are still in the workspace.
+    held: (user, mode) => parts.checks.going(user) !== null || parts.sleep.holds(user) || (mode === 'assistant' && parts.playbooks.holds(user)),
     // The hub's own check before a run starts: paused, or its time is up.
     unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
     // Every run is told the person's language, when they chose one.
@@ -431,10 +442,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       const row = tileChats.get(user, key);
       if (!row) return null;
       const pinned = pinnedOf(user);
+      // The playbooks the workspace has of the chat's widgets: the agent is told where they are.
+      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(user), w));
       const folder = folderByKey(pinned, key);
-      if (folder) return { title: row.title, folder: true, widgets: folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w)), introduced: row.introducedSession };
+      if (folder) {
+        const widgets = folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
+        return { title: row.title, folder: true, widgets, playbooks: playbooks(widgets), introduced: row.introducedSession };
+      }
       // A tile no longer on the board is not named to the agent.
-      return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, introduced: row.introducedSession };
+      return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
@@ -718,6 +734,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         })
       : null,
     takes: new TakeWaits({ changed: () => busyNow.changed() }),
+    playbooks: new PlaybookStore({
+      db,
+      triggers,
+      draft: async (user) => (await parts.snapshots.get(user, 'draft'))?.snapshot ?? null,
+      // The page reads them again, and its board, whose tiles' menus say which have them.
+      changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
+      // The runs that waited for a switch off go now.
+      released: (user) => parts.chat.dispatch(user),
+      now: options.now,
+    }),
     hubBoards: new HubBoards(config.dataDir, options.now),
     busyNow,
     judge: new CopyJudge(workers),
@@ -979,6 +1005,10 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       : {}),
   });
   server?.snapshots.whenStored((user, view, current) => libraries.stored(user, view, current.digest, tilePages(current)));
+  // What the working board holds settles the switches of the tiles' instructions for the assistant.
+  server?.snapshots.whenStored((user, view, current) => {
+    if (view === 'draft') server.playbooks.draftStored(user, current.snapshot);
+  });
   const context: HubContext = {
     config,
     store,

@@ -1248,6 +1248,42 @@ export interface WidgetInfo {
    * number (null for a starter, which has none). Left out otherwise.
    */
   update?: { to: number | null };
+  /**
+   * Server mode, the owner's own working board in a workspace: the tile has instructions for the
+   * assistant (`playbooks/<widget>.md`), followed or switched off (GET /api/playbooks has their text).
+   * Left out otherwise, and never on a board anybody else is shown.
+   */
+  playbook?: 'on' | 'off';
+}
+
+/**
+ * One tile's instructions for the assistant, its playbook (`playbooks/<widget>.md`), as
+ * GET /api/playbooks gives them to their owner's page and to nobody else.
+ */
+export interface PlaybookInfo {
+  widget: string;
+  /** The tile's title, or its name. */
+  title: string;
+  /** `on`: the assistant follows them; `off`: the person switched them off, and the hub keeps the text. */
+  state: 'on' | 'off';
+  /**
+   * The switch to `state` is under way: on its way to the workspace, or waiting for it to be online.
+   * While a switch off is under way, the assistant starts no run.
+   */
+  pending: boolean;
+  /** The text exactly as the assistant reads it; null when it breaks the form a playbook must have (rules/playbook.ts). */
+  text: string | null;
+  /** Its SHA-256: switching it on names it (PUT /api/playbooks/:widget). */
+  sha256: string;
+  /** When the person switched them off; null while they are on. */
+  offSince: string | null;
+  /** Switched off, and the builder wrote them again since: they stay off, this is the new text. */
+  rewritten: boolean;
+}
+
+/** `GET /api/playbooks`: every playbook of the owner's tiles, by the tiles' names. */
+export interface PlaybooksResponse {
+  playbooks: PlaybookInfo[];
 }
 
 /**
@@ -2298,6 +2334,8 @@ export type TriggerType =
   | 'library-take'
   | 'library-update-check'
   | 'library-update'
+  // A tile's instructions for the assistant switched off or on by the person.
+  | 'playbook-set'
   // A source's publish, answered on its own path, never with a trigger result.
   | 'publish'
   // The person's yes to a project's request, and a project removed.
@@ -3262,6 +3300,12 @@ export interface ChatMessage {
    */
   changedOffered?: string[];
   /**
+   * On a builder's answer: the tiles whose instructions for the assistant (`playbooks/<widget>.md`)
+   * the run wrote, changed or removed, at most three. The page says so under the answer, with a way
+   * to read them (GET /api/playbooks).
+   */
+  playbooks?: string[];
+  /**
    * On an answer of a chat run that ended well: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
    * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
@@ -3898,6 +3942,8 @@ export type HubEvent =
   | { event: 'chat'; data: ChatEvent }
   /** The account's tile chats changed: one was opened or removed, or its Telegram topic came. */
   | { event: 'tile-chats'; data: Record<string, never> }
+  /** The tiles' instructions for the assistant changed: switched, under way, written or gone (GET /api/playbooks, and the board's tiles). */
+  | { event: 'playbooks'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }

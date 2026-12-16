@@ -39,6 +39,7 @@ import type { GalleryHub } from './galleries.ts';
 import type { GalleryProposals } from './gallery-proposals.ts';
 import type { BusyNowFile } from './busy.ts';
 import type { CopyJudge, TakeWaits } from './library-api.ts';
+import type { PlaybookStore } from './playbooks.ts';
 import type { EventBus } from './events.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
@@ -184,6 +185,8 @@ export interface ServerParts {
   proposals: GalleryProposals | null;
   /** Takes that wait for their runner's answer. */
   takes: TakeWaits;
+  /** The tiles' instructions for the assistant that the person switched off, and the switches under way. */
+  playbooks: PlaybookStore;
   /** Boards that live on the hub: each account's queue of edits, their limits, their history. */
   hubBoards: HubBoards;
   /** What only this process knows is in progress, written for `hub admin busy`. */
