@@ -1,12 +1,12 @@
 // Routines: storage and the API, the scheduler in the hub with a test clock
 // (time zones and daylight-saving time included), the daily limit, skipping when the workspace is
-// offline or a routine run is still going, `quiet`, the `routine` field on messages, and the time
-// zone on the account.
+// offline or a routine run is still going, `quiet`, the `routine` field on messages (in the routines'
+// conversation, never in the board's chat), and the time zone on the account.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { routinePrompt } from '../src/chat.ts';
 import { DAILY_LIMIT, ROUTINES_MAX } from '../src/routines.ts';
-import type { ChatResponse, MeResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
+import type { ChatResponse, MeResponse, Routine, RoutinesResponse, TileChatsResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -41,7 +41,7 @@ const create = (body: Record<string, unknown>, init: { as?: string; token?: stri
   world.api<Routine>('POST', '/api/routines', { ...init, body });
 const morning = { title: 'Morning', prompt: 'Look at my calendar and put what matters into Now.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false };
 const setZone = (timezone: string, as = 'alice') => world.api<MeResponse>('PUT', '/api/me', { as, body: { timezone } });
-const chat = async (as = 'alice') => (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as })).body;
+const chat = async (as = 'alice') => (await world.api<ChatResponse>('GET', '/api/chat?conversation=routines', { as })).body;
 const runs = (stream: EventStream) =>
   stream.events.filter((e) => e.event === 'trigger' && (e.data as any).type === 'agent-run').map((e) => e.data as Record<string, any>);
 async function online(): Promise<EventStream> {
@@ -242,13 +242,13 @@ describe('the scheduler', () => {
     tick();
     expect(runs(stream)).toHaveLength(1);
 
-    // The answer is stored in the assistant conversation, with the routine.
+    // The answer is stored in the routines' conversation, with the routine; the board's chat holds none of it.
     await end(trigger.run, 'You have a dentist appointment at 10.');
     const after = await chat();
     expect(after.messages).toEqual([
       {
         id: expect.any(String),
-        conversation: 'assistant',
+        conversation: 'routines',
         role: 'agent',
         text: 'You have a dentist appointment at 10.',
         at: expect.any(String),
@@ -457,7 +457,7 @@ describe('running now and the answers', () => {
     const stream = await online();
     const started = await world.api<{ run: any }>('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
     expect(started.status).toBe(202);
-    expect(started.body.run).toMatchObject({ conversation: 'assistant', origin: 'routine', status: 'running', routine: { id: routine.id, title: 'Morning' } });
+    expect(started.body.run).toMatchObject({ conversation: 'routines', origin: 'routine', status: 'running', routine: { id: routine.id, title: 'Morning' } });
     expect((await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' })).body).toMatchObject({ error: { code: 'routine_running' } });
     await end(started.body.run.id, 'Done.');
     expect((await list()).routines[0]).toMatchObject({ nextRun: null, lastRun: { ok: true, run: started.body.run.id } });
@@ -481,6 +481,8 @@ describe('running now and the answers', () => {
     };
     for (const answer of ['NOTHING', '  NOTHING.  ', '**NOTHING**', '']) await run(quiet.id, answer);
     expect((await chat()).messages).toEqual([]);
+    // Nothing kept, so the routines' conversation is not there.
+    expect((await world.api<TileChatsResponse>('GET', '/api/chat/tiles', { as: 'alice' })).body.routines).toBe(false);
     expect((await list()).routines.find((r) => r.id === quiet.id)?.lastRun).toMatchObject({ ok: true });
     // The prompt tells a quiet routine how to say it.
     expect(routinePrompt({ title: 'Quiet one', prompt: 'p', quiet: true })).toMatch(/answer with the single word NOTHING/);
@@ -497,6 +499,8 @@ describe('running now and the answers', () => {
     expect((await chat()).messages).toHaveLength(2);
     await run(loud.id, '', false);
     expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'failed', routine: { title: 'Loud one' } });
+    // The board's chat holds nothing of any of them.
+    expect((await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages).toEqual([]);
   });
 
   it('a routine run’s token puts entries into Now as the routine', async () => {

@@ -22,7 +22,8 @@
 //   never closed (Telegram closes topics of forum groups only) or deleted: what the person wrote
 //   there stays theirs. A topic the person deleted is made anew.
 // - What goes out is only: the answer to a message that came in through that channel; a
-//   routine's result when the routine's `tell` names the channel (the person's to set); and what an
+//   routine's result when the routine's `tell` names the channel (the person's to set), into its
+//   tile chat's topic, else into the chat with the routine's title in front; and what an
 //   assistant's run sends with `bin/board tell`, for the channels the person switched on for it. Cut
 //   at 4,000 characters, at most 40 a day per account and channel; beyond that the board says that
 //   it was not sent, and why, in the conversation it came from. These texts are Markdown, read by
@@ -55,6 +56,7 @@ import {
   TELL_FILES_MAX,
   CHANNEL_LIMITS,
   CHANNEL_NAMES,
+  ROUTINES_CONVERSATION,
   tileConversation,
   tileOfConversation,
   type ChannelName,
@@ -311,6 +313,12 @@ interface RowPlace {
 }
 
 const isThread = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+/**
+ * The `tile` of an outbox row of the routines' conversation: no name of a widget, so never a tile
+ * chat's. It goes into the chat itself, and the board says in that conversation when it does not go.
+ */
+const ROUTINES_ROW = ':routines';
 
 /** Telegram's service messages about topics: nothing a person wrote. */
 function isTopicService(message: Record<string, unknown>): boolean {
@@ -1150,17 +1158,16 @@ export class ChannelHub {
    * no answer, the sentence of its failure); a routine's result goes to the channels its `tell` names.
    */
   runEnded(user: string, run: EndedRun): void {
-    const tile = this.#tileOf(user, run.conversation);
     // A tile chat removed with its runs: nothing of it goes out.
-    if (tile === undefined) return;
+    if (this.#tileOf(user, run.conversation) === undefined) return;
     if (run.via) {
       const text = run.answer ?? run.failure;
       // The files the answer names go with it, in the channel's own way.
-      if (text) this.#deliver(user, run.via, text, null, run.id, run.answer ? this.#chatFiles(user, run.answer) : [], tile);
+      if (text) this.#deliver(user, run.via, text, null, run.id, run.answer ? this.#chatFiles(user, run.answer) : [], run.conversation);
     }
     if (run.routine && run.answer) {
       const routine = this.#options.server().routines.get(user, run.routine.id);
-      for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], tile);
+      for (const channel of routine?.tell ?? []) this.#deliver(user, channel, run.answer, routine!.title, run.id, [], run.conversation);
     }
   }
 
@@ -1171,8 +1178,9 @@ export class ChannelHub {
     return this.#options.server().tileChats.get(user, widget) ?? undefined;
   }
 
-  /** The conversation an outbox row is of: its tile chat's while it is there, else the board's assistant. */
+  /** The conversation an outbox row is of: the routines', its tile chat's while it is there, else the board's assistant. */
   #conversationOf(row: { user_id: string; tile: string | null }): Conversation {
+    if (row.tile === ROUTINES_ROW) return ROUTINES_CONVERSATION;
     return row.tile !== null && this.#options.server().tileChats.get(row.user_id, row.tile) ? tileConversation(row.tile) : 'assistant';
   }
 
@@ -1191,16 +1199,16 @@ export class ChannelHub {
     if (channels.length === 0) return 'no_channel';
     const told = (this.#db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND run = ? AND notice = 'told'").get(user, run) as { n: number }).n;
     if (told >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
-    // It goes as from the conversation of its run: a tile chat's into its topic, or with its title.
-    const conversation = this.#options.server().chat.runConversation(user, run) ?? 'assistant';
-    const tile = this.#tileOf(user, conversation) ?? null;
+    // It goes as from the conversation of its run: a tile chat's into its topic, or with its title. A
+    // routine's run in a tile chat that is not open yet opens it first (or goes to the routines').
+    const conversation = this.#options.server().chat.place(user, run) ?? 'assistant';
     // The told notice names its files as an answer does, so that the board shows them under it.
     const suffix = fileIds.length > 0 ? `\n\n${fileIds.map((id) => `file:${id}`).join(' ')}` : '';
     return {
       told: channels.map((channel) => {
-        const outcome = this.#deliver(user, channel, text, null, run, fileIds, tile);
+        const outcome = this.#deliver(user, channel, text, null, run, fileIds, conversation);
         if (outcome.queued) {
-          this.#options.server().chat.channelNotice(user, 'told', channel, cutForChannel(text, this.#language(user)) + suffix, run, tile ? tileConversation(tile.widget) : 'assistant');
+          this.#options.server().chat.channelNotice(user, 'told', channel, cutForChannel(text, this.#language(user)) + suffix, run, conversation);
           return { channel, sent: true, ...(outcome.filesNotSent.length > 0 ? { filesNotSent: outcome.filesNotSent.map((id) => ({ ref: `file:${id}`, reason: 'daily_limit' as const })) } : {}) };
         }
         return { channel, sent: false, reason: outcome.why === 'off' ? 'not_available' : outcome.why };
@@ -1208,7 +1216,10 @@ export class ChannelHub {
     };
   }
 
-  /** A text (and the given files of a tell) to one channel of the account, or why not; a limit or a channel that cannot send is told on the board. */
+  /**
+   * A text (and the given files of a tell) to one channel of the account, or why not, as from
+   * `conversation`; a limit or a channel that cannot send is told on the board, in that conversation.
+   */
   #deliver(
     user: string,
     channel: ChannelName,
@@ -1216,10 +1227,10 @@ export class ChannelHub {
     about: string | null,
     run: string | null,
     fileIds: readonly string[] = [],
-    tile: TileChatRow | null = null,
+    conversation: Conversation = 'assistant',
   ): { queued: true; filesNotSent: string[] } | { queued: false; why: 'daily_limit' | 'not_available' | 'no_address' | 'off' } {
     const language = this.#language(user);
-    const conversation: Conversation = tile ? tileConversation(tile.widget) : 'assistant';
+    const tile = this.#tileOf(user, conversation) ?? null;
     const link = this.#link(user, channel);
     // Nothing goes out for a suspended account, nor any of its files.
     if (!link || this.#options.accounts.suspended(user)) return { queued: false, why: 'off' };
@@ -1229,7 +1240,7 @@ export class ChannelHub {
     if (channel === 'telegram') {
       if (!this.#api || !link.chatId) return { queued: false, why: 'off' };
       const body = cutForChannel(about ? `${about}\n\n${text}` : text, language);
-      const place = { tile: tile?.widget ?? null };
+      const place = { tile: tile?.widget ?? (conversation === ROUTINES_CONVERSATION ? ROUTINES_ROW : null) };
       const textRow = this.#queueTelegram(user, link.chatId, body, true, null, place);
       if (textRow === null) why = 'daily_limit';
       else {
@@ -1546,7 +1557,7 @@ export class ChannelHub {
    * topic it answers. Null (and the row gone, with its files) for a tile chat that was removed.
    */
   #placeOf(row: OutboxRow): { thread: number | null; heading: string | null } | null {
-    if (row.tile === null) return { thread: isThread(row.thread_id) && this.topicsOn() ? row.thread_id : null, heading: null };
+    if (row.tile === null || row.tile === ROUTINES_ROW) return { thread: isThread(row.thread_id) && this.topicsOn() ? row.thread_id : null, heading: null };
     const tile = this.#options.server().tileChats.get(row.user_id, row.tile);
     if (!tile) {
       this.#db.prepare('DELETE FROM telegram_outbox WHERE id = ? OR follows = ?').run(row.id, row.id);
@@ -1559,7 +1570,7 @@ export class ChannelHub {
   /** A topic a row could not go into is gone: it is forgotten, and its tile chat gets a new one. */
   #topicFailed(row: OutboxRow, thread: number): void {
     this.#options.log(`telegram.topic-gone @${row.user_id}: sent into the chat itself`);
-    if (row.tile !== null) this.#options.server().tileChats.forgetThread(row.user_id, thread);
+    if (row.tile !== null && row.tile !== ROUTINES_ROW) this.#options.server().tileChats.forgetThread(row.user_id, thread);
   }
 
   /** A tile chat was opened: its topic is made by the process that holds the duty, now if it is this one. */

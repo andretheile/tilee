@@ -450,9 +450,10 @@ describe('one builder run and one assistant-or-routine run at a time', () => {
     const waiting = await send('Anything new?', 'assistant');
     expect(waiting.status).toBe(202);
     expect(waiting.body.run.status).toBe('queued');
+    // In the routines' conversation, beside the board's: one queue of the assistant's runs for both.
     expect(runningNow()).toEqual([
-      { conversation: 'assistant', origin: 'routine' },
       { conversation: 'builder', origin: 'chat' },
+      { conversation: 'routines', origin: 'routine' },
     ]);
     expect(liveTokens()).toBe(2);
     await end(routine.run);

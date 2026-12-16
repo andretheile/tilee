@@ -26,7 +26,7 @@ import { createShellApp } from './api.ts';
 import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
-import { TileChatStore } from './tile-chats.ts';
+import { cleanTileChatTitle, TileChatStore } from './tile-chats.ts';
 import { reported } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
@@ -78,7 +78,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { folderByKey, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { folderByKey, folderName, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -391,6 +391,20 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   /** The tiles' playbooks the working board holds, as far as this process holds it. */
   const playbooksOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.playbooks ?? {};
+  /**
+   * The tile chat the page opens for a tile or folder (`key`), by the working board this process
+   * holds: the folder's when it is one or the tile is in one, else the tile's own while it is on the
+   * board; null otherwise, and undefined while the board is not held here.
+   */
+  const pageChatOf = (user: string, key: string): { key: string; title: string } | null | undefined => {
+    const draft = parts.snapshots.current(user, 'draft');
+    if (draft === undefined) return undefined;
+    const pinned = draft?.snapshot.board.pinned ?? [];
+    const titleOf = (widget: string) => draft?.snapshot.widgets[widget]?.manifest.title || undefined;
+    const folder = folderByKey(pinned, key) ?? folderOf(pinned, key);
+    if (folder) return { key: folder.folder, title: cleanTileChatTitle(folderName(folder, titleOf), folder.folder) };
+    return hasPinnedWidget(pinned, key) && !parseWidgetRef(key) ? { key, title: cleanTileChatTitle(titleOf(key) ?? key, key) } : null;
+  };
   const chat = new ChatHub({
     db,
     triggers,
@@ -433,11 +447,26 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // `first` is true until the account's first chat message.
     onUserMessage: (user) => parts.onboarding.messageSent(user),
     tileConversations: (user) => tileChats.list(user).map((t) => tileConversation(t.widget)),
-    // A routine of a tile in a folder runs in the folder's chat, one of a tile on its own in its tile chat.
-    tileChatFor: (user, widget) => {
-      const folder = folderOf(pinnedOf(user), widget)?.folder;
-      if (folder && tileChats.get(user, folder)) return folder;
-      return tileChats.get(user, widget) ? widget : null;
+    // A routine of a tile in a folder reports in the folder's chat, one of a tile on its own in its
+    // tile chat, open or not; one of a tile off the board in the tile's chat while that is open. While
+    // the board is not held here, the tile's own chat, and the first message finds the place.
+    routineChatFor: (user, widget) => {
+      const page = pageChatOf(user, widget);
+      if (page === undefined) void parts.snapshots.get(user, 'draft').catch(() => {});
+      if (page) return page.key;
+      return page === undefined || tileChats.get(user, widget) ? widget : null;
+    },
+    routinesAppeared: (user) => bus.publish(user, { event: 'tile-chats', data: {} }),
+    // The first kept message of a routine's run opens its tile chat as the page would; the limit of
+    // tile chats, or a tile no longer on the board, gives it to the routines' conversation.
+    openRoutineChat: (user, key) => {
+      if (tileChats.get(user, key)) return key;
+      const page = pageChatOf(user, key);
+      if (!page) return null;
+      const opened = tileChats.open(user, page.key, page.title);
+      if (!opened.ok) return null;
+      if (opened.created) parts.channels.tileChatOpened();
+      return page.key;
     },
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
     tileChatContext: (user, key) => {

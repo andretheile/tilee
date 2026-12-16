@@ -1,6 +1,7 @@
 // Tile chats: a chat with the assistant for one tile (or a folder and its tiles), opened and
 // removed on the board. Its own messages and agent session, a first prompt that names the tile, the
-// one queue of the account's assistant runs, a tile's routines in its chat, a removal that leaves
+// one queue of the account's assistant runs, a tile's routines in its chat (opened by the first report
+// they keep), the other routines in the conversation "Routines" and none in the board's, a removal that leaves
 // nothing behind (its runs cancelled or stopped, its files deleted, also when it comes while a message
 // waits for the workspace's wake), `bin/board suggest` from it, and a run token whose stored
 // conversation is not known never has the builder's rights. The first prompt goes with the first run
@@ -8,6 +9,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QUEUE_MAX } from '../src/chat.ts';
+import { TILE_CHATS_MAX } from '../src/shared/types.ts';
 import type { ChatResponse, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -162,15 +164,16 @@ describe('a tile chat', () => {
     await waitFor(() => (page.events.some((e) => e.event === 'chat' && (e.data as { queuedInMode?: number }).queuedInMode === 2) ? true : undefined));
   });
 
-  it('runs the routines of the tiles of its folder, and of its tile; others run in the board’s', async () => {
+  it('runs the routines of the tiles of its folder, and of its tile, open or not; others in the routines’ conversation, never the board’s', async () => {
     await open('todo');
     const start = (id: string, widget: string | null) => server().chat.startRoutine('alice', { id, title: id, prompt: 'look', quiet: false, widget }, 'claude');
     expect(start('r_1', 'todo').conversation).toBe('assistant:todo');
     expect(start('r_2', 'extra').conversation).toBe('assistant:todo');
-    expect(start('r_3', null).conversation).toBe('assistant');
-    expect(start('r_4', 'notes').conversation).toBe('assistant');
-    await open('notes');
-    expect(start('r_5', 'notes').conversation).toBe('assistant:notes');
+    expect(start('r_3', null).conversation).toBe('routines');
+    // Not open yet: its first kept message opens it.
+    expect(start('r_4', 'notes').conversation).toBe('assistant:notes');
+    // A tile that is not on the board, and has no chat.
+    expect(start('r_5', 'gone').conversation).toBe('routines');
   });
 
   it('lets an assistant run of it pass a suggestion to the builder', async () => {
@@ -192,6 +195,108 @@ describe('a tile chat', () => {
       db().prepare('UPDATE chat_runs SET conversation = ? WHERE id = ?').run(stored, run.id);
       expect(server().chat.runToken(trigger.runToken)).toMatchObject({ run: run.id, mode: 'assistant' });
     }
+  });
+});
+
+describe('the routines’ reports', () => {
+  /** A routine of the person's, allowed, and a run of it now; its trigger once it went to the runner. */
+  const routine = async (title: string, extra: Record<string, unknown> = {}) =>
+    (await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title, prompt: 'Look.', schedule: { kind: 'every', minutes: 60 }, quiet: false, ...extra } })).body.id;
+  const runNow = async (id: string, count: number) => {
+    const res = await world.api<{ run: { id: string; conversation: string } }>('POST', `/api/routines/${id}/run`, { as: 'alice' });
+    expect(res.status).toBe(202);
+    const trigger = await nextRun(count);
+    expect(trigger).toMatchObject({ run: res.body.run.id, origin: 'routine' });
+    return res.body.run;
+  };
+  const routines = async () => (await world.api<TileChatsResponse>('GET', '/api/chat/tiles', { as: 'alice' })).body.routines;
+  const board = async () => (await chat('assistant')).body.messages;
+
+  it('a tile’s routine opens the tile’s chat with the page’s title when it keeps a message, and a quiet one that says NOTHING leaves none', async () => {
+    const page = await world.shell('alice');
+    const quiet = await routine('Quiet notes', { widget: 'notes', quiet: true });
+    const run = await runNow(quiet, 1);
+    expect(run.conversation).toBe('assistant:notes');
+    await end(run.id, 'NOTHING');
+    expect(await list()).toEqual([]);
+    expect(left('chat_messages', 'assistant:notes')).toBe(0);
+    // Something to say: the chat opens, named as the page names it, with the report in it.
+    const again = await runNow(quiet, 2);
+    await end(again.id, 'Three new notes.');
+    expect(await list()).toEqual([expect.objectContaining({ conversation: 'assistant:notes', widget: 'notes', title: 'Notes' })]);
+    expect((await chat('assistant:notes')).body.messages).toEqual([expect.objectContaining({ role: 'agent', text: 'Three new notes.', routine: { id: quiet, title: 'Quiet notes' } })]);
+    await waitFor(() => (page.events.some((e) => e.event === 'tile-chats') ? true : undefined));
+    // A tile in a folder: the folder's chat, with the folder's name.
+    const folder = await routine('Extra', { widget: 'extra' });
+    await end((await runNow(folder, 3)).id, 'Extra is fine.');
+    expect((await list()).map((c) => [c.widget, c.title])).toEqual([
+      ['notes', 'Notes'],
+      ['todo', 'Daily things'],
+    ]);
+    expect((await chat('assistant:todo')).body.messages.map((m) => m.text)).toEqual(['Extra is fine.']);
+    expect(await board()).toEqual([]);
+    expect(await routines()).toBe(false);
+  });
+
+  it('a routine without a tile reports in “Routines”, which appears then, a failure too, and never in the board’s chat', async () => {
+    const id = await routine('Morning');
+    expect(await routines()).toBe(false);
+    expect((await chat('routines')).body.messages).toEqual([]);
+    expect((await send('hello?', 'routines')).status).toBe(404);
+    const run = await runNow(id, 1);
+    expect(run.conversation).toBe('routines');
+    await end(run.id, 'A dentist appointment at 10.');
+    expect(await routines()).toBe(true);
+    const failed = await runNow(id, 2);
+    await events(failed.id, [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'The agent crashed.' }, commit: null }]);
+    expect((await chat('routines')).body.messages.map((m) => [m.role, m.text, m.routine?.title])).toEqual([
+      ['agent', 'A dentist appointment at 10.', 'Morning'],
+      ['notice', 'The agent crashed.', 'Morning'],
+    ]);
+    expect(await board()).toEqual([]);
+  });
+
+  it('a reply in “Routines” runs in its own agent session, given the message as typed, and its answer stays there', async () => {
+    const id = await routine('Morning');
+    const report = await runNow(id, 1);
+    await end(report.id, 'A dentist appointment at 10.');
+    const boardRun = (await send('board question', 'assistant')).body.run;
+    const boardTrigger = await nextRun(2);
+    await end(boardRun.id, 'board answer');
+    const reply = (await send('When do I have to leave?', 'routines')).body.run;
+    const trigger = await nextRun(3);
+    expect(trigger).toMatchObject({ run: reply.id, mode: 'assistant', origin: 'chat', prompt: 'When do I have to leave?', newConversation: true });
+    expect(trigger.conversation).not.toBe(boardTrigger.conversation);
+    expect(trigger.conversation).not.toMatch(/^routine:/);
+    await end(reply.id, 'At 9:30.');
+    expect((await chat('routines')).body.messages.map((m) => m.text)).toEqual(['A dentist appointment at 10.', 'When do I have to leave?', 'At 9:30.']);
+    expect((await board()).map((m) => m.text)).toEqual(['board question', 'board answer']);
+  });
+
+  it('at the limit of tile chats a tile’s routine reports in “Routines”, never in the board’s chat', async () => {
+    const insert = db().prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES ('alice', ?, ?, ?, '2026-12-01T10:00:00Z', NULL, 0)");
+    for (let i = 0; i < TILE_CHATS_MAX; i++) insert.run(`t${i}`, `tc_${i}`, `T${i}`);
+    const id = await routine('Notes check', { widget: 'notes' });
+    const run = await runNow(id, 1);
+    expect(run.conversation).toBe('assistant:notes');
+    await end(run.id, 'All fine.');
+    expect(server().chat.runConversation('alice', run.id)).toBe('routines');
+    expect((await chat('routines')).body.messages.map((m) => m.text)).toEqual(['All fine.']);
+    expect((await list()).some((c) => c.widget === 'notes')).toBe(false);
+    expect(await board()).toEqual([]);
+  });
+
+  it('removed, “Routines” leaves nothing behind, and the next report brings it back', async () => {
+    expect((await world.api('DELETE', '/api/chat/routines', { as: 'alice' })).status).toBe(404);
+    const id = await routine('Morning');
+    await end((await runNow(id, 1)).id, 'First.');
+    expect((await world.api('DELETE', '/api/chat/routines', { as: 'bob' })).status).toBe(404);
+    expect((await world.api('DELETE', '/api/chat/routines', { as: 'alice' })).status).toBe(200);
+    expect(await routines()).toBe(false);
+    expect([left('chat_messages', 'routines'), left('chat_runs', 'routines'), left('chat_sessions', 'routines')]).toEqual([0, 0, 0]);
+    await end((await runNow(id, 2)).id, 'Second.');
+    expect(await routines()).toBe(true);
+    expect((await chat('routines')).body.messages.map((m) => m.text)).toEqual(['Second.']);
   });
 });
 
