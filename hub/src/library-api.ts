@@ -83,6 +83,7 @@ import {
   LIBRARY_CONSENT_TEXT,
   LIBRARY_CONSENT_VERSION,
   LIBRARY_LIMITS,
+  PLAYBOOK_FILE,
   STARTER_ID_PATTERN,
   WIDGET_NAME_PATTERN,
   type ContributionProject,
@@ -657,6 +658,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       ...changes,
       card: entry.title !== copy.title || entry.description !== copy.description,
       example: entry.exampleText !== (copy.files.find((f) => f.path === 'example.json')?.content ?? ''),
+      playbook: entry.files.find((f) => f.path === PLAYBOOK_FILE)?.content !== copy.files.find((f) => f.path === PLAYBOOK_FILE)?.content,
     };
   };
 
@@ -950,7 +952,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       hasScript = starter.hasScript;
       example = taken.data;
     }
-    const toWrite = files.filter((f) => ENTRY_FILE_PATTERN.test(f.path) && f.path !== 'example.json');
+    const toWrite = takenFiles(files);
     let counted = false;
     /**
      * An idea of a gallery is judged again at the moment
@@ -1290,7 +1292,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (!server.triggers.isOnline(user)) return apiError(c, 409, 'workspace_offline', 'the workspace is not connected; start it and try again');
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
-    const files = target.files.filter((f) => ENTRY_FILE_PATTERN.test(f.path) && f.path !== 'example.json');
+    const files = takenFiles(target.files);
     const version = target.to ?? record.version;
     const part = target.project;
     if (project && part) {
@@ -1604,7 +1606,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     let total = 0;
     for (const file of body.files) {
       if (!ENTRY_FILE_PATTERN.test(file.path) || seen.has(file.path)) {
-        return apiError(c, 400, 'invalid_path', `"${file.path.slice(0, 80)}" may not be in an offer: allowed are index.html, widget.json, example.json, refresh.*, connect.* and job.*, each once`);
+        return apiError(c, 400, 'invalid_path', `"${file.path.slice(0, 80)}" may not be in an offer: allowed are index.html, widget.json, example.json, refresh.*, connect.*, job.* and playbook.md, each once`);
       }
       seen.add(file.path);
       const size = bytes(file.content);

@@ -318,6 +318,8 @@ export interface LibraryEntry {
   offeredAt: string | null;
   /** An idea of a gallery the hub follows, by the gallery's id and host. */
   gallery?: { id: string; host: string | null };
+  /** Its files hold instructions for the assistant, which a take leaves out. */
+  playbook?: true;
 }
 
 /** An entry with what `GET /api/library/:id` adds. */
@@ -337,7 +339,7 @@ export interface PreparedUpload {
 }
 
 const OFFER_PROBLEM_REASONS = ['not_allowed', 'too_large', 'too_large_total', 'not_text', 'link', 'secret_value'];
-const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|(?:refresh|connect)\.[a-z0-9]{1,8})$/;
+const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect)\.[a-z0-9]{1,8})$/;
 
 export interface HubEvent {
   type: 'board' | 'widget' | 'history' | 'agents' | 'login' | 'chat' | 'now' | 'routines' | 'models' | 'secrets' | 'connect' | 'jobs' | 'storage';

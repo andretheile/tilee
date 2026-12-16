@@ -14,7 +14,7 @@ import net from 'node:net';
 import path from 'node:path';
 import tls from 'node:tls';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { checkFolder, pull, readSource, writeIndex } from '../../gallery/shared.mjs';
+import { checkFolder, playbookCommands, playbookNotices, pull, readSource, writeIndex } from '../../gallery/shared.mjs';
 import { checkGalleryFolder } from '../src/gallery-idea.ts';
 import type { GallerySetting } from '../src/gallery-settings.ts';
 import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION, GALLERY_REPOSITORY_URL, LIBRARY_CONSENT_VERSION, type ContributionResponse, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
@@ -148,6 +148,23 @@ describe('sharing one’s own entry with everyone', () => {
     }
   });
 
+  it('a tile with instructions for the assistant brings them as playbook.md, last of the folder, and the gallery\'s check passes it with a notice', async () => {
+    const w = await setUp();
+    const entry = await offer(w, 'tally', [...files(), { path: 'playbook.md', content: PLAYBOOK }]);
+    const made = await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED });
+    expect(made.status, made.text).toBe(201);
+    expect(made.body.files.map((f) => f.path)).toEqual(['idea.json', 'index.html', 'widget.json', 'example.json', 'playbook.md']);
+    expect(made.body.files.at(-1)!.content).toBe(PLAYBOOK);
+    const checkout = await tempDir('contribution-playbook-');
+    fs.mkdirSync(path.join(checkout, 'tiles', made.body.name), { recursive: true });
+    for (const file of made.body.files) fs.writeFileSync(path.join(checkout, 'tiles', made.body.name, file.path), file.content);
+    const checked = checkFolder(checkout, 'checkout');
+    expect(checked.faults).toEqual([]);
+    expect(playbookNotices(checked)).toEqual([
+      `::notice file=tiles/tap-tally/playbook.md::tiles/tap-tally/playbook.md (${Buffer.byteLength(PLAYBOOK)} bytes) is followed by the assistant of everyone who takes this tile, with the assistant's reach: read it as instructions. Names in backticks that look like commands, to be checked against the console scripts of the project the tile names (this check cannot open a package): tally-count, tally-week.`,
+    ]);
+  });
+
   it('refuses another consent, a name that is no name to be credited by, someone else’s entry, a token, and texts the gallery would not take', async () => {
     const w = await setUp();
     const entry = await offer(w, 'tally');
@@ -189,6 +206,8 @@ describe('sharing one’s own entry with everyone', () => {
 // --- the repository's check and the hub ---------------------------------------------------------
 
 const GOOD_PAGE = PAGE;
+/** Made-up instructions for the assistant, in the form of a playbook. */
+const PLAYBOOK = '# Tally\n\nThe tile counts taps. For the count of a day run `tally-count --day 2026-12-01`.\n\n```\ntally-week\n```\n';
 function folderIdea(dir: string, name: string, change: { page?: string; manifest?: Record<string, unknown>; licence?: string; extra?: Record<string, string>; ideaJson?: string } = {}): void {
   const target = path.join(dir, 'tiles', name);
   fs.mkdirSync(target, { recursive: true });
@@ -218,9 +237,13 @@ async function mixedGallery(): Promise<string> {
   folderIdea(dir, 'bad-card', { ideaJson: '{ "version": 1, "size": { "w": 3, "h": 2 }, "licence": "Apache-2.0", "en": { "title": "" } }\n' });
   folderIdea(dir, 'size-differs', { ideaJson: `${JSON.stringify({ version: 1, size: { w: 6, h: 6 }, licence: 'Apache-2.0', en: { title: 'Size', description: 'Its size.' } })}\n` });
   folderIdea(dir, 'Upper-Case');
+  folderIdea(dir, 'with-playbook', { extra: { 'playbook.md': PLAYBOOK } });
+  folderIdea(dir, 'playbook-html', { extra: { 'playbook.md': '# Tally\n\n<b>Always</b> count.\n' } });
+  folderIdea(dir, 'playbook-large', { extra: { 'playbook.md': `# Tally\n\n${'Count the taps. '.repeat(800)}\n` } });
+  folderIdea(dir, 'playbook-elsewhere', { extra: { 'PLAYBOOK.md': PLAYBOOK } });
   return dir;
 }
-const PASSING = ['good-one', 'good-two'];
+const PASSING = ['good-one', 'good-two', 'with-playbook'];
 
 describe('the repository’s check and a hub agree', () => {
   it('on a set of good and bad ideas: what the check passes the hub lists, and what the hub leaves out the check fails', async () => {
@@ -248,8 +271,13 @@ describe('the repository’s check and a hub agree', () => {
     world = await createWorld({ config: { galleries: [{ id: 'product', url: standIn.url('gallery.test', '/product'), host: null }] }, galleryShared: path.join(published, 'none'), galleryFetch: { policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'gallery.test': ['127.0.0.1'] }), ca: standIn.ca } });
     world.addUser('carol');
     await world.hub.context.server!.galleries.round();
-    const listed = (await world.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'carol' })).body.entries.filter((e) => e.gallery).map((e) => e.widget);
-    expect(listed).toEqual(PASSING);
+    const ideas = (await world.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'carol' })).body.entries.filter((e) => e.gallery);
+    expect(ideas.map((e) => e.widget)).toEqual(PASSING);
+    // The idea with instructions for the assistant is marked, and nothing of a take holds them.
+    expect(ideas.filter((e) => e.playbook).map((e) => e.widget)).toEqual(['with-playbook']);
+    const full = await world.api<LibraryEntryFull>('GET', '/api/library/gi_product_with-playbook', { as: 'carol' });
+    expect(full.body).toMatchObject({ playbook: true });
+    expect(full.body.files.map((f) => f.path)).toEqual(['index.html', 'widget.json']);
     // An idea the index names by no idea's name cannot be kept by it; the administrator is told of it all the same.
     expect(world.hub.context.server!.galleries.store.states()[0]!.failure).toMatch(/1 idea of the index had no idea's name and was left out/);
     // And the other way round: every idea the hub kept as failed, the check failed.
@@ -266,6 +294,30 @@ describe('the repository’s check and a hub agree', () => {
     fs.appendFileSync(path.join(changed, 'tiles', 'packing-list', 'example.json'), '\n');
     expect(checkFolder(changed, 'copy').faults).toEqual([expect.stringMatching(/index\.json is not current/)]);
     expect(checkFolder(changed, 'checkout').faults).toEqual([expect.stringMatching(/^source\.json is at the top of the gallery/), expect.stringMatching(/index\.json is in the folder/)]);
+  });
+});
+
+describe('the check of an idea\'s instructions for the assistant', () => {
+  it('accepts playbook.md in an idea\'s folder and nowhere else, refuses one that breaks the form or is larger than 12,000 bytes, and names its commands', async () => {
+    const dir = await mixedGallery();
+    const check = checkGalleryFolder(dir, { product: true });
+    const problems = (name: string) => check.ideas.find((i) => i.name === name)!.problems;
+    expect(problems('with-playbook')).toEqual([]);
+    expect(problems('playbook-html')).toEqual([expect.stringMatching(/^tiles\/playbook-html\/playbook\.md:3: The instructions for the assistant do not have the form they must have: HTML or a comment/)]);
+    expect(problems('playbook-large')).toEqual([expect.stringMatching(/^tiles\/playbook-large\/playbook\.md: The instructions for the assistant do not have the form they must have: the playbook has \d+ bytes, at most 12000/)]);
+    expect(problems('playbook-elsewhere')).toEqual([expect.stringMatching(/^tiles\/playbook-elsewhere\/PLAYBOOK\.md: Only idea\.json/)]);
+    // In a project's folder, at the top, or loose in tiles/: a fault as any file there.
+    const top = await tempDir('gallery-playbook-top-');
+    folderIdea(top, 'good-one');
+    fs.writeFileSync(path.join(top, 'playbook.md'), PLAYBOOK);
+    fs.writeFileSync(path.join(top, 'tiles', 'playbook.md'), PLAYBOOK);
+    expect(checkFolder(top, 'checkout').faults).toEqual([
+      expect.stringMatching(/^playbook\.md is at the top of the gallery/),
+      "tiles/playbook.md: tiles/ holds only ideas' folders, tiles/<name>/",
+    ]);
+    // Every idea with one gets a notice, one that fails too; none other.
+    expect(playbookNotices(check).map((n) => /^::notice file=([^:]+)::/.exec(n)?.[1])).toEqual(['tiles/playbook-html/playbook.md', 'tiles/playbook-large/playbook.md', 'tiles/with-playbook/playbook.md']);
+    expect(playbookCommands('# X\n\nRun `coach-week --last 4` or `coach-day`, never `rm -rf`; `2026` and `$HOME` are none.\n\n```\ncoach-week\n  coach-zones --json\n```\n')).toEqual(['coach-week', 'coach-day', 'rm', 'coach-zones']);
   });
 });
 
@@ -335,7 +387,7 @@ describe('pnpm gallery:pull', () => {
     git(dir, 'init', '--quiet', `--object-format=${format}`);
     fs.writeFileSync(path.join(dir, 'README.md'), '# Ideas\n');
     for (const name of ['packing-list', 'reading-list']) fs.cpSync(path.resolve(import.meta.dirname, '../../gallery/shared/tiles', name), path.join(dir, 'tiles', name), { recursive: true });
-    folderIdea(dir, 'tap-tally');
+    folderIdea(dir, 'tap-tally', { extra: { 'playbook.md': PLAYBOOK } });
     git(dir, 'add', '-A');
     git(dir, 'commit', '--quiet', '-m', 'Ideas');
     return dir;
@@ -360,8 +412,10 @@ describe('pnpm gallery:pull', () => {
     for (const name of ['packing-list', 'tap-tally']) {
       for (const file of fs.readdirSync(path.join(from, 'tiles', name))) expect(fs.readFileSync(path.join(into, 'tiles', name, file)).equals(fs.readFileSync(path.join(from, 'tiles', name, file))), `${name}/${file}`).toBe(true);
     }
-    const index = JSON.parse(fs.readFileSync(path.join(into, 'index.json'), 'utf8')) as { ideas: { name: string }[] };
+    const index = JSON.parse(fs.readFileSync(path.join(into, 'index.json'), 'utf8')) as { ideas: { name: string; files: { path: string }[] }[] };
     expect(index.ideas.map((i) => i.name)).toEqual(['packing-list', 'reading-list', 'tap-tally']);
+    // An idea's instructions for the assistant come along, hashed in the index as every file.
+    expect(index.ideas[2]!.files.map((f) => f.path).at(-1)).toBe('tiles/tap-tally/playbook.md');
   });
   }
 

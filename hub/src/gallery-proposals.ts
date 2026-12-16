@@ -14,7 +14,9 @@
 //   the folder again with the gallery's rules of now, reads what the gallery has of the name, and
 //   makes one branch, one commit and one pull request through the host's API (gallery-host.ts). The
 //   commit puts exactly the proposal's files at tiles/<name>/ and nothing else, and leaves nothing of
-//   an earlier version there. The person is named by their handle on this hub, as plain text.
+//   an earlier version there. The person is named by their handle on this hub, as plain text. A tile
+//   with instructions for the assistant brings them as tiles/<name>/playbook.md, and the pull request
+//   says so, with their size, for the maintainers to read them as instructions.
 // - A tile that names a project of packages goes with the folder projects/<name>/ the hub made from
 //   the person's record when the gallery did not have that project at that lock with those hosts
 //   (library-api.ts); the gallery's main branch decides at the send: a project it has so is not sent
@@ -41,6 +43,7 @@ import { say } from './said.ts';
 import {
   ENTRY_SCRIPT_PATTERN,
   GALLERY_LICENCE,
+  PLAYBOOK_FILE,
   type AdminProposal,
   type GalleryAccountView,
   type LibraryFile,
@@ -616,7 +619,7 @@ export class GalleryProposals {
     }
     if (at === null || !(await ours(at))) throw new SendRefusal('branch', branch);
     const title = message.split('\n')[0]!;
-    const pull = (await host.openPull(branch)) ?? (await host.makePull(title, pullText(row, replaces, change, this.#options.hubHost), branch, main)) ?? (await host.openPull(branch));
+    const pull = (await host.openPull(branch)) ?? (await host.makePull(title, pullText(row, replaces, change, files, this.#options.hubHost), branch, main)) ?? (await host.openPull(branch));
     if (pull === null) throw new HostError('status', 422, 'the pull request could not be made');
     return { replaces, branch, pull };
   }
@@ -833,7 +836,8 @@ function commitMessage(row: ProposalRow, change: ProjectChange, hubHost: string)
  * The pull request's text, of the same safe parts; each value in a code span, so that nothing in it is
  * read as Markdown or names anybody. A project's purpose is the person's text: it is in its files only.
  */
-function pullText(row: ProposalRow, replaces: number | null, change: ProjectChange, hubHost: string): string {
+function pullText(row: ProposalRow, replaces: number | null, change: ProjectChange, files: readonly LibraryFile[], hubHost: string): string {
+  const playbook = files.find((f) => f.path === PLAYBOOK_FILE);
   const project: string[] = [];
   if (change.kind === 'there') {
     project.push(`- Project: \`projects/${change.name}/\`, as the gallery has it; unchanged`);
@@ -852,6 +856,9 @@ function pullText(row: ProposalRow, replaces: number | null, change: ProjectChan
     'A tile proposed through a Tilee hub, sent by its administrator.',
     '',
     `- Tile: \`tiles/${row.name}/\`, version ${row.idea_version}${replaces === null ? '' : `, replacing version ${replaces}`}`,
+    ...(playbook
+      ? [`- It brings instructions for the assistant: \`tiles/${row.name}/playbook.md\`, ${Buffer.byteLength(playbook.content, 'utf8')} bytes. The assistant of everyone who takes the tile follows them: read them as instructions.`]
+      : []),
     ...project,
     `- Licence: ${GALLERY_LICENCE}`,
     `- Consent: version ${row.consent} of the hub's consent text`,

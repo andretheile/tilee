@@ -160,6 +160,18 @@ export function needsScriptStep(entry: Pick<LibraryEntry, 'hasScript' | 'starter
   return entry.hasScript && needsTakeStep(entry);
 }
 
+/**
+ * What an entry or an idea with instructions for the assistant (its playbook.md) says of them: a take
+ * leaves them out; an entry of this server's gallery passes them on only through the gallery shared
+ * with everyone. Null for one without.
+ */
+export function playbookSentence(entry: Pick<LibraryEntry, 'playbook' | 'gallery'>): string | null {
+  if (!entry.playbook) return null;
+  return entry.gallery
+    ? t('It comes without the instructions for the assistant its maker wrote for it.')
+    : t('It comes without the instructions for the assistant its maker wrote for it: those come only through the gallery shared with everyone.');
+}
+
 /** The page of an entry, as the step offers to read it. */
 export function pageFile(files: readonly LibraryFile[]): LibraryFile | undefined {
   return files.find((f) => f.path === 'index.html');
