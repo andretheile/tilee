@@ -119,7 +119,7 @@ describe.skipIf(!ON)('the real GitHub Copilot CLI in the workspace image, agains
 
   it('a builder run: each command runs as work through board-sh; a second command, one left running and one stopped; nothing of copilot runs but the CLI and board-sh', async () => {
     const r = await runCopilot('builder', script([
-      { exec: 'id -un; ps -ww -eo user:12,pid,ppid,args' },
+      { exec: 'id -un; ps -ww -o user:12,pid,ppid,args -u copilot,work' },
       { exec: 'export BOARD_X=one; cd /tmp/board/builder; echo "first $(id -un)" > step.txt; pwd' },
       { exec: 'echo "BOARD_X=$BOARD_X"; pwd; cat /tmp/board/builder/step.txt; id -un' },
       { background: 'sleep 3; id -un' },
@@ -137,7 +137,7 @@ describe.skipIf(!ON)('the real GitHub Copilot CLI in the workspace image, agains
     expect(mine.some((l) => /--output-format json/.test(l)), t).toBe(true);
     // The command itself (bash ends by running its last command in its own place) is work's, a child
     // of the work service, which board-sh (copilot's, the CLI's child) asked.
-    expect(t.split('\n').some((l) => /^work\s+\d+\s+\d+\s+ps -ww -eo user:12,pid,ppid,args$/.test(l.trim())), t).toBe(true);
+    expect(t.split('\n').some((l) => /^work\s+\d+\s+\d+\s+ps -ww -o user:12,pid,ppid,args -u copilot,work$/.test(l.trim())), t).toBe(true);
     expect(t.split('\n').some((l) => /^copilot\s+\d+\s+\d+\s+\/usr\/bin\/python3 -IB \/opt\/board\/shim\/bash --norc --noprofile -c id -un;/.test(l.trim())), t).toBe(true);
     // The CLI keeps nothing of a shell between two commands (as without the hand-over); what the
     // first left in a file, the second reads, both as work.

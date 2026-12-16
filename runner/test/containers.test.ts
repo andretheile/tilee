@@ -1181,10 +1181,12 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     const ownerOf = (file: string) => must(['exec', '--user', file.startsWith('/workspace/memory/') ? 'quiet' : 'work', C, 'stat', '-c', '%U', file]).trim();
     const patchAdd = (file: string, line: string) => `*** Begin Patch\n*** Add File: ${file}\n+${line}\n*** End Patch`;
     /**
-     * The processes of `user` in a table of `ps -ww -eo user:12,pid,ppid,args`, without the exec services (board-start).
-     * `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width.
+     * The processes of `user` in a table of `ps -ww -o user:12,pid,ppid,args -u <users>`, without the exec services (board-start)
+     * and the ps itself. `-ww`: a command may run on a pseudo-terminal, where ps cuts every line to the terminal's width.
+     * `-u`: only the users a case is about, all of whose processes it lists; the whole table (the exec services of every
+     * user, two for each project and command user) would outgrow the 4000 characters the stand-in model keeps of an output.
      */
-    const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-eo\b/.test(l));
+    const processesOf = (table: string, user: string) => table.split('\n').filter((l) => l.trim().split(/\s+/)[0] === user && !l.includes('board-start') && !/\bps (-ww )?-e?o\b/.test(l));
     /** The CLI's own process, of a new conversation (`codex exec --json`) or of one it resumes (`codex exec resume --json`). */
     const CODEX_CLI = /\/bin\/codex exec (?:resume )?--json/;
 
@@ -1255,7 +1257,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     it('a builder run: a command, a background one, the patch tool, a patch as a shell command and the picture tool all act as work; no process of codex but the CLI and the bridge; the profile needs no sandbox', async () => {
       const before = logs(C).split('\n').length;
       const { end } = await runCodex(script([
-        { exec: 'id -un; ps -ww -eo user:12,pid,ppid,args' },
+        { exec: 'id -un; ps -ww -o user:12,pid,ppid,args -u codex,work' },
         { background: 'sleep 2; id -un' },
         { patch: patchAdd('/workspace/patched-b.txt', 'made by the patch tool') },
         { 'shell-patch': patchAdd('/workspace/shell-patched-b.txt', 'made by a shell patch') },
@@ -1343,7 +1345,7 @@ execFileSync(process.execPath, ['../../bin/board', 'data', 'set', 'twin-b', '-']
     it('a model in code mode: its JavaScript runs in Codex\'s own V8 host as codex, and every tool it calls acts as work', async () => {
       await hub('PUT', '/api/agents/models', { agent: 'codex', builder: { model: 'gpt-6.2-sol', effort: null } }, cookie);
       try {
-        const js = 'const a = await tools.exec_command({cmd: "id -un; ps -ww -eo user:12,pid,ppid,args"}); text(a); const b = await tools.apply_patch("*** Begin Patch\\n*** Add File: /workspace/js-patched.txt\\n+made in code mode\\n*** End Patch"); text(b);';
+        const js = 'const a = await tools.exec_command({cmd: "id -un; ps -ww -o user:12,pid,ppid,args -u codex,work"}); text(a); const b = await tools.apply_patch("*** Begin Patch\\n*** Add File: /workspace/js-patched.txt\\n+made in code mode\\n*** End Patch"); text(b);';
         const { end } = await runCodex(script([{ js }]), 'builder');
         expect(end.ok, JSON.stringify(end)).toBe(true);
         const out = results(end.text)[0]!.output;
