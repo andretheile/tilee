@@ -110,16 +110,18 @@ export interface Database {
   /** Told when the database becomes ready, and after the sessions of a user were ended. */
   watch(fn: (event: DatabaseEvent) => void): void;
   /**
-   * A project's schema, named as the project, made by the database's own user
-   * (nobody else may make a schema) and given to the writing role; the reading role reads it.
+   * A project's schema, named as the project, made by the database's own user (nobody else may make
+   * a schema) and given to the project's owner role (proj_<name>); the reading roles read it.
    * Rejects with why when it cannot; nothing without a database.
    */
   createSchema?(name: string): Promise<void>;
   /**
-   * The command user of a project slot (projcmd<slot>) bound to that project's schema, or to none
-   * (null); nothing without a ready database (its start binds none). Never fails: the log says it.
+   * A project slot bound to that project's schema, or to none (null): its user (project<slot>) acts
+   * as the schema's owner role, its command user (projcmd<slot>) holds the schema's rows. Nothing
+   * without a ready database (the database keeps the binding over its starts). Never fails: the log
+   * says it.
    */
-  bindCommandRole?(slot: number, schema: string | null): Promise<void>;
+  bindSlot?(slot: number, schema: string | null): Promise<void>;
   /** Stops the server cleanly, before the container stops. */
   stop(): Promise<void>;
   /** Called once when the server ended after it was ready. */
@@ -145,7 +147,7 @@ export const NO_DATABASE: Database = {
   assistant: async () => ({ error: 'this workspace has no database' }),
   watch: () => {},
   createSchema: async () => {},
-  bindCommandRole: async () => {},
+  bindSlot: async () => {},
   stop: async () => {},
   onEnded: () => {},
   onStateChange: () => {},
@@ -469,14 +471,14 @@ export class DatabaseLink implements Database {
     if (answer.schema !== name) throw new Error(String(answer.error ?? answer.refused ?? 'the schema was not made').slice(0, 200));
   }
 
-  async bindCommandRole(slot: number, schema: string | null): Promise<void> {
+  async bindSlot(slot: number, schema: string | null): Promise<void> {
     if (this.current.state !== 'ready') return;
-    const answer = await this.ask({ command_role: { slot, schema } }, 20_000);
+    const answer = await this.ask({ slot: { slot, schema } }, 20_000);
     if (typeof answer.error === 'string' || typeof answer.refused === 'string') {
-      this.opts.log.error('db.command-role-failed', { slot, schema, reason: String(answer.error ?? answer.refused).slice(0, 200) });
+      this.opts.log.error('db.slot-failed', { slot, schema, reason: String(answer.error ?? answer.refused).slice(0, 200) });
     } else if (schema !== null && answer.bound !== true) {
       // The project's schema is not made yet (the database became ready first): its making binds it.
-      this.opts.log.info('db.command-role-unbound', { slot, schema, reason: String(answer.reason ?? 'not bound').slice(0, 200) });
+      this.opts.log.info('db.slot-unbound', { slot, schema, reason: String(answer.reason ?? 'not bound').slice(0, 200) });
     }
   }
 

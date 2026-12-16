@@ -268,8 +268,8 @@ interface ProjectManagerOptions {
   declaredSecrets: () => Promise<Set<string>>;
   /** The project's schema, made by the database's own user. */
   createSchema: (name: string) => Promise<void>;
-  /** The slot's command user (projcmd<n>) bound to that project's schema, or to none; never fails. */
-  bindCommandRole?: (slot: number, schema: string | null) => Promise<void>;
+  /** The slot (its users project<n> and projcmd<n>) bound to that project's schema, or to none; never fails. */
+  bindSlot?: (slot: number, schema: string | null) => Promise<void>;
   /** The workspace's copy of the record (projects.json), written by the runner. */
   writeRecordFile: (text: string) => Promise<void>;
   /** Whether the workspace has that copy (a workspace that never had a project gets none); none without it. */
@@ -631,7 +631,7 @@ export class ProjectManager {
         this.states.set(name, { name, state: 'failed', commit: was?.commit ?? null, lock: was?.lock ?? null, env: this.slots.get(name)?.env ?? null, message: UNREADABLE });
       }
       for (const p of this.record.values()) await this.ensure(p);
-      await this.bindAllCommands();
+      await this.bindAllSlots();
       this.synced = true;
       await this.writeRecordFile();
       this.opts.onChange?.();
@@ -737,27 +737,24 @@ export class ProjectManager {
     });
   }
 
-  /**
-   * The project's schema made (or put right), and the command user of the slot that holds it bound
-   * to it.
-   */
+  /** The project's schema made (or put right), and the slot that holds it bound to it. */
   private async schema(name: string): Promise<void> {
     await this.opts.createSchema(name).catch((error: unknown) => this.opts.log.warn('projects.schema-failed', { project: name, error: errorText(error) }));
     const slot = this.slots.get(name)?.slot;
-    if (slot !== undefined) await this.bindCommands(slot);
+    if (slot !== undefined) await this.bindSlot(slot);
   }
 
-  /** The slot's command user bound to the schema of the project the slot holds now, or to none. */
-  private bindCommands(slot: number): Promise<void> {
-    return this.opts.bindCommandRole?.(slot, this.nameOf(slot)) ?? Promise.resolve();
+  /** The slot bound to the schema of the project it holds now, or to none. */
+  private bindSlot(slot: number): Promise<void> {
+    return this.opts.bindSlot?.(slot, this.nameOf(slot)) ?? Promise.resolve();
   }
 
   /**
-   * Every slot's command user bound again: the database binds none at its start until it is asked
-   * (the runner asks when it is ready), and the record was followed.
+   * Every slot bound as the record says: when the database becomes ready (it keeps its bindings over
+   * its starts; this puts right one that changed while it was away), and when the record was followed.
    */
-  async bindAllCommands(): Promise<void> {
-    for (let slot = 1; slot <= PROJECT_SLOTS; slot++) await this.bindCommands(slot);
+  async bindAllSlots(): Promise<void> {
+    for (let slot = 1; slot <= PROJECT_SLOTS; slot++) await this.bindSlot(slot);
   }
 
   private async clearSlot(name: string, slot: number): Promise<void> {
@@ -773,7 +770,7 @@ export class ProjectManager {
     this.slots.delete(name);
     this.states.delete(name);
     this.saveSlots();
-    await this.bindCommands(slot);
+    await this.bindSlot(slot);
   }
 
   private setState(name: string, state: ProjectState, commit: string | null, message: string | null, env: 'python' | 'node' | null = this.slots.get(name)?.env ?? null): void {
@@ -1318,7 +1315,7 @@ export class ProjectManager {
   /**
    * The slot's folder of commands, as the slot's state says: one script per command, nothing else
    * (none without a record). Each starts its command, as the assistant's command user, with what the
-   * project gives every program of its own (ownEnv), its schema first on the database's search path
+   * project gives every program of its own (ownEnv), its schema alone on the database's search path
    * and the assistant's temporary folder; never the project's home, its proxy or a secret. The
    * rest of the run's environment (the time zone among it) and the arguments pass through
    * unchanged, and the command's exit code and output are the script's.
@@ -1581,7 +1578,7 @@ export class ProjectManager {
 
   /**
    * What a refresh, job or connect script of a widget that names the project gets: what the project
-   * gives its programs (ownEnv), its schema first on the database's search path, its own home and
+   * gives its programs (ownEnv), its schema alone on the database's search path, its own home and
    * temporary folder, and the proxy as its way out. Never a fetch secret.
    */
   envFor(name: string, base: NodeJS.ProcessEnv): Record<string, string> {
@@ -1724,9 +1721,9 @@ function marked(text: string): string {
   return text.split('\n').map((line) => `| ${line}`).join('\n');
 }
 
-/** The database's option that puts the project's schema first on the search path. */
+/** The database's option that puts the project's schema on the search path, alone: its runs reach nothing else. */
 function searchPathOption(name: string): string {
-  return `-c search_path=${name},public`;
+  return `-c search_path=${name}`;
 }
 
 /** A value as one word of sh, in single quotes. */

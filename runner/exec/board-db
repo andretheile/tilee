@@ -15,8 +15,8 @@
 #                            container without network)
 #   board-db schemas         (as db) the projects' schemas of the running database, one per line
 #                            (scripts/backup and scripts/restore-database ask this)
-#   board-db schema <name>   (as db) make a project's schema, or put its owner and rights right
-#                            (scripts/restore-database, before and after it puts a dump back)
+#   board-db schema <name>   (as db) make a project's schema, or put its owner role, owner and rights
+#                            right (scripts/restore-database, before and after it puts a dump back)
 #   board-db ensure          (as db) make the database now, if there is none
 #                            (scripts/restore-database's first need)
 #   board-db drop-empty      (as db) remove a database that holds nothing of its own
@@ -56,9 +56,10 @@
 # shutdown) before the container stops; {"id", "assistant_grants": [...]} applies the person's
 # tables for the assistant, and {"id", "assistant_table": "<name>"} says what a table is (both by
 # board.sql's functions); {"id", "schema": "<name>"} makes a project's schema (nobody but db may
-# make one); {"id", "command_role": {"slot": 1..4, "schema": "<name>" | null}} binds that project
-# slot's command user (projcmd<slot>) to the project's schema or to none, and ends its sessions
-# when that changed; {"id", "ensure": true} makes the database and {"id", "drop_empty": true} removes an
+# make one), owned by the project's owner role (proj_<name>); {"id", "slot": {"slot": 1..4,
+# "schema": "<name>" | null}} binds that project slot (its user project<slot> acts as the schema's
+# owner role, its command user projcmd<slot> holds the schema's rows) to the project's schema or to
+# none, and ends both users' sessions when that changed; {"id", "ensure": true} makes the database and {"id", "drop_empty": true} removes an
 # empty one, and these two the control socket /run/board/db/.control.sock (db's, mode 600) takes
 # too, and nothing else.
 
@@ -211,8 +212,12 @@ class Pg:
 
 
 def report_notices(notices):
-    """Writes into the log what board.sql says it did once, and nothing else."""
+    """Writes into the log what board.sql says it did once or could not do, and nothing else."""
     for notice in notices:
+        if notice.startswith('board-project-owner '):
+            schema, _, did = notice[len('board-project-owner '):].partition('|')
+            say('project-owner', schema=schema, did=did[:600])
+            continue
         if not notice.startswith('board-functions-closed '):
             continue
         count, _, names = notice[len('board-functions-closed '):].partition('|')
@@ -610,6 +615,12 @@ class Watchdog:
                 time.sleep(0.05)
             with open(os.path.join(CONF, 'roles.sql')) as f:
                 pg.query(f.read())
+            # What the slot's users set for themselves in the database is gone, and the binding is on
+            # again (board.sql, board.slot_settings).
+            slot = re.fullmatch(r'proj(?:ect|cmd)([1-4])', user)
+            if slot:
+                with Pg('board', timeout=15) as board:
+                    board.query(f'select board.slot_settings({slot.group(1)})')
             if ended:
                 say('sessions-ended', user=user, sessions=ended, left=left)
             return {'ended': ended, 'left': left}
@@ -617,25 +628,32 @@ class Watchdog:
             self.drop()
             return {'error': str(e)[:200]}
 
-    def command_role(self, ask):
-        """{"slot": 1..4, "schema": name or null}: board.bind_command_role."""
+    def slot(self, ask):
+        """{"slot": 1..4, "schema": name or null}: board.bind_slot."""
         slot = ask.get('slot') if isinstance(ask, dict) else None
         name = ask.get('schema') if isinstance(ask, dict) else None
         if type(slot) is not int or not 1 <= slot <= 4 or not (name is None or project_schema_name(name)):
             return {'refused': 'a slot 1 to 4 and a project\'s name or null'}
         try:
             with Pg('board', timeout=15) as pg:
-                was = pg.query(f'select schema from board.command_roles where slot = {slot}')
-                rows = pg.query(f"select board.bind_command_role({slot}, {'null' if name is None else literal(name)})::text")
+                was = pg.query(f'select schema from board.slots where slot = {slot}')
+                rows = pg.query(f"select board.bind_slot({slot}, {'null' if name is None else literal(name)})::text")
             answer = json.loads(rows[0][0])
         except (OSError, PgError, ValueError) as e:
             return {'error': str(e)[:200]}
         was = was[0][0] if was else None
         if was != (name if answer.get('bound') else None):
-            # A right taken back is gone for a session only at its next statement: a binding that
-            # changed ends the role's sessions (bound again to the same schema, it lost nothing).
+            # A session keeps the role it acts as, and a right taken back is gone for it only at its
+            # next statement: a binding that changed ends the slot's sessions (bound again to the
+            # same schema, they lost nothing).
+            self.end_sessions(f'project{slot}')
             self.end_sessions(f'projcmd{slot}')
-            say('command-role', slot=slot, schema=name, bound=bool(answer.get('bound')))
+            say('slot', slot=slot, schema=name, bound=bool(answer.get('bound')))
+        moved = answer.get('moved')
+        if type(moved) is int and 1 <= moved <= 4:
+            self.end_sessions(f'project{moved}')
+            self.end_sessions(f'projcmd{moved}')
+            say('slot', slot=moved, schema=None, bound=False)
         return answer
 
     def assistant(self, request):
@@ -673,7 +691,7 @@ WORKSPACE_OWNED_SQL = (
     "join pg_catalog.pg_roles r on r.oid = s.refobjid "
     "where s.dbid = (select d.oid from pg_catalog.pg_database d where d.datname = 'board') "
     "and s.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass "
-    "and r.rolname in ('board_rw', 'board_ro', 'work', 'script', 'job', 'quiet', 'runner', 'backup') "
+    "and (r.rolname in ('board_rw', 'board_ro', 'work', 'script', 'job', 'quiet', 'runner', 'backup') or r.rolname like 'proj\\_%') "
     "and s.deptype = 'o' "
     "and s.classid <> 'pg_catalog.pg_default_acl'::pg_catalog.regclass "
     "limit 10"
@@ -902,10 +920,6 @@ def next_requests(channel, control, timeout):
 
 
 PROJECT_SCHEMA = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
-# The workspace's roles besides the owner: what a project's schema gives them is put right each time
-# it is made.
-SCHEMA_ROLES = ('public, board_ro, board_assistant, work, script, job, quiet, runner, backup, project1, project2, project3, project4, '
-                'projcmd1, projcmd2, projcmd3, projcmd4')
 
 
 def project_schema_name(name):
@@ -914,43 +928,36 @@ def project_schema_name(name):
 
 def project_schema_names(pg):
     """
-    The projects' schemas: those that belong to board_rw. Nobody but db may make a schema in the
-    database (board.sql), and db makes one for board_rw only in project_schema below; the schema
-    public is the database's own, board and an extension's are db's.
+    The projects' schemas: every schema of the database but public, board, information_schema and
+    pg_*, whoever owns it (nobody but db may make a schema in the database, board.sql, and db makes
+    one only in project_schema below; an extension's are made in public).
     """
-    rows = pg.query("select n.nspname from pg_catalog.pg_namespace n "
-                    "where n.nspowner = (select r.oid from pg_catalog.pg_roles r where r.rolname = 'board_rw') "
-                    "order by n.nspname")
+    rows = pg.query("select n.nspname from pg_catalog.pg_namespace n order by n.nspname")
     return [r[0] for r in rows if r and project_schema_name(r[0])]
 
 
 def project_schema(name):
     """
-    A project's schema, named as the project, the writing role's (its
-    migrations run there as board_rw), which the reading role reads, also tables made later. Made
-    again for a schema that is there, it puts its owner's grants right: the reading role uses it and
-    reads every table and sequence, the command user bound to it (board.command_roles) gets its
-    binding again, no other role of the workspace holds anything on it.
+    A project's schema, named as the project, owned by its owner role (proj_<name>, made with it),
+    which the reading roles read, also what the project makes later (board.sql,
+    board.project_put_right). Made again for a schema that is there, it puts its owner, its objects'
+    owners and its rights right, whatever a restore put back, and binds the slot that holds it again
+    (board.bind_slot), so that its command user holds what is there now.
     """
     if not project_schema_name(name):
         return {'error': 'not a project\'s name'}
     try:
         with Pg('board') as pg:
             pg.query('set search_path = pg_catalog, pg_temp')
-            i = ident(name)
-            # One transaction: a reader never finds the schema closed between the revoke and the grant.
+            # One transaction: a reader never finds the schema half put right.
             pg.query('begin')
-            pg.query(f'create schema if not exists {i} authorization board_rw')
-            if pg.query(f"select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = {literal(name)}")[0][0] != 'board_rw':
-                return {'error': f'the schema {name} is not the workspace\'s'}
-            pg.query(f'revoke all on schema {i} from {SCHEMA_ROLES}')
-            pg.query(f'grant usage on schema {i} to board_ro')
-            pg.query(f'alter default privileges for role board_rw in schema {i} grant select on tables to board_ro')
-            pg.query(f'alter default privileges for role board_rw in schema {i} grant select on sequences to board_ro')
-            pg.query(f'grant select on all tables in schema {i} to board_ro')
-            pg.query(f'grant select on all sequences in schema {i} to board_ro')
-            pg.query(f'select board.rebind_command_roles({literal(name)})')
+            pg.query(f'create schema if not exists {ident(name)}')
+            pg.query(f'select board.project_put_right({literal(name)}::pg_catalog.regnamespace)')
+            slot = pg.query(f'select slot from board.slots where schema = {literal(name)}')
+            if slot:
+                pg.query(f'select board.bind_slot({int(slot[0][0])}, {literal(name)})')
             pg.query('commit')
+            report_notices(pg.notices)
         say('schema', name=name)
         return {'schema': name}
     except (OSError, PgError) as e:
@@ -1155,10 +1162,10 @@ def serve(fd):
                     respond(project_schema(request.get('schema')))
                 else:
                     respond({'error': 'there is no database in this start'})
-            elif 'command_role' in request:
-                # A project slot's command user bound to its project's schema, or to none.
+            elif 'slot' in request:
+                # A project slot bound to its project's schema, or to none.
                 if channel.state == 'ready':
-                    respond(watchdog.command_role(request.get('command_role')))
+                    respond(watchdog.slot(request.get('slot')))
                 else:
                     respond({'error': 'there is no database in this start'})
             elif request.get('stop'):
