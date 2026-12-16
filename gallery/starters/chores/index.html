@@ -93,6 +93,14 @@
     .done { padding: 5px; }
     .done .label { display: none; }
   }
+  /* A finger (manual/phone.md): "Done?" takes 44 px around it; the chore's name, which cuts its text
+     (overflow: hidden would cut such an area too), is 44 px high by its padding, taken back by a
+     negative margin, so the card keeps its height. */
+  @media (pointer: coarse) {
+    .done { position: relative; }
+    .done::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
+  }
 </style>
 </head>
 <body>

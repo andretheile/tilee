@@ -94,6 +94,12 @@
     body:not(.is-empty) .tiny { display: block; }
   }
   @media (max-width: 260px) { .settle, .bar { display: none; } .bal { grid-template-columns: minmax(0, 1fr) auto; } }
+  /* A finger (manual/phone.md): a row is at least 44 px high, and "Settled" takes 44 px around it. */
+  @media (pointer: coarse) {
+    .transfer { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+    .settle { position: relative; }
+    .settle::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+  }
 </style>
 </head>
 <body>

@@ -91,6 +91,15 @@
     body:not(.is-empty) .open { display: block; }
   }
   @media (max-height: 100px) { body { justify-content: center; gap: 2px; } .open, .foot { display: none !important; } }
+  /* A finger (manual/phone.md): each day takes 44 px around it, so the days stand 18 px apart (the
+     header's days with them); the habit's name, which cuts its text, is 44 px high by its padding,
+     taken back by a negative margin, so the row keeps its height. */
+  @media (pointer: coarse) {
+    .days { gap: 18px; }
+    .day { position: relative; }
+    .day::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
+    .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
+  }
 </style>
 </head>
 <body>

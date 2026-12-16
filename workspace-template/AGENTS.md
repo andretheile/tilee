@@ -119,7 +119,7 @@ Every widget gets a base under its own styles, which always win. Use it; write C
 - Colours only from the variables, tints with `color-mix(in srgb, var(--board-accent) 15%, var(--board-surface))`; never hex, `rgb()` or colour names, which break dark mode.
 - Shadows only `var(--board-shadow)` on raised parts and `var(--board-glow)` on one highlight.
 - Fill the tile: `html, body { height: 100% }`, no outer margin or border. The board shows the `title`; never repeat it.
-- Adapt to tiles from about 200x88 px (a line of 300x32 px on a folder's cover) to the board's width: flex or grid, `clamp()`, `@media` queries that drop secondary parts. Lists scroll in their own box, never sideways.
+- Adapt to tiles from 200x88 px (300x32 as a folder's cover line) to the board's width, and to a phone (356 px wide; opened, 390x714; a finger), never sideways. Read `manual/phone.md` before a chart, a list or a form.
 - Lead with the most important number or line, large; short labels; one accent.
 - At rest a tile is a cover: its lead figure or line, at most three items, at most one kind of action. Put add fields, forms, full lists, legends and explanations in `t-detail`; the person opens the tile to use them. Sizes: 3x2 a figure, 3x3 a short list, 6x4 a chart. Read `manual/cover.md` before you write or reshape a widget's page.
 - `null` data shows a calm empty state of what will appear; missing fields never throw.

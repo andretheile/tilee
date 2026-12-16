@@ -92,6 +92,9 @@
     .hero, .empty .pill { display: none; }
     body:not(.is-empty) .tiny { display: flex; }
   }
+  /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it, clear
+     of the card it stands on. */
+  @media (pointer: coarse) { .hero { padding-right: 46px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>
