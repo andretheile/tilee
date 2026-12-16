@@ -82,7 +82,7 @@ session, pending = tokens / 'session.json', tokens / 'pending.json'
 state = Path(os.environ['STAND_IN_DIR'])
 print(noise + (session.read_text() if session.exists() else ''))
 print(noise, file=sys.stderr)
-record = {'args': args, 'db': os.environ.get('EXAMPLE_DATABASE_URL'), 'dir': os.environ.get('EXAMPLE_DATA_DIR'), 'extra': os.environ.get('EXAMPLE_NO_DOTENV')}
+record = {'args': args, 'db': os.environ.get('EXAMPLE_DATABASE_URL'), 'dir': os.environ.get('EXAMPLE_DATA_DIR'), 'extra': os.environ.get('EXAMPLE_NO_DOTENV'), 'zone': os.environ.get('EXAMPLE_TZ')}
 line = sys.stdin.readline() if args[:3] == ['login', '--code', '-'] else None
 if line is not None:
     record['line'] = line == '${CODE}\\n'
@@ -162,7 +162,7 @@ else if (command === 'secret' && sub === 'update') fs.appendFileSync(dir + '/sec
 else process.exit(2);
 `;
 
-interface Logged { args: string[]; db: string; dir: string | null; extra: string | null; line?: boolean }
+interface Logged { args: string[]; db: string; dir: string | null; extra: string | null; zone: string | null; line?: boolean }
 
 interface Workspace {
   dir: string;
@@ -199,6 +199,7 @@ function workspace(): Workspace {
         BOARD_FILES: path.join(dir, 'files'),
         PYTHONPATH: path.join(dir, 'env', 'lib'),
         PROJECT_SCHEMA: 'example_sync',
+        BOARD_TIME_ZONE: 'Europe/Berlin',
         PGHOST: '/run/board/db',
         PGDATABASE: 'board',
         STAND_IN_DIR: state,
@@ -316,12 +317,13 @@ describe.skipIf(!python)('the scaffold\'s scripts, against stand-ins', () => {
     // The migrations ran before anything else of every script.
     const order = ws.log().map((l) => (l.args[0] === 'sql' ? 'sql' : l.args.slice(0, 2).join(' ')));
     expect(order).toEqual(['db migrate', 'login --json', 'login --code', 'login --code', 'db migrate', 'sync backfill', 'db migrate', 'sync once', 'sql', 'sql']);
-    // The database's address, the fixed settings, and the tile's folder of the file space for the refresh and the job, not the sign-in.
+    // The database's address, the fixed settings, the user's time zone from the workspace, and the
+    // tile's folder of the file space for the refresh and the job, not the sign-in.
     const files = path.join(ws.dir, 'files', 'example-sync');
-    expect(ws.log().find((l) => l.args[1] === 'once')).toMatchObject({ db: 'postgresql:///board?host=%2Frun%2Fboard%2Fdb&options=-csearch_path%3Dexample_sync%2Cpublic', dir: files, extra: '1' });
-    expect(ws.log().filter((l) => l.args[0] !== 'sql').map((l) => [l.args[0], l.dir, l.extra])).toEqual([
-      ['db', null, '1'], ['login', null, '1'], ['login', null, '1'], ['login', null, '1'],
-      ['db', files, '1'], ['sync', files, '1'], ['db', files, '1'], ['sync', files, '1'],
+    expect(ws.log().find((l) => l.args[1] === 'once')).toMatchObject({ db: 'postgresql:///board?host=%2Frun%2Fboard%2Fdb&options=-csearch_path%3Dexample_sync%2Cpublic', dir: files, extra: '1', zone: 'Europe/Berlin' });
+    expect(ws.log().filter((l) => l.args[0] !== 'sql').map((l) => [l.args[0], l.dir, l.extra, l.zone])).toEqual([
+      ['db', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'], ['login', null, '1', 'Europe/Berlin'],
+      ['db', files, '1', 'Europe/Berlin'], ['sync', files, '1', 'Europe/Berlin'], ['db', files, '1', 'Europe/Berlin'], ['sync', files, '1', 'Europe/Berlin'],
     ]);
 
     // No secret anywhere but in the secret updates: not in output, data, the file space or a folder left behind.
@@ -362,13 +364,14 @@ print(json.dumps([
     limit == f"{c['commands']['backfill_timeout_s'] // 3600}h",
     [r.OK, r.CODE_NEEDED, r.NOT_FINISHED, r.SIGNIN_NEEDED, r.BUSY, r.RATE_LIMITED] == [codes['ok'], codes['mfa_required'], codes['mfa_required'], codes['auth_required'], codes['busy'], codes['rate_limited']],
     set(r.EXTRA_ENV) <= {o['env'] for o in c['settings']['optional']},
+    [r.TIME_ZONE_ENV] == [o['env'] for o in c['settings']['optional'] if o['type'] == 'iana_timezone'] and r.TIME_ZONE_ENV not in r.EXTRA_ENV,
     all(v in shown for v in c['database']['views']),
     'note' in c['database']['view_columns']['daily'] and 'note' not in shown and '*' not in shown,
     all(h.endswith('example.org') for h in c['network']['hosts']),
 ]))
 `;
     const out = execFileSync('python3', ['-c', check, SCAFFOLD], { input: toml, encoding: 'utf8' });
-    expect(JSON.parse(out)).toEqual(Array(20).fill(true));
+    expect(JSON.parse(out)).toEqual(Array(21).fill(true));
   });
 
   it('a login_code with a place {code} gets the code there, checked first', () => {
