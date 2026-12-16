@@ -35,7 +35,7 @@ import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';
-import { SettingsWindow } from './SettingsWindow.tsx';
+import { SettingsWindow, type SettingsFocus } from './SettingsWindow.tsx';
 import { PasskeyNotice } from './Passkeys.tsx';
 import { signinFailureText, useSigninFailure } from './SignIns.tsx';
 import { FolderShareDialog, folderAudience, ShareLikeFolderDialog } from './FolderShare.tsx';
@@ -121,8 +121,8 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   // The settings window is open while the address is `/settings` or one of its entries'.
   const path = usePath();
   const settings = board.mode === 'server' ? settingsOfPath(path) : null;
-  /** A part of the settings to show first: the internet levels, from a run that did not start. */
-  const [settingsFocus, setSettingsFocus] = useState<'internet' | null>(null);
+  /** A part of the settings to show first: the internet levels, from a run that did not start; a project's card, from a tile's menu. */
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>(null);
   /** Opens the window at an entry, or at none; in the window, it changes the entry in place. */
   const openSettings = useCallback((entry: ShownEntry | null = null) => {
     const open = settingsOfPath(window.location.pathname) !== null;
@@ -217,7 +217,14 @@ export function Board({ board, tokens, client, state }: BoardProps) {
   const noWorkspace = server && state.workspaceMode === 'hub';
   const sharing = useSharing(board, state, client, tokens, pagesOn ? () => openSettings('page') : undefined);
   const openSecrets = useCallback(() => openSettings('secrets'), [openSettings]);
-  const openProjects = useCallback(() => openSettings('projects'), [openSettings]);
+  // At a project's card, from a tile's menu ("Settings of the project").
+  const openProjects = useCallback(
+    (project?: string) => {
+      openSettings('projects');
+      setSettingsFocus(project ? { project } : null);
+    },
+    [openSettings],
+  );
   const titleOf = useCallback(
     (name: string) => board.widgets[name]?.manifest.title ?? state.shared?.widgets.find((w) => w.ref === name)?.manifest.title ?? name,
     [board.widgets, state.shared],
@@ -707,7 +714,7 @@ interface ZoneProps<T> {
   /** Server mode: opens the settings at Secrets. */
   onSecrets?: () => void;
   /** Server mode: opens the settings at Projects. */
-  onProjects?: () => void;
+  onProjects?: (project?: string) => void;
   /** The board lives on the hub. */
   onHub?: boolean;
 }

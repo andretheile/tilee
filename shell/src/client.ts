@@ -89,6 +89,8 @@ import {
   type PageAccountsResponse,
   type PageSettings,
   type ProjectsResponse,
+  type ProjectSettingsBody,
+  type ProjectSettingsResponse,
   type PageSettingsResponse,
   type PinnedEntry,
   type PostMessageResponse,
@@ -4017,6 +4019,20 @@ export class BoardClient implements DataSource {
   async removeProject(name: string): Promise<void> {
     await this.#call('DELETE', `/api/projects/${encodeURIComponent(name)}`);
     await this.loadProjects();
+  }
+
+  /** A project's settings, with each value and where it comes from (the page's session only). */
+  async loadProjectSettings(name: string): Promise<ProjectSettingsResponse> {
+    return this.#call<ProjectSettingsResponse>('GET', `/api/projects/${encodeURIComponent(name)}/settings`);
+  }
+
+  /**
+   * The person's values for a project's settings, all or none: the hub answers with the settings as
+   * they are now, or refuses with a sentence under each value that does not fit (`fields` of the
+   * error's details). The list of projects follows through the hub's event.
+   */
+  async saveProjectSettings(name: string, values: ProjectSettingsBody['values']): Promise<ProjectSettingsResponse> {
+    return this.#call<ProjectSettingsResponse>('PUT', `/api/projects/${encodeURIComponent(name)}/settings`, { values } satisfies ProjectSettingsBody);
   }
 
   /** Makes a source; resolves with its token, which the hub shows this once and the page keeps nowhere. */
