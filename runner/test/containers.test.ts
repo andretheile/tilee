@@ -3812,7 +3812,7 @@ truncate seen;
       expect(psqlResult(c, 'quiet', 'select sum(km) from coach.doubled').out, c).toBe('30');
       expect(psqlResult(c, 'quiet', 'select public.half_km(10)::int').out, c).toBe('5');
       expect(psqlResult(c, 'db', "select string_agg(p.oid::regprocedure::text || '=' || coalesce(array_to_string(p.proacl, ','), '-'), ' ' order by p.proname) from pg_proc p where p.proname in ('double_km', 'half_km', 'closed_km', 'runner_km')").out, c)
-        .toBe('coach.closed_km()=board_rw=X/board_rw coach.double_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw public.half_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw coach.runner_km()=board_rw=X/board_rw');
+        .toBe('coach.closed_km()=board_rw=X/board_rw coach.double_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw half_km(numeric)=board_rw=X/board_rw,board_ro=X/board_rw coach.runner_km()=board_rw=X/board_rw');
     }
 
     it('what a workspace planted behind a check, an index, a default, a generated column, a rule, a view or a trigger runs as board_rw only; the rows come back into the same and a fresh workspace, also from an old dump of the whole database; the guard holds; only db becomes backup, and the watchdog leaves it alone', async () => {

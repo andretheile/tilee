@@ -253,7 +253,7 @@ create domain "äe" as text;`);
       const opened = psqlAs('work', 'board', 'grant execute on function miles(numeric) to public;');
       expect(opened.ok, opened.out).toBe(true);
       expect(opened.out).toContain('public.miles(numeric) is open to the queries of tiles (board_ro), not to everyone');
-      const acl = () => psqlAs('db', 'board', "select array_to_string(proacl, ',') from pg_proc where proname = 'miles';").out;
+      const acl = () => psqlAs('db', 'board', "select array_to_string(proacl, ',') from pg_proc where oid = 'public.miles(numeric)'::regprocedure;").out.trim();
       expect(acl()).toBe('board_rw=X/board_rw,board_ro=X/board_rw');
       expect(rowsOf(prepared('runner', 'select round(miles($1::numeric)) as m', '16.09').out)).toBe('10');
       // Opened to everyone by db, which the guard leaves alone: the next start makes it the same.
