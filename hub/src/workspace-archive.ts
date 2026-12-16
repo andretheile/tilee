@@ -654,7 +654,7 @@ interface ArchiveTarget {
   kind: 'person' | 'page' | null;
   workspaceMode: 'provisioned' | 'hub' | 'byo' | null;
   /** What of the account stays on this server and is in no archive (keptOnServer). */
-  kept: { givenFiles: number; tilePeople: number; projects: number };
+  kept: { givenFiles: number; tilePeople: number; projects: number; projectSettings: number };
   /** Whether the hub's board waits to be handed over to the account's workspace. */
   handover: boolean;
   /** Whether the account has rows an import would replace. */
@@ -672,7 +672,7 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
     kind: row ? (row.kind === 'page' ? 'page' : 'person') : null,
     workspaceMode: mode,
     handover: row !== undefined && HANDOVER_WAITS.test(row.board_handover ?? ''),
-    kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0 },
+    kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
     hubContent: row !== undefined && accountHasHubContent(db, store, account),
     server: serverId(dataDir),
     dataLimitBytes: store.limitBytes,
@@ -688,14 +688,17 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
  * a move bring the projects the person agreed to: their record is the person's yes to a
  * stranger's code at a commit, for this workspace; a restore here keeps it, and the workspace fetches
  * each again at its commit (a project's folder is in no volume, so no archive holds its code); a move
- * removes it with the workspace it replaces, and the person adds them again.
+ * removes it with the workspace it replaces, and the person adds them again. The values the person set
+ * for the projects' settings (projectSettings) stay with their projects in the same way: a restore here
+ * keeps them, a move removes them with their projects.
  */
-export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: number; tilePeople: number; projects: number } {
+export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
   const count = (sql: string) => (db.prepare(sql).get(account) as { n: number }).n;
   return {
     givenFiles: count('SELECT COUNT(*) AS n FROM given_files WHERE user_id = ? AND expired = 0'),
     tilePeople: count('SELECT COUNT(*) AS n FROM people_switches WHERE owner_id = ?'),
     projects: count('SELECT COUNT(*) AS n FROM workspace_projects WHERE user_id = ?'),
+    projectSettings: count('SELECT COUNT(*) AS n FROM project_settings WHERE user_id = ? AND value IS NOT NULL'),
   };
 }
 
@@ -1012,7 +1015,8 @@ export function importAccountArchive(
       givenGone = (db.prepare('SELECT id FROM given_files WHERE user_id = ? AND created_at < ?').all(account, since) as { id: string }[]).map((r) => r.id);
       db.prepare('DELETE FROM given_files WHERE user_id = ? AND created_at < ?').run(account, since);
       for (const table of ['people_marks', 'people_answers', 'people_switches', 'widget_origins']) db.prepare(`DELETE FROM ${table} WHERE owner_id = ?`).run(account);
-      // The projects the person agreed to for the replaced workspace, and what waited for an answer.
+      // The projects the person agreed to for the replaced workspace, and what waited for an answer;
+      // their settings' values and proposals go with them (the tables refer to the record).
       for (const table of ['workspace_projects', 'project_requests']) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(account);
     }
     db.prepare('UPDATE users SET timezone = ?, language = ? WHERE id = ?').run(a.account.timezone, a.account.language, account);

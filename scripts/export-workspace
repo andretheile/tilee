@@ -265,9 +265,11 @@ fi
 given="$(json_value "$stage/summary.json" summary.kept.givenFiles)"
 people="$(json_value "$stage/summary.json" summary.kept.tilePeople)"
 projects="$(json_value "$stage/summary.json" summary.kept.projects)"
+project_values="$(json_value "$stage/summary.json" summary.kept.projectSettings)"
 if [[ "${given:-0}" != 0 ]]; then missing+=("$given file(s) and picture(s) the workspace gave its person: they stay with the account on this server, where a restore finds them; a move brings none, and a widget gives its pictures again at its next refresh"); fi
 if [[ "${people:-0}" != 0 ]]; then missing+=("the people of $people tile(s), with their answers and marks: they name other accounts and stay with the account on this server, where a restore finds them; a move brings none"); fi
 if [[ "${projects:-0}" != 0 ]]; then missing+=("$projects project(s) of the workspace, the person's yes to each, its code, its environment and its sign-in: the yes stays with the account on this server, where a restore finds it and the workspace fetches and builds each again; a move brings none, and the person adds them again under the same names, which find their data in the database"); fi
+if [[ "${project_values:-0}" != 0 ]]; then missing+=("$project_values value(s) the person set for the projects' settings: they stay with their projects on this server, where a restore finds them; a move brings none, and the person sets them again once the projects are added again"); fi
 for part in repo home files; do
   [[ -f "$stage/$part.json" ]] || continue
   while IFS= read -r line; do notes+=("$line"); done < <(python3 -I -c 'import json, sys

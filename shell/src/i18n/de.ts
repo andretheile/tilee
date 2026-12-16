@@ -3334,6 +3334,10 @@ export const de = {
   'It ran without {names}, which is not set.': 'Es lief ohne {names}, das nicht gesetzt ist.',
   'It ran without {names}, which are not set.': 'Es lief ohne {names}, die nicht gesetzt sind.',
 
+  // --- What the runner says: A project's settings (i18n/said.ts) ------------
+  "the project {project}'s setting {names} is not set (Settings, Projects)": 'die Einstellung {names} des Projekts {project} ist nicht gesetzt (Einstellungen, Projekte)',
+  "the project {project}'s settings {names} are not set (Settings, Projects)": 'die Einstellungen {names} des Projekts {project} sind nicht gesetzt (Einstellungen, Projekte)',
+
   // --- What the runner says: Changes from the page: layout, theme, the page (i18n/said.ts) ---
   'Kept {widgets}, which the builder pinned a moment ago.': '{widgets} behalten, die der Builder gerade angeheftet hat.',
   'Left out {widgets}: no longer in the workspace.': '{widgets} weggelassen: nicht mehr im Arbeitsbereich.',

@@ -210,6 +210,12 @@ export type DirectTrigger =
   /** The person removed a project; the runner empties its folder. Answered nowhere. */
   | { type: 'project-remove'; id: string; name: string }
   /**
+   * The values the person set for each project's settings (project-settings.ts), with a version that
+   * goes up with every change: sent at every connection and after every change, the whole list each
+   * time. The runner keeps it in its state folder and answers nowhere.
+   */
+  | { type: 'project-settings'; id: string; version: number; projects: Array<{ name: string; values: Record<string, string> }> }
+  /**
    * The board's files at the newest commit, for the person's download;
    * answered with the files on PUT /api/workspace/export/:id. `id` is what the hub waits for.
    */

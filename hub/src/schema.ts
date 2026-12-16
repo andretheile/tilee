@@ -1528,6 +1528,48 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE workspace_projects ADD COLUMN settings_json TEXT;
   ALTER TABLE workspace_projects ADD COLUMN commands_offered_json TEXT;
   `,
+  // 63: a project's settings, the values (project-settings.ts). project_settings: what the person set
+  // for each setting its package's contract declares (value, as the environment gets it), the entry as
+  // it was declared then (declared, JSON: a consent switch whose entry changed starts off again), how
+  // and when (how: 'person', a proposal the person set, or 'reset' with value NULL when an update of
+  // the package sent it back to its default, reset_for naming that package and version). A setting
+  // without a row has its default. project_setting_proposals: what a builder's or an assistant's run
+  // suggests for one setting, at most one waiting per setting (made here; nothing proposes yet).
+  // Both go with their project, and with it with the account. project_settings_versions: the version
+  // of the list the runner is sent, up with every change. workspace_projects.settings_saved_at: when
+  // the person first saved the settings, NULL while never.
+  `
+  CREATE TABLE project_settings (
+    user_id   TEXT NOT NULL,
+    project   TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    value     TEXT,
+    declared  TEXT NOT NULL,
+    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
+    set_at    TEXT NOT NULL,
+    reset_for TEXT,
+    PRIMARY KEY (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
+    CHECK ((how = 'reset') = (value IS NULL))
+  ) STRICT;
+  CREATE TABLE project_setting_proposals (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
+    run         TEXT,
+    proposed_at TEXT NOT NULL,
+    UNIQUE (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE project_settings_versions (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    version INTEGER NOT NULL
+  ) STRICT;
+  ALTER TABLE workspace_projects ADD COLUMN settings_saved_at TEXT;
+  `,
 ];
 
 /** The schema version this code works with. */

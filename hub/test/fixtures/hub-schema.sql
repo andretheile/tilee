@@ -1,4 +1,4 @@
--- user_version 62
+-- user_version 63
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -250,6 +250,14 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_playbook_consents_1 on playbook_consents
 
 -- index sqlite_autoindex_project_requests_1 on project_requests
+
+-- index sqlite_autoindex_project_setting_proposals_1 on project_setting_proposals
+
+-- index sqlite_autoindex_project_setting_proposals_2 on project_setting_proposals
+
+-- index sqlite_autoindex_project_settings_1 on project_settings
+
+-- index sqlite_autoindex_project_settings_versions_1 on project_settings_versions
 
 -- index sqlite_autoindex_provisioners_1 on provisioners
 
@@ -1135,6 +1143,41 @@ CREATE TABLE project_requests (
       ELSE lock_sha256 IS NOT NULL AND commit_id IS NULL AND from_commit IS NULL END)
   ) STRICT;
 
+-- table project_setting_proposals on project_setting_proposals
+CREATE TABLE project_setting_proposals (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    project     TEXT NOT NULL,
+    name        TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
+    run         TEXT,
+    proposed_at TEXT NOT NULL,
+    UNIQUE (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
+  ) STRICT;
+
+-- table project_settings on project_settings
+CREATE TABLE project_settings (
+    user_id   TEXT NOT NULL,
+    project   TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    value     TEXT,
+    declared  TEXT NOT NULL,
+    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
+    set_at    TEXT NOT NULL,
+    reset_for TEXT,
+    PRIMARY KEY (user_id, project, name),
+    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
+    CHECK ((how = 'reset') = (value IS NULL))
+  ) STRICT;
+
+-- table project_settings_versions on project_settings_versions
+CREATE TABLE project_settings_versions (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    version INTEGER NOT NULL
+  ) STRICT;
+
 -- table provisioners on provisioners
 CREATE TABLE provisioners (
     machine TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
@@ -1527,7 +1570,7 @@ CREATE TABLE workspace_projects (
     state_lock    TEXT,
     state_env     TEXT,
     state_message TEXT,
-    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT, contract_json TEXT, settings_json TEXT, commands_offered_json TEXT,
+    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT, contract_json TEXT, settings_json TEXT, commands_offered_json TEXT, settings_saved_at TEXT,
     PRIMARY KEY (user_id, name),
     CHECK (CASE source
       WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL

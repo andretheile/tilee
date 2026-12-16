@@ -608,6 +608,10 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'refresh.missing_one': (v) => t('It ran without {names}, which is not set.', v),
   'refresh.missing_many': (v) => t('It ran without {names}, which are not set.', v),
 
+  // --- A project's settings (runner) -------------------------------------
+  'project.setting_missing_one': (v) => t("the project {project}'s setting {names} is not set (Settings, Projects)", v),
+  'project.setting_missing_many': (v) => t("the project {project}'s settings {names} are not set (Settings, Projects)", v),
+
   // --- Changes from the page: layout, theme, the page (runner) ---
   'edit.kept': (v) => t('Kept {widgets}, which the builder pinned a moment ago.', v),
   'edit.left_out': (v) => t('Left out {widgets}: no longer in the workspace.', v),

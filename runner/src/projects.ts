@@ -35,6 +35,8 @@ import { ProjectProxy, HOST_PATTERN, MAX_HOSTS, type SlotPass } from './project-
 import { LOCK_SHA256, PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, packageKey, packageLock, projectRequestProblem, type LockedPackage, type ProjectRequestBody } from '@tilee/rules/project-request';
 import { secretNameProblem } from './secrets.ts';
 import { commandsText, readContract, reportedReading, settingsText, storedReading, type ContractReading } from './project-contract.ts';
+import { EMPTY_COPY, readValues, settingsLayer, valueSources, type AccountValues, type ValuesCopy } from './project-values.ts';
+import type { DeclaredSetting } from '@tilee/rules/project-settings';
 
 const PROJECT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const PROJECT_COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -259,6 +261,10 @@ interface ProjectManagerOptions {
   baseEnv: NodeJS.ProcessEnv;
   /** The runner's own file of which slot holds which project (in its state folder, the runner's alone). */
   stateFile: string;
+  /** The runner's copy of the person's values of the projects' settings (beside stateFile when not given). */
+  settingsFile?: string;
+  /** The account's time zone and language, which a `time_zone` and a `language` setting get. */
+  account?: () => AccountValues;
   hub: ProjectsHub;
   /** A secret's value, for a fetch the person agreed to. */
   getSecret: (name: string) => string | null;
@@ -334,6 +340,8 @@ export class ProjectManager {
   private unreadable = new Set<string>();
   private slots = new Map<string, SlotState>();
   private states = new Map<string, ProjectStatus>();
+  /** The hub's list of the person's values, as the runner keeps it (project-values.ts). */
+  private values: ValuesCopy = EMPTY_COPY;
   private readonly turns = new Map<number, Turn>();
   private readonly passes = new Map<number, { hosts: Set<string>; budget: { left: number } | null }>();
   /** The last size of each project's folder. */
@@ -364,6 +372,7 @@ export class ProjectManager {
 
   async start(): Promise<void> {
     this.loadSlots();
+    this.loadValues();
     await this.proxy.start();
   }
 
@@ -412,6 +421,81 @@ export class ProjectManager {
     } catch {
       // none yet, or unreadable: the record is followed from scratch
     }
+  }
+
+  // ---------------------------------------------------------------- the person's values (the runner's copy)
+
+  private get valuesFile(): string {
+    return this.opts.settingsFile ?? path.join(path.dirname(this.opts.stateFile), 'projects-settings.json');
+  }
+
+  private loadValues(): void {
+    try {
+      this.values = readValues(JSON.parse(fs.readFileSync(this.valuesFile, 'utf8'))) ?? EMPTY_COPY;
+    } catch {
+      // none yet, or unreadable: the hub's list comes at the next connection
+    }
+  }
+
+  private saveValues(): void {
+    const file = this.valuesFile;
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, `${JSON.stringify(this.values, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  }
+
+  /**
+   * The trigger `project-settings`: the hub's whole list of the person's values, kept as the runner's
+   * copy (the latest on the stream is the hub's word, also one with a lower version after a restore of
+   * the hub). The log names the projects and how many values, never a value.
+   */
+  setValues(raw: unknown): { ok: boolean; message: string } {
+    const list = readValues(raw);
+    if (!list) {
+      this.opts.log.warn('projects.settings-refused', { reason: 'not a list of values the runner takes' });
+      return { ok: false, message: 'project-settings needs a "version" and "projects" with values within their bounds' };
+    }
+    const same = JSON.stringify(list) === JSON.stringify(this.values);
+    this.values = list;
+    if (!same) this.saveValues();
+    this.opts.log.info('projects.settings', { version: list.version, projects: Object.keys(list.projects).join(',') || undefined, values: Object.values(list.projects).reduce((n, v) => n + Object.keys(v).length, 0) });
+    return { ok: true, message: '' };
+  }
+
+  /** A project that left the record leaves the copy of its values. */
+  private forgetValues(keep: (name: string) => boolean): void {
+    const gone = Object.keys(this.values.projects).filter((name) => !keep(name));
+    if (gone.length === 0) return;
+    const projects = { ...this.values.projects };
+    for (const name of gone) delete projects[name];
+    this.values = { ...this.values, projects };
+    this.saveValues();
+  }
+
+  private account(): AccountValues {
+    return this.opts.account?.() ?? { timeZone: 'UTC', language: 'en' };
+  }
+
+  /**
+   * The first layer of a refresh, connect or job script of a widget that names the project: its
+   * settings (project-values.ts), without a name the script declares as a secret (`leaveOut`) or one
+   * the platform's own environment has. Empty for a project whose contract was not read yet, has none
+   * or was refused: it runs as before.
+   */
+  settingsEnv(name: string, leaveOut: readonly string[] = []): Record<string, string> {
+    const declared = this.readingOf(name)?.settings;
+    if (!declared) return {};
+    const base = this.opts.baseEnv;
+    const layer = settingsLayer(declared, this.values.projects[name], this.account(), (n) => leaveOut.includes(n) || base[n] !== undefined);
+    if (layer.unfit.length) this.opts.log.warn('projects.settings-unfit', { project: name, settings: layer.unfit.join(',') });
+    return layer.env;
+  }
+
+  /** The required settings of the project that have no value: its programs are not started. */
+  settingsMissing(name: string): DeclaredSetting[] {
+    const declared = this.readingOf(name)?.settings;
+    return declared ? settingsLayer(declared, this.values.projects[name], this.account()).missing : [];
   }
 
   private saveSlots(): void {
@@ -625,6 +709,7 @@ export class ProjectManager {
         if (this.record.has(name) || this.unreadable.has(name)) continue;
         await this.clearSlot(name, s.slot).catch((error: unknown) => this.opts.log.warn('projects.clear-failed', { project: name, error: errorText(error) }));
       }
+      this.forgetValues((name) => this.record.has(name) || this.unreadable.has(name));
       for (const name of this.unreadable) {
         this.opts.log.warn('projects.record-unreadable', { project: name });
         const was = this.states.get(name);
@@ -896,7 +981,9 @@ export class ProjectManager {
   async settingsShown(name: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
     const got = await this.readingFor(name);
     if ('error' in got) return { ok: false, error: got.error };
-    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null) };
+    const declared = got.reading?.settings;
+    const sources = declared ? valueSources(declared, this.values.projects[name], this.account()) : null;
+    return { ok: true, text: settingsText(name, got.what, got.reading, got.absence ? { kind: got.absence } : null, sources) };
   }
 
   /** `bin/board project commands <name>`: the commands its contract offers the assistant. */
@@ -1532,6 +1619,7 @@ export class ProjectManager {
       const s = this.slots.get(name);
       this.record.delete(name);
       this.unreadable.delete(name);
+      this.forgetValues((n) => n !== name);
       // The person's word stands at once: the copy leaves it out, no script of it starts again. A
       // folder that cannot be emptied yet (its user's processes could not all be ended) is emptied
       // at the next follow of the record.

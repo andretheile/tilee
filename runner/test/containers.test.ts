@@ -2786,7 +2786,8 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         '        pg = "ImportError"',
         '    import tinydep',
         '    print(json.dumps({"user": pwd.getpwuid(os.getuid()).pw_name, "prefix": sys.prefix, "psycopg": pg, "tinydep": tinydep.VALUE,',
-        '                      "first": os.environ.get("PATH", "").split(":")[0], "projectDir": os.environ.get("PROJECT_DIR"), "pythonPath": os.environ.get("PYTHONPATH")}))',
+        '                      "first": os.environ.get("PATH", "").split(":")[0], "projectDir": os.environ.get("PROJECT_DIR"), "pythonPath": os.environ.get("PYTHONPATH"),',
+        '                      "settings": {k: os.environ.get(k) for k in ("COACH_SPORTS", "COACH_LANGUAGE", "COACH_NO_DOTENV", "BOARD_LANGUAGE")}}))',
         '    return 0',
         '',
       ].join('\n'), { 'coach-tool-stats': 'coach_tool:main' }, ['tinydep==1.0.0'], {
@@ -2796,7 +2797,8 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
           '[package]',
           'name = "coach-tool"',
           '[settings]',
-          'optional = [ { env = "COACH_SPORTS", type = "choices", default = "run", label = { en = "Sports", de = "Sportarten" }, choices = [ { value = "run" }, { value = "ride" } ] } ]',
+          'no_dotenv_env = "COACH_NO_DOTENV"',
+          'optional = [ { env = "COACH_SPORTS", type = "choices", default = "run", label = { en = "Sports", de = "Sportarten" }, choices = [ { value = "run" }, { value = "ride" } ] }, { env = "COACH_LANGUAGE", type = "language", default = "en" } ]',
           '[[assistant.commands]]',
           'name = "stats"',
           'argv = ["coach-tool-stats", "show"]',
@@ -3119,10 +3121,14 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         const other = docker(['exec', '-i', '--user', 'project2', WP, '/usr/bin/python3', '-I', '/opt/board/runner/exec/board-project', 'contract'], { input: JSON.stringify({ slot, package: 'coach-tool', sha256: lockSha }) });
         expect(JSON.parse(other.stdout)).toMatchObject({ ok: false, code: 'bad_slot' });
         const reported = await until('the contract of tool on the hub', async () => ((await state(H)).projects.state as Array<Record<string, unknown>>).find((p) => p.name === 'tool' && p.contract)?.contract as Record<string, unknown> | undefined, 120_000);
-        expect(reported).toMatchObject({ lock: lockSha, found: true, problem: null, settingsProblem: null, commandsProblem: null, settings: { optional: [{ env: 'COACH_SPORTS', type: 'choices', default: 'run' }] }, commands: { scripts: ['coach-tool-stats'], commands: [{ name: 'stats', argv: ['coach-tool-stats', 'show'], writes: false }] } });
+        expect(reported).toMatchObject({ lock: lockSha, found: true, problem: null, settingsProblem: null, commandsProblem: null, settings: { no_dotenv_env: 'COACH_NO_DOTENV', optional: [{ env: 'COACH_SPORTS', type: 'choices', default: 'run' }, { env: 'COACH_LANGUAGE', type: 'language' }] }, commands: { scripts: ['coach-tool-stats'], commands: [{ name: 'stats', argv: ['coach-tool-stats', 'show'], writes: false }] } });
         writeRepo(WP, 'show-tool.sh', '#!/bin/sh\nnode bin/board project settings tool\nnode bin/board project commands tool\n', '775');
         const shown = await chat('What does tool declare? [fake:run show-tool.sh]');
-        expect(shown).toContain('tool (coach-tool 1.0.0) declares 1 setting in its contract');
+        expect(shown).toContain('tool (coach-tool 1.0.0) declares 2 settings in its contract');
+        // The person's value, as the hub sends its list: the scripts of a tile that names the project get it.
+        await hub('POST', `/mock/push/${H}`, { type: 'project-settings', version: 1, projects: [{ name: 'tool', values: { COACH_SPORTS: 'ride' } }] });
+        await until('the runner to keep the list', () => logs(WP).includes('projects.settings'), 60_000);
+        expect(logs(WP)).not.toContain('"ride"');
         expect(shown).toContain('stats: coach-tool-stats show …  only reads');
 
         // A tile that names the project: its script runs as project3, the environment's bin first, no checkout on any path.
@@ -3131,7 +3137,11 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
         writeRepo(WP, 'widgets/toolprobe/widget.json', JSON.stringify({ version: 1, title: 'Tool probe', project: 'tool', refresh: { command: './refresh.sh', every: '1h' } }));
         const data = await until('the tool probe', async () => (await state(H)).data.toolprobe?.data, 120_000);
         expect(data).toEqual({
-          tool: { user: 'project3', prefix: `${slot}/env`, psycopg: 'ImportError', tinydep: 42, first: `${slot}/env/bin`, projectDir: null, pythonPath: null },
+          tool: {
+            user: 'project3', prefix: `${slot}/env`, psycopg: 'ImportError', tinydep: 42, first: `${slot}/env/bin`, projectDir: null, pythonPath: null,
+            // The person's value, the account's language under the contract's name and as BOARD_LANGUAGE, the .env switch.
+            settings: { COACH_SPORTS: 'ride', COACH_LANGUAGE: 'en', COACH_NO_DOTENV: '1', BOARD_LANGUAGE: 'en' },
+          },
           python3: `${slot}/env/bin/python3`,
         });
       } finally {

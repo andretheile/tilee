@@ -24,6 +24,7 @@ import { PROJECT_SLOTS } from './shared/types.ts';
 import { commandDigestText, offeredContext, readCommands } from '@tilee/rules/project-commands';
 import { readSettings } from '@tilee/rules/project-settings';
 import type { TriggerHub } from './triggers.ts';
+import { packageWords, settingsReading, type ProjectSettingsStore } from './project-settings.ts';
 
 /** The newest answered requests an account keeps. */
 const ANSWERED_KEPT = 20;
@@ -247,12 +248,14 @@ export class ProjectHub {
   readonly #publish: (user: string) => void;
   readonly #now: () => number;
   readonly #sent = new Map<string, number[]>();
+  readonly #settings: ProjectSettingsStore | null;
   #doneListener: DoneListener | null = null;
 
-  constructor(options: { db: DatabaseSync; triggers: TriggerHub; publish(user: string): void; now?: () => number }) {
+  constructor(options: { db: DatabaseSync; triggers: TriggerHub; publish(user: string): void; settings?: ProjectSettingsStore; now?: () => number }) {
     this.#db = options.db;
     this.#triggers = options.triggers;
     this.#publish = options.publish;
+    this.#settings = options.settings ?? null;
     this.#now = options.now ?? Date.now;
   }
 
@@ -349,6 +352,7 @@ export class ProjectHub {
   report(user: string, projects: StateReport[]): void {
     const rows = new Map(this.#records(user).map((r) => [r.name, r]));
     let changed = false;
+    let valuesChanged = false;
     transaction(this.#db, () => {
       for (const p of projects) {
         const row = rows.get(p.name);
@@ -361,6 +365,11 @@ export class ProjectHub {
             this.#db
               .prepare('UPDATE workspace_projects SET contract_json = ?, settings_json = ?, commands_offered_json = ? WHERE user_id = ? AND name = ? AND lock_sha256 = ?')
               .run(kept.contract, kept.settings, kept.commands, user, p.name, row.lock_sha256);
+            // The person's values follow what this version of the package declares (project-settings.ts).
+            if (this.#settings?.follow(user, p.name, settingsReading(kept.contract, kept.settings), packageWords(row.package, row.lock))) {
+              valuesChanged = true;
+              changed = true;
+            }
           }
         }
         // Each kind keeps what it has: a repository's commit, or the lock packages are built from.
@@ -376,6 +385,7 @@ export class ProjectHub {
         if (Number(result.changes) > 0) changed = true;
       }
     });
+    if (valuesChanged) this.#settings?.sendList(user);
     if (changed) this.#publish(user);
   }
 
@@ -727,8 +737,11 @@ export class ProjectHub {
 
   /** The person removes a project: gone from the record at once; the runner empties its folder. */
   remove(user: string, name: string): boolean {
+    // Its settings' values and proposals go with it (the tables refer to its record).
+    const hadValues = this.#settings?.hasValues(user, name) ?? false;
     const removed = this.#db.prepare('DELETE FROM workspace_projects WHERE user_id = ? AND name = ?').run(user, name);
     if (Number(removed.changes) === 0) return false;
+    if (hadValues) this.#settings?.listChanged(user);
     this.#db
       .prepare("UPDATE project_requests SET status = 'declined', answered_at = ?, message = 'The project was removed.' WHERE user_id = ? AND name = ? AND status = 'pending'")
       .run(this.#now(), user, name);
@@ -737,7 +750,12 @@ export class ProjectHub {
     return true;
   }
 
-  /** A change being carried out keeps the workspace busy. */
+  /** The page hears that something of the projects changed (their settings' values). */
+  changed(user: string): void {
+    this.#publish(user);
+  }
+
+    /** A change being carried out keeps the workspace busy. */
   applying(user: string): number {
     return (this.#db.prepare("SELECT COUNT(*) AS n FROM project_requests WHERE user_id = ? AND status = 'applying'").get(user) as { n: number }).n;
   }

@@ -4,6 +4,7 @@ import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
+import type { DeclaredSetting } from '@tilee/rules/project-settings';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
 
@@ -832,6 +833,52 @@ export interface ProjectsResponse {
   requests: ProjectRequestView[];
   slots: number;
   workspace: WorkspaceStatus;
+}
+
+/** How a project's setting got its value last: the person, a proposal the person set, or an update of the package that sent it back to its default. */
+export type ProjectSettingHow = 'person' | 'proposal:builder' | 'proposal:assistant' | 'reset';
+
+/** One setting of a project, as its package's contract declares it, with what programs get for it. */
+export interface ProjectSettingView extends DeclaredSetting {
+  /** No default: a program of the project does not start until the person sets it. */
+  required: boolean;
+  /** What a program gets, as the environment has it: `""` is not set. */
+  value: string;
+  /** Where it comes from: the person, the contract's default, or the account (a time zone, a language); null: required and not set. */
+  from: 'person' | 'default' | 'account' | null;
+  /** Its last change that was not the default from the start: when, how, and for `reset` the package and version that changed it. */
+  change: { how: ProjectSettingHow; at: string; package?: string } | null;
+}
+
+/** `GET /api/projects/:name/settings`, and the answer to a PUT. */
+export interface ProjectSettingsResponse {
+  project: string;
+  /**
+   * `declared`: its contract declares settings (the list may be empty); `none`: a package without a
+   * contract, or one that declares none; `refused`: its contract, or its settings, break the rules
+   * (`problem` says why), so none count; `not_read`: the workspace has not read it yet (after an add or
+   * an update); `repository`: a repository, whose contract is not read.
+   */
+  state: 'declared' | 'none' | 'refused' | 'not_read' | 'repository';
+  problem: string | null;
+  /** The main package and its version, such as `thresy 0.4.0`; null for a repository. */
+  package: string | null;
+  settings: ProjectSettingView[];
+  /** The required settings that have no value: the project's programs do not start. */
+  missing: string[];
+  /** When the person first saved the settings; null while never. */
+  savedAt: string | null;
+  /** The account's time zone and language, which a `time_zone` and a `language` setting always get. */
+  account: { timeZone: string; language: Language };
+}
+
+/**
+ * `PUT /api/projects/:name/settings`: the values to set, by the setting's name; `null` sends one back
+ * to its default. Settings not named keep their values. All are checked first: one refused, none is
+ * kept (400 `invalid_settings`, with a sentence under each refused name in `error.fields`).
+ */
+export interface ProjectSettingsBody {
+  values: Record<string, string | number | boolean | string[] | null>;
 }
 
 /** `from` in a published widget's widget.json or a published site's site.json. */
@@ -2359,6 +2406,8 @@ export type TriggerType =
   // The person's yes to a project's request, and a project removed.
   | 'project-apply'
   | 'project-remove'
+  // A project's settings: the values the person set, for its programs.
+  | 'project-settings'
   // The person's tables for the assistant, a look at one table, and the kept originals.
   | 'db-assistant-grants'
   | 'db-assistant-table'

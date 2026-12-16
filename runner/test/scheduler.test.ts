@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshEntry, RefreshSpec } from '../src/manifest.ts';
 import type { Launch, ScriptExit } from '../src/process.ts';
 import { RefreshScheduler } from '../src/scheduler.ts';
+import { say } from '../src/said.ts';
 import { memoryLogger } from './helpers.ts';
 
 const T0 = new Date('2026-11-25T10:00:00Z').getTime();
@@ -347,6 +348,36 @@ describe('refresh scheduler (fake time)', () => {
   });
 });
 
+describe('a script that waits for the person (fake time)', () => {
+  it('a required setting of its project without a value: not started, said why, no failure of the script; it runs at its next turn once the value is there', async () => {
+    const fake = fakeLauncher();
+    const log = memoryLogger();
+    let missing = true;
+    const waits = say('project.setting_missing_one', { project: 'coach', names: 'Sports' });
+    const sched = new RefreshScheduler({ launch: fake.launch, log, onStatus: () => {}, refusal: () => (missing ? { waits, why: 'a required setting of its project is not set' } : null) });
+    sched.sync(entries({ ...spec('coach', 30 * MIN), project: 'coach' }));
+    sched.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.runs).toHaveLength(0);
+    const status = sched.status().coach!;
+    // No outcome of a run: neither a failure nor a success, and the sentence says why.
+    expect(status).toMatchObject({ ok: null, lastRun: new Date(T0).toISOString(), lastSuccess: null, message: "Not started: the project coach's setting Sports is not set (Settings, Projects)" });
+    expect(status.messageSaid).toMatchObject({ code: 'refresh.not_started', values: { reason: { code: 'project.setting_missing_one' } } });
+    expect(log.has('refresh.failed')).toBe(false);
+    expect(log.events.find((e) => e.event === 'refresh.not-started')).toMatchObject({ level: 'info', fields: { widget: 'coach', reason: 'a required setting of its project is not set' } });
+    // Asked to run now: said so, not run.
+    expect(await sched.runNow('coach')).toMatchObject({ ok: false, message: expect.stringContaining('is not set (Settings, Projects)') });
+    // Set: it runs at its next turn, nothing restarted before.
+    missing = false;
+    await vi.advanceTimersByTimeAsync(30 * MIN);
+    expect(fake.runs).toHaveLength(1);
+    fake.runs[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sched.status().coach).toMatchObject({ ok: true, message: '' });
+    await sched.stop();
+  });
+});
+
 describe('a refresh window (fake time)', () => {
   // Europe/Berlin is an hour ahead of UTC in December: 05:00 to 10:00 there is 04:00 to 09:00 UTC.
   const WINDOW = { from: '05:00', until: '10:00', every: '5m' };
@@ -401,17 +432,20 @@ describe('a refresh window (fake time)', () => {
     expect(sched.status().night!.nextRun).toBe(iso('2026-12-15T04:05:00Z'));
   });
 
-  it('every run is told the account\'s time zone: UTC until the hub has said, then the hub\'s word', async () => {
+  it('every run is told the account\'s time zone and language: UTC and English until the hub has said, then the hub\'s word', async () => {
     const { fake, sched } = setup();
     sched.sync(entries(spec('weather', 30 * MIN)));
     sched.start();
-    expect(fake.of('weather')[0]!.env).toEqual({ BOARD_TIME_ZONE: 'UTC' });
+    expect(fake.of('weather')[0]!.env).toEqual({ BOARD_TIME_ZONE: 'UTC', BOARD_LANGUAGE: 'en' });
     fake.of('weather')[0]!.finish();
     sched.setTimeZone('Europe/Berlin');
     sched.setTimeZone('Not/AZone');
+    sched.setLanguage('de');
+    sched.setLanguage(null);
     expect(sched.timeZone).toBe('Europe/Berlin');
+    expect(sched.language).toBe('de');
     await vi.advanceTimersByTimeAsync(30 * MIN);
-    expect(fake.of('weather')[1]!.env).toEqual({ BOARD_TIME_ZONE: 'Europe/Berlin' });
+    expect(fake.of('weather')[1]!.env).toEqual({ BOARD_TIME_ZONE: 'Europe/Berlin', BOARD_LANGUAGE: 'de' });
   });
 
   it('the last run of the window is the one before its end; a script without a window cannot end one', async () => {

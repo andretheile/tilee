@@ -63,10 +63,23 @@ export interface RefreshState {
   windowEnded?: string;
 }
 
-/** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are. */
+/** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are, and its language. */
 export interface RefreshSeed {
   widgets: Record<string, RefreshState>;
   timeZone: string | null;
+  language: string | null;
+}
+
+/** The account's time zone and language, as the hub answers a report of the scripts' runs. */
+export interface AccountWords {
+  timeZone: string | null;
+  language: string | null;
+}
+
+/** The account's language in a hub's answer about the refresh status (`en`, `de`), or null. */
+export function languageOf(body: unknown): string | null {
+  const language = body && typeof body === 'object' ? (body as { language?: unknown }).language : undefined;
+  return typeof language === 'string' && /^[a-z]{2}(?:-[A-Za-z0-9]{1,8})?$/.test(language) ? language : null;
 }
 
 /** The account's time zone in a hub's answer about the refresh status, or null. */
@@ -399,16 +412,17 @@ export class HubClient {
     return this.request('PUT', '/api/workspace/history', body, 60_000);
   }
 
-  /** The report; the hub answers with the account's time zone, which may have changed since. */
-  async putRefreshStatus(widgets: Record<string, RefreshState>): Promise<string | null> {
-    return timeZoneOf(await this.request('PUT', '/api/workspace/refresh-status', { widgets }));
+  /** The report; the hub answers with the account's time zone and language, which may have changed since. */
+  async putRefreshStatus(widgets: Record<string, RefreshState>): Promise<AccountWords> {
+    const body = await this.request('PUT', '/api/workspace/refresh-status', { widgets });
+    return { timeZone: timeZoneOf(body), language: languageOf(body) };
   }
 
   /** What the hub kept of the last report, to start the schedules from (scheduler.ts, seed). */
   async getRefreshStatus(): Promise<RefreshSeed> {
     const body = (await this.request('GET', '/api/workspace/refresh-status')) as { widgets?: unknown } | null;
     const widgets = body?.widgets;
-    return { widgets: widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {}, timeZone: timeZoneOf(body) };
+    return { widgets: widgets && typeof widgets === 'object' && !Array.isArray(widgets) ? (widgets as Record<string, RefreshState>) : {}, timeZone: timeZoneOf(body), language: languageOf(body) };
   }
 
   postTriggerResult(id: string, result: TriggerResult): Promise<unknown> {

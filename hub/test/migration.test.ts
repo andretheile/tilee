@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 62', async () => {
-    expect(SCHEMA_VERSION).toBe(62);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 63', async () => {
+    expect(SCHEMA_VERSION).toBe(63);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -692,7 +692,7 @@ describe('step 62: what a project of packages\' contract declares', () => {
     db.prepare("INSERT INTO workspace_projects (user_id, name, source, url, commit_id, hosts, purpose, agreed_at, state) VALUES ('alice', 'tool', 'repository', 'https://githost.test/a/b', ?, '[]', 'A tool', 1, 'ready')").run('1'.repeat(40));
     db.close();
     openHubDb(dataDir).close();
-    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(62);
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(SCHEMA_VERSION);
     expect(rows(dataDir, 'SELECT name, state, contract_json, settings_json, commands_offered_json FROM workspace_projects ORDER BY name')).toEqual([
       { name: 'sync', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
       { name: 'tool', state: 'ready', contract_json: null, settings_json: null, commands_offered_json: null },
@@ -704,6 +704,62 @@ describe('step 62: what a project of packages\' contract declares', () => {
     expect(after.prepare('SELECT name FROM workspace_projects').all()).toEqual([]);
     after.close();
     const fresh = await tempDir('hub-step-62-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 63: the values of a project\'s settings', () => {
+  it('a database at 62 comes to 63 with its projects as they were and no value; the values go with their project and with the account; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-63-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, 15));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 62 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    for (const [user, name] of [['alice', 'sync'], ['alice', 'other'], ['bob', 'sync']]) {
+      db.prepare("INSERT INTO workspace_projects (user_id, name, source, package, lock, lock_sha256, hosts, purpose, agreed_at, state) VALUES (?, ?, 'packages', 'example-sync', 'example-sync==1.0 --hash=sha256:aa', ?, '[]', 'Syncs', 1, 'ready')").run(user!, name!, 'a'.repeat(64));
+    }
+    db.close();
+    openHubDb(dataDir).close();
+    expect(rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version).toBe(63);
+    expect(rows(dataDir, 'SELECT user_id, name, settings_saved_at FROM workspace_projects ORDER BY user_id, name')).toEqual([
+      { user_id: 'alice', name: 'other', settings_saved_at: null },
+      { user_id: 'alice', name: 'sync', settings_saved_at: null },
+      { user_id: 'bob', name: 'sync', settings_saved_at: null },
+    ]);
+    expect(rows(dataDir, 'SELECT * FROM project_settings')).toEqual([]);
+    const after = openHubDb(dataDir);
+    const value = after.prepare("INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at, reset_for) VALUES (?, ?, ?, ?, '{}', ?, '2026-12-16T10:00:00Z', ?)");
+    value.run('alice', 'sync', 'SYNC_NAME', 'Kai', 'person', null);
+    value.run('alice', 'other', 'SYNC_NAME', 'Mia', 'person', null);
+    value.run('bob', 'sync', 'SYNC_NAME', 'Ola', 'person', null);
+    value.run('alice', 'sync', 'SYNC_SPORTS', null, 'reset', 'example-sync 2.0');
+    // A row says what it is: a value set, or one an update sent back (no value).
+    expect(() => value.run('alice', 'sync', 'SYNC_X', null, 'person', null)).toThrow();
+    expect(() => value.run('alice', 'sync', 'SYNC_Y', 'x', 'reset', null)).toThrow();
+    // Only for a project of the record.
+    expect(() => value.run('alice', 'gone', 'SYNC_NAME', 'x', 'person', null)).toThrow();
+    const proposal = after.prepare("INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, proposed_at) VALUES (?, 'alice', 'sync', ?, 'Lisbon', ?, '2026-12-16T10:00:00Z')");
+    proposal.run('p1', 'SYNC_HOME', 'assistant');
+    // At most one waits per setting.
+    expect(() => proposal.run('p2', 'SYNC_HOME', 'builder')).toThrow();
+    expect(() => proposal.run('p3', 'SYNC_NAME', 'routine')).toThrow();
+    after.prepare("INSERT INTO project_settings_versions (user_id, version) VALUES ('alice', 3)").run();
+    // The project removed: its values and proposals go with it.
+    after.prepare("DELETE FROM workspace_projects WHERE user_id = 'alice' AND name = 'sync'").run();
+    expect(after.prepare('SELECT user_id, project, value FROM project_settings ORDER BY user_id').all()).toEqual([
+      { user_id: 'alice', project: 'other', value: 'Mia' },
+      { user_id: 'bob', project: 'sync', value: 'Ola' },
+    ]);
+    expect(after.prepare('SELECT * FROM project_setting_proposals').all()).toEqual([]);
+    // The account deleted: everything of it goes, nothing of another's.
+    after.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    expect(after.prepare('SELECT user_id FROM project_settings').all()).toEqual([{ user_id: 'bob' }]);
+    expect(after.prepare('SELECT * FROM project_settings_versions').all()).toEqual([]);
+    after.close();
+    const fresh = await tempDir('hub-step-63-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));
