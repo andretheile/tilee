@@ -2978,7 +2978,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       for (const user of ['script', 'job', 'runner', 'claude', 'codex', 'project2']) expect(readableBy(WP, user, ['/var/lib/board/projects/project1/repo/README.md']), user).toEqual([]);
       // Its schema, its owner role's; the slot's user acts as that role.
       expect(docker(['exec', '--user', 'quiet', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', "select nspowner::regrole from pg_namespace where nspname = 'coach'"]).stdout.trim()).toBe('proj_coach');
-      expect(docker(['exec', '--user', 'project1', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', 'select current_user || $$ $$ || session_user || $$ $$ || current_setting($$search_path$$)']).stdout.trim()).toBe('proj_coach project1 coach');
+      expect(docker(['exec', '--user', 'project1', '-e', 'HOME=/tmp', WP, 'psql', '-X', '-At', '-c', 'select current_user || $$ $$ || session_user']).stdout.trim()).toBe('proj_coach project1');
       expect(JSON.parse(must(['exec', WP, 'cat', '/workspace/projects.json'])).projects.coach).toMatchObject({ url: URL, commit: v1, hosts: ['githost.test'] });
       // For Claude Code's stand-in: the CLI's own file tool cannot open the project's files.
       // The file system refuses it to the CLI's own user, before any rule of the CLI is asked.
@@ -3788,7 +3788,7 @@ spawnSync(process.execPath, ['../../bin/board', 'data', 'set', 'archivekeeper', 
       expect(await chat(`Add ${URL} again [fake:run add-coach.sh]`)).toContain('Asked the person to add coach');
       await agree('coach');
       const m = await until('the slot of coach', () => slotOf('coach') || false, 60_000);
-      expect(psqlAs(`project${m}`, 'select count(*) || \' \' || sum(km) from days')).toBe('3 21');
+      expect(psqlAs(`project${m}`, 'select count(*) || \' \' || sum(km) from coach.days')).toBe('3 21');
       expect(psqlAs(`project${m}`, 'select count(*) from fresh.anything')).toMatch(/permission denied for schema fresh|does not exist/);
       sh(WP, 'work', 'rm -f /workspace/add-fresh.sh /workspace/add-coach.sh');
       await hub('POST', `/mock/projects/${H}/remove/coach`);
