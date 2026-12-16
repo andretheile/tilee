@@ -4,15 +4,18 @@
 // line with the way to where they are changed, the consent switch in a block of its own with the
 // platform's sentence, "More settings" folded, one Save. A value that does not fit is refused with its
 // sentence under its field and nothing saved. An update that sends a value back says so under the
-// setting and, once, on the card. The tile's menu opens the card. German; a phone's width.
+// setting and, once, on the card. The tile's menu opens the card. German; a phone's width. What the
+// assistant proposes in a chat stands under its answer and first on the project's card: Set makes it
+// the person's own value, Not now puts it away.
 //
 // With SHOTS_DIR set, the tests leave pictures there (desktop and 390 px wide).
 
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { FakeRunner } from '../support/fake-runner.ts';
-import { apiCall, boardFiles, expect, pinned, test, type World } from '../support/server.ts';
+import type { FakeRunner, Trigger } from '../support/fake-runner.ts';
+import { apiCall, boardFiles, claudeReady, expect, pinned, test, type World } from '../support/server.ts';
+import { openChat, sideways } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { G } from '../support/german.ts';
 import { tileMenuEntry } from '../support/menu.ts';
@@ -279,4 +282,97 @@ test('in German: the page\'s words, the package\'s German labels, a refusal in G
   await expect(form.getByRole('alert').filter({ hasText: G('Nothing was saved: a value does not fit its setting.') })).toBeVisible();
   await expect(row(form, 'COACH_PER_PASS').locator('.project-setting-problem')).toHaveText(G('At most {n}.', { n: '50' }));
   await shot(settings, 'settings3-card-german');
+});
+
+// ---------------------------------------------------------------- what a run proposes
+
+/** A long place, more than the chat shows of a proposed value. */
+const LONG_PLACE = 'Lisbon, on the river by the old tram depot where the long runs start, Portugal';
+
+/** The assistant's run: proposes what the message asks for, as `bin/board project settings coach_tool --propose` does, and answers. */
+async function proposing(run: Trigger & { run: string }, r: FakeRunner) {
+  const prompt = String(run.prompt ?? '');
+  const pair = prompt.includes('Kai') ? { name: 'COACH_NAME', value: 'Kai' } : { name: 'COACH_HOME', value: LONG_PLACE };
+  const made = await r.asAgent(run, 'POST', '/api/workspace/projects/coach_tool/settings/proposals', pair);
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'I suggested it; set it below if you like.', error: null, commit: null }]);
+}
+
+async function proposingReady(world: World, server: ServerHub, prefix: string) {
+  const user = await claudeReady(world, prefix, { files: () => files(), onRun: proposing });
+  await project(user.page, server, user.runner);
+  await reading(user.runner, LOCK1, DECLARED1);
+  return user;
+}
+
+async function say(page: Page, text: string) {
+  const input = page.getByLabel('Message to the assistant');
+  await input.fill(text);
+  await input.press('Enter');
+}
+
+const settingsOfFull = async (page: Page) => (await (await page.request.get('/api/projects/coach_tool/settings')).json()) as { savedAt: string | null; proposals: unknown[]; settings: Array<{ env: string; value: string; from: string; change: { how: string } | null }> };
+
+test('the assistant proposes: a card under its answer and first on the project\'s card; Set makes it the person\'s own value, Not now puts it away', async ({ world, server }) => {
+  test.setTimeout(90_000);
+  const { page } = await proposingReady(world, server, 'prop');
+  const panel = await openChat(page);
+  await say(page, 'Call me coach Kai');
+  const card = panel.getByRole('group', { name: "The assistant suggests a value for Coach's name" });
+  await expect(card).toHaveText(/The assistant suggests: Coach's name, coach_tool: Thresy → Kai/);
+  await expect(card.locator('.setting-proposal-value')).toHaveText('Kai');
+  await shot(panel, 'settings4-chat-desktop');
+  // Nothing is set before the press.
+  expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Thresy', from: 'default' });
+  await card.getByRole('button', { name: 'Set' }).click();
+  await expect(card).toHaveCount(0);
+  const named = (await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME');
+  expect(named).toMatchObject({ value: 'Kai', from: 'person', change: { how: 'proposal:assistant' } });
+  // Setting one value is not saving the form.
+  expect((await settingsOfFull(page)).savedAt).toBeNull();
+
+  // A long value: cut under the answer, whole on the project's card.
+  await say(page, 'I moved to Lisbon');
+  const home = panel.getByRole('group', { name: 'The assistant suggests a value for Where you usually train' });
+  await expect(home).toContainText('not set →');
+  const cut = await home.locator('.setting-proposal-value').textContent();
+  expect(cut?.endsWith('…')).toBe(true);
+  expect([...(cut ?? '')].length).toBe(60);
+  await page.goto('/settings/projects');
+  const proposals = part(page).getByTestId('project-proposals');
+  await expect(proposals.locator('.setting-proposal-value')).toHaveText(LONG_PLACE);
+  // First on the card, above the form.
+  expect(await part(page).evaluate((el) => {
+    const first = el.querySelector('[data-testid="project-proposals"]');
+    const form = el.querySelector('[data-testid="project-settings-form"]');
+    return Boolean(first && form && first.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
+  // The line of the value that was set from a proposal.
+  await expect(row(part(page), 'COACH_NAME').locator('.project-setting-change')).toHaveText(/^Suggested by the assistant, set by you, /);
+  await shot(part(page), 'settings4-projects-desktop');
+  await proposals.getByRole('button', { name: 'Not now' }).click();
+  await expect(part(page).getByTestId('project-proposals')).toHaveCount(0);
+  expect(await settingsOfFull(page)).toMatchObject({ proposals: [] });
+  expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_HOME')).toMatchObject({ value: '', from: null });
+});
+
+test('a proposal in German, and under the answer at a phone\'s width', async ({ world, server }) => {
+  test.setTimeout(90_000);
+  const { page } = await proposingReady(world, server, 'prde');
+  expect(await apiCall(page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByRole('button', { name: G('Chat') }).click();
+  const panel = page.getByRole('complementary', { name: G('Chat') });
+  const input = page.getByLabel(G('Message to the assistant'));
+  await input.fill('Nenn mich Coach Kai');
+  await input.press('Enter');
+  const card = panel.getByRole('group', { name: G('The assistant suggests a value for {setting}', { setting: 'Name des Coachs' }) });
+  await expect(card).toHaveText(new RegExp(G('The assistant suggests: {setting}, {project}: {old} → {new}', { setting: 'Name des Coachs', project: 'coach_tool', old: 'Thresy', new: 'Kai' })));
+  await expect(card.getByRole('button', { name: G('Not now') })).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await shot(panel, 'settings4-chat-390-german');
+  await card.getByRole('button', { name: G('Set') }).click();
+  await expect(card).toHaveCount(0);
+  expect((await settingsOfFull(page)).settings.find((s) => s.env === 'COACH_NAME')).toMatchObject({ value: 'Kai', change: { how: 'proposal:assistant' } });
 });

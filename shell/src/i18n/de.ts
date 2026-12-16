@@ -4787,4 +4787,16 @@ export const de = {
     'Die Anweisungen für den Assistenten von widgets/{name}/ haben sich geändert, seit die Aktualisierung gezeigt wurde, deshalb wurde nichts aktualisiert. Sieh dir die Aktualisierung noch einmal an.',
   'What your assistant follows when it works with “{title}”. They came with the tile from the gallery.':
     'Was dein Assistent befolgt, wenn er mit „{title}“ arbeitet. Sie kamen mit der Kachel aus der Galerie.',
+  // Ein Wert, den ein Lauf für eine Einstellung eines Projekts vorschlägt (ProjectSettings.tsx, NoticesPanel.tsx).
+  'The assistant suggests: {setting}, {project}: {old} → {new}': 'Der Assistent schlägt vor: {setting}, {project}: {old} → {new}',
+  'The builder suggests: {setting}, {project}: {old} → {new}': 'Der Builder schlägt vor: {setting}, {project}: {old} → {new}',
+  'The assistant suggests a value for {setting}': 'Der Assistent schlägt einen Wert für {setting} vor',
+  'The builder suggests a value for {setting}': 'Der Builder schlägt einen Wert für {setting} vor',
+  'A setting of the project {project}. Nothing changes until you set it.': 'Eine Einstellung des Projekts {project}. Nichts ändert sich, bis du sie setzt.',
+  'not set': 'nicht festgelegt',
+  'on': 'an',
+  'off': 'aus',
+  'This suggestion waits no longer: it was set, put away or replaced.': 'Dieser Vorschlag wartet nicht mehr: Er wurde gesetzt, weggelegt oder ersetzt.',
+  'This suggestion no longer fits the setting, as the package declares it now: nothing was set.':
+    'Dieser Vorschlag passt nicht mehr zur Einstellung, wie das Paket sie jetzt angibt: Es wurde nichts gesetzt.',
 } as const satisfies Record<string, string>;

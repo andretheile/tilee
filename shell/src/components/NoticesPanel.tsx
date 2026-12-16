@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
-import { formatDate, formatNumber, t } from '../i18n/index.ts';
+import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
@@ -139,6 +139,14 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: null,
         action: { label: t('Open Projects'), run: () => openSettings('projects') },
       };
+    case 'setting-proposal': {
+      const label = (notice.label && (notice.label[language()] ?? notice.label.en)) || notice.setting;
+      return {
+        title: notice.by === 'builder' ? t('The builder suggests a value for {setting}', { setting: label }) : t('The assistant suggests a value for {setting}', { setting: label }),
+        sentence: t('A setting of the project {project}. Nothing changes until you set it.', { project: notice.project }),
+        action: { label: t('Open Projects'), run: () => openSettings('projects', `[data-project="${CSS.escape(notice.project)}"] .project-proposals`) },
+      };
+    }
     case 'table-grant':
       return {
         title: t('The assistant asks to write to the table {table}', { table: notice.table }),

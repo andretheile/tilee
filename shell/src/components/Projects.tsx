@@ -13,7 +13,7 @@ import type { ProjectLicence, PackagesRequestView, ProjectRequestView, ProjectVi
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
-import { ProjectSettingsForm } from './ProjectSettings.tsx';
+import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
@@ -302,6 +302,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                   <h4 className="project-settings-title" tabIndex={-1}>
                     {t('Settings')}
                   </h4>
+                  <SettingProposals proposals={p.settings.proposals} client={client} />
                   <ProjectSettingsForm project={p.name} client={client} summary={p.settings} place="card" handle={state.board?.user ?? ''} />
                 </section>
                 <div className="project-actions">

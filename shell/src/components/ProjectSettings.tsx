@@ -9,13 +9,16 @@
 // the package's. A `time_zone` and a `language` setting are the account's: a line with the account's
 // value and the way to where it is changed, never a field.
 //
+// What a builder's or an assistant's run proposes for a setting waits as a card (SettingProposalCard):
+// under that run's answer in the chat and first on the project's card, its value as text only.
+//
 // The hub is the one that keeps and checks the values (hub/src/project-settings.ts): the page sends
 // what the person changed, all or none is kept, and a value that does not fit comes back with its
 // sentence, which the page shows under its field in its own words where the shared rules
 // (rules/project-settings.ts) name the fault.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
+import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
@@ -238,6 +241,106 @@ function SettingRow({ s, value, problem, disabled, onChange }: FieldProps) {
         />
       )}
       {below}
+    </div>
+  );
+}
+
+/** Of a proposed value, at most this many characters under an answer in the chat; the whole on the card in Settings. */
+const PROPOSAL_SHOWN_MAX = 60;
+
+/**
+ * A value as a proposal shows it: a choice by the package's words for it, a switch as on or off,
+ * anything else as the text it is. Text only, never markup; cut in the chat.
+ */
+function proposalValue(setting: DeclaredSetting, value: string, cut: boolean): string {
+  if (value === '') return t('not set');
+  const choice = (v: string) => words(setting.choices?.find((c) => c.value === v)?.label) ?? v;
+  let text: string;
+  if (setting.type === 'switch') text = value === 'true' ? t('on') : t('off');
+  else if (setting.type === 'choice') text = choice(value);
+  else if (setting.type === 'choices') text = value.split(',').map(choice).join(', ');
+  else text = value;
+  const points = [...text];
+  return cut && points.length > PROPOSAL_SHOWN_MAX ? `${points.slice(0, PROPOSAL_SHOWN_MAX - 1).join('')}…` : text;
+}
+
+/** The page's sentence for a refused Set or Not now. */
+function proposalError(failure: unknown): string {
+  if (failure instanceof HubError && failure.code === 'proposal_gone') return t('This suggestion waits no longer: it was set, put away or replaced.');
+  if (failure instanceof HubError && failure.code === 'proposal_unfit') return t('This suggestion no longer fits the setting, as the package declares it now: nothing was set.');
+  return errorSentence(failure);
+}
+
+/**
+ * A value a builder's or an assistant's run proposes for a setting: under the run's answer in the chat
+ * (`chat`, the value cut) and first on the project's card in Settings, Projects (`card`, the whole
+ * value). [Set] makes it the person's own value; [Not now] puts it away.
+ */
+export function SettingProposalCard({ proposal, client, place }: { proposal: ProjectSettingProposal; client: BoardClient; place: 'chat' | 'card' }) {
+  const [busy, setBusy] = useState<'set' | 'drop' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const cut = place === 'chat';
+  const label = labelOf(proposal.setting);
+  const values = {
+    setting: label,
+    project: proposal.project,
+    old: proposalValue(proposal.setting, proposal.current, cut),
+    new: <strong className="setting-proposal-value">{proposalValue(proposal.setting, proposal.value, cut)}</strong>,
+  };
+  const act = async (set: boolean) => {
+    setBusy(set ? 'set' : 'drop');
+    setError(null);
+    try {
+      if (set) await client.setSettingProposal(proposal.project, proposal.id);
+      else await client.dropSettingProposal(proposal.project, proposal.id);
+    } catch (failure) {
+      setError(proposalError(failure));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div
+      className="routine-proposal setting-proposal"
+      data-state="waiting"
+      data-proposal={proposal.id}
+      data-setting={proposal.setting.env}
+      data-testid="setting-proposal"
+      role="group"
+      aria-label={proposal.by === 'builder' ? t('The builder suggests a value for {setting}', { setting: label }) : t('The assistant suggests a value for {setting}', { setting: label })}
+    >
+      <p className="routine-proposal-head">
+        <span>
+          {proposal.by === 'builder' ? tx('The builder suggests: {setting}, {project}: {old} → {new}', values) : tx('The assistant suggests: {setting}, {project}: {old} → {new}', values)}
+        </span>
+      </p>
+      <div className="routine-proposal-actions">
+        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(true)}>
+          {busy === 'set' && <SpinnerIcon size={12} />}
+          {t('Set')}
+        </button>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(false)}>
+          {busy === 'drop' && <SpinnerIcon size={12} />}
+          {t('Not now')}
+        </button>
+      </div>
+      {error && (
+        <p className="form-error routine-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The proposals that wait for a project, first on its card. */
+export function SettingProposals({ proposals, client }: { proposals: readonly ProjectSettingProposal[]; client: BoardClient }) {
+  if (proposals.length === 0) return null;
+  return (
+    <div className="project-proposals" data-testid="project-proposals">
+      {proposals.map((p) => (
+        <SettingProposalCard key={p.id} proposal={p} client={client} place="card" />
+      ))}
     </div>
   );
 }
