@@ -1293,6 +1293,35 @@ function lintWidget(name, problems) {
     const m = COLOUR_RE.exec(code);
     if (m) report(i + 1, `hard-coded colour "${m[0]}"; use the --board-* CSS variables (color-mix() of them is fine)`);
   });
+  for (const p of phoneNotes(html)) report(p.line, p.message);
+}
+
+// What a phone shows wrong, found in the page as it is written (manual/phone.md). Only what is wrong
+// nearly always: a chart whose text the browser shrinks with its drawing, and a field a phone zooms into.
+const SVG_TEXT_RE = /<text[\s>]|createElementNS\([^)]*?["']text["']|svg\w*\(\s*(?:[\w.]+\s*,\s*)?["']text["']/i;
+const VIEWBOX_RE = /viewBox/;
+const REDRAW_RE = /addEventListener\(\s*["']resize["']|\bonresize\b|ResizeObserver/;
+const FIELD_RE = /<(input|select|textarea)\b([^>]*)>/gi;
+const NOT_A_FIELD_RE = /\btype\s*=\s*["']?(checkbox|radio|hidden|range|color|button|submit|reset|file|image)\b/i;
+const T_FIELD_RE = /\bclass\s*=\s*["'][^"']*\bt-field\b/i;
+const FINGER_RE = /pointer\s*:\s*coarse/;
+
+function phoneNotes(html) {
+  const notes = [];
+  const lineOf = (index) => html.slice(0, index).split('\n').length;
+  const text = SVG_TEXT_RE.exec(html);
+  if (text && VIEWBOX_RE.test(html) && !REDRAW_RE.test(html)) {
+    notes.push({ line: lineOf(text.index), message: 'draws text into an SVG viewBox and never draws again when the window changes size: on a phone the browser shrinks the drawing, its text with it (to 6 px). Measure the box, draw for its pixels, and draw again on "resize" (manual/phone.md)' });
+  }
+  if (!FINGER_RE.test(html)) {
+    for (const m of html.matchAll(FIELD_RE)) {
+      if (m[1].toLowerCase() === 'input' && NOT_A_FIELD_RE.test(m[2])) continue;
+      if (T_FIELD_RE.test(m[2])) continue;
+      notes.push({ line: lineOf(m.index), message: `a <${m[1].toLowerCase()}> without the class t-field, and no size of 16 px for a finger: a phone zooms the whole page into a field under 16 px. Give it t-field (manual/phone.md)` });
+      break;
+    }
+  }
+  return notes;
 }
 
 // ---------------------------------------------------------------- published from outside
